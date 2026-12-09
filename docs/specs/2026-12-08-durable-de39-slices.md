@@ -240,8 +240,10 @@ records why.
    Pi's plain Session; telemetry is NOOP when not given.
 6. **Python report values.** `Report` is a frozen dataclass with `kind`,
    `error` (the original exception), and `task: ReportTask | None`,
-   `extension`, `reason`, `restarts`, `callback` per kind, exactly Pi's
-   fields in snake_case (`conversation_id`); the kinds, reasons and
+   `extension`, `reason`, `restarts`, `callback` and the top-level
+   `conversation_id` per kind (an `extension_error` raised outside a
+   task, such as a wrapper failure, carries the conversation there, as
+   Pi's report test asserts), exactly Pi's fields in snake_case; the kinds, reasons and
    callbacks are Pi's strings (`set_timer` and `on_wake` keep Pi's
    `setTimer` and `onWake` values, since they name Pi options and appear
    in telemetry). `ReportFrom` is tagged by `kind` (U36).
@@ -252,8 +254,11 @@ records why.
    R15-2's built-in restart-limit and interrupted endings
    (`task_interrupted` with `restarts`), migration throws
    (`migration_failed`), kept old definitions (`task_outdated`, today's
-   `TaskOutdated`), `runtime.report` and failures running a task
-   (`task_error`), hooks, wrappers, sections and invalid structured
+   `TaskOutdated`), failures running a task (`task_error`),
+   `runtime.report(error, from_=...)` routed by its source as Pi's
+   scheduler does (no `from_`: `task_error`; an extension source:
+   `extension_error` with that extension; a host source: `host_error`
+   with that callback; DE39b tests all three routes), hooks, wrappers, sections and invalid structured
    output (`extension_error`, with the extension rule of spec §10.1), and
    host callbacks (`host_error`: `now`, `settings`, `registry`, `env`,
    `models`, `setTimer`, `onWake`, `telemetry`). A site native lacks (for
@@ -262,8 +267,11 @@ records why.
 8. **Products show reports, content-free.** DE39f's headless and TUI
    hosts pass an `on_report` that writes one line per report to the
    notice sink they already have: kind, reason, task ID and kind,
-   extension and callback, which are Pi's fixed strings, IDs or names
-   from code, and nothing from the exception: no message (messages may
+   extension and callback, each under decision 10's label rule (the
+   task kind resolved against the registry and the extension name
+   against the loaded extensions, else `unresolved`; `ReportFrom`'s
+   extension string is caller-supplied and gets the same check), and
+   nothing from the exception: no message (messages may
    quote prompts, tool output or paths) and no class name (decision 10:
    a class can be created with any name). The RPC host and SDK add
    nothing (DE43). Product telemetry stays NOOP. DE39f tests the line
@@ -311,7 +319,14 @@ records why.
     unknown phase (which `TaskRuntime.commit` stores before the
     scheduler refuses it) emits `unresolved`. The sentinel test adds a
     checkpoint whose phase is a sentinel and a stored task whose name is
-    a sentinel. Pi puts
+    a sentinel. The same rule covers decision 8's product notices. A
+    label is resolved once per use: the `tasks.active` gauge records the
+    label it counted a task under at the increment, and settlement,
+    close and reopen accounting decrement that recorded label, so a
+    registry change while a task is live cannot split the series. DE39e
+    unregisters a definition while its task is live and asserts that the
+    gauge balances to zero for every label separately after `close`, with
+    no measurement under `unresolved` for that task. Pi puts
     a faulted, failed or orphaned phase's diagnostic (the fault's
     `str(error)`, capped at 500 characters) into the span's error status;
     a phase exception can quote a credential, prompt or tool result, so
@@ -352,7 +367,10 @@ records why.
     escaped surrogate pair, which `OwnedJson` refuses). The guard
     detaches the result (a fresh `dict[str, str]`) and checks it by
     building exactly what the write will build (the record rule for
-    carriers and `OwnedJson`) before it reaches a write; anything else is a
+    carriers and `OwnedJson`) before it reaches a write. `None` (Pi's
+    `undefined`) and an empty dict are the normal "no carrier" result,
+    as NOOP's `inject` gives: the record is stored without a carrier and
+    nothing is reported; anything else is a
     telemetry failure (one `host_error`/`telemetry` report) and the
     record is stored without a carrier or link, so telemetry can never
     refuse an admission. `extract` gets the stored, validated carrier.
@@ -521,10 +539,11 @@ An admission that fails records `error` without a message.
   the adapter's successful `inject` result, none exists for a site whose
   `inject` raised, and a phase whose `extract` raised ran under a root
   span with its task's stored carrier unchanged. An adapter whose
-  `inject` returns `{"traceparent": 42}`, a list, `None` or a dict with
-  an astral key and its surrogate-pair spelling around an
-  input, a write and a run's task: each admission stores, without a
-  carrier or link, with one report each.
+  `inject` returns `{"traceparent": 42}`, a list or a dict with an
+  astral key and its surrogate-pair spelling around an input, a write
+  and a run's task: each admission stores, without a carrier or link,
+  with one report each; an `inject` returning `None` or `{}` (and NOOP)
+  stores no carrier and reports nothing.
 - **The span guard.** Adapters whose `start_span` raises, whose span's
   `set_attributes`, `add_event`, `set_status` or `end` raises, and whose
   `end` is called again later, each around a sync submission whose
@@ -560,7 +579,10 @@ committed fixture (0 equal, 1 mismatch, 2 invalid).
   output exits 2.
 - **Products (decision 8).** A headless `pipy durable start` with a
   failing extension section, whose exception's message and class name
-  are sentinels, prints one report line with neither; the TUI shows it
+  are sentinels, prints one report line with neither; a `task_faulted`
+  report of a stored task whose unregistered kind is a sentinel and a
+  `runtime.report` with `ReportFrom` extension set to a sentinel each
+  print `unresolved` in its place; the TUI shows it
   as a notice with neither; RPC output is unchanged.
 - **Docs.** `docs/durable-telemetry.md`: the schema, trace relations,
   gauge lifetime, the report vocabulary and sink, containment, how to

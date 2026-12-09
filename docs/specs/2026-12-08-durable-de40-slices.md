@@ -224,9 +224,12 @@ records why.
    of these to the nearest JavaScript value (`1`, a rounded number, `-0`,
    the astral character, its own key order), so a directory either
    implementation writes is a directory the other opens, as long as its
-   document versions are positive safe integers (decision 16: native
-   also writes versions Pi's parser refuses); the values outside the
-   subset are DE40e's declared differences. DE40a's round trip
+   document versions are positive safe integers and no task is written
+   live again after a terminal write (decision 16: native writes
+   versions Pi's parser refuses, and Pi acknowledges a live, terminal,
+   live task history, in one call or several, and then refuses to
+   reopen it, while native reopens it); the values outside the subset
+   are DE40e's declared differences. DE40a's round trip
    and DE40b's reopen cover every distinction.
 4. **The Memory seam lives in `jsonl.py`; `memory.py` is unchanged.**
    As `sqlite.py` reuses Memory's admission helpers, `jsonl.py` defines a
@@ -278,7 +281,8 @@ records why.
    the process before `flock` (inode registry), closes its descriptors on
    exec and poisons owners in a forked child, refuses shared and network
    filesystems, creates the directory `0700` and new files `0600`
-   whatever the umask, and keeps SQLite's explicit modes (D9: `create`
+   whatever the umask, refuses at `open` a directory or store file with
+   any group or other permission bit, and keeps SQLite's explicit modes (D9: `create`
    refuses an existing `main.jsonl` or sidecar and writes an empty
    `main.jsonl` before anything else, `open` refuses a missing directory
    and a directory without `main.jsonl` before any file is changed, so a
@@ -399,10 +403,11 @@ records why.
     such a write when its record is missing (the later write replaces
     the record either way, and the role and ID counters come out the
     same). Live records after the task's last terminal write stay
-    required. DE40b reopens a task written live, terminal and live in
-    three calls, and in three batches of one call, each equal to Memory;
-    if Pi's capture refuses its own store there, DE40e declares the
-    difference.
+    required (in one call the sidecar is not removed at all, by the
+    final-state rule below). DE40b reopens a task written live, terminal
+    and live in three calls, and in three batches of one call, each
+    equal to Memory. Pi refuses to reopen both histories; DE40e pins
+    that refusal and declares the difference.
 
     **Document versions.** Memory admits any number the storage port's
     content shape admits as a document version (`0`, `0.5`), while Pi's
@@ -539,7 +544,8 @@ Without the change the file fails at import (no `durable.jsonl`).
 - **The factory's ownership (decision 7).** A second owner in another process and in
   this process is refused; aliases (symlinked parent, `..`, relative,
   case variant) meet the same lock; fork and exec leave no lock holder;
-  umask 0 still gives `0700` and `0600`; a network or shared filesystem
+  umask 0 still gives `0700` and `0600`; `open` of a directory or store file
+  with a group or other permission bit is refused and changes nothing; a network or shared filesystem
   is refused; a symbolic link, a hard-linked file or a non-regular file in
   place of `main.jsonl` or of any sidecar refuses the open and leaves the
   link's target byte-identical (a sidecar link to a file outside the
@@ -611,8 +617,14 @@ with the committed fixtures (0 equal, 1 mismatch, 2 invalid):
   sidecar tails, an unconfirmed tail) and native opens it, recovers it and
   reads Pi's state; native writes the same scenarios (document versions
   positive safe integers, decision 3's interoperable subset) and Pi
-  opens them. Separately, a native directory holding a document version
-  `0.5` is refused by Pi's open, and the capture pins Pi's error.
+  opens them. Pi's side runs with umask `077`, so Node's default
+  creation modes give `0700` and `0600` and the directory passes
+  decision 7's ownership checks without being changed; native's
+  recovery of it is then exercised as is. Separately, Pi's open of a
+  native directory holding a document version `0.5`, and of a
+  directory (written by either side) where a task went live, terminal
+  and live in one call and in three calls, are pinned refusals with
+  Pi's error in the capture; native opens all of them.
   Both recoveries leave the same `main.jsonl` and sidecar files (bytes
   equal except decision 3's values) and perform the same truncations,
   `.reclaim` removals and reclamations in the same order; the comparison
