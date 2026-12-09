@@ -1523,13 +1523,14 @@ class DurableProductSession:
                     # drives started (DE29c drain; also another pending
                     # compaction's) and the runs their endings start, not
                     # one another admission started meanwhile.
+                    # The successor is the latest run: follow its chain
+                    # back, as earlier links may have ended unobserved.
                     found, placers = successor, drained
-                    if await self._read(
-                        lambda: drained_by(
-                            storage, value["conversation"], found["id"], placers
-                        )
-                    ):
-                        drained = drained | {found["id"]}
+                    chain = await self._read(
+                        lambda: drained_by(storage, value, found["id"], placers)
+                    )
+                    if chain is not None:
+                        drained = drained | chain
                     else:
                         successor = None
                 if successor is not None:

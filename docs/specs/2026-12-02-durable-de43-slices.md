@@ -244,7 +244,10 @@ calls beside a failed resume; the later handoff drove first and paused the
 run the earlier summary started, which the earlier handoff then left to a
 further `resume()`). Decision (escalation at round 20): the drive treats every
 compaction it executes as its own placer instead of adding per-handoff run
-ownership, a one-line rule rather than more bookkeeping. On a
+ownership, a one-line rule rather than more bookkeeping. The drive follows
+its run chain back from the latest run to a summary it executed, run by run
+(round 21: an observer that saw only the last run of the chain paused the
+scheduler early). On a
 legacy unkeyed store the ordinary input keeps `already_admitted` throughout.
 Decision (review rounds 1 to 3): one FIFO chain replaces DE18a's in-flight
 reservation, under which a different request ID was `busy` at once. The

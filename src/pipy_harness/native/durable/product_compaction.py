@@ -188,21 +188,40 @@ def latest_active(storage: Storage, value: Tree) -> bool:
 
 
 def drained_by(
-    storage: Storage, cid: int, run_id: int, placers: frozenset[int]
-) -> bool:
-    """Whether the run ``run_id`` was started by one of ``placers``: its
-    first input entry was placed by that task (a compaction's idle drain,
-    DE29c, or a followed run's ending boundary). A run a host admission
-    started is not."""
-    from .product_binding import run_membership
+    storage: Storage, value: Tree, run_id: int, placers: frozenset[int]
+) -> frozenset[int] | None:
+    """The runs from ``run_id`` back to one of ``placers``, if ``run_id``
+    descends from them, else ``None``.
+
+    A run's first input entry names the task that placed it: a compaction's
+    idle drain (DE29c) or the ending boundary of an earlier run (its
+    generation or a retry of it). The chain is followed back run by run, so
+    a run whose predecessor the caller never observed still counts. A run a
+    host admission started is not drained by anyone."""
+    from .product_binding import generation_run, run_membership
     from .records import ConversationId, EntryId, SubmissionId
 
-    run = run_membership(storage, cid, run_id)
-    first = storage.submission(SubmissionId(run["inputs"][0]))
-    entry_id = None if first is None else first.to_tree().get("entry")
-    if type(entry_id) is not int:
-        return False
-    found = storage.entry(EntryId(entry_id), conversation_id=ConversationId(cid))
-    if found is None:
-        return False
-    return found.entry.to_tree().get("byTaskId") in placers
+    cid = value["conversation"]
+    chain: set[int] = set()
+    current = run_id
+    while True:
+        run = run_membership(storage, cid, current)
+        first = storage.submission(SubmissionId(run["inputs"][0]))
+        entry_id = None if first is None else first.to_tree().get("entry")
+        if type(entry_id) is not int:
+            return None
+        found = storage.entry(EntryId(entry_id), conversation_id=ConversationId(cid))
+        if found is None:
+            return None
+        placer = found.entry.to_tree().get("byTaskId")
+        if type(placer) is not int:
+            return None
+        chain.add(current)
+        if placer in placers:
+            return frozenset(chain)
+        earlier = generation_run(storage, value, placer)
+        if earlier is None or earlier >= current:
+            return None
+        if earlier in placers:
+            return frozenset(chain)
+        current = earlier

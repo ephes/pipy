@@ -829,3 +829,66 @@ def test_a_handoff_executes_the_run_another_compactions_summary_starts(
             assert seen["submissions"][follow.submission_id]["status"] == "done"
 
     asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+def test_an_idle_compact_follows_its_run_chain_in_order(
+    product: Product,
+) -> None:
+    """DE43c3 round 21: an idle ``compact()`` whose summary drain starts the
+    kept item's run also executes the runs that run's ending starts, one
+    after another, even when its observer sees only the last of them: the
+    chain is followed back to the summary, not just one link."""
+
+    class Holds(Script):
+        def __init__(self) -> None:
+            super().__init__()
+            self.holds = {i: (threading.Event(), threading.Event()) for i in (3, 4)}
+
+        def post_json(self, url: str, **kwargs: Any) -> Any:
+            hold = self.holds.get(len(self.bodies))
+            if hold:
+                hold[0].set()
+                assert hold[1].wait(8)
+            return super().post_json(url, **kwargs)
+
+    async def exercise() -> None:
+        wire = Holds()
+        async with await product.open(wire) as p:
+            await product.turns("1", "2", "3")
+            failed = await p.submit_continue()
+            await p.follow_up("kept")
+            await p.resume()
+            original = p._root_state
+            ready, permit = asyncio.Event(), asyncio.Event()
+
+            async def delay(root: Any, value: Any) -> Any:
+                # The observer looks at the failed run only once the chain
+                # moved past the kept item's run.
+                if root["id"] == failed.generation_task_id:
+                    ready.set()
+                    await permit.wait()
+                return await original(root, value)
+
+            p._root_state = delay
+            compacting = asyncio.create_task(p.compact())
+            try:
+                await asyncio.wait_for(ready.wait(), 5)
+                assert await asyncio.to_thread(wire.holds[3][0].wait, 5)
+                follow = await p.submit("first busy input")
+                tail = await p.submit("second busy input")
+                wire.holds[3][1].set()
+                assert await asyncio.to_thread(wire.holds[4][0].wait, 5)
+                permit.set()
+                # Without the chain the observer pauses the scheduler here.
+                await asyncio.sleep(0.3)
+                wire.holds[4][1].set()
+                await asyncio.wait_for(compacting, 5)
+                for receipt in (follow, tail):
+                    status = await p.submission_status(receipt.submission_id)
+                    assert status.to_tree()["status"] == "done"
+            finally:
+                permit.set()
+                for _reached, gate in wire.holds.values():
+                    gate.set()
+
+    asyncio.run(asyncio.wait_for(exercise(), 25))
