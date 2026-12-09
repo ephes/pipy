@@ -773,8 +773,9 @@ uv run pytest tests/durable/test_session_batch_writer.py \
 ```
 
 Pi writes `pi-close-admitted.json` in the durable package. The native Memory
-and SQLite directories contain `native-close.json`. DE26 will extend the
-writer drain to deferred changes. Every condition of DE16/P10, the wider
+and SQLite directories contain `native-close.json`. DE26 extends the
+writer drain to deferred changes: a clean close stores everything held before
+it releases the store (`test_deferred_progress.py::test_a_clean_close_stores_everything_held`). Every condition of DE16/P10, the wider
 cancellation contract, holds on 2026-12-09.
 
 

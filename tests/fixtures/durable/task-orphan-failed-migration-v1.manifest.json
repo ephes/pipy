@@ -3,7 +3,7 @@
   "phase": "task-orphan-failed-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_task_too_old": "98e1bb46b4ccbca2f380b5e454fb51eadff519ad340a4bb1ad56ca82c2a9c938"
+    "orphan_task_too_old": "763a02991f81aa1f1b8b844de7347d0fdb55bbcd6e64750a4603573acac7c3b4"
   },
   "closure": {
     "CHANGELOG.md": "c60db61964eef9e3c6793bf6f4f70f7a56ddae8c59b9fa1747fcc9a3f8d171a6",
@@ -20,7 +20,7 @@
     "docs/durable-restart-parking.md": "3cc77d706edef243616666ed9f5ab7bdc3f863a7bd42954cdcf5a149829872b7",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
-    "docs/durable-task-runtime.md": "44d30e90f86ac3a328cbe36b4ce2228363a564924f62044c6ee1091b7bf7ba48",
+    "docs/durable-task-runtime.md": "74269f4c66adfda9dad1d952b1cab604064d72d692991042fa2856f59570cbe3",
     "docs/durable-tools.md": "bde2354f71c5159c4aa093b14076b6fdb43b1ac0452738dae5322f60ff75158d",
     "docs/evidence/2026-10-28-de14b2-live-restart-policy.md": "bf52efd58771c920f0517a5b6bc609417b56bee56a78e735212bcd127baa7baa",
     "docs/evidence/de14b3-definition-publication.md": "8728c98e034a584f0cc6f55983e1c82ce13632af04b7f2b27687905e2fe641d3",
