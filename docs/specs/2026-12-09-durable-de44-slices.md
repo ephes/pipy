@@ -115,27 +115,43 @@ Never list a stage as a session or make another identity at a reserved path.
 
 *Routed identities.* Discovery resolves DE41 route records before any
 ambiguity check or latest choice: one migrated identity is one candidate,
-listed at the frozen source's bucket position, with the routed kind and
-target, wherever the SQLite destination lives. The frozen JSONL and its
-store are never two candidates, and an out-of-bucket destination is not
-listed on its own. After `reverse` the JSONL is selected again and the
-retained store is reachable only by its exact path. A damaged route is
-one candidate that refuses with the recovery action. Test activation and
-reversal with an in-bucket and an out-of-bucket destination, by ID, prefix,
-`-c`, `-r` and the picker.
+listed in the frozen source's bucket, with the routed kind and target,
+wherever the SQLite destination lives. The frozen JSONL and its store are
+never two candidates, and an out-of-bucket destination is not listed on
+its own. Decision: a routed candidate's recency is the later of the route
+publication time and the selected target's last committed write, read
+passively from its private metadata (file modification time for a JSONL
+target), never from the frozen file. After `reverse` the JSONL is selected
+again; the retained store is reachable by exact path only for passive
+inspection and the viewer, and an exact-path writer open still refuses
+with DE41's `staged_import`. A damaged route is one candidate that refuses
+with the recovery action. Test activation and reversal with an in-bucket
+and an out-of-bucket destination, by ID, prefix, `-c`, `-r` and the
+picker, including another session whose last activity falls between
+activation and a later SQLite write.
 
-*New sessions from an existing one.* Startup `--fork`, a confirmed
-foreign-workspace selection that copies the session, and TUI `/fork` or
-clone create a new outer identity and file; they never use the DE30
-in-store `fork`/`clone`, which rebinds the source store. Decision: the
-new session's kind follows the source. A JSONL source forks into JSONL
-under switch 0 and into a new SQLite store seeded by the DE41 import of
-the selected branch under switch 1. A SQLite source always produces a new
-SQLite store (no JSONL is fabricated), under either value. This slice
-delivers that store-to-store branch copy with its cuts (before and after
-the new store's publish, lost acknowledgement): the source keeps its
-original branch, head and run, and both identities reopen independently
-in fresh processes.
+*New sessions from an existing one.* Every ordinary child creation keeps
+its native contract: startup `--fork`, a confirmed foreign-workspace copy,
+TUI `/fork` and `/clone`, RPC `fork` and `clone`, and
+`ProductSession.fork()`/`clone()` (sync and async). Each creates a fresh
+outer identity and file in the native child directory and moves the
+lifetime to the child; the source file, route, branch, head and run stay
+unchanged. None of them uses the DE30 in-store `fork`/`clone`, which
+rebinds the source store; that remains an explicit durable operation.
+Decision: the child's kind follows the source. A JSONL source yields a
+JSONL child under switch 0 and a born-durable SQLite child under switch 1.
+A SQLite source always yields a SQLite child (no JSONL is fabricated).
+DE41 staging is not reused for children: it needs the whole tree, an
+exclusive source fence and activation. DE44a instead delivers one shared
+child builder: it takes the selected root-to-leaf branch from the guarded
+active writer (or, for an unopened source, a passive snapshot validated
+like a DE41 stage), maps IDs as the native fork does, and publishes a new
+store whose header binds its own identity and records the source only as
+provenance, with no route. Cuts: before and after the child's publish and
+after a lost acknowledgement. The child is either absent or a playable
+store with zero inputs under its own identity; the source route and file
+are byte-identical; both identities reopen independently in fresh
+processes. DE44c, e and f call this builder from their adapters.
 
 **DE44b — migration controls.** Expose explicit `pipy durable migrate`
 actions `stage`, `validate`, `activate` and `reverse` for one source,

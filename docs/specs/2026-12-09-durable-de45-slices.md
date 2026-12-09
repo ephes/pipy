@@ -147,7 +147,8 @@ sequences, settled outcomes, usage, display keys and counts.
 | Cut family | Observation required |
 | --- | --- |
 | Before admission commits | Zero accepted input, run, conversation writes and effects; a resend is a first admission. |
-| After admission: committed intent, external effect, saved receipt, commit before client ack | A stored prefix and one result owned by the original run; a resend deduplicates to it; no success invented for an unsafe uncertain effect. Report paid uncertainty before receipt. |
+| After queued admission (busy steer/follow-up) | The same queued submission and request key; a resend with the same request ID returns it; later placement into a run or withdrawal happens exactly once. |
+| After run admission: committed intent, external effect, saved receipt, commit before client ack | A stored prefix and one result owned by the original run; a resend deduplicates to it; no success invented for an unsafe uncertain effect. Report paid uncertainty before receipt. |
 | Partial/flush, retry deadline, poll/cancel, abort mark, owner/child end, boundary/fork | Stored partial only survives a kill, wake resumes at its deadline, no post-mark run write, final queue selection and child outcome once. Recheck clean-close differences. |
 | WASI issue/delivery/ack/release, successful store/result | With DE36–38, reorder nested completions, lose an ack, change code/inputs and compare divergence with successful catch-up. No new effect before the historical gate; one store/result. |
 | Portable JSONL sidecars/marker/unlink; failed read, commit and close | Truncated unconfirmed tail versus confirmed corruption, stored prefix on lost ack, refusal and actual lease release. Compare to Memory and SQLite and document filesystem durability assumptions. |
@@ -198,20 +199,21 @@ storage round trips and the fraction of total time spent inside storage.
 SQLite at its measured native latency, recorded separately from injected
 delay. *Gain* is a throughput ratio: for repeat k, g_k = (completed
 runs/s of grouped Pi) / (runs/s of its serial control) − 1, pairing the
-two engines' k-th measured runs; the decision uses the median of g_1..g_5.
-Latency metrics are reported, not decisive. Retain D1 if g's budgets pass
-and the median gain is below 25% in local SQLite at 32 conversations for
-both the one-tool and parallel-tool workloads. If either local workload
-has a median gain of at least 25%, D1 is replaced only if g_k ≥ 25% in at
-least four of the five pairs and pipy spends at least 25% of elapsed run
-time waiting for the serialized storage line (use critical-path intervals,
-avoid counting overlapping waits twice). Then require a separate
-group-commit design/implementation, including U13–17, and rerun f/g and
-the crash suite before h. If the median reaches 25% but only three or
-fewer pairs do, repeat one full set of five pairs and retain both sets;
-the second set decides by the same rule, and a second split result keeps
-D1 with the measured reason. If pipy's storage wait stays below 25%,
-retain D1 with the measured reason.
+two engines' k-th measured runs; latency metrics are reported, not
+decisive. Apply the rule to the one-tool and the parallel-tool workload
+separately, each in local SQLite at 32 conversations. A workload
+*qualifies* when the median of g_1..g_5 is at least 25%, g_k ≥ 25% in at
+least four of the five pairs, and pipy spends at least 25% of elapsed run
+time waiting for the serialized storage line in that workload (use
+critical-path intervals, avoid counting overlapping waits twice). A
+workload whose median reaches 25% but with three or fewer qualifying
+pairs repeats one full set of five pairs; both sets are retained and the
+second decides for that workload alone. Decision: if g's budgets pass and
+no workload qualifies, retain D1 with the measured reason. If any one
+workload qualifies, D1 is replaced: require a separate group-commit
+design/implementation, including U13–17, and rerun f/g and the crash
+suite before h. A pipy storage wait below 25% means that workload does
+not qualify, whatever Pi's gain.
 A failed budget always requires a scoped repair and rerun. A noisy or
 incomplete comparison is an open measurement. Report the slow-storage
 results even when the local case keeps D1. The bridge's historical ~30%
