@@ -254,7 +254,14 @@ records why.
    *publication* operation (a sidecar append or flush, the markers'
    append) poisons the instance, as Pi: `append_file` reports no byte
    count, so a failed append may have left bytes that a later commit at
-   the same sequence would contradict. Reclamation operations never
+   the same sequence would contradict. The poisoning window runs from
+   the first append to the successful adoption and covers every exit,
+   not only `OSError`: any exception (including `KeyboardInterrupt` or
+   another `BaseException`) raised after the first append started and
+   before adoption completed poisons the instance before it
+   propagates, so a caught interrupt can never leave the instance
+   serving state older than its files or reusing a published sequence.
+   Reclamation operations never
    poison (decision 6). Readers block on
    the backend's lock for the duration of an append, which is Pi's
    observable "reads wait".
@@ -283,7 +290,7 @@ records why.
    filesystems, creates the directory `0700` and new files `0600`
    whatever the umask, refuses at `open` a directory or store file with
    any group or other permission bit, and keeps SQLite's explicit modes (D9: `create`
-   refuses an existing `main.jsonl` or sidecar and writes an empty
+   refuses a non-empty directory (below) and writes an empty
    `main.jsonl` before anything else, `open` refuses a missing directory
    and a directory without `main.jsonl` before any file is changed, so a
    directory of sidecars alone is never treated as unconfirmed and
@@ -301,17 +308,24 @@ records why.
    parameter of the factory, which still takes the lock on the real
    directory.
 
-   **Store file names are exact.** Pi matches file names
-   case-sensitively, and on a case-insensitive filesystem `DOC-2.JSONL`
-   is the file an append to `doc-2.jsonl` reaches. Before any write the
-   open lists the directory and refuses it when an entry matches a
-   store name (`main.jsonl`, `lock`, `doc-<id>.jsonl`,
-   `task-<id>.jsonl`, their `.reclaim` names) only after case folding
-   or Unicode normalization, so every file the backend will touch is
-   one it listed and checked under its exact name. DE40c adds a
-   case-variant sidecar, a case-variant `.reclaim` link and a
-   case-variant `main.jsonl` on a case-insensitive filesystem (the
-   default on macOS), each refusing the open with its target unchanged.
+   **The directory holds only store files.** Instead of guessing which
+   names a filesystem treats as aliases (case folding, Unicode
+   normalization, HFS+ ignoring characters such as U+200C), the
+   factory keeps the directory exclusive: `create` requires a missing
+   or empty directory, and `open`, before any write, lists the
+   directory and refuses it if any entry's name is not exactly one of
+   the names the backend generates: `main.jsonl`, `lock`,
+   `doc-<id>.jsonl`, `task-<id>.jsonl` and `<sidecar>.reclaim` for
+   those sidecars, with `<id>` the canonical decimal spelling of a
+   safe integer. An alias of a store file therefore exists only as an
+   entry with another name, which refuses the open, and recovery's
+   removal of leftover `.reclaim` files touches only names the backend
+   generates, never an unrelated file. Pi's directories hold only these
+   names (plus no `lock`), so they pass. DE40c covers a case variant, a
+   normalization variant and a U+200C variant of a sidecar, of a
+   `.reclaim` link and of `main.jsonl`, and an unrelated `notes.reclaim`
+   and `notes.txt`: each refuses the open with every file unchanged, and
+   `create` on a non-empty directory is refused.
 
    **Store files are regular files.** Recovery truncates and appends to
    every sidecar it lists, and `LocalExecutionEnv` follows symbolic links,
@@ -512,6 +526,10 @@ written) at the n-th append, flush, truncate, rename or remove:
   a batch's markers in one write and a shorter prefix recovered from a
   torn one.
 - **Native rules.** Decision 5: every failed publication operation poisons,
+  and an exception raised between a successful marker append and
+  adoption (an injected `KeyboardInterrupt` at that boundary, caught by
+  the test) poisons too: the next read and commit raise
+  `JsonlStoragePoisonedError`, and a reopen holds the batch;
   adoption only after the marker write (a reader blocked during the append
   never sees the batch before it is in `main.jsonl`). Decision 6: a
   receipt that commits a delta to the current-only document whose base
@@ -627,7 +645,13 @@ with the committed fixtures (0 equal, 1 mismatch, 2 invalid):
   records the files' bytes, the operations in order and the reads; native
   runs the same steps and compares: file bytes equal except decision 3's
   values, operation order equal (decision 5 does not change the order),
-  reads equal.
+  reads equal. The only other exceptions are decision 16's task cases,
+  pinned with both expected layouts: for a live, terminal, live task in
+  one call, Pi's sidecar holds the final record after a `.reclaim`
+  write and rename and native's holds every live record with no
+  replacement; for both that history and the three-call one, Pi's
+  reopen refusal is pinned and native's reopen state is compared with
+  Memory.
 - **Cross-implementation directories.** Pi writes a directory per
   scenario (every write type, a reclaiming history, torn marker and
   sidecar tails, an unconfirmed tail) and native opens it, recovers it and
@@ -691,8 +715,9 @@ JSONL; they close with the delivered revision's gates. P42 stays OPEN
   reopened by native and refused by Pi's parser; a live task record
   superseded by a later terminal write is optional on native's replay
   (decision 16).
-- No public `FileSystem`-generic writable open, and `open` refuses a
-  directory without `main.jsonl` (decision 7).
+- No public `FileSystem`-generic writable open, `open` refuses a
+  directory without `main.jsonl` or with any entry that is not a store
+  name, and `create` needs a missing or empty directory (decision 7).
 - Synchronous calls: native readers block during an append; Pi's
   readers await it.
 - Error classes: `JsonlCorruptionError` is a `StorageCorruption`,
