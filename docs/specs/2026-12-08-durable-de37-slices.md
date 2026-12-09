@@ -200,9 +200,12 @@ records why. Numbered from 1 for this spec.
    writes as pending (`pendingWrites` in `RUN_DOC`; if `result` is there,
    it returns it and changes nothing), and the writes are applied to
    `STORE_DOC` (deletes, then sets) in the commit that saves the call's
-   receipt, through a registration hook DE37a adds (`on_receipt(tx)`,
-   called by `_Tool.receive` in its receipt transaction; codemode's reads
-   `pendingWrites` and applies them). The receipt is saved after
+   receipt, through a registration hook DE37a adds (`on_receipt(tx,
+   completed)`, called by `_Tool.receive` in its receipt transaction;
+   `completed` is true only when the receipt holds the result the port
+   returned, not a harness failure from a port exception or an invalid
+   result). Codemode's hook applies `pendingWrites` only when `completed`
+   is true; a failed receipt never publishes them. The receipt is saved after
    `afterTool`, so hooks act as on any completion and nothing bypasses
    them; an abort or a restart-limit ending before the receipt leaves the
    store unchanged, matching what the model sees. A rerun after a cut
@@ -598,8 +601,15 @@ Memory and SQLite (SQLite with a reopen between steps):
   with the restart-limit error and the store is unchanged. A
   conversation abort that lands between the result's commit and the
   receipt (test hook): the call settles interrupted and the store is
-  unchanged. SIGKILL after the script ended and before the result's
-  commit: the rerun replays (DE36) and the writes land once; a failed
+  unchanged. A fault injected after `_complete` and before the port
+  returns (the port raises): the receipt is a harness failure and the
+  store is unchanged. A cut at the receipt's own commit: a commit that
+  rolls back leaves neither receipt nor writes (the reopen returns the
+  stored result and the next receipt applies them once); a receipt that
+  committed but whose acknowledgement was lost wins on reopen and the
+  writes are not applied again. SIGKILL after the script ended and
+  before the result's commit: the rerun replays (DE36) and the writes
+  land once; a failed
   script, a diverged rerun, a fingerprint, version or deadline refusal
   change no value.
 - **Exact values.** A key set to `1`, then to `1.0`, then `0.0`, then

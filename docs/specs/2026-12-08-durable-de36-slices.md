@@ -338,7 +338,12 @@ records why. Numbered from 1 for this spec.
    storage holds both the outcome and the children's end or neither,
    also when the commit reached storage and failed only before its
    acknowledgement (SQLite can do that): the reopen's first commit then
-   finds `result` and returns it (DE35b), and otherwise replays. DE35b's tests that
+   finds `result` and returns it (DE35b), and otherwise replays. This
+   holds while the call has restart budget left: when the reopen finds
+   the budget used up, `_Tool.execute` ends the call with the
+   restart-limit error before codemode reads `RUN_DOC`, as for every
+   tool, and the stored result is not delivered (DE37a applies no store
+   writes then). DE35b's tests that
    expected an invocation failure from an attempt error now expect the
    stored error result. (c) Before its closing commit, the
    attempt waits until every tool call it launched has passed its
@@ -668,7 +673,9 @@ event:
   before that commit (the hook blocks after the kill) leaves neither,
   and the reopen replays to the uninterrupted output; a closing commit
   that lands and then fails before its acknowledgement (test hook)
-  leaves both, and the reopen returns the stored result; a closing
+  leaves both, and the reopen returns the stored result; with the
+  restart budget used up, the same reopen ends with the restart-limit
+  error; a closing
   callback that raises (test hook in `end_nested`), and a closing
   commit whose assembly fails after `end_nested` returned (test hook),
   fail the session, nothing is stored, and the reopen replays; a conversation abort that
