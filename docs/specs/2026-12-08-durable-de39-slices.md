@@ -604,8 +604,11 @@ Defaults unchanged: nothing uses the package yet.
   ending (reservation cut-offs, phase and abort faults, the built-in
   `task_interrupted` endings) reports after a commit that returned, and
   after one that raised only when that commit's transaction has a storage
-  receipt (`_TxCore.stored`, set when the backend received the batch; an
-  invocation remembers the transaction of its latest runtime commit).
+  receipt (`_TxCore.stored`, set by the receive callback as the backend
+  acknowledges the batch, also when the Session fails meanwhile). A
+  built-in ending holds the receipt of its own last commit in a context
+  variable (`scheduler_reports.after_ending`), so a concurrent commit of
+  the same task cannot replace it (review round 4).
   The task's current row is no proof: another commit may have ended it,
   and a publication scope that raises leaves the scheduler's index
   behind.

@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import math
 from collections.abc import Awaitable, Callable
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
 from .reports import Report, ReportFrom, ReportTask
@@ -181,6 +182,13 @@ def fault_stored(
 
 T = TypeVar("T")
 
+# The receipt holder of the ending commit running in this context
+# (:func:`after_ending`); ``TaskScheduler._gated`` puts each commit's
+# transaction there.
+ENDING: ContextVar[list[AsyncTx] | None] = ContextVar(
+    "pipy_durable_ending_receipt", default=None
+)
+
 
 async def after_ending(
     runtime: TaskRuntime,
@@ -192,19 +200,22 @@ async def after_ending(
     """Await a built-in task's ending ``commit`` and then report it as
     ``task_interrupted`` (Pi): after a commit that returned, or one that
     raised after its storage receipt (:func:`stored`): the receipt of the
-    invocation's last runtime commit inside ``commit``. ``reason`` gives ``None``
+    last runtime commit ``commit`` made, held for this ending alone (a
+    context variable, so a concurrent commit of the task cannot replace it). ``reason`` gives ``None``
     when the commit did not end the task for crashes. ``restarts`` is the
     restart count the ending decided on, as stored (a missing or unreadable
     count reports 0). The callables are read after the commit, so a commit
     callback may fill them in."""
-    invocation = runtime._invocation
-    invocation.committing = None
+    holder: list[AsyncTx] = []
+    token = ENDING.set(holder)
     try:
         result = await commit
     except BaseException:
-        if stored(invocation.committing):
+        if stored(holder):
             _interrupted(runtime, message(), reason(), restarts())
         raise
+    finally:
+        ENDING.reset(token)
     _interrupted(runtime, message(), reason(), restarts())
     return result
 

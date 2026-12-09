@@ -164,9 +164,6 @@ class _Invocation:
     outdated: object = _UNREPORTED
     # The agent source's registry snapshot of the running phase (DE23b).
     snapshot: RegistrySnapshot[Any] | None = None
-    # DE39b: the transaction of the invocation's latest runtime commit, whose
-    # storage receipt tells a stored ending from a rolled-back one.
-    committing: AsyncTx | None = None
     retired: concurrent.futures.Future[None] = field(
         default_factory=concurrent.futures.Future
     )
@@ -2144,8 +2141,14 @@ class TaskScheduler(TaskGraphViewing):
     ) -> T:
         self._check(invocation)
 
+        # DE39b: an ending commit's own receipt holder (``after_ending``).
+        ending = reports.ENDING.get()
+        if ending is not None:
+            ending.clear()
+
         async def apply(tx: AsyncTx) -> T:
-            invocation.committing = tx
+            if ending is not None:
+                ending[:] = [tx]
             record = await tx.task(invocation.task_id)
             self._check(invocation)
             if record is None:
@@ -2166,7 +2169,6 @@ class TaskScheduler(TaskGraphViewing):
                 value = await value
             return value
 
-        invocation.committing = None
         return await self._session._acommit(
             apply,
             at_grant=lambda: self._check(invocation),

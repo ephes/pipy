@@ -862,6 +862,51 @@ def test_a_stored_fault_reports_although_its_publication_scope_raised(host):
     ]
 
 
+def test_a_fault_acknowledged_while_the_session_failed_is_reported(host):
+    """Review round 4: the Session fails while the step commit's storage call
+    runs, after the backend acknowledged the fault. The receipt is recorded
+    as it arrives, so the durable fault is reported although the commit
+    raises ``SessionFailed`` and publishes nothing."""
+    thrown = RuntimeError("phase threw")
+
+    async def run(task, runtime, context):
+        raise thrown
+
+    failing = _task("test.failing", {"run": run})
+    h = host(storage=ObservedStorage)
+    h.registry.install(Extension("jobs", tasks=(failing,)))
+    cid, task_id = h.create(failing)
+    elsewhere = RuntimeError("failed elsewhere")
+
+    def after(writes):
+        for write in writes:
+            tree = write.to_tree()
+            if (
+                tree["type"] == "task"
+                and tree["value"]["id"] == task_id
+                and tree["value"]["state"]["status"] == "terminal"
+            ):
+                h.session.fail(elsewhere)
+
+    h.storage.after_commit = after
+    h.scheduler.resume()
+    h.eventually(lambda: bool(h.of("storage_failed")) and bool(h.of("task_faulted")))
+    try:
+        h.close()
+    except Exception:  # noqa: BLE001 - the Session failed on purpose
+        pass
+    assert h.of("storage_failed") == [Report("storage_failed", elsewhere)]
+    assert h.of("task_faulted") == [
+        Report(
+            "task_faulted",
+            thrown,
+            task=ReportTask(task_id, "test.failing", cid),
+            extension="jobs",
+            reason="threw",
+        )
+    ]
+
+
 def test_a_raising_session_clock_is_reported_once_and_wall_time_serves(
     backend, tmp_path
 ):

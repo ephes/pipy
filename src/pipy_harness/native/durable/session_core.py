@@ -1216,11 +1216,10 @@ class Session(ConversationWatching):
         taken, writes = self._take_held(core, writes)
         try:
             # Once admitted, caller cancellation does not interrupt settlement.
-            seq, rejected = self._store(writes)
+            seq, rejected = self._store(writes, core)
         except BaseException:
             core.discard()  # _store failed the owner
             raise
-        core.stored = True
         try:
             self._settle_stored(core, writes, seq, rejected, view, publish=publish)
         finally:
@@ -1382,7 +1381,7 @@ class Session(ConversationWatching):
                 core.discard()
             elif within is None or not self._hold(core, within):
                 taken, writes = self._take_held(core, writes)
-                commit = partial(self._store, writes)
+                commit = partial(self._store, writes, core)
                 try:
                     seq, rejected = await asyncio.get_running_loop().run_in_executor(
                         None, commit
@@ -1390,7 +1389,6 @@ class Session(ConversationWatching):
                 except BaseException:
                     core.discard()  # _store failed the owner
                     raise
-                core.stored = True
                 try:
                     self._settle_stored(core, writes, seq, rejected, view)
                 finally:
@@ -1402,7 +1400,7 @@ class Session(ConversationWatching):
         return result
 
     def _store(
-        self, writes: tuple[StorageWrite, ...]
+        self, writes: tuple[StorageWrite, ...], core: _TxCore | None = None
     ) -> tuple[Seq, BaseException | None]:
         """Store ``writes`` as one batch (deviation D1), judged as Pi's writer does.
 
@@ -1412,13 +1410,15 @@ class Session(ConversationWatching):
         failed while the call ran raises ``SessionFailed`` with its first error
         and publishes nothing. Without a receipt the owner fails and this
         raises: the call's error, its refusal, or ``RuntimeError`` for a result
-        that reports nothing stored and nothing refused.
+        that reports nothing stored and nothing refused. ``core`` notes the
+        receipt as it arrives (DE39b), also when this raises.
         """
         receipts: dict[int, Seq] = {}
+        receipt = receipts.__setitem__ if core is None else core.receiver(receipts)
         result: CommitResult | None = None
         rejected: BaseException | None = None
         try:
-            result = self._owner.storage.commit((writes,), receipts.__setitem__)
+            result = self._owner.storage.commit((writes,), receipt)
         except BaseException as error:  # noqa: BLE001 - judged below, like Pi's writer
             rejected = error
         failed = self._owner.failure

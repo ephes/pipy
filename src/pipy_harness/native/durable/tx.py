@@ -1185,7 +1185,7 @@ class _TxCore:
         self._adopted = False
         self._aborted = False
         # The batch has a storage receipt (DE39b): the commit is durable even
-        # when the storage call raised after it.
+        # when the storage call raised after it (see ``receiver``).
         self.stored = False
         self._has_table_write = False
         self._admitting = False
@@ -1207,6 +1207,16 @@ class _TxCore:
         self._table_count = 0
 
     # -- phase and lifecycle helpers ---------------------------------------
+
+    def receiver(self, receipts: dict[int, Seq]) -> Callable[[int, Seq], None]:
+        """The storage call's ``receive``: note each batch's seq in
+        ``receipts`` and mark this transaction stored as it arrives."""
+
+        def receive(index: int, seq: Seq) -> None:
+            receipts[index] = seq
+            self.stored = True
+
+        return receive
 
     def _enter(self) -> None:
         """Prologue: open first (Pi ``#assertOpen``), then thread affinity."""
