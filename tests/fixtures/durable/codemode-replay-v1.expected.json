@@ -66,7 +66,7 @@
               "cpu_margin_seconds": 5.0
             },
             "store": {},
-            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude b00722193507b01c, deterministic 1, memory 268435456"
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 643a6349f00e73dc, deterministic 1, memory 268435456"
           }
         },
         "journal": {
@@ -252,7 +252,7 @@
             "store": {
               "k": "\"other\""
             },
-            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude b00722193507b01c, deterministic 1, memory 268435456"
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 643a6349f00e73dc, deterministic 1, memory 268435456"
           }
         },
         "journal": {
@@ -366,7 +366,7 @@
               "cpu_margin_seconds": 5.0
             },
             "store": {},
-            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude b00722193507b01c, deterministic 1, memory 268435456"
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 643a6349f00e73dc, deterministic 1, memory 268435456"
           }
         },
         "journal": {
@@ -522,7 +522,7 @@
             "store": {
               "stop": "true"
             },
-            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude b00722193507b01c, deterministic 1, memory 268435456"
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 643a6349f00e73dc, deterministic 1, memory 268435456"
           }
         },
         "journal": {
@@ -698,7 +698,7 @@
         "output": [
           {
             "type": "text",
-            "text": "The script cannot resume: the sandbox changed since it started (another sandbox -> cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude b00722193507b01c, deterministic 1, memory 268435456)."
+            "text": "The script cannot resume: the sandbox changed since it started (another sandbox -> cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 643a6349f00e73dc, deterministic 1, memory 268435456)."
           }
         ],
         "isError": true
@@ -774,7 +774,7 @@
               "cpu_margin_seconds": 5.0
             },
             "store": {},
-            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude b00722193507b01c, deterministic 1, memory 268435456"
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 643a6349f00e73dc, deterministic 1, memory 268435456"
           }
         },
         "journal": {
@@ -914,7 +914,7 @@
               "tool": "false",
               "q": "\"github\""
             },
-            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude b00722193507b01c, deterministic 1, memory 268435456"
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 643a6349f00e73dc, deterministic 1, memory 268435456"
           }
         },
         "journal": {
@@ -1066,7 +1066,7 @@
               "tool": "false",
               "q": "\"echo\""
             },
-            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude b00722193507b01c, deterministic 1, memory 268435456"
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 643a6349f00e73dc, deterministic 1, memory 268435456"
           }
         },
         "journal": {
@@ -1187,7 +1187,7 @@
               "cpu_margin_seconds": 5.0
             },
             "store": {},
-            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude b00722193507b01c, deterministic 1, memory 268435456"
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 643a6349f00e73dc, deterministic 1, memory 268435456"
           }
         },
         "journal": {
@@ -1336,7 +1336,7 @@
               "cpu_margin_seconds": 5.0
             },
             "store": {},
-            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude b00722193507b01c, deterministic 1, memory 268435456"
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 643a6349f00e73dc, deterministic 1, memory 268435456"
           }
         },
         "journal": {
@@ -1527,7 +1527,7 @@
               "cpu_margin_seconds": 5.0
             },
             "store": {},
-            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude b00722193507b01c, deterministic 1, memory 268435456"
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 643a6349f00e73dc, deterministic 1, memory 268435456"
           }
         },
         "journal": {
@@ -1764,7 +1764,7 @@
               "cpu_margin_seconds": 5.0
             },
             "store": {},
-            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude b00722193507b01c, deterministic 1, memory 268435456"
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 643a6349f00e73dc, deterministic 1, memory 268435456"
           }
         },
         "journal": {
@@ -1920,7 +1920,7 @@
               "cpu_margin_seconds": 5.0
             },
             "store": {},
-            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude b00722193507b01c, deterministic 1, memory 268435456"
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 643a6349f00e73dc, deterministic 1, memory 268435456"
           }
         },
         "journal": {

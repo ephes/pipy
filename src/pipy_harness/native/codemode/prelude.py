@@ -638,8 +638,9 @@ def _no_surrogates(text: str) -> None:
     decision 4)."""
 
     try:
-        # Strict UTF-8 encodes every code point but these.
-        text.encode("utf-8")
+        # Strict UTF-8 encodes every code point but these; ``str.encode``
+        # itself, so a ``str`` subclass cannot answer for its value.
+        str.encode(text, "utf-8")
     except UnicodeEncodeError:
         raise ValueError(
             "store() keys and values cannot hold surrogate code points"

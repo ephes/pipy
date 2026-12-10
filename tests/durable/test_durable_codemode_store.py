@@ -75,6 +75,19 @@ WRITES = (
 )
 
 
+# A value the scripts above delete, there before each call (review round 1).
+SEED = {"gone": '"old"'}
+SEEDED = ({"values": SEED}, 0)
+WRITTEN = {"k": '[1,"two"]', "n": "1152921504606846977"}
+
+
+def seed(session: Session, cid: int) -> None:
+    def write(tx: Any) -> None:
+        tx.doc(STORE_DOC, conversation_id=cid)["values"].update(SEED)
+
+    session.commit(write)
+
+
 def turns(codes: list[str]) -> list[Any]:
     """Responses for one codemode call per turn (Pi's faux provider answers
     by the number of assistant messages)."""
@@ -370,6 +383,21 @@ def test_the_prelude_store_refuses_surrogates_also_for_the_ordinary_tool():
         with pytest.raises(ValueError, match="cannot hold surrogate code points"):
             store.store(key, value)
     assert store.writes() == []
+
+
+class Lenient(str):
+    """A ``str`` whose own ``encode`` lets surrogates through."""
+
+    def encode(self, encoding: str = "utf-8", errors: str = "strict") -> bytes:
+        return str.encode(self, encoding, "surrogatepass")
+
+
+def test_a_str_subclass_cannot_answer_for_its_surrogates():
+    """Review round 1: the check encodes the underlying string."""
+    store = ScriptStore({})
+    with pytest.raises(ValueError, match="cannot hold surrogate code points"):
+        store.store(Lenient("a" + chr(0xD800)), 1)
+    assert store.writes() == []
     store.store("\U0001f600", "\U0001f600")
     assert store.writes() == [["\U0001f600", '"\U0001f600"']]
 
@@ -406,13 +434,11 @@ def conversation_of(session: Session) -> int:
 def test_the_durable_tool_writes_no_custom_entry(steps):
     host = steps.host([WRITES])
     cid = host.create()
+    seed(steps.session, cid)
     host.submit(cid)
     kinds = {row["kind"] for row in entries(steps.session, cid)}
     assert not any("custom" in kind for kind in kinds), kinds
-    assert store_values(steps.session, cid) == {
-        "k": '[1,"two"]',
-        "n": "1152921504606846977",
-    }
+    assert store_values(steps.session, cid) == WRITTEN
 
 
 # -- the writes land with the receipt ---------------------------------------------------
@@ -420,25 +446,24 @@ def test_the_durable_tool_writes_no_custom_entry(steps):
 
 @needs_runtime
 def test_a_failed_script_changes_no_value(steps):
-    host = steps.host(['store("k", 1)\nraise RuntimeError("no")\n'])
+    host = steps.host(['store("gone")\nstore("k", 1)\nraise RuntimeError("no")\n'])
     cid = host.create()
+    seed(steps.session, cid)
     host.submit(cid)
     (result,) = codemode_results(steps.session, cid)
     assert result.is_error
-    assert store_values(steps.session, cid) is None
+    assert store_values(steps.session, cid) == SEED
 
 
 @needs_runtime
 def test_writes_apply_when_after_tool_rewrites_the_success_to_an_error(steps):
     host = steps.host([WRITES], hook="to_error")
     cid = host.create()
+    seed(steps.session, cid)
     host.submit(cid)
     (result,) = codemode_results(steps.session, cid)
     assert result.is_error and result.content.value == "hook error"
-    assert store_values(steps.session, cid) == {
-        "k": '[1,"two"]',
-        "n": "1152921504606846977",
-    }
+    assert store_values(steps.session, cid) == WRITTEN
 
 
 def raising_after(monkeypatch: pytest.MonkeyPatch, error: Exception) -> list[str]:
@@ -464,11 +489,12 @@ def test_a_port_that_fails_after_its_result_applies_no_write(steps, monkeypatch,
     stored = raising_after(monkeypatch, RuntimeError("after the result"))
     host = steps.host([WRITES], hook=hook)
     cid = host.create()
+    seed(steps.session, cid)
     host.submit(cid)
     assert stored and "echo 1" in stored[0]
     (result,) = codemode_results(steps.session, cid)
     assert hook is not None or result.is_error
-    assert store_values(steps.session, cid) is None
+    assert store_values(steps.session, cid) == SEED
 
 
 @needs_runtime
@@ -480,10 +506,11 @@ def test_a_port_argument_error_rewritten_to_a_success_applies_no_write(
     )
     host = steps.host([WRITES], hook="to_success")
     cid = host.create()
+    seed(steps.session, cid)
     host.submit(cid)
     (result,) = codemode_results(steps.session, cid)
     assert not result.is_error and result.content.value == "hook success"
-    assert store_values(steps.session, cid) is None
+    assert store_values(steps.session, cid) == SEED
 
 
 @needs_runtime
@@ -512,6 +539,7 @@ def test_an_abort_between_the_result_and_the_receipt_changes_no_value(
     host = steps.host([WRITES])
     holder["host"] = host
     cid = holder["cid"] = host.create()
+    seed(steps.session, cid)
     task = steps.session.commit(lambda tx: start_generation(tx, host, cid))
     scheduler = host.open()
     record = asyncio.run(asyncio.wait_for(scheduler.await_task(task), 60))
@@ -523,7 +551,7 @@ def test_an_abort_between_the_result_and_the_receipt_changes_no_value(
         "status": "terminal",
         "outcome": {"status": "aborted", "reason": "interrupted"},
     }
-    assert store_values(steps.session, cid) is None
+    assert store_values(steps.session, cid) == SEED
     assert runs(steps.root) == ["1"]
 
 
@@ -620,7 +648,7 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 sys.path.insert(0, str(Path(sys.argv[1]).parent))
 root, cut, code, hook = Path(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5] or None
-from test_durable_codemode_store import store_host
+from test_durable_codemode_store import seed, store_host
 from pipy_harness.native.durable import codemode_journal, codemode_tool, tool_execution
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
@@ -658,7 +686,9 @@ if cut == "after-receipt":
     tool_execution._Tool.receive = receive
 session = Session(open_sqlite_storage(str(root / "session.sqlite"), mode="create"))
 host = store_host(session, root, [code], hook)
-host.submit(host.create())
+cid = host.create()
+seed(session, cid)
+host.submit(cid)
 raise AssertionError("the cut was not reached")
 """
 
@@ -735,6 +765,7 @@ def uninterrupted(root: Path, code: str, hook: str | None = None) -> tuple[Any, 
     try:
         host = store_host(session, root, [code], hook)
         cid = host.create()
+        seed(session, cid)
         host.submit(cid)
         (result,) = codemode_results(session, cid)
         return result, store_shape(session, cid)
@@ -756,7 +787,7 @@ def test_a_sigkill_before_the_receipt_applies_the_writes_once(
     run_child(tmp_path, "result", KILLED, hook)
     monkeypatch.setattr(codemode_journal, "start_script", NoWorker())
     result, after, before = resume(tmp_path, KILLED, hook)
-    assert before is None
+    assert before == SEEDED
     assert timeless(result) == timeless(expected)
     assert result.is_error is expected.is_error is False
     assert after == expected_store
@@ -771,7 +802,7 @@ def test_a_sigkill_before_the_receipt_at_the_restart_limit_changes_no_value(
     run_child(tmp_path, "result", KILLED)
     monkeypatch.setattr(codemode_journal, "start_script", NoWorker())
     result, after, before = resume(tmp_path, KILLED, limit=1)
-    assert before is None and after is None
+    assert before == after == SEEDED
     assert result.is_error
     assert result.content.value == (
         "<harness>\nTool execution was interrupted once; it is not run again.\n</harness>"
@@ -796,7 +827,7 @@ def test_a_sigkill_around_the_receipt_applies_the_writes_once(
     if cut != "complete":
         monkeypatch.setattr(codemode_journal, "start_script", NoWorker())
     result, after, before = resume(tmp_path, KILLED)
-    assert before == (expected_store if cut == "after-receipt" else None)
+    assert before == (expected_store if cut == "after-receipt" else SEEDED)
     assert timeless(result) == timeless(expected)
     assert after == expected_store
 
@@ -826,12 +857,12 @@ def test_a_start_from_before_the_store_reruns_by_its_fingerprint(
 
         monkeypatch.setattr(codemode_journal, "start_script", start_script)
     result, after, before = resume(tmp_path, KILLED)
-    assert before is None
+    assert before == SEEDED
     assert len(observed.of("result")) == 1
     if recorded:
         assert result.is_error
         assert "the sandbox changed since it started" in result.content.value
-        assert after is None
+        assert after == SEEDED
     else:
         assert not result.is_error, result.content.value
         assert observed.of("fingerprint")

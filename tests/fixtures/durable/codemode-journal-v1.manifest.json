@@ -14,7 +14,7 @@
     "src/pipy_harness/native/codemode/deterministic.py": "d24fe5543a9ddc6abed9c09c883f0f59599fb6dee6218fed863cbe133e5a99fd",
     "src/pipy_harness/native/codemode/host.py": "b38c4e3fba56c23fd5a37e2df56a0e7adce7d3dc6ed091465eef0718c6ef11c7",
     "src/pipy_harness/native/codemode/outcome.py": "4187360fd3f518e6b89db6f451688400bfb8488b2a4a4a16dd48d334cd9bf200",
-    "src/pipy_harness/native/codemode/prelude.py": "b00722193507b01ca22db7ba0907a58f87d2d0025ef9945e131b84f5e724ea4c",
+    "src/pipy_harness/native/codemode/prelude.py": "643a6349f00e73dc10f33ee7aa86b16d70605516de06b14b90bb49389f466c5d",
     "src/pipy_harness/native/codemode/result.py": "5562b918ef431107441615b026bcd00f7eab242639db8f81b1f4018ef598aa38",
     "src/pipy_harness/native/codemode/runtime.py": "c1d32b808d4243c2b532f83df2ef8fc4c4ef78e2ece28704cb3d6036c48748bd",
     "src/pipy_harness/native/codemode/worker.py": "9866d8517f7f5501ab2db656b261adfe6773186ce3e5bf06cfe41d308d916288",
@@ -25,7 +25,7 @@
     "src/pipy_harness/native/durable/tool_nested.py": "de72d5a8d5547baed3a43138527146efc75d452d274bcbc52b7f49d71f95671f",
     "tests/durable/test_codemode_journal_fixture.py": "a9c27a715ea9cf568506854617fbbeb03d77220079d8af81d4f2c42e0c52d225",
     "tests/durable/test_durable_codemode_tool.py": "f9f41826f87c68cb8c7ec94b81affbec65f49c60b47ba58af7ecd4d6266fedfc",
-    "tests/fixtures/durable/codemode-journal-v1.expected.json": "69a16c089dbbcc1c16b11c07a8ca77ab278811cd9293bd6ce0ab309421c86bce"
+    "tests/fixtures/durable/codemode-journal-v1.expected.json": "68a60a70422bb38f79751f2eec4c57be898f2f45acffc901d6c2b9f31df3d3a0"
   },
   "declared_differences": [
     {

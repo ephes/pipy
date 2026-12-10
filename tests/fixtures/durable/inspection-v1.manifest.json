@@ -3,7 +3,7 @@
   "phase": "inspection-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "completed": "21edb0c5101a34e23b8b70c9c293ee22729b7c46c6a9299b6d519b7cacfff0ae"
+    "completed": "556ed5f62f7dbeb796d11d83bf18c2b0f7e1841675b19eb7ee61925861e736d5"
   },
   "closure": {
     "CHANGELOG.md": "0be3d1a541754648ff0a860b12ac250ef13a82896f14189c3f9af256b54dcb0f",
@@ -132,7 +132,7 @@
     "src/pipy_harness/native/codemode/declarations.py": "9ef6366fbe995cf683bc6ad6b2d043a8bab85bfded4d3615e1fe77e456370a00",
     "src/pipy_harness/native/codemode/host.py": "b38c4e3fba56c23fd5a37e2df56a0e7adce7d3dc6ed091465eef0718c6ef11c7",
     "src/pipy_harness/native/codemode/outcome.py": "4187360fd3f518e6b89db6f451688400bfb8488b2a4a4a16dd48d334cd9bf200",
-    "src/pipy_harness/native/codemode/prelude.py": "b00722193507b01ca22db7ba0907a58f87d2d0025ef9945e131b84f5e724ea4c",
+    "src/pipy_harness/native/codemode/prelude.py": "643a6349f00e73dc10f33ee7aa86b16d70605516de06b14b90bb49389f466c5d",
     "src/pipy_harness/native/codemode/result.py": "5562b918ef431107441615b026bcd00f7eab242639db8f81b1f4018ef598aa38",
     "src/pipy_harness/native/codemode/runtime.py": "c1d32b808d4243c2b532f83df2ef8fc4c4ef78e2ece28704cb3d6036c48748bd",
     "src/pipy_harness/native/codemode/selftest.py": "f31d70fed2384dd02dd3171c1d9840b57e5924c8f03eac98991ff8938178038b",

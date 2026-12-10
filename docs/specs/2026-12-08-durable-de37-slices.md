@@ -666,7 +666,9 @@ Implementation choices, recorded without an owner question:
     each set key beside its value.
 20. **The surrogate check is a strict UTF-8 encode** of the key and of the
     value's JSON text (a deletion's key included), so the prelude imports
-    nothing new and the probes' module list stays as it was.
+    nothing new and the probes' module list stays as it was. It calls
+    `str.encode` itself, so a `str` subclass with its own `encode` cannot
+    let a surrogate through (review round 1).
 21. **The checkpoint count.** `checkpoint_when` is
     `info.deltas_since_base >= 64`: the first write is the base, the next
     64 are deltas and the 66th write is a new base; as-of reads and forks
