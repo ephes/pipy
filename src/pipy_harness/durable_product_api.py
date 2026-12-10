@@ -2521,20 +2521,20 @@ class DurableProductSession:
         )
         if profile is not None and self._profile is None:
             raise DurableProductError("profile_required")
-        if (
-            profile is not None
-            and profile._selection
-            != cast(DurableProviderProfile, self._profile)._selection
+        selection = None if profile is None else profile._selection
+        # One commit decides against the committed header: the settings when
+        # no model or the bound one is named (writing nothing else).
+        if await asyncio.shield(
+            self._spawn(lambda: self._store_settings(fields, selection))
         ):
-            # Refused at once while anything is live; a holder of the control
-            # whose work is all terminal (a finishing resume) is waited for,
-            # and the check repeats under the control.
-            if await self._read(self._live_tasks):
-                raise DurableProductError("busy")
-            await self._owned(lambda: self._rebind_model(profile, fields))
             return
-        if fields:
-            await asyncio.shield(self._spawn(lambda: self._store_settings(fields)))
+        assert profile is not None
+        # Another model: refused at once while anything is live; a holder of
+        # the control whose work is all terminal (a finishing resume) is
+        # waited for, and the check repeats under the control.
+        if await self._read(self._live_tasks):
+            raise DurableProductError("busy")
+        await self._owned(lambda: self._rebind_model(profile, fields))
 
     def _live_tasks(self) -> bool:
         return any(
@@ -2559,16 +2559,24 @@ class DurableProductSession:
         if pending is not None and value.get("selection") == list(pending._selection):
             self._profile, self._rebinding = pending, None
 
-    async def _store_settings(self, fields: Tree) -> None:
+    async def _store_settings(
+        self, fields: Tree, selection: tuple[str, ...] | None
+    ) -> bool:
+        """One commit: ``fields`` when ``selection`` is none or the header's;
+        ``False`` (nothing written) for another model."""
+
         async def write(tx: AsyncTx) -> bool:
-            await self._write_settings(tx, fields)
+            if selection is not None and self._header()["selection"] != list(selection):
+                return False
+            if fields:
+                await self._write_settings(tx, fields)
             return True
 
         try:
-            committed: bool = await self._session.acommit(write)
+            stored: bool = await self._session.acommit(write)
         except Exception as error:  # noqa: BLE001 - payload-free refusals
             raise self._product_error(error) from None
-        assert committed
+        return stored
 
     async def _rebind_model(
         self, profile: DurableProviderProfile, fields: Tree

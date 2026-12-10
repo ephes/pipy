@@ -530,9 +530,12 @@ Decided in the slice:
    rebinds the three built-in
    definitions (generation, tool, compaction) with the new recovery catalog
    (`definition_publication.rebind_builtins`, refused while the scheduler
-   runs anything). A profile for the selection already bound writes no
-   binding, also when a queued change finds it bound under the control: it
-   stores only the requested settings and keeps the bound profile. Openers that
+   runs anything). Each call is decided against the committed header, not
+   the product's memory: its first commit stores the settings when no
+   profile or the bound selection's is named (writing no binding, keeping
+   the bound profile); for another selection it writes nothing and the call
+   rebinds under the control, where a queued change that finds its model
+   bound again only stores its settings. Openers that
    predate `bindings` refuse such a store `incompatible` (they would check
    old runs against the new template). A reopen names a profile for the
    current selection, as before (`incompatible` otherwise).

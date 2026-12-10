@@ -560,3 +560,27 @@ def test_a_queued_change_to_the_bound_model_only_stores_its_fields(tmp_path):
             assert wire.bodies[0]["reasoning_effort"] == "high"
 
     asyncio.run(asyncio.wait_for(run(), 30))
+
+
+def test_a_change_classified_before_a_rebind_commits_takes_the_rebind(tmp_path):
+    """A change naming model A whose settings commit finds B bound (a
+    concurrent change committed first) writes nothing there; the call goes
+    on to rebind A with its settings, as if it ran after the other."""
+
+    async def run():
+        wire = Script()
+        async with await create(tmp_path, wire) as product:
+            first = make_profile(tmp_path, wire)
+            await product.configure(
+                profile=make_profile(tmp_path, wire, OTHER),
+                follow_up_mode="one-at-a-time",
+            )
+            assert not await product._store_settings(
+                {"followUpMode": "all"}, first._selection
+            )
+            assert await settings_document(product) == {"followUpMode": "one-at-a-time"}
+            await product.configure(profile=first, follow_up_mode="all")
+            configured = await product.configuration()
+            assert (configured.model, configured.follow_up_mode) == ("gpt-test", "all")
+
+    asyncio.run(asyncio.wait_for(run(), 30))
