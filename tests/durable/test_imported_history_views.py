@@ -260,6 +260,26 @@ def test_an_unusable_lock_directory_shows_no_draft(tmp_path, monkeypatch):
     assert answered["t"]["data"] == {"text": None}
 
 
+def test_an_unreadable_import_record_shows_no_draft(tmp_path, monkeypatch):
+    """Any failure reading the import record (a malformed revision raises
+    the storage's own error) leaves the committed view readable."""
+    from pipy_harness.native.durable import legacy_import
+
+    source, workspace = rich_tree(tmp_path)
+    path = migrate(tmp_path, source, workspace)
+
+    def malformed(storage):
+        raise RuntimeError("malformed import record")
+
+    monkeypatch.setattr(legacy_import, "import_record", malformed)
+    viewer = open_durable_viewer(path, workspace=workspace)
+    try:
+        assert viewer.imported_history() == ()
+        assert viewer.completed().messages == ()
+    finally:
+        viewer.close()
+
+
 def test_history_that_cannot_be_seeded_shows_no_imported_rows(tmp_path):
     source, workspace = tree_with(tmp_path, *OPEN)
     path = migrate(tmp_path, source, workspace)
@@ -332,6 +352,15 @@ def test_the_sdk_snapshot_starts_with_the_imported_coding_history(
         assert type(session).__name__ == "DurableBackedProductSession"
         snapshot = session.snapshot()
         assert list(snapshot.messages) == coding
+        # Each result holds its own copy: a caller changing an imported tool
+        # result's details changes no later snapshot.
+        (result,) = [m for m in snapshot.messages if getattr(m, "details", None)]
+        result.details["format"] = "changed"
+        later = session.snapshot().messages
+        assert [getattr(m, "details", None) for m in later] == [
+            getattr(m, "details", None) for m in coding
+        ]
+        assert repr(list(later)) == repr(coding)
         # Counters and usage count this store's committed rows only, as an
         # ordinary reopen counts its own lifetime only.
         assert snapshot.user_turn_count == 0

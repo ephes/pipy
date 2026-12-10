@@ -1148,6 +1148,12 @@ a born store and Memory without imported rows) and the migrated path of
   (`WriterFenceUnavailable`) shows no draft like an unreadable route. The
   RPC table and the migration doc now say what counts the imported rows
   and that a seeded store keeps showing them after `reverse`.
+- *Review round 4 (cumulative, simplified).* Any failure reading the
+  import record or route (also a malformed record revision) shows no draft
+  instead of failing the viewer's reads; `_stable` still rereads a read a
+  commit tore. The SDK facade copies the imported messages into each
+  result, so a caller changing one result's tool `details` changes no
+  later snapshot. The read-only terminal's late prefix is a limit (4).
 - *Limits (documented, not handled).*
   1. A compaction summary inside the imported branch is not listed (the
      ordinary `get_messages` lists it as a user message after the
@@ -1161,6 +1167,12 @@ a born store and Memory without imported rows) and the migrated path of
   3. A store whose history cannot be seeded lists no imported rows in any
      view (DE44f limit 7, now for every view); its writer refuses input
      with the reason.
+  4. The read-only terminal reads the imported branch once, at connect: a
+     viewer opened on a store before its migration is activated does not
+     paint the branch when another process activates and seeds it later
+     (reopen the viewer). Reason: the terminal paints in order and cannot
+     insert the prefix above rows it already painted; the RPC viewer reads
+     it per request and is not affected.
 
 **DE44h — switch.** Change the one unset policy value. Repeat the selector
 matrix and g's public smoke/crash paths with the variable absent, plus a

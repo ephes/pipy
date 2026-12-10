@@ -333,22 +333,18 @@ class DurableViewer:
         (staged, reversed or another copy) shows no imported history. The
         proof runs once per viewer; the staged rows it reads never change.
         """
-        from pipy_harness.native.durable.legacy_import import (
-            LegacyImportError,
-            import_record,
-        )
+        from pipy_harness.native.durable.legacy_import import import_record
         from pipy_harness.native.legacy_seed import SeedRefused, legacy_seed
         from pipy_harness.native.session_routes import read_route
-        from pipy_harness.native.session_writer_fence import WriterFenceUnavailable
 
         legacy = value["legacy_import"]
         try:
             record = import_record(self._storage)
             route = read_route(legacy, repair=False)
-        except (LegacyImportError, WriterFenceUnavailable, OSError):
-            # Passive: an unreadable import record, route or lock directory
-            # (``RouteRecoveryRequired`` included) shows no draft instead of
-            # failing the view's reads.
+        except Exception:  # noqa: BLE001 - passive: no draft, never a failed view
+            # An unreadable or malformed import record, route or lock
+            # directory shows no draft instead of failing the view's reads
+            # (``_stable`` still reads again when a commit tore the read).
             return None
         if (
             record is None

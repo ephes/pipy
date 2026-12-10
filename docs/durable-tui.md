@@ -283,7 +283,9 @@ ones whose capability exists into slices.
   first prompt runs on the imported branch, seeded as the model context
   exactly as the ordinary loop would send it
   ([seeding](durable-legacy-migration.md#seeding-the-imported-history)).
-  The read-only viewer paints it too since DE44j.
+  The read-only viewer paints it too since DE44j, read once at connect (a
+  viewer opened before the migration is activated shows it after a
+  reopen).
 
 ## Evidence
 

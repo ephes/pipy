@@ -25,6 +25,7 @@ session, switch). Limits are listed in the DE44 work order.
 from __future__ import annotations
 
 import concurrent.futures
+import copy
 import threading
 import uuid
 from collections.abc import Callable, Mapping
@@ -338,7 +339,9 @@ class DurableBackedProductSession(ProductSession):
                 m for m in sync.imported_history() if type(m) is not AgentSystemMessage
             )
             completed = sync.completed()
-            self._last = _result(completed, self._selection, imported=self._imported)
+            self._last = _result(
+                completed, self._selection, imported=copy.deepcopy(self._imported)
+            )
             if observer is not None:
                 # Facts committed before this lifetime are not replayed, as
                 # an ordinary reopen emits nothing for restored history;
@@ -501,7 +504,10 @@ class DurableBackedProductSession(ProductSession):
             return self._last
 
     def _snapshot_of(self, completed: CompletedSnapshot) -> CodingSessionResultSnapshot:
-        return _result(completed, self._selection, self._failure, self._imported)
+        # A copy per result: an imported message's mutable payload (tool
+        # ``details``) is not shared between snapshots.
+        imported = copy.deepcopy(self._imported)
+        return _result(completed, self._selection, self._failure, imported)
 
     def close(self) -> None:
         with self._entry():
