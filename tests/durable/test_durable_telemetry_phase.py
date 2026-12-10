@@ -315,6 +315,32 @@ def test_nested_tool_phases(rig):
     assert rig.reports == []
 
 
+def test_a_tool_phase_that_faults_after_resolving_keeps_its_name(rig, monkeypatch):
+    """A call that resolved its tool and then faulted (its argument
+    preparation raised) ends named: the decision publishes the task
+    terminal before the span ends, and the name stays on the invocation."""
+    import test_tool_nested
+    from generation_support import admit
+    from test_tool_nested import drain, nested_definitions
+
+    def refuse(_self, _raw):
+        raise RuntimeError(SECRET)
+
+    monkeypatch.setattr(
+        test_tool_nested.Caller, "prepare_arguments", refuse, raising=False
+    )
+    generation, tool, snapshot = nested_definitions(rig.tmp, "outer")
+    admit(rig.session, generation, snapshot)
+    drain(rig.session, [generation, tool])
+    settled(rig.recorder)
+    (faulted,) = spans_named(rig.recorder, **{"task.name": "pi.tool"})
+    assert merged(faulted)["outcome"] == "faulted"
+    assert faulted.end_attributes["tool.name"] == "caller"
+    assert faulted.status == SpanStatus("error", "task_faulted", "Task faulted")
+    assert [r.kind for r in rig.reports] == ["task_faulted"]
+    rig.reports.clear()
+
+
 def test_a_faulting_phase_settles_its_submission_on_the_phase(rig):
     """The decision commit of a phase that threw faults its run: the run's
     settlement is an event of that phase, like a runtime commit's."""
@@ -380,6 +406,29 @@ def test_checkpoints_only_when_the_running_phase_changes(rig):
     call_span, finish_span = spans_named(rig.recorder)
     assert call_span.end_attributes == {"outcome": "next=finish"}
     assert finish_span.end_attributes == {"outcome": "done"}
+
+
+def test_a_respelled_running_phase_records_no_checkpoint(rig):
+    """A commit that respells the running phase by another UTF-16 spelling
+    (a surrogate pair as two lone surrogates) stays in the same phase:
+    dispatch compares phases by identity, and so does the checkpoint."""
+    registered = "go\U0001f600"
+
+    async def go(_row, runtime, _context):
+        respelled = {"phase": "go\ud83d\ude00", "count": 1}
+        await runtime.commit(
+            lambda _tx, _c: {"status": "running", "checkpoint": respelled}
+        )
+        await done(runtime)
+
+    definition_ = task("test.respelled", {registered: go})
+    scheduler = rig.scheduler([definition_])
+    task_id = rig.create(definition_)
+    assert rig.wait(scheduler, task_id)["state"] == DONE
+    settled(rig.recorder)
+    (span,) = spans_named(rig.recorder)
+    assert span.start_attributes["phase"] == registered
+    assert events(span, "pi.durable.checkpoint") == []
 
 
 # -- Pi "parents background compaction to the prepare phase that creates it" -------

@@ -728,9 +728,11 @@ An admission that fails records `error` without a message.
   close (Pi `#seal`), so nothing grows with finished tasks.
 - **Tool names come from the phase's own resolution.** The call and
   execute phases record the registration they already resolved (never a
-  second `resolve`, which reads extension properties); the tracer keeps
-  that name per tool task and puts it, with `tool.call_id`, on every phase
-  of the task, settle and abort included. A task reopened straight into
+  second `resolve`, which reads extension properties); the invocation
+  holds that name, so a phase that faults after resolving keeps it, and
+  the tracer remembers it per tool task for later invocations; it goes,
+  with `tool.call_id`, on every phase of the task, settle and abort
+  included. A task reopened straight into
   settle or abort resolves nothing in this process and is labelled
   `unresolved`: re-resolving only for a label would run fallible extension
   code the phase itself does not. Native's tool task settles in its own
@@ -739,8 +741,9 @@ An admission that fails records `error` without a message.
   tools list it.
 - **Registered spellings, stored events.** Phase labels map the
   checkpoint's phase to the definition's registered key by UTF-16
-  identity, and report extensions use the registry's name. The
-  checkpoint event is registered on the runtime commit's storage receipt
+  identity, and report extensions use the registry's name. A commit
+  moves the running phase only when the phase's identity changes, as
+  dispatch compares it. The checkpoint event is registered on the runtime commit's storage receipt
   (`when_stored`), and the decision commit carries the phase span, so a
   fault's run settlement is an event of the phase that threw. Stored
   carriers reach `extract` only as detached copies.

@@ -145,9 +145,12 @@ class PhaseTracer:
         execution = invocation.execution
         phase = phase_label(execution.names, row["state"].get("checkpoint"))
         attempt, resumed = self._count(row["id"], execution.mode, phase)
-        # The label a tool task's earlier phase resolved: its settlement
-        # (``settled``) may drop the entry before this phase ends.
-        tool = self._tool(row["id"]) if execution.definition.name == TOOL_NAME else None
+        tool = execution.definition.name == TOOL_NAME
+        if tool and invocation.tool is None:
+            # What an earlier invocation of the task resolved; the name this
+            # invocation resolves lives on it, so a settlement (``settled``)
+            # that drops the entry before the span ends cannot lose it.
+            invocation.tool = self._tool(row["id"])
         options = SpanOptions(
             "pi.durable.phase",
             {
@@ -174,8 +177,8 @@ class PhaseTracer:
             stepped = result[0] if result else None
             outcome, status = self._outcome(scheduler, invocation, stepped)
             ended: dict[str, str] = {"outcome": outcome}
-            if tool is not None:
-                ended.update(self._tool_attributes(row["id"], tool))
+            if tool:
+                ended.update(_tool_attributes(invocation))
             telemetry.guard(lambda: span.set_attributes(ended), None)
             try:
                 telemetry.guard(lambda: span.set_status(status), None)
@@ -205,20 +208,15 @@ class PhaseTracer:
             return f"next={phase_label(names, state.get('checkpoint'))}", _OK
         return "aborted", _OK
 
-    def resolved_tool(self, task_id: int, name: str) -> None:
+    def resolved_tool(self, invocation: _Invocation, name: str) -> None:
         if self.enabled:
+            invocation.tool = name
             with self._lock:
-                self._tools[task_id] = name
+                self._tools[invocation.task_id] = name
 
-    def _tool(self, task_id: int, default: str = UNRESOLVED) -> str:
+    def _tool(self, task_id: int) -> str | None:
         with self._lock:
-            return self._tools.get(task_id, default)
-
-    def _tool_attributes(self, task_id: int, before: str) -> dict[str, str]:
-        """Pi ``readCall``'s tool attributes on every phase of a tool task:
-        the registered tool its call resolved to in this process
-        (``unresolved`` when none did) and the tool task's own ID."""
-        return {"tool.name": self._tool(task_id, before), "tool.call_id": str(task_id)}
+            return self._tools.get(task_id)
 
     def settled(self, ids: set[int]) -> None:
         """Tasks published terminal run no phase again (Pi deletes them
@@ -242,13 +240,32 @@ def _span(invocation: _Invocation) -> TelemetryContext | None:
     return invocation.telemetry
 
 
+def _tool_attributes(invocation: _Invocation) -> dict[str, str]:
+    """Pi ``readCall``'s tool attributes on every phase of a tool task: the
+    registered tool its call resolved to in this process (``unresolved``
+    when none did) and the tool task's own ID."""
+    name = UNRESOLVED if invocation.tool is None else invocation.tool
+    return {"tool.name": name, "tool.call_id": str(invocation.task_id)}
+
+
+def _same_phase(before: object, phase: object) -> bool:
+    """Whether the stored checkpoint ``before`` already runs ``phase``;
+    phase names compare by UTF-16 identity, as dispatch compares them."""
+    if type(before) is not dict:
+        return False
+    previous = before.get("phase")
+    if type(previous) is str and type(phase) is str:
+        return identity(previous) == identity(phase)
+    return bool(previous == phase)
+
+
 def _moved(current: Tree, state: object) -> object:
     """The new running phase a commit's state moves to, else ``_SAME``."""
     if type(state) is not dict or state.get("status") != "running":
         return _SAME
     before, after = current["state"].get("checkpoint"), state.get("checkpoint")
     phase = after.get("phase") if type(after) is dict else None
-    if type(before) is dict and before.get("phase") == phase:
+    if _same_phase(before, phase):
         return _SAME
     return phase
 
@@ -277,8 +294,7 @@ def checkpoint(
 def resolved_tool(runtime: Any, name: str) -> None:
     """A tool task's call resolved to the registered tool ``name``; its
     phases carry it as ``tool.name`` (Pi ``readCall``)."""
-    invocation = runtime._invocation
-    runtime._scheduler._phases.resolved_tool(invocation.task_id, name)
+    runtime._scheduler._phases.resolved_tool(runtime._invocation, name)
 
 
 def replay(runtime: Any, name: str | None) -> None:

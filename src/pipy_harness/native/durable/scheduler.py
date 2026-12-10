@@ -154,6 +154,7 @@ class _Invocation:
     context: TaskContext
     telemetry: TelemetryContext | None = None
     links: tuple[dict[str, str], ...] = ()
+    tool: str | None = None  # the tool a pi.tool phase resolved (DE39d)
     cancellation_changed: asyncio.Event = field(default_factory=asyncio.Event)
     owned_requests: set[int] = field(default_factory=set)
     # Nested tool calls this running tool asked its phase host to run (DE24b).
