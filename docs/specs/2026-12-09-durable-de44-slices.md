@@ -1104,6 +1104,8 @@ new `DurableViewer.imported_history()`; `DurableSyncSession` forwards it.
 Tests: `tests/durable/test_imported_history_views.py` (SQLite, before and
 after seeding, both DE41 fixture trees; a history that cannot be seeded;
 a store reversed before any admission, which the viewer does not prove;
+a viewer that keeps its conversation across another process's fork; an
+unusable lock directory;
 a born store and Memory without imported rows) and the migrated path of
 `tests/durable/test_adoption_rehearsal.py`. Worker decisions (DE44j):
 
@@ -1139,15 +1141,23 @@ a born store and Memory without imported rows) and the migrated path of
   import record or proof cannot be read, it shows no imported rows instead
   of failing the view. Reason: the viewer must never write, and a store
   the route does not select is not the session.
+- *Review round 1.* The viewer resolves the seed's visibility from the
+  conversation it bound at open (as `completed()` does), not the header's
+  current one: a writer in another process may rebind the store to a fork
+  that does not see the seed. An unusable lock directory
+  (`WriterFenceUnavailable`) shows no draft like an unreadable route. The
+  RPC table and the migration doc now say what counts the imported rows
+  and that a seeded store keeps showing them after `reverse`.
 - *Limits (documented, not handled).*
   1. A compaction summary inside the imported branch is not listed (the
      ordinary `get_messages` lists it as a user message after the
      compaction's system checkpoint): it stays in the seed's data for the
      system prompt, the seed does not record where its checkpoint is, and
      the terminal does not paint it either (DE44f).
-  2. A route the viewer cannot read (damaged, or a directory a killed
-     publisher left unreadable) shows no imported rows before the first
-     admission; the writer's open repairs or refuses it.
+  2. A route the viewer cannot read (damaged, a directory a killed
+     publisher left unreadable, an unusable lock directory) shows no
+     imported rows before the first admission; the writer's open repairs
+     or refuses it.
   3. A store whose history cannot be seeded lists no imported rows in any
      view (DE44f limit 7, now for every view); its writer refuses input
      with the reason.

@@ -3,7 +3,7 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "e61ed2eb51b320c34379251fd215524a62170e0c3b39cf1e89bd86330007eda6"
+    "task-runtime": "d6ae8add0c1d603a6b3da5dab3480f548c1238237fb9b0141da17a0fd4ee10f1"
   },
   "closure": {
     "CHANGELOG.md": "ae7baa62f12b24a7bf3b9ce0048fa468d472270524ddfcb6374970cc509ee6c4",
@@ -49,7 +49,7 @@
     "src/pipy_harness/capture.py": "b7dad7389afa4b791cb5114f08f8718e7865e0647c48be01ef831380a674dc78",
     "src/pipy_harness/cli.py": "7a530c79597b47c5d4dd1bafcfed84ea647e03205938dcc4ab38d2528844990f",
     "src/pipy_harness/durable_cli.py": "6328bfc583045ca0adb8a7dcda1b6560eefe3d989953558ab2e6fa4e9e1bbe61",
-    "src/pipy_harness/durable_product_api.py": "f8084260da480e14c04249f0512e09d728c27856fa80808f2f59e4b2a9b2f080",
+    "src/pipy_harness/durable_product_api.py": "753ceb12d05a0045ed97bb4d43afbd32e29f2eaa5559ff42a33658bfd56ee546",
     "src/pipy_harness/exit_signals.py": "608a9c7f2cbb0f3e7439d1c3de58ae6a0dbf7005f29d70e0575ec5fd566f89c8",
     "src/pipy_harness/extensions.py": "24695c5d4c50704330badf3111616134f707a9c93cdcd036fdd7215d1d3594c3",
     "src/pipy_harness/models.py": "bf55b18a0f105b871eeada3a14fc9b84d7b059a3a014dd395434315989156ef3",
@@ -588,8 +588,8 @@
     "src/pipy_harness/native/durable/tool_resolution.py": "ee3586f8450a566b2dded8d55bc26161edf27cb47fbee74d1c237f75bb5368b6",
     "src/pipy_harness/native/durable/scheduler_nested.py": "a18c3583e1bf55ef56aad5523cb03b0f41de19e47efdf02d2df729b27fa16a60",
     "src/pipy_harness/durable_rpc.py": "e56bee06a17569d226feb7747a474e6d3bdbe9b11b887ba14285487861a28051",
-    "src/pipy_harness/durable_viewer.py": "0fcc3638af3c1ef7389050acd1a75779cd081029425cb1a80df19efa55ac23c0",
-    "src/pipy_harness/native/legacy_seed.py": "02c29989ad1556a0256f37531b3749045b88bd38d5ccc4b61d37f12a3c635a11",
+    "src/pipy_harness/durable_viewer.py": "cd52d48288762372fe08b0bc7defc5828a61532ffdbdfc54e64a8241b2ee83b4",
+    "src/pipy_harness/native/legacy_seed.py": "71514063e95b774b8491b89bcda2258c5afb9c32d49da8850d836f1a319ad37e",
     "src/pipy_harness/native/durable/tool_rounds.py": "1b255780922e011ef287e4c4a603801fc56577391d5bfe49b37c0eda38a49cf9",
     "src/pipy_harness/native/durable/round_settlement.py": "a7774667ca08708615f2cd3d17e7563240fc2f24842711374f4441753e35da9c",
     "src/pipy_harness/native/legacy_export.py": "fec5c6cfedfec857c1cc2700201c3a5ee35a4ef4ce47b3457666c91686cc1b18",

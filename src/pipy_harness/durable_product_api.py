@@ -2142,8 +2142,9 @@ class DurableProductSession:
 
         def read() -> tuple[AgentTranscriptMessage, ...]:
             storage = self._session._owner.storage
+            value = self._header()
             return imported_transcript(
-                storage, self._header(), lambda: self._legacy_seed
+                storage, value, value["conversation"], lambda: self._legacy_seed
             )
 
         return await self._read(read)

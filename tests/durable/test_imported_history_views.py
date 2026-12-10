@@ -15,6 +15,8 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -50,6 +52,7 @@ from pipy_harness.native.session_tree import NativeSessionTree
 from pipy_harness.product_api import create_product_session, open_product_session
 from pipy_harness.sdk import create_durable_product_session, open_durable_viewer
 
+SUPPORT = Path(__file__).parent
 READS = [
     {"id": "m", "type": "get_messages"},
     {"id": "s", "type": "get_state"},
@@ -180,6 +183,81 @@ def test_the_viewer_shows_no_draft_once_the_route_left_the_store(tmp_path):
         assert viewer.imported_history() == ()
     finally:
         viewer.close()
+
+
+FORK = """
+import asyncio, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from generation_support import Wire
+from test_legacy_seed import profile
+from pipy_harness.sdk import open_durable_product_session
+path, workspace, entry = Path(sys.argv[2]), Path(sys.argv[3]), int(sys.argv[4])
+async def run():
+    async with await open_durable_product_session(
+        path, workspace=workspace, profile=profile(path.parent, Wire()), tools={}
+    ) as product:
+        print(await product.fork(entry))
+asyncio.run(run())
+"""
+
+
+def test_the_viewer_reads_the_seed_from_its_own_conversation(tmp_path):
+    """A writer in another process rebinds the store to a fork that does not
+    see the seed (forked at a display entry committed before it); a viewer
+    opened before keeps its conversation, for its rows and its imported
+    branch alike."""
+    from pipy_harness.durable_rpc import BASH_EXECUTION_KIND
+    from pipy_harness.sdk import open_durable_product_session
+
+    source, workspace = rich_tree(tmp_path)
+    path = migrate(tmp_path, source, workspace)
+    imported = expected(source)
+
+    async def record_then_answer() -> int:
+        async with await open_durable_product_session(
+            path, workspace=workspace, profile=profile(tmp_path, Wire()), tools={}
+        ) as product:
+            record = {"command": "ls", "output": "", "exitCode": 0}
+            entry: int = await product.commit(
+                lambda tx: tx.append_entry(BASH_EXECUTION_KIND, record)
+            )
+            await product.submit("next")
+            await product.resume()
+            return entry
+
+    entry = asyncio.run(asyncio.wait_for(record_then_answer(), 30))
+    viewer = open_durable_viewer(path, workspace=workspace)
+    try:
+        assert list(viewer.imported_history()) == imported
+        forked = subprocess.run(
+            [sys.executable, "-c", FORK, str(SUPPORT), str(path), str(workspace)]
+            + [str(entry)],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert int(forked.stdout) != viewer.conversation_id
+        assert list(viewer.imported_history()) == imported
+    finally:
+        viewer.close()
+
+
+def test_an_unusable_lock_directory_shows_no_draft(tmp_path, monkeypatch):
+    """The route cannot be read (a relative lock directory): the passive
+    viewer shows no imported rows instead of failing its reads."""
+    source, workspace = rich_tree(tmp_path)
+    path = migrate(tmp_path, source, workspace)
+    monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", "relative/locks")
+    viewer = open_durable_viewer(path, workspace=workspace)
+    try:
+        assert viewer.imported_history() == ()
+    finally:
+        viewer.close()
+    answered = view(path, workspace)
+    assert answered["m"]["data"]["messages"] == []
+    assert answered["t"]["data"] == {"text": None}
 
 
 def test_history_that_cannot_be_seeded_shows_no_imported_rows(tmp_path):

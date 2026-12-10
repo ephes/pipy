@@ -361,10 +361,13 @@ sends the same, from durable entries:
 `DurableViewer.imported_history()` (DE44j) read the same messages through
 one function: the seed entry once the first admission wrote it, before
 that the proven seed draft. Neither seeds or writes anything. The viewer
-builds the draft itself, read-only, and only while the session's route
-selects the store's path (it reads the route without settling or
-repairing it); a store the route does not select, a history the proof
-refuses and a born store show no imported rows. Where they appear:
+reads the seed as visible from the conversation it bound at open, and
+builds the draft itself, read-only, only while the session's route selects
+the store's path (it reads the route without settling or repairing it).
+Before the first admission, a store the route does not select (staged, or
+reversed without writes) shows no imported rows; a seeded store keeps
+showing its seed, also after `reverse`. A history the proof refuses and a
+born store show none. Where they appear:
 
 | View | Imported branch |
 | --- | --- |

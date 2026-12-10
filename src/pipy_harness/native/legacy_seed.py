@@ -217,16 +217,21 @@ def legacy_seed(storage: Storage, value: Tree) -> Tree:
 
 
 def imported_transcript(
-    storage: Storage, value: Tree, draft: Callable[[], Tree | None]
+    storage: Storage,
+    value: Tree,
+    conversation: int,
+    draft: Callable[[], Tree | None],
 ) -> tuple[AgentTranscriptMessage, ...]:
-    """The imported branch a migrated store's bound conversation starts
-    with: the messages of its seed entry, or, before the first admission
-    wrote it, of ``draft()`` (the proven seed that admission would append).
-    Empty for a store without imported history, for one that cannot be
-    seeded and for a conversation that does not see the seed. Reads only.
+    """The imported branch ``conversation`` starts with: the messages of
+    the store's seed entry when visible from it, or, before the first
+    admission wrote it, of ``draft()`` (the proven seed that admission would
+    append). Empty for a store without imported history, for one that
+    cannot be seeded and for a conversation that does not see the seed.
+    Reads only.
 
-    ``value`` is the product header; the product (DE44f) and the passive
-    viewer (DE44j) read through this one function.
+    ``value`` is the product header; the product (DE44f, its bound
+    conversation) and the passive viewer (DE44j, the conversation it bound
+    at open) read through this one function.
     """
     if "legacy_import" not in value:
         return ()
@@ -235,7 +240,7 @@ def imported_transcript(
         found = draft()
     else:
         entry = storage.entry(
-            EntryId(seeded), conversation_id=ConversationId(value["conversation"])
+            EntryId(seeded), conversation_id=ConversationId(conversation)
         )
         found = None if entry is None else cast(Tree, entry.entry.to_tree())
     if found is None or found.get("kind") != SEED_KIND:

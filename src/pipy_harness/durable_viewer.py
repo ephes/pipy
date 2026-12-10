@@ -318,7 +318,10 @@ class DurableViewer:
 
         def read() -> tuple[AgentTranscriptMessage, ...]:
             value = header(storage, self.path, self._workspace)
-            return imported_transcript(storage, value, lambda: self._draft(value))
+            # The conversation bound at open, as ``completed()`` reads it.
+            return imported_transcript(
+                storage, value, self.conversation_id, lambda: self._draft(value)
+            )
 
         return self._stable(read, mark=False)  # type: ignore[no-any-return]
 
@@ -335,16 +338,17 @@ class DurableViewer:
             import_record,
         )
         from pipy_harness.native.legacy_seed import SeedRefused, legacy_seed
-        from pipy_harness.native.session_routes import (
-            RouteRecoveryRequired,
-            read_route,
-        )
+        from pipy_harness.native.session_routes import read_route
+        from pipy_harness.native.session_writer_fence import WriterFenceUnavailable
 
         legacy = value["legacy_import"]
         try:
             record = import_record(self._storage)
             route = read_route(legacy, repair=False)
-        except (LegacyImportError, RouteRecoveryRequired, OSError):
+        except (LegacyImportError, WriterFenceUnavailable, OSError):
+            # Passive: an unreadable import record, route or lock directory
+            # (``RouteRecoveryRequired`` included) shows no draft instead of
+            # failing the view's reads.
             return None
         if (
             record is None
