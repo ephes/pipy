@@ -463,6 +463,79 @@ effect before its receipt. Reopen via the other SDK style, recover by the
 committed key and verify one uncertain result and one invocation. Memory
 only guarantees the lifetime of the process.
 
+*Status (2026-12-10): DE44c implemented for what DE36–DE38 do not block;
+the rest refuses by name.* [Ordinary SDK under the durable policy](../sdk.md#ordinary-sdk-under-the-durable-policy-de44c)
+Both factories read `PIPY_DURABLE_DEFAULT` once (an invalid value refuses
+before any file) and ask the selector: `create_product_session` without a
+tree selects `--no-session` (Memory under `1`, none under `0`);
+`open_product_session` selects its exact path (`--session <path>`). A
+SQLite selection (a born-durable or path-bound store, or a migrated tree
+whose route selects one) opens durably under either value with
+`expected_binding`; a JSONL selection keeps the strict legacy open, and a
+missing path still reaches it. The durable lifetime is
+`product_durable.DurableBackedProductSession`, a `ProductSession` over the
+sync facade (`DurableSyncSession`). Tests: `tests/durable/test_ordinary_sdk.py`
+(Memory and SQLite, both SIGKILL cuts recovered by the explicit async SDK in
+a fresh process and reopened again by the ordinary SDK). Worker decisions
+(DE44c):
+
+- *Provider.* Durable recovery reconstructs the provider from saved
+  construction authority, so a live `ProviderPort` cannot drive a durable
+  run. Under the durable policy `provider` takes a `DurableProviderProfile`
+  (same keyword, so the ordinary call shape stays); a `ProviderPort`
+  refuses `provider`. Under `0` a profile without a store is a `TypeError`.
+- *One refusal type.* `DurableOrdinaryUnsupported(ValueError)` carries
+  `capability` and a next action, raised before any provider call, tool
+  effect or store write: `provider`, `tools` (plain `ToolPort` values;
+  `ToolRegistration` values and the default built-ins are bound),
+  `settings`, `resources`, `codemode`, `tool_search`, `mcp`, `commands` (a
+  text starting with `/`), `fork`, `clone`, `new_session`, `switch_session`
+  and `observer` for a fork-bound store. Refusing is simpler and safer than
+  ignoring an argument whose ordinary meaning cannot be kept.
+- *Same request.* A new Memory session's request template carries the
+  system prompt the ordinary composition builds for the same workspace,
+  tools and `load_context_files` (`ordinary_system_prompt`, settings
+  absent as in the ordinary session without settings); the test compares
+  system prompt, cwd, provider/model, tool names and messages with the
+  ordinary session's request.
+- *Submit.* Admits one input under a generated request key, then drives
+  `resume()` until that submission is `done` or `unanswered` (a recovered
+  earlier run may settle first; no progress refuses). A held run raises
+  and closes the lifetime: resolving it is the durable SDK's job. Any error
+  after validation closes the lifetime and releases the store, as the
+  ordinary facade does. The result is a `CodingSessionResultSnapshot` of
+  the committed view (settled messages, the loop's usage, user turns, tool
+  results). `cancel` schedules `abort()` without waiting (any thread);
+  idle it only withdraws queued inputs.
+- *Observer.* After each submission the committed facts project through
+  `CommittedEventProjection` once; history committed before the lifetime is
+  not replayed, as an ordinary reopen emits nothing for restored history.
+- *Memory.* `create_memory_product_session` is the product over
+  `MemoryStorage`; its header binds the placeholder `/dev/null/…` path,
+  which can never name a file. It holds no database, so selection beside
+  it still reads by name.
+- *Limits (documented, not handled).*
+  1. Observer events arrive after the submission settles, not live while
+     the run streams; `diagnostic_sink` receives nothing on this path.
+  2. The snapshot's malformed-argument, file-reference, image, compaction
+     and failure fields stay at their defaults; a failed provider turn is a
+     message, not `provider_failure`.
+  3. An existing store keeps the request template its creator bound;
+     `load_context_files` applies to new sessions only.
+  4. While this process holds a durable database, `open_product_session`
+     refuses `busy` for any existing path (DE44a: selection reads by name
+     only without a held database); open it from another process.
+  5. The ordinary SDK creates no disk store: create one with the explicit
+     SDK or `create_session_store`, then open it with
+     `open_product_session`. `tree=` keeps requesting the legacy writer.
+  6. Everything refused above waits for its owner: settings and resources
+     (extensions, skills, templates, commands) for DE36–DE38 and the
+     adapters, transitions for the DE44a2 child builder. Each is a refusal
+     that blocks DE44h for an ordinary workflow that uses it.
+  7. The private request material of the profile lives in its auth store
+     at first prepare, as for every durable session; the Memory session
+     writes no session file.
+
 **DE44d — headless.** Use the ordinary print/stdin parser and JSON event
 writer on the shared product. Check UTF-8/multiline and image inputs,
 empty/invalid input, final stdout versus diagnostic stderr, event order,

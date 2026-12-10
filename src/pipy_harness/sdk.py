@@ -21,6 +21,7 @@ __lazy_modules__ = (
     "pipy_harness.native.mcp.options",
     "pipy_harness.native.session_builtins",
     "pipy_harness.product_api",
+    "pipy_harness.product_durable",
 )
 
 from pipy_harness.durable_product_api import (
@@ -68,6 +69,7 @@ from pipy_harness.product_api import (
     create_product_session,
     open_product_session,
 )
+from pipy_harness.product_durable import DurableOrdinaryUnsupported
 
 __all__ = [
     "NO_TOOL_DETAILS",
@@ -88,6 +90,7 @@ __all__ = [
     "DurableRunResult",
     "DurableRunSelection",
     "UnsupportedDurableCapability",
+    "DurableOrdinaryUnsupported",
     "HarnessSettings",
     "create_durable_product_session",
     "open_durable_product_session",

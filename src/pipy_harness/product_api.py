@@ -8,6 +8,7 @@ native managed-operation owner.
 from __future__ import annotations
 
 import io
+import os
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
@@ -21,6 +22,7 @@ from pipy_harness.models import HarnessStatus
 from pipy_harness.native.agent import AgentEventSink, ProductContent
 from pipy_harness.native.coding.input_queue import _ExternalAbortSignalView
 from pipy_harness.native.coding.state import CodingSessionResultSnapshot
+from pipy_harness.native.durable.product_values import DurableProviderProfile
 from pipy_harness.native.mcp.options import McpOptions
 from pipy_harness.native.provider import ProviderPort
 from pipy_harness.native.repl.session_transition import (
@@ -34,6 +36,13 @@ from pipy_harness.native.repl.session_transition import (
 from pipy_harness.native.repl.wiring import _PreparedCodingSession
 from pipy_harness.native.resource_loading import RuntimeResourceOptions
 from pipy_harness.native.session_builtins import CodemodeOptions, SessionBuiltins
+from pipy_harness.native.session_policy import read_durable_default
+from pipy_harness.native.session_selection import (
+    Selection,
+    SessionSelectionRefused,
+    select_session,
+    session_request,
+)
 from pipy_harness.native.session_tree import NativeSessionTree
 from pipy_harness.native.settings import SettingsManager
 from pipy_harness.native.tools import ToolPort
@@ -293,6 +302,44 @@ def _validate_product_session_inputs(
     return resolved_workspace
 
 
+def _live_provider(provider: ProviderPort | DurableProviderProfile) -> ProviderPort:
+    if isinstance(provider, DurableProviderProfile):
+        raise TypeError(
+            "provider must implement ProviderPort; a DurableProviderProfile "
+            "runs a new session with PIPY_DURABLE_DEFAULT=1 or opens a "
+            "durable store"
+        )
+    return provider
+
+
+def _selected_ephemeral(workspace: Path, durable: bool) -> str:
+    """The selector's kind for a session without a tree (``--no-session``):
+    ``memory`` under the durable policy, else ``none``."""
+    return select_session(
+        workspace, session_request(no_session=True), durable=durable
+    ).kind
+
+
+def _selected_exact(workspace: Path, path: Path, durable: bool) -> Selection | None:
+    """The selector's choice for one exact path (``--session <path>``).
+
+    ``None`` leaves a missing or empty path to the strict legacy open, which
+    reports it as before. Every other refusal (``busy`` while this process
+    holds a durable database, ``invalid``, ``recovery_required``, ...) is
+    raised as the selector reports it.
+    """
+    if not os.path.lexists(path):
+        return None
+    try:
+        return select_session(
+            workspace, session_request(session=str(path)), durable=durable
+        )
+    except SessionSelectionRefused as refused:
+        if refused.reason == "not_found":
+            return None
+        raise
+
+
 def _session_builtins(
     codemode: CodemodeOptions | None, tool_search: bool, mcp: McpOptions | None
 ) -> SessionBuiltins:
@@ -344,7 +391,7 @@ def _create_product_session(
 def create_product_session(
     *,
     workspace: Path,
-    provider: ProviderPort,
+    provider: ProviderPort | DurableProviderProfile,
     tools: dict[str, ToolPort] | None = None,
     settings: SettingsManager | None = None,
     resources: RuntimeResourceOptions | None = None,
@@ -364,13 +411,35 @@ def create_product_session(
 
     The session has no ``codemode``, no ``tool_search`` and no MCP servers
     unless ``codemode``, ``tool_search`` or ``mcp`` asks for it.
+
+    ``PIPY_DURABLE_DEFAULT`` is read once (DE44c): with ``1`` and no tree the
+    session is an ephemeral durable product on Memory and ``provider`` must
+    be a ``DurableProviderProfile``; an injected tree keeps the legacy
+    writer under either value.
     """
 
+    durable = read_durable_default()
     resolved_workspace = _validate_product_session_inputs(
         workspace=workspace,
         load_context_files=load_context_files,
         diagnostic_sink=diagnostic_sink,
     )
+    if tree is None and _selected_ephemeral(resolved_workspace, durable) == "memory":
+        from pipy_harness.product_durable import create_ephemeral
+
+        return create_ephemeral(
+            workspace=resolved_workspace,
+            provider=provider,
+            tools=tools,
+            settings=settings,
+            resources=resources,
+            observer=observer,
+            load_context_files=load_context_files,
+            codemode=codemode,
+            tool_search=tool_search,
+            mcp=mcp,
+        )
+    live = _live_provider(provider)
     builtins = _session_builtins(codemode, tool_search, mcp)
     persistent_path = _persistent_tree_path(tree)
     lease = (
@@ -387,7 +456,7 @@ def create_product_session(
             tree.require_writer()
         return _create_product_session(
             workspace=resolved_workspace,
-            provider=provider,
+            provider=live,
             tools=tools,
             settings=settings,
             resources=resources,
@@ -408,7 +477,7 @@ def open_product_session(
     *,
     workspace: Path,
     session_path: Path,
-    provider: ProviderPort,
+    provider: ProviderPort | DurableProviderProfile,
     tools: dict[str, ToolPort] | None = None,
     settings: SettingsManager | None = None,
     resources: RuntimeResourceOptions | None = None,
@@ -424,16 +493,39 @@ def open_product_session(
     This is deliberately a fresh facade/lifetime, not an in-place resume.  The
     durable tree is strict-loaded only after its process-local public lease is
     claimed, then handed to the ordinary creation composition unchanged.
+
+    The exact path goes through the DE44a selector (DE44c): a durable SQLite
+    store, or a migrated tree whose route selects one, opens durably under
+    either ``PIPY_DURABLE_DEFAULT`` value, with a ``DurableProviderProfile``
+    as ``provider``; a native tree keeps the legacy writer.
     """
 
+    durable = read_durable_default()
     resolved_workspace = _validate_product_session_inputs(
         workspace=workspace,
         load_context_files=load_context_files,
         diagnostic_sink=diagnostic_sink,
     )
-    builtins = _session_builtins(codemode, tool_search, mcp)
     if not isinstance(session_path, Path):
         raise TypeError("session_path must be a Path")
+    selection = _selected_exact(resolved_workspace, session_path, durable)
+    if selection is not None and selection.kind == "sqlite":
+        from pipy_harness.product_durable import open_store
+
+        return open_store(
+            selection,
+            workspace=resolved_workspace,
+            provider=provider,
+            tools=tools,
+            settings=settings,
+            resources=resources,
+            observer=observer,
+            codemode=codemode,
+            tool_search=tool_search,
+            mcp=mcp,
+        )
+    live = _live_provider(provider)
+    builtins = _session_builtins(codemode, tool_search, mcp)
     lease = CanonicalSessionLeaseRegistry.claim(session_path)
     lease_slot = CanonicalSessionLeaseSlot(lease)
     try:
@@ -447,7 +539,7 @@ def open_product_session(
             raise ValueError("native session workspace does not match")
         return _create_product_session(
             workspace=resolved_workspace,
-            provider=provider,
+            provider=live,
             tools=tools,
             settings=settings,
             resources=resources,

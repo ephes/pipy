@@ -304,11 +304,11 @@ All factory arguments are keyword-only:
 | Argument | Meaning |
 | --- | --- |
 | `workspace: Path` | Required directory; expanded, resolved and validated before preparation. |
-| `provider: ProviderPort` | Required tool-capable provider. |
+| `provider: ProviderPort` | Required tool-capable provider; a `DurableProviderProfile` for a [durable session](#ordinary-sdk-under-the-durable-policy-de44c). |
 | `tools` | Optional name-to-model-tool dictionary; defaults to the production registry. |
 | `settings: SettingsManager` | Optional existing settings/trust owner; omitted settings fail closed for project sources. |
 | `resources: RuntimeResourceOptions` | Optional native resource loading options, including explicit extensions. |
-| `tree: NativeSessionTree` | Optional private product tree; otherwise ephemeral. |
+| `tree: NativeSessionTree` | Optional private product tree (legacy writer); otherwise ephemeral (on Memory under `PIPY_DURABLE_DEFAULT=1`). |
 | `observer: AgentEventSink` | Optional fixed canonical sink implementing `emit(event)`; receives full-content `AgentEvent` values. |
 | `diagnostic_sink: Callable[[str], None]` | Optional synchronous diagnostic destination. |
 | `load_context_files: bool = True` | Discover workspace instructions normally; `False` matches `--no-context-files`. |
@@ -344,6 +344,52 @@ with open_product_session(
 ) as session:
     session.submit("Continue from the durable conversation")
 ```
+
+### Ordinary SDK under the durable policy (DE44c)
+
+Both factories read `PIPY_DURABLE_DEFAULT` once and select their session
+with the [ordinary selector](durable-session-selection.md); a value other
+than `0` or `1` refuses before any file is opened. With `1`,
+`create_product_session` without `tree` runs an ephemeral durable product
+on Memory: no session file, state for the life of the process. Pass a
+`DurableProviderProfile` as `provider` (a live `ProviderPort` cannot be
+reconstructed after a restart). `open_product_session` opens an exact
+durable SQLite store, or a migrated tree whose route selects one, durably
+under either value; a native tree and an injected `tree` keep the legacy
+writer.
+
+```python
+import os
+from pathlib import Path
+
+from pipy_harness.sdk import DurableProviderProfile, create_product_session
+
+os.environ["PIPY_DURABLE_DEFAULT"] = "1"  # read once per factory call
+
+
+def work(profile: DurableProviderProfile) -> None:
+    with create_product_session(workspace=Path.cwd(), provider=profile) as session:
+        first = session.submit("Read the project and explain it")
+        print(first.messages[-1])
+```
+
+The session keeps the ordinary contract: `submit` returns a
+`CodingSessionResultSnapshot` after the submission settles, snapshots are
+immutable, `cancel` works from any thread, the observer receives each
+committed fact's `AgentEvent` values once, and an error closes the lifetime
+and releases the store. The provider request carries the same system prompt,
+tools and messages as the ordinary session's. To keep a durable session on
+disk, create the store with `create_durable_sync_session` (or
+`create_session_store`) and open it here.
+
+What the durable product cannot bind yet raises
+`DurableOrdinaryUnsupported` (a `ValueError` with `capability` and the next
+action) before any provider call or effect: a live `ProviderPort`, plain
+`ToolPort` tools (register them as `ToolRegistration`), `settings`,
+`resources`, `codemode`, `tool_search`, `mcp`, a text starting with `/`, and
+`fork`, `clone`, `new_session` and `switch_session`. Observer events arrive
+once the submission settles, not while it streams. See the
+[DE44c limits](specs/2026-12-09-durable-de44-slices.md).
 
 ### Codemode, tool search and MCP
 

@@ -3228,6 +3228,12 @@ def test_r3b_call_inventory_is_complete_and_installed_across_package() -> None:
             "durable_sync_api.py",
             ("class:DurableSyncSession", "function:abort"),
         ),
+        # DE44c: the ordinary SDK's ``cancel`` schedules it without waiting.
+        (
+            "abort",
+            "durable_sync_api.py",
+            ("class:DurableSyncSession", "function:request_abort"),
+        ),
         # DE22d: the generation v2 drain phase delegates to its run-end drain.
         (
             "drain",

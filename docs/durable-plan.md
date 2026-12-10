@@ -263,6 +263,11 @@ DE44b: `pipy durable migrate stage|validate|activate|reverse` runs the DE41
 operations for one session resolved through the DE44a selector, with fixed
 refusal codes and no session content in its output.
 [Migration command](durable-legacy-migration.md#command)
+DE44c: the ordinary SDK factories select through it; under `1` a session
+without a tree is an ephemeral durable product on Memory (a
+`DurableProviderProfile` as `provider`), and an exact store path opens
+durably under either value; unbound capabilities refuse by name
+(`DurableOrdinaryUnsupported`). [Ordinary SDK](sdk.md#ordinary-sdk-under-the-durable-policy-de44c)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

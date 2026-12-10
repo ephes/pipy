@@ -29,6 +29,20 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- The ordinary SDK under the durable session policy (DE44c):
+  `create_product_session` and `open_product_session` read
+  `PIPY_DURABLE_DEFAULT` once and select through the DE44a selector. With
+  `1`, a session without `tree` is an ephemeral durable product on Memory
+  (pass a `DurableProviderProfile` as `provider`); an exact path to a
+  durable store, or to a migrated tree whose route selects one, opens
+  durably under either value. The lifetime keeps the `ProductSession`
+  contract (`submit` returns a `CodingSessionResultSnapshot`, observer
+  events, `cancel`, close releases the store) and sends the ordinary
+  system prompt. A live `ProviderPort`, `ToolPort` tools, settings,
+  resources, codemode, tool search, MCP, commands in a prompt and the
+  session transitions raise `DurableOrdinaryUnsupported` before any
+  effect. Unset or `0` keeps new sessions unchanged. See `docs/sdk.md`.
+
 - A durable `codemode` call that ends too early after a restart is a
   divergence (DE36c): a rerun whose script ends where an earlier attempt
   went on (it acknowledged that result, or made a later call) ends with the

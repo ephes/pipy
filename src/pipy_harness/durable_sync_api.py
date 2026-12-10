@@ -17,8 +17,8 @@ after that join. ``close()`` (or leaving the ``with`` block) closes
 the product session, which releases the store, then stops and joins the
 loop thread; later calls refuse with ``DurableProductError("closed")``.
 
-The ordinary ``create_product_session`` / ``open_product_session`` (JSONL
-session tree) are unchanged; the default switch is DE44.
+The ordinary ``create_product_session`` / ``open_product_session`` run on this
+facade under the durable session policy (DE44c, ``product_durable``).
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ from pipy_harness.durable_product_api import (
     DurableHostTransaction,
     DurableProductSession,
     create_durable_product_session,
+    create_memory_product_session,
     open_durable_product_session,
 )
 from pipy_harness.native.agent.messages import AgentUserMessage
@@ -420,6 +421,19 @@ class DurableSyncSession:
         (async ``abort``, DE43c4)."""
         self._call(lambda: self._product.abort(**unsupported))
 
+    def request_abort(self) -> None:
+        """Schedule ``abort`` without waiting for its cleanup (the ordinary
+        ``cancel``, DE44c): callable from any thread but the loop's; after
+        close, or when the abort refuses, nothing happens."""
+        if self._owner.on_loop_thread():
+            raise DurableProductError("reentrant")
+        with self._guard:
+            if self._closed:
+                return
+            future = self._owner.schedule(lambda: self._product.abort())
+        # The outcome is observed so a refusal is never reported as unhandled.
+        future.add_done_callback(lambda done: done.cancelled() or done.exception())
+
     # -- refused controls -----------------------------------------------------
 
     def inject(self, *args: object, **kwargs: object) -> None:
@@ -521,6 +535,26 @@ def create_durable_sync_session(
     )
 
 
+def create_memory_sync_session(
+    *,
+    workspace: Path,
+    profile: DurableProviderProfile,
+    tools: Mapping[str, ToolRegistration] | None = None,
+    system_prompt: str = "",
+) -> DurableSyncSession:
+    """An ephemeral product session on Memory (DE44c), as
+    ``create_memory_product_session``; the ordinary SDK's durable policy
+    uses it for a new session without a tree."""
+    return _open(
+        lambda: create_memory_product_session(
+            workspace=workspace,
+            profile=profile,
+            tools=tools,
+            system_prompt=system_prompt,
+        )
+    )
+
+
 def open_durable_sync_session(
     path: Path,
     *,
@@ -558,5 +592,6 @@ def open_durable_sync_session(
 __all__ = [
     "DurableSyncSession",
     "create_durable_sync_session",
+    "create_memory_sync_session",
     "open_durable_sync_session",
 ]

@@ -210,6 +210,7 @@ def _template(
     workspace: Path,
     tool: Task[Any, Any, Any],
     request_template: AgentProviderRequestSnapshot | None,
+    system_prompt: str = "",
 ) -> AgentProviderRequestSnapshot:
     try:
         advertised = tuple(
@@ -219,7 +220,7 @@ def _template(
         if request_template is None:
             request_template = snapshot_provider_request(
                 ProviderRequest(
-                    "",
+                    system_prompt,
                     "",
                     profile._selection[0],
                     profile._selection[1],
@@ -2531,13 +2532,16 @@ def _binding_inputs(
     request_template: AgentProviderRequestSnapshot | None,
     tools: Mapping[str, ToolRegistration] | None,
     agent: AgentSource | None = None,
+    system_prompt: str = "",
 ) -> tuple[Path, Path, _Tool, Task[Any, Any, Any], AgentProviderRequestSnapshot]:
     if type(profile) is not DurableProviderProfile:
         raise UnsupportedDurableCapability
     path, workspace = _paths(path, workspace)
     tool = _tool_definition(tools, workspace, agent)
     definition = _captured_tool_definition(tool)
-    template = _template(profile, workspace, definition, request_template)
+    template = _template(
+        profile, workspace, definition, request_template, system_prompt
+    )
     return path, workspace, tool, definition, template
 
 
@@ -2641,6 +2645,55 @@ async def create_durable_product_session(
         conversation_id=conversation_id,
         agent=agent,
         settings=settings,
+    )
+
+
+# DE44c: the header of an ephemeral product binds this path, which can never
+# name a file (``/dev/null`` is no directory); nothing opens it.
+MEMORY_PATH = Path("/dev/null/pipy-memory-session")
+
+
+async def create_memory_product_session(
+    *,
+    workspace: Path,
+    profile: DurableProviderProfile,
+    tools: Mapping[str, ToolRegistration] | None = None,
+    system_prompt: str = "",
+    restart_limit: object = 5,
+) -> DurableProductSession:
+    """An ephemeral product session on Memory (DE44c).
+
+    The same product as ``create_durable_product_session`` over
+    ``MemoryStorage``: no store file, no lease, no route and no activity
+    marker; its state lives as long as this process. The header binds
+    :data:`MEMORY_PATH`. ``system_prompt`` seeds the request template, as
+    the ordinary session composes it.
+    """
+    from .native.durable.memory import MemoryStorage
+
+    if type(system_prompt) is not str:
+        raise DurableProductError("invalid_request")
+    path, workspace, tool, definition, template = _binding_inputs(
+        MEMORY_PATH, workspace, profile, None, tools, None, system_prompt
+    )
+
+    def setup(session: Session) -> int:
+        return session.commit(
+            lambda tx: _create_binding(
+                tx, path, workspace, profile, definition, template
+            )
+        )
+
+    session, conversation_id = await _acquire(MemoryStorage, setup)
+    return DurableProductSession(
+        session,
+        path,
+        workspace,
+        profile,
+        tool,
+        None,
+        restart_limit,
+        conversation_id=conversation_id,
     )
 
 

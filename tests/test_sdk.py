@@ -33,6 +33,7 @@ def test_sdk_exports_expected_surface() -> None:
         "DurableRunResult",
         "DurableProductError",
         "UnsupportedDurableCapability",
+        "DurableOrdinaryUnsupported",
         "DurableCompaction",
         "HarnessSettings",
         "create_durable_product_session",
