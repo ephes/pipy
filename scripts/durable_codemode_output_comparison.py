@@ -83,46 +83,74 @@ def manifest() -> dict[str, Any]:
     return config
 
 
-def verified_snapshot(reference: Path) -> Path:
-    """The snapshot of a verified pinned reference run: its receipt,
-    runtime and inventories (as ``durable_tool_search_comparison.py``)."""
+def verified_snapshot(reference: Path, sources: dict[str, str]) -> Path:
+    """The snapshot of a complete verified pinned reference run: its
+    receipt (schema 2, complete, the parent's reference and the runtime
+    pin), and its two inventories, which match the receipt's digests, are
+    not empty, and list the parent's pinned sources and this phase's
+    ``sources`` at their digests; every listed file is checked."""
 
     reference = reference.resolve()
     receipt = o.load(reference / "run.json")
+    parent = o.manifest()["reference"]
     if (
         type(receipt) is not dict
+        or receipt.get("schema_version") != 2
         or receipt.get("status") != "reference-verified"
-        or receipt.get("reference") != o.manifest()["reference"]
+        or receipt.get("complete") is not True
+        or receipt.get("reference") != parent
         or receipt.get("runtime") != o.contract.RUNTIME
     ):
         raise o.EvidenceError("Verified pinned reference required")
     snapshot = reference / "snapshot"
+    inventories = []
     for filename, field in [
         ("source-sha256.json", "source_inventory_sha256"),
         ("dependency-sha256.json", "dependency_inventory_sha256"),
     ]:
         inventory = reference / filename
-        if o.sha(inventory) != receipt[field]:
+        if o.sha(inventory) != receipt.get(field):
             raise o.EvidenceError("Reference inventory changed")
-        o.verify_sources(snapshot, o.load(inventory))
+        listed = o.load(inventory)
+        if type(listed) is not dict or not listed:
+            raise o.EvidenceError("Reference inventory is empty")
+        o.verify_sources(snapshot, listed)
+        inventories.append(listed)
+    pinned = {**parent["source_sha256"], **sources}
+    if any(inventories[0].get(path) != digest for path, digest in pinned.items()):
+        raise o.EvidenceError("Reference inventory does not cover the pinned sources")
     return snapshot
 
 
 _SURROGATE = re.compile("[\ud800-\udfff]")
+# The one case whose rendered text may hold half a surrogate pair: Pi's cut
+# (the declared projection ``cut-boundary``).
+HALF_PAIR_CASE = "cut-astral-boundary"
 
 
 def _halves_masked(value: Any) -> Any:
-    """``value`` with lone surrogates as U+FFFD: Pi's cut may keep half a
-    surrogate pair (the declared projection ``cut-boundary``), which JSON
-    carries as an escape; everything else must pass ``finite``."""
+    """A copy of ``value`` with lone surrogates as U+FFFD in the text blocks
+    of :data:`HALF_PAIR_CASE`'s native-bound content only, which JSON
+    carries as escapes; every other string must pass ``finite``."""
 
-    if type(value) is str:
-        return _SURROGATE.sub("\ufffd", value)
-    if type(value) is list:
-        return [_halves_masked(child) for child in value]
-    if type(value) is dict:
-        return {key: _halves_masked(child) for key, child in value.items()}
-    return value
+    if type(value) is not dict or type(value.get("results")) is not dict:
+        return value
+    results = value["results"]
+    native = results.get("native")
+    if type(native) is not dict or type(native.get(HALF_PAIR_CASE)) is not dict:
+        return value
+    case = native[HALF_PAIR_CASE]
+    content = case.get("content")
+    if type(content) is not list:
+        return value
+    masked = [
+        {**block, "text": _SURROGATE.sub("\ufffd", block["text"])}
+        if type(block) is dict and type(block.get("text")) is str
+        else block
+        for block in content
+    ]
+    native = {**native, HALF_PAIR_CASE: {**case, "content": masked}}
+    return {**value, "results": {**results, "native": native}}
 
 
 def parse(raw: bytes) -> Any:
@@ -130,7 +158,10 @@ def parse(raw: bytes) -> Any:
         value = json.loads(raw, object_pairs_hook=o._pairs, parse_constant=o._constant)
     except ValueError as error:
         raise o.EvidenceError("Invalid capture output") from error
-    o.finite(_halves_masked(value))
+    try:
+        o.finite(_halves_masked(value))
+    except UnicodeEncodeError as error:
+        raise o.EvidenceError("Invalid capture output: a lone surrogate") from error
     return value
 
 
@@ -142,7 +173,7 @@ def same(left: Any, right: Any) -> bool:
 def run(reference: Path, output: Path) -> int:
     config = manifest()
     manifest_hash = o.sha(MANIFEST)
-    snapshot = verified_snapshot(reference)
+    snapshot = verified_snapshot(reference, config["sources"])
     # Preserve the requested directory entry: resolving it would follow a
     # dangling symlink and create its previously absent target.
     output = output.absolute()

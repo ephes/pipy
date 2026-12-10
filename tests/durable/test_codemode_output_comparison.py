@@ -62,7 +62,6 @@ from pipy_harness.native.durable.codemode_output import (
     NO_ENV,
     Written,
     format_result,
-    one_line,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -215,6 +214,29 @@ def _texts(result: dict[str, Any], change: Any) -> dict[str, Any]:
     return {**result, "content": content}
 
 
+_CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+
+
+def label_error(error: str) -> str:
+    """Decision 9's one-line error, written out here rather than taken from
+    the formatter: lone surrogates as U+FFFD, control characters as spaces,
+    cut to 200 UTF-16 units with ``...`` (the cases' errors are BMP)."""
+
+    text = _CONTROL.sub(" ", _SURROGATE.sub("\ufffd", error))
+    assert all(ord(char) <= 0xFFFF for char in text)
+    return text if len(text) <= 200 else text[:197] + "..."
+
+
+def test_the_label_error_is_one_line_of_200_units():
+    error = cases_module.LONG_ERROR
+    assert "\n" in error and "\t" in error and len(error) > 200
+    label = label_error(error)
+    assert len(label) == 200 and label.endswith("...")
+    assert label.startswith("EACCES: permission denied while writing the file; ")
+    assert not _CONTROL.search(label)
+    assert label_error("disk full") == "disk full"
+
+
 def error_label(result: dict[str, Any], case: dict[str, Any]) -> dict[str, Any]:
     errors = (
         [NO_ENV]
@@ -224,7 +246,7 @@ def error_label(result: dict[str, Any], case: dict[str, Any]) -> dict[str, Any]:
 
     def change(text: str) -> str:
         for error in errors:
-            text = text.replace(error, one_line(error))
+            text = text.replace(error, label_error(error))
         return text
 
     return _texts(result, change)

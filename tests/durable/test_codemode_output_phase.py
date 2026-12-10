@@ -47,7 +47,52 @@ def test_a_changed_closure_file_refuses(monkeypatch):
 def test_an_unverified_reference_refuses(tmp_path):
     (tmp_path / "run.json").write_text(json.dumps({"status": "failed"}))
     with pytest.raises(m.o.EvidenceError, match="Verified pinned reference"):
-        m.verified_snapshot(tmp_path)
+        m.verified_snapshot(tmp_path, {})
+
+
+def receipt(tmp_path, *, complete=True, source=None, dependency=None):
+    """A reference folder whose receipt names its two inventories."""
+    snapshot = tmp_path / "snapshot"
+    snapshot.mkdir(exist_ok=True)
+    (snapshot / "a.ts").write_text("a")
+    digest = m.o.sha(snapshot / "a.ts")
+    inventories = {
+        "source-sha256.json": {"a.ts": digest} if source is None else source,
+        "dependency-sha256.json": {"a.ts": digest}
+        if dependency is None
+        else dependency,
+    }
+    for name, listed in inventories.items():
+        (tmp_path / name).write_text(json.dumps(listed))
+    run = {
+        "schema_version": 2,
+        "status": "reference-verified",
+        "complete": complete,
+        "reference": m.o.manifest()["reference"],
+        "runtime": m.o.contract.RUNTIME,
+        "source_inventory_sha256": m.o.sha(tmp_path / "source-sha256.json"),
+        "dependency_inventory_sha256": m.o.sha(tmp_path / "dependency-sha256.json"),
+    }
+    (tmp_path / "run.json").write_text(json.dumps(run))
+    return digest
+
+
+def test_an_incomplete_reference_refuses(tmp_path):
+    receipt(tmp_path, complete=False)
+    with pytest.raises(m.o.EvidenceError, match="Verified pinned reference"):
+        m.verified_snapshot(tmp_path, {})
+
+
+def test_an_empty_inventory_refuses(tmp_path):
+    receipt(tmp_path, source={}, dependency={})
+    with pytest.raises(m.o.EvidenceError, match="inventory is empty"):
+        m.verified_snapshot(tmp_path, {})
+
+
+def test_an_inventory_without_the_pinned_sources_refuses(tmp_path):
+    digest = receipt(tmp_path)
+    with pytest.raises(m.o.EvidenceError, match="does not cover the pinned"):
+        m.verified_snapshot(tmp_path, {"a.ts": digest})
 
 
 def fake(monkeypatch, tmp_path, *, captured=None, raw=None):
@@ -55,7 +100,7 @@ def fake(monkeypatch, tmp_path, *, captured=None, raw=None):
     (or the given value)."""
     snapshot = tmp_path / "reference/snapshot"
     snapshot.mkdir(parents=True)
-    monkeypatch.setattr(m, "verified_snapshot", lambda _: snapshot)
+    monkeypatch.setattr(m, "verified_snapshot", lambda *_: snapshot)
     monkeypatch.setattr(m.o, "verify_sources", lambda *_: None)
     seen = []
     node = m.o.contract.RUNTIME["node"]
@@ -96,6 +141,24 @@ def test_a_changed_layout_is_a_mismatch(monkeypatch, tmp_path):
     fake(monkeypatch, tmp_path, captured=captured)
     assert m.run(tmp_path / "reference", tmp_path / "output") == 1
     assert not json.loads((tmp_path / "output/result.json").read_text())["equal"]
+
+
+def test_a_half_pair_is_accepted_only_in_the_cut_boundary_case():
+    captured = m.parse(m.EXPECTED.read_bytes())
+    texts = [
+        block["text"]
+        for block in captured["results"]["native"][m.HALF_PAIR_CASE]["content"]
+        if block["type"] == "text"
+    ]
+    assert any(m._SURROGATE.search(text) for text in texts)
+    elsewhere = json.loads(json.dumps(captured))
+    elsewhere["results"]["native"]["layout"]["content"][0]["text"] += "\ud800"
+    with pytest.raises(m.o.EvidenceError, match="lone surrogate"):
+        m.parse(json.dumps(elsewhere).encode())
+    elsewhere = json.loads(json.dumps(captured))
+    elsewhere["reference"]["node"] += "\ud800"
+    with pytest.raises(m.o.EvidenceError, match="lone surrogate"):
+        m.parse(json.dumps(elsewhere).encode())
 
 
 def test_a_runtime_drift_is_invalid(monkeypatch, tmp_path):

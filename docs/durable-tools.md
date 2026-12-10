@@ -1339,7 +1339,7 @@ deadline) is its text alone, without a header, and writes no file.
   the recovery docs point to `output.txt` only for a result whose
   full-output line names it.
 - **Pinned against Pi (DE37d).** Phase `codemode-output-v1` runs Pi's
-  `formatResult` over 30 layout cases (text, console lines, values, the
+  `formatResult` over 31 layout cases (text, console lines, values, the
   four error kinds, wall times, generated-image notes, images, failed and
   missing writes, cuts by units, lines, CJK and an astral boundary, more
   than 16 images) with Pi's limits and with the native bound; native

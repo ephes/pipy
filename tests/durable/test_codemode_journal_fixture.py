@@ -469,21 +469,37 @@ SCENARIOS: dict[str, str] = {
 OUTPUT_DIR = "<outputDir>"
 
 
-def without_output_dir(value: Any, root: Path) -> Any:
-    """``value`` with the call's output directory (a temp directory under
-    ``root``) as ``<outputDir>``."""
+def output_dir(root: Path) -> Path | None:
+    """The call's one output directory under ``root`` (a call creates at
+    most one, DE37 decision 10), or ``None``; nothing else is there."""
 
-    text = json.dumps(value)
-    text = re.sub(re.escape(str(root)) + r"/pi-codemode-[^/\"]+", OUTPUT_DIR, text)
-    return json.loads(text)
+    entries = sorted(root.iterdir())
+    assert len(entries) <= 1, entries
+    if not entries:
+        return None
+    (found,) = entries
+    assert found.is_dir() and found.name.startswith("pi-codemode-"), found
+    return found
 
 
-def output_files(root: Path) -> dict[str, int]:
-    """The files of every output directory under ``root``, with their sizes."""
+def without_output_dir(value: Any, found: Path | None) -> Any:
+    """``value`` with the call's output directory as ``<outputDir>``."""
 
+    if found is None:
+        return value
+    return json.loads(json.dumps(value).replace(str(found), OUTPUT_DIR))
+
+
+def output_files(found: Path | None) -> dict[str, int]:
+    """Every file in the output directory, by its path relative to it,
+    with its size."""
+
+    if found is None:
+        return {}
+    files = sorted(path for path in found.rglob("*") if not path.is_dir())
     return {
-        f"{OUTPUT_DIR}/{path.name}": path.stat().st_size
-        for path in sorted(root.glob("pi-codemode-*/*"))
+        f"{OUTPUT_DIR}/{path.relative_to(found).as_posix()}": path.stat().st_size
+        for path in files
     }
 
 
@@ -523,6 +539,7 @@ def test_the_durable_traces(tmp_path, monkeypatch, backend, scenario):
     (stored,) = seen.of("result")
     assert result_text(stored) == result.content.value
     assert stored["isError"] is result.is_error
+    found = output_dir(temp)
     check(
         f"durable/{scenario}",
         without_output_dir(
@@ -537,9 +554,9 @@ def test_the_durable_traces(tmp_path, monkeypatch, backend, scenario):
                 "runs": sorted(runs(tmp_path)),
                 "result": stored,
                 "store": None if store is None else store.value.thaw()["values"],
-                "outputFiles": output_files(temp),
+                "outputFiles": output_files(found),
             },
-            temp,
+            found,
         ),
     )
 

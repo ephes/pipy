@@ -1038,7 +1038,7 @@ for DE37b's `details`), round 2 CLEAN.
 Implementation choices, recorded without an owner question:
 
 44. **The cases are a script, the capture one file.**
-    `scripts/durable_reference/codemode_output_cases.py` prints 30 cases
+    `scripts/durable_reference/codemode_output_cases.py` prints 31 cases
     (`CodemodeResult`, `generatedImages`, `wallMs`, `maxOutputTokens`,
     `calls` and the writer: a directory, failing names or no environment);
     `codemode_output_capture.mts` runs Pi's `formatResult` over them once
@@ -1046,7 +1046,10 @@ Implementation choices, recorded without an owner question:
     as name, kind, SHA-256 and length; the capture keeps the hash of the
     cases it read, which the native test recomputes. Reason: large inputs
     (cuts of 33 000 units) stay out of the repository, and the writes are
-    compared by content without committing `output.txt`.
+    compared by content without committing `output.txt`. The comparison
+    test writes decision 9's one-line error out itself rather than calling
+    the formatter's `one_line`, so a changed cut of the labels fails it
+    (review round 1).
 45. **Pi's own limits as digests.** The run with Pi's limits keeps each
     content block as its SHA-256 and length: it only shows where the limits
     differ, and the native test checks that Pi's two runs differ exactly in
@@ -1062,17 +1065,25 @@ Implementation choices, recorded without an owner question:
     `images-shown`), each for the cases that declare it and required to
     change them. Reason: a mapping of the inputs is exact for these cases
     and leaves the layout itself compared byte for byte.
-47. **The phase accepts Pi's half pair.** The shared strict JSON check
-    refuses lone surrogates; the phase script checks a copy with them as
-    U+FFFD, so the `cut-boundary` case (Pi's cut keeps half a pair, which
-    JSON carries as an escape) is evidence and everything else stays
-    strict. The shared check is unchanged.
+47. **The phase accepts Pi's half pair, there only.** The shared strict
+    JSON check refuses lone surrogates; the phase script checks a copy with
+    them as U+FFFD in the text blocks of `cut-astral-boundary`'s
+    native-bound content alone (Pi's cut keeps half a pair there, which JSON
+    carries as an escape), so a lone surrogate anywhere else is invalid
+    evidence (exit 2). The shared check is unchanged (review round 1).
+    The script also requires a complete receipt (schema 2, `complete`) and
+    non-empty inventories that list the parent's pinned sources and the
+    phase's own at their digests (review round 1).
 48. **The native fixture.** `codemode-journal-v1` gains the scenario
     `store-image-cut` (`store()` of a value and a deletion, a tool call,
-    an image, 200 lines under a budget of 50 tokens) and every trace
-    records `store` (the conversation's `pi.codemode.store` values after
-    the receipt) and `outputFiles` (names and sizes), with a local
-    environment and the output directory masked as `<outputDir>`. The
+    an image, 200 lines under a budget of 50 tokens) and every
+    first-attempt trace records `store` (the conversation's
+    `pi.codemode.store` values after the receipt) and `outputFiles` (paths
+    relative to the output directory, and sizes), with a local environment;
+    the test checks that the call created at most one directory, nothing
+    else, and masks exactly that one as `<outputDir>` (review round 1). The
+    SIGKILL cuts keep their traces (their script stores nothing and writes
+    no file). The
     replay fixture's traces are unchanged; its manifest was rehashed
     (its closure holds the journal fixture's test).
 49. **`result-and-store` becomes five declared differences**, the same in
@@ -1085,8 +1096,8 @@ Implementation choices, recorded without an owner question:
     status stays `OPEN` in the coverage index until the DE45 audit (no
     pinned row changes).
 
-DE37d tests: `tests/durable/test_codemode_output_comparison.py` (30 cases
-and four checks), `tests/durable/test_codemode_output_phase.py` (the phase
+DE37d tests: `tests/durable/test_codemode_output_comparison.py` (31 cases
+and five checks), `tests/durable/test_codemode_output_phase.py` (the phase
 script without a reference), `tests/durable/test_codemode_journal_fixture.py`
 (the new scenario on Memory and SQLite). Without the projections the
 declaring cases fail (four); without the fixture rewrite every trace fails.
