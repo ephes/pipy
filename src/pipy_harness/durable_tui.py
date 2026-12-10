@@ -374,7 +374,7 @@ class DurableTerminalSession:
             path = self._workspace / Path(argument).expanduser()
             self._change_view(
                 lambda: self._move("new" if command == "/new" else "switch", path=path),
-                "Opened session {child}.",
+                forked=False,
             )
             return
         product = self._product
@@ -635,13 +635,18 @@ class DurableTerminalSession:
 
     def fork(self, entry_id: int | None, *, editor_text: str | None = None) -> None:
         """``/fork [entry-id]`` and ``/clone``: fork, then draw the fork."""
-        line = "Forked into session {child}." if self._outer_sessions else FORKED
-        self._change_view(lambda: self._fork(entry_id), line, entry_id, editor_text)
+        self._change_view(
+            lambda: self._fork(entry_id),
+            forked=True,
+            entry_id=entry_id,
+            editor_text=editor_text,
+        )
 
     def _change_view(
         self,
         move: Callable[[], Awaitable[str | int]],
-        success: str,
+        *,
+        forked: bool,
         entry_id: int | None = None,
         editor_text: str | None = None,
     ) -> None:
@@ -654,7 +659,7 @@ class DurableTerminalSession:
             self.notice(str(refused))
             return
         except DurableProductError as error:
-            line = fork_refusal(error, entry_id)
+            line = fork_refusal(error, entry_id) if forked else None
             if line is None:
                 self._refused(error, startup=False)
             else:
@@ -676,6 +681,9 @@ class DurableTerminalSession:
             )
             self._transcript.add_error(error_line.format(child=child))
             return
+        success = "Opened session {child}."
+        if forked:
+            success = "Forked into session {child}." if self._outer_sessions else FORKED
         self._transcript.add_notice(success.format(child=child))
         if not self._view_refused() and editor_text is not None:
             self._ui.components.input_editor.set_input_text(editor_text)

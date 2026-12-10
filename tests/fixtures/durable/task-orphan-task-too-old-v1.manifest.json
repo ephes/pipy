@@ -3,7 +3,7 @@
   "phase": "task-orphan-task-too-old-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_definition": "6e0eca7dbb15c59f1495e9a0666dc9a99e922015cdf347fde14dd2ef0467fbfe"
+    "orphan_missing_definition": "1de5cb1e1a869f6ef0517440619add83954cac98b824bae66f4bcfa3f3cb1aa6"
   },
   "closure": {
     "CHANGELOG.md": "a4ea90837d4937190c60f2220a5a72616e37612bc08a5acdcb0a4cac4a833f5f",
@@ -798,7 +798,7 @@
     "src/pipy_harness/native/session_migration.py": "a325b4fdd1b6c707b41183c7ec72f9db1ab51100d4254f4d0c30e3805f99f733",
     "src/pipy_harness/native/session_routes.py": "7fbe05ac09229ce8ec8afffaeda144efff1370ccd4f17521d9ea19c67392becb",
     "src/pipy_harness/native/ui/durable_transcript.py": "a485dffe7070b777fb5b9d66b730ae0dc7f9b88ab7447d79c158587c05cc2a2b",
-    "src/pipy_harness/durable_tui.py": "b65bdff2956d57dbd2e08142722fd2a8d5a868324113e0a1fabbb909c5b4b80a",
+    "src/pipy_harness/durable_tui.py": "84759034ae771cf7cf76d23123d8b5883fccb88471ef94e4eeada4fb285498d0",
     "src/pipy_harness/native/durable/scheduler_registry.py": "b8345cbb39ffc02d5f338ac1e01d7e60949bd596d529b2ea9c0bcb0e2e206007",
     "src/pipy_harness/durable_sync_api.py": "2b2c25e0fa3b3e489cc06bb837f718df1b1afc66beb77bd591ea7d0df2726519",
     "src/pipy_harness/native/durable/generation_run_end.py": "d6c4b43f7da31b6f819c1c263efee386fb1a5bb2cd17adbccbeebdc921167040",
