@@ -935,15 +935,18 @@ delivered revision's gates.
   (`storage-memory-v1`, `storage-sqlite-v1`). The acceptance's scenario
   bullet and decision 12 are revised accordingly (review 2): Pi's SQLite
   telemetry is not captured.
-- **A complete reference** (reviews 2 to 4): before any snapshot file is
-  read, the snapshot must be a directory (not a link), every symlink in
-  it must resolve inside it, every file must be a regular file, and the
-  source, dependency and adapter inventories must list exactly those
-  files. Then the parent's own `attest_reference` verifies the run
-  (identity, every case's result and evidence, archive, adapters,
-  installed dependencies and their workspace links), the receipt must be
-  schema 2, the parent manifest's pinned sources (`package-lock.json`
-  included) and every inventoried file must match their digests.
+- **A complete reference** (reviews 2 to 5), checked in three steps.
+  Shape, before any snapshot file is read: the snapshot and the evidence
+  files are not links, the snapshot is a directory the walk lists whole
+  (an unlistable directory refuses), every symlink resolves inside it,
+  every file is a regular file, and the source, dependency and adapter
+  inventories list exactly those files. Content, before the parent reads
+  any of it: the parent manifest's pinned sources (`package-lock.json`
+  included) are listed at their digests and every inventoried file
+  matches its digest. Run: the parent's own `attest_reference` (identity,
+  every case's result and evidence, archive, adapters, installed
+  dependencies and their workspace links), the receipt's schema the
+  integer 2, the inventories' digests in the receipt.
   Limit, named on purpose: the installed dependencies' files are bound to
   the run that installed them (`npm ci` from the pinned lockfile, which
   checks each package's integrity; the inventory's digest in the
