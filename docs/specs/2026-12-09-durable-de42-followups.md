@@ -300,8 +300,9 @@ Decided in the slice:
     aborted it). Escape stays armed until the work ends, also after an
     abort returned: an Escape while the prompt is still being admitted
     (the view settles before `submit`) finds no live work and marks
-    nothing, and the run that then starts takes the next Escape (review
-    round 1). No queued messages exist to restore (the TUI takes no input
+    nothing, and the run that then starts takes the next Escape, also one
+    read by the same watch that the abort's return ended (review rounds
+    1–2). No queued messages exist to restore (the TUI takes no input
     while a run executes). Limit: keys typed between `Operation aborted`
     and the editor's return are not taken, as at the end of every run of
     this TUI (the terminal watcher reads until the work ends); taking them
@@ -336,7 +337,8 @@ one `Operation aborted` and the next prompt's answer, live and in a
 reopened view. Without a PTY, on a real
 loop owner with a stub product: Escape calls `abort()` once and draws
 nothing of its own; three Escapes while the abort waits call it once; an
-Escape whose abort found no live work leaves Escape armed for the run; a
+Escape whose abort found no live work leaves Escape armed for the run
+(also when the next Escape arrives with that abort's return); a
 refused abort shows the refusal line, keeps the session writable, and a
 second Escape calls it again; a refusal after the run ended is shown; an
 aborted compaction's notice. In a PTY (private HOME, config, theme,
@@ -346,5 +348,7 @@ prompt A and prompt B, generations `aborted` then `completed`, an idle
 Escape in between does nothing), while a tool runs (its cancel event is
 set, the tool task ran once, the next prompt answers) and while `/compact`
 summarizes (`Compaction cancelled`, the compaction `aborted`, no summary);
-each ends with a clean EOF and the terminal mode restored. The pinned
+each ends with a clean EOF and the terminal mode restored. The PTY cases
+type only after the line editor reports reading keys (the active-turn
+watcher sets the same terminal modes). The pinned
 plan and evidence rows keep their text (coverage contract).

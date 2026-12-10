@@ -332,7 +332,13 @@ class DurableTerminalSession:
                 break
             outcome = self._ui.wait_for_active_turn_interrupt(wake, escape)
             escape.clear()
-            if outcome == TURN_ABORTED and aborting is None and not future.done():
+            if outcome != TURN_ABORTED or future.done():
+                continue
+            if aborting is not None and aborting.done():
+                # The previous abort returned while this Escape was read.
+                self._abort_ended(aborting)
+                aborting = None
+            if aborting is None:
                 aborting = self._worker.schedule(self._abort)
                 aborting.add_done_callback(lambda _: wake.set())
         if aborting is not None:

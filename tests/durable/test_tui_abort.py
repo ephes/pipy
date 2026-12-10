@@ -41,7 +41,8 @@ from pipy_harness.sdk import DurableProductError
 class _Ui:
     """The active-turn watcher, scripted: ``esc`` presses Escape, ``wait``
     waits until the watcher is woken or a row was drawn, a callable is
-    called, ``run`` releases the run and waits for its end."""
+    called (and presses Escape when it returns ``esc``), ``run`` releases
+    the run and waits for its end."""
 
     def __init__(self, script, terminal, release):
         self.script = list(script)
@@ -51,7 +52,10 @@ class _Ui:
     def wait_for_active_turn_interrupt(self, done, abort):
         action = self.script.pop(0) if self.script else "run"
         if callable(action):
-            action()
+            # A step that returns ``esc`` reads Escape after it ran.
+            if action() == "esc":
+                abort.set()
+                return TURN_ABORTED
             return TURN_SETTLED
         if action == "esc":
             abort.set()
@@ -158,11 +162,13 @@ class _Recording:
         return future
 
 
-def test_escape_before_the_run_started_keeps_escape_armed(tmp_path, worker):
+@pytest.mark.parametrize("same_read", [False, True], ids=["after", "same-read"])
+def test_escape_before_the_run_started_keeps_escape_armed(tmp_path, worker, same_read):
     """An Escape while the prompt is still being admitted (the view
     settles before ``submit``) finds no live work: the product's abort
     returns having marked nothing. The run then starts, and the next Escape
-    must still reach it."""
+    must still reach it: read after the watcher woke for the returned
+    abort, or read by the same watch the abort's return interrupted."""
     release = threading.Event()
     product = _Product()
     recording = _Recording(worker)
@@ -178,9 +184,14 @@ def test_escape_before_the_run_started_keeps_escape_armed(tmp_path, worker):
     def first_abort_returned():
         done, _ = concurrent.futures.wait(recording.scheduled[:1], timeout=10)
         assert done
+        return "esc" if same_read else None
 
     session, terminal = session_on(
-        tmp_path, worker, product, ["esc", first_abort_returned, "esc"], release
+        tmp_path,
+        worker,
+        product,
+        ["esc", first_abort_returned] + ([] if same_read else ["esc"]),
+        release,
     )
     session._worker = recording
     assert session._wait(worker.schedule(run)) == "aborted run"
@@ -366,6 +377,23 @@ wire = Held(("slow",))
 profile = DurableProviderProfile(SPEC, auth_path=root / "auth.json", env={},
     runtime_api_key="fixture-key", http_client=wire)
 registry = {"slow": ToolRegistration(Slow(), "fixture.slow", "1", "safe")}
+# "editor" when the line editor reads its first key (raw mode is on): the
+# active-turn watcher sets the same terminal modes, so only this says that
+# typed keys reach the editor.
+from pipy_harness.native.tui import TerminalUi
+_read_line = TerminalUi.read_line
+def _reading(self, *args, **kwargs):
+    screen = self.components.screen
+    def first(*a, **k):
+        del screen.read_key_polling_resize
+        say("editor")
+        return screen.read_key_polling_resize(*a, **k)
+    screen.read_key_polling_resize = first
+    try:
+        return _read_line(self, *args, **kwargs)
+    finally:
+        screen.__dict__.pop("read_key_polling_resize", None)
+TerminalUi.read_line = _reading
 if os.environ.get("PIPY_TEST_COMPACT"):
     # Keep almost nothing, so one exchange has something to summarize.
     from pipy_harness.native.durable import product_compaction
@@ -423,6 +451,11 @@ def _finish(child):
     return screen_rows(child)
 
 
+def _editor(child):
+    """Wait until the line editor reads keys again."""
+    assert child.event()["event"] == "editor"
+
+
 def _once(lines, text):
     found = [i for i, line in enumerate(lines) if text in line]
     assert len(found) == 1, (text, lines)
@@ -437,20 +470,22 @@ def test_escape_while_the_provider_request_runs_aborts_the_run(tmp_path):
     child = TuiChild(_program(), tmp_path, PIPY_TEST_HOLD="1")
     try:
         assert child.event()["event"] == "launch"
-        child.ready_after(b"(new store)")
+        _editor(child)
         child.type("prompt A\r")
         held = child.event()
         assert (held["event"], held["token"]) == ("holding", True)
         start = len(child.captured())
         child.type("\x1b")
         assert child.event()["event"] == "cancelled"
-        aborted = child.ready_after(b"Operation aborted", after=start)
+        _editor(child)
+        aborted = child.wait_for(b"Operation aborted", after=start)
         # An idle Escape aborts nothing and shows nothing; the pause keeps
         # the terminal from reading it with the next key as Alt+key.
         child.type("\x1b")
         time.sleep(0.5)
         child.type("prompt B\r")
-        child.ready_after(b"answer-for B", after=aborted)
+        child.wait_for(b"answer-for B", after=aborted)
+        _editor(child)
         lines = _finish(child)
     finally:
         child.close()
@@ -472,7 +507,7 @@ def test_escape_while_a_tool_runs_aborts_its_round(tmp_path):
     child = TuiChild(_program(), tmp_path)
     try:
         assert child.event()["event"] == "launch"
-        child.ready_after(b"(new store)")
+        _editor(child)
         child.type("run the tool\r")
         assert child.event() == {
             "event": "running",
@@ -482,9 +517,11 @@ def test_escape_while_a_tool_runs_aborts_its_round(tmp_path):
         start = len(child.captured())
         child.type("\x1b")
         assert child.event()["event"] == "tool-cancelled"
-        aborted = child.ready_after(b"Operation aborted", after=start)
+        _editor(child)
+        aborted = child.wait_for(b"Operation aborted", after=start)
         child.type("prompt B\r")
-        child.ready_after(b"answer-for B", after=aborted)
+        child.wait_for(b"answer-for B", after=aborted)
+        _editor(child)
         lines = _finish(child)
     finally:
         child.close()
@@ -507,17 +544,20 @@ def test_escape_while_compact_summarizes_cancels_the_compaction(tmp_path):
     child = TuiChild(_program(), tmp_path, PIPY_TEST_HOLD="2", PIPY_TEST_COMPACT="1")
     try:
         assert child.event()["event"] == "launch"
-        child.ready_after(b"(new store)")
+        _editor(child)
         child.type("prompt A\r")
-        answered = child.ready_after(b"answer-for A")
+        _editor(child)
+        answered = child.wait_for(b"answer-for A")
         child.type("/compact\r")
         held = child.event()
         assert (held["event"], held["request"]) == ("holding", 2)
         child.type("\x1b")
         assert child.event()["event"] == "cancelled"
-        cancelled = child.ready_after(b"Compaction cancelled", after=answered)
+        _editor(child)
+        cancelled = child.wait_for(b"Compaction cancelled", after=answered)
         child.type("prompt B\r")
-        child.ready_after(b"answer-for B", after=cancelled)
+        child.wait_for(b"answer-for B", after=cancelled)
+        _editor(child)
         lines = _finish(child)
     finally:
         child.close()
