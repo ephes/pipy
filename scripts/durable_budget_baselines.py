@@ -93,14 +93,17 @@ WORKLOADS: dict[str, dict[str, Any]] = {
             "observer are mounted (acquire_s); then "
             f"{PUBLICATION_WARMUP} warm-up and {PUBLICATION_TIMED} timed "
             "publications on the watched conversation, each one small entry "
-            "and one document change: commit plus the publication on the line "
-            "(p95_s), and until every view observer was advanced (deliver_p95_s)."
+            "and one document change: the commit, which publishes on the line "
+            "(p95_s), and until every completed projection delivered a capture "
+            "of it and every view observer advanced (deliver_p95_s); the next "
+            "publication starts after that."
         ),
         "watchers": PUBLICATION_WATCHERS,
         "entry_bytes": PUBLICATION_ENTRY_BYTES,
         "warmup_publications": PUBLICATION_WARMUP,
         "timed_publications": PUBLICATION_TIMED,
-        "p95_of": "the timed publications (commit and read_on_line)",
+        "publication_small_items": PUBLICATION_SMALL_ITEMS,
+        "p95_of": "the timed publication commits",
         "also": ["acquire_s", "deliver_p95_s", "seed_s"],
     },
     "fanout-reopen": {
@@ -195,17 +198,18 @@ def canonical(value: Any) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
-def workload_digest() -> str:
-    """The frozen workload counts and cells (not their prose); DE45g samples
-    must match it."""
+def cell_digest(cell_id: str) -> str:
+    """One cell's frozen workload counts (not their prose) and statistic.
+
+    Per cell, so adding a cell or workload keeps the samples of the others.
+    """
+    cell = CELL_IDS[cell_id]
     prose = {"g_row", "measures", "procedure"}
+    workload = WORKLOADS[cell["workload"]]
     frozen = {
         "schema": SCHEMA,
-        "workloads": {
-            name: {key: value for key, value in workload.items() if key not in prose}
-            for name, workload in WORKLOADS.items()
-        },
-        "cells": CELLS,
+        "cell": cell,
+        "workload": {k: v for k, v in workload.items() if k not in prose},
         "statistic": {
             "samples": SAMPLES_PER_CELL,
             "noisy_load_1m_above": NOISY_LOAD,
@@ -361,6 +365,8 @@ def publication(  # noqa: C901
         checkpoint_when=lambda *_: False,
     )
     advanced = [0]
+    # The newest publication seq each completed projection delivered.
+    seen = [-1] * PUBLICATION_WATCHERS
     advanced_lock = threading.Condition()
 
     class Counting:
@@ -379,12 +385,21 @@ def publication(  # noqa: C901
         def end(self, end: Any) -> None:
             pass
 
-    item_bytes = len(canonical({"n": 0, "pad": "x" * 54}))
-    per_entry = max(1, PUBLICATION_ENTRY_BYTES // item_bytes)
+    def item(n: int, tag: int) -> dict[str, str]:
+        # Fixed width, so every entry encodes to the same number of bytes.
+        return {"n": f"{n:06d}", "pad": f"{tag:054d}"}
+
+    item_bytes = len(canonical(item(0, 0)))
+    # A compact JSON list of k items takes k * (item + 1) + 1 bytes.
+    per_entry = (PUBLICATION_ENTRY_BYTES - 1) // (item_bytes + 1)
     entries = transcript_bytes // PUBLICATION_ENTRY_BYTES
 
-    def payload(tag: int) -> list[dict[str, Any]]:
-        return [{"n": n, "pad": f"{tag:0>54}"[:54]} for n in range(per_entry)]
+    def payload(tag: int) -> list[dict[str, str]]:
+        return [item(n, tag) for n in range(per_entry)]
+
+    entry_bytes = len(canonical(payload(0)))
+    if entry_bytes > PUBLICATION_ENTRY_BYTES:
+        raise RuntimeError(f"an entry encodes to {entry_bytes} bytes")
 
     session = Session(_storage(backend, root))
     scheduler = TaskScheduler(session, [])
@@ -409,11 +424,15 @@ def publication(  # noqa: C901
         seed_s = time.perf_counter() - started
         held: list[Any] = []
         started = time.perf_counter()
-        for _ in range(PUBLICATION_WATCHERS):
+        for index in range(PUBLICATION_WATCHERS):
             watch = await observe_completed(session, watched)
 
-            async def consume(_snapshot: Any) -> None:
-                pass
+            async def consume(snapshot: Any, index: int = index) -> None:
+                seq = snapshot.publication_seq
+                with advanced_lock:
+                    if seq is not None and seq > seen[index]:
+                        seen[index] = seq
+                    advanced_lock.notify_all()
 
             watch.start(consume)
             held.append(watch)
@@ -425,22 +444,34 @@ def publication(  # noqa: C901
         acquire_s = time.perf_counter() - started
 
         def publish(n: int) -> tuple[float, float]:
+            """The commit (its publication on the line) and until every
+            completed projection delivered a capture of it and every view
+            observer advanced; the next publication starts after both."""
             with advanced_lock:
                 target = advanced[0] + PUBLICATION_WATCHERS
+                before = list(seen)
 
             def write(tx: Any) -> None:
                 small = [{"n": i, "tag": n} for i in range(PUBLICATION_SMALL_ITEMS)]
                 tx.append_entry(watched, {"kind": "note", "data": small})
                 tx.doc(note, conversation_id=watched)["items"].append(n)
 
+            def delivered() -> bool:
+                # No other commit happens, so a newer seq is this publication.
+                caught_up = all(
+                    now > old for now, old in zip(seen, before, strict=True)
+                )
+                return caught_up and advanced[0] >= target
+
             began = time.perf_counter()
             session.commit(write)
-            session.read_on_line(lambda: None)
-            published = time.perf_counter() - began
+            committed = time.perf_counter() - began
             with advanced_lock:
-                if not advanced_lock.wait_for(lambda: advanced[0] >= target, WAIT_S):
-                    raise RuntimeError("view observers were not advanced")
-            return published, time.perf_counter() - began
+                if not advanced_lock.wait_for(delivered, WAIT_S):
+                    raise RuntimeError(
+                        "the publication was not delivered to every watcher"
+                    )
+            return committed, time.perf_counter() - began
 
         for n in range(PUBLICATION_WARMUP):
             await asyncio.to_thread(publish, n)
@@ -466,6 +497,7 @@ def publication(  # noqa: C901
             "seed_s": seed_s,
             "counts": {
                 "transcript_entries": entries,
+                "transcript_payload_bytes": entries * entry_bytes,
                 "items_per_entry": per_entry,
                 "document_items": items,
             },
@@ -483,10 +515,12 @@ def publication(  # noqa: C901
 
 FANOUT_CHILD = r"""
 import os, signal, sys, threading
+from pathlib import Path
+sys.path.insert(0, sys.argv[3])
+from durable_budget_baselines import fanout_definition, use_checkout_src
+use_checkout_src(Path(sys.argv[4]))
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
-sys.path.insert(0, sys.argv[3])
-from durable_budget_baselines import fanout_definition
 path, tasks = sys.argv[1], int(sys.argv[2])
 session = Session(open_sqlite_storage(path, mode="create"))
 task = fanout_definition()
@@ -551,10 +585,10 @@ def fanout_reopen(tasks: int, root: Path) -> dict[str, Any]:
             str(killed),
             str(tasks),
             str(Path(__file__).resolve().parent),
+            str(_src()),
         ],
         capture_output=True,
         timeout=WAIT_S,
-        env={**os.environ, "PYTHONPATH": str(_src())},
     )
     if child.returncode != -signal.SIGKILL:
         raise RuntimeError(
@@ -628,6 +662,22 @@ def _task_statuses(path: Path) -> dict[str, int]:
 
 def _src() -> Path:
     return Path(__file__).resolve().parents[1] / "src"
+
+
+def use_checkout_src(src: Path) -> None:
+    """Import ``pipy_harness`` from ``src`` and nowhere else.
+
+    The children run with ``-I``, which ignores ``PYTHONPATH``; an installed
+    wheel or another checkout's editable install must not be measured under
+    this checkout's build identity.
+    """
+    root = src.resolve()
+    sys.path.insert(0, str(root))
+    import pipy_harness
+
+    found = Path(pipy_harness.__file__).resolve()
+    if not found.is_relative_to(root):
+        raise RuntimeError(f"pipy_harness imported from {found}, not {root}")
 
 
 def run_sample(cell_id: str) -> dict[str, Any]:
@@ -719,6 +769,7 @@ def build_identity(ref: str) -> dict[str, str]:
 
 def machine() -> dict[str, Any]:
     info: dict[str, Any] = {
+        "host": platform.node(),
         "platform": platform.platform(),
         "machine": platform.machine(),
         "cpus": os.cpu_count(),
@@ -752,7 +803,6 @@ def measure(cell_id: str, ref: str, samples: Path, timeout: float) -> dict[str, 
             ],
             stdout=subprocess.PIPE,
             stderr=errors,
-            env={**os.environ, "PYTHONPATH": str(_src())},
         )
         timer = threading.Timer(timeout, child.kill)
         timer.start()
@@ -769,7 +819,7 @@ def measure(cell_id: str, ref: str, samples: Path, timeout: float) -> dict[str, 
         "schema": SCHEMA,
         "cell": cell_id,
         "build": build,
-        "workload_digest": workload_digest(),
+        "workload_digest": cell_digest(cell_id),
         "machine": machine(),
         "load_before": before,
         "load_after": after,
@@ -797,7 +847,6 @@ def load_samples(path: Path) -> list[dict[str, Any]]:
 
 def aggregate(samples: list[dict[str, Any]]) -> dict[str, Any]:
     """Per cell: the median of the first five quiet, successful samples."""
-    digest = workload_digest()
     builds = {canonical(s["build"]) for s in samples}
     if len(builds) > 1:
         raise ValueError("samples from more than one build")
@@ -807,14 +856,18 @@ def aggregate(samples: list[dict[str, Any]]) -> dict[str, Any]:
     cells: dict[str, Any] = {}
     for cell in CELLS:
         mine = [s for s in samples if s["cell"] == cell["id"]]
+        digest = cell_digest(cell["id"])
         for s in mine:
             if s["workload_digest"] != digest:
                 raise ValueError(f"{cell['id']}: sample of another workload digest")
+            if s["noisy"] != noisy(s["load_before"], s["load_after"]):
+                raise ValueError(f"{cell['id']}: noisy flag contradicts the load")
         failed = [s for s in mine if s["exit"] != 0]
         quiet = [s for s in mine if s["exit"] == 0 and not s["noisy"]]
         noisy_count = sum(1 for s in mine if s["exit"] == 0 and s["noisy"])
         used = quiet[:SAMPLES_PER_CELL]
         entry: dict[str, Any] = {
+            "workload_digest": digest,
             "workload": cell["workload"],
             "backend": cell["backend"],
             "size": cell["size"],
@@ -846,7 +899,6 @@ def aggregate(samples: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "schema": SCHEMA,
         "slice": "DE45a2",
-        "workload_digest": digest,
         "build": first.get("build"),
         "machine": first.get("machine"),
         "statistic": (
@@ -862,9 +914,13 @@ def aggregate(samples: list[dict[str, Any]]) -> dict[str, Any]:
 def check(samples_path: Path, baselines_path: Path) -> list[str]:
     recorded = json.loads(baselines_path.read_text(encoding="utf-8"))
     problems = []
-    if recorded.get("workload_digest") != workload_digest():
-        problems.append("workload digest differs from the driver's workloads")
-    expected = aggregate(load_samples(samples_path))
+    for cell_id, cell in (recorded.get("cells") or {}).items():
+        if cell_id in CELL_IDS and cell.get("workload_digest") != cell_digest(cell_id):
+            problems.append(f"{cell_id}: workload digest differs from the driver's")
+    try:
+        expected = aggregate(load_samples(samples_path))
+    except ValueError as error:
+        return [*problems, f"samples refused: {error}"]
     for key in sorted(set(expected) | set(recorded)):
         if canonical(expected.get(key)) != canonical(recorded.get(key)):
             problems.append(f"{key} differs from the aggregate of the samples")
@@ -890,6 +946,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("cells")
     args = parser.parse_args(argv)
     if args.command == "sample":
+        use_checkout_src(_src())
         print(canonical(run_sample(args.cell)))
         return 0
     if args.command == "measure":

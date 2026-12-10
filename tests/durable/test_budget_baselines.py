@@ -70,7 +70,7 @@ def sample(
         "schema": drv.SCHEMA,
         "cell": cell,
         "build": {"commit": "c" * 40, "src_tree": "t" * 40},
-        "workload_digest": drv.workload_digest(),
+        "workload_digest": drv.cell_digest(cell),
         "machine": {"platform": "test"},
         "load_before": load(before),
         "load_after": load(after),
@@ -159,10 +159,54 @@ def test_samples_of_another_build_machine_or_workload_digest_are_refused() -> No
         drv.aggregate([{**base, "workload_digest": "sha256:0"}])
 
 
+def test_a_noisy_flag_that_contradicts_the_recorded_load_is_refused() -> None:
+    hidden = {**sample(CELL, 1.0, 10, before=3.0), "noisy": False}
+    with pytest.raises(ValueError, match="noisy"):
+        drv.aggregate([hidden])
+    invented = {**sample(CELL, 1.0, 10), "noisy": True}
+    with pytest.raises(ValueError, match="noisy"):
+        drv.aggregate([invented])
+
+
+def test_each_cell_has_its_own_workload_digest(monkeypatch: pytest.MonkeyPatch) -> None:
+    before = {cell: drv.cell_digest(cell) for cell in drv.CELL_IDS}
+    assert len(set(before.values())) == len(before)
+    publication = dict(drv.WORKLOADS["de28f-publication"])
+    publication["publication_small_items"] += 1
+    monkeypatch.setitem(drv.WORKLOADS, "de28f-publication", publication)
+    # A changed count changes its own cells' digests and no other cell's.
+    for cell, digest in before.items():
+        changed = drv.cell_digest(cell) != digest
+        assert changed == cell.startswith("de28f-publication/"), cell
+    # Prose is not part of a digest.
+    monkeypatch.setitem(
+        drv.WORKLOADS, "de28f-publication", {**publication, "procedure": "other"}
+    )
+    assert drv.cell_digest("de28f-publication/memory/1mib") == drv.cell_digest(
+        "de28f-publication/memory/1mib"
+    )
+
+
+def test_the_sample_imports_this_checkouts_package_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import pipy_harness
+
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    drv.use_checkout_src(Path(pipy_harness.__file__).parents[1])
+    with pytest.raises(RuntimeError, match="imported from"):
+        drv.use_checkout_src(tmp_path)
+
+
+def test_the_machine_names_its_host() -> None:
+    assert drv.machine()["host"]
+
+
 def test_the_recorded_baselines_are_the_aggregate_of_the_recorded_samples() -> None:
     assert drv.check(SAMPLES, BASELINES) == []
     recorded = json.loads(BASELINES.read_text())
-    assert recorded["workload_digest"] == drv.workload_digest()
+    for cell_id, cell in recorded["cells"].items():
+        assert cell["workload_digest"] == drv.cell_digest(cell_id)
     samples = drv.load_samples(SAMPLES)
     assert samples, "no recorded samples"
     for record in samples:
@@ -177,16 +221,26 @@ def test_a_changed_sample_or_workload_fails_the_check(tmp_path: Path) -> None:
     # A dropped sample changes its cell's counts.
     changed.write_text("".join(drv.canonical(s) + "\n" for s in samples[1:]))
     assert drv.check(changed, BASELINES)
-    # A quiet sample with another value changes its cell's statistic.
+    # Quiet samples with other values change the statistic.
     quiet = [
-        dict(s, noisy=False, peak_rss_bytes=s["peak_rss_bytes"] + n)
+        dict(
+            s,
+            load_before=load(1.0),
+            load_after=load(1.0),
+            noisy=False,
+            peak_rss_bytes=s["peak_rss_bytes"] + n,
+        )
         for n, s in enumerate(samples)
     ]
     changed.write_text("".join(drv.canonical(s) + "\n" for s in quiet))
     assert drv.check(changed, BASELINES)
+    # A flag that contradicts its load is reported, not raised.
+    flipped = [dict(s, noisy=not s["noisy"]) for s in samples]
+    changed.write_text("".join(drv.canonical(s) + "\n" for s in flipped))
+    assert any("noisy" in p for p in drv.check(changed, BASELINES))
     edited = tmp_path / "baselines.json"
     recorded = json.loads(BASELINES.read_text())
-    recorded["workload_digest"] = "sha256:0"
+    recorded["cells"][CELL]["workload_digest"] = "sha256:0"
     edited.write_text(json.dumps(recorded))
     assert any("digest" in p for p in drv.check(SAMPLES, edited))
 
@@ -230,6 +284,9 @@ def test_the_publication_workload_delivers_every_publication(
         root.mkdir()
         result = drv.publication(backend, 4 * drv.PUBLICATION_ENTRY_BYTES, root)
         assert result["counts"]["transcript_entries"] == 4
+        payload = result["counts"]["transcript_payload_bytes"]
+        assert 0.99 * 4 * drv.PUBLICATION_ENTRY_BYTES <= payload
+        assert payload <= 4 * drv.PUBLICATION_ENTRY_BYTES
         assert result["counts"]["document_items"] == drv.PUBLICATION_WARMUP + 3
         assert len(result["latencies_s"]) == len(result["deliver_latencies_s"]) == 3
 

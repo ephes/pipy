@@ -8,105 +8,113 @@
    "backend": "memory",
    "baseline": null,
    "failed": 0,
-   "noisy": 5,
+   "noisy": 1,
    "quiet": 0,
-   "samples": 5,
+   "samples": 1,
    "size": {
     "tail_deltas": 0
    },
    "status": "pending-quiet",
-   "workload": "de27f-write-tail"
+   "workload": "de27f-write-tail",
+   "workload_digest": "sha256:4b226206e44ab16843d0063a96b5acbefb51c6c2c79c1ab8c9b90a025a60f2f4"
   },
   "de27f-write-tail/memory/1024": {
    "backend": "memory",
    "baseline": null,
    "failed": 0,
-   "noisy": 5,
+   "noisy": 1,
    "quiet": 0,
-   "samples": 5,
+   "samples": 1,
    "size": {
     "tail_deltas": 1024
    },
    "status": "pending-quiet",
-   "workload": "de27f-write-tail"
+   "workload": "de27f-write-tail",
+   "workload_digest": "sha256:8e0050748511173a285fcea43875729173742b6d7f36b1f6826f1d1cd494b03d"
   },
   "de27f-write-tail/memory/128": {
    "backend": "memory",
    "baseline": null,
    "failed": 0,
-   "noisy": 5,
+   "noisy": 1,
    "quiet": 0,
-   "samples": 5,
+   "samples": 1,
    "size": {
     "tail_deltas": 128
    },
    "status": "pending-quiet",
-   "workload": "de27f-write-tail"
+   "workload": "de27f-write-tail",
+   "workload_digest": "sha256:9bf7f5cbd2885ab598ed44a7373a1cf43c686a606fd716b2877e883d4e1ad390"
   },
   "de27f-write-tail/memory/16": {
    "backend": "memory",
    "baseline": null,
    "failed": 0,
-   "noisy": 5,
+   "noisy": 1,
    "quiet": 0,
-   "samples": 5,
+   "samples": 1,
    "size": {
     "tail_deltas": 16
    },
    "status": "pending-quiet",
-   "workload": "de27f-write-tail"
+   "workload": "de27f-write-tail",
+   "workload_digest": "sha256:b32ee5e2c0ae8e515f5ac9b307455ae623a57e188f26553fd06872bc97d01a48"
   },
   "de27f-write-tail/sqlite/0": {
    "backend": "sqlite",
    "baseline": null,
    "failed": 0,
-   "noisy": 5,
+   "noisy": 1,
    "quiet": 0,
-   "samples": 5,
+   "samples": 1,
    "size": {
     "tail_deltas": 0
    },
    "status": "pending-quiet",
-   "workload": "de27f-write-tail"
+   "workload": "de27f-write-tail",
+   "workload_digest": "sha256:21c712544cd1f5a2029bc95e7b82429739f6c0a66dae0d6d29c4f4d2601184f8"
   },
   "de27f-write-tail/sqlite/128": {
    "backend": "sqlite",
    "baseline": null,
    "failed": 0,
-   "noisy": 5,
+   "noisy": 1,
    "quiet": 0,
-   "samples": 5,
+   "samples": 1,
    "size": {
     "tail_deltas": 128
    },
    "status": "pending-quiet",
-   "workload": "de27f-write-tail"
+   "workload": "de27f-write-tail",
+   "workload_digest": "sha256:f4b6820b26f41e9c00ce5c3b3d05595bf5e9b569533cd2fdfadacfe3934af434"
   },
   "de27f-write-tail/sqlite/16": {
    "backend": "sqlite",
    "baseline": null,
    "failed": 0,
-   "noisy": 5,
+   "noisy": 1,
    "quiet": 0,
-   "samples": 5,
+   "samples": 1,
    "size": {
     "tail_deltas": 16
    },
    "status": "pending-quiet",
-   "workload": "de27f-write-tail"
+   "workload": "de27f-write-tail",
+   "workload_digest": "sha256:24a09212f27a28a4269f4dd640f66dda1ce913317a47a0153b5ed465be65889f"
   },
   "de27f-write-tail/sqlite/512": {
    "backend": "sqlite",
    "baseline": null,
    "failed": 0,
-   "noisy": 5,
+   "noisy": 1,
    "quiet": 0,
-   "samples": 5,
+   "samples": 1,
    "size": {
     "tail_deltas": 512
    },
    "status": "pending-quiet",
-   "workload": "de27f-write-tail"
+   "workload": "de27f-write-tail",
+   "workload_digest": "sha256:54dad2e7949cac9fc93832bc3102fb887e5e64bcfd13acbf3508883d6ac6244f"
   },
   "de28f-publication/memory/16mib": {
    "backend": "memory",
@@ -120,107 +128,116 @@
     "watchers": 16
    },
    "status": "pending-quiet",
-   "workload": "de28f-publication"
+   "workload": "de28f-publication",
+   "workload_digest": "sha256:758b7e1b619bde218033fbc09f82acd86c6f4d4e2530af23dced2a871b2e632e"
   },
   "de28f-publication/memory/1mib": {
    "backend": "memory",
    "baseline": null,
    "failed": 0,
-   "noisy": 4,
-   "quiet": 1,
-   "samples": 5,
+   "noisy": 1,
+   "quiet": 0,
+   "samples": 1,
    "size": {
     "transcript_mib": 1,
     "watchers": 16
    },
    "status": "pending-quiet",
-   "workload": "de28f-publication"
+   "workload": "de28f-publication",
+   "workload_digest": "sha256:95cf0057f6f195e76ef59b2335b0fb72605375c1d20d4af0d3a9340a5020dc2c"
   },
   "de28f-publication/memory/4mib": {
    "backend": "memory",
    "baseline": null,
    "failed": 0,
-   "noisy": 5,
+   "noisy": 1,
    "quiet": 0,
-   "samples": 5,
+   "samples": 1,
    "size": {
     "transcript_mib": 4,
     "watchers": 16
    },
    "status": "pending-quiet",
-   "workload": "de28f-publication"
+   "workload": "de28f-publication",
+   "workload_digest": "sha256:ed75091b344d4879dda0d53bb3594def6ba7a4ac2d95a89312647e3912956172"
   },
   "de28f-publication/sqlite/16mib": {
    "backend": "sqlite",
    "baseline": null,
    "failed": 0,
-   "noisy": 0,
+   "noisy": 1,
    "quiet": 0,
-   "samples": 0,
+   "samples": 1,
    "size": {
     "transcript_mib": 16,
     "watchers": 16
    },
    "status": "pending-quiet",
-   "workload": "de28f-publication"
+   "workload": "de28f-publication",
+   "workload_digest": "sha256:65a21881795fc298e5d902eb7c95c64f2acd8daaf135bdc8caf02b78ef0492cc"
   },
   "de28f-publication/sqlite/1mib": {
    "backend": "sqlite",
    "baseline": null,
    "failed": 0,
-   "noisy": 5,
+   "noisy": 1,
    "quiet": 0,
-   "samples": 5,
+   "samples": 1,
    "size": {
     "transcript_mib": 1,
     "watchers": 16
    },
    "status": "pending-quiet",
-   "workload": "de28f-publication"
+   "workload": "de28f-publication",
+   "workload_digest": "sha256:8594b6c6f2affafb65b5ec9ddd51b18f85df700b9123e331c58ef350fc7b32fe"
   },
   "de28f-publication/sqlite/4mib": {
    "backend": "sqlite",
    "baseline": null,
    "failed": 0,
-   "noisy": 5,
+   "noisy": 1,
    "quiet": 0,
-   "samples": 5,
+   "samples": 1,
    "size": {
     "transcript_mib": 4,
     "watchers": 16
    },
    "status": "pending-quiet",
-   "workload": "de28f-publication"
+   "workload": "de28f-publication",
+   "workload_digest": "sha256:81001acf9531f9bdb273e38cd81c77d8d25f371e6560ffa02204d4d6f5c1edfa"
   },
   "fanout-reopen/sqlite/128": {
    "backend": "sqlite",
    "baseline": null,
    "failed": 0,
-   "noisy": 5,
+   "noisy": 1,
    "quiet": 0,
-   "samples": 5,
+   "samples": 1,
    "size": {
     "tasks": 128
    },
    "status": "pending-quiet",
-   "workload": "fanout-reopen"
+   "workload": "fanout-reopen",
+   "workload_digest": "sha256:444e8ee96e5b32c9d766a0c6491aeb9a4285ffdc64a65b023e6e997d961fc5a6"
   },
   "fanout-reopen/sqlite/32": {
    "backend": "sqlite",
    "baseline": null,
    "failed": 0,
-   "noisy": 5,
+   "noisy": 1,
    "quiet": 0,
-   "samples": 5,
+   "samples": 1,
    "size": {
     "tasks": 32
    },
    "status": "pending-quiet",
-   "workload": "fanout-reopen"
+   "workload": "fanout-reopen",
+   "workload_digest": "sha256:ca8d0221fcc607aa8b72892de49c0eda2fcd6fb26881d7ff294e7e9a7cef545f"
   }
  },
  "machine": {
   "cpus": 18,
+  "host": "atlas",
   "hw.memsize": "68719476736",
   "hw.model": "Mac17,7",
   "machdep.cpu.brand_string": "Apple M5 Max",
@@ -246,6 +263,5 @@
  },
  "schema": 1,
  "slice": "DE45a2",
- "statistic": "median of the first 5 quiet samples (1-minute load at most 2.0 before and after) of p95 latency and peak RSS; DE45g fails above 1.25x",
- "workload_digest": "sha256:1c29187a2a01bedf5488bc4401cb3b7915ef3279ac054007d1354075a5986d05"
+ "statistic": "median of the first 5 quiet samples (1-minute load at most 2.0 before and after) of p95 latency and peak RSS; DE45g fails above 1.25x"
 }

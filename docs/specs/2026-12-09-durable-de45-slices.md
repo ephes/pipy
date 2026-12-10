@@ -62,7 +62,7 @@ the actual DE44 candidate. Earlier green opt-in runs are baselines.
 | Slice | Work and acceptance | Dependencies |
 | --- | --- | --- |
 | DE45a | Freeze the inventory and preregister workloads, cuts, projections and budgets below. Diff the pinned package exports, test registrars, plan P IDs and bridge U IDs against the worksheet. Fail on missing, duplicate or unclassified items. **Landed** ([status](#de45a-frozen-inventory-and-preregistration)). | Pin and DE01 registry now. Final inventory reads DE36–44 deliveries. |
-| DE45a2 | Same-host baselines for the time/RSS cells of g without an absolute ceiling (below), on the last reviewed pre-switch build. Re-run `check --pi-source` and re-read the checklist evidence on the DE44 candidate after DE36–44. **Landed**, quiet samples partly pending ([status](#de45a2-same-host-baselines-and-candidate-re-read)). | a, DE36–44 deliveries, an exclusive host. |
+| DE45a2 | Same-host baselines for the time/RSS cells of g without an absolute ceiling (below), on the last reviewed pre-switch build. Re-run `check --pi-source` and re-read the checklist evidence on the DE44 candidate after DE36–44. **Driver, re-read and samples landed**; a cell is a baseline only once it has five quiet samples ([status](#de45a2-same-host-baselines-and-candidate-re-read)). | a, DE36–44 deliveries, an exclusive host. |
 | DE45b | P01–P13, P29. Run the existing storage, document, task, abort and submission comparisons on Memory, SQLite and reopened SQLite. Add DE40 portable JSONL storage cases, including sidecars/markers, power-loss limits and reclamation. Check reduced retention and negative controls. **Landed** ([receipt](#de45b-storage-document-task-abort-and-submission-receipt)). | a, DE27–28, DE31, DE40; final product receipts after DE44. |
 | DE45c | P14–P26, P30–P32. Compare provider/tool/agent behavior, rich request/response wires, ownership, forks and compaction through the pinned faux cases. Verify one supported live path from adoption on the audited build. Index actual wire attempts and possible charges. **Landed with open rows** ([receipt](#de45c-provider-tool-agent-wire-ownership-fork-and-compaction-receipt)). | a, DE13–31 and DE44 integration. |
 | DE45d | P33–P40 plus P27–P28. Compare env/tool/search results, real WASI replay, views and content-free telemetry. Audit hidden inputs and privacy by planted synthetic sentinels. | a, DE32–35, DE36 catch-up, DE37 store/output, DE38 models/installation, DE39 reports. |
@@ -199,7 +199,10 @@ Decisions taken in DE45a:
 
 ## DE45a2 — same-host baselines and candidate re-read
 
-**Status: landed; cells without five quiet samples are `pending-quiet`.**
+**Status: the driver, the re-read and the recorded samples landed. A cell
+is a baseline only with five quiet samples; the aggregate names each cell
+that is still `pending-quiet`, and DE45g takes no candidate sample of such a
+cell.**
 `scripts/durable_budget_baselines.py` owns the workloads of g's relative
 time/RSS cells and records their baselines
 ([procedure](../durable-reference.md#same-host-budget-baselines-de45a2)).
@@ -209,7 +212,7 @@ arm64). Raw samples:
 `tests/fixtures/durable/budget-baselines-v1.samples.jsonl`; aggregate,
 limits and pending items: `tests/fixtures/durable/budget-baselines-v1.json`.
 `tests/durable/test_budget_baselines.py` checks that the aggregate is
-exactly the aggregate of the samples under the driver's workload digest.
+exactly the aggregate of the samples under the driver's workload digests.
 
 Decisions taken in DE45a2:
 
@@ -226,13 +229,16 @@ Decisions taken in DE45a2:
    SIGKILL with 32 and 128 tasks).
 2. **Files.** The preregistration names no file, so the samples and the
    aggregate sit beside the worksheet. One JSON line per sample holds the
-   cell, the build (commit and `src` tree), the workload digest, the
-   machine (OS, CPU, Python, SQLite, timer), the host load right before and
+   cell, the build (commit and `src` tree), the cell's workload digest, the
+   machine (host name, OS, CPU, Python, SQLite, timer), the host load right
+   before and
    after (`uptime` and `vm_stat` free pages), the noisy flag, the exit,
    peak RSS (`wait4` of the sample process), CPU time and every raw latency
    with the workload's read-back counts.
 3. **Statistic.** A sample is noisy when the 1-minute load was above 2
-   before or after it. A cell's baseline is the median of the first five
+   before or after it; the aggregate recomputes the flag from both readings
+   and refuses a sample whose flag contradicts them, and it refuses samples
+   of more than one build or host. A cell's baseline is the median of the first five
    quiet, successful samples in recorded order (no choice among quiet
    samples) of p95 latency and of peak RSS, plus the median of the
    workload's other times; DE45g's limit is 1.25x each. Noisy and failed
@@ -242,23 +248,36 @@ Decisions taken in DE45a2:
    after DE45g has taken a candidate sample.
 4. **One process and one exclusive slot per sample.** Each sample runs in
    a fresh process (peak RSS is the cell's own) under
-   `heavy-slot --exclusive -- timeout N`. A warm-up precedes the timed
+   `heavy-slot --exclusive -- timeout N`. The sample process (and the
+   fanout seeder) imports `pipy_harness` from this checkout's `src` and
+   refuses any other copy, so the recorded build is the measured one. A warm-up precedes the timed
    operations in every sample (a warm-up document, publication or reopen).
-5. **Frozen counts.** The digest covers the cells and the numeric workload
-   counts, not their prose: 32 timed delta commits after a 16-delta warm-up
-   document; 16 watchers of each kind, 64 KiB transcript entries, one
-   warm-up and eight timed publications; one warm-up and ten timed reopens
-   of a fresh copy of the killed file. DE45g samples the same cells with the
-   same digest, on the candidate's `src`.
-6. **Eight timed publications.** On this build a completed projection
+5. **Frozen counts, one digest per cell.** A cell's digest covers the cell,
+   its workload's numeric counts (not their prose) and the statistic: 32
+   timed delta commits after a 16-delta warm-up document; 16 watchers of
+   each kind, 64 KiB transcript entries (fixed-width items, the encoded
+   payload bytes recorded), 16 items per timed publication, one warm-up and
+   eight timed publications; one warm-up and ten timed reopens of a fresh
+   copy of the killed file. Adding a cell or workload (the WASI cells) keeps
+   the samples of the others. DE45g samples the same cells with the same
+   digests, on the candidate's `src`.
+6. **Publication timing.** `p95_s` is the commit, which publishes on the
+   Session line; `deliver_p95_s` runs until every completed projection
+   delivered a capture of that publication (its `publication_seq`) and
+   every view observer advanced. The next publication starts only then, so
+   no capture is coalesced into the next sample. **Eight timed
+   publications.** On this build a completed projection
    rescans the watched conversation's whole transcript for every
    publication (the DE09 cost debt that DE28f bounded in thawed tokens on
-   the publishing thread, not in time), so one publication with 16 watchers
-   took about 4 s at 1 MiB and 14 s at 4 MiB in trial runs. Eight timed
+   the publishing thread, not in time). In the recorded (noisy) samples
+   the commit stays under 10 ms, while delivering one publication to the
+   16 watchers takes about 2–4 s at 1 MiB, 9–15 s at 4 MiB and about 60 s
+   at 16 MiB, with a peak RSS of about 3.8 GiB at 16 MiB. Eight timed
    publications keep a 16 MiB sample within its 40-minute slot; their p95
-   is the slowest of the eight. This is the recorded behaviour of the
-   pre-switch build, not a verdict: DE45g decides it against the supported
-   load.
+   is the slowest of the eight. Fanout catch-up grows faster than the task
+   count (about 1 s for 32 tasks, 10 s for 128). This is the recorded
+   behaviour of the pre-switch build, not a verdict: DE45g decides it
+   against the supported load.
 7. **The driver uses public native APIs only** (Storage, Session,
    scheduler, watches), so DE45g can add a missing workload and take its
    baseline on `ae866625`'s `src` before any candidate sample, which is the

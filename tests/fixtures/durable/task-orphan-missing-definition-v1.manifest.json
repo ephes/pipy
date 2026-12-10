@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "5d8adda7f99bf2ab8be758435a26db9bf8ce811c4ca6d16a0ebed1e20d149579"
+    "definition_publication": "6fedf4b1a44947a52c882ba249d0c10eaa8a2928133968e444567c45a4e22aaa"
   },
   "closure": {
     "CHANGELOG.md": "529a4841b901fb3443c9c15d6bd8253d9724f7fbb94da95f4e6e904272bb92bc",
@@ -16,7 +16,7 @@
     "docs/durable-headless.md": "adb5181f9896d82f59d720aab4cd9b4b1cbf854b3bf78ca04652e83402c90983",
     "docs/durable-inspection.md": "8326e239f64c7708ca323c7314b789f820a48ce9b8d91d6d72b894c1f868bd77",
     "docs/durable-product-session.md": "26b447519a7585586b7f960f1f6f8345f9651791d9b07d0f5dea4c4953083297",
-    "docs/durable-reference.md": "e65149116a21a6ffecd5b89bf7c66397182f5dcf19ec7516a6e3bae89dad5a6b",
+    "docs/durable-reference.md": "35ee1d1289fb36f6a5fd1e10f86f0f4d48a643d93fbe4aac98e620f43537ae61",
     "docs/durable-restart-parking.md": "7a18102f2f39b9c5f74c4a66f4d76f59b4e03441525672c01efe5dc051f3a511",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",

@@ -2486,10 +2486,13 @@ uv run pytest -q tests/durable/test_budget_baselines.py
 
 `--build` names the measured commit; `measure` refuses when this
 checkout's `src` is not that commit's `src` tree or has local changes.
-Give the 16 MiB publication cells `timeout 2400`. A sample is noisy when
+Give the 16 MiB publication cells `timeout 2400` and `--timeout 2340`
+(the 4 MiB cells `timeout 900` and `--timeout 840`); `--timeout` is the
+sample's own watchdog inside the slot. A sample is noisy when
 the 1-minute load was above 2 before or after it; the baseline of a cell
 is the median of its first five quiet samples (p95 latency and peak RSS),
-and a cell with fewer is `pending-quiet`. The aggregate also lists the
+and a cell with fewer is `pending-quiet`. Each cell has its own workload
+digest, so adding a cell keeps the samples of the others. The aggregate also lists the
 items this build cannot baseline (the WASI journal cells, DE38, DE44h) with
 their owners and reasons (`PENDING` in the driver); `check` exits 1 when the aggregate or the workload digest
 differs from the samples. Decisions and the pending items are in the
