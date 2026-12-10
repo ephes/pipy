@@ -159,6 +159,9 @@ stop the copy or release the fence early.
    record (session ID, resolved source path, SHA-256 and size of the bytes,
    the raw header line), one document per entry in append order holding its
    legacy ID and raw line, and an index from each legacy ID to its position.
+   The same commit stores the ordinary loop's tool stops
+   (`pipy.tool-stops`, `{"budget": 50, "malformed": 3}`, DE44k), as the
+   ordinary binding does in a new store's creation commit.
    Inactive branches, labels, compaction cuts, custom records, tool
    signatures and image bytes are kept as written, including fields the
    typed reader ignores.
@@ -212,7 +215,9 @@ writer raises `LegacyWriterBusy`) it:
    no input or run;
 3. reads every row with the checks above, requires the session documents to
    be exactly the header, the import record, one row per position and one
-   index entry per legacy ID, each of the current document version and
+   index entry per legacy ID, and the tool stops when present (DE44k; a
+   stage written before has none, and an invalid stored value refuses as
+   damage), each of the current document version and
    with no retired session document beside them, and
    requires the reproduced bytes to match the import record's size and
    SHA-256;

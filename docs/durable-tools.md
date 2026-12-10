@@ -688,7 +688,9 @@ document in its creation commit (DE44k), which `activate` selects
 unchanged, so the ordinary routes continue a migrated session with the
 built-in tools under the same stops; reverse exports only entries and the
 retained store keeps its one document. A stage written before DE44k has
-none and opens on the ordinary routes only with `--no-tools`.
+none: the ordinary routes open it only when it was staged with
+`--no-tools` and are run with `--no-tools` (a stage with tools refuses
+`tools` there); stage it again to use tools.
 
 - **Budget.** A model-issued call whose run (generation) already issued
   `budget` calls settles, before its arguments are checked, as a Harness

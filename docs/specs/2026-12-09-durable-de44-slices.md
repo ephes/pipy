@@ -1446,8 +1446,9 @@ Worker decisions (DE44k):
   the stage.
 - *Limits (documented, not handled).*
   1. A stage written before DE44k has no stops: an ordinary route opens
-     it only with `--no-tools`. Reverse it (if activated), remove the
-     stage and stage again.
+     it only when it was staged with `--no-tools` and is opened with
+     `--no-tools` (a stage with tools refuses `tools`, DE44i limit 4).
+     Reverse it (if activated), remove the stage and stage again.
   2. Extension and MCP tools: `stage` binds `pipy durable start`'s tools,
      the workspace's extension and MCP tools included; such a session's
      catalog differs from the ordinary routes' built-ins and refuses

@@ -77,8 +77,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `--no-tools`), and every other opener counts the same way. Validation
   accepts the document and refuses an invalid value; reverse exports the
   tool calls and keeps the document with the retained store. A stage
-  written before this change has no stops: stage it again to use tools on
-  the ordinary routes. See [Ordinary tool stops](docs/durable-tools.md#ordinary-tool-stops-de44i).
+  written before this change has no stops: the ordinary routes open it
+  only when it was staged with `--no-tools` and run with `--no-tools`;
+  stage it again to use tools there. See [Ordinary tool stops](docs/durable-tools.md#ordinary-tool-stops-de44i).
 - Imported history on every view (DE44j): a session migrated with
   `pipy durable migrate` now shows its imported native branch, read-only,
   before its durable rows in RPC `get_messages` (with
