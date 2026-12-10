@@ -643,6 +643,35 @@ def test_a_failed_redraw_after_the_fork_turns_read_only(tmp_path, worker):
     assert terminal.rows()[-1][0] == "notice"
 
 
+@pytest.mark.parametrize("command", ["/new", "/resume"])
+def test_outer_session_move_with_failed_redraw_is_read_only(
+    tmp_path, worker, monkeypatch, command
+):
+    from types import SimpleNamespace
+
+    from pipy_harness import ordinary_session_transition
+
+    source = _Product(observed=RuntimeError("private"))
+    session, terminal = terminal_session(tmp_path, worker, source, _Feed())
+    session._workspace = tmp_path
+    session._outer_sessions = True
+
+    async def failed_attach():
+        raise RuntimeError("private")
+
+    monkeypatch.setattr(session, "_attach", failed_attach)
+
+    async def prepared(product, operation, **kwargs):
+        return product, SimpleNamespace(
+            refusal=None, active=SimpleNamespace(session_id="target")
+        )
+
+    monkeypatch.setattr(ordinary_session_transition, "prepare_transition", prepared)
+    session.session_command(command, "target.sqlite")
+    assert session.read_only
+    assert "target" in str(terminal.rows()) and "private" not in str(terminal.rows())
+
+
 # -- PTY -----------------------------------------------------------------------
 
 # Answers "answer-for <last word of the last prompt>" and records each

@@ -3,7 +3,7 @@
   "phase": "tool-execution-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "generation": "a24b96708f36e86eeec1e432d2e69e458e1c1b2d41655188c35c00fcc36fdda6"
+    "generation": "f211b703893baafb0c3a4a5dfe7f4ec39d966222324139ef4462828a61e00c7f"
   },
   "closure": {
     "CHANGELOG.md": "a4ea90837d4937190c60f2220a5a72616e37612bc08a5acdcb0a4cac4a833f5f",
@@ -600,7 +600,7 @@
     "src/pipy_harness/native/session_migration.py": "a325b4fdd1b6c707b41183c7ec72f9db1ab51100d4254f4d0c30e3805f99f733",
     "src/pipy_harness/native/session_routes.py": "7fbe05ac09229ce8ec8afffaeda144efff1370ccd4f17521d9ea19c67392becb",
     "src/pipy_harness/native/ui/durable_transcript.py": "a485dffe7070b777fb5b9d66b730ae0dc7f9b88ab7447d79c158587c05cc2a2b",
-    "src/pipy_harness/durable_tui.py": "a77b48594151dcb1675a80e1bf82c59c3018cbe6434644cb31dba84354d9602d",
+    "src/pipy_harness/durable_tui.py": "b65bdff2956d57dbd2e08142722fd2a8d5a868324113e0a1fabbb909c5b4b80a",
     "src/pipy_harness/native/durable/scheduler_registry.py": "b8345cbb39ffc02d5f338ac1e01d7e60949bd596d529b2ea9c0bcb0e2e206007",
     "src/pipy_harness/durable_sync_api.py": "2b2c25e0fa3b3e489cc06bb837f718df1b1afc66beb77bd591ea7d0df2726519",
     "src/pipy_harness/native/durable/generation_run_end.py": "d6c4b43f7da31b6f819c1c263efee386fb1a5bb2cd17adbccbeebdc921167040",

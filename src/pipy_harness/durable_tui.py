@@ -210,6 +210,10 @@ def command_binding(command: DurableCommand) -> TerminalBinding:
     )
 
 
+class _MoveRefused(Exception):
+    """A session-file transition refused before changing the binding."""
+
+
 class DurableTerminalSession:
     """One durable product session shown on one terminal UI."""
 
@@ -327,9 +331,9 @@ class DurableTerminalSession:
     async def _fork(self, entry_id: int | None) -> str | int:
         product = self._product
         assert product is not None and self._feed is not None
-        await _settle_view(self._feed)
         if self._outer_sessions:
             return await self._move("clone" if entry_id is None else "fork", entry_id)
+        await _settle_view(self._feed)
         if entry_id is None:
             return await product.clone()
         return await product.fork(entry_id)
@@ -340,7 +344,8 @@ class DurableTerminalSession:
         from .ordinary_session_transition import prepare_transition
 
         source = self._product
-        assert source is not None
+        assert source is not None and self._feed is not None
+        await _settle_view(self._feed)
         new, result = await prepare_transition(
             source,
             operation,
@@ -350,7 +355,12 @@ class DurableTerminalSession:
             on_report=report_sink(self.notice),
         )
         if result.refusal:
-            raise DurableProductError(result.refusal)
+            reason = {
+                "missing_leaf": "Nothing to fork yet.",
+                "unknown_entry": f"No visible entry {entry} to fork at.",
+                "ephemeral_source": "A temporary session cannot switch or create session files.",
+            }.get(result.refusal, "Session change refused.")
+            raise _MoveRefused(reason)
         if new is not source:
             self._product = new
             self._binding = replace(self._binding, store=result.active.session_path)
@@ -360,23 +370,21 @@ class DurableTerminalSession:
     def session_command(self, command: str, argument: str) -> None:
         from .ordinary_session_transition import name_product
 
+        if command != "/name":
+            path = self._workspace / Path(argument).expanduser()
+            self._change_view(
+                lambda: self._move("new" if command == "/new" else "switch", path=path),
+                "Opened session {child}.",
+            )
+            return
         product = self._product
         assert product is not None
         if self._view_refused():
             self.notice(self._read_only_reason)
             return
         try:
-            if command == "/name":
-                self._worker.schedule(lambda: name_product(product, argument)).result()
-                self.notice("Session renamed.")
-            else:
-                path = self._workspace / Path(argument).expanduser()
-                self._worker.schedule(
-                    lambda: self._move(
-                        "new" if command == "/new" else "switch", path=path
-                    )
-                ).result()
-                self._worker.schedule(self._show_fork).result()
+            self._worker.schedule(lambda: name_product(product, argument)).result()
+            self.notice("Session renamed.")
         except DurableProductError as failed:
             self._refused(failed, startup=False)
 
@@ -627,12 +635,24 @@ class DurableTerminalSession:
 
     def fork(self, entry_id: int | None, *, editor_text: str | None = None) -> None:
         """``/fork [entry-id]`` and ``/clone``: fork, then draw the fork."""
-        self._view_refused()
-        if self.read_only:
-            self._transcript.add_notice(self._read_only_reason)
+        line = "Forked into session {child}." if self._outer_sessions else FORKED
+        self._change_view(lambda: self._fork(entry_id), line, entry_id, editor_text)
+
+    def _change_view(
+        self,
+        move: Callable[[], Awaitable[str | int]],
+        success: str,
+        entry_id: int | None = None,
+        editor_text: str | None = None,
+    ) -> None:
+        if self._view_refused():
+            self.notice(self._read_only_reason)
             return
         try:
-            child = self._worker.schedule(lambda: self._fork(entry_id)).result()
+            child = self._worker.schedule(move).result()
+        except _MoveRefused as refused:
+            self.notice(str(refused))
+            return
         except DurableProductError as error:
             line = fork_refusal(error, entry_id)
             if line is None:
@@ -641,7 +661,6 @@ class DurableTerminalSession:
                 self._transcript.add_notice(line)
             return
         except ProjectionClosed as closed:
-            # The view ended before the fork: nothing was committed.
             self._stopped_view(closed)
             return
         try:
@@ -649,11 +668,15 @@ class DurableTerminalSession:
         except Exception:  # noqa: BLE001 - private backend payloads stay private
             self.read_only = True
             self._read_only_reason = VIEW_STOPPED
-            self._transcript.add_error(FORK_REDRAW_FAILED.format(child=child))
+            error_line = (
+                "Error: session {child} opened but its transcript could not be drawn. "
+                "Reopen the store to continue."
+                if self._outer_sessions
+                else FORK_REDRAW_FAILED
+            )
+            self._transcript.add_error(error_line.format(child=child))
             return
-        # Named also when the fork's view is refused: the binding moved.
-        line = "Forked into session {child}." if self._outer_sessions else FORKED
-        self._transcript.add_notice(line.format(child=child))
+        self._transcript.add_notice(success.format(child=child))
         if not self._view_refused() and editor_text is not None:
             self._ui.components.input_editor.set_input_text(editor_text)
 

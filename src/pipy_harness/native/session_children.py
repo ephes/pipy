@@ -122,7 +122,12 @@ def _snapshot(source: SessionCandidate) -> Branch:
     from .legacy_seed import _strict_tree
     from .session_migration import read_locked_source
     from .session_routes import admit_legacy_writer
-    from .session_tree import MessageEntry, SessionInfoEntry
+    from .session_tree import (
+        MessageEntry,
+        ModelChangeEntry,
+        SessionInfoEntry,
+        ThinkingLevelChangeEntry,
+    )
     from .session_writer_fence import claim_identity
 
     with claim_identity(source.session_id, exclusive=True):
@@ -133,7 +138,9 @@ def _snapshot(source: SessionCandidate) -> Branch:
         tree = _strict_tree(snapshot.raw)
         models = []
         for entry in tree.get_branch():
-            if isinstance(entry, SessionInfoEntry):
+            if isinstance(
+                entry, (ModelChangeEntry, SessionInfoEntry, ThinkingLevelChangeEntry)
+            ):
                 continue
             if not isinstance(entry, MessageEntry):
                 raise DurableProductError("not_supported")

@@ -225,7 +225,9 @@ A fresh sibling (`/new`, RPC or SDK) starts with empty history and no name.
 A fork requires an idle source with standalone messages. A migrated store,
 tool catalog, tool call, compaction, reset or other unsupported entry in the
 selected prefix refuses the copy. A legacy JSONL source is read strictly
-under its writer fence. An ephemeral lifetime refuses file transitions.
+under its writer fence. Model and thinking settings in the source do not
+change the destination profile. A branch with labels refuses the fork because
+the child cannot preserve their targets. An ephemeral lifetime refuses file transitions.
 Switching a running lifetime takes the exact path to a born SQLite session
 with the same workspace and compatible profile.
 

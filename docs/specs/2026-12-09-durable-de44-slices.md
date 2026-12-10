@@ -232,7 +232,11 @@ DE44c–g refusals below for file children, names, picker edits and switches.
   child opens independently. A retry of a generated-ID fork can create another
   child; use the known ID to reopen an already published child.
 - Accept standalone user/assistant messages and JSONL session names on the
-  selected branch. Refuse tool calls, compaction/reset, migrated stores,
+  selected branch. The ordinary JSONL writer records model and thinking
+  changes on startup. Skip these settings because the destination binds its
+  own profile. Refuse label entries because their target IDs are local to the
+  source and the SQLite child has no label representation. Refuse tool
+  calls, compaction/reset, migrated stores,
   other application entries and unfinished work. Their context or external
   effects cannot be reproduced by copying message rows. A startup child uses
   today's destination profile and prompt. An in-session child uses its

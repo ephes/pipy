@@ -108,6 +108,10 @@ def test_child_publish_sigkill(tmp_path, cut, kind):
         tree = NativeSessionTree.create(
             workspace, session_dir=bucket_of(workspace), session_id="parent"
         )
+        from pipy_harness.native.repl_state import NativeModelSelection
+        from pipy_harness.native.session_settings import record_session_start
+
+        record_session_start(tree, NativeModelSelection("fixture", "old-model"), "low")
         tree.append_message(AgentUserMessage(ProductContent("first")))
         tree.append_message(AgentAssistantMessage(ProductContent("done")))
         source = tree.path
