@@ -1151,9 +1151,14 @@ a born store and Memory without imported rows) and the migrated path of
 - *Review round 4 (cumulative, simplified).* Any failure reading the
   import record or route (also a malformed record revision) shows no draft
   instead of failing the viewer's reads; `_stable` still rereads a read a
-  commit tore. The SDK facade copies the imported messages into each
-  result, so a caller changing one result's tool `details` changes no
-  later snapshot. The read-only terminal's late prefix is a limit (4).
+  commit tore. The read-only terminal's late prefix is a limit (4).
+- *Review round 5 (disputed, reverted).* Round 4 also asked for a copy of
+  the imported messages per SDK result (a caller mutating a tool result's
+  `details` would change later snapshots); the deep copy then failed on
+  deeply nested details that migration accepts, and the closed path still
+  shared its last result. Reverted, not repaired further: the ordinary
+  facade's `result_snapshot()` returns the same message objects on every
+  call too, so sharing the imported prefix keeps the ordinary contract.
 - *Limits (documented, not handled).*
   1. A compaction summary inside the imported branch is not listed (the
      ordinary `get_messages` lists it as a user message after the

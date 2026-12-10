@@ -352,15 +352,6 @@ def test_the_sdk_snapshot_starts_with_the_imported_coding_history(
         assert type(session).__name__ == "DurableBackedProductSession"
         snapshot = session.snapshot()
         assert list(snapshot.messages) == coding
-        # Each result holds its own copy: a caller changing an imported tool
-        # result's details changes no later snapshot.
-        (result,) = [m for m in snapshot.messages if getattr(m, "details", None)]
-        result.details["format"] = "changed"
-        later = session.snapshot().messages
-        assert [getattr(m, "details", None) for m in later] == [
-            getattr(m, "details", None) for m in coding
-        ]
-        assert repr(list(later)) == repr(coding)
         # Counters and usage count this store's committed rows only, as an
         # ordinary reopen counts its own lifetime only.
         assert snapshot.user_turn_count == 0
