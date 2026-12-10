@@ -364,7 +364,12 @@ class DurableTerminalSession:
         if new is not source:
             self._product = new
             self._binding = replace(self._binding, store=result.active.session_path)
-            await source.close()
+            try:
+                await source.close()
+            except Exception:  # noqa: BLE001 - private backend payloads stay private
+                # The terminal is already on the replacement and draws it;
+                # the source's failed release is one notice.
+                self.notice("The previous session did not close cleanly.")
         return result.active.session_id
 
     def session_command(self, command: str, argument: str) -> None:

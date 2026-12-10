@@ -99,7 +99,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   SQLite file, start an empty sibling, name a session and switch to another
   compatible store. A fork, clone or new sibling binds the same tools as
   its session and stores the ordinary tool stops (a fork or clone copies
-  its parent's `pipy.tool-stops`). The startup picker lists JSONL and SQLite sessions under
+  its parent's `pipy.tool-stops`). On RPC a transition writes no events
+  for the target's committed history and `durableKey` is unique per
+  session. The startup picker lists JSONL and SQLite sessions under
   either policy and supports rename and confirmed deletion.
 
 - Imported history on every view (DE44j): a session migrated with

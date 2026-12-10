@@ -366,3 +366,31 @@ def test_a_switch_to_a_store_with_other_tools_refuses_before_release(tmp_path):
             "second",
             "done",
         ]
+
+
+def test_a_failed_source_close_still_rebinds_the_view(tmp_path, monkeypatch):
+    """The replacement is installed before the source closes: a failed
+    close raises after the view moved to it (review round 1)."""
+    from pipy_harness import durable_product_api
+
+    workspace = workspace_of(tmp_path)
+    source = born(tmp_path, workspace, "parent")
+    original = durable_product_api.DurableProductSession.close
+    armed = []
+
+    async def close(self):
+        await original(self)
+        if armed:
+            armed.clear()
+            raise durable_product_api.DurableProductError("unavailable")
+
+    monkeypatch.setattr(durable_product_api.DurableProductSession, "close", close)
+    with opened(source, workspace) as session:
+        session.submit("first")
+        session.clone()
+        assert texts(session.snapshot().messages) == ["first", "done"]
+        armed.append(True)
+        with pytest.raises(durable_product_api.DurableProductError):
+            session.new_session()
+        assert session.snapshot().messages == ()
+        assert texts(session.submit("fresh").messages) == ["fresh", "done"]

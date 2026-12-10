@@ -970,3 +970,98 @@ def test_rpc_clone_and_switch_rebind_the_view(tmp_path, monkeypatch, tools):
         assert fresh["sessionName"] == "fresh" and fresh["messageCount"] == 0
     finally:
         assert rpc.close() == 0
+
+
+def test_rpc_transitions_replay_nothing_and_scope_keys(tmp_path, monkeypatch):
+    """A transition's target is its baseline (review round 1): its committed
+    facts are not written as events, so keys of two stores never meet on
+    one connection before the transition's response, and a switch back
+    replays nothing."""
+    monkeypatch.setenv(ENV, "1")
+    use_wire(TextWire(), tmp_path)
+    rpc = Ordinary(tmp_path)
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "ROOT"})["success"]
+        rpc.until(ends(1))
+        parent = ask(rpc, {"id": "s", "type": "get_state"})["data"]
+        mark = len(rpc.seen)
+        assert ask(rpc, {"id": "c", "type": "clone"})["success"]
+        assert ask(rpc, {"id": "s2", "type": "get_state"})["data"]["messageCount"] == 2
+        assert [r for r in rpc.seen[mark:] if "durableKey" in r] == []
+        assert ask(rpc, {"id": "p2", "type": "prompt", "message": "CHILD"})["success"]
+        rpc.until(ends(1))
+        mark = len(rpc.seen)
+        assert ask(
+            rpc,
+            {"id": "w", "type": "switch_session", "sessionPath": parent["sessionFile"]},
+        )["success"]
+        assert ask(rpc, {"id": "s3", "type": "get_state"})["data"] == parent
+        assert [r for r in rpc.seen[mark:] if "durableKey" in r] == []
+        # New facts of the active session are written as usual.
+        assert ask(rpc, {"id": "p3", "type": "prompt", "message": "AGAIN"})["success"]
+        rpc.until(ends(1))
+    finally:
+        assert rpc.close() == 0
+
+
+def test_rpc_a_failed_source_close_still_binds_the_replacement(tmp_path, monkeypatch):
+    from pipy_harness import durable_product_api
+
+    monkeypatch.setenv(ENV, "1")
+    use_wire(TextWire(), tmp_path)
+    original = durable_product_api.DurableProductSession.close
+    armed = []
+
+    async def close(self):
+        await original(self)
+        if armed:
+            armed.clear()
+            raise durable_product_api.DurableProductError("unavailable")
+
+    monkeypatch.setattr(durable_product_api.DurableProductSession, "close", close)
+    rpc = Ordinary(tmp_path)
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "ROOT"})["success"]
+        rpc.until(ends(1))
+        parent = ask(rpc, {"id": "s", "type": "get_state"})["data"]
+        armed.append(True)
+        assert not ask(rpc, {"id": "c", "type": "clone"})["success"]
+        child = ask(rpc, {"id": "s2", "type": "get_state"})["data"]
+        assert child["sessionId"] != parent["sessionId"]
+        assert ask(rpc, {"id": "p2", "type": "prompt", "message": "CHILD"})["success"]
+        rpc.until(ends(1))
+        messages = ask(rpc, {"id": "m", "type": "get_messages"})["data"]["messages"]
+        assert [t for _, t in roles_and_texts(messages)] == [
+            "ROOT",
+            "SEEN:ROOT",
+            "CHILD",
+            "SEEN:CHILD",
+        ]
+    finally:
+        assert rpc.close() == 0
+
+
+def test_rpc_fork_points_stop_at_the_first_tool_call(tmp_path, monkeypatch):
+    """A tool call hides only the fork points after it (review round 1)."""
+    from test_ordinary_tool_stops import Script
+
+    monkeypatch.setenv(ENV, "1")
+    use_wire(Script((), (("ls", '{"path": "."}'),), ()), tmp_path)
+    rpc = Ordinary(tmp_path, *TOOLS)
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "FIRST"})["success"]
+        rpc.until(ends(1))
+        assert ask(rpc, {"id": "q", "type": "prompt", "message": "LIST"})["success"]
+        rpc.until(ends(1))
+        points = ask(rpc, {"id": "g", "type": "get_fork_messages"})["data"]["messages"]
+        assert [p["text"] for p in points] == ["FIRST", "LIST"]
+        reply = ask(rpc, {"id": "f", "type": "fork", "entryId": points[1]["entryId"]})
+        assert reply["success"], reply
+        messages = ask(rpc, {"id": "m", "type": "get_messages"})["data"]["messages"]
+        assert roles_and_texts(messages) == [
+            ("user", "FIRST"),
+            ("assistant", "done"),
+            ("user", "LIST"),
+        ]
+    finally:
+        assert rpc.close() == 0

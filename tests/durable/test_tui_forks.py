@@ -706,6 +706,40 @@ def test_outer_session_moves_bind_the_lifetime_tools(
     assert seen == [tools]
 
 
+def test_a_failed_source_close_keeps_the_replacement(tmp_path, worker, monkeypatch):
+    """The terminal is on the replacement once it is installed: a failed
+    close of the source is one notice (review round 1)."""
+    from types import SimpleNamespace
+
+    from pipy_harness import ordinary_session_transition
+
+    class Failing(_Product):
+        async def close(self):
+            raise RuntimeError("private")
+
+    source, replacement = Failing(), _Product()
+    session, terminal = terminal_session(tmp_path, worker, source, _Feed())
+    session._workspace = tmp_path
+    session._outer_sessions = True
+
+    async def prepared(product, operation, **kwargs):
+        return replacement, SimpleNamespace(
+            refusal=None,
+            active=SimpleNamespace(session_id="target", session_path=tmp_path / "t"),
+        )
+
+    async def shown():
+        return None
+
+    monkeypatch.setattr(ordinary_session_transition, "prepare_transition", prepared)
+    monkeypatch.setattr(session, "_show_fork", shown)
+    session.session_command("/new", "target.sqlite")
+    rows = str(terminal.rows())
+    assert session._product is replacement and not session.read_only
+    assert "did not close cleanly" in rows and "Opened session target" in rows
+    assert "private" not in rows
+
+
 # -- PTY -----------------------------------------------------------------------
 
 # Answers "answer-for <last word of the last prompt>" and records each

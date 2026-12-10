@@ -279,6 +279,22 @@ DE44c–g refusals below for file children, names, picker edits and switches.
   custom and absent stops), `test_a_switch_to_a_store_with_other_tools_refuses_before_release`,
   the RPC clone/switch test with the built-in tools, the headless `--fork`
   with tools, and the terminal binding and move tests.
+- *Rebase review round 1 (cumulative, gpt-6.2-sol).* Four accepted
+  findings in the DE44a2 code, repaired with regression tests: (1) a failed
+  close of the source after the replacement was installed left the SDK view
+  and the RPC connection on the source; the replacement now stays bound
+  (SDK raises after rebuilding its view, RPC answers the error, the
+  terminal shows a notice). (2) RPC replayed the target's committed facts
+  as events after a transition, so `durableKey`s of two stores met on one
+  connection and a switch back replayed delivered facts; the target's
+  facts are now the transition's baseline (`CommittedEventWriter.skip`) and
+  keys are documented as unique per session, a completed transition's
+  response starting the new scope. A stable cross-session key was not
+  chosen: it would change the DE43 key format every reconnecting client
+  of `pipy durable rpc` relies on. (3) `get_fork_messages` refused a whole
+  branch after a later tool call; it lists the eligible prefix. (4) The
+  `-r` picker drew on stderr while the startup check tests stdin and
+  stdout; it draws on stdout again, as the ordinary picker.
 
 Worker decisions (DE44a):
 

@@ -310,7 +310,9 @@ def pick_session(
             return False, "Session changed or is in use"
         return True, "Deleted session"
 
-    ui = TerminalUi(input_stream=sys.stdin, terminal_stream=sys.stderr, cwd=Path(cwd))
+    # The streams the startup check tests (stdin and stdout), as the
+    # ordinary picker draws.
+    ui = TerminalUi(input_stream=sys.stdin, terminal_stream=sys.stdout, cwd=Path(cwd))
     try:
         return ui.components.modals.run_session_picker(
             project_sessions=project,

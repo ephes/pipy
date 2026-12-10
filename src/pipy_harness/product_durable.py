@@ -569,9 +569,15 @@ class DurableBackedProductSession(ProductSession):
                     await source.close()
                 return result
 
-            result = sync._call(move)
-            if result.previous is not None and result.active != result.previous:
-                self._bind_view()
+            before = sync._product
+            try:
+                result = sync._call(move)
+            finally:
+                # The replacement is installed before the source closes: a
+                # failed close still leaves the lifetime on the replacement,
+                # so its view is rebuilt before the failure is raised.
+                if sync._product is not before:
+                    self._bind_view()
             return result
 
     def snapshot(self) -> CodingSessionResultSnapshot:

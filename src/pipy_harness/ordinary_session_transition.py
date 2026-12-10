@@ -179,8 +179,10 @@ async def fork_points(product: DurableProductSession) -> list[ForkChoice]:
     from .native.session_children import branch_messages
 
     def read() -> list[ForkChoice]:
+        # The eligible prefix: a later tool call or other entry a child
+        # cannot copy hides only the points after it.
         rows = branch_messages(
-            product._session._owner.storage, product._conversation_id
+            product._session._owner.storage, product._conversation_id, prefix=True
         )
         choices = []
         previous = None

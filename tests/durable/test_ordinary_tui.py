@@ -839,3 +839,26 @@ def test_kill_in_an_unsafe_tool_then_continue_settles_it_once(pty_root):
     tool_message = bodies[1]["messages"][-1]
     assert tool_message["role"] == "tool"
     assert "uncertain" in json.dumps(tool_message)
+
+
+def test_the_picker_draws_on_the_streams_the_startup_check_tests(monkeypatch):
+    """``-r`` opens the picker only when stdin and stdout are terminals, so
+    it draws there, as the ordinary picker does (review round 1)."""
+    import sys
+    from types import SimpleNamespace
+
+    from pipy_harness import tui_durable
+
+    seen = {}
+
+    class Fake:
+        def __init__(self, *, input_stream, terminal_stream, cwd):
+            seen.update(input=input_stream, terminal=terminal_stream)
+            self.components = SimpleNamespace(
+                modals=SimpleNamespace(run_session_picker=lambda **_kw: None),
+                screen=SimpleNamespace(close=lambda: None),
+            )
+
+    monkeypatch.setattr(tui_durable, "TerminalUi", Fake)
+    assert tui_durable.pick_session([], [], "/", {}) is None
+    assert seen == {"input": sys.stdin, "terminal": sys.stdout}

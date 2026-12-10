@@ -83,8 +83,11 @@ def read_branch(storage: Storage, value: dict[str, Any], at: int | None) -> Bran
 
 
 def branch_messages(
-    storage: Storage, cid: int, at: int | None = None
+    storage: Storage, cid: int, at: int | None = None, *, prefix: bool = False
 ) -> dict[int, Any]:
+    """The copyable messages up to ``at``; ``prefix`` stops at the first
+    entry a child cannot copy instead of refusing (the fork points before
+    it stay usable)."""
     records = entries(storage, cid)
     if at is not None and at not in records:
         raise DurableProductError("invalid_request")
@@ -92,16 +95,24 @@ def branch_messages(
     for key, record in sorted(records.items()):
         if at is not None and key > at:
             break
-        row = record.to_tree()
-        if row["kind"] not in ("pi.user", "pi.assistant", CHILD_KIND) or "head" in row:
-            raise DurableProductError("not_supported")
-        models = row.get("model")
-        if not isinstance(models, list) or len(models) != 1:
-            raise DurableProductError("not_supported")
-        model = models[0]
-        check_message(decode_canonical(model))
-        messages[key] = model
+        try:
+            messages[key] = _copyable(record.to_tree())
+        except DurableProductError:
+            if prefix:
+                break
+            raise
     return messages
+
+
+def _copyable(row: dict[str, Any]) -> Any:
+    if row["kind"] not in ("pi.user", "pi.assistant", CHILD_KIND) or "head" in row:
+        raise DurableProductError("not_supported")
+    models = row.get("model")
+    if not isinstance(models, list) or len(models) != 1:
+        raise DurableProductError("not_supported")
+    model = models[0]
+    check_message(decode_canonical(model))
+    return model
 
 
 def _snapshot(source: SessionCandidate) -> Branch:

@@ -234,12 +234,16 @@ a fresh sibling get the ordinary value (DE44i,
 
 A fork requires an idle source with standalone messages. A migrated store,
 tool call or result, compaction, reset or other unsupported entry in the
-selected prefix refuses the copy. A legacy JSONL source is read strictly
+selected prefix refuses the copy. RPC `get_fork_messages` and the terminal chooser
+list the fork points before the first such entry. A legacy JSONL source is read strictly
 under its writer fence. Model and thinking settings in the source do not
 change the destination profile. A branch with labels refuses the fork because
 the child cannot preserve their targets. An ephemeral lifetime refuses file transitions.
 Switching a running lifetime takes the exact path to a born SQLite session
-with the same workspace and compatible profile.
+with the same workspace and compatible profile. The lifetime moves to the replacement before
+the source closes: if that close fails, the SDK raises after its view is on
+the replacement, RPC answers the error on the replacement and the terminal
+shows one notice.
 
 In the startup picker, rename updates the SQLite header. Confirmed delete
 removes the database under its writer lease after checkpoint and close.

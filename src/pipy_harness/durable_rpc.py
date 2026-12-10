@@ -213,6 +213,21 @@ class CommittedEventWriter:
             conversation_id, _Discard(), live=True
         )
 
+    def skip(self, snapshot: CompletedSnapshot) -> None:
+        """Take the snapshot's committed facts as written without writing
+        them: a session transition's baseline (DE44a2)."""
+        assert self._projection is not None
+        if self.refused:
+            return
+        try:
+            self._projection.apply(snapshot)
+        except ValueError:
+            self.refused = True
+            self._notice(
+                "later committed history has a shape the event projection "
+                "cannot show yet; no further events are written"
+            )
+
     def apply(self, snapshot: CompletedSnapshot) -> None:
         """Write the events of every committed fact not written yet."""
         if self.refused:

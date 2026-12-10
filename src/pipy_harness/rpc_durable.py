@@ -65,6 +65,7 @@ from pipy_harness.product_durable import (
 )
 
 if TYPE_CHECKING:
+    from .native.durable.completed_values import CompletedSnapshot
     from .native.durable.reports import OnReport
     from .ordinary_session_transition import Operation
 
@@ -321,6 +322,8 @@ class OrdinaryRpcServer(DurableRpcServer):
     on_report: OnReport
     # The route's tools (DE44i): a transition's child binds them too.
     tools: dict[str, ToolRegistration] | None
+    # The next projection is a transition's baseline (DE44a2).
+    _baseline = False
 
     def _dispatch(self, ctype: str, cid: Any, command: dict[str, Any]) -> None:
         if ctype == "get_fork_messages":
@@ -359,6 +362,13 @@ class OrdinaryRpcServer(DurableRpcServer):
         if any(thread.is_alive() for thread in self._bash_threads):
             raise DurableProductError("busy")
         self._call(lambda: self._move(ctype, cid, command))
+
+    def _project(self, snapshot: CompletedSnapshot) -> None:
+        if self._baseline:
+            self._baseline = False
+            self._events.skip(snapshot)
+            return
+        super()._project(snapshot)
 
     async def _name_if_idle(self, product: DurableProductSession, name: str) -> None:
         from .ordinary_session_transition import name_product
@@ -409,14 +419,21 @@ class OrdinaryRpcServer(DurableRpcServer):
         if new is not source:
             self._watch.stop()
             self._product = new
-            await source.close()
-            self._session_id, self.store = (
-                result.active.session_id,
-                result.active.session_path,
-            )
-            self._refusal = None
-            self._events = CommittedEventWriter(self._writer, self._notice)
-            await self._attach()
+            try:
+                await source.close()
+            finally:
+                # Bound to the replacement even when the source's close
+                # fails. Its committed facts are the switch's baseline: they
+                # are not written as events (``get_messages`` reads them),
+                # and the keys of later events are the new session's.
+                self._session_id, self.store = (
+                    result.active.session_id,
+                    result.active.session_path,
+                )
+                self._refusal = None
+                self._events = CommittedEventWriter(self._writer, self._notice)
+                self._baseline = True
+                await self._attach()
         data: dict[str, Any] = {"cancelled": False}
         if command == "fork":
             data["text"] = "Forked native session"
