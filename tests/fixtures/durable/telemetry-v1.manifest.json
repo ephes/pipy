@@ -36,7 +36,7 @@
     "scripts/durable_reference/telemetry_values.py": "be40999ea7d458cd6a083aed4f6641f7f066fac35eaf168b36565d7dde765ef8",
     "scripts/durable_reference_acceptance.py": "f616f596730c685c8c509df93f4e213df7ea8a446de70c9dbe583ab8a9d929a5",
     "scripts/durable_reference_contract.py": "d67d997afa327e70f60276ac16540537440f8ad4aa5ca0d5beb03726394e5bdd",
-    "scripts/durable_telemetry_comparison.py": "5463f208ab5eaa612caa5bd345dd04544f814e7453c3b9b7b2b4f7e5eb7a9862",
+    "scripts/durable_telemetry_comparison.py": "37319ded7d5af81aeacd06b58849657e1454dee7bf311963fe89608ba09d95b2",
     "src/pipy_harness/native/durable/phase_telemetry.py": "e3ef7b0ee8204c39f226209239c02d26801c8affbe4731c069dd89a49716c4e8",
     "src/pipy_harness/native/durable/report_lines.py": "a3fb7c803ac12fb75d84c0751741dbfe12ec12c10c6e12b31658216727750b56",
     "src/pipy_harness/native/durable/reports.py": "a5840cd9c8fe8f8386a109429b05722d567409cc7576d0f3818269f63518a176",
@@ -52,7 +52,7 @@
     "src/pipy_harness/native/telemetry/types.py": "8876e191f6b0eba40d42fdb89039517734de7e1a48526d48889757ea32e662ec",
     "tests/durable/telemetry_comparison_native.py": "aff918dd593790671b547e650072cb1cfe91ce10c49927c2ea95408f04bf518f",
     "tests/durable/test_telemetry_comparison.py": "9f07c0e7735e33d6742db7d6775fba46cfc87f0fd97b9630483a3a004d39d40e",
-    "tests/durable/test_telemetry_phase.py": "13b1ef992056c4f8d025f198ec662bbbb018dae3d94bd72848e2562c84ae3fa6",
+    "tests/durable/test_telemetry_phase.py": "28ed3ca5a48e39ad39a3b5cfb8f1ad94bc0dbf4d6010282ca040e95bd1d455bf",
     "tests/fixtures/durable/telemetry-v1.declared.json": "adf31a5f8b54d8fec301f5fd058307d86c6a9648b3d614c48e89ea145133f6c8",
     "tests/fixtures/durable/telemetry-v1.expected.json": "c3d07e44cbc5722aaa37b071c6fb4123ee20c6f4cb8be2c17141e6dc76614f90"
   }

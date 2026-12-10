@@ -92,7 +92,16 @@ class Reference:
         for name, value in (
             ("source-sha256.json", source),
             ("dependency-sha256.json", dependency),
-            ("run.json", {"status": "failed"}),
+            (
+                "run.json",
+                {
+                    "status": "failed",
+                    "cases": [
+                        {"id": case, "auxiliary_sha256": dict.fromkeys(names, "")}
+                        for case, names in m.AUXILIARY.items()
+                    ],
+                },
+            ),
         ):
             (tmp_path / name).write_text(json.dumps(value))
         if not digests:
@@ -231,6 +240,36 @@ def test_a_special_evidence_file_refuses_before_it_is_read(
         os.mkfifo(evidence)
     reference.refuses("Reference evidence must be regular files")
     assert reference.checked == reference.attested == []
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        ["/etc/hosts"],
+        ["../outside.json"],
+        ["raw-chunks.json", "../../pipe"],
+        ["other.json"],
+        [],
+    ],
+)
+def test_auxiliary_evidence_other_than_the_runners_refuses(
+    tmp_path, monkeypatch, names
+):
+    """The parent hashes the auxiliary names the receipt lists; any name but
+    the runner's (an absolute or escaping path, say) refuses first."""
+    reference = Reference(tmp_path, monkeypatch)
+    run = json.loads((tmp_path / "run.json").read_text())
+    run["cases"][-1]["auxiliary_sha256"] = dict.fromkeys(names, "")
+    (tmp_path / "run.json").write_text(json.dumps(run))
+    reference.refuses("Verified pinned reference required")
+    assert reference.attested == []
+
+
+def test_the_runners_auxiliary_names_are_the_parents():
+    """The names mirror the runner's, as the committed reference run shows."""
+    source = Path(m.o.__file__).read_text()
+    for case, names in m.AUXILIARY.items():
+        assert f'"{case}": {names!r}'.replace("'", '"') in source
 
 
 def test_a_linked_evidence_directory_refuses(tmp_path, monkeypatch):

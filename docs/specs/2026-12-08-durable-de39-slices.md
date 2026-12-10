@@ -935,17 +935,19 @@ delivered revision's gates.
   (`storage-memory-v1`, `storage-sqlite-v1`). The acceptance's scenario
   bullet and decision 12 are revised accordingly (review 2): Pi's SQLite
   telemetry is not captured.
-- **A complete reference** (reviews 2 to 6), checked in three steps.
-  Shape, before any of its files is read: the evidence outside the
-  snapshot (receipt, inventories, archive, per-case files) holds only
-  regular files and directories, no links; the snapshot is not a link but
-  a directory the walk lists whole
-  (an unlistable directory refuses), every symlink resolves inside it,
-  every file is a regular file, and the source, dependency and adapter
-  inventories list exactly those files. Content, before the parent reads
+- **A complete reference** (reviews 2 to 7), checked in this order.
+  The evidence outside the snapshot (receipt, inventories, archive,
+  per-case files) is walked first: only regular files and directories, no
+  links, every directory listable. The snapshot must be a directory, not a
+  link. The two inventories are read (regular files by then), then the
+  snapshot is walked: every directory listable, every symlink inside it,
+  every file regular, and the source, dependency and adapter inventories
+  list exactly those files. Content, before the parent reads
   any of it: the parent manifest's pinned sources (`package-lock.json`
   included) are listed at their digests and every inventoried file
-  matches its digest. Run: the parent's own `attest_reference` (identity,
+  matches its digest. Run: each case's auxiliary files in the receipt must be exactly the
+  runner's names (`database-evidence.json`, `raw-chunks.json`), then the
+  parent's own `attest_reference` (identity,
   every case's result and evidence, archive, adapters, installed
   dependencies and their workspace links), the receipt's schema the
   integer 2, the inventories' digests in the receipt.

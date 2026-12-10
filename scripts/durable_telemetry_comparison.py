@@ -186,6 +186,29 @@ def _evidence(reference: Path) -> None:
                 raise o.EvidenceError("Reference evidence must be regular files")
 
 
+# The auxiliary files the reference runner writes per case
+# (``durable_pi_comparison.reference_case``); the parent hashes the names
+# its receipt lists, so only these exact names are let through.
+AUXILIARY = {
+    "tool-recovery-v1": ["database-evidence.json"],
+    "env-conformance-v1": ["raw-chunks.json"],
+}
+
+
+def _auxiliary(reference: Path) -> None:
+    """Each case's auxiliary files in the receipt are exactly the runner's
+    names, so the parent hashes no path outside the walked evidence."""
+    receipt = o.load(reference / "run.json")
+    cases = receipt.get("cases") if type(receipt) is dict else None
+    if type(cases) is not list or any(
+        type(case) is not dict
+        or type(case.get("auxiliary_sha256")) is not dict
+        or sorted(case["auxiliary_sha256"]) != AUXILIARY.get(case.get("id"), [])
+        for case in cases
+    ):
+        raise o.EvidenceError("Verified pinned reference required")
+
+
 def _inventory(reference: Path, name: str) -> dict[str, str]:
     path = reference / name
     if not path.is_file():
@@ -211,8 +234,9 @@ def verified_snapshot(reference: Path, sources: dict[str, str]) -> Path:
     included), the pinned Pi sources and the Vitest runner listed, every
     listed file at its digest. Its run: the parent's own attestation (the
     run's identity, every case's result and evidence, the archive,
-    adapters, installed dependencies), the receipt's schema (the integer
-    2) and the inventories' digests in the receipt.
+    adapters, installed dependencies; each case's auxiliary files first
+    required to be exactly the runner's names), the receipt's schema (the
+    integer 2) and the inventories' digests in the receipt.
 
     The installed dependencies' files are bound to the run that installed
     them (``npm ci`` from the pinned lockfile, its inventory's digest in the
@@ -243,6 +267,7 @@ def verified_snapshot(reference: Path, sources: dict[str, str]) -> Path:
         raise o.EvidenceError("Reference inventory incomplete")
     for inventory in (source, dependency, adapters):
         o.verify_sources(snapshot, inventory)
+    _auxiliary(reference)
     receipt = o.acceptance.attest_reference(o, reference, parent, o.FIXTURES)
     version = receipt.get("schema_version")
     if type(version) is not int or version != 2:
