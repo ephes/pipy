@@ -879,15 +879,19 @@ decisions (DE44f):
 - *Positional prompt.* Sent as the first typed line after the connect (the
   ordinary TUI seeds it as the first user message); a command or file
   reference in it refuses before any store is created.
-- *Picker.* `-r` on a terminal under `1` lists discovery candidates
-  (one `discover_all_sessions` scan; this bucket's rows are the project
-  tab; candidates that only refuse are left out) in the ordinary
-  picker component, by their listed path. A chosen store is selected as an
-  exact `--session` with the displayed identity (`expected_id`, so a stale
-  row refuses `stale`/`replaced` at the selector or the writer); a chosen
-  JSONL tree is handed to the ordinary resolver as `--session` with
-  `picked_native_session_id`, exactly as the ordinary picker hands it on.
-  Rename and delete refuse in this picker: DE44a2 owns them for both
+- *Picker.* `-r` on a terminal under `1` shows the ordinary picker
+  component over discovery candidates: the project tab is
+  `discover_sessions` of this workspace's bucket (the bucket `-c` reads),
+  the all tab `discover_all_sessions`; candidates that only refuse are left
+  out, and rows carry their listed path. A path the two scans saw bound
+  two ways (identity, kind or route generation) refuses `stale` before the
+  picker is shown. The chosen row, of either kind, is asked again through
+  the selector by its exact absolute path and displayed identity
+  (`expected_id`) and is accepted only with the kind and route generation
+  it was shown with (`stale` otherwise). A chosen store opens here; a
+  chosen JSONL tree is then handed to the ordinary resolver as `--session`
+  with `picked_native_session_id`, exactly as the ordinary picker hands it
+  on. Rename and delete refuse in this picker: DE44a2 owns them for both
   kinds and their races. Under `0` the ordinary picker stays (released
   behaviour); a durable store is then reached by `-c`, `--session` or ID.
 - *Forks refuse.* DE44a requires ordinary children to be new session files
@@ -915,20 +919,15 @@ decisions (DE44f):
   picker scan refuses with the selector's reason. The system prompt is
   composed only for a new store or Memory: an existing store keeps its
   template, so today's prompt sources cannot block its reopen.
-- *Review rounds 2–4, simplified in round 4.* Rounds 2–3 checked the two
-  picker scans against each other before showing them, then built both
-  tabs from one global scan; round 4 found that the global scan may reach
-  this workspace's bucket through a sibling alias or skip a looping one.
-  *Decision:* the project tab is `discover_sessions(bucket)` again (the
-  bucket `-c` reads, so an unreadable one refuses `unreadable` before any
-  picker) and the all tab the global scan; nothing is compared before the
-  picker. Instead every chosen row, of either kind, is asked again
-  through the selector by its exact path and displayed identity, and is
-  accepted only when the result has the kind and route generation of a
-  row shown for that path; otherwise `stale` (a migration activated or
-  reversed, or the file replaced, since the scan). A legacy row is handed
-  to the ordinary TUI only after that check. Discovery is called without
-  its own directory checks, so a missing directory lists nothing.
+- *Review rounds 2–5, simplified in rounds 4–5.* Rounds 2–4 tried to
+  reconcile the two scans (keyed by path, then one global scan, then
+  accepting the binding of either tab's row); each left a row whose
+  meaning depended on which scan it came from, or a bucket alias. The
+  final rule (above) refuses instead: one path bound two ways refuses the
+  picker, every chosen row is checked against the binding it was shown
+  with, and the project tab reads the same bucket as `-c` (an unreadable
+  one refuses `unreadable` before any picker; discovery is called without
+  directory checks of its own, so a missing one lists nothing).
 - *Limits (documented, not handled).*
   1. Model tools, extensions, skills, prompt templates, MCP, commands
      other than `/compact`, `/tree`, `/quit` and `/exit`, `!` lines and

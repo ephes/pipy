@@ -175,13 +175,13 @@ def _select(
             if not durable:
                 return None
             picked = _pick(cwd, sessions_root)
-            if picked:
+            if picked is not None:
                 chosen = _picked(cwd, picked, durable, sessions_root)
                 if chosen.kind != "jsonl":
                     return chosen
                 # Deliberate legacy choice: the ordinary TUI opens it exactly.
-                args.session_target = str(picked[0].listed.absolute())
-                args.picked_native_session_id = picked[0].session_id
+                args.session_target = str(picked.listed.absolute())
+                args.picked_native_session_id = picked.session_id
                 args.resume_picker = False
                 return None
             # Nothing to pick: the selector's non-interactive ``-r``.
@@ -204,11 +204,10 @@ def _select(
         raise
 
 
-def _pick(cwd: Path, sessions_root: Path | None) -> list[SessionCandidate]:
-    """The candidates the picker showed for the chosen row (one per scan
-    that listed its path), or ``[]`` when there is nothing to pick. A
-    cancelled picker ends the start like the ordinary one ("aborted",
-    status 0)."""
+def _pick(cwd: Path, sessions_root: Path | None) -> SessionCandidate | None:
+    """The candidate of the chosen row, or ``None`` when there is nothing to
+    pick. A cancelled picker ends the start like the ordinary one
+    ("aborted", status 0)."""
     from pipy_harness.native.session_discovery import (
         DiscoveryBusy,
         discover_all_sessions,
@@ -235,46 +234,52 @@ def _pick(cwd: Path, sessions_root: Path | None) -> list[SessionCandidate]:
     here = [c for c in here if c.recovery is None]
     everywhere = [c for c in everywhere if c.recovery is None]
     if not here and not everywhere:
-        return []
-    shown: dict[Path, list[SessionCandidate]] = {}
+        return None
+    rows: dict[Path, SessionCandidate] = {}
     for candidate in here + everywhere:
-        shown.setdefault(candidate.listed, []).append(candidate)
+        shown = rows.setdefault(candidate.listed, candidate)
+        if _binding_of(shown) != _binding_of(candidate):
+            # The scans saw one path bound two ways (a migration activated
+            # or reversed between them): a row there would be ambiguous.
+            raise SessionSelectionRefused(
+                "stale",
+                f"session changed while listing: {candidate.listed}; run -r again",
+            )
     chosen = pick_session(
         [_row(c) for c in here], [_row(c) for c in everywhere], str(cwd)
     )
     if chosen is None:
         raise StartupSessionAborted("")
-    return shown[chosen]
+    return rows[chosen]
+
+
+def _binding_of(candidate: SessionCandidate) -> tuple[object, ...]:
+    return candidate.session_id, candidate.kind, candidate.generation
 
 
 def _picked(
     cwd: Path,
-    picked: list[SessionCandidate],
+    picked: SessionCandidate,
     durable: bool,
     sessions_root: Path | None,
 ) -> Selection:
-    """The selection of a picked row, asked again now by its exact path and
-    displayed identity. It must still be bound as a row of it was shown
+    """The selection of the picked row, asked again now by its exact path
+    and displayed identity. It must still be bound as the row was shown
     (kind and route generation): a session migrated, reversed or replaced
     since the scan refuses ``stale`` instead of opening something else."""
-    identities = {c.session_id for c in picked}
-    if len(identities) == 1:
-        chosen = select_session(
-            cwd,
-            session_request(
-                session=str(picked[0].listed.absolute()),
-                expected_id=picked[0].session_id,
-            ),
-            durable=durable,
-            sessions_root=sessions_root,
-        )
-        if any(
-            (chosen.kind, chosen.generation) == (c.kind, c.generation) for c in picked
-        ):
-            return chosen
-    raise SessionSelectionRefused(
-        "stale", "the chosen session changed since it was listed; run -r again"
+    chosen = select_session(
+        cwd,
+        session_request(
+            session=str(picked.listed.absolute()), expected_id=picked.session_id
+        ),
+        durable=durable,
+        sessions_root=sessions_root,
     )
+    if (chosen.kind, chosen.generation) != (picked.kind, picked.generation):
+        raise SessionSelectionRefused(
+            "stale", "the chosen session changed since it was listed; run -r again"
+        )
+    return chosen
 
 
 def _row(candidate: SessionCandidate) -> SessionListEntry:

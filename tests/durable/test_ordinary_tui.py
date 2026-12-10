@@ -371,28 +371,50 @@ def test_a_session_reversed_while_the_picker_is_open_refuses(
     assert terminal == []
 
 
-def test_tabs_that_disagree_open_the_binding_one_of_them_showed(
+def test_scans_that_disagree_on_a_path_refuse_before_the_picker(
     workspace, monkeypatch, terminal, both_kinds
 ):
-    """The all tab's scan saw an older binding of the store's path (a scan
-    between two route changes): the project tab's row is still current, so
-    the pick opens it rather than refusing."""
+    """A migration activated or reversed between the project and the
+    all-sessions scan: one path bound two ways would make a row ambiguous,
+    so nothing is shown or opened."""
     import dataclasses
 
     from pipy_harness.native import session_discovery
 
     real = session_discovery.discover_all_sessions
 
-    def older(*args, **kwargs):
+    def moved(*args, **kwargs):
         found = real(*args, **kwargs)
         return [dataclasses.replace(found[0], generation=7), *found[1:]]
 
-    monkeypatch.setattr(session_discovery, "discover_all_sessions", older)
-    store, _tree = both_kinds
-    picking(monkeypatch, lambda rows: rows[0].path)
+    monkeypatch.setattr(session_discovery, "discover_all_sessions", moved)
+    seen = picking(monkeypatch, lambda rows: rows[0].path)
     code, err = run(monkeypatch, workspace, "-r", *BASE)
-    assert code == 0, err
-    assert terminal[-1][0].store == store
+    assert code == 2 and "session changed while listing" in err
+    assert seen == [] and terminal == []
+
+
+def test_a_migration_between_the_scans_opens_nothing(
+    tmp_path, workspace, monkeypatch, terminal, both_kinds
+):
+    """The project scan lists the tree as JSONL, then the tree is migrated
+    and the all scan lists its store: choosing the project row must not
+    open the store through the other tab's binding."""
+    from pipy_harness.native import session_discovery
+
+    _store, tree = both_kinds
+    (tmp_path / "stores").mkdir(mode=0o700)
+    real = session_discovery.discover_all_sessions
+
+    def migrated_meanwhile(*args, **kwargs):
+        migrate(tmp_path, tree, workspace)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(session_discovery, "discover_all_sessions", migrated_meanwhile)
+    picking(monkeypatch, lambda rows: rows[1].path)
+    code, err = run(monkeypatch, workspace, "-r", *BASE)
+    assert code == 2, err
+    assert terminal == []
 
 
 def test_a_legacy_row_migrated_after_listing_refuses(
