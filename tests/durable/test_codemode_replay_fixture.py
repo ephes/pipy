@@ -435,15 +435,14 @@ def test_the_journal_fixtures_differences_carry_over_unchanged():
 
 
 # Run in a fresh interpreter on pytest's ``sys.path``: imports the two test
-# modules, then runs every import statement (also one inside a function: the
-# fixture may call it) of each loaded module under ``tests``, in a copy of
-# that module's namespace, until nothing new loads; prints the loaded files
-# under ``tests``. Python itself decides what an import loads. It fails closed:
-# a rerun import may raise ``ImportError`` only inside a ``try`` that handles
-# it in the source (an optional import); any other failure, as of a lazy
-# import that needs what its function did first, fails the test until the
-# import is one the scan can repeat. Modules a failing import loaded before it failed
-# stay loaded and count.
+# modules, so Python runs every module-level import as it does in the tests;
+# then runs every import statement inside a function (the fixture may call
+# it) of each loaded module under ``tests``, in a copy of that module's
+# namespace, until nothing new loads; prints the loaded files under
+# ``tests``. Python itself decides what an import loads. It fails closed: a
+# function-level import that fails on its own (one that needs what its
+# function did first, or an optional one) fails the test until it is one the
+# scan can repeat.
 _LOADED = """
 import ast, json, sys
 from pathlib import Path
@@ -459,36 +458,21 @@ def ours():
         and Path(module.__file__).resolve().is_relative_to(tests)
     }
 
-HANDLES = {"ImportError", "ModuleNotFoundError", "Exception", "BaseException"}
-
-def guarded(tree):
-    inside = set()
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Try, ast.TryStar)) and any(
-            handler.type is None
-            or any(
-                isinstance(name, ast.Name) and name.id in HANDLES
-                for name in ast.walk(handler.type)
-            )
-            for handler in node.handlers
-        ):
-            inside |= {id(child) for part in node.body for child in ast.walk(part)}
-    return inside
+def deferred(tree):
+    for function in ast.walk(tree):
+        if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for node in ast.walk(function):
+                if isinstance(node, (ast.Import, ast.ImportFrom)):
+                    yield node
 
 done = set()
 while todo := {name: module for name, module in ours().items() if name not in done}:
     for name, module in todo.items():
         done.add(name)
         tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
-        optional = guarded(tree)
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.Import, ast.ImportFrom)):
-                code = compile(ast.Module([node], []), module.__file__, "exec")
-                try:
-                    exec(code, dict(vars(module)))
-                except ImportError:
-                    if id(node) not in optional:
-                        raise
+        for node in deferred(tree):
+            code = compile(ast.Module([node], []), module.__file__, "exec")
+            exec(code, dict(vars(module)))
 print(json.dumps(sorted(str(Path(m.__file__).resolve()) for m in ours().values())))
 """
 
