@@ -204,10 +204,13 @@ Decisions taken in DE45a:
 base `ae866625` plus this change; DE45h records the integrated SHA.
 `tests/durable/test_de45b_receipt.py` binds it to the DE45a worksheet:
 each DE45b row once, each checklist evidence module and each in-scope
-bridge row named, each named test present, each claimed backend visible in
-the module or in the comparison script or shared backend fixture it uses,
-each pinned Pi case digest equal to the worksheet's, and each
-preregistered DE45b cut point covered on SQLite and JSONL
+bridge row named, each check and cut naming tests that exist, each claimed
+backend visible in the module or in the comparison script or shared backend
+fixture it uses, each pinned Pi case digest equal to the worksheet's, the
+Pi phase of every evidence module that drives a comparison script, each
+phase run on the base revision bound to that revision's manifest digest
+through Git, and each preregistered DE45b cut point covered on SQLite and
+JSONL
 ([reproduction](../durable-reference.md#de45b-audit-receipt)).
 
 The Pi side ran on Node 26.13.0 (official tarball, SHA-256 as in DE40e) and
@@ -245,13 +248,21 @@ writer child signals the cut from inside the storage call and blocks until
 the parent's SIGKILL. The faux provider counts each external call in a file
 outside the store. A fresh writer resends the request key and runs; a
 fresh reader reopens, resends the key and writes nothing. Both report the
-same identities, entry sequences, submissions, task states and external
-call counts, and SQLite and JSONL recover the same state. A queued input is
+same identities, entry sequences, submissions, the inbox document, full
+task rows, the completed view's usage, display keys, runs and outcomes, and
+external call counts, and SQLite and JSONL recover the same state. The
+resend returns the stored entry, run and submission; the recovered inbox
+item keeps its steer or follow-up mode; each answer is an assistant entry
+of the run its receipt names. A queued input is
 placed exactly once, or withdrawn exactly once by an abort, and a resend
-before admission is the first admission. The task-effect points of the
-run-admission cut (committed intent, external effect, saved receipt) and
-the portable JSONL points (sidecars, marker, unlink, failed read, commit
-and close) are DE40d's and DE40b's tests, named in the receipt. Negative
+before admission is the first admission. The portable JSONL points
+(sidecars, marker, unlink, failed read, commit and close) are DE40d's and
+DE40b's tests, named in the receipt. The task-effect points of the
+run-admission cut (committed intent, external effect, saved receipt) are
+only partly covered: DE40d kills them on SQLite and JSONL, but with one
+recovery in the test process and no kill right after the effect's receipt
+is stored. The receipt marks these cells `partial` and leaves them to
+DE45c's provider and tool effect cuts. Negative
 controls (a lost field, a repeated effect, a late write, a stale head)
 must each make the recovery comparison fail; a mutant that drops JSONL's
 request index fails every JSONL case and leaves SQLite green.
@@ -261,8 +272,10 @@ phase exited 2 (`Task runtime native import drift`). The native run imports
 eight closure modules lazily (for example `submissions.py` and
 `inbox.py`), so the module sets before and after it differed. Ordinary
 pytest never ran that check. `native_run` now records the modules after
-the run and refuses only a module whose bytes changed during it; the phase
-passes on a fresh acceptance. No behaviour difference was found.
+the run. It and the fresh-process `attest()` share one check: the record
+may add the run's lazy imports but must hold every loaded module, stay in
+the closure and match the current bytes. The phase passes on a fresh
+acceptance and its result attests in a fresh process. No behaviour difference was found.
 
 Decisions taken in DE45b:
 
@@ -282,8 +295,10 @@ Decisions taken in DE45b:
    shared backend fixture it imports. The receipt names the tests that
    exercise each claim.
 5. **The receipt keeps the digests it was tested with.** The manifest
-   digests are those the Pi phases attested; later re-pins do not change
-   them. DE45h reruns the chain on the integrated SHA.
+   digests are those the Pi phases attested. Phases run on the base
+   revision are checked against its manifests through Git; the repaired
+   phase ran on this change, whose digests later re-pins replace. DE45h
+   reruns the chain on the integrated SHA.
 6. **`coverage.json` is unchanged.** P rows stay `OPEN` until DE45h.
 
 ## Process, wire and privacy evidence (b–e)

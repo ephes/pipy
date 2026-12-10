@@ -17,8 +17,10 @@ backends.
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import re
+import subprocess
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -37,6 +39,7 @@ BACKEND_MARKERS = {
     "jsonl": re.compile(r"jsonl", re.IGNORECASE),
 }
 HEX64 = re.compile(r"[0-9a-f]{64}")
+SCRIPT = re.compile(r"test_([a-z0-9_]+_comparison)")
 
 
 def _load(path: Path) -> Any:
@@ -105,6 +108,7 @@ def test_row_names_its_checklist_evidence_and_existing_tests(pid):
     assert len(modules) == len(set(modules))
     assert set(inventory["evidence"]) <= set(modules)
     assert row["checks"]
+    assert all(check["item"] and check["tests"] for check in row["checks"])
     for reference in _named_tests(row):
         module, _, function = reference.partition("::")
         assert function in _functions(module), reference
@@ -119,6 +123,18 @@ def test_claimed_backends_are_exercised_by_the_evidence(pid):
             assert BACKEND_MARKERS[backend].search(text), (entry["module"], backend)
 
 
+def _base_blob_sha(path: str) -> str:
+    """The sha256 of ``path`` at the receipt's base revision (on main)."""
+    blob = subprocess.run(
+        ["git", "show", f"{RECEIPT_VALUE['base_revision']}:{path}"],
+        cwd=ROOT,
+        capture_output=True,
+        check=True,
+        timeout=30,
+    ).stdout
+    return hashlib.sha256(blob).hexdigest()
+
+
 @pytest.mark.parametrize("pid", list(ROWS))
 def test_pinned_cases_and_phases_are_bound(pid):
     row = ROWS[pid]
@@ -126,12 +142,39 @@ def test_pinned_cases_and_phases_are_bound(pid):
     assert row["pinned_cases"]
     for case in row["pinned_cases"]:
         assert sources[case["path"]] == case["sha256"], case["path"]
+    # Each evidence module that drives a pinned comparison script needs that
+    # script's Pi phase in the row.
+    scripts = {phase["script"] for phase in row["pi_phases"]}
+    for entry in row["native"]:
+        match = SCRIPT.fullmatch(entry["module"])
+        if match and (ROOT / "scripts" / f"durable_{match.group(1)}.py").is_file():
+            assert f"scripts/durable_{match.group(1)}.py" in scripts, entry["module"]
     for phase in row["pi_phases"]:
         assert phase["status"] == "PASS", phase
+        assert (ROOT / phase["script"]).is_file()
+        manifest = _load(ROOT / phase["manifest"])
+        assert manifest.get("phase", phase["phase"]) == phase["phase"]
+        assert phase["phase"] in RECEIPT_VALUE["pi_chain"]["phases"]
         assert HEX64.fullmatch(phase["manifest_sha256"]), phase
+        # A phase run on the base revision attested that revision's manifest.
+        assert phase["tree"] in {"base", "change"}
+        if phase["tree"] == "base":
+            assert _base_blob_sha(phase["manifest"]) == phase["manifest_sha256"]
+        else:
+            assert phase["phase"] in RECEIPT_VALUE["pi_chain"]["repaired_phases"]
     for trace in row["reference_traces"]:
         assert trace["result"] == "TRACE EQUAL"
-        assert (ROOT / trace["fixture"]).is_file()
+        assert (
+            hashlib.sha256((ROOT / trace["fixture"]).read_bytes()).hexdigest()
+            == (trace["sha256"])
+        )
+
+
+def test_every_chain_phase_belongs_to_a_row():
+    used = {p["phase"] for row in ROWS.values() for p in row["pi_phases"]}
+    assert used == set(RECEIPT_VALUE["pi_chain"]["phases"])
+    traces = {t["case"] for row in ROWS.values() for t in row["reference_traces"]}
+    assert traces == set(RECEIPT_VALUE["pi_chain"]["reference_traces"])
 
 
 @pytest.mark.parametrize("pid", list(ROWS))
@@ -174,6 +217,11 @@ def test_every_preregistered_de45b_cut_point_is_covered_on_its_kill_backends():
     for (cut_id, point), cut in covered.items():
         required = {"jsonl"} if cut_id == "portable-jsonl" else kill
         assert required <= set(cut["backends"]), (cut_id, point)
+        assert cut["tests"], (cut_id, point)
+        # A partly covered cell names what is missing and the slice that owns it.
+        if cut.get("coverage", "complete") != "complete":
+            assert cut["coverage"] == "partial" and cut["open"], (cut_id, point)
+            assert cut["slice"] in {"DE45c", "DE45e"}, (cut_id, point)
         for reference in cut["tests"]:
             module, _, function = reference.partition("::")
             assert function in _functions(module), reference

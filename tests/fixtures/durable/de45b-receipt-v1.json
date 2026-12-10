@@ -21,10 +21,30 @@
   },
   "pi_chain": {
     "date": "2026-12-10",
-    "steps": 23,
-    "exit_zero": 22,
-    "repaired": [
-      "task_runtime"
+    "phases": [
+      "memory-current-base-a2b-v1",
+      "restart-policy-live-v1",
+      "session-checkpoints-j-v1",
+      "session-commit-b3-v1",
+      "session-documents-a-v1",
+      "session-guard-b1b-v1",
+      "storage-jsonl-v1",
+      "storage-sqlite-d2-v1",
+      "task-creation-a-v1",
+      "task-definition-publication-idle-v1",
+      "task-migration-cold-v1",
+      "task-ordinary-owned-live-v1",
+      "task-orphan-failed-migration-v1",
+      "task-runtime-b-v1",
+      "values-records-a1"
+    ],
+    "reference_traces": [
+      "durable-abort-v1",
+      "kernel-memory-v1"
+    ],
+    "first_run": "22 of 23 commands exit 0; task_runtime exited 2 (finding DE45b-F1)",
+    "repaired_phases": [
+      "task-runtime-b-v1"
     ],
     "reference_status": "reference-verified",
     "inventory_pin_check": "OK"
@@ -35,8 +55,8 @@
       "row": "P06",
       "kind": "invalid evidence",
       "summary": "scripts/durable_task_runtime_comparison.py run exited 2 (native import drift): the native run lazily imports eight closure modules, so the before/after module sets differed. Ordinary pytest did not run this check.",
-      "repair": "native_run records the modules after the run and refuses only a module whose bytes changed; regression test in test_task_runtime_comparison.py",
-      "rerun": "task_runtime PASS on a fresh acceptance"
+      "repair": "native_run records the modules after the run; native_run and attest() share check_native_modules, which accepts the run's lazy imports and refuses a module outside the closure, with changed bytes or missing from the record; regression tests in test_task_runtime_comparison.py",
+      "rerun": "task_runtime PASS on a fresh acceptance, and attest() of that run passes in a fresh process"
     }
   ],
   "cuts": [
@@ -82,6 +102,9 @@
         "sqlite",
         "jsonl"
       ],
+      "coverage": "partial",
+      "open": "Killed on SQLite and JSONL with one recovery in the test process; a fresh-reader second reopen and a kill right after the external effect's receipt is stored are left to the provider and tool effect cuts",
+      "slice": "DE45c",
       "tests": [
         "test_task_runtime_sqlite::test_real_sigkill_recovery_requires_explicit_resume_and_counts_once"
       ]
@@ -93,6 +116,9 @@
         "sqlite",
         "jsonl"
       ],
+      "coverage": "partial",
+      "open": "Killed on SQLite and JSONL with one recovery in the test process; a fresh-reader second reopen and a kill right after the external effect's receipt is stored are left to the provider and tool effect cuts",
+      "slice": "DE45c",
       "tests": [
         "test_task_runtime_sqlite::test_actual_effect_after_intent_before_receipt_has_no_generic_exactly_once_claim"
       ]
@@ -104,6 +130,9 @@
         "sqlite",
         "jsonl"
       ],
+      "coverage": "partial",
+      "open": "Killed on SQLite and JSONL with one recovery in the test process; a fresh-reader second reopen and a kill right after the external effect's receipt is stored are left to the provider and tool effect cuts",
+      "slice": "DE45c",
       "tests": [
         "test_task_runtime_sqlite::test_real_sigkill_recovery_requires_explicit_resume_and_counts_once",
         "test_session_sqlite::test_mixed_session_sigkill_before_receipt_returns"
@@ -211,34 +240,43 @@
       ],
       "pi_phases": [
         {
-          "step": "a1",
+          "script": "scripts/durable_storage_comparison.py",
           "phase": "values-records-a1",
           "status": "PASS",
-          "manifest_sha256": "4561cb8fb55e3d38a7bb7cdf3e837088e039075f109cd1c9aab61f50bac0c9bc"
+          "manifest": "tests/fixtures/durable/storage-records-v1.manifest.json",
+          "manifest_sha256": "4561cb8fb55e3d38a7bb7cdf3e837088e039075f109cd1c9aab61f50bac0c9bc",
+          "tree": "base"
         },
         {
-          "step": "tables",
+          "script": "scripts/durable_memory_comparison.py",
           "phase": "memory-current-base-a2b-v1",
           "status": "PASS",
-          "manifest_sha256": "eb95a105bf48359e2b6bc50bf5a45d0c5de40f02c023f12361d956ad4f4b2c53"
+          "manifest": "tests/fixtures/durable/storage-memory-v1.manifest.json",
+          "manifest_sha256": "eb95a105bf48359e2b6bc50bf5a45d0c5de40f02c023f12361d956ad4f4b2c53",
+          "tree": "base"
         },
         {
-          "step": "guard",
+          "script": "scripts/durable_session_guard_comparison.py",
           "phase": "session-guard-b1b-v1",
           "status": "PASS",
-          "manifest_sha256": "011bd0ee6d7a73a9107c9ae69f67b0dfc9e6e849957fc3cd64120d82bead6177"
+          "manifest": "tests/fixtures/durable/session-guard-v1.manifest.json",
+          "manifest_sha256": "011bd0ee6d7a73a9107c9ae69f67b0dfc9e6e849957fc3cd64120d82bead6177",
+          "tree": "base"
         },
         {
-          "step": "commit",
+          "script": "scripts/durable_session_commit_comparison.py",
           "phase": "session-commit-b3-v1",
           "status": "PASS",
-          "manifest_sha256": "d24caac31d2dbad771c988c7d606436b93dc1c690c021cab915cc58d3401535f"
+          "manifest": "tests/fixtures/durable/session-commit-v1.manifest.json",
+          "manifest_sha256": "d24caac31d2dbad771c988c7d606436b93dc1c690c021cab915cc58d3401535f",
+          "tree": "base"
         }
       ],
       "reference_traces": [
         {
           "case": "kernel-memory-v1",
           "fixture": "tests/fixtures/durable/kernel-memory-v1.json",
+          "sha256": "723b8128f77bad8a6cbe5b5eb52823847c772e0a7b62683aa10d9a4eb785a545",
           "result": "TRACE EQUAL"
         }
       ],
@@ -339,16 +377,20 @@
       ],
       "pi_phases": [
         {
-          "step": "a1",
+          "script": "scripts/durable_storage_comparison.py",
           "phase": "values-records-a1",
           "status": "PASS",
-          "manifest_sha256": "4561cb8fb55e3d38a7bb7cdf3e837088e039075f109cd1c9aab61f50bac0c9bc"
+          "manifest": "tests/fixtures/durable/storage-records-v1.manifest.json",
+          "manifest_sha256": "4561cb8fb55e3d38a7bb7cdf3e837088e039075f109cd1c9aab61f50bac0c9bc",
+          "tree": "base"
         },
         {
-          "step": "sqlite",
+          "script": "scripts/durable_sqlite_comparison.py",
           "phase": "storage-sqlite-d2-v1",
           "status": "PASS",
-          "manifest_sha256": "8570262281dc3c4c2fa01e8f4f52c25479cf6a2293d1fdea079772ed7192c561"
+          "manifest": "tests/fixtures/durable/storage-sqlite-v1.manifest.json",
+          "manifest_sha256": "8570262281dc3c4c2fa01e8f4f52c25479cf6a2293d1fdea079772ed7192c561",
+          "tree": "base"
         }
       ],
       "reference_traces": [],
@@ -444,22 +486,28 @@
       ],
       "pi_phases": [
         {
-          "step": "a1",
+          "script": "scripts/durable_storage_comparison.py",
           "phase": "values-records-a1",
           "status": "PASS",
-          "manifest_sha256": "4561cb8fb55e3d38a7bb7cdf3e837088e039075f109cd1c9aab61f50bac0c9bc"
+          "manifest": "tests/fixtures/durable/storage-records-v1.manifest.json",
+          "manifest_sha256": "4561cb8fb55e3d38a7bb7cdf3e837088e039075f109cd1c9aab61f50bac0c9bc",
+          "tree": "base"
         },
         {
-          "step": "tables",
+          "script": "scripts/durable_memory_comparison.py",
           "phase": "memory-current-base-a2b-v1",
           "status": "PASS",
-          "manifest_sha256": "eb95a105bf48359e2b6bc50bf5a45d0c5de40f02c023f12361d956ad4f4b2c53"
+          "manifest": "tests/fixtures/durable/storage-memory-v1.manifest.json",
+          "manifest_sha256": "eb95a105bf48359e2b6bc50bf5a45d0c5de40f02c023f12361d956ad4f4b2c53",
+          "tree": "base"
         },
         {
-          "step": "storage_jsonl",
+          "script": "scripts/durable_storage_jsonl_comparison.py",
           "phase": "storage-jsonl-v1",
           "status": "PASS",
-          "manifest_sha256": "65fc42871f4c082ee8c4cf8821511b54e0241e1f9d115f0e7bf999f364301250"
+          "manifest": "tests/fixtures/durable/storage-jsonl-v1.manifest.json",
+          "manifest_sha256": "65fc42871f4c082ee8c4cf8821511b54e0241e1f9d115f0e7bf999f364301250",
+          "tree": "base"
         }
       ],
       "reference_traces": [],
@@ -574,16 +622,20 @@
       ],
       "pi_phases": [
         {
-          "step": "documents",
+          "script": "scripts/durable_documents_comparison.py",
           "phase": "session-documents-a-v1",
           "status": "PASS",
-          "manifest_sha256": "959b10cb81bac57d3297efbd587a3f79c2e14a6949aafa0d487b2534911f66bc"
+          "manifest": "tests/fixtures/durable/session-documents-v1.manifest.json",
+          "manifest_sha256": "959b10cb81bac57d3297efbd587a3f79c2e14a6949aafa0d487b2534911f66bc",
+          "tree": "base"
         },
         {
-          "step": "checkpoints",
+          "script": "scripts/durable_session_checkpoints_comparison.py",
           "phase": "session-checkpoints-j-v1",
           "status": "PASS",
-          "manifest_sha256": "c92ae293026e397415c9795cfb7d9f4891b7b3dc3cc32a220398ee2bdd876be4"
+          "manifest": "tests/fixtures/durable/session-checkpoints-v2.manifest.json",
+          "manifest_sha256": "c92ae293026e397415c9795cfb7d9f4891b7b3dc3cc32a220398ee2bdd876be4",
+          "tree": "base"
         }
       ],
       "reference_traces": [],
@@ -728,16 +780,20 @@
       ],
       "pi_phases": [
         {
-          "step": "task_creation",
+          "script": "scripts/durable_task_creation_comparison.py",
           "phase": "task-creation-a-v1",
           "status": "PASS",
-          "manifest_sha256": "ea7f3fa5ea3abd60611ec4ea953dc9728a8676386100f3104c1303956cbcedbf"
+          "manifest": "tests/fixtures/durable/task-creation-v1.manifest.json",
+          "manifest_sha256": "ea7f3fa5ea3abd60611ec4ea953dc9728a8676386100f3104c1303956cbcedbf",
+          "tree": "base"
         },
         {
-          "step": "task_runtime",
+          "script": "scripts/durable_task_runtime_comparison.py",
           "phase": "task-runtime-b-v1",
           "status": "PASS",
-          "manifest_sha256": "25dfde26afa611c17fa1ead6ae92eb188485640a445b698e3a7667db9300965a"
+          "manifest": "tests/fixtures/durable/task-runtime-v1.manifest.json",
+          "manifest_sha256": "a28b1d2136479654e176de5e12a0e9bec84ad8e1a4bfaafb4d5ab3d6a268604a",
+          "tree": "change"
         }
       ],
       "reference_traces": [],
@@ -811,28 +867,36 @@
       ],
       "pi_phases": [
         {
-          "step": "definition_publication",
+          "script": "scripts/durable_definition_publication_comparison.py",
           "phase": "task-definition-publication-idle-v1",
           "status": "PASS",
-          "manifest_sha256": "e1021ce525ea03fe15c01d324083fd9b6780e53188632516cf17bc68783e3acb"
+          "manifest": "tests/fixtures/durable/task-definition-publication-idle-v1.manifest.json",
+          "manifest_sha256": "e1021ce525ea03fe15c01d324083fd9b6780e53188632516cf17bc68783e3acb",
+          "tree": "base"
         },
         {
-          "step": "orphan_failed_migration",
+          "script": "scripts/durable_orphan_failed_migration_comparison.py",
           "phase": "task-orphan-failed-migration-v1",
           "status": "PASS",
-          "manifest_sha256": "ba1e8336af08f31b875483f965c3d80ddac60652d69782cf1ef6a54600122c54"
+          "manifest": "tests/fixtures/durable/task-orphan-failed-migration-v1.manifest.json",
+          "manifest_sha256": "ba1e8336af08f31b875483f965c3d80ddac60652d69782cf1ef6a54600122c54",
+          "tree": "base"
         },
         {
-          "step": "restart_policy_live",
+          "script": "scripts/durable_restart_policy_live_comparison.py",
           "phase": "restart-policy-live-v1",
           "status": "PASS",
-          "manifest_sha256": "a3cce6ea24608844c26b963813f87f8bfa80d46c54affaaa9cbdd682aaae2183"
+          "manifest": "tests/fixtures/durable/restart-policy-live-v1.manifest.json",
+          "manifest_sha256": "a3cce6ea24608844c26b963813f87f8bfa80d46c54affaaa9cbdd682aaae2183",
+          "tree": "base"
         },
         {
-          "step": "migration",
+          "script": "scripts/durable_migration_comparison.py",
           "phase": "task-migration-cold-v1",
           "status": "PASS",
-          "manifest_sha256": "74f5c5be024f0e8c2f477cb8b5d75302129dd49208529460eada828508ccdb0d"
+          "manifest": "tests/fixtures/durable/task-migration-cold-v1.manifest.json",
+          "manifest_sha256": "74f5c5be024f0e8c2f477cb8b5d75302129dd49208529460eada828508ccdb0d",
+          "tree": "base"
         }
       ],
       "reference_traces": [],
@@ -970,10 +1034,12 @@
       ],
       "pi_phases": [
         {
-          "step": "ordinary_owned_live",
+          "script": "scripts/durable_ordinary_owned_live_comparison.py",
           "phase": "task-ordinary-owned-live-v1",
           "status": "PASS",
-          "manifest_sha256": "4f1bc233847736183e4e40dd5f7a81f37885ce84d4bb10c098e1f68add2b8141"
+          "manifest": "tests/fixtures/durable/task-ordinary-owned-live-v1.manifest.json",
+          "manifest_sha256": "4f1bc233847736183e4e40dd5f7a81f37885ce84d4bb10c098e1f68add2b8141",
+          "tree": "base"
         }
       ],
       "reference_traces": [],
@@ -1034,6 +1100,7 @@
         {
           "case": "durable-abort-v1",
           "fixture": "tests/fixtures/durable/durable-abort-v1.json",
+          "sha256": "a0f3bb956aee673a0839be9bb8e7fc4354f8b83895d8e84a3600ac3a51a58d80",
           "result": "TRACE EQUAL"
         }
       ],

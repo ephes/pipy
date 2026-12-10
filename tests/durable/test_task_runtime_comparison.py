@@ -97,6 +97,7 @@ def test_native_run_records_its_lazy_imports_and_refuses_changed_ones(
         return {"cases": []}
 
     monkeypatch.setattr(m, "native", fake)
+    monkeypatch.setattr(m, "check_native_modules", lambda recorded: None)
     actual, imports = m.native_run(tmp_path / "stores")
     assert actual == {"cases": []} and imports == after
 
@@ -104,3 +105,26 @@ def test_native_run_records_its_lazy_imports_and_refuses_changed_ones(
     monkeypatch.setattr(m, "native_modules", lambda: next(snapshots))
     with pytest.raises(m.o.EvidenceError, match="import drift"):
         m.native_run(tmp_path / "stores")
+
+
+def test_attestation_accepts_the_runs_lazy_modules_in_a_fresh_process(monkeypatch):
+    # DE45b review 1: attest() runs in a process that only imported the
+    # script. The recorded inventory may add the run's lazy imports, but it
+    # must cover every loaded module, stay inside the closure and match the
+    # current bytes. The loaded set is fixed here: other tests in this worker
+    # import modules outside this closure.
+    sources = sorted(
+        path for path in m.CLOSURE if path.startswith("src/") and path.endswith(".py")
+    )
+    loaded = {path: m.o.sha(ROOT / path) for path in sources[:3]}
+    lazy = sources[3]
+    monkeypatch.setattr(m, "native_modules", lambda: dict(loaded))
+    m.check_native_modules({**loaded, lazy: m.o.sha(ROOT / lazy)})
+    for broken in (
+        {**loaded, lazy: "0" * 64},
+        {k: v for k, v in loaded.items() if k != sources[0]},
+        {**loaded, "src/outside.py": "0" * 64},
+        [],
+    ):
+        with pytest.raises(m.o.EvidenceError, match="native producer drift"):
+            m.check_native_modules(broken)

@@ -46,7 +46,8 @@ from task_migration_support import ObservedStorage
 from test_product_session import profile
 
 from pipy_harness import durable_product_api as api
-from pipy_harness.native.durable.inspection_read import entries, tasks
+from pipy_harness.native.durable import inbox
+from pipy_harness.native.durable.inspection_read import entries, peek_document, tasks
 from pipy_harness.native.durable.jsonl import open_jsonl_storage
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.storage import SubmissionQuery
@@ -62,9 +63,11 @@ CUTS = {
     "commit-before-ack": ("run-admission", "submit", "after"),
 }
 # Within one store the first recovery and the second reopen must agree on
-# every stored byte. Across SQLite and JSONL, provider attempt identities
-# and wall-clock times are opaque and may differ, so ``semantic`` compares
-# ids, sequences, kinds, user text, submissions, task states and counts.
+# every stored field and on the completed view. Across SQLite and JSONL,
+# provider attempt identities and wall-clock times are opaque and may
+# differ, so ``semantic`` compares ids, sequences, kinds, user text,
+# submissions, the inbox, task states, usage, display keys, runs and counts.
+MODES = {"steer": "steer", "follow_up": "followUp"}
 
 
 class CountingWire(Wire):
@@ -130,6 +133,7 @@ def user_texts(projection: dict[str, Any]) -> list[str]:
 
 def semantic(projection: dict[str, Any]) -> dict[str, Any]:
     """The backend-independent part of a projection."""
+    completed = projection["completed"]
     return {
         "conversation": projection["conversation"],
         "entries": [
@@ -137,10 +141,56 @@ def semantic(projection: dict[str, Any]) -> dict[str, Any]:
         ],
         "user_texts": user_texts(projection),
         "submissions": projection["submissions"],
+        "inbox": projection["inbox"],
         "tasks": [
             [t["id"], t["kind"], t["state"]["status"]] for t in projection["tasks"]
         ],
+        # Settlements are keyed by opaque provider attempt identities.
+        "usage": None
+        if completed["usage"] is None
+        else {
+            **completed["usage"],
+            "settlements": sorted(completed["usage"]["settlements"].values()),
+        },
+        "displays": completed["displays"],
+        "runs": completed["runs"],
+        "outcomes": [o[:2] for o in completed["outcomes"]],
         "counts": projection["counts"],
+    }
+
+
+def _plain(value: Any) -> Any:
+    """JSON values of stored trees and owned JSON (via ``thaw``)."""
+    return json.loads(
+        json.dumps(value, default=lambda v: v.thaw() if hasattr(v, "thaw") else list(v))
+    )
+
+
+async def _ignore(_snapshot: Any) -> None:
+    return None
+
+
+async def completed_view(product: Any) -> dict[str, Any]:
+    """The product's completed view: usage, display keys, runs and outcomes."""
+    watch = await product.observe_completed()
+    try:
+        watch.start(_ignore)
+        snapshot = await watch.drain()
+    finally:
+        watch.stop()
+    return {
+        "usage": _plain(snapshot.usage),
+        "displays": [
+            [d.entry_id, d.commit_seq, d.kind, _plain(d.data)]
+            for d in snapshot.displays
+        ],
+        "runs": [
+            [r.task_id, r.run_id, r.input_entry_id, list(r.additional_input_entries)]
+            for r in snapshot.runs
+        ],
+        "outcomes": [[o.task_id, o.kind, _plain(o.outcome)] for o in snapshot.outcomes],
+        "messages": len(snapshot.messages),
+        "pending_inputs": snapshot.pending_input_count,
     }
 
 
@@ -155,6 +205,7 @@ async def project(product: Any) -> dict[str, Any]:
             SubmissionQuery({"conversationId": conversation}), 128
         ).items
         task_rows = tasks(storage)
+        saved = peek_document(storage, inbox.INBOX, conversation)
         return {
             "conversation": conversation,
             "entries": [
@@ -165,15 +216,9 @@ async def project(product: Any) -> dict[str, Any]:
                 }
                 for i, r in sorted(rows.items())
             ],
-            "submissions": [json.loads(json.dumps(s.to_tree())) for s in submissions],
-            "tasks": [
-                {
-                    "id": t["id"],
-                    "kind": t["kind"],
-                    "state": json.loads(json.dumps(t["state"])),
-                }
-                for t in task_rows
-            ],
+            "submissions": [_plain(s.to_tree()) for s in submissions],
+            "inbox": [] if saved is None else _plain(saved["value"]["items"]),
+            "tasks": [_plain(t) for t in task_rows],
             "counts": {
                 "entries": len(rows),
                 "submissions": len(submissions),
@@ -181,17 +226,15 @@ async def project(product: Any) -> dict[str, Any]:
             },
         }
 
-    return await product._read(read)
+    projection = await product._read(read)
+    projection["completed"] = await completed_view(product)
+    return projection
 
 
 async def _operate(product: Any, operation: str, text: str, key: str) -> Any:
     if operation == "submit":
         return await product.submit(text, request_id=key)
     return await getattr(product, operation)(text, request_id=key)
-
-
-def _text(message: Any) -> str:
-    return message.content.value
 
 
 def _receipt(admission: Any) -> list[Any]:
@@ -214,6 +257,12 @@ async def cut_child(backend: str, path: Path, cut: str, effects: Path) -> None:
         tools={},
     )
     storage = handles[str(path)]
+
+    async def note(tx: Any) -> int:
+        # A display-only entry, so the completed view carries a display key.
+        return await tx.append_entry("app.note", {"cut": cut})
+
+    await product.commit(note)  # type: ignore[arg-type]
     if operation != "submit":
         # The first input makes the conversation busy until its run ends.
         await product.submit("first", request_id="run")
@@ -254,7 +303,7 @@ async def recover_child(backend: str, path: Path, cut: str, effects: Path) -> No
         again = await _operate(product, operation, "again", "key")
         if cut == "queued-withdraw":
             await product.abort()
-        result = await product.resume()
+        await product.resume()
         commits_before_settled = len(storage.commits)
         settled = await _operate(product, operation, "settled", "key")
         assert len(storage.commits) == commits_before_settled
@@ -266,11 +315,6 @@ async def recover_child(backend: str, path: Path, cut: str, effects: Path) -> No
             again=_receipt(again),
             settled=_receipt(settled),
             resend_commits=resend_commits,
-            answer=(
-                None
-                if result.completed is None
-                else _text(result.completed.messages[0].decode())
-            ),
             status=(await product.submission_status(resend.submission_id)).to_tree(),
             projection=await project(product),
             effects=effect_count(effects),
@@ -378,29 +422,46 @@ def test_cut_recovery_and_second_reopen_agree(observed, backend, cut):
         [s["requestId"], s["status"], s.get("reason")]
         for s in projection["submissions"]
     ]
+    kinds = {e["id"]: e["row"]["kind"] for e in projection["entries"]}
+    rows = {s["id"]: s for s in projection["submissions"]}
+    # The fixture's display entry is in the completed view on every reopen.
+    assert [d[2:] for d in projection["completed"]["displays"]] == [
+        ["app.note", {"cut": cut}]
+    ]
+    assert opened["completed"]["displays"] == projection["completed"]["displays"]
     if family == "before-admission":
-        # Zero accepted input, run, conversation writes and effects; the resend
-        # is the first admission and commits it.
-        assert opened["counts"] == {"entries": 0, "submissions": 0, "tasks": 0}
+        # Zero accepted input, run, submission and effects (only the display
+        # entry); the resend is the first admission and commits it.
+        assert opened["counts"] == {"entries": 1, "submissions": 0, "tasks": 0}
+        assert opened["inbox"] == [] and opened["completed"]["runs"] == []
         assert first["resend_commits"] == 1
-        assert first["answer"] == "resent"
         assert user_texts(projection) == ["resent"]
         assert statuses == [["key", "done", None]]
         assert first["effects"] == 1
     elif family == "run-admission":
-        # The admission commit is stored; the resend deduplicates to it.
-        assert opened["counts"] == {"entries": 1, "submissions": 1, "tasks": 1}
+        # The admission commit is stored; the resend returns exactly its
+        # entry, run and submission without a commit.
+        assert opened["counts"] == {"entries": 2, "submissions": 1, "tasks": 1}
+        (user,) = [e["id"] for e in opened["entries"] if e["row"]["kind"] == "pi.user"]
+        (task,) = opened["tasks"]
+        (row,) = opened["submissions"]
+        assert first["resend"] == [opened["conversation"], user, task["id"], row["id"]]
         assert first["resend_commits"] == 0
-        assert first["answer"] == "first"
         assert user_texts(projection) == ["first"]
         assert statuses == [["key", "done", None]]
         assert first["effects"] == 1
     else:
-        # The queued submission and its key survive and the resend returns it.
+        # The queued submission, its key and its inbox mode survive; the
+        # resend returns it without a commit.
         (queued,) = [s for s in opened["submissions"] if s.get("status") == "queued"]
         assert queued["requestId"] == "key"
+        assert [[i["id"], i["mode"]] for i in opened["inbox"]] == [
+            [queued["id"], MODES[operation]]
+        ]
+        assert opened["completed"]["pending_inputs"] == 1
         assert first["resend"] == [queued["conversationId"], None, None, queued["id"]]
         assert first["resend_commits"] == 0
+        assert projection["inbox"] == []
         if cut == "queued-withdraw":
             # The abort withdraws it exactly once; no provider call is made.
             assert statuses == [
@@ -409,11 +470,28 @@ def test_cut_recovery_and_second_reopen_agree(observed, backend, cut):
             ]
             assert user_texts(projection) == ["first"]
             assert first["effects"] == 0
-        else:
-            # The run places it exactly once and answers it.
-            assert statuses == [["run", "done", None], ["key", "done", None]]
-            assert user_texts(projection) == ["first", "queued"]
-            assert first["effects"] == 2
+            return
+        # The original run places it exactly once and answers it.
+        assert statuses == [["run", "done", None], ["key", "done", None]]
+        assert user_texts(projection) == ["first", "queued"]
+        assert first["effects"] == 2
+        (placed,) = [
+            e["id"]
+            for e in projection["entries"]
+            if e["row"]["kind"] == "pi.user"
+            and _strings(e["row"].get("model")) == ["queued"]
+        ]
+        assert rows[first["settled"][3]]["entry"] == placed
+    # Every answered submission is answered by an assistant entry of the run
+    # its receipt names, and that run completed.
+    runs = {r[0]: r for r in projection["completed"]["runs"]}
+    outcomes = {o[0]: o[2] for o in projection["completed"]["outcomes"]}
+    for row in projection["submissions"]:
+        assert kinds[row["answer"]] == "pi.assistant"
+        assert row["runId"] in runs
+        assert outcomes[row["runId"]]["status"] == "completed"
+    settled = rows[first["settled"][3]]
+    assert first["settled"][1:3] == [settled["entry"], settled["runId"]]
     assert second["effects"] == first["effects"]
 
 

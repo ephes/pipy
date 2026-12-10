@@ -394,6 +394,28 @@ def native_modules():
     return modules
 
 
+def check_native_modules(recorded):
+    """A recorded producer inventory names each module the run used.
+
+    It holds every module this process has loaded and may add the modules
+    the run loaded lazily; each one is in the closure with its current bytes.
+    """
+    d.require(
+        type(recorded) is dict
+        and all(
+            type(path) is str
+            and path in CLOSURE
+            and type(digest) is str
+            and digest == o.sha(ROOT / path)
+            for path, digest in recorded.items()
+        )
+        and all(
+            recorded.get(path) == digest for path, digest in native_modules().items()
+        ),
+        "Task runtime native producer drift",
+    )
+
+
 def native_run(folder):
     """Run the native side; return it with every module the run used.
 
@@ -408,6 +430,7 @@ def native_run(folder):
         all(imports.get(path) == digest for path, digest in before.items()),
         "Task runtime native import drift",
     )
+    check_native_modules(imports)
     return actual, imports
 
 
@@ -681,10 +704,7 @@ def attest(folder, acceptance):
         and o.sha(snapshot / DESTINATION) == o.sha(DRIVER),
         "Task runtime loaded modules drift",
     )
-    d.require(
-        d.same(value["native_module_sha256"], native_modules()),
-        "Task runtime native producer drift",
-    )
+    check_native_modules(value["native_module_sha256"])
     results = {
         "node-version": 0,
         "npm-version": 0,
