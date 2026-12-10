@@ -37,7 +37,7 @@ entries oldest-first, and a version bump shows the new entries at startup.
   tools wait for a durable tool budget); an exact path to a
   durable store, or to a migrated tree whose route selects one, opens
   durably under either value, except a store created with model tools,
-  which refuses `tools` before any write (open it with the durable SDK). The lifetime keeps the `ProductSession`
+  which refuses `tools` before any session write (open it with the durable SDK). The lifetime keeps the `ProductSession`
   contract (`submit` returns a `CodingSessionResultSnapshot`, observer
   events, `cancel`, close releases the store) and sends the ordinary
   system prompt. A live `ProviderPort`, tools other than `{}`, settings,

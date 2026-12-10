@@ -252,11 +252,13 @@ class DurableBackedProductSession(ProductSession):
         self._diagnostic = diagnostic_sink
         self._selection = profile._selection[0], profile._selection[1]
         self._failure: AgentFailure | None = None
-        # ``cancel`` acts only while this facade drives a submission; the
-        # loop orders its abort against the admission. An abort it
-        # requested settles before the next admission.
+        # ``cancel`` acts only while this facade drives a submission and
+        # never before its admission commits; an abort it requested settles
+        # before the next admission. Phases: "idle", "admitting" (a cancel
+        # is remembered), "driving".
         self._cancel_lock = threading.Lock()
-        self._running = False
+        self._phase = "idle"
+        self._cancelled = False
         self._guard: _Guarded | None = None
         self._abort_pending: concurrent.futures.Future[None] | None = None
         self._projection: CommittedEventProjection | None = None
@@ -341,9 +343,13 @@ class DurableBackedProductSession(ProductSession):
     def _drive(self, content: str) -> CompletedSnapshot:
         self._failure = None
         with self._cancel_lock:
-            self._running = True
+            self._phase, self._cancelled = "admitting", False
         try:
             admission = self._sync.submit(content, request_id=uuid.uuid4().hex)
+            with self._cancel_lock:
+                self._phase = "driving"
+                if self._cancelled:
+                    self._request_abort()
             previous: tuple[int, str] | None = None
             while True:
                 result = self._sync.resume()
@@ -366,7 +372,7 @@ class DurableBackedProductSession(ProductSession):
                 previous = (result.task_id, state)
         finally:
             with self._cancel_lock:
-                self._running = False
+                self._phase = "idle"
 
     def _settle_abort(self) -> None:
         """Wait for an abort a ``cancel`` requested, so it cannot reach the
@@ -378,16 +384,22 @@ class DurableBackedProductSession(ProductSession):
 
     def cancel(self) -> None:
         """Abort the submission this facade drives, from any thread, without
-        waiting for its cleanup; idle it is inert. The durable loop orders
-        the abort against the admission: processed after the admission
-        commits, the run ends aborted; before it, the input is not yet
-        accepted and runs, as an ordinary cancel before the operation is
-        accepted. Like Pi's abort it acts on the conversation's live work,
-        including a recovered earlier run ``submit`` settles first. An
-        aborted submission reports no ``provider_failure``."""
+        waiting for its cleanup; idle it is inert. No abort is requested
+        before the admission commits: a cancel during the admission is
+        remembered and requested right after it. Like Pi's abort it acts on
+        the conversation's live work, including a recovered earlier run
+        ``submit`` settles first, and withdraws the input queued behind it.
+        An aborted submission reports no ``provider_failure``."""
         with self._cancel_lock:
-            if self._running and self._abort_pending is None:
-                self._abort_pending = self._sync.request_abort()
+            if self._phase == "admitting":
+                self._cancelled = True
+            elif self._phase == "driving":
+                self._request_abort()
+
+    def _request_abort(self) -> None:
+        """At most one abort per submission (under ``_cancel_lock``)."""
+        if self._abort_pending is None:
+            self._abort_pending = self._sync.request_abort()
 
     def fork(self, entry_id: str | None = None) -> Never:
         self._transition("fork")
@@ -514,7 +526,7 @@ def open_store(
     )
     assert selection.path is not None
     try:
-        # Checked under the lease before any write: a store bound with model
+        # Checked under the lease before any session write: a store bound with model
         # tools would admit an input its next run refuses as a changed
         # catalog.
         sync = open_durable_sync_session(

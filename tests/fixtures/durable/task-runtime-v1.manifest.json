@@ -36,7 +36,7 @@
     "src/pipy_harness/cli.py": "e7a60cbb81a79963a0001e90a14cd858e626ee783f30c35a05b59715111d66e7",
     "src/pipy_harness/durable_cli.py": "eadaf4f891f0a24460f1ef5f3c517531ccbb4d7bea423ef0b94dfc67ac3757c1",
     "src/pipy_harness/durable_host_agent.py": "8a7d01c0438727afe93c020432dcae83c8bcfd664793603dcf217c95a85dc2ee",
-    "src/pipy_harness/durable_product_api.py": "28a499228c17c0031e3c8f8a4756aefcf1f9e809810586f770098287f9de66cf",
+    "src/pipy_harness/durable_product_api.py": "94ae078bf7978f501d15077669d016ed4af47457964157140b9e90cac8aac530",
     "src/pipy_harness/exit_signals.py": "608a9c7f2cbb0f3e7439d1c3de58ae6a0dbf7005f29d70e0575ec5fd566f89c8",
     "src/pipy_harness/extensions.py": "24695c5d4c50704330badf3111616134f707a9c93cdcd036fdd7215d1d3594c3",
     "src/pipy_harness/models.py": "bf55b18a0f105b871eeada3a14fc9b84d7b059a3a014dd395434315989156ef3",
@@ -666,7 +666,7 @@
     "src/pipy_harness/native/durable/product_activity.py": "e2e04b0a9ffe98fa7c6f330c4e63280a6be6011520277592cfadee8610bf2862",
     "src/pipy_harness/native/session_selection.py": "f2af4a32fd6af7ff22cc2758281f84808a806dd8205941c2507695c603c383b8",
     "src/pipy_harness/durable_migrate.py": "ba726a09635ef0067d8c130158fc5b7657ecc5c7080ce01dc9c661e8fa004ca2",
-    "src/pipy_harness/product_durable.py": "8c0863208ff7b416437f4317517733c37dde135043e13e7b2bbf9b4b42848024"
+    "src/pipy_harness/product_durable.py": "b506cb0d214a7cd52307354158f53747418444fa5ac07ab2b0f60e04f6b9c82c"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

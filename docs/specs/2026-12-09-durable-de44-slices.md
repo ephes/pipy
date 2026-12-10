@@ -504,7 +504,9 @@ owner and reopened again by the ordinary SDK). Worker decisions
   opener checks it in its validation transaction under the lease, before
   any repair, marker or admission write (private `_require_bound_tools`
   option, `ToolCatalogNotBound`), and releases the store; the durable SDK
-  opens it with its registrations.
+  opens it with its registrations. The promise covers session writes:
+  SQLite may still checkpoint an outstanding log when the refused
+  connection closes (review round 5).
 - *No model tools yet (review round 2).* The ordinary loop stops after 50
   tool invocations per submission and fails on the third malformed call;
   the durable product's loop (Pi's) has neither. Rather than run tools
@@ -523,19 +525,20 @@ owner and reopened again by the ordinary SDK). Worker decisions
   that ended `failed`/`faulted`, sets `provider_failure`
   (`DurableRunFailed`, the fixed reason code only); the lifetime stays
   open, as for an ordinary provider failure (review round 1).
-- *Cancel (review rounds 1–4).* Acts while this facade drives a
-  submission (idle it is inert): it schedules `abort()` without waiting
-  (any thread), and the next submission first waits for that abort to
-  settle, so it can never reach a later input. The durable loop orders the
-  abort against the admission, so no window drops it: processed before
-  the admission commits, the input is not yet accepted and runs, as an
-  ordinary cancel before the operation is accepted
-  (`_ExternalAbortSignalView.cancel` with no active slot is inert); after
-  it, the run ends aborted. Like Pi's abort it acts on the conversation's
-  live work, including a recovered earlier run `submit` settles first. An
-  input already placed in the conversation stays there after an abort, as
-  in Pi; one still queued behind that earlier run is withdrawn and missing
-  from the snapshot. Whether a submission failed is read from the
+- *Cancel (review rounds 1–5, simplified in round 5).* Acts while this
+  facade drives a submission (idle it is inert) and never requests an
+  abort before the admission commits: a cancel during the admission is
+  remembered and becomes one `abort()` right after it; a cancel while the
+  run is driven schedules it at once. At most one abort per submission,
+  scheduled without waiting (any thread); the next submission first waits
+  for it to settle, so it can never reach a later input. Requesting
+  aborts before the admission (rounds 3–4) let an abort mark an earlier
+  run and leave the new input queued; after the admission, Pi's abort
+  withdraws it. Like Pi's abort it acts on the conversation's live work,
+  including a recovered earlier run `submit` settles first. An input
+  already placed in the conversation stays there after an abort, as in Pi;
+  one still queued behind that earlier run is withdrawn and missing from
+  the snapshot. Whether a submission failed is read from the
   committed outcome and reason only (`aborted` is no failure).
 - *Observer.* After each submission the committed facts project through
   `CommittedEventProjection` once; history committed before the lifetime is

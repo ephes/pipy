@@ -627,28 +627,67 @@ def test_a_home_relative_store_path_expands_before_the_selector(tmp_path, monkey
         assert texts(opened.snapshot().messages)[0] == "home store"
 
 
-def test_an_abort_processed_before_the_admission_leaves_the_input_to_run(
+def test_a_cancel_during_the_admission_aborts_right_after_it(
     tmp_path, workspace, monkeypatch
 ):
-    """As an ordinary cancel before the operation is accepted."""
     monkeypatch.setenv(ENV, "1")
     wire = Wire()
     with sdk.create_product_session(
         workspace=workspace, provider=profile(tmp_path, wire), tools={}
     ) as session:
         admit = session._sync.submit
+        requested = []
+        request = session._sync.request_abort
+
+        def counted():
+            requested.append(True)
+            return request()
 
         def cancelled_first(*args, **kwargs):
             session.cancel()
-            pending = session._abort_pending
-            assert pending is not None
-            pending.result(10)
+            session.cancel()
+            # Nothing is requested before the admission commits.
+            assert session._abort_pending is None
             return admit(*args, **kwargs)
 
+        session._sync.request_abort = counted  # type: ignore[method-assign]
         session._sync.submit = cancelled_first  # type: ignore[method-assign]
-        result = session.submit("answered")
-        assert texts(result.messages) == ["answered", "done"]
-        assert result.provider_failure is None
+        result = session.submit("aborted")
+        assert texts(result.messages) == ["aborted"]
+        assert result.provider_failure is None and wire.calls == []
+        assert requested == [True]
+
+
+def test_a_cancel_behind_a_recovered_run_withdraws_the_new_input(
+    tmp_path, workspace, monkeypatch
+):
+    wire = Wire()
+    path = workspace / "product.sqlite"
+    with sdk.create_durable_sync_session(
+        path, workspace=workspace, profile=profile(tmp_path, wire), tools={}
+    ) as session:
+        session.submit("earlier")  # admitted, its run never driven
+    with sdk.open_product_session(
+        workspace=workspace,
+        session_path=path,
+        provider=profile(tmp_path, wire),
+        tools={},
+    ) as opened:
+        admit = opened._sync.submit
+
+        def cancelled_first(*args, **kwargs):
+            opened.cancel()
+            return admit(*args, **kwargs)
+
+        opened._sync.submit = cancelled_first  # type: ignore[method-assign]
+        result = opened.submit("withdrawn")
+        opened._sync.submit = admit  # type: ignore[method-assign]
+        assert result.provider_failure is None and wire.calls == []
+        assert "withdrawn" not in texts(result.messages)
+        assert texts(opened.submit("next").messages)[-1] == "done"
+    [(_, request)] = wire.calls
+    sent = [m["content"] for m in request["body"]["messages"]]
+    assert "withdrawn" not in sent and sent[-1] == "next"
 
 
 def test_a_cancel_after_the_admission_commits_before_it_returns_aborts(
@@ -745,7 +784,8 @@ def test_a_store_bound_with_tools_refuses_before_any_write(
             tools={},
         )
     assert refused.value.capability == "tools"
-    # No store write and no activity marker.
+    # No session write and no activity marker (this store has no
+    # outstanding log a close could checkpoint).
     assert tree_bytes(tmp_path) == before
     # The store was released; a granted open writes its activity marker, so
     # the comparison above can see one.

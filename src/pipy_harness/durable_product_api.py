@@ -2793,7 +2793,8 @@ def _seeding(storage: Storage, value: Tree, path: Path) -> list[Tree | str]:
 
 class ToolCatalogNotBound(DurableProductError):
     """The ordinary SDK's open (DE44c) found a store bound with another tool
-    catalog; raised before any write, an ``incompatible`` refusal."""
+    catalog; raised before any session write, an ``incompatible``
+    refusal."""
 
     def __init__(self) -> None:
         super().__init__("incompatible")
