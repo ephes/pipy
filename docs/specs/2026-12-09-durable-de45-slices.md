@@ -269,10 +269,12 @@ Decisions taken in DE45a2:
    publications.** On this build a completed projection
    rescans the watched conversation's whole transcript for every
    publication (the DE09 cost debt that DE28f bounded in thawed tokens on
-   the publishing thread, not in time). In noisy daytime samples
-   the commit stays under 10 ms, while delivering one publication to the
-   16 watchers takes about 2–4 s at 1 MiB, 9–15 s at 4 MiB and about 60 s
-   at 16 MiB, with a peak RSS of about 3.8 GiB at 16 MiB. Eight timed
+   the publishing thread, not in time). In the recorded noisy
+   daytime samples the commit takes about 4–11 ms, while delivering one
+   publication to the 16 watchers takes about 2–4 s at 1 MiB and 9–15 s at
+   4 MiB. Two 16 MiB trial samples taken before the per-observer delivery
+   barrier (not in the recorded file) delivered in about 54–61 s with a
+   peak RSS of about 3.6–3.8 GiB. Eight timed
    publications keep a 16 MiB sample within its 40-minute slot; their p95
    is the slowest of the eight. Fanout catch-up grows faster than the task
    count (about 1 s for 32 tasks, 10 s for 128). This is the recorded
