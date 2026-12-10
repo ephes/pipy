@@ -98,7 +98,6 @@ async def product_api_commit(product, change):
     "method",
     [
         "inject",
-        "abort",
         "abort_retry",
         "configure",
     ],

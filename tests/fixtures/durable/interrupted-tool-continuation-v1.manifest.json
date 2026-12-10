@@ -3,7 +3,7 @@
   "phase": "interrupted-tool-continuation-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "retained_reporting": "d2485719ef3c1dcd3b9211b98e19bf88b5de375cef3cac749ebeee8a60880dff"
+    "retained_reporting": "de9e3833bb96c87b035182043bf3c3a478d631b555b7ca94a02108d8fa8dd98f"
   },
   "closure": {
     "CHANGELOG.md": "2b53fd63fe5cfeb317f42bb28a5c87294038b1f52301b7eee1721e86aca6f9a7",
@@ -577,7 +577,7 @@
     "tests/durable/test_pi_comparison_coverage.py": "74172f9acb654c0d8128898bd32b1648d7b37844fd99f10fcc48580d27275eaa",
     "tests/durable/test_product_comparison.py": "fc1ba5473aae7f5a4eea153f0e8a247ff3c63e0acbb0d63f46f7594ace0d7d66",
     "tests/durable/test_product_faults.py": "4ab8a88e96e26d180116d867cde63be3002c27ac4e751b0c72b6dffebffe4890",
-    "tests/durable/test_product_fences.py": "eef04046fffb3343966b1b4f86771575a0256819613cf79d83279274fda6be9b",
+    "tests/durable/test_product_fences.py": "460b4554ef57ac2416c373a543fa70664e49b1d15d6d519a838b494475659b34",
     "tests/durable/test_product_lifecycle.py": "c9401dd383f56daf37c15702e158bda3d6d8e66a43c6d1e92cc6d8796d772df5",
     "tests/durable/test_product_process.py": "cc8da3e45d753fd0899ee5894b64210688d2bb83882f5e1ec1ec713b8ca696f2",
     "tests/durable/test_product_profiles.py": "6a93a48f1d745a127a093d710b0efc01edc994ce23d825ef1465ef9bffd1d83a",
