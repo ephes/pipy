@@ -2731,11 +2731,8 @@ def _agent_option(agent: object) -> None:
 
 
 def _report_option(on_report: object) -> None:
-    """DE39f: the host's report sink, a callable or none. The headless and
-    TUI hosts pass their report line (``report_lines``); the keyword is
-    host-internal, not an SDK option (DE43 decides what RPC and the SDKs
-    carry)."""
-    if on_report is not None and not callable(on_report):
+    """DE39f: the host's report sink must be callable."""
+    if not callable(on_report):
         raise UnsupportedDurableCapability
 
 
@@ -2878,12 +2875,46 @@ async def create_durable_product_session(
     restart_limit: object = 5,
     agent: AgentSource | None = None,
     settings: SettingsSource = None,
-    _on_report: OnReport | None = None,
     **unsupported: object,
 ) -> DurableProductSession:
     _options(unsupported)
+    return await _create_session(
+        path,
+        workspace=workspace,
+        profile=profile,
+        request_template=request_template,
+        tools=tools,
+        restart_limit=restart_limit,
+        agent=agent,
+        settings=settings,
+        on_report=None,
+    )
+
+
+async def create_reporting_product_session(
+    on_report: OnReport, path: Path, **options: Any
+) -> DurableProductSession:
+    """``create_durable_product_session`` whose Session reports to
+    ``on_report``: the headless and TUI hosts' report line (DE39f). Not an
+    SDK option, nor re-exported by ``pipy_harness.sdk`` (DE43 decides the
+    SDKs' and RPC's)."""
+    _report_option(on_report)
+    return await _create_session(path, on_report=on_report, **options)
+
+
+async def _create_session(
+    path: Path,
+    *,
+    workspace: Path,
+    profile: DurableProviderProfile,
+    request_template: AgentProviderRequestSnapshot | None = None,
+    tools: Mapping[str, ToolRegistration] | None = None,
+    restart_limit: object = 5,
+    agent: AgentSource | None = None,
+    settings: SettingsSource = None,
+    on_report: OnReport | None,
+) -> DurableProductSession:
     _agent_option(agent)
-    _report_option(_on_report)
     product_settings(settings)
     path, workspace, tool, definition, template = _binding_inputs(
         path, workspace, profile, request_template, tools, agent
@@ -2901,7 +2932,7 @@ async def create_durable_product_session(
     session, conversation_id = await _acquire(
         lambda: open_sqlite_storage(str(path), mode="create", durability="full"),
         setup,
-        _on_report,
+        on_report,
     )
     return DurableProductSession(
         session,
@@ -2978,12 +3009,46 @@ async def open_durable_product_session(
     settings: SettingsSource = None,
     expected_binding: Binding | None = None,
     _require_bound_tools: bool = False,
-    _on_report: OnReport | None = None,
     **unsupported: object,
 ) -> DurableProductSession:
     _options(unsupported)
+    return await _open_session(
+        path,
+        workspace=workspace,
+        profile=profile,
+        tools=tools,
+        selection=selection,
+        restart_limit=restart_limit,
+        agent=agent,
+        settings=settings,
+        expected_binding=expected_binding,
+        on_report=None,
+    )
+
+
+async def open_reporting_product_session(
+    on_report: OnReport, path: Path, **options: Any
+) -> DurableProductSession:
+    """``open_durable_product_session`` whose Session reports to
+    ``on_report`` (host-only, as ``create_reporting_product_session``)."""
+    _report_option(on_report)
+    return await _open_session(path, on_report=on_report, **options)
+
+
+async def _open_session(
+    path: Path,
+    *,
+    workspace: Path,
+    profile: DurableProviderProfile | None = None,
+    tools: Mapping[str, ToolRegistration] | None = None,
+    selection: DurableRunSelection | None = None,
+    restart_limit: object = 5,
+    agent: AgentSource | None = None,
+    settings: SettingsSource = None,
+    expected_binding: Binding | None = None,
+    on_report: OnReport | None,
+) -> DurableProductSession:
     _agent_option(agent)
-    _report_option(_on_report)
     product_settings(settings)
     binding_option(expected_binding)
     if (
@@ -3034,7 +3099,7 @@ async def open_durable_product_session(
         session.commit(lambda _tx: mark_writer(session, path, workspace))
         return opened
 
-    session, conversation_id = await _acquire_existing(path, setup, _on_report)
+    session, conversation_id = await _acquire_existing(path, setup, on_report)
     product = DurableProductSession(
         session,
         path,

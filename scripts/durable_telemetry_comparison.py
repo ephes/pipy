@@ -23,7 +23,6 @@ import argparse
 import importlib.util
 import json
 import runpy
-import shutil
 import sys
 from pathlib import Path
 from typing import Any
@@ -145,9 +144,14 @@ def manifest() -> dict[str, Any]:
     return config
 
 
-def verified_snapshot(reference: Path) -> Path:
+RUNNER = "node_modules/vitest/vitest.mjs"
+
+
+def verified_snapshot(reference: Path, sources: dict[str, str]) -> Path:
     """The snapshot of a verified pinned reference run: its receipt, runtime
-    and inventories."""
+    and inventories, which must be complete: the pinned Pi sources at the
+    manifest's digests and the Vitest runner among the dependencies, every
+    listed file at its digest."""
 
     reference = reference.resolve()
     receipt = o.load(reference / "run.json")
@@ -159,14 +163,25 @@ def verified_snapshot(reference: Path) -> Path:
     ):
         raise o.EvidenceError("Verified pinned reference required")
     snapshot = reference / "snapshot"
+    inventories = []
     for filename, field in [
         ("source-sha256.json", "source_inventory_sha256"),
         ("dependency-sha256.json", "dependency_inventory_sha256"),
     ]:
         inventory = reference / filename
-        if o.sha(inventory) != receipt[field]:
+        if o.sha(inventory) != receipt.get(field):
             raise o.EvidenceError("Reference inventory changed")
-        o.verify_sources(snapshot, o.load(inventory))
+        inventories.append(o.load(inventory))
+    source, dependency = inventories
+    if (
+        type(source) is not dict
+        or type(dependency) is not dict
+        or any(source.get(name) != digest for name, digest in sources.items())
+        or RUNNER not in dependency
+    ):
+        raise o.EvidenceError("Reference inventory incomplete")
+    for inventory in inventories:
+        o.verify_sources(snapshot, inventory)
     return snapshot
 
 
@@ -251,15 +266,39 @@ def _line(value: Any) -> bool:
         )
         and type(value["reports"]) is list
         and all(
-            type(report) is dict and type(report.get("kind")) is str
+            type(report) is dict
+            and type(report.get("kind")) is str
+            and type(report.get("error")) is str
             for report in value["reports"]
         )
     )
 
 
+def _identities(report: Any) -> list[tuple[str, str]]:
+    """Each Pi test of the Vitest report as (file, title): every pinned
+    file once, each with at least one test, every test passed."""
+    files = report["testResults"]
+    expected = []
+    for test_file in TEST_FILES:
+        (found,) = [f for f in files if f["name"].endswith("/" + test_file)]
+        if found["status"] != "passed" or not found["assertionResults"]:
+            raise o.EvidenceError("Invalid telemetry output")
+        for test in found["assertionResults"]:
+            if test["status"] != "passed" or type(test["title"]) is not str:
+                raise o.EvidenceError("Invalid telemetry output")
+            expected.append((test_file, test["title"]))
+    if (
+        report["success"] is not True
+        or len(files) != len(TEST_FILES)
+        or len(set(expected)) != len(expected)
+    ):
+        raise o.EvidenceError("Invalid telemetry output")
+    return expected
+
+
 def parse(capture: bytes, results: bytes) -> dict[str, Any]:
     """Pi's normalized cases, refused unless every test of the three files
-    passed and recorded exactly one line.
+    passed and recorded exactly one line under its own file and title.
 
     Every failure to decode or check them, a shape the checks did not
     foresee or nesting too deep to walk included, is this refusal (exit 2),
@@ -268,21 +307,14 @@ def parse(capture: bytes, results: bytes) -> dict[str, Any]:
     v = values()
     try:
         report = json.loads(results, object_pairs_hook=o._pairs)
-        tests = [
-            test for file in report["testResults"] for test in file["assertionResults"]
-        ]
-        if (
-            report["success"] is not True
-            or len(report["testResults"]) != len(TEST_FILES)
-            or not tests
-            or any(test["status"] != "passed" for test in tests)
-        ):
-            raise o.EvidenceError("Invalid telemetry output")
+        expected = _identities(report)
         lines = [
             json.loads(line, object_pairs_hook=o._pairs, parse_constant=o._constant)
             for line in capture.decode().splitlines()
         ]
-        if len(lines) != len(tests) or not all(_line(line) for line in lines):
+        if not all(_line(line) for line in lines) or sorted(
+            (line["file"], line["name"]) for line in lines
+        ) != sorted(expected):
             raise o.EvidenceError("Invalid telemetry output")
         cases: dict[str, Any] = {}
         for line in lines:
@@ -314,7 +346,7 @@ def same(left: Any, right: Any) -> bool:
 def run(reference: Path, output: Path) -> int:
     config = manifest()
     manifest_hash = o.sha(MANIFEST)
-    snapshot = verified_snapshot(reference)
+    snapshot = verified_snapshot(reference, config["sources"])
     # Preserve the requested directory entry: resolving it would follow a
     # dangling symlink and create its previously absent target.
     output = output.absolute()
@@ -333,17 +365,23 @@ def run(reference: Path, output: Path) -> int:
         raise o.EvidenceError("Telemetry runtime pin drift")
     o.verify_sources(snapshot, config["sources"])
     copies = [(SETUP, snapshot / SETUP_COPY), (CONFIG, snapshot / CONFIG_COPY)]
-    if any(target.exists() or target.is_symlink() for _, target in copies):
-        raise o.EvidenceError("Telemetry driver already in the snapshot")
     capture, results = output / "capture.jsonl", output / "vitest.json"
     child = {
         **env,
         "PIPY_TELEMETRY_CAPTURE": str(capture),
         "PIPY_TELEMETRY_CACHE": str(output / "vite-cache"),
     }
+    staged: list[Path] = []
     try:
         for source, target in copies:
-            shutil.copyfile(source, target)
+            # Exclusive: a concurrent run or a leftover refuses this one,
+            # which removes only the files it created.
+            try:
+                with target.open("xb") as handle:
+                    staged.append(target)
+                    handle.write(source.read_bytes())
+            except FileExistsError:
+                raise o.EvidenceError("Telemetry driver already in the snapshot")
         o.run(
             [
                 "node",
@@ -366,7 +404,7 @@ def run(reference: Path, output: Path) -> int:
             timeout=TIMEOUT,
         )
     finally:
-        for _, target in copies:
+        for target in staged:
             target.unlink(missing_ok=True)
     cases = parse(capture.read_bytes(), results.read_bytes())
     captured = {"pin": o.PIN, "node": node, "cases": cases}

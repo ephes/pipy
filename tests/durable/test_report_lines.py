@@ -147,6 +147,59 @@ def test_a_caller_supplied_report_from_extension_is_unresolved():
     ]
 
 
+class _Spoof(str):
+    """Compares equal to anything and formats as other text."""
+
+    def __eq__(self, other: object) -> bool:
+        return True
+
+    __hash__ = str.__hash__
+
+    def __format__(self, spec: str) -> str:
+        return SECRET
+
+    def __str__(self) -> str:
+        return SECRET
+
+
+def test_registered_names_are_escaped_into_one_line():
+    """A name with a line break or a space stays one field of one line."""
+    registry: Registry[Any] = Registry()
+    name = "ext\nDurable report: forged x=1"
+    task: Any = define_task(
+        "app.\rjob", 1, lambda _input: {"phase": "run"}, {"run": _noop}, _noop
+    )
+    registry.install(Extension(name, tasks=(task,)))
+    line = report_line(
+        Report(
+            "task_error", _error(), task=ReportTask(3, "app.\rjob", 1), extension=name
+        ),
+        registry,
+    )
+    assert line == (
+        "Durable report: task_error task=3 kind=app.\\u000djob "
+        "extension=ext\\u000aDurable\\u0020report:\\u0020forged\\u0020x=1"
+    )
+    assert len(line.splitlines()) == 1
+
+
+def test_only_the_fixed_vocabulary_is_shown():
+    """A kind, reason or callback that is a ``str`` subclass (equal to any
+    value, formatting as other text) is ``unresolved``."""
+    report = Report("host_error", _error(), callback="now")
+    object.__setattr__(report, "callback", _Spoof("now"))
+    assert (
+        _clean(report_line(report)) == "Durable report: host_error callback=unresolved"
+    )
+    object.__setattr__(report, "kind", _Spoof("host_error"))
+    assert _clean(report_line(report)).startswith("Durable report: unresolved ")
+    faulted = Report(
+        "task_faulted", _error(), task=ReportTask(1, "pi.tool", 1), reason="threw"
+    )
+    object.__setattr__(faulted, "reason", _Spoof("threw"))
+    assert "reason=unresolved" in _clean(report_line(faulted))
+
+
 def test_the_sink_writes_one_line_per_report():
     written: list[str] = []
     sink = report_sink(written.append)
@@ -247,14 +300,14 @@ def test_tui_shows_each_report_as_a_notice(tmp_path, monkeypatch):
         async def observe_completed(self) -> None:
             return None
 
-    async def factory(*_args: Any, **options: Any) -> _Product:
-        given.update(options)
+    async def factory(on_report: Any, *_args: Any, **_options: Any) -> _Product:
+        given["sink"] = on_report
         return _Product()
 
     agent = _failing_section_agent()
     monkeypatch.setattr(durable_cli, "build_profile", lambda _: None)
     monkeypatch.setattr(durable_cli, "open_agent", lambda *_a, **_k: agent)
-    monkeypatch.setattr(durable_tui, "create_durable_product_session", factory)
+    monkeypatch.setattr(durable_tui, "create_reporting_product_session", factory)
     monkeypatch.setattr(durable_tui, "attach_transcript", lambda *_a: None)
     session = object.__new__(durable_tui.DurableTerminalSession)
     session._command = type(  # type: ignore[assignment]
@@ -266,7 +319,7 @@ def test_tui_shows_each_report_as_a_notice(tmp_path, monkeypatch):
     session._transcript = _Transcript()  # type: ignore[assignment]
     session._sink = None  # type: ignore[assignment]
     asyncio.run(session._connect(True))
-    sink = given["_on_report"]
+    sink = given["sink"]
     sink(Report("extension_error", _error(), extension="sections"))
     sink(Report("extension_error", _error(), extension=SECRET))
     sink(
@@ -285,12 +338,15 @@ def test_rpc_passes_no_report_sink():
 
     from pipy_harness import durable_rpc
 
-    assert "_on_report" not in inspect.getsource(durable_rpc)
+    assert "reporting_product_session" not in inspect.getsource(durable_rpc)
 
 
-def test_the_sync_sdk_adds_no_report_option(tmp_path):
-    """The report sink is the headless and TUI hosts' own: the sync SDK
-    refuses it as an unsupported option (DE43 decides the SDKs')."""
+@pytest.mark.parametrize("option", ["on_report", "_on_report"])
+def test_the_sdks_add_no_report_option(tmp_path, option):
+    """The report sink is the headless and TUI hosts' own: the SDKs export
+    no reporting opener and refuse a sink as an unsupported option (DE43
+    decides the SDKs')."""
+    from pipy_harness import sdk
     from pipy_harness.durable_sync_api import (
         create_durable_sync_session,
         open_durable_sync_session,
@@ -299,12 +355,26 @@ def test_the_sync_sdk_adds_no_report_option(tmp_path):
         UnsupportedDurableCapability,
     )
 
+    assert not [name for name in dir(sdk) if "reporting" in name]
     for opener in (create_durable_sync_session, open_durable_sync_session):
         with pytest.raises(UnsupportedDurableCapability):
             opener(
                 tmp_path / "run.sqlite",
                 workspace=tmp_path,
                 profile=None,  # type: ignore[arg-type]
-                _on_report=print,
+                **{option: print},
+            )
+    for async_opener in (
+        sdk.create_durable_product_session,
+        sdk.open_durable_product_session,
+    ):
+        with pytest.raises(UnsupportedDurableCapability):
+            asyncio.run(
+                async_opener(
+                    tmp_path / "run.sqlite",
+                    workspace=tmp_path,
+                    profile=None,  # type: ignore[arg-type]
+                    **{option: print},
+                )
             )
     assert not (tmp_path / "run.sqlite").exists()

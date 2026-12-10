@@ -58,8 +58,9 @@ def _status(status: Any) -> dict[str, Any]:
 
 
 def _report(report: Report) -> dict[str, Any]:
-    """Pi's report fields without ``error``, in Pi's spelling."""
-    fields: dict[str, Any] = {"kind": report.kind}
+    """Pi's report fields in Pi's spelling, ``error`` as the exception's
+    class name."""
+    fields: dict[str, Any] = {"kind": report.kind, "error": type(report.error).__name__}
     if report.task is not None:
         fields["task"] = {
             "id": report.task.id,

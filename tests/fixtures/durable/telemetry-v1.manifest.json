@@ -32,13 +32,13 @@
   "closure": {
     "scripts/durable_pi_comparison.py": "dff7851979a327a2d8d853984923e092875a462ebbf81a65ab6940ae81fc39b7",
     "scripts/durable_reference/telemetry.config.ts": "0e330847a48ee0ff8bd3d7da597d763ff3dcb80088fb502be09411161aa6db4f",
-    "scripts/durable_reference/telemetry_setup.ts": "5479ada295a39ddd4e9c3ca6f76b596236d111900ac44398297e0ae28e6272c4",
-    "scripts/durable_reference/telemetry_values.py": "cb9e9929077cab97ed569675bfc582cc2c7f319703ba7b3a77b16fb5cbd6984b",
+    "scripts/durable_reference/telemetry_setup.ts": "d38c7f8c71bb1d9ac306589c6184c74e644113c9658c1c119a6754bb19630491",
+    "scripts/durable_reference/telemetry_values.py": "aed4d1d0674fee2ed39ed7c039ec30e305bb9bb9b8d34709e218bd85ad640c4c",
     "scripts/durable_reference_acceptance.py": "f616f596730c685c8c509df93f4e213df7ea8a446de70c9dbe583ab8a9d929a5",
     "scripts/durable_reference_contract.py": "d67d997afa327e70f60276ac16540537440f8ad4aa5ca0d5beb03726394e5bdd",
-    "scripts/durable_telemetry_comparison.py": "58b28d8e8887df31b85e7286099641ad347bbc4556ee8ec69b4a1ea08e5b09c0",
+    "scripts/durable_telemetry_comparison.py": "3333cd4e96b5c5ca25e21cd43537ac768d5a53759e4b7f038fd632b748357cb3",
     "src/pipy_harness/native/durable/phase_telemetry.py": "e3ef7b0ee8204c39f226209239c02d26801c8affbe4731c069dd89a49716c4e8",
-    "src/pipy_harness/native/durable/report_lines.py": "d80145473048e52ed8a7555d4207ea5934e9bc96b6bb8364c8af661c11094548",
+    "src/pipy_harness/native/durable/report_lines.py": "a3fb7c803ac12fb75d84c0751741dbfe12ec12c10c6e12b31658216727750b56",
     "src/pipy_harness/native/durable/reports.py": "a5840cd9c8fe8f8386a109429b05722d567409cc7576d0f3818269f63518a176",
     "src/pipy_harness/native/durable/scheduler_reports.py": "5e1b149eddeb9c4ad3d8b32cd8c5f9af5bcbefa3d8f3f7ff510d9828587aa6cb",
     "src/pipy_harness/native/durable/telemetry.py": "da3815bef9125b1a5468575dbab7f380339007e4b89686dfde27c8547d801fd4",
@@ -50,10 +50,10 @@
     "src/pipy_harness/native/telemetry/schema.py": "75ed2fa526d59b4c8c414c8d33e2dee3c8a59cb08876ad4824ad285b7a8d8d3f",
     "src/pipy_harness/native/telemetry/testing.py": "94590778a5a8e1b2631ac2a0b7f07e14f0355f262aca4dae819daa73694f1540",
     "src/pipy_harness/native/telemetry/types.py": "8876e191f6b0eba40d42fdb89039517734de7e1a48526d48889757ea32e662ec",
-    "tests/durable/telemetry_comparison_native.py": "980e8f89b6cda0ca037e1ceef8d6c3d7dec37118da09bd11edfa94ea0d735491",
-    "tests/durable/test_telemetry_comparison.py": "9b8756be85826b461396e73b460b35dd7d555fb5efb73ef5dc8de36a8358abb9",
-    "tests/durable/test_telemetry_phase.py": "962f04db3de69fce2ac1c9bf467e924c71d522ec8777009204bc2309974e4f20",
-    "tests/fixtures/durable/telemetry-v1.declared.json": "bb8c2294685e589aae6ca044051607726f88f5f425df8c3002612b556819a6c0",
-    "tests/fixtures/durable/telemetry-v1.expected.json": "578d0baea43343ab777f75ced96eb23197cf7b3f9fd3360ee9c8db21944c4cbd"
+    "tests/durable/telemetry_comparison_native.py": "aff918dd593790671b547e650072cb1cfe91ce10c49927c2ea95408f04bf518f",
+    "tests/durable/test_telemetry_comparison.py": "438b69a9da5d9a38ff31e90a812a86fc92129296d907314ab6b101a339006dc7",
+    "tests/durable/test_telemetry_phase.py": "3e54edcf4f3dfca7ed635d1961b0dba21f133bc94bff6170435db0a2a3a088ba",
+    "tests/fixtures/durable/telemetry-v1.declared.json": "f5239e8a463ff58ea523b219ca5460925b4d8128a8ce3e7ba8319ce543b4c7bf",
+    "tests/fixtures/durable/telemetry-v1.expected.json": "6552d77c26b3ec2cd117f6621219edca0a4afe12ab17fc60f958cb3e1f832fb9"
   }
 }

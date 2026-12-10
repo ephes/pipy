@@ -915,9 +915,21 @@ delivered revision's gates.
 - **Pi's side runs Pi's own tests.** The phase script copies a Vitest setup
   file into the verified snapshot that wraps pi-telemetry's in-memory
   recorder and `Harness.open`'s `onReport` and appends each test's
-  recorders and reports (without `error`) as one JSON line; every test of
-  the three files must pass. Reason: the capture is Pi's behaviour under
-  Pi's own assertions, with no hand-written Pi driver to drift.
+  recorders and reports (`error` as its class name) as one JSON line;
+  every test of the three files must pass, each matched to its line by
+  file and title. The snapshot's inventories must list the pinned sources
+  at the manifest's digests and the Vitest runner; the driver files are
+  created exclusively and only the run's own are removed. Reason: the
+  capture is Pi's behaviour under Pi's own assertions, with no
+  hand-written Pi driver to drift.
+- **Pi on its own storage, native on both** (review 1). Pi's three test
+  files open their Harness on `MemoryStorage` (and its `reopen()`, and
+  `ControlledStorage` holds); running them on Node SQLite would mean
+  rewriting Pi's tests, the hand-written driver the point above avoids.
+  So decision 12's "MemoryStorage and Node SQLite" holds for native, whose
+  Memory and SQLite runs must equal the same capture; Pi's own Memory and
+  SQLite storage agreement is the storage phases' evidence
+  (`storage-memory-v1`, `storage-sqlite-v1`).
 - **Native runs each case's steps** (`telemetry_comparison_native.py`),
   where native has the mechanism, on Memory and SQLite; Memory and SQLite
   give the same normalized result. The reopen case runs on SQLite for both
@@ -925,17 +937,25 @@ delivered revision's gates.
   Pi-only until DE36.
 - **Comparison as fact multisets** (decision 12): span facts (name,
   attributes with remapped IDs, parent and link descriptors, events,
-  status), measurement sums and report facts. Reports compare kind and
-  fields, not the exception (its class and message are language-specific).
+  status; spans sharing a descriptor are numbered in start order),
+  measurement sums and report facts. Reports compare kind, fields and the
+  exception's class name (decision 12; Pi's are `Error`, native's Python
+  classes, pinned as `error-class`), not its message.
   An `onWake` report counts once: how often a failing wake is retried
   depends on how publications coalesce, in both runtimes.
 - **Declared differences are pinned by value per case**
   (`telemetry-v1.declared.json`): the facts only one side has, with an ID
   naming each reason. Reason: a mask would hide a regression inside a
-  masked field; a pinned value fails on any change. Eight cases are equal.
-- **The product line is a host-internal keyword.** The headless and TUI
-  hosts pass `_on_report` to the async product's create and open; the sync
-  SDK refuses it, RPC passes nothing (DE43). Headless writes the line only
+  masked field; a pinned value fails on any change. One case is equal.
+- **The product line is host-only.** The headless and TUI hosts open the
+  product through `create_reporting_product_session` and
+  `open_reporting_product_session` of `durable_product_api`, which
+  `pipy_harness.sdk` does not re-export; the SDKs' create and open take no
+  sink and refuse one as an unsupported option, RPC passes nothing (DE43).
+  The line shows only Pi's fixed kinds, reasons and callbacks (anything
+  else, a `str` subclass included, is `unresolved`) and escapes every
+  character of a registered name that is not printable or is a space, so
+  one report is one line (review 1). Headless writes the line only
   in `--format text`: `--format json` keeps stderr empty on success, which
   phase `headless-cli-v1` pins and Pi's CLI does.
 - **Closures.** `telemetry-v1` pins the telemetry and report modules, the

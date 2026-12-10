@@ -42,7 +42,10 @@ def native(case: str, backend: str, tmp_path: Path) -> dict[str, Any]:
 @pytest.mark.parametrize("backend", ["memory", "sqlite"])
 @pytest.mark.parametrize("case", NATIVE)
 def test_native_differs_from_pi_by_the_declared_difference(case, backend, tmp_path):
-    found = V["difference"](EXPECTED[case], native(case, backend, tmp_path))
+    normalized = native(case, backend, tmp_path)
+    # Native records no provider telemetry: nothing may be stripped.
+    assert normalized["removed"] == {}
+    found = V["difference"](EXPECTED[case], normalized)
     assert found == declared(case)
 
 
@@ -213,3 +216,16 @@ def _raw() -> dict[str, Any]:
         ],
         "reports": [{"kind": "host_error", "callback": "now"}],
     }
+
+
+def test_spans_sharing_a_descriptor_stay_distinct_targets():
+    """Two spans with one descriptor (a resubmitted ID, say) are told apart
+    by start order, so moving a child between them is a difference."""
+    raw = _raw()
+    twin = json.loads(json.dumps(raw["recorders"][0]["spans"][0]))
+    twin["id"] = "3"
+    twin["context"] = {**twin["context"], "pi-memory-span": "3"}
+    raw["recorders"][0]["spans"].insert(1, twin)
+    moved = json.loads(json.dumps(raw))
+    moved["recorders"][0]["spans"][2]["parentContext"] = twin["context"]
+    assert V["difference"](V["normalize"](raw), V["normalize"](moved))

@@ -57,6 +57,10 @@ from pathlib import Path
 from typing import TypeVar
 
 from pipy_harness.durable_host_agent import HostAgent
+from pipy_harness.durable_product_api import (
+    create_reporting_product_session,
+    open_reporting_product_session,
+)
 from pipy_harness.durable_sync_api import _LoopOwner
 from pipy_harness.durable_tui_tree import fork_choices, tree_lines
 from pipy_harness.native.automation.durable_args import DurableCLIError, DurableCommand
@@ -75,12 +79,7 @@ from pipy_harness.native.ui.durable_transcript import (
     DurableTranscriptSink,
     attach_transcript,
 )
-from pipy_harness.sdk import (
-    DurableProductError,
-    DurableProductSession,
-    create_durable_product_session,
-    open_durable_product_session,
-)
+from pipy_harness.sdk import DurableProductError, DurableProductSession
 
 T = TypeVar("T")
 
@@ -176,21 +175,23 @@ class DurableTerminalSession:
         # terminal this UI paints on.
         self._host = durable_cli.open_agent(command, self._transcript.add_notice)
         factory = (
-            create_durable_product_session if created else open_durable_product_session
+            create_reporting_product_session
+            if created
+            else open_reporting_product_session
         )
         agent = self._host.agent
+        # DE39f: one content-free notice per report.
+        on_report = report_sink(
+            self._transcript.add_notice, None if agent is None else agent.registry
+        )
         self._product = await factory(
+            on_report,
             command.store,
             workspace=self._workspace,
             profile=profile,
             tools=tools,
             restart_limit=command.restart_limit,
             agent=agent,
-            # DE39f: one content-free notice per report.
-            _on_report=report_sink(
-                self._transcript.add_notice,
-                None if agent is None else agent.registry,
-            ),
         )
         watch = await self._product.observe_completed()
         self._feed = attach_transcript(watch, self._sink, self._transcript)

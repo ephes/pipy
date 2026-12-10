@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import os
 import sys
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from pipy_harness.durable_product_api import (
+    create_reporting_product_session,
+    open_reporting_product_session,
+)
 from pipy_harness.native.agent.messages import AgentUserMessage
 from pipy_harness.native.durable.generation_transport import owned_call
 from pipy_harness.native.durable.inspection import inspect_store, inspect_store_task
@@ -111,6 +116,20 @@ def _notice(line: str) -> None:
     sys.stderr.flush()
 
 
+def _openers(command: DurableCommand, agent: Any) -> tuple[Any, Any]:
+    """The product's create and open. DE39f: in text output, each report is
+    one content-free line with the host's notices; ``--format json`` writes
+    nothing to stderr on success (the headless contract headless-cli-v1
+    pins), and DE43 decides a machine-readable one."""
+    if command.format != "text":
+        return create_durable_product_session, open_durable_product_session
+    on_report = report_sink(_notice, None if agent is None else agent.registry)
+    return (
+        functools.partial(create_reporting_product_session, on_report),
+        functools.partial(open_reporting_product_session, on_report),
+    )
+
+
 def open_agent(
     command: DurableCommand, notify: Callable[[str], None] | None = None
 ) -> "HostAgent":
@@ -205,34 +224,25 @@ async def _execute(
         hosts.append(open_agent(command))
         agent = hosts[-1].agent
         owner.check()
-    # DE39f: one content-free line per report, with the host's notices. In
-    # ``--format json`` a successful run writes nothing to stderr (the
-    # headless contract headless-cli-v1 pins); DE43 decides a machine one.
-    on_report = (
-        report_sink(_notice, None if agent is None else agent.registry)
-        if command.format == "text"
-        else None
-    )
+    create, reopen = _openers(command, agent)
     if command.action == "start":
         assert profile is not None and content is not None
-        offered = create_durable_product_session(
+        offered = create(
             command.store,
             workspace=command.workspace,
             profile=profile,
             tools=tools,
             restart_limit=command.restart_limit,
             agent=agent,
-            _on_report=on_report,
         )
     else:
-        offered = open_durable_product_session(
+        offered = reopen(
             command.store,
             workspace=command.workspace,
             profile=profile,
             tools=tools,
             restart_limit=command.restart_limit,
             agent=agent,
-            _on_report=on_report,
         )
     owner.factory = owner.accept(offered)
     owner.product = await owner.stage(owner.factory)

@@ -58,7 +58,58 @@ def test_a_changed_closure_file_refuses(monkeypatch):
 def test_an_unverified_reference_refuses(tmp_path):
     (tmp_path / "run.json").write_text(json.dumps({"status": "failed"}))
     with pytest.raises(m.o.EvidenceError, match="Verified pinned reference"):
-        m.verified_snapshot(tmp_path)
+        m.verified_snapshot(tmp_path, {})
+
+
+def _reference(tmp_path, source, dependency):
+    """A reference whose receipt holds the given inventories."""
+    (tmp_path / "snapshot").mkdir()
+    for name, value in (
+        ("source-sha256.json", source),
+        ("dependency-sha256.json", dependency),
+    ):
+        (tmp_path / name).write_text(json.dumps(value))
+    (tmp_path / "run.json").write_text(
+        json.dumps(
+            {
+                "status": "reference-verified",
+                "reference": m.o.manifest()["reference"],
+                "runtime": m.o.contract.RUNTIME,
+                "source_inventory_sha256": m.o.sha(tmp_path / "source-sha256.json"),
+                "dependency_inventory_sha256": m.o.sha(
+                    tmp_path / "dependency-sha256.json"
+                ),
+            }
+        )
+    )
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    ("source", "dependency"),
+    [
+        # Empty inventories attest nothing.
+        ({}, {}),
+        # The pinned sources at the manifest's digests, but no runner.
+        ({"a.ts": "1" * 64}, {}),
+        # The runner, but a pinned source missing or at another digest.
+        ({}, {m.RUNNER: "1" * 64}),
+        ({"a.ts": "2" * 64}, {m.RUNNER: "1" * 64}),
+    ],
+)
+def test_an_incomplete_reference_inventory_refuses(tmp_path, source, dependency):
+    reference = _reference(tmp_path, source, dependency)
+    with pytest.raises(m.o.EvidenceError, match="Reference inventory incomplete"):
+        m.verified_snapshot(reference, {"a.ts": "1" * 64})
+
+
+def test_a_complete_reference_inventory_verifies_each_file(tmp_path, monkeypatch):
+    checked = []
+    monkeypatch.setattr(m.o, "verify_sources", lambda _, listed: checked.append(listed))
+    source, dependency = {"a.ts": "1" * 64}, {m.RUNNER: "1" * 64}
+    reference = _reference(tmp_path, source, dependency)
+    assert m.verified_snapshot(reference, source) == reference.resolve() / "snapshot"
+    assert checked == [source, dependency]
 
 
 # -- a synthetic Vitest run --------------------------------------------------------
@@ -120,17 +171,24 @@ def lines() -> list[dict[str, Any]]:
                     ],
                 }
             ],
-            "reports": [{"kind": "host_error", "callback": "now"}],
+            "reports": [{"kind": "host_error", "callback": "now", "error": "Error"}],
         }
         for index, stem in enumerate(m.values()["TEST_FILES"])
     ]
 
 
 def results(status: str = "passed", success: bool = True) -> dict[str, Any]:
+    """Vitest's report of the synthetic run: one test per file, titled as
+    ``lines`` records it."""
     return {
         "success": success,
         "testResults": [
-            {"assertionResults": [{"status": status}]} for _ in m.TEST_FILES
+            {
+                "name": f"/snapshot/packages/durable/{test_file}",
+                "status": status,
+                "assertionResults": [{"status": status, "title": f"case {index}"}],
+            }
+            for index, test_file in enumerate(m.TEST_FILES)
         ],
     }
 
@@ -141,7 +199,7 @@ def fake(monkeypatch, tmp_path, *, capture=None, report=None):
     bytes) and ``report``."""
     snapshot = tmp_path / "reference/snapshot"
     (snapshot / "packages/durable/test").mkdir(parents=True)
-    monkeypatch.setattr(m, "verified_snapshot", lambda _: snapshot)
+    monkeypatch.setattr(m, "verified_snapshot", lambda *_: snapshot)
     monkeypatch.setattr(m.o, "verify_sources", lambda *_: None)
     expected = tmp_path / "expected.json"
     cases = {
@@ -270,6 +328,42 @@ def test_an_edited_capture_is_a_mismatch(monkeypatch, tmp_path, edited):
             None,
         ),
         (b'{"a": 1, "a": 2}\n' * 3, None),
+        # A line under another test's title, or a report without its class.
+        (lambda: [{**lines()[0], "name": "another"}, *lines()[1:]], None),
+        (
+            lambda: [
+                {**line, "reports": [{"kind": "host_error", "callback": "now"}]}
+                for line in lines()
+            ],
+            None,
+        ),
+        # A file without tests, or with a test outside the capture.
+        (
+            None,
+            {
+                "success": True,
+                "testResults": [
+                    {**file, "assertionResults": []} if index else file
+                    for index, file in enumerate(results()["testResults"])
+                ],
+            },
+        ),
+        (
+            None,
+            {
+                "success": True,
+                "testResults": [
+                    {
+                        **file,
+                        "assertionResults": [
+                            *file["assertionResults"],
+                            {"status": "passed", "title": "uncaptured"},
+                        ],
+                    }
+                    for file in results()["testResults"]
+                ],
+            },
+        ),
         (b"[" * 100_000 + b"]" * 100_000 + b"\n", None),
     ],
 )

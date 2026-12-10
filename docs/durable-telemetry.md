@@ -244,11 +244,17 @@ The line names the kind and, when the report has them, `reason`, the
 task ID, the task kind and the extension, the last two resolved
 against the host's registry (a kind or extension it does not have,
 including a `ReportFrom` extension a caller supplied, is `unresolved`),
-and the host callback. It never shows the exception's message (messages
+and the host callback. A kind, reason or callback outside Pi's fixed
+vocabulary is `unresolved`, and a registered name's characters that are
+not printable or are spaces are escaped (`\u000a`), so one report is one
+line. It never shows the exception's message (messages
 may quote prompts, tool output or paths) or class name (a class can be
 created with any name). The TUI shows the same text as a transcript notice.
 `--format json` writes nothing to stderr on success, as the headless
-contract pins; RPC and the SDKs pass no sink (DE43 decides theirs), and the
+contract pins. The hosts open the product through
+`create_reporting_product_session` and `open_reporting_product_session`
+(`durable_product_api`, not re-exported by `pipy_harness.sdk`); RPC and the
+SDKs pass no sink (DE43 decides theirs), and the
 products' telemetry stays NOOP. Code: `durable/report_lines.py`.
 
 ## Differences from Pi
@@ -272,6 +278,8 @@ Each difference is pinned per case, with both sides' values, in
   `tool.call_id` is the tool task's ID, and a faulted, failed or orphaned
   phase's status message is fixed instead of the fault's bounded
   diagnostic.
+- Reports carry Python exceptions: their class names differ from Pi's
+  JavaScript `Error`.
 - A gauge decrement is sent only for an increment that returned normally,
   so a throwing counter gives one `host_error` report fewer than Pi; every
   adapter call is contained, also where Pi relies on a conforming adapter.

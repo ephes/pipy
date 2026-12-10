@@ -6,20 +6,21 @@ A raw capture is what ``telemetry_setup.ts`` writes per Pi test (and what
 recorders): the recorders a case created, each with its spans (``id``,
 ``context``, ``parentContext``, ``links``, ``name``, merged ``attributes``,
 ``events``, ``status``, ``settled``) and measurements (``kind``, ``name``,
-``value``, ``attributes``), and the reports its sink received (Pi's fields
-without ``error``).
+``value``, ``attributes``), and the reports its sink received (Pi's fields,
+``error`` as the exception's class name).
 
 Normalized (decision 12): ``pi.ai.*`` spans and measurements are removed and
 counted (decision 9); record IDs become ``<namespace>#<n>`` in first-seen
 order per namespace (the attributes of every span in recorder and start
 order, by name; then every span's events; then the measurements; then the
-reports); a span's parent and links name
-the related span by its descriptor (name and start attributes, a
-submission's ID too), ``foreign`` for a carrier no recorder of the case
-issued; durations and carriers are dropped. A case is then three multisets:
-span facts, measurement sums (counters and up-down counters: count and sum
-per name and attributes; histograms: count) and report facts. Comparing two
-cases gives the facts only one side has, which a declaration pins by value.
+reports); a span's parent and links name the related span by its
+descriptor (name and start attributes, a submission's ID too; ``#<n>`` in
+start order when several spans share it), ``foreign`` for a carrier no
+recorder of the case issued; durations and carriers are dropped. A case is
+then three multisets: span facts, measurement sums (counters and up-down
+counters: count and sum per name and attributes; histograms: count) and
+report facts (kind, fields and error class). Comparing two cases gives the
+facts only one side has, which a declaration pins by value.
 """
 
 from __future__ import annotations
@@ -124,10 +125,18 @@ def _span_facts(spans: list[dict[str, Any]], ids: _Ids) -> list[str]:
         [[e["name"], ids.attributes(e["attributes"])] for e in span["events"]]
         for span in spans
     ]
-    descriptors = {
-        _key(span["context"]): _descriptor(span["name"], shown)
+    # Spans with equal descriptors are told apart by their start order.
+    named = [
+        _descriptor(span["name"], shown)
         for span, shown in zip(spans, attributes, strict=True)
-    }
+    ]
+    totals = Counter(named)
+    seen: Counter[str] = Counter()
+    descriptors = {}
+    for span, name in zip(spans, named, strict=True):
+        seen[name] += 1
+        shown_name = name if totals[name] == 1 else f"{name} #{seen[name]}"
+        descriptors[_key(span["context"])] = shown_name
 
     def related(carrier: Any) -> str | None:
         if carrier is None:

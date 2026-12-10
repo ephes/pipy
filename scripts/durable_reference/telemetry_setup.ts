@@ -1,7 +1,8 @@
 // Phase telemetry-v1 (DE39f): a Vitest setup file that records, per test of
 // Pi's harness-telemetry, harness-telemetry-options and harness-reports test
 // files, every InMemoryTelemetryContext the test creates and every report a
-// Harness it opens receives, and appends them as one JSON line to the file
+// Harness it opens receives (its fields and the exception's class name), and
+// appends them as one JSON line to the file
 // named by PIPY_TELEMETRY_CAPTURE. It changes no behaviour: the recorder is a
 // plain subclass and the report sink forwards to the test's own onReport.
 // durable_telemetry_comparison.py copies it into the snapshot for the run.
@@ -34,14 +35,22 @@ const open = Harness.open;
 		{
 			...options,
 			onReport: (report: any) => {
-				const { error: _error, ...fields } = report;
-				state.reports.push(structuredClone(fields));
+				// The exception's class name, never its message.
+				const { error, ...fields } = report;
+				state.reports.push({ ...structuredClone(fields), error: errorClass(error) });
 				return sink?.(report);
 			},
 		},
 		...rest,
 	);
 };
+
+function errorClass(error: unknown): string {
+	if (error === null || (typeof error !== "object" && typeof error !== "function")) return typeof error;
+	return (error as { constructor?: { name?: unknown } }).constructor?.name === undefined
+		? "Object"
+		: String((error as { constructor: { name: unknown } }).constructor.name);
+}
 
 beforeEach(() => {
 	state.recorders.length = 0;
