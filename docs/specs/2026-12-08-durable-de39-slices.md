@@ -823,8 +823,12 @@ An admission that fails records `error` without a message.
   its lock, so a close cannot send a task's decrement before the
   publication that counted it in sent the increment (review 1). A
   decrement is sent only for an increment that reached the adapter (Pi
-  sends it regardless), so an adapter that raised on the increment and
-  recovered cannot leave the sum below 0 (review 1).
+  sends it regardless), so an adapter that raised on the increment, or had
+  no `metrics` capability then, and recovered cannot leave the sum below 0
+  (reviews 1 and 2). The counter protocol leaves failure atomicity open;
+  durable assumes an instrument that raises recorded nothing, and the docs
+  state that an adapter recording before it raises stays one higher for
+  that task (review 2).
 - **Gauge labels resolve against the registry as well** (decision 10):
   the definition registered for the stored kind in the scheduler's
   definitions, or with an agent source in its registry's current snapshot,

@@ -48,7 +48,7 @@
     "tests/fixtures/durable/session-commit-v1.divergences.json": "b252411308278fac03605329de05e1c41713ee1dbf4c852310f6f19387ec2802",
     "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204",
     "src/pipy_harness/native/durable/session_persistence.py": "a63d40a141439a2d1cb64718c38db6c467fed5008feb469ede1a1980e83dbe67",
-    "src/pipy_harness/native/durable/telemetry.py": "15708f1c79adaf2ce7c443db0a056210e4aa202b5be2f0019aaeac1f7f0912a1",
+    "src/pipy_harness/native/durable/telemetry.py": "50fbfd5d0a9b4363741a962eb49c1a2605d9ade8fb095d52765061d257b525ff",
     "src/pipy_harness/native/durable/telemetry_schema.py": "e435aab2986b0a697a23e27fa6ea5950392668ae2571e5a8d22f445d152a3165",
     "src/pipy_harness/native/telemetry/__init__.py": "7397526181bb958c653ef766d289f961ad9b0cbee1a7be76b319ec671bf068c3",
     "src/pipy_harness/native/telemetry/memory.py": "234f4263d3328b3d7c3593cf53b2d76a28188523f4f8e9c88bf207ca0da8c374",

@@ -3,7 +3,7 @@
   "phase": "inspection-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "completed": "286dfc90dd5a34d75f7ad903abe690fe6a98e6d8e510fbeca4a9aa0ccc0b92f7"
+    "completed": "6372fa57426d6aaca78750adb8250e70ac3234da2105043683c939924c4ef0e1"
   },
   "closure": {
     "CHANGELOG.md": "cacc3a95b4ca98db0ff76fb3c279fa451145c6fdfcbd5fca7f70bc4523305184",
@@ -738,7 +738,7 @@
     "src/pipy_harness/native/durable/reports.py": "a5840cd9c8fe8f8386a109429b05722d567409cc7576d0f3818269f63518a176",
     "src/pipy_harness/native/durable/scheduler_reports.py": "5e1b149eddeb9c4ad3d8b32cd8c5f9af5bcbefa3d8f3f7ff510d9828587aa6cb",
     "src/pipy_harness/native/durable/session_persistence.py": "a63d40a141439a2d1cb64718c38db6c467fed5008feb469ede1a1980e83dbe67",
-    "src/pipy_harness/native/durable/telemetry.py": "15708f1c79adaf2ce7c443db0a056210e4aa202b5be2f0019aaeac1f7f0912a1",
+    "src/pipy_harness/native/durable/telemetry.py": "50fbfd5d0a9b4363741a962eb49c1a2605d9ade8fb095d52765061d257b525ff",
     "src/pipy_harness/native/durable/phase_telemetry.py": "41d1a3aa0ea39f005f51faa2e5c363d93385f7281412e0d451526f0e864dd06d",
     "src/pipy_harness/native/durable/scheduler_states.py": "0b9a15a605dcb53ef940fea9ec2bd9fccb15011cb19a517e7a8180d654fa16b4",
     "src/pipy_harness/native/session_activity.py": "30d1092da913a33e8ee491fbed42f5e199109bcbe12e0f9bb37bb983cc1e37e1",

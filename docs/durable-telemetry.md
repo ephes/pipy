@@ -164,8 +164,11 @@ failure. A reopened store counts its live tasks in again, also after a
 crash. A task counts out under the label it counted in with, so a definition
 unregistered while its task is live does not split the series. Gauge
 measurements reach the adapter in the order they were decided, and a task
-whose increment the adapter refused is never counted out, so the sum never
-drops below 0. Metric labels never hold an ID. With the default NOOP adapter nothing is counted or kept.
+whose increment did not reach the adapter (the instrument raised, or the
+root had no `metrics` then) is never counted out, so the sum never drops
+below 0. This assumes an instrument that raises recorded nothing; an
+adapter that records the increment and then raises is left one higher for
+that task after close. Metric labels never hold an ID. With the default NOOP adapter nothing is counted or kept.
 
 ## Containment
 

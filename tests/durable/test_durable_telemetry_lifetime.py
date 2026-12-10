@@ -364,6 +364,30 @@ def test_a_failed_increment_is_never_counted_out(backend, tmp_path, monkeypatch)
     assert gauge(adapter) == {"test.quick": 0}
 
 
+def test_an_increment_without_metrics_is_never_counted_out(tmp_path, monkeypatch):
+    """Review 2: a task counted in while the root had no ``metrics`` sent
+    nothing, so close sends no decrement for it."""
+    isolated(monkeypatch, tmp_path)
+
+    class Late(InMemoryTelemetryContext):
+        available = False
+
+        @property
+        def metrics(self):
+            return self if self.available else None
+
+    adapter = Late()
+    session = Session(MemoryStorage(), telemetry=adapter)
+    conv = Conversations(session).create_conversation({"kind": "ownerless"})
+    (held, _reached), ran = blocking(), quick()
+    TaskScheduler(session, [held, ran]).open()
+    create(session, conv, held)
+    adapter.available = True
+    create(session, conv, ran)
+    session.close(timeout=10)
+    assert active(adapter) == [("test.quick", 1), ("test.quick", -1)]
+
+
 def test_close_never_counts_out_before_the_count_in(tmp_path, monkeypatch):
     """Review 1: a close that runs while a publication is still sending a
     task's increment sends the decrement after it, never before."""

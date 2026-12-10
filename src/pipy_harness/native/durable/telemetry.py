@@ -138,13 +138,14 @@ class DurableTelemetry:
         context: TelemetryContext | None = None,
     ) -> bool:
         """One measurement of durable's schema (``pi.durable.tasks.active``
-        or ``pi.durable.phase.duration``); a throwing adapter is reported
-        and gives ``False``."""
+        or ``pi.durable.phase.duration``): whether it reached the adapter.
+        A throwing adapter is reported; no ``metrics`` capability sends
+        nothing."""
 
         def record() -> bool:
             metrics = self.root.metrics
             if metrics is None:
-                return True
+                return False
             typed = create_typed_metrics(metrics, [DURABLE_TELEMETRY_SCHEMA])
             if name == "pi.durable.phase.duration":
                 typed.histogram(name).record(value, attributes, context)
