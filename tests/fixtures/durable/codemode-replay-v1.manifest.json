@@ -115,8 +115,8 @@
         "source": "packages/durable/src/codemode/codemode.ts",
         "text": "The outcome carries `details.calls`, output files and images (`output.ts`), and the store writes commit with it."
       },
-      "native": "The stored outcome is the text of the ordinary result layout (with the real wall time) and `isError`; `start.store` is `{}` and `store()` writes are not kept.",
-      "owner": "DE37"
+      "native": "The stored outcome is the text of the ordinary result layout (with the real wall time) and `isError`, without `details`, output files or images; `start.store` holds the conversation's `pi.codemode.store` values as the call's first commit read them, each as its JSON text, and a successful script's writes are stored with the outcome as `pendingWrites` and applied to `pi.codemode.store` in the commit that saves the call's receipt (DE37a).",
+      "owner": "DE37c"
     },
     {
       "id": "error-properties",
