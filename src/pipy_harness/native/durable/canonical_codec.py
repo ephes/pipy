@@ -521,14 +521,13 @@ def _result_values(
         elif type(details) is not dict:
             raise _NeedsV2
         return values
-    for key, unset in (
-        ("nested_call_evidence", None),
-        ("add_tools", ()),
-        ("handoff", None),
-        ("usage", None),
-    ):
-        if key in values and values[key] == unset:
+    # By identity and exact type: an unset field is omitted, any other
+    # value is kept for the encoder's type check (no foreign ``__eq__``).
+    for key in ("nested_call_evidence", "handoff", "usage"):
+        if key in values and values[key] is None:
             values.pop(key)
+    if type(values.get("add_tools")) is tuple and not values["add_tools"]:
+        values.pop("add_tools")
     return values
 
 
@@ -562,9 +561,9 @@ def _cost_values(
     value: AgentUsageCost, values: dict[str, object], codec_version: int
 ) -> dict[str, object]:
     """A provider-reported total needs V5; an estimate omits the flag."""
-    if value.total_from_provider and codec_version < 5:
+    if value.total_from_provider is True and codec_version < 5:
         raise _NeedsV5
-    if not value.total_from_provider and codec_version >= 5:
+    if value.total_from_provider is False and codec_version >= 5:
         values.pop("total_from_provider")
     return values
 

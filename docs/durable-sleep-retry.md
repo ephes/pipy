@@ -132,10 +132,13 @@ error classifier excludes billing failures and context overflow from reissue.
 Its patterns are pi-ai's at the 1.5.0 pin (`retry.ts`, `overflow.ts`; U61
 adds Zhipu's usage-limit code `1308` and LiteLLM's
 `ContextWindowExceededError`). pipy's error messages never carry the
-provider's prose, so the HTTP adapter runs the overflow and provider-limit
-patterns over the status and raw error body where it reads them and keeps
-only the label `provider_error_class` (`context_overflow` or `usage_limit`)
-in the result's metadata (DE45c-R2).
+provider's prose, so the HTTP adapter runs the overflow, provider-limit and
+retry patterns over the status and the whole raw error body where it reads
+them and keeps only the label `provider_error_class` in the result's
+metadata (DE45c-R2): `context_overflow`, `usage_limit`, or `transient` for
+a retryable body behind a status Pi would not retry by itself (a 400 saying
+"model is at capacity"). A structured HTTP status 413 (Codex and Bedrock
+build their own errors) counts as overflow like Pi's `413` message pattern.
 
 There is no retry layer inside one attempt: `HarnessSettings.stream` is
 resolved but not applied, and every transport call is one stored durable

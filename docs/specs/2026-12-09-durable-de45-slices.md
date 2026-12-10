@@ -462,10 +462,12 @@ Decisions:
 
 1. **Classify at the HTTP edge, keep only a label.** Native error messages
    carry no provider prose, so the adapter classifies `"<status> <body>"`
-   once and stores only `provider_error_class` (`context_overflow` or
-   `usage_limit`). Readers on the retry and overflow paths use the label
-   beside the sanitized message. This keeps the privacy rule and gives the
-   same decision as Pi.
+   once and stores only `provider_error_class` (`context_overflow`,
+   `usage_limit`, or `transient` for a retryable body behind a status Pi
+   would not retry by itself). Readers on the retry and overflow paths use
+   the label beside the sanitized message, and a structured status 413
+   counts as overflow for adapters that build their own errors. This keeps
+   the privacy rule and gives the same decision as Pi.
 2. **Inner SDK retries are a limit (DE45c-R5).** Pi's
    `streamOptions.maxRetries` retries inside one durable attempt and is
    frozen in the request checkpoint. Native resolves `stream` settings but

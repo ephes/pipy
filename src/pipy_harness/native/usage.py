@@ -55,15 +55,18 @@ def _is_counter(value: object) -> TypeGuard[int | float]:
 PROVIDER_COST_TOTAL = "provider_cost_total"
 
 
-def _cost(value: object) -> TypeGuard[int | float]:
-    """Pi ``isValidCost``: a finite nonnegative number."""
+def _cost(value: object) -> float | None:
+    """Pi ``isValidCost``: a finite nonnegative number, as a float. A JSON
+    number beyond the float range is not finite (JavaScript reads it as
+    ``Infinity``)."""
 
-    return (
-        isinstance(value, int | float)
-        and not isinstance(value, bool)
-        and math.isfinite(value)
-        and value >= 0
-    )
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
+    return number if math.isfinite(number) and number >= 0 else None
 
 
 def openrouter_reported_cost(reported: object) -> float | None:
@@ -71,12 +74,16 @@ def openrouter_reported_cost(reported: object) -> float | None:
     total of complete, valid OpenRouter usage accounting, else ``None``.
 
     Without BYOK it is ``cost``; with BYOK ``cost`` plus the upstream
-    inference cost (its total, else the sum of its prompt and completion
-    parts)."""
+    inference cost: its total, or, only when that total is an explicit
+    ``null``, the sum of its prompt and completion parts. A total that is
+    not finite is not stored (Pi would keep ``Infinity``, which JSON cannot
+    hold), so the catalog estimate stays."""
 
-    if not isinstance(reported, Mapping) or not _cost(reported.get("cost")):
+    if not isinstance(reported, Mapping):
         return None
-    cost = float(reported["cost"])
+    cost = _cost(reported.get("cost"))
+    if cost is None:
+        return None
     byok = reported.get("is_byok")
     if byok is False:
         return cost
@@ -85,16 +92,19 @@ def openrouter_reported_cost(reported: object) -> float | None:
     details = reported.get("cost_details")
     if not isinstance(details, Mapping):
         return None
-    upstream = details.get("upstream_inference_cost")
-    if upstream is None:
-        prompt = details.get("upstream_inference_prompt_cost")
-        completions = details.get("upstream_inference_completions_cost")
-        if not (_cost(prompt) and _cost(completions)):
+    if "upstream_inference_cost" in details and (
+        details["upstream_inference_cost"] is None
+    ):
+        prompt = _cost(details.get("upstream_inference_prompt_cost"))
+        completions = _cost(details.get("upstream_inference_completions_cost"))
+        if prompt is None or completions is None:
             return None
-        upstream = prompt + completions
-    if not _cost(upstream):
+        upstream = _cost(prompt + completions)
+    else:
+        upstream = _cost(details.get("upstream_inference_cost"))
+    if upstream is None:
         return None
-    return cost + float(upstream)
+    return _cost(cost + upstream)
 
 
 def with_openrouter_cost(

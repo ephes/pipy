@@ -38,12 +38,7 @@ class AgentProviderUsageSample:
 
     def __post_init__(self) -> None:
         reported = self.provider_cost_total
-        if reported is not None and (
-            isinstance(reported, bool)
-            or not isinstance(reported, int | float)
-            or not isfinite(reported)
-            or reported < 0
-        ):
+        if reported is not None and _reported_total(reported) is None:
             raise ValueError(
                 "AgentProviderUsageSample.provider_cost_total must be finite "
                 "and nonnegative"
@@ -341,7 +336,12 @@ class AgentUsageAccumulator:
         # response keeps the previous value.
         if counts_for_context and sample.effective_total_tokens > 0:
             self.last_total_tokens = sample.effective_total_tokens
-        if self._pricing is not None:
+        if sample.provider_cost_total is not None:
+            # Pi sums ``usage.cost.total``, the billed amount when the
+            # provider reported one (``totalFromProvider``), with or without
+            # catalog pricing.
+            self.cost_usd += sample.provider_cost_total
+        elif self._pricing is not None:
             self.cost_usd += _turn_cost(
                 self._pricing,
                 uncached_input_tokens=uncached_input_tokens,
@@ -530,14 +530,14 @@ def turn_cost_parts(
 
 
 def _reported_total(value: object) -> float | None:
-    if (
-        isinstance(value, int | float)
-        and not isinstance(value, bool)
-        and isfinite(value)
-        and value >= 0
-    ):
-        return float(value)
-    return None
+    """A finite nonnegative billed total, else ``None`` (no float overflow)."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
+    return number if isfinite(number) and number >= 0 else None
 
 
 def uncached_input_tokens(sample: AgentProviderUsageSample) -> int:

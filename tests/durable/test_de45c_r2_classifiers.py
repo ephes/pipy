@@ -208,6 +208,23 @@ def failed(metadata: dict[str, Any], message: str) -> ProviderResult:
         (400, LITELLM_BODY, "context_overflow", True, False),
         (503, {"error": {"message": "busy"}}, None, False, True),
         (429, {"error": {"code": "13080", "message": "slow down"}}, None, False, True),
+        # A retryable body behind a status Pi would not retry (review 1).
+        (
+            400,
+            {"error": {"message": "The model is at capacity"}},
+            "transient",
+            False,
+            True,
+        ),
+        (400, {"error": {"message": "bad request"}}, None, False, False),
+        # A match after a long echoed payload still counts (no prefix cap).
+        (
+            429,
+            {"echo": "x" * (128 * 1024), "error": {"message": "quota exceeded"}},
+            "usage_limit",
+            False,
+            False,
+        ),
     ],
 )
 def test_the_adapter_keeps_the_label_and_not_the_prose(
@@ -222,12 +239,23 @@ def test_the_adapter_keeps_the_label_and_not_the_prose(
     assert is_managed_retry_eligible(result) is retry
 
 
+def test_a_structured_413_is_an_overflow():
+    """Adapters that build their own error (Codex, Bedrock) keep the status:
+    Pi's ``413`` pattern reads it at the start of the SDK message."""
+    result = failed({"http_status": 413}, "Codex request failed.")
+    assert is_context_overflow_result(result)
+    assert not is_managed_retry_eligible(result)
+    assert not is_context_overflow_result(failed({"http_status": 400}, "failed."))
+
+
 def test_the_edge_text_is_status_and_body():
     assert classify_provider_error_text(f"429 {json.dumps(ZHIPU_BODY)}") == (
         "usage_limit"
     )
     assert classify_provider_error_text("413 Payload Too Large") == ("context_overflow")
-    assert classify_provider_error_text("503 overloaded") is None
+    # A status Pi retries by itself needs no label; the body alone does.
+    assert classify_provider_error_text("503 overloaded", 503) is None
+    assert classify_provider_error_text("400 overloaded", 400) == "transient"
 
 
 @pytest.mark.parametrize(("body", "status"), [(ZHIPU_BODY, 429), (LITELLM_BODY, 400)])

@@ -108,7 +108,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   OpenRouter, an OpenAI-compatible or an Anthropic Messages model whose
   provider is `openrouter` or whose endpoint is on `openrouter.ai`) stores
   OpenRouter's billed total as `cost.total` with `totalFromProvider: true`;
-  the component costs stay catalog estimates. The flag is written only when
+  the component costs stay catalog estimates, and the ordinary run's cost
+  total adds the billed amount. The flag is written only when
   true, in the session JSON, durable answers (canonical codec version 5)
   and `pi.usage`, which keeps a key's first flag while adding later totals,
   as Pi does. See `docs/durable-generation.md`.
@@ -2720,8 +2721,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   exceeds max length` and any HTTP 413 count as context overflow and
   compact, and the retry patterns gain Pi's newer gateway, HTTP/2 and
   capacity wording while status codes no longer match inside longer
-  numbers. The HTTP adapter classifies the raw error body and keeps only
-  the label `provider_error_class`, never the body's text. See
+  numbers. The HTTP adapter classifies the whole raw error body and keeps
+  only the label `provider_error_class`, never the body's text; a
+  retryable body behind a non-retryable status (a 400 "model is at
+  capacity") is retried, and a structured HTTP 413 (Codex, Bedrock) counts
+  as overflow. See
   `docs/durable-sleep-retry.md#native-provider-settings-and-recovery`.
 - A durable run with a pending unoffered tool call (an inspection of the
   live store) is no longer reported held: `resume` drives it to its

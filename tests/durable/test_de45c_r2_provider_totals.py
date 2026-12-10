@@ -34,6 +34,7 @@ from pipy_harness.native.agent.request import snapshot_provider_request
 from pipy_harness.native.agent.usage import (
     AgentProviderUsageSample,
     AgentTokenPricing,
+    AgentUsageAccumulator,
     message_usage,
 )
 from pipy_harness.native.agent.usage_json import usage_from_json, usage_to_json
@@ -101,6 +102,28 @@ OPENROUTER = NativeModelSpec("openrouter", "vendor/model", "Test", "openai-compl
         ({"cost": True, "is_byok": False}, None),
         ({"cost": -1, "is_byok": False}, None),
         (None, None),
+        # Only an explicit null upstream total sums the parts (review 1).
+        (
+            {
+                "cost": 0.1,
+                "is_byok": True,
+                "cost_details": {
+                    "upstream_inference_prompt_cost": 0.6,
+                    "upstream_inference_completions_cost": 0.3,
+                },
+            },
+            None,
+        ),
+        # Beyond the float range is not finite; a sum that overflows neither.
+        ({"cost": 10**400, "is_byok": False}, None),
+        (
+            {
+                "cost": 1e308,
+                "is_byok": True,
+                "cost_details": {"upstream_inference_cost": 1e308},
+            },
+            None,
+        ),
     ],
 )
 def test_openrouter_accounting_matches_the_pinned_cases(reported, total):
@@ -253,3 +276,22 @@ def test_a_durable_answer_stores_the_billed_total(tmp_path, monkeypatch, backend
 
 def test_a_non_finite_cost_is_not_a_reported_total():
     assert openrouter_reported_cost({"cost": float("inf"), "is_byok": False}) is None
+
+
+def test_a_huge_reported_total_is_ignored_not_raised():
+    raw = {"input_tokens": 1, "output_tokens": 1, PROVIDER_COST_TOTAL: 10**400}
+    assert AgentProviderUsageSample.from_mapping(raw).provider_cost_total is None
+    with pytest.raises(ValueError):
+        AgentProviderUsageSample(provider_cost_total=10**400)
+
+
+@pytest.mark.parametrize("pricing", [None, AgentTokenPricing(1, 2, 3, 4)])
+def test_the_ordinary_run_total_adds_the_billed_amount(pricing):
+    """Pi sums ``usage.cost.total``: the billed total when reported, also
+    without catalog pricing."""
+    accumulator = AgentUsageAccumulator(pricing)
+    raw = {"input_tokens": 20, "output_tokens": 10, "total_tokens": 30}
+    accumulator.absorb(
+        AgentProviderUsageSample.from_mapping({**raw, PROVIDER_COST_TOTAL: 0.5})
+    )
+    assert accumulator.agent_usage().cost_usd == 0.5

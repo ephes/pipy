@@ -279,16 +279,25 @@ def retry_error_text(result: ProviderResult) -> str:
 PROVIDER_ERROR_CLASS = "provider_error_class"
 CONTEXT_OVERFLOW = "context_overflow"
 USAGE_LIMIT = "usage_limit"
+# A retryable error that only its body shows (a 400 saying "model is at
+# capacity"); a status Pi retries by itself needs no label.
+TRANSIENT = "transient"
 
 
-def classify_provider_error_text(text: str) -> str | None:
-    """Pi's overflow, then its provider-limit classification of one error
-    text: ``context_overflow``, ``usage_limit`` or ``None``."""
+def classify_provider_error_text(text: str, status: int | None = None) -> str | None:
+    """Pi's overflow, provider-limit, then retry classification of one
+    error text: ``context_overflow``, ``usage_limit``, ``transient`` or
+    ``None``. ``transient`` is given only when ``status`` alone would not
+    be retried."""
 
     if is_context_overflow_error_text(text, ""):
         return CONTEXT_OVERFLOW
     if _NON_RETRYABLE_PROVIDER_LIMIT_ERROR_PATTERN.search(text):
         return USAGE_LIMIT
+    if is_retryable_error_text(text) and not (
+        status is not None and is_retryable_error_text(str(status))
+    ):
+        return TRANSIENT
     return None
 
 
@@ -303,6 +312,11 @@ def is_context_overflow_result(result: ProviderResult) -> bool:
 
     if result.status is not HarnessStatus.FAILED:
         return False
+    metadata = result.metadata
+    # Pi's ``413`` pattern reads the status at the start of the SDK message;
+    # adapters that build their own error keep it as the structured status.
+    if isinstance(metadata, dict) and metadata.get("http_status") == 413:
+        return True
     return _label(result) == CONTEXT_OVERFLOW or is_context_overflow_error_text(
         retry_error_text(result), result.provider_name
     )
@@ -329,4 +343,4 @@ def is_managed_retry_eligible(result: ProviderResult) -> bool:
     metadata = result.metadata
     if isinstance(metadata, dict) and metadata.get("retryable") is True:
         return True
-    return is_retryable_error_text(text)
+    return _label(result) == TRANSIENT or is_retryable_error_text(text)

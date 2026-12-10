@@ -616,10 +616,6 @@ class ProviderHTTPError(Exception):
         )
 
 
-# Classify at most this much of an error body; Pi's patterns sit near its start.
-_ERROR_LABEL_BYTES = 64 * 1024
-
-
 def _provider_error_label(status: int, raw: object) -> dict[str, str]:
     """``{"provider_error_class": label}`` for Pi's classification of
     ``"<status> <body>"`` (the text its SDK error carries), else empty; the
@@ -630,12 +626,10 @@ def _provider_error_label(status: int, raw: object) -> dict[str, str]:
         classify_provider_error_text,
     )
 
-    body = (
-        raw[:_ERROR_LABEL_BYTES].decode("utf-8", "replace")
-        if isinstance(raw, bytes)
-        else ""
-    )
-    label = classify_provider_error_text(f"{status} {body}".rstrip())
+    # The whole body, as Pi's SDK message carries it: a match may sit after
+    # a long echoed payload.
+    body = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else ""
+    label = classify_provider_error_text(f"{status} {body}".rstrip(), status)
     return {} if label is None else {PROVIDER_ERROR_CLASS: label}
 
 

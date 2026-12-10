@@ -297,3 +297,39 @@ def test_the_session_file_saves_and_reloads_the_usage(tmp_path):
         if isinstance(entry, MessageEntry)
         and isinstance(entry.message, AgentToolResultMessage)
     ] == [SPENT, None]
+
+
+def test_an_unresolved_stored_result_keeps_its_usage():
+    """A stored result whose tool name the branch no longer gives keeps the
+    usage when the session file is read and written again (review 1)."""
+    from pipy_harness.native import session_tree
+
+    body = {
+        "role": "tool",
+        "tool_request_id": "pipy-tool-request-1",
+        "output_text": "",
+        "is_error": False,
+        "provider_correlation_id": "call:0",
+        "usage": PI_SPENT,
+    }
+    message = session_tree._message_from_json(body, parent_id=None, by_id={})
+    assert not isinstance(message, AgentToolResultMessage)
+    assert message.usage == SPENT
+    assert session_tree._message_to_json(message)["usage"] == PI_SPENT
+
+
+def test_the_encoder_never_drops_a_usage_by_its_equality():
+    """Absence is checked by identity: a usage value that claims to equal
+    ``None`` is kept and then refused by the exact type check (review 1)."""
+
+    class Odd(AgentMessageUsage):
+        def __eq__(self, other: object) -> bool:
+            return True
+
+        __hash__ = AgentMessageUsage.__hash__
+
+    message = AgentToolResultMessage(
+        "pipy-tool-request-1", "hold", ProductContent(""), "call:0", usage=Odd()
+    )
+    with pytest.raises(CanonicalCodecError):
+        encode_canonical(message)
