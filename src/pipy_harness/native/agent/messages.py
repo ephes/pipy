@@ -90,15 +90,23 @@ class AgentStopReason(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class AgentUsageCost:
-    """Pi ``Usage.cost``: dollars per token class and their total."""
+    """Pi ``Usage.cost``: dollars per token class and their total.
+
+    ``total_from_provider`` is Pi ``totalFromProvider``: ``total`` is the
+    amount the provider billed (OpenRouter) rather than the catalog estimate
+    of the components, which stay estimates either way.
+    """
 
     input: float = 0.0
     output: float = 0.0
     cache_read: float = 0.0
     cache_write: float = 0.0
     total: float = 0.0
+    total_from_provider: bool = False
 
     def __post_init__(self) -> None:
+        if type(self.total_from_provider) is not bool:
+            raise TypeError("AgentUsageCost.total_from_provider must be a bool")
         for field_name in ("input", "output", "cache_read", "cache_write", "total"):
             value = getattr(self, field_name)
             if isinstance(value, bool) or not isinstance(value, (int, float)):

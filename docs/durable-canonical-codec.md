@@ -54,7 +54,7 @@ domains survive. Missing structured content is the canonical
 
 ## Format and validation
 
-The envelope has exactly `codec_version` (known versions 1 to 4) and a nonempty `nodes` array. Node
+The envelope has exactly `codec_version` (known versions 1 to 5) and a nonempty `nodes` array. Node
 zero is the root. Nodes carry closed tags and either scalar values or ordered
 child references. Each reference names a strictly later node and every nonroot
 node has exactly one incoming reference. Unknown versions, tags, fields,
@@ -323,3 +323,15 @@ no old arena is rewritten. V4 inherits the V3 request identity and V2
 details semantics. Durable generation records the level and settles
 receipts saved before it; see
 [DE17 acceptance](specs/2026-11-30-durable-de16-remainder-slices.md#de17-acceptance-2026-12-09).
+
+## V5 provider-reported cost total
+
+`AgentUsageCost.total_from_provider` is Pi `Usage.cost.totalFromProvider`
+(bridge U61, DE45c-R2): `total` is the amount the provider billed
+(OpenRouter's usage accounting) instead of the catalog estimate; the
+components stay estimates. V5 adds it to the cost schema as a boolean key
+present only when true; a stored `false` is refused. A billed cost, or any
+value holding one, requires V5, and forcing V1–V4 refuses rather than
+dropping the flag. Every estimate keeps its oldest lossless bytes, and
+stored V1–V4 costs decode as estimates; no old arena is rewritten. V5
+inherits every V4 field.

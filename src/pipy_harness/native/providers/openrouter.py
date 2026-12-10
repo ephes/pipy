@@ -30,6 +30,7 @@ from pipy_harness.native.providers.chat_completions_wire import (
     extract_chat_completions_usage,
     parse_response,
 )
+from pipy_harness.native.usage import with_openrouter_cost
 
 OPENROUTER_CHAT_COMPLETIONS_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -148,6 +149,8 @@ class OpenRouterChatCompletionsProvider:
                 extract_usage=extract_chat_completions_usage,
                 reasoning_provider=self.name,
             )
+            # Pi ``applyOpenRouterReportedCost``: OpenRouter's billed total.
+            usage = with_openrouter_cost(result.usage, response.body.get("usage"))
         except OpenRouterProviderError as exc:
             return failed_provider_result(
                 request,
@@ -165,7 +168,7 @@ class OpenRouterChatCompletionsProvider:
             started_at=started_at,
             ended_at=utc_now(),
             final_text=result.final_text,
-            usage=result.usage,
+            usage=usage,
             metadata={
                 "provider_response_store_requested": False,
                 "response_object": result.response_object,

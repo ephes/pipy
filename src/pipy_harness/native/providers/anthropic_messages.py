@@ -55,6 +55,7 @@ from pipy_harness.native.providers.transcript import (
     resolve_request_transcript,
 )
 from pipy_harness.native.tools.base import ToolDefinition
+from pipy_harness.native.usage import is_openrouter, with_openrouter_cost
 
 ANTHROPIC_MESSAGES_URL = "https://api.anthropic.com/v1/messages"
 # Pi ``Api`` of this adapter, recorded on each answer for replay.
@@ -572,6 +573,12 @@ class AnthropicProvider:
                 response_label="Anthropic",
                 tool_call_provider_prefix="anthropic",
             )
+            # Pi ``applyOpenRouterReportedCost`` for an OpenRouter model.
+            usage = (
+                with_openrouter_cost(result.usage, response.body.get("usage"))
+                if is_openrouter(self.provider_name, self.endpoint)
+                else result.usage
+            )
         except ProviderCancelledError as exc:
             # Pi sets ``providerThinkingLevel`` when it builds the request, so
             # an aborted answer carries it too.
@@ -596,7 +603,7 @@ class AnthropicProvider:
             started_at=started_at,
             ended_at=utc_now(),
             final_text=result.final_text,
-            usage=result.usage,
+            usage=usage,
             metadata={
                 "stop_reason": result.stop_reason,
             },

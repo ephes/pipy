@@ -139,8 +139,12 @@ def _validate_provider_tool_call(call: object) -> None:
 
 
 def _validate_usage_sample(sample: AgentProviderUsageSample) -> None:
+    # ``provider_cost_total`` (None or a checked nonnegative total) is not a
+    # counter.
     if any(
-        getattr(sample, field_name) < 0 for field_name in sample.__dataclass_fields__
+        getattr(sample, field_name) < 0
+        for field_name in sample.__dataclass_fields__
+        if field_name != "provider_cost_total"
     ):
         raise ValueError("ProviderResult.usage counters must not be negative")
 

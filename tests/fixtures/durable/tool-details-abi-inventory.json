@@ -2032,7 +2032,7 @@
     },
     {
       "path": "src/pipy_harness/native/agent/messages.py",
-      "current_sha256": "bd1a234a37d25f9b97565de26d6552789b44cd5af1d466b67af6b19b6a5e1a2e",
+      "current_sha256": "83b5f912f52487bfb1e631799629c1ca64e2c083f7492bf609c64179a402b197",
       "disposition": "AgentToolResultMessage owns generic details and one optional validated finite nested evidence field."
     },
     {
@@ -2072,7 +2072,7 @@
     },
     {
       "path": "src/pipy_harness/native/durable/canonical_codec.py",
-      "current_sha256": "5a3cf9f1343893db183dbdeab55ff3b58963fdda27af61aa4ed1af3d6c7ccf88",
+      "current_sha256": "d8355fd7bd413c31f259d31396de362f6a4c81451f37d22551af412e13d75b0c",
       "disposition": "Recorded v1 schema preserved; oldest-lossless v2 presence and finite typed evidence; no global codec flip."
     },
     {

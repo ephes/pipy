@@ -2,8 +2,10 @@
 
 Pi ``Usage`` (``packages/ai/src/types.ts``): ``{input, output, cacheRead,
 cacheWrite, cacheWrite1h?, reasoning?, totalTokens, cost: {input, output,
-cacheRead, cacheWrite, total}}``. The session tree stores it in this shape and
-the JSON/RPC projections emit it unchanged.
+cacheRead, cacheWrite, total, totalFromProvider?}}``. The session tree stores
+it in this shape and the JSON/RPC projections emit it unchanged.
+``totalFromProvider`` is written only when true; pi-ai's ``false`` and an
+absent value both read as a catalog estimate.
 """
 
 from __future__ import annotations
@@ -33,6 +35,8 @@ def usage_to_json(usage: AgentMessageUsage) -> dict[str, Any]:
         "cacheWrite": usage.cost.cache_write,
         "total": usage.cost.total,
     }
+    if usage.cost.total_from_provider:
+        body["cost"]["totalFromProvider"] = True
     return body
 
 
@@ -56,6 +60,7 @@ def usage_from_json(body: object) -> AgentMessageUsage:
             cache_read=_dollars(cost, "cacheRead"),
             cache_write=_dollars(cost, "cacheWrite"),
             total=_dollars(cost, "total"),
+            total_from_provider=_flag(cost, "totalFromProvider"),
         ),
         reasoning=_optional_count(body, "reasoning"),
         cache_write_1h=_optional_count(body, "cacheWrite1h"),
@@ -71,6 +76,13 @@ def _count(body: dict[str, Any], key: str) -> int:
 
 def _optional_count(body: dict[str, Any], key: str) -> int | None:
     return None if body.get(key) is None else _count(body, key)
+
+
+def _flag(cost: dict[str, Any], key: str) -> bool:
+    value = cost.get(key, False)
+    if type(value) is not bool:
+        raise ValueError(f"assistant usage.cost.{key} must be a boolean")
+    return value
 
 
 def _dollars(cost: dict[str, Any], key: str) -> float:

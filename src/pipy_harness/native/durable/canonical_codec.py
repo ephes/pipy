@@ -6,6 +6,7 @@ Only exact builtins and an explicit closed DTO registry are ever traversed.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NoReturn
@@ -252,6 +253,18 @@ SCHEMAS_V4 = {
 }
 
 
+# V5 (DE45c-R2, U61): Pi ``Usage.cost.totalFromProvider``, stored only when
+# true; older arenas decode as catalog estimates.
+SCHEMAS_V5 = {
+    **SCHEMAS_V4,
+    AgentUsageCost: {**SCHEMAS_V4[AgentUsageCost], "total_from_provider": bool},
+}
+
+
+class _NeedsV5(Exception):
+    pass
+
+
 class _NeedsV4(Exception):
     pass
 
@@ -273,6 +286,8 @@ def _schemas(codec_version: int) -> dict[type[Any], dict[str, Any]]:
         return SCHEMAS_V3
     if codec_version == 4:
         return SCHEMAS_V4
+    if codec_version == 5:
+        return SCHEMAS_V5
     _fail()
 
 
@@ -284,12 +299,12 @@ ENUMS: tuple[type[Any], ...] = (
     AgentCancellationReason,
     ToolDetailsState,
 )
-TAGS: dict[str, type[Any]] = {cls.__name__: cls for cls in (*SCHEMAS_V4, *ENUMS)}
+TAGS: dict[str, type[Any]] = {cls.__name__: cls for cls in (*SCHEMAS_V5, *ENUMS)}
 
 
 def _class(value: object) -> type[Any] | None:
     # Identity checks avoid foreign metaclass __hash__/__eq__ on ingress.
-    return next((cls for cls in (*SCHEMAS_V4, *ENUMS) if type(value) is cls), None)
+    return next((cls for cls in (*SCHEMAS_V5, *ENUMS) if type(value) is cls), None)
 
 
 def _fail() -> NoReturn:
@@ -357,8 +372,9 @@ def _constructor_schema(
     cls: type[Any], values: dict[str, Any], codec_version: int
 ) -> dict[str, Any]:
     schema = _schemas(codec_version)[cls]
-    if cls is AgentAssistantMessage:
-        return _assistant_schema(schema, values, codec_version)
+    optional = _OPTIONAL_SCHEMAS.get(cls)
+    if optional is not None:
+        return optional(schema, values, codec_version)
     if (
         cls is AgentToolResultMessage
         and codec_version >= 2
@@ -479,8 +495,9 @@ def _dto_values(value: object, cls: type[Any], codec_version: int) -> dict[str, 
 def _versioned_values(
     value: Any, cls: type[Any], values: dict[str, object], codec_version: int
 ) -> dict[str, object]:
-    if cls is AgentAssistantMessage:
-        return _assistant_values(value, values, codec_version)
+    optional = _OPTIONAL_VALUES.get(cls)
+    if optional is not None:
+        return optional(value, values, codec_version)
     if cls is AgentToolResultMessage and codec_version == 1:
         if (
             value.nested_call_evidence is not None
@@ -516,6 +533,47 @@ def _assistant_values(
     if value.thinking_level is None and codec_version >= 4:
         values.pop("thinking_level")
     return values
+
+
+def _cost_schema(
+    schema: dict[str, Any], values: dict[str, Any], codec_version: int
+) -> dict[str, Any]:
+    """V5 stores the provider-total flag only when it is true."""
+    if codec_version < 5:
+        return schema
+    if values.get("total_from_provider", True) is not True:
+        _fail()
+    return {
+        key: spec
+        for key, spec in schema.items()
+        if key != "total_from_provider" or key in values
+    }
+
+
+def _cost_values(
+    value: AgentUsageCost, values: dict[str, object], codec_version: int
+) -> dict[str, object]:
+    """A provider-reported total needs V5; an estimate omits the flag."""
+    if value.total_from_provider and codec_version < 5:
+        raise _NeedsV5
+    if not value.total_from_provider and codec_version >= 5:
+        values.pop("total_from_provider")
+    return values
+
+
+# DTOs whose keys are present only when set, by codec version.
+_OPTIONAL_SCHEMAS: dict[
+    type[Any], Callable[[dict[str, Any], dict[str, Any], int], dict[str, Any]]
+] = {
+    AgentAssistantMessage: _assistant_schema,
+    AgentUsageCost: _cost_schema,
+}
+_OPTIONAL_VALUES: dict[
+    type[Any], Callable[[Any, dict[str, object], int], dict[str, object]]
+] = {
+    AgentAssistantMessage: _assistant_values,
+    AgentUsageCost: _cost_values,
+}
 
 
 def _leaf(value: object) -> dict[str, object] | None:
@@ -592,15 +650,15 @@ def encode_canonical(
 ) -> dict[str, object]:
     """Choose the oldest lossless arena; saved v1 values retain their bytes."""
     if codec_version is not None and (
-        type(codec_version) is not int or codec_version not in (1, 2, 3, 4)
+        type(codec_version) is not int or codec_version not in (1, 2, 3, 4, 5)
     ):
         _fail()
     selected = 1 if codec_version is None else codec_version
     while True:
         try:
             return _encode_canonical(value, selected)
-        except (_NeedsV2, _NeedsV3, _NeedsV4) as needed:
-            minimum = {_NeedsV2: 2, _NeedsV3: 3, _NeedsV4: 4}[type(needed)]
+        except (_NeedsV2, _NeedsV3, _NeedsV4, _NeedsV5) as needed:
+            minimum = {_NeedsV2: 2, _NeedsV3: 3, _NeedsV4: 4, _NeedsV5: 5}[type(needed)]
             if codec_version is not None or selected >= minimum:
                 raise CanonicalCodecError(
                     f"Value requires canonical version {minimum}"
@@ -767,6 +825,7 @@ def decode_canonical(tree: object) -> object:
             2,
             3,
             4,
+            5,
         ):
             _fail()
         codec_version = owned["codec_version"]

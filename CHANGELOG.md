@@ -95,6 +95,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Provider-reported cost totals (Pi `Usage.cost.totalFromProvider`, U61,
+  DE45c-R2): an OpenRouter answer with complete usage accounting (on
+  OpenRouter, an OpenAI-compatible or an Anthropic Messages model whose
+  provider is `openrouter` or whose endpoint is on `openrouter.ai`) stores
+  OpenRouter's billed total as `cost.total` with `totalFromProvider: true`;
+  the component costs stay catalog estimates. The flag is written only when
+  true, in the session JSON, durable answers (canonical codec version 5)
+  and `pi.usage`, which keeps a key's first flag while adding later totals,
+  as Pi does. See `docs/durable-generation.md`.
 - Model tools on migrated sessions (DE44k): `pipy durable migrate stage`
   stores the ordinary loop's tool stops (`pipy.tool-stops`, 50 tool
   invocations per run, a failed run on the third malformed call in a row)
