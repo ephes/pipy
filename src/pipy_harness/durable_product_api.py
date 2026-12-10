@@ -2522,19 +2522,23 @@ class DurableProductSession:
         if profile is not None and self._profile is None:
             raise DurableProductError("profile_required")
         selection = None if profile is None else profile._selection
+
         # One commit decides against one committed revision: the settings
         # when no model or the bound one is named, ``busy`` for another model
         # while anything is live, else the rebind. A holder of the control
         # whose work is all terminal (a finishing resume) is waited for; the
         # rebind's own commit decides again.
-        outcome = await asyncio.shield(
-            self._spawn(lambda: self._store_settings(fields, selection))
-        )
-        if outcome == "busy":
-            raise DurableProductError("busy")
-        if outcome == "rebind":
-            assert profile is not None
-            await self._owned(lambda: self._rebind_model(profile, fields))
+        # One shielded operation: a cancelled caller withdraws neither the
+        # decision nor the rebind it hands to.
+        async def apply() -> None:
+            outcome = await self._store_settings(fields, selection)
+            if outcome == "busy":
+                raise DurableProductError("busy")
+            if outcome == "rebind":
+                assert profile is not None
+                await self._owned(lambda: self._rebind_model(profile, fields))
+
+        await asyncio.shield(self._spawn(apply))
 
     def _live_tasks(self) -> bool:
         return any(

@@ -605,6 +605,15 @@ def test_a_change_held_before_its_commit_stays_atomic(tmp_path):
                 return await commit(change)
 
             product._paused_commit = gated
+            published = []
+            product._session._follow_commits(
+                lambda publication: published.append(
+                    (
+                        _changed(publication, "pipy.product.binding"),
+                        _changed(publication, SETTINGS.kind),
+                    )
+                )
+            )
             to_b = asyncio.create_task(
                 product.configure(
                     profile=make_profile(tmp_path, wire, OTHER),
@@ -622,6 +631,8 @@ def test_a_change_held_before_its_commit_stays_atomic(tmp_path):
                 "gpt-other",
                 "one-at-a-time",
             )
+            # The binding and its settings publish in one commit.
+            assert [both for both in published if both[0]] == [(True, True)]
 
     asyncio.run(asyncio.wait_for(run(), 30))
 
@@ -643,5 +654,40 @@ def test_settings_reach_the_store_while_a_model_change_waits(tmp_path):
                 assert (await product.configuration()).auto_retry is False
             await to_b
             assert (await product.configuration()).model == "gpt-other"
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+
+
+def test_a_cancelled_caller_does_not_withdraw_a_started_model_change(tmp_path):
+    """The caller is cancelled right after the deciding commit chose the
+    rebind: the change still lands with its settings."""
+
+    async def run():
+        wire = Script()
+        async with await create(tmp_path, wire) as product:
+            decide = product._store_settings
+            caller = []
+
+            async def deciding(fields, selection):
+                outcome = await decide(fields, selection)
+                if outcome == "rebind":
+                    caller[0].cancel()
+                return outcome
+
+            product._store_settings = deciding
+            caller.append(
+                asyncio.create_task(
+                    product.configure(
+                        profile=make_profile(tmp_path, wire, OTHER),
+                        follow_up_mode="all",
+                    )
+                )
+            )
+            with pytest.raises(asyncio.CancelledError):
+                await caller[0]
+            while product._operations:
+                await asyncio.gather(*product._operations, return_exceptions=True)
+            configured = await product.configuration()
+            assert (configured.model, configured.follow_up_mode) == ("gpt-other", "all")
 
     asyncio.run(asyncio.wait_for(run(), 30))
