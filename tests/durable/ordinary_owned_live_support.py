@@ -52,7 +52,7 @@ def published(rig):
     if rig.backend == "sqlite":
         return sqlite_rows(rig.path)
     with rig.storage.inner._lock:
-        return rig.storage.inner._state
+        return rig.storage.inner._state.detached()
 
 
 def staged_identity(tx):
@@ -82,11 +82,7 @@ class QueryWindow:
         self.staged = staged_identity(tx)
 
     def unchanged(self, rig, tx):
-        actual = published(rig)
-        if rig.backend == "memory":
-            assert actual is self.state
-        else:
-            assert actual == self.state
+        assert published(rig) == self.state
         assert len(rig.storage.commits) == self.commits
         assert tuple(rig.storage.mints) == self.mints
         assert staged_identity(tx) == self.staged

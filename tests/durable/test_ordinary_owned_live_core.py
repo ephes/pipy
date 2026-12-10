@@ -66,9 +66,9 @@ def test_real_staged_graph_query_is_silent_after_intentional_mint(backend, tmp_p
                 mints,
             )
             if backend == "memory":
-                published = rig.storage.inner._state
+                published = rig.storage.inner._state.detached()
                 assert view.has(root) is True
-                assert rig.storage.inner._state is published
+                assert rig.storage.inner._state == published
             return created
 
         created = rig.session.commit(apply)
@@ -188,7 +188,7 @@ def test_genuine_create_then_set_task_uses_final_graph(rig, field):
 @pytest.mark.parametrize("new_work", ["task", "conversation"])
 def test_graph_answer_does_not_predict_create_side_assembly(rig, owner_state, new_work):
     root = rig.create(definition())
-    before = rig.storage.inner._state
+    before = rig.storage.inner._state.detached()
     observed = []
 
     def apply(tx):
@@ -209,10 +209,10 @@ def test_graph_answer_does_not_predict_create_side_assembly(rig, owner_state, ne
         else:
             row["state"] = {**DONE, "status": owner_state}
         tx.set_task(row)
-        published = rig.storage.inner._state
+        published = rig.storage.inner._state.detached()
         staged = tx.staged_tasks()
         observed.append(view.has(root))
-        assert rig.storage.inner._state is published
+        assert rig.storage.inner._state == published
         assert tx.staged_tasks() == staged
 
     with pytest.raises(RuntimeError, match="is (terminal|completing|abort-marked)"):

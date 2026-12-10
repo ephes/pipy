@@ -269,7 +269,7 @@ def _reopen_committed(rig):
     else:
         inner = MemoryStorage()
         with previous.inner._lock:
-            inner._state = previous.inner._state
+            inner._state = previous.inner._state.detached()
     rig.storage = ObservedStorage(inner)
     rig.session = Session(rig.storage)
 

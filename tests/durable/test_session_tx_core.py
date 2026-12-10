@@ -861,7 +861,8 @@ def _tables213_task_owner(T: types.ModuleType) -> None:
     with Rig(T) as rig:
         parent = rig.conversation()
         owner = rig.task(parent)
-        before = rig.inner._state
+        # Memory changes its tables in place: compare a copy of them.
+        before = {kind: dict(table) for kind, table in rig.inner._state.tables.items()}
 
         def child(tx: Tx) -> None:
             value = tree(tx.task(owner))
@@ -875,7 +876,7 @@ def _tables213_task_owner(T: types.ModuleType) -> None:
 
         with pytest.raises(RuntimeError, match=f"^Task owner {owner} is abort-marked$"):
             rig.commit(child)
-        assert rig.inner._state.tables == before.tables
+        assert rig.inner._state.tables == before
         with pytest.raises(RuntimeError, match="^Task owner 4242 does not exist$"):
             rig.commit(
                 lambda tx: tx.create_task(

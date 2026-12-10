@@ -802,8 +802,10 @@ CLI advances to the cumulative a2b phase below; it accepts no old-phase shim.
 internal Python tables/current raw-base documents, with no product/factory/SDK
 integration or full Storage/Session parity claim. Create, base change/version
 transition, retire, current materialization, exact-address find and exact-scope
-scan all use the **same private candidate/authority and one adoption** as tables.
-At the A2b delivery, delta/copy/numeric historical/fork materialization rejected
+scan all use the **same private candidate/authority and one adoption** as tables
+(the A2b implementation; since [DE-memidx](specs/2026-12-09-durable-memidx.md)
+Memory applies a batch to its state in place and a journal undoes a refused
+one). At the A2b delivery, delta/copy/numeric historical/fork materialization rejected
 whole requests/batches; A2b landed at `72253352`, completing a2/a while Session
 DE02b and DE03 were then gated. This comparison retains that raw-base measured
 lane. Current backends additionally accept [supplied current deltas and semantic
@@ -955,13 +957,16 @@ Document actions are grouped per ID against the pre-batch state: at most one
 create/base-content command and one retire. Create+retire and live base-change+
 retire work in either command order. Duplicate content/retire, unknown/retired IDs
 and global ID reuse fail. New empty lifetimes stamp createdAt==retiredAt and keep
-the ID consumed. Final live address cardinality is checked only after the entire
-private table/document candidate and its owner/status/request/entry/address/scope
-indices exist. A supported late address conflict and an allocation fault both
+the ID consumed. Final live address cardinality is checked only after every
+table/document change of the batch and its owner/status/request/entry/address/scope
+index changes exist. A supported late address conflict and an allocation fault both
 leave the old authority/counters unchanged; unsupported delta/copy preflight is
 not used as a substitute for this proof. No fallible document application occurs
-after table publication. The deliberately complete candidate has no performance
-parity claim; the earlier incremental-index performance suggestion stays declined.
+after table publication. Until [DE-memidx](specs/2026-12-09-durable-memidx.md)
+this was a deliberately complete candidate without a performance claim; since
+then a batch changes the state and Pi's sorted indexes in place and a journal
+undoes a refused or interrupted batch, so the same checks restore the old state
+by undo (JSONL still prepares on a detached copy of its published state).
 
 An address distinguishes session/conversation/task scope, kind and singleton
 versus explicit family key (including empty key). UTF-16 identity applies to kind

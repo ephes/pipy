@@ -602,7 +602,7 @@ def test_reopen_shows_the_committed_progress_of_a_cut_call(rig, backend):
     if backend == "memory":
         store = MemoryStorage()
         with rig["storage"]._lock:
-            store._state = rig["storage"]._state
+            store._state = rig["storage"]._state.detached()
     else:
         # The crash image: the database files as the running process left
         # them (it commits nothing while the call waits).

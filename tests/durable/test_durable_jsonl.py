@@ -9,9 +9,12 @@ n-th append, flush, truncate, write, rename or remove, plus native rules
 
 from __future__ import annotations
 
+import inspect
 import json
 import os
+import re
 import stat
+import sys
 import threading
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -19,7 +22,7 @@ from typing import Any
 
 import pytest
 
-from pipy_harness.native.durable import jsonl, ownership
+from pipy_harness.native.durable import jsonl, memory, ownership
 from pipy_harness.native.durable.env.results import Err, FileError
 from pipy_harness.native.durable.jsonl import (
     JsonlStorage,
@@ -1305,3 +1308,287 @@ def test_reclaim_file_error_does_not_skip_other_sidecars_or_receipts(
     storage.close()
     assert value(stores(directory), 2) == {"count": 1}
     assert len(lines(directory / "doc-2.jsonl")) == 1
+
+
+# Memory's in-place batches (DE-memidx) ------------------------------------------
+#
+# Memory applies a batch to its state in place and undoes a refused one with a
+# journal. JSONL applies its batches to a detached candidate instead and swaps
+# it in only after the markers are written, so the published state never
+# changes before then and a failed or interrupted call leaves it as it was.
+
+
+def _published(storage: Any) -> Any:
+    return storage._memory._state
+
+
+def test_a_publication_never_changes_the_published_state_in_place(
+    stores, tmp_path, monkeypatch
+):
+    directory, storage = new_store(stores, tmp_path)
+    commit(storage, create(2, {"n": 1}), task(3))
+    published = _published(storage)
+    before = published.detached()
+    publish = JsonlStorage._publish
+    seen: list[bool] = []
+
+    def observe(self: Any, prepared: Any) -> None:
+        # The batches are prepared, not yet published: still the old state.
+        seen.append(_published(self) is published and published == before)
+        publish(self, prepared)
+
+    monkeypatch.setattr(JsonlStorage, "_publish", observe)
+    assert (
+        commit(
+            storage,
+            delta(2, [["s", ["n"], 2]]),
+            task(3, "running"),
+            entry(4),
+        )
+        == 3
+    )
+    assert seen == [True]
+    assert _published(storage) is not published and published == before
+    assert value(storage, 2) == {"n": 2}
+
+
+@pytest.mark.parametrize("failure", ["append", "interrupt"])
+def test_a_failed_publication_leaves_the_published_state_as_it_was(
+    stores, tmp_path, failure
+):
+    files = Instrumented(None)
+    directory, storage = new_store(stores, tmp_path, files=files)
+    commit(storage, create(2, {"n": 1}))
+    published = _published(storage)
+    before = published.detached()
+    if failure == "append":
+        files.fail("append", 1, "before")
+        expected: type[BaseException] = JsonlStoragePoisonedError
+    else:
+
+        def interrupt() -> None:
+            raise KeyboardInterrupt
+
+        storage._after_markers = interrupt  # type: ignore[method-assign]
+        expected = KeyboardInterrupt
+    with pytest.raises(expected):
+        commit(storage, delta(2, [["s", ["n"], 2]]), entry(3))
+    assert _published(storage) is published and published == before
+
+
+def _late_refusal() -> tuple[dict[str, Any], ...]:
+    # Two creations at one address: refused by the address check after the
+    # batch's other changes were applied, so the refusal needs an undo.
+    return (entry(20), task(21), create(22, {}, "same"), create(23, {}, "same"))
+
+
+@pytest.mark.parametrize("earlier", [False, True])
+def test_a_refusal_whose_undo_cannot_finish_stores_nothing(
+    stores, tmp_path, monkeypatch, earlier
+):
+    files = Instrumented(None)
+    directory, storage = new_store(stores, tmp_path, files=files)
+    commit(storage, create(2, {"n": 1}))
+    published = _published(storage)
+    before = published.detached()
+    files.clear()
+    on_disk = snapshot(directory)
+
+    def undo(self: Any) -> None:
+        raise MemoryError("the undo cannot allocate")
+
+    monkeypatch.setattr(memory._Journal, "undo", undo)
+    batches = ((w(entry(10)),),) if earlier else ()
+    batches += (tuple(w(t) for t in _late_refusal()),)
+    receipts: list[int] = []
+    if earlier:
+        # The earlier batch cannot be published from a candidate the refused
+        # batch left half undone: the call raises and stores nothing.
+        with pytest.raises(RuntimeError, match="current incarnation"):
+            storage.commit(batches, lambda _i, seq: receipts.append(seq))
+    else:
+        result = storage.commit(batches, lambda _i, seq: receipts.append(seq))
+        assert result.stored == 0 and "current incarnation" in str(result.refused)
+    assert receipts == [] and files.operations == []
+    assert snapshot(directory) == on_disk
+    assert _published(storage) is published and published == before
+    monkeypatch.undo()
+    # The store stays usable: nothing was published and nothing poisoned.
+    assert commit(storage, entry(10)) == 3
+    storage.close()
+    assert stores(directory).entry(10) is not None
+
+
+def test_an_interrupt_while_preparing_stores_nothing_and_does_not_poison(
+    stores, tmp_path, monkeypatch
+):
+    directory, storage = new_store(stores, tmp_path)
+    published = _published(storage)
+    before = published.detached()
+    on_disk = snapshot(directory)
+    validate = memory._validate_document_candidate
+    calls = {"n": 0}
+
+    def interrupt(*args: Any) -> None:
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise KeyboardInterrupt
+        validate(*args)
+
+    monkeypatch.setattr(memory, "_validate_document_candidate", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        storage.commit(((w(entry(10)),), (w(entry(11)),)), lambda *_: None)
+    assert snapshot(directory) == on_disk
+    assert _published(storage) is published and published == before
+    monkeypatch.undo()
+    assert commit(storage, entry(10)) == 2
+
+
+class _Disguised(BaseException):
+    """A process-control exception whose ``__class__`` claims ``RuntimeError``."""
+
+    @property  # type: ignore[misc]
+    def __class__(self) -> type:  # type: ignore[override]
+        return RuntimeError
+
+
+def test_a_disguised_process_control_exception_is_no_refusal(
+    stores, tmp_path, monkeypatch
+):
+    directory, storage = new_store(stores, tmp_path)
+    on_disk = snapshot(directory)
+    calls = {"n": 0}
+    claims = memory._claims
+
+    def disguised(*args: Any) -> None:
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise _Disguised
+        claims(*args)
+
+    monkeypatch.setattr(memory, "_claims", disguised)
+    with pytest.raises(_Disguised):
+        storage.commit(((w(entry(10)),), (w(entry(11)),)), lambda *_: None)
+    assert snapshot(directory) == on_disk
+    monkeypatch.undo()
+    assert commit(storage, entry(10)) == 2
+
+
+def test_recovery_replays_each_marker_in_place(stores, tmp_path, monkeypatch):
+    directory, storage = new_store(stores, tmp_path)
+    for id in range(10, 15):
+        commit(storage, entry(id))
+    storage.close()
+    copies = {"n": 0}
+    detached = memory._State.detached
+
+    def counted(self: Any) -> Any:
+        copies["n"] += 1
+        return detached(self)
+
+    monkeypatch.setattr(memory._State, "detached", counted)
+    reopened = stores(directory)
+    assert copies["n"] == 0
+    assert [reopened.entry(id) is not None for id in range(10, 15)] == [True] * 5
+    assert commit(reopened, entry(20)) == 7
+    assert copies["n"] == 1
+
+
+def test_a_failure_while_preparing_a_later_batch_publishes_the_earlier_ones(
+    stores, tmp_path, monkeypatch
+):
+    # Preparing allocates its result before the batch changes the candidate,
+    # so an allocation failure refuses that batch and the earlier one is
+    # published from a candidate that matches its preparation.
+    directory, storage = new_store(stores, tmp_path)
+    made = {"n": 0}
+    prepared = jsonl._Prepared
+
+    def failing(*args: Any) -> Any:
+        made["n"] += 1
+        if made["n"] == 2:
+            raise MemoryError("no room for the preparation")
+        return prepared(*args)
+
+    monkeypatch.setattr(jsonl, "_Prepared", failing)
+    receipts: list[int] = []
+    result = storage.commit(
+        ((w(entry(10)),), (w(entry(11)),)), lambda _i, seq: receipts.append(seq)
+    )
+    assert result.stored == 1 and type(result.refused) is MemoryError
+    assert receipts == [2]
+    monkeypatch.undo()
+    assert storage.entry(10) is not None and storage.entry(11) is None
+    assert commit(storage, entry(11)) == 3
+    storage.close()
+    reopened = stores(directory)
+    assert reopened.entry(10) is not None and reopened.entry(11) is not None
+
+
+def test_a_disguised_process_control_exception_poisons_as_itself(stores, tmp_path):
+    directory, storage = new_store(stores, tmp_path)
+
+    def disguised() -> None:
+        raise _Disguised
+
+    storage._after_markers = disguised  # type: ignore[method-assign]
+    with pytest.raises(_Disguised):
+        commit(storage, entry(10))
+    with pytest.raises(JsonlStoragePoisonedError) as caught:
+        storage.entry(10)
+    assert type(caught.value.__cause__) is _Disguised
+    storage.close()
+    assert stores(directory).entry(10) is not None
+
+
+def _keeping_lines() -> list[int]:
+    """The lines of ``JsonlStorage.commit`` that keep a returned preparation."""
+    source, start = inspect.getsourcelines(JsonlStorage.commit)
+    keep = re.compile(r"\s*(last = |slots\[index\] = current)")
+    return [start + i for i, line in enumerate(source) if keep.match(line)]
+
+
+def test_an_exception_while_keeping_a_preparation_publishes_nothing(stores, tmp_path):
+    # Only the preparation call is a refusal: an exception raised while its
+    # result is kept (here by a trace function, which can raise at any line)
+    # propagates before anything is published.
+    lines = _keeping_lines()
+    assert lines
+    code = JsonlStorage.commit.__code__
+    for line in lines:
+        directory = tmp_path / f"store-{line}"
+        storage = stores(directory, "create")
+        commit(storage, root())
+        published = _published(storage)
+        before = published.detached()
+        on_disk = snapshot(directory)
+        receipts: list[int] = []
+        fired: list[int] = []
+        raised: list[BaseException] = []
+
+        def local(frame: Any, event: str, arg: Any, line: int = line) -> Any:
+            if event == "line" and frame.f_lineno == line and not fired:
+                fired.append(line)
+                raise TimeoutError("raised while keeping a preparation")
+            return local
+
+        def calls(frame: Any, event: str, arg: Any) -> Any:
+            return local if frame.f_code is code else None
+
+        def run(storage: Any = storage, receipts: list[int] = receipts) -> None:
+            sys.settrace(calls)
+            try:
+                storage.commit(((w(entry(10)),),), lambda _i, seq: receipts.append(seq))
+            except BaseException as error:  # noqa: BLE001 - checked below
+                raised.append(error)
+            finally:
+                sys.settrace(None)
+
+        thread = threading.Thread(target=run)
+        thread.start()
+        thread.join()
+        assert fired == [line]
+        assert [type(error) for error in raised] == [TimeoutError]
+        assert receipts == [] and snapshot(directory) == on_disk
+        assert _published(storage) is published and published == before
+        assert commit(storage, entry(10)) == 2

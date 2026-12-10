@@ -39,12 +39,16 @@ JavaScript value ([decisions 2–3](specs/2026-12-08-durable-de40-slices.md#desi
 
 ## Publication
 
-A commit call prepares every batch on the previous batch's candidate state
-and stops at the first refused batch. It then appends each affected sidecar
+A commit call applies its batches in turn to one candidate, a detached copy
+of the published Memory state (maps and index lists copied, records
+shared), and stops at the first refused batch, which is undone on the
+candidate while the batches before it publish
+([decision 4](specs/2026-12-08-durable-de40-slices.md#design-decisions),
+[DE-memidx](specs/2026-12-09-durable-memidx.md)). It then appends each affected sidecar
 once (the records of all batches for that file in one append), flushes the
 sidecars when `fsync` is on, and appends all markers of the call in **one**
-write of `main.jsonl` (release 1.5 bridge U07). Memory adopts the call only
-after that write returned, so a reader blocked on the store's lock never
+write of `main.jsonl` (release 1.5 bridge U07). Memory adopts the candidate (one
+reference assignment) only after that write returned, so a reader blocked on the store's lock never
 sees state that is not in the files. Any failure from the first append until
 the adoption poisons the instance: every later call raises
 `JsonlStoragePoisonedError` and the store must be reopened. A failure before
@@ -140,10 +144,12 @@ read-only open and no viewer for a JSONL store.
 
 ## Cost of reopening
 
-Opening reads every file completely and replays every marker, building a
-complete Memory candidate per marker: replay costs at least the sum of the
-state sizes over the history, quadratic for a history that grows the state
-by one record per commit. Reclamation bounds the sidecars, not
+Opening reads every file completely and replays every marker in place on
+the Memory state, which nothing reads before the open ends: no marker copies
+or rebuilds the state, but an index list insertion still shifts the IDs
+after it, so replay is not linear in every history (before DE-memidx each
+marker built a complete candidate, quadratic for a history that grows the
+state by one record per commit). Reclamation bounds the sidecars, not
 `main.jsonl`. No bound is claimed and nothing is measured here (DE45 owns
 throughput; [decision 10](specs/2026-12-08-durable-de40-slices.md#design-decisions)).
 

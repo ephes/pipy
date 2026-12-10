@@ -125,7 +125,7 @@ def reopened(kind: str, previous, tmp_path: Path):
     if kind == "memory":
         fresh = MemoryStorage()
         with previous._lock:
-            fresh._state = previous._state
+            fresh._state = previous._state.detached()
         return fresh
     return open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="open")
 
@@ -478,7 +478,7 @@ def row_after(backend, storage, tmp_path, task_id):
 def crash_image(storage):
     """A Memory store as a host that died now leaves it (no orderly close)."""
     with storage._lock:
-        state = storage._state
+        state = storage._state.detached()
     fresh = MemoryStorage()
     fresh._state = state
     return fresh

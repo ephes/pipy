@@ -607,4 +607,4 @@ def test_failed_and_closed_valid_id_preserve_existing_lifecycle_authority(rig, s
         assert sqlite_rows(rig.path) == before[0]
     else:
         with rig.storage.inner._lock:
-            assert rig.storage.inner._state is before[0]
+            assert rig.storage.inner._state == before[0]

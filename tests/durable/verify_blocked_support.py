@@ -61,10 +61,14 @@ def install_backend(monkeypatch, backend):
 
 
 def frozen(handles, root):
-    """Every record and revision (SQLite), or the immutable Memory state."""
+    """Every record and revision (SQLite), or a detached copy of Memory's state.
+
+    Memory applies a batch to its state in place (DE-memidx), so only a copy,
+    not the state object, shows that nothing was written.
+    """
     path = str(root / "product.sqlite")
     if handles["backend"] == "memory":
-        return ("memory", id(handles[path].inner._state))
+        return ("memory", handles[path].inner._state.detached())
     with closing(
         sqlite3.connect(
             (root / "product.sqlite").resolve().as_uri() + "?mode=ro", uri=True

@@ -314,7 +314,7 @@ class Rig:
     def __init__(self, S: types.ModuleType, *, reporter: Any = None) -> None:
         self.S = S
         self.inner: Any = seeded()
-        self.state = self.inner._state
+        self.state = self.inner._state.detached()
         self.store = Controlled(self.inner)
         self.reports: list[tuple[Report, str]] = []
         self.report_hook: Callable[[BaseException], None] | None = None
@@ -734,7 +734,7 @@ def _pi156(S: types.ModuleType) -> None:
         state_at_close: list[bool] = []
 
         def check_state() -> None:
-            state_at_close.append(rig.inner._state is rig.state)
+            state_at_close.append(rig.inner._state == rig.state)
             assert rig.inner.conversation(1) is not None
             assert rig.inner.document(7).to_tree()["value"] == {"x": [1]}
 

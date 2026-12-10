@@ -179,7 +179,7 @@ cases) moved to DE40b2 before c (decision 18).
 
 | Area | Other work | Who takes what |
 | --- | --- | --- |
-| Storage port, Memory, SQLite | DE02, DE03, R15-3, DE27 (done) | Not changed: `storage.py`, `memory.py` and `sqlite*.py` stay as they are, so none of the 27 pinned manifests that hash `memory.py` moves (decisions 4, 14). |
+| Storage port, Memory, SQLite | DE02, DE03, R15-3, DE27 (done) | Not changed: `storage.py`, `memory.py` and `sqlite*.py` stay as they are, so none of the 27 pinned manifests that hash `memory.py` moves (decisions 4, 14). DE-memidx later changed `memory.py` (in-place batches) and re-hashed them; decision 4 records how the seam follows. |
 | Telemetry and reports | DE39 | A poisoned or corrupt JSONL store fails the Session like any Storage error; DE39 reports it as `storage_failed`. DE40 adds no telemetry. |
 | Codemode | DE35–DE38 (in progress) | Their run, journal and store documents are ordinary documents; JSONL stores them like any other. No codemode file is touched. |
 | Product persistence, legacy import | DE41 (open) | DE41 migrates ordinary JSONL session trees into SQLite; it neither uses nor is used by DE40. The product keeps SQLite and does not offer JSONL (decision 13); the choice is revisited at DE41/DE44. |
@@ -252,11 +252,51 @@ records why.
    if a slice finds the subclass cannot work without a change there, it
    lists every manifest whose closure holds `memory.py`, re-hashes them
    and reruns their phases in that slice.
+
+   **Since DE-memidx (2026-12-09)** Memory applies a batch to its one
+   state in place and undoes a refused batch from a journal
+   (`memory._store`; [the memidx spec](2026-12-09-durable-memidx.md)), so
+   `memory._prepare`, which built a complete candidate, is gone. The seam
+   keeps its contract: `prepare` applies the batch with `_store` to a
+   *candidate* that is a detached copy of the published state
+   (`_State.detached()`: every map and index list copied, records shared)
+   for a call's first batch and the previous preparation's candidate after
+   it; `adopt` swaps that candidate in as one reference assignment. The
+   published state is therefore never changed before the markers are
+   written: a call that raises before adoption drops the candidate and
+   leaves it as it was, and a refused batch is undone on the candidate
+   while the batches before it publish (Pi 1.5). `prepare` allocates its
+   result before `_store` changes the candidate and `commit` keeps the
+   preparations in slots allocated up front, so only an interrupt can
+   follow a stored batch. A preparation is stale unless the published
+   state is the same object with the same next seq. A refusal that
+   `_store` could not fully undo leaves the shared candidate
+   `unsettled`: after an earlier preparation of the call, the call raises
+   and stores nothing (the earlier batches cannot be published from that
+   candidate); as the call's first batch it is an ordinary refusal, the
+   candidate dropped; process control always propagates. Either way the
+   store stays usable, since neither files nor the published state
+   changed. Only the preparation call is classified as a refusal; keeping
+   its result is outside that handler. Only the last preparation of a chain can be
+   adopted or extended, and `mint_id` replaces Memory's state object, so a
+   candidate prepared before a mint is stale. Recovery replays each
+   marker in place (`_JsonlMemory.replay`): nothing reads the store before
+   its open ends, and a refused marker fails the open. Rejected: applying
+   through Memory's journal on the published state and undoing it on a
+   failed publication, which would change the published state before its
+   markers are written and make a failed publication's undo (itself
+   interruptible) part of the poisoning path. Cost: one copy of the maps
+   and index lists per commit call (no record or document is copied, no
+   index rebuilt), cheaper than the former `_prepare`, which rebuilt every
+   index; Memory's own commits cost their writes plus the shifts in the
+   index lists they change (the memidx spec's cost).
 5. **Memory never runs ahead of the files.** Pi applies each batch to
    memory before it appends and poisons on failure, while reads wait on
-   the append. Native chains the candidates (each batch prepared on the
-   previous candidate, as Memory's `commit` does), appends, and adopts the
-   last candidate only after the markers' write returned. Any failed
+   the append. Native prepares the call's batches on one candidate (since
+   DE-memidx a detached copy of the published state that each batch is
+   applied to in turn, decision 4; Memory's own `commit` applies to its
+   live state), appends, and adopts the candidate only after the markers'
+   write returned. Any failed
    *publication* operation (a sidecar append or flush, the markers'
    append) poisons the instance, as Pi: `append_file` reports no byte
    count, so a failed append may have left bytes that a later commit at
@@ -408,11 +448,12 @@ records why.
    file is read; there is no viewer for JSONL (DE43's viewer is SQLite).
 10. **No compaction; reopen cost not bounded.** `main.jsonl` is never
     rewritten. Opening reads every file completely (a scan linear in the
-    bytes) and then replays every marker through decision 4's `prepare`,
-    which, like Memory's `commit`, builds a complete candidate state per
-    marker; replay therefore costs at least the sum of the state sizes
-    over the history (quadratic for a history that grows the state by
-    one record per commit). Reclamation bounds only the sidecars. DE40
+    bytes) and then replays every marker in place (decision 4, since
+    DE-memidx: no marker copies or rebuilds the state, but an index list
+    insertion still shifts the IDs after it, so replay is not linear in
+    every history; before it, each marker built a complete candidate
+    state, quadratic for a history that grows the state by one record per
+    commit). Reclamation bounds only the sidecars. DE40
     records this in the docs, claims no bound and measures nothing
     (DE45 owns throughput).
 11. **No cached descriptors.** Every append, flush, truncation and rename
@@ -450,13 +491,13 @@ records why.
     or retirement is confirmed by a later marker or, for a retirement,
     by the same marker (the contract accepts one create or change of a
     document together with its retirement in one batch, and the
-    reclamation of that batch removes the sidecar). Memory's `_prepare` cannot replay
+    reclamation of that batch removes the sidecar). Memory's `_prepare` (since DE-memidx `_store`) cannot replay
     such a write without content, so recovery uses one rule and no
     replay-only path: it first scans every marker and sidecar, and each
     reclaimed write is replayed as the same write type with the
     placeholder content `{"kind": "base", "version": 0, "value": {}}`
     (an object, which a materialized document requires; a base, which
-    needs no matching version). Every lifecycle check of `_prepare` runs
+    needs no matching version). Every lifecycle check of `_prepare` (`_store`) runs
     as for any write (a change needs a live document, a retired one
     refuses, `createdAt` and `retiredAt` come from the marker's `seq`).
     Memory keeps no history for current-only documents and refuses a
@@ -751,7 +792,8 @@ so no Memory/SQLite/JSONL or SIGKILL cases):
 - **The Memory seam.** `prepare` changes nothing observable, refuses
   with the error Memory's `commit` gives, rejects a `seq` below the next
   one and accepts a gap; `adopt` of a stale preparation raises;
-  `memory.py` is byte-identical to the base revision.
+  `memory.py` is byte-identical to the base revision (until DE-memidx,
+  decision 4).
 
 Without the change the file fails at import (no `durable.jsonl_format`).
 

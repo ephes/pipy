@@ -17,7 +17,10 @@ Pi 1.5); every affected sidecar is appended once, flushed with ``fsync``, then
 all markers are appended to ``main.jsonl`` in one write (bridge row U07), and
 only then is the last candidate adopted, so Memory never runs ahead of the
 files and a reader blocked on the lock during an append never sees a batch
-before its marker is written. Any exception from the first append until the
+before its marker is written. Memory applies batches in place
+(DE-memidx); the candidate is a detached copy of the published state that
+the call's batches are applied to, swapped in by adoption, so the published
+state never changes before its markers are written. Any exception from the first append until the
 adoption completed, a ``BaseException`` included, poisons the instance
 (``JsonlStoragePoisonedError``): ``append_file`` reports no byte count, so a
 failed append may have left bytes a later commit at the same sequence would
@@ -59,7 +62,7 @@ import re
 import stat
 import threading
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Any, Protocol, cast
 
 from . import memory, ownership
@@ -131,9 +134,23 @@ class _Prepared:
     writes: tuple[StorageWrite, ...]
     base: memory._State
     candidate: memory._State
+    # The published state's next seq when the chain began: a batch applied
+    # to it in place (``replay``, Memory's own ``commit``) keeps its identity.
+    base_seq: int
 
 
 class _JsonlMemory(memory.MemoryStorage):
+    """Memory whose batches JSONL prepares off the live state (DE-memidx).
+
+    ``prepare`` applies a batch with Memory's own journaled ``_store`` to a
+    candidate: a detached copy of the published state for a call's first
+    batch, the previous preparation's candidate after it. The published state
+    is never changed before ``adopt`` swaps the candidate in as one reference
+    assignment, so a call that raises before adoption drops the candidate
+    and leaves the published state as it was. ``replay`` is
+    recovery's in-place path: nothing reads the store before its open ends.
+    """
+
     def prepare(
         self,
         batch: tuple[StorageWrite, ...],
@@ -141,36 +158,94 @@ class _JsonlMemory(memory.MemoryStorage):
         *,
         after: _Prepared | None = None,
     ) -> _Prepared:
-        """Check one batch against the published state or an unpublished prefix."""
+        """Check one batch against the published state or an unpublished prefix.
+
+        A refusal from Durable's own checks undoes the batch on the candidate
+        (Memory's journal), so ``after``'s candidate stays the state that
+        preparation left, unless the undo did not finish: its ``unsettled``
+        then stays set and the candidate must be dropped (``_usable``).
+        """
         with self._lock:
             self._open()
-            if after is not None and after.base is not self._state:
-                raise RuntimeError("Cannot extend a stale preparation")
-            state = self._state if after is None else after.candidate
+            if after is not None:
+                if not self._published(after):
+                    raise RuntimeError("Cannot extend a stale preparation")
+                _usable(after)
             (trees,) = memory._admit((batch,), lambda *_: None)
-            if seq is None:
-                seq = state.next_seq
-            if type(seq) is not int:
-                raise RuntimeError("Expected an integer commit sequence")
-            if not state.next_seq <= seq <= SAFE_INTEGER:
-                raise RuntimeError(f"Commit sequence {seq} does not strictly increase")
+            # The seq is checked against the state the candidate copies, so
+            # an allocation failure of the copy never masks its refusal.
+            seq = _checked_seq(self._state if after is None else after.candidate, seq)
+            candidate = self._state.detached() if after is None else after.candidate
+            # Everything that allocates comes before ``_store`` changes the
+            # candidate, so no exception but an interrupt can leave the
+            # candidate advanced without its preparation; ``_store`` then
+            # finds no copy left to resolve.
             resolved = memory._resolve_copies(
-                trees, lambda id, at: memory._stored_at(state, id, at)
+                trees, lambda id, at: memory._stored_at(candidate, id, at)
             )
-            candidate = memory._prepare(replace(state, next_seq=seq), resolved)
             writes = (
                 batch
                 if resolved is trees
                 else tuple(StorageWrite(tree) for tree in resolved)
             )
-            return _Prepared(seq, writes, self._state, candidate)
+            base_seq = self._state.next_seq if after is None else after.base_seq
+            prepared = _Prepared(seq, writes, self._state, candidate, base_seq)
+            memory._store(candidate, resolved, [], seq)
+            return prepared
 
     def adopt(self, prepared: _Prepared) -> None:
         with self._lock:
             self._open()
-            if self._state is not prepared.base:
+            if not self._published(prepared):
                 raise RuntimeError("Cannot adopt a stale preparation")
+            _usable(prepared)
             self._state = prepared.candidate
+
+    def _published(self, prepared: _Prepared) -> bool:
+        """The published state is still the one the chain was prepared on."""
+        state = self._state
+        return state is prepared.base and state.next_seq == prepared.base_seq
+
+    def replay(self, batch: tuple[StorageWrite, ...], seq: int) -> None:
+        """Store one recovered marker's batch at its own seq, in place."""
+        with self._lock:
+            self._open()
+            (trees,) = memory._admit((batch,), lambda *_: None)
+            memory._store(self._state, trees, [], _checked_seq(self._state, seq))
+
+
+def _usable(prepared: _Prepared) -> None:
+    """The preparation is its candidate's last batch and the candidate whole.
+
+    A call's preparations share one candidate, so only the last one can be
+    extended or adopted; a candidate whose refused batch was not fully
+    undone, or that a batch advanced without returning its preparation
+    (an exception after ``_store``), is dropped.
+    """
+    candidate = prepared.candidate
+    if candidate.unsettled is not None:
+        raise RuntimeError("Cannot use a preparation whose candidate is unsettled")
+    if candidate.next_seq != prepared.seq + 1:
+        raise RuntimeError("Cannot use a preparation a later one extended")
+
+
+def _current(prepared: _Prepared) -> bool:
+    try:
+        _usable(prepared)
+    except RuntimeError:
+        return False
+    return True
+
+
+def _checked_seq(state: memory._State, seq: object) -> int:
+    """The batch's seq: the next one, or a given later one (recovery)."""
+    if seq is None:
+        seq = state.next_seq
+    elif type(seq) is not int:
+        raise RuntimeError("Expected an integer commit sequence")
+    if not state.next_seq <= seq <= SAFE_INTEGER:
+        raise RuntimeError(f"Commit sequence {seq} does not strictly increase")
+    return seq
 
 
 # Files --------------------------------------------------------------------------
@@ -362,20 +437,41 @@ class JsonlStorage:
     def commit(
         self, batches: tuple[tuple[StorageWrite, ...], ...], receive: Receive
     ) -> CommitResult:
-        """Append each prepared batch's sidecars, then all markers, then adopt."""
+        """Append each prepared batch's sidecars, then all markers, then adopt.
+
+        An exception that left the shared candidate other than the last
+        preparation made it (a refusal whose undo did not finish, or one
+        raised after ``_store`` stored the batch) is raised instead: the
+        earlier batches cannot be published from that candidate, so the
+        call stores nothing and the published state and files stay as they
+        were.
+        """
 
         with self._authority() as state:
             memory._admit(batches, receive)
-            prepared: list[_Prepared] = []
+            # Every slot and index exists before the batch changes the
+            # candidate, so keeping its preparation takes only assignments.
+            slots: list[_Prepared | None] = [None] * len(batches)
+            last: _Prepared | None = None
             refused: Exception | None = None
-            for batch in batches:
+            for index, batch in zip(range(len(batches)), batches, strict=True):
+                # Only the preparation is a refusal: an exception while
+                # keeping it propagates before anything is published.
                 try:
-                    prepared.append(
-                        state.prepare(batch, after=prepared[-1] if prepared else None)
-                    )
-                except Exception as error:  # noqa: BLE001 - Durable's own checks refuse the batch
-                    refused = error
+                    current = state.prepare(batch, after=last)
+                except BaseException as error:  # noqa: BLE001 - Durable's own checks refuse the batch
+                    # By type, not ``isinstance``, as Memory's commit: a
+                    # ``__class__`` property cannot pass process control as a
+                    # refusal.
+                    if not issubclass(type(error), Exception):
+                        raise
+                    if last is not None and not _current(last):
+                        raise
+                    refused = cast(Exception, error)
                     break
+                slots[index] = current
+                last = current
+            prepared = [p for p in slots if p is not None]
             if prepared:
                 self._publish(prepared)
         memory._receive(receive, [Seq(p.seq) for p in prepared], None)
@@ -414,7 +510,9 @@ class JsonlStorage:
             self._memory.adopt(prepared[-1])
         except BaseException as error:
             self._failure = error
-            if isinstance(error, Exception):
+            # By type, as preparation: a ``__class__`` property cannot turn
+            # process control into a poisoning error.
+            if issubclass(type(error), Exception):
                 raise JsonlStoragePoisonedError(
                     "JSONL storage is poisoned and must be reopened"
                 ) from error
@@ -651,7 +749,7 @@ class JsonlStorage:
         ]
         try:
             batch = tuple(StorageWrite(tree) for tree in writes)
-            self._memory.adopt(self._memory.prepare(batch, seq))
+            self._memory.replay(batch, seq)
         except Exception:  # noqa: BLE001 - its message may quote stored data
             raise JsonlCorruptionError(
                 f"Invalid committed state at sequence {seq}"

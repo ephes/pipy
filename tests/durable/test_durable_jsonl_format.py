@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from pipy_harness.native.durable import memory
 from pipy_harness.native.durable.codec import OwnedJson
 from pipy_harness.native.durable.jsonl import _JsonlMemory
 from pipy_harness.native.durable.jsonl_format import (
@@ -329,3 +330,50 @@ def test_retire_ignores_an_unvalidated_ordinal(extra):
     (op,) = marker["writes"]
     assert op == {"type": "document.retire", "id": 5, "ordinal": extra}
     assert type(op["id"]) is int
+
+
+def test_only_the_last_preparation_of_a_chain_is_adopted_or_extended():
+    # A call's preparations share one candidate (DE-memidx): an earlier one
+    # stands for a prefix the candidate has already moved past.
+    store = _JsonlMemory()
+    first = store.prepare((StorageWrite(CASES["mixed"][0]),))
+    second = store.prepare((), after=first)
+    with pytest.raises(RuntimeError, match="later one extended"):
+        store.adopt(first)
+    with pytest.raises(RuntimeError, match="later one extended"):
+        store.prepare((), after=first)
+    assert store.conversation(1) is None
+    store.adopt(second)
+    assert store.conversation(1) is not None and store.prepare(()).seq == 3
+
+
+@pytest.mark.parametrize("advance", ["replay", "commit"])
+def test_a_batch_applied_in_place_makes_a_preparation_stale(advance):
+    # Memory's own paths change the state in place and keep its identity.
+    store = _JsonlMemory()
+    candidate = store.prepare((StorageWrite(CASES["mixed"][0]),))
+    if advance == "replay":
+        store.replay((), 4)
+    else:
+        store.commit(((),), lambda *_: None)
+    with pytest.raises(RuntimeError, match="stale"):
+        store.adopt(candidate)
+    with pytest.raises(RuntimeError, match="stale"):
+        store.prepare((), after=candidate)
+    assert store.conversation(1) is None
+
+
+def test_the_seq_is_checked_before_the_state_is_copied(monkeypatch):
+    store = _JsonlMemory()
+    store.adopt(store.prepare((), seq=3))
+
+    def no_room(self):
+        raise MemoryError("no room for the candidate")
+
+    monkeypatch.setattr(memory._State, "detached", no_room)
+    with pytest.raises(RuntimeError, match="does not strictly increase"):
+        store.prepare((), seq=2)
+    with pytest.raises(RuntimeError, match="integer commit sequence"):
+        store.prepare((), seq=True)
+    with pytest.raises(MemoryError):
+        store.prepare((), seq=4)

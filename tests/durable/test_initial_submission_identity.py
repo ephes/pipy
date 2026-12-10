@@ -35,7 +35,7 @@ def stores(monkeypatch, request):
             if mode == "open":
                 previous = handles[path].inner
                 with previous._lock:
-                    inner._state = previous._state
+                    inner._state = previous._state.detached()
         handles[path] = ObservedStorage(inner)
         return handles[path]
 

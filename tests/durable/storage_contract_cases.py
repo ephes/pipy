@@ -118,16 +118,16 @@ class _MemoryView:
         return self._state.tables["task"][id].to_tree()
 
     def owners(self, task: int) -> tuple[int, ...]:
-        return self._state.owners.get(("taskId", task), ())
+        return tuple(self._state.owners.get(("taskId", task), ()))
 
     def task_status(self, status: str) -> tuple[int, ...]:
-        return self._state.statuses.get(("task", status), ())
+        return tuple(self._state.statuses.get(("task", status), ()))
 
     def entries(self, conversation: int) -> tuple[int, ...]:
-        return self._state.entries.get(conversation, ())
+        return tuple(self._state.entries.get(conversation, ()))
 
     def scope(self) -> tuple[int, ...]:
-        return self._state.scopes.get(("session",), ())
+        return tuple(self._state.scopes.get(("session",), ()))
 
     def document(self, id: int) -> Any:
         return self._state.documents[id].to_tree()
@@ -310,7 +310,7 @@ class MemoryBackend:
         return _MemoryView(store._state)
 
     def state(self, store: Any) -> Any:
-        return store._state
+        return store._state.detached()
 
     def set_next_seq(self, store: Any, value: int) -> None:
         store._state = replace(store._state, next_seq=value)
@@ -374,7 +374,9 @@ class JsonlBackend:
         return _MemoryView(self.inner(store)._memory._state)
 
     def state(self, store):
-        state = self.inner(store)._memory._state
+        # Detached, so a "nothing changed" comparison also fails on a batch
+        # applied to the published state in place.
+        state = self.inner(store)._memory._state.detached()
         return _durable_jsonl_state(state) if isinstance(store, Reopening) else state
 
     def at_commit(self, callback):

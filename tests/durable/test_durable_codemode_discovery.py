@@ -589,7 +589,7 @@ def test_memory_rerun_after_a_cut_answers_from_the_stored_record(
         if at == when:
             with storage._lock:
                 # Published states do not change: this is the store as of the cut.
-                held.append(storage._state)
+                held.append(storage._state.detached())
 
     first = host(session, tmp_path, "a", cut)
     first.submit(first.create())

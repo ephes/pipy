@@ -434,7 +434,10 @@ Python spellings of the durable SQLite Storage (DE03c, `native/durable/sqlite.py
   them) and its semantics for the four tables. `tests/durable/storage_contract_cases.py`
   runs Memory's own acceptance bodies over Memory, SQLite and SQLite reopened
   after every commit (Pi's `ReopeningStorage`); bodies that observe Memory
-  internals have variants that observe the same through backend hooks. Document
+  internals have variants that observe the same through backend hooks. Memory
+  applies a batch in place with sorted index lists and undoes a refused one
+  from a journal, so a commit no longer rebuilds or copies the whole store
+  ([DE-memidx](specs/2026-12-09-durable-memidx.md)). Document
   create/base-change/retire operations participate in mixed commits (DE03c2).
   S (DE04b1b2) adds supplied current delta batches with sequential detached
   object-root application, actual operation persistence and exact committed tail

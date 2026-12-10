@@ -2283,7 +2283,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
   that is neither stored whole nor undone raises from its commit without a
   receipt of its own and leaves the store refusing every later call.
   Behaviour, ordering and
-  refusals are unchanged.
+  refusals are unchanged. The portable JSONL store applies a call's
+  batches to a detached copy of its published state and swaps it in after
+  the markers are written, so a call that fails or is interrupted before
+  then still leaves the published state as it was (a refused batch still
+  publishes the batches before it); recovery replays each marker in place
+  instead of building a candidate state per marker.
 - DE16/P10 and DE17 are accepted (2026-12-09). Each condition of the
   DE16/P10 checklist and each DE17 criterion names passing tests on Memory
   and SQLite, process tests included; DE31a/DE31b's handle submit was the

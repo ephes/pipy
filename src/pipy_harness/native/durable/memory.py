@@ -4,13 +4,19 @@ Source-derived Pi durable 1.3.0 memory.ts/scan.ts, MIT (c)2025 Mario Zechner;
 notice: tests/fixtures/durable/UPSTREAM-LICENSE.txt. The batch ``commit`` follows
 release 1.5.0 memory.ts, and so do document history at a point and
 ``document.copy`` (DE27a: ``materializeDocument``, ``resolveDocumentCopies``).
-Session authority is not implemented.
+Like Pi's ``applyPreparedCommit``, a batch updates the stored state and its
+sorted indexes in place instead of rebuilding them (DE-memidx); a journal
+undoes a refused or interrupted batch. Session authority is not
+implemented.
 """
 
 from __future__ import annotations
 
+import sys
+from bisect import bisect_left
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field, replace
+from functools import partial
 from threading import Lock
 from typing import TypeAlias, TypeVar, cast
 
@@ -55,6 +61,8 @@ from .storage import (
 )
 
 T = TypeVar("T", bound=Record)
+_K = TypeVar("_K")
+_V = TypeVar("_V")
 
 
 def _units(value: str) -> bytes:
@@ -73,9 +81,11 @@ class _Revision:
     previous: _Revision | None
 
 
-@dataclass(frozen=True)
+@dataclass
 class _State:
-    # Published dictionaries never mutate. A commit owns a complete replacement.
+    # A batch changes these in place under the storage lock, recording each
+    # change in a ``_Journal`` that undoes it when the batch is refused. The
+    # index lists are sorted ascending and never empty (Pi keeps sorted arrays).
     tables: dict[str, dict[int, Record]] = field(
         default_factory=lambda: {
             k: {} for k in ("conversation", "entry", "task", "submission")
@@ -84,58 +94,164 @@ class _State:
     roles: dict[int, str] = field(default_factory=dict)
     entry_seqs: dict[int, int] = field(default_factory=dict)
     requests: dict[tuple[int, bytes], int] = field(default_factory=dict)
-    owners: dict[tuple[str, int], tuple[int, ...]] = field(default_factory=dict)
-    statuses: dict[tuple[str, str], tuple[int, ...]] = field(default_factory=dict)
-    entries: dict[int, tuple[int, ...]] = field(default_factory=dict)
-    heads: dict[int, tuple[int, ...]] = field(default_factory=dict)
+    owners: dict[tuple[str, int], list[int]] = field(default_factory=dict)
+    statuses: dict[tuple[str, str], list[int]] = field(default_factory=dict)
+    entries: dict[int, list[int]] = field(default_factory=dict)
+    heads: dict[int, list[int]] = field(default_factory=dict)
     documents: dict[int, StoredDocument] = field(default_factory=dict)
     addresses: dict[tuple[object, ...], int] = field(default_factory=dict)
-    scopes: dict[tuple[object, ...], tuple[int, ...]] = field(default_factory=dict)
-    # Every incarnation at an address, ascending (Pi ``DocumentAddressIndex.ids``).
-    incarnations: dict[tuple[object, ...], tuple[int, ...]] = field(
-        default_factory=dict
-    )
+    scopes: dict[tuple[object, ...], list[int]] = field(default_factory=dict)
+    # Every incarnation at an address, in creation order: ascending for minted
+    # IDs (Pi ``DocumentAddressIndex.ids``); at most one is alive at any seq.
+    incarnations: dict[tuple[object, ...], list[int]] = field(default_factory=dict)
     # The revisions of each rewindable document, newest first (DE27a).
     history: dict[int, _Revision] = field(default_factory=dict)
     next_id: int = 2
     next_seq: int = 1
+    # The seq of the batch that is changing the state; left set, that batch
+    # was neither stored whole nor undone, the store refuses every later call
+    # and no receipt for this seq is ever delivered (``_receive``).
+    unsettled: int | None = None
+
+    def detached(self) -> _State:
+        """A copy whose later in-place changes leave this state as it is.
+
+        Every map and index list is copied; records, stored documents and
+        revisions never change and are shared. JSONL prepares its candidate on
+        one (DE40b), and tests keep one as a crash image or as evidence.
+        """
+
+        def lists(index: dict[_K, list[int]]) -> dict[_K, list[int]]:
+            return {key: list(ids) for key, ids in index.items()}
+
+        return replace(
+            self,
+            tables={kind: dict(table) for kind, table in self.tables.items()},
+            roles=dict(self.roles),
+            entry_seqs=dict(self.entry_seqs),
+            requests=dict(self.requests),
+            owners=lists(self.owners),
+            statuses=lists(self.statuses),
+            entries=lists(self.entries),
+            heads=lists(self.heads),
+            documents=dict(self.documents),
+            addresses=dict(self.addresses),
+            scopes=lists(self.scopes),
+            incarnations=lists(self.incarnations),
+            history=dict(self.history),
+        )
 
 
 def _copy(record: T) -> T:
     return type(record)(record.to_tree())
 
 
-def _indexes(state: _State) -> _State:
-    owners: dict[tuple[str, int], list[int]] = {}
-    statuses: dict[tuple[str, str], list[int]] = {}
-    entries: dict[int, list[int]] = {}
-    heads: dict[int, list[int]] = {}
-    for kind, table in state.tables.items():
-        for id, record in sorted(table.items()):
-            value = record.to_tree()
-            if kind == "conversation" and "owner" in value:
-                owner = cast(dict[str, int], value["owner"])
-                for key in ("conversationId", "taskId"):
-                    owners.setdefault((key, owner[key]), []).append(id)
-            elif kind == "entry":
-                conversation = cast(int, value["conversationId"])
-                entries.setdefault(conversation, []).append(id)
-                if "head" in value:
-                    heads.setdefault(conversation, []).append(id)
-            elif kind in {"task", "submission"}:
-                status = (
-                    value["status"]
-                    if kind == "submission"
-                    else cast(dict[str, object], value["state"])["status"]
-                )
-                statuses.setdefault((kind, cast(str, status)), []).append(id)
-    return replace(
-        state,
-        owners={k: tuple(v) for k, v in owners.items()},
-        statuses={k: tuple(v) for k, v in statuses.items()},
-        entries={k: tuple(v) for k, v in entries.items()},
-        heads={k: tuple(v) for k, v in heads.items()},
+_UNDO_ATTEMPTS = 8
+_UNSETTLED = "MemoryStorage is unusable: a batch was neither stored nor undone"
+
+
+class _Journal:
+    """The inverse of each in-place change of one batch, newest last."""
+
+    __slots__ = ("_undo",)
+
+    def __init__(self) -> None:
+        self._undo: list[Callable[[], object]] = []
+
+    def put(self, mapping: dict[_K, _V], key: _K, value: _V) -> None:
+        if key in mapping:
+            self._undo.append(partial(mapping.__setitem__, key, mapping[key]))
+        else:
+            self._undo.append(partial(mapping.pop, key, None))
+        mapping[key] = value
+
+    def pop(self, mapping: dict[_K, _V], key: _K) -> None:
+        self._undo.append(partial(mapping.__setitem__, key, mapping[key]))
+        del mapping[key]
+
+    def counter(self, state: _State, name: str, value: int) -> None:
+        self._undo.append(partial(setattr, state, name, getattr(state, name)))
+        setattr(state, name, value)
+
+    # Each inverse is recorded before its change and tolerates the change not
+    # having happened, so an exception between the two still undoes exactly.
+
+    def insert(self, index: dict[_K, list[int]], key: _K, id: int) -> None:
+        """Insert ``id`` into the sorted list at ``key``, creating it if needed."""
+        ids = index.get(key)
+        if ids is None:
+            ids = []
+            self.put(index, key, ids)
+        self._undo.append(partial(_discard, ids, id))
+        ids.insert(bisect_left(ids, id), id)
+
+    def remove(self, index: dict[_K, list[int]], key: _K, id: int) -> None:
+        """Remove ``id`` from the sorted list at ``key``; drop an emptied list."""
+        ids = index[key]
+        self._undo.append(partial(_restore, ids, id))
+        del ids[bisect_left(ids, id)]
+        if not ids:
+            self.pop(index, key)
+
+    def append(self, index: dict[_K, list[int]], key: _K, id: int) -> None:
+        ids = index.get(key)
+        if ids is None:
+            ids = []
+            self.put(index, key, ids)
+        self._undo.append(partial(_unappend, ids, id))
+        ids.append(id)
+
+    def receipt(self, seqs: list[Seq], seq: Seq) -> None:
+        """Record the batch's seq last, so a stored batch always has one."""
+        self._undo.append(partial(_unappend, seqs, seq))
+        seqs.append(seq)
+
+    def undo(self) -> None:
+        """Undo every recorded change, newest first.
+
+        Every inverse is idempotent and leaves the journal only after it ran,
+        so an undo stopped anywhere is completed by running it again; ``_store``
+        does.
+        """
+        while self._undo:
+            self._undo[-1]()
+            self._undo.pop()
+
+
+def _discard(ids: list[int], id: int) -> None:
+    position = bisect_left(ids, id)
+    if position < len(ids) and ids[position] == id:
+        del ids[position]
+
+
+def _restore(ids: list[int], id: int) -> None:
+    position = bisect_left(ids, id)
+    if position == len(ids) or ids[position] != id:
+        ids.insert(position, id)
+
+
+def _unappend(items: list[_V], item: _V) -> None:
+    if items and items[-1] == item:
+        items.pop()
+
+
+def _index_keys(kind: str, value: dict[str, object]) -> list[tuple[str, object]]:
+    """The ``_State`` index name and key each under which a record is listed."""
+    if kind == "conversation":
+        if "owner" not in value:
+            return []
+        owner = cast(dict[str, int], value["owner"])
+        return [("owners", (key, owner[key])) for key in ("conversationId", "taskId")]
+    if kind == "entry":
+        conversation = cast(int, value["conversationId"])
+        keys: list[tuple[str, object]] = [("entries", conversation)]
+        return keys + [("heads", conversation)] if "head" in value else keys
+    status = (
+        value["status"]
+        if kind == "submission"
+        else cast(dict[str, object], value["state"])["status"]
     )
+    return [("statuses", (kind, cast(str, status)))]
 
 
 def _request(value: dict[str, object]) -> tuple[int, bytes] | None:
@@ -168,48 +284,100 @@ def _admit(batches: object, receive: object) -> list[list[dict[str, object]]]:
     ]
 
 
-def _receive(receive: Receive, seqs: list[Seq], failure: BaseException | None) -> None:
-    """Deliver the stored batches' receipts in order, then raise ``failure``."""
+def _receive(
+    receive: Receive,
+    seqs: list[Seq],
+    failure: BaseException | None,
+    state: _State | None = None,
+) -> None:
+    """Deliver the stored batches' receipts in order, then raise ``failure``.
+
+    Memory passes its ``state``: each seq is checked against
+    ``state.unsettled`` right before its receipt,
+    so a seq left behind by a batch neither stored nor undone is never
+    delivered, however an interrupt cut the commit before this point (an
+    interrupt can only drop receipts, never add one).
+    """
     try:
         for index, seq in enumerate(seqs):
+            if state is not None and seq == state.unsettled:
+                break
             receive(index, seq)
     finally:
         if failure is not None:
             raise failure
 
 
-def _prepare(state: _State, trees: list[dict[str, object]]) -> _State:
-    """Durable's own checks of one admitted batch, and its complete candidate.
+def _store(
+    state: _State,
+    trees: list[dict[str, object]],
+    seqs: list[Seq],
+    seq: int | None = None,
+) -> list[dict[str, object]]:
+    """Durable's own checks of one admitted batch, applied to ``state`` in place.
 
-    Nothing of ``state`` changes, so a failure refuses just this batch (Pi 1.5
-    ``prepareCommit``).
+    Every change is journaled; any exception, also a process-control one,
+    undoes them all before it propagates, so a failure refuses just this batch
+    and leaves ``state`` as it was (Pi 1.5 ``prepareCommit``). An undo that
+    cannot finish (an inverse failing every retry, a second interrupt) leaves
+    ``state.unsettled`` set instead, and the store refuses every later call
+    (``MemoryStorage._open``). A stored
+    batch's seq is appended to ``seqs`` as its last journaled change, so the
+    state and the receipts stay together whatever interrupts them. The batch
+    is stored at ``seq`` (JSONL replays a marker's own; default: the next)
+    and its writes are returned with each ``document.copy`` resolved.
     """
-    if state.next_seq > SAFE_INTEGER:
-        raise RuntimeError(
-            f"Commit sequence {state.next_seq} does not strictly increase"
-        )
+    if seq is None:
+        seq = state.next_seq
+    if not state.next_seq <= seq <= SAFE_INTEGER:
+        raise RuntimeError(f"Commit sequence {seq} does not strictly increase")
     trees = _resolve_copies(trees, lambda id, at: _stored_at(state, id, at))
     _claims(state, trees)
     actions = _document_actions(trees)
-    candidate = replace(
-        state,
-        tables={k: dict(v) for k, v in state.tables.items()},
-        roles=dict(state.roles),
-        entry_seqs=dict(state.entry_seqs),
-        requests=dict(state.requests),
-        documents=dict(state.documents),
-        addresses=dict(state.addresses),
-        incarnations=dict(state.incarnations),
-        history=dict(state.history),
-        next_seq=state.next_seq + 1,
-    )
-    for write in trees:
-        if not cast(str, write["type"]).startswith("document."):
-            candidate = _write(candidate, write, state.next_seq)
-    candidate, live_counts = _prepare_documents(
-        state, candidate, actions, state.next_seq
-    )
-    return _validate_document_candidate(_indexes(candidate), live_counts)
+    journal = _Journal()
+    try:
+        # Set before the first change, cleared only once the batch is stored
+        # with its receipt or fully undone: whatever ends this function in
+        # between leaves it set, and the store refuses every later call
+        # (``MemoryStorage._open``) instead of serving a state that equals no
+        # committed one.
+        # Only calls and stores in this block, no loop: a compiler may place
+        # a loop's jump back (a signal check) outside the handler's range
+        # (CPython 3.14 does for a loop's ``continue`` edge).
+        state.unsettled = seq
+        journal.counter(state, "next_seq", seq + 1)
+        _write_tables(state, journal, trees, seq)
+        live_counts = _store_documents(state, journal, actions, seq)
+        _validate_document_candidate(state, live_counts)
+        journal.receipt(seqs, Seq(seq))
+        state.unsettled = None
+    except BaseException:
+        # A signal's exception (``KeyboardInterrupt``) is raised only where
+        # CPython checks for pending calls: at a function's entry, a loop's
+        # jump back and after a call (a Python trace function adds every
+        # line). From the refusal to the ``try`` below there is none (local
+        # stores only, no call: the retry is inline), so one signal anywhere
+        # from the refusal to the end of the undo is caught and the undo
+        # rerun. Anything that still ends the undo early (an inverse failing
+        # _UNDO_ATTEMPTS times, a second signal on this loop's jump back, a
+        # signal pending as an inverse fails: it is raised at the handler's
+        # first call or the jump back) leaves ``unsettled`` set. The first process-control exception, the
+        # refusal's own or one from the undo, propagates; else the refusal.
+        interrupt: BaseException | None = None
+        attempts = 0
+        while attempts < _UNDO_ATTEMPTS:
+            try:
+                journal.undo()
+                state.unsettled = None
+                break
+            except BaseException as error:  # noqa: BLE001 - raised after the undo
+                if interrupt is None and not issubclass(type(error), Exception):
+                    interrupt = error
+                attempts += 1
+        if interrupt is not None and issubclass(type(sys.exception()), Exception):
+            raise interrupt
+        raise
+    return trees
 
 
 def _claims(state: _State, trees: list[dict[str, object]]) -> None:
@@ -322,55 +490,56 @@ def _materialize_current(
     return StoredDocument(materialized)
 
 
-def _prepare_documents(
-    previous: _State, candidate: _State, actions: dict[int, dict[str, object]], seq: int
-) -> tuple[_State, dict[tuple[object, ...], int]]:
+def _store_documents(
+    state: _State, journal: _Journal, actions: dict[int, dict[str, object]], seq: int
+) -> dict[tuple[object, ...], int]:
+    """Materialize and count every action against the addresses before the
+    batch, then apply them; return the live count at each touched address."""
     live_counts: dict[tuple[object, ...], int] = {}
+    prepared = []
     for id, action in actions.items():
-        document = _materialize_current(previous.documents.get(id), id, action, seq)
+        document = _materialize_current(state.documents.get(id), id, action, seq)
         record = cast(dict[str, object], document.to_tree()["record"])
         key = _address_key(record)
-        current = previous.addresses.get(key)
+        current = state.addresses.get(key)
         count = live_counts.get(key, 0 if current is None else 1)
         if action.get("retire") and current == id:
             count -= 1
         if "create" in action and not action.get("retire"):
             count += 1
         live_counts[key] = count
-        candidate.documents[id] = document
+        prepared.append((id, action, document, record, key))
+    for id, action, document, record, key in prepared:
+        journal.put(state.documents, id, document)
         if record.get("history") == "rewindable" and "content" in action:
             # Rewindable history keeps every revision (Pi spec 3.5); a
             # current-only document keeps just the materialized current value.
-            candidate.history[id] = _Revision(
-                seq, OwnedJson(action["content"]), previous.history.get(id)
+            revision = _Revision(
+                seq, OwnedJson(action["content"]), state.history.get(id)
             )
+            journal.put(state.history, id, revision)
         if "create" in action:
-            candidate.incarnations[key] = candidate.incarnations.get(key, ()) + (id,)
-            candidate.roles[id] = "document"
-            candidate = replace(candidate, next_id=max(candidate.next_id, id + 1))
+            journal.append(state.incarnations, key, id)
+            journal.put(state.roles, id, "document")
+            scope = _scope_key(cast(dict[str, object], record["scope"]))
+            journal.insert(state.scopes, scope, id)
+            if id >= state.next_id:
+                journal.counter(state, "next_id", id + 1)
         # Source order can create a replacement before the old retirement.
-        if action.get("retire") and candidate.addresses.get(key) == id:
-            del candidate.addresses[key]
+        if action.get("retire") and state.addresses.get(key) == id:
+            journal.pop(state.addresses, key)
         if "create" in action and not action.get("retire"):
-            candidate.addresses[key] = id
-    scopes: dict[tuple[object, ...], list[int]] = {}
-    for id, stored in sorted(candidate.documents.items()):
-        record = cast(dict[str, object], stored.to_tree()["record"])
-        scopes.setdefault(
-            _scope_key(cast(dict[str, object], record["scope"])), []
-        ).append(id)
-    candidate = replace(candidate, scopes={k: tuple(v) for k, v in scopes.items()})
-    return candidate, live_counts
+            journal.put(state.addresses, key, id)
+    return live_counts
 
 
 def _validate_document_candidate(
     candidate: _State, live_counts: dict[tuple[object, ...], int]
-) -> _State:
-    # Final cardinality, after all supported table/document preparation. Never
-    # publish a partial candidate, including on a late conflict/allocation fault.
+) -> None:
+    # Final cardinality, after all supported table/document preparation. A
+    # late conflict/allocation fault here undoes the whole batch.
     if any(count > 1 for count in live_counts.values()):
         raise RuntimeError("Document address already has a current incarnation")
-    return candidate
 
 
 def _point(at: object) -> int | None:
@@ -511,23 +680,45 @@ def _copied(
     return {"type": "document.create", "record": record, "content": content}
 
 
-def _write(state: _State, write: dict[str, object], seq: int) -> _State:
+def _write_tables(
+    state: _State, journal: _Journal, trees: list[dict[str, object]], seq: int
+) -> None:
+    for write in trees:
+        if not cast(str, write["type"]).startswith("document."):
+            _write(state, journal, write, seq)
+
+
+def _write(
+    state: _State, journal: _Journal, write: dict[str, object], seq: int
+) -> None:
     kind = cast(str, write["type"])
     record = RECORD_TYPES[kind](write["value"])
     id = record.id
-    previous = state.tables[kind].get(id)
+    value = record.to_tree()
+    stored = state.tables[kind].get(id)
+    previous = None if stored is None else stored.to_tree()
     if kind == "submission":
-        key = None if previous is None else _request(previous.to_tree())
+        key = None if previous is None else _request(previous)
         if key is not None and state.requests.get(key) == id:
-            del state.requests[key]
-        key = _request(record.to_tree())
+            journal.pop(state.requests, key)
+        key = _request(value)
         if key is not None:
-            state.requests[key] = id
-    state.tables[kind][id] = record
-    state.roles[id] = kind
+            journal.put(state.requests, key, id)
+    journal.put(state.tables[kind], id, record)
+    journal.put(state.roles, id, kind)
     if kind == "entry":
-        state.entry_seqs[id] = seq
-    return replace(state, next_id=max(state.next_id, id + 1))
+        journal.put(state.entry_seqs, id, seq)
+    # Move the record between index lists only where its keys changed.
+    old = [] if previous is None else _index_keys(kind, previous)
+    new = _index_keys(kind, value)
+    for name, index_key in old:
+        if (name, index_key) not in new:
+            journal.remove(getattr(state, name), index_key, id)
+    for name, index_key in new:
+        if (name, index_key) not in old:
+            journal.insert(getattr(state, name), index_key, id)
+    if id >= state.next_id:
+        journal.counter(state, "next_id", id + 1)
 
 
 def _start(
@@ -568,16 +759,20 @@ class MemoryStorage:
     def _open(self) -> None:
         if self._closed:
             raise StorageClosedError("MemoryStorage is closed")
+        if self._state.unsettled is not None:
+            raise StorageClosedError(_UNSETTLED)
 
     def commit(
         self, batches: tuple[tuple[StorageWrite, ...], ...], receive: Receive
     ) -> CommitResult:
         """Store each batch at once, checked against the earlier ones (Pi 1.5).
 
-        A batch's preparation is the whole of Durable's checks and changes
-        nothing, so any ``Exception`` from it refuses that batch and the call
-        stops there. The receipts follow the last stored batch, outside the
-        lock; a process-control exception is raised after them.
+        A batch is checked and applied in place by ``_store``, which undoes it
+        on any exception, so an ``Exception`` raised before the batch was
+        stored refuses that batch and the call stops there. The receipts follow the last stored batch, outside the
+        lock; a process-control exception, any exception after a batch was
+        stored, and a refusal whose undo did not finish (as
+        ``StorageClosedError``) are raised after them.
         """
         seqs: list[Seq] = []
         refused: Exception | None = None
@@ -587,16 +782,29 @@ class MemoryStorage:
             admitted = _admit(batches, receive)
             try:
                 for trees in admitted:
+                    stored = len(seqs)
                     try:
-                        candidate = _prepare(self._state, trees)
-                    except Exception as error:  # noqa: BLE001 - Durable's own checks refuse the batch
-                        refused = error
+                        _store(self._state, trees, seqs)
+                    except BaseException as error:  # noqa: BLE001 - Durable's own checks refuse the batch
+                        # A batch neither stored nor undone is a backend
+                        # failure, raised after the earlier receipts (a seq
+                        # its undo left behind is no receipt: ``_receive``).
+                        if self._state.unsettled is not None:
+                            if issubclass(type(error), Exception):
+                                raise StorageClosedError(_UNSETTLED) from error
+                            raise
+                        # Only a batch that left no seq was refused; an
+                        # exception after it was stored is raised after its
+                        # receipt.
+                        if len(seqs) > stored or not issubclass(type(error), Exception):
+                            raise
+                        # By type, not ``isinstance``: a ``__class__``
+                        # property cannot pass process control as a refusal.
+                        refused = cast(Exception, error)
                         break
-                    seqs.append(Seq(self._state.next_seq))
-                    self._state = candidate
             except BaseException as error:  # noqa: BLE001 - raised after the stored batches' receipts
                 failure = error
-        _receive(receive, seqs, failure)
+        _receive(receive, seqs, failure, self._state)
         return CommitResult(len(seqs), refused)
 
     def mint_id(self) -> int:
@@ -605,6 +813,8 @@ class MemoryStorage:
             id = self._state.next_id
             if id > SAFE_INTEGER:
                 raise RuntimeError("ID space is exhausted")
+            # A new state object (it shares every map): a JSONL candidate
+            # prepared before the mint is then stale (``_JsonlMemory.adopt``).
             self._state = replace(self._state, next_id=id + 1)
             return id
 

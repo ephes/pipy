@@ -404,7 +404,9 @@ value and equals the committed newest 50; serialized calls never folding the
 frame in flight; past 10,000 pending operations one `[["r", value]]` with at
 most `max` entries (101 entry commits, then three inbox commits of 4,000
 object sets each, on every backend; until 2026-12-08 6,000 entry commits over
-Memory only, which raced the 60 s async bound on a loaded machine); a long-lived
+Memory only, which raced the 60 s async bound on a loaded machine, because
+Memory then rebuilt its indexes every commit; [DE-memidx](2026-12-09-durable-memidx.md)
+makes that incremental); a long-lived
 watch keeps no entry that left its window (`gc.get_referrers`; `EntryRecord`
 takes no weak reference); the mount shared with observers and other watches,
 dropped with the last; held commits; refusals; ends `ended` at close (also

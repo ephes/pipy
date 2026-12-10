@@ -143,9 +143,9 @@ class Rig:
             if self.backend == "sqlite":
                 return sqlite_rows(self.path)
             with inner._lock:
-                # Published states do not mutate. Holding the actual incarnation
-                # also detects an otherwise identical Memory commit/mint.
-                return inner._state
+                # Memory changes its state in place: keep a detached copy. Its
+                # counters also detect an otherwise identical commit or mint.
+                return inner._state.detached()
 
         return self.session.read_on_line(capture)
 
@@ -156,7 +156,7 @@ class Rig:
         state, commits, mints = before
         after = self.snapshot()
         if self.backend == "memory":
-            assert after is state
+            assert after == state
         else:
             assert after == state
         assert len(self.storage.commits) == commits

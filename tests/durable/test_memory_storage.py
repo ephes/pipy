@@ -82,6 +82,51 @@ def ids(page):
     return [record.id for record in page.items]
 
 
+def snapshot(state):
+    """A detached copy of Memory's complete state, for "nothing changed".
+
+    Memory changes its state in place and undoes a refused batch, so the
+    state object itself stays the same and only its contents can be compared.
+    """
+
+    def history(revision):
+        revisions = []
+        while revision is not None:
+            revisions.append((revision.seq, revision.content.thaw()))
+            revision = revision.previous
+        return revisions
+
+    indexes = (
+        "roles",
+        "entry_seqs",
+        "requests",
+        "owners",
+        "statuses",
+        "entries",
+        "heads",
+        "addresses",
+        "scopes",
+        "incarnations",
+    )
+    return {
+        "tables": {
+            kind: {id: record.to_tree() for id, record in table.items()}
+            for kind, table in state.tables.items()
+        },
+        "documents": {id: stored.to_tree() for id, stored in state.documents.items()},
+        "history": {id: history(revision) for id, revision in state.history.items()},
+        **{
+            name: {
+                key: tuple(value) if isinstance(value, list) else value
+                for key, value in getattr(state, name).items()
+            }
+            for name in indexes
+        },
+        "next_id": state.next_id,
+        "next_seq": state.next_seq,
+    }
+
+
 def test_root_global_namespace_mint_seq_empty_and_exhaustion():
     store = MemoryStorage()
     assert store.conversation(1) is None
@@ -105,7 +150,7 @@ def test_root_global_namespace_mint_seq_empty_and_exhaustion():
 def test_supported_last_failure_does_not_leak_any_table_index_or_counter():
     store = root()
     commit(store, entry(2), task(3), submission(4))
-    before = store._state
+    before = snapshot(store._state)
     with pytest.raises(RuntimeError, match="written more than once"):
         commit(
             store,
@@ -118,7 +163,7 @@ def test_supported_last_failure_does_not_leak_any_table_index_or_counter():
             entry(11),
             entry(11),
         )
-    assert store._state is before
+    assert snapshot(store._state) == before
     assert store.conversation(10) is None and store.entry(11) is None
     assert (
         ids(store.scan_conversations(ConversationQuery({"ownerTaskId": 3}), 10)) == []
@@ -134,23 +179,24 @@ def test_candidate_index_failure_is_reached_after_preparation_and_is_atomic(
     monkeypatch,
 ):
     store = root()
-    before = store._state
+    before = snapshot(store._state)
     observed = []
-    original = memory._indexes
+    original = memory._validate_document_candidate
 
-    def failure(candidate):
+    def failure(candidate, counts):
         assert candidate.tables["entry"][100].to_tree()["data"] == {"x": [None]}
         assert candidate.requests[(1, b"\x00x")] == 102
+        assert tuple(candidate.statuses[("task", "pending")]) == (101,)
         observed.append(candidate)
         raise RuntimeError("injected preparation fault")
 
-    monkeypatch.setattr(memory, "_indexes", failure)
+    monkeypatch.setattr(memory, "_validate_document_candidate", failure)
     with pytest.raises(RuntimeError, match="injected preparation fault"):
         commit(store, entry(100, data={"x": [None]}), task(101), submission(102))
-    assert len(observed) == 1 and store._state is before
+    assert len(observed) == 1 and snapshot(store._state) == before
     assert store.entry(100) is None and store.task(101) is None
     assert store.submission_by_request(1, "x") is None
-    monkeypatch.setattr(memory, "_indexes", original)
+    monkeypatch.setattr(memory, "_validate_document_candidate", original)
     assert store.mint_id() == 2 and commit(store, entry(2)) == 2
 
 
@@ -377,16 +423,16 @@ def test_one_authority_linearizes_real_contended_operations(monkeypatch, contend
     ready, release = threading.Event(), threading.Event()
     authority = WitnessLock()
     store._lock = authority
-    original = memory._indexes
+    original = memory._validate_document_candidate
 
-    def barrier(candidate):
+    def barrier(candidate, counts):
         if threading.current_thread().name.startswith("writer"):
             assert set(candidate.tables["entry"]) == {100, 101}
             ready.set()
             assert release.wait(5)
-        return original(candidate)
+        return original(candidate, counts)
 
-    monkeypatch.setattr(memory, "_indexes", barrier)
+    monkeypatch.setattr(memory, "_validate_document_candidate", barrier)
     first = ThreadPoolExecutor(1, thread_name_prefix="writer")
     second = ThreadPoolExecutor(1, thread_name_prefix="contender")
     try:
@@ -428,10 +474,10 @@ def test_sequence_exhaustion_refuses_without_corrupting_state():
     store = root()
     store._state = replace(store._state, next_seq=SAFE_INTEGER)
     assert commit(store, entry(2)) == SAFE_INTEGER
-    before = store._state
+    before = snapshot(store._state)
     with pytest.raises(RuntimeError, match="sequence"):
         commit(store, entry(3))
-    assert store._state is before and store.conversation(1).id == 1
+    assert snapshot(store._state) == before and store.conversation(1).id == 1
 
 
 def test_request_winner_removal_has_no_fallback_and_legacy_cursor_uses_table_default():
@@ -780,10 +826,10 @@ def test_document_supported_failures_are_atomic_and_ordinary_errors(writes, mess
     ]
     if "content command" in message:
         writes = [{**w, "id": 5} if w.get("id") == 3 else w for w in writes]
-    before = store._state
+    before = snapshot(store._state)
     with pytest.raises(RuntimeError, match=message) as failed:
         commit(store, entry(100), task(3, "running"), submission(4, "new"), *writes)
-    assert type(failed.value) is RuntimeError and store._state is before
+    assert type(failed.value) is RuntimeError and snapshot(store._state) == before
     assert (
         store.entry(100) is None
         and store.task(3).to_tree()["state"]["status"] == "pending"
@@ -816,16 +862,16 @@ def test_document_late_candidate_failure_rolls_back_tables_docs_indexes_and_coun
     store = root()
     commit(store, entry(2, head=2), task(3), submission(4), create_document(5))
     assert store.mint_id() == 6  # Already-minted gap remains minted.
-    before = store._state
+    before = snapshot(store._state)
     original = memory._validate_document_candidate
     witnessed = []
 
     def validator(candidate, counts):
-        assert candidate is not before and candidate.tables["entry"][100]
+        assert candidate.tables["entry"][100]
         assert candidate.tables["task"][3].to_tree()["state"]["status"] == "running"
-        assert candidate.owners[("taskId", 3)] == (99,)
-        assert candidate.statuses[("task", "running")] == (3,)
-        assert candidate.entries[1] == (2, 100)
+        assert tuple(candidate.owners[("taskId", 3)]) == (99,)
+        assert tuple(candidate.statuses[("task", "running")]) == (3,)
+        assert tuple(candidate.entries[1]) == (2, 100)
         assert candidate.requests[(1, memory._units("new"))] == 4
         assert candidate.documents[101].to_tree()["value"] == {"prepared": True}
         assert 101 in candidate.scopes[memory._scope_key(SESSION)]
@@ -853,7 +899,7 @@ def test_document_late_candidate_failure_rolls_back_tables_docs_indexes_and_coun
         match="allocation|current incarnation",
     ):
         commit(store, *writes)
-    assert len(witnessed) == 1 and store._state is before
+    assert len(witnessed) == 1 and snapshot(store._state) == before
     assert store.conversation(99) is None
     assert (
         store.scan_conversations(ConversationQuery({"ownerTaskId": 3}), 10).items == ()
@@ -984,18 +1030,18 @@ def test_mixed_document_candidate_uses_same_contended_authority(monkeypatch, con
     store._lock = authority
     ready = threading.Event()
     release = threading.Event()
-    original = memory._indexes
+    original = memory._validate_document_candidate
 
-    def barrier(candidate):
+    def barrier(candidate, counts):
         if threading.current_thread().name.startswith("writer"):
             assert candidate.documents[102] and candidate.tables["entry"][100]
             ready.set()
             assert release.wait(5)
             if contender == "failure":
                 raise MemoryError("mixed preparation failure")
-        return original(candidate)
+        return original(candidate, counts)
 
-    monkeypatch.setattr(memory, "_indexes", barrier)
+    monkeypatch.setattr(memory, "_validate_document_candidate", barrier)
     first = ThreadPoolExecutor(1, thread_name_prefix="writer")
     second = ThreadPoolExecutor(1, thread_name_prefix="contender")
     try:
@@ -1065,7 +1111,7 @@ def test_mixed_document_candidate_uses_same_contended_authority(monkeypatch, con
 def test_a_refused_copy_does_not_publish_the_rest_of_its_batch():
     store = root()
     commit(store, create_document(2))
-    before = store._state
+    before = snapshot(store._state)
     # Only conversation documents copy (Pi ``resolveDocumentCopies``).
     final = {
         "type": "document.copy",
@@ -1075,7 +1121,7 @@ def test_a_refused_copy_does_not_publish_the_rest_of_its_batch():
     with pytest.raises(RuntimeError, match="Document copy 101 was rejected"):
         commit(store, entry(100), create_document(102, key="supported"), final)
     assert (
-        store._state is before
+        snapshot(store._state) == before
         and store.entry(100) is None
         and store.document(102) is None
     )
@@ -1167,13 +1213,13 @@ def test_document_point_ingress_rejects_foreign_without_any_hook(kind, method):
     calls = []
     value = _foreign_point(kind, calls)
     calls.clear()  # Construction is outside the public call's evidence boundary.
-    before = store._state
+    before = snapshot(store._state)
     try:
         with pytest.raises(ValueError) as failure:
             _point_call(store, method, value)
         assert not isinstance(failure.value, UnsupportedStorageOperation)
         assert calls == []
-        assert store._state is before and not store._lock.locked()
+        assert snapshot(store._state) == before and not store._lock.locked()
     finally:
         store.close()
 
