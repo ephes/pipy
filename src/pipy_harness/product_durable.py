@@ -82,7 +82,12 @@ from pipy_harness.native.workspace_context import (
     default_workspace_instruction_loader,
     empty_workspace_instruction_loader,
 )
-from pipy_harness.ordinary_session_transition import Operation, prepare_transition
+from pipy_harness.ordinary_session_transition import (
+    CLOSE_FAILED,
+    Operation,
+    prepare_transition,
+    release_source,
+)
 from pipy_harness.product_api import ProductSession
 
 _CREATE = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
@@ -555,6 +560,7 @@ class DurableBackedProductSession(ProductSession):
                 raise RuntimeError("product session is closed")
             self._settle_abort()
             sync = self._sync
+            released = [True]
 
             async def move() -> ProductSessionTransitionResult:
                 source = sync._product
@@ -566,18 +572,19 @@ class DurableBackedProductSession(ProductSession):
                         sync._watch.stop()
                         sync._watch = None
                     sync._product = replacement
-                    await source.close()
+                    released[0] = await release_source(source)
                 return result
 
             before = sync._product
             try:
                 result = sync._call(move)
             finally:
-                # The replacement is installed before the source closes: a
-                # failed close still leaves the lifetime on the replacement,
-                # so its view is rebuilt before the failure is raised.
+                # The lifetime is on the replacement once it is installed,
+                # also when the call is cancelled while the source closes.
                 if sync._product is not before:
                     self._bind_view()
+            if not released[0] and self._diagnostic is not None:
+                self._diagnostic(f"pipy: {CLOSE_FAILED}\n")
             return result
 
     def snapshot(self) -> CodingSessionResultSnapshot:

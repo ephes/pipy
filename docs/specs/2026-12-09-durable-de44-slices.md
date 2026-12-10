@@ -294,7 +294,16 @@ DE44c–g refusals below for file children, names, picker edits and switches.
   of `pipy durable rpc` relies on. (3) `get_fork_messages` refused a whole
   branch after a later tool call; it lists the eligible prefix. (4) The
   `-r` picker drew on stderr while the startup check tests stdin and
-  stdout; it draws on stdout again, as the ordinary picker.
+  stdout; it drew on stdout after round 1.
+- *Rebase review round 2 (repair delta).* Three accepted findings, two
+  caused by the round-1 repairs, fixed with a simpler design: a failed
+  close of the source no longer fails the transition anywhere (the SDK
+  raised, RPC answered the same error as a refusal, so a client could not
+  tell that the key scope changed); it is one diagnostic (`CLOSE_FAILED`,
+  `release_source`) and the transition reports completed, the terminal's
+  notice after its redraw. The picker draws on stderr again and `-r` opens
+  it only when stdin, stdout and stderr are terminals, so `--mode json -r`
+  keeps stdout for the result.
 
 Worker decisions (DE44a):
 

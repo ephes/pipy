@@ -306,6 +306,7 @@ def test_resume_flag_tty_cancel_aborts(tmp_path, monkeypatch, capfd) -> None:
 
     # Force the TTY path and a cancelled picker (returns None).
     monkeypatch.setattr("pipy_harness.cli._startup_stdin_is_tty", lambda: True)
+    monkeypatch.setattr("pipy_harness.tui_durable._stderr_is_tty", lambda: True)
     monkeypatch.setattr(
         "pipy_harness.tui_durable.pick_session",
         lambda *args: None,

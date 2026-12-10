@@ -708,7 +708,8 @@ def test_outer_session_moves_bind_the_lifetime_tools(
 
 def test_a_failed_source_close_keeps_the_replacement(tmp_path, worker, monkeypatch):
     """The terminal is on the replacement once it is installed: a failed
-    close of the source is one notice (review round 1)."""
+    close of the source is one notice after the redraw (DE44a2 rebase
+    reviews 1 and 2)."""
     from types import SimpleNamespace
 
     from pipy_harness import ordinary_session_transition
@@ -729,7 +730,8 @@ def test_a_failed_source_close_keeps_the_replacement(tmp_path, worker, monkeypat
         )
 
     async def shown():
-        return None
+        # The redraw clears the transcript, as ``_show_fork`` does.
+        terminal.transcript.replace_conversation(())
 
     monkeypatch.setattr(ordinary_session_transition, "prepare_transition", prepared)
     monkeypatch.setattr(session, "_show_fork", shown)

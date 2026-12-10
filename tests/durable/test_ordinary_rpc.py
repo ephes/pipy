@@ -1004,7 +1004,9 @@ def test_rpc_transitions_replay_nothing_and_scope_keys(tmp_path, monkeypatch):
         assert rpc.close() == 0
 
 
-def test_rpc_a_failed_source_close_still_binds_the_replacement(tmp_path, monkeypatch):
+def test_rpc_a_failed_source_close_still_completes_the_transition(
+    tmp_path, monkeypatch
+):
     from pipy_harness import durable_product_api
 
     monkeypatch.setenv(ENV, "1")
@@ -1025,7 +1027,9 @@ def test_rpc_a_failed_source_close_still_binds_the_replacement(tmp_path, monkeyp
         rpc.until(ends(1))
         parent = ask(rpc, {"id": "s", "type": "get_state"})["data"]
         armed.append(True)
-        assert not ask(rpc, {"id": "c", "type": "clone"})["success"]
+        # The transition completed: success, and one diagnostic line.
+        assert ask(rpc, {"id": "c", "type": "clone"})["success"]
+        assert "did not close cleanly" in rpc.errors.read_text()
         child = ask(rpc, {"id": "s2", "type": "get_state"})["data"]
         assert child["sessionId"] != parent["sessionId"]
         assert ask(rpc, {"id": "p2", "type": "prompt", "message": "CHILD"})["success"]

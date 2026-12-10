@@ -221,6 +221,8 @@ class DurableTerminalSession:
     # the binding.
     _admit: Callable[[str], str | None] | None = None
     _outer_sessions = False
+    # A transition's source failed to close (shown after the redraw).
+    _close_failed = False
 
     def __init__(
         self,
@@ -341,7 +343,7 @@ class DurableTerminalSession:
     async def _move(
         self, operation: Operation, entry: int | None = None, path: Path | None = None
     ) -> str:
-        from .ordinary_session_transition import prepare_transition
+        from .ordinary_session_transition import prepare_transition, release_source
 
         source = self._product
         assert source is not None and self._feed is not None
@@ -364,12 +366,9 @@ class DurableTerminalSession:
         if new is not source:
             self._product = new
             self._binding = replace(self._binding, store=result.active.session_path)
-            try:
-                await source.close()
-            except Exception:  # noqa: BLE001 - private backend payloads stay private
-                # The terminal is already on the replacement and draws it;
-                # the source's failed release is one notice.
-                self.notice("The previous session did not close cleanly.")
+            # The terminal is on the replacement and draws it; a failed
+            # release of the source is one notice after the redraw.
+            self._close_failed = not await release_source(source)
         return result.active.session_id
 
     def session_command(self, command: str, argument: str) -> None:
@@ -647,6 +646,11 @@ class DurableTerminalSession:
             editor_text=editor_text,
         )
 
+    def _closed_notice(self) -> None:
+        if self._close_failed:
+            self._close_failed = False
+            self._transcript.add_notice("The previous session did not close cleanly.")
+
     def _change_view(
         self,
         move: Callable[[], Awaitable[str | int]],
@@ -685,11 +689,13 @@ class DurableTerminalSession:
                 else FORK_REDRAW_FAILED
             )
             self._transcript.add_error(error_line.format(child=child))
+            self._closed_notice()
             return
         success = "Opened session {child}."
         if forked:
             success = "Forked into session {child}." if self._outer_sessions else FORKED
         self._transcript.add_notice(success.format(child=child))
+        self._closed_notice()
         if not self._view_refused() and editor_text is not None:
             self._ui.components.input_editor.set_input_text(editor_text)
 

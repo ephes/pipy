@@ -241,11 +241,13 @@ change the destination profile. A branch with labels refuses the fork because
 the child cannot preserve their targets. An ephemeral lifetime refuses file transitions.
 Switching a running lifetime takes the exact path to a born SQLite session
 with the same workspace and compatible profile. The lifetime moves to the replacement before
-the source closes: if that close fails, the SDK raises after its view is on
-the replacement, RPC answers the error on the replacement and the terminal
-shows one notice.
+the source closes: if that close fails, the transition still completes and
+reports one diagnostic (the SDK's `diagnostic_sink`, a stderr line on RPC, a
+notice after the terminal's redraw).
 
-In the startup picker, rename updates the SQLite header. Confirmed delete
+The startup picker (`-r`) draws on stderr and opens only when stdin, stdout
+and stderr are terminals; otherwise `-r` continues the latest session, so a
+headless run's stdout keeps only its result. In the startup picker, rename updates the SQLite header. Confirmed delete
 removes the database under its writer lease after checkpoint and close.
 Both operations check the displayed file, identity, route and name while
 holding the bucket and identity claims. Refresh a stale row. Routed stores

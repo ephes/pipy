@@ -142,6 +142,13 @@ def _refuse_initial(text: str) -> None:
     refuse_unbound_text(text, _NEXT)
 
 
+def _stderr_is_tty() -> bool:
+    try:
+        return sys.stderr.isatty()
+    except (AttributeError, ValueError, OSError):
+        return False
+
+
 def select_startup(
     args: Any,
     durable: bool,
@@ -167,7 +174,8 @@ def select_startup(
             resume=bool(args.resume_picker),
             no_session=bool(args.no_session),
         )
-        if request.mode == "resume" and stdin_is_tty():
+        # The ordinary check (stdin and stdout) and the picker's own stream.
+        if request.mode == "resume" and stdin_is_tty() and _stderr_is_tty():
             picked = _pick(cwd, sessions_root)
             if picked is not None:
                 chosen = _picked(cwd, picked, durable, sessions_root)
@@ -310,9 +318,9 @@ def pick_session(
             return False, "Session changed or is in use"
         return True, "Deleted session"
 
-    # The streams the startup check tests (stdin and stdout), as the
-    # ordinary picker draws.
-    ui = TerminalUi(input_stream=sys.stdin, terminal_stream=sys.stdout, cwd=Path(cwd))
+    # stderr, which the startup check also requires to be a terminal:
+    # stdout stays the headless run's result stream (``--mode json -r``).
+    ui = TerminalUi(input_stream=sys.stdin, terminal_stream=sys.stderr, cwd=Path(cwd))
     try:
         return ui.components.modals.run_session_picker(
             project_sessions=project,

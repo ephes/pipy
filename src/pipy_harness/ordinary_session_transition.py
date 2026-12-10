@@ -37,6 +37,22 @@ if TYPE_CHECKING:
 Operation = Literal["fork", "clone", "switch", "new"]
 
 
+CLOSE_FAILED = "the previous session did not close cleanly"
+
+
+async def release_source(source: DurableProductSession) -> bool:
+    """Close a transition's source after the lifetime is bound to its
+    replacement; ``False`` when that close failed. The transition has
+    completed by then, so each surface reports a failed close as one
+    diagnostic (:data:`CLOSE_FAILED`) and still reports the transition as
+    completed (DE44a2 rebase review 2)."""
+    try:
+        await source.close()
+    except Exception:  # noqa: BLE001 - private backend payloads stay private
+        return False
+    return True
+
+
 async def name_product(product: DurableProductSession, name: str) -> None:
     async def rename(tx: AsyncTx) -> None:
         if "legacy_import" in product._header():

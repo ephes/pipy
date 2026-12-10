@@ -26,7 +26,7 @@ from sqlite_child_support import Child
 from test_product_process import PROGRAM, SUPPORT
 from tool_support import CountedWire, counts
 
-from pipy_harness import cli, headless_durable, sdk
+from pipy_harness import cli, headless_durable, sdk, tui_durable
 from pipy_harness.native.catalog import NativeModelSpec
 from pipy_harness.native.durable import sqlite as durable_sqlite
 from pipy_harness.native.session_activity import read_activity
@@ -260,9 +260,30 @@ def test_empty_resume_picker_on_a_terminal_starts_new(
     monkeypatch.setenv(ENV, "1")
     streams = Streams(monkeypatch)
     monkeypatch.setattr(cli, "_startup_stdin_is_tty", lambda: True)
+    monkeypatch.setattr(tui_durable, "_stderr_is_tty", lambda: True)
     code = cli.main(["-p", "-r", *BASE, "hi", "--cwd", str(workspace)])
     assert code == 0, streams.stderr
     assert len(stores(tmp_path)) == 1
+
+
+def test_resume_with_stderr_redirected_continues_the_latest_store(
+    tmp_path, workspace, monkeypatch, wire
+):
+    """The picker draws on stderr, so ``-r`` opens it only when stderr is
+    a terminal too; otherwise it continues the latest store and stdout keeps
+    only the result (DE44a2 rebase review 2)."""
+    monkeypatch.setenv(ENV, "1")
+    assert run(monkeypatch, workspace, "-p", *BASE, "first")[0] == 0
+    monkeypatch.setattr(cli, "_startup_stdin_is_tty", lambda: True)
+    monkeypatch.setattr(tui_durable, "_stderr_is_tty", lambda: False)
+
+    def no_picker(*_args):
+        raise AssertionError("the picker ran")
+
+    monkeypatch.setattr(tui_durable, "pick_session", no_picker)
+    code, streams = run(monkeypatch, workspace, "-p", "-r", *BASE, "second")
+    assert (code, streams.stdout) == (0, "done\n"), streams.stderr
+    assert len(stores(tmp_path)) == 1 and len(wire.calls) == 2
 
 
 def test_session_with_resume_flag_on_a_terminal_opens_the_store(
@@ -274,6 +295,7 @@ def test_session_with_resume_flag_on_a_terminal_opens_the_store(
     assert run(monkeypatch, workspace, "-p", *BASE, "first")[0] == 0
     (store,) = stores(tmp_path)
     monkeypatch.setattr(cli, "_startup_stdin_is_tty", lambda: True)
+    monkeypatch.setattr(tui_durable, "_stderr_is_tty", lambda: True)
     code, streams = run(
         monkeypatch, workspace, "-p", "-r", "--session", str(store), *BASE, "second"
     )

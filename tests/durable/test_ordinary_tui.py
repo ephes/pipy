@@ -113,6 +113,7 @@ def terminal(monkeypatch):
 
     monkeypatch.setattr(tui_durable, "_terminal", lambda: True)
     monkeypatch.setattr(cli, "_startup_stdin_is_tty", lambda: True)
+    monkeypatch.setattr(tui_durable, "_stderr_is_tty", lambda: True)
     monkeypatch.setattr(durable_tui, "run_terminal", drive)
     monkeypatch.setattr(cli, "_resolve_native_startup_session", ordinary)
     return driven
@@ -842,8 +843,9 @@ def test_kill_in_an_unsafe_tool_then_continue_settles_it_once(pty_root):
 
 
 def test_the_picker_draws_on_the_streams_the_startup_check_tests(monkeypatch):
-    """``-r`` opens the picker only when stdin and stdout are terminals, so
-    it draws there, as the ordinary picker does (review round 1)."""
+    """The picker draws on stderr, which the startup check requires to be a
+    terminal with stdin and stdout: stdout stays a headless run's result
+    stream (DE44a2 rebase reviews 1 and 2)."""
     import sys
     from types import SimpleNamespace
 
@@ -861,4 +863,4 @@ def test_the_picker_draws_on_the_streams_the_startup_check_tests(monkeypatch):
 
     monkeypatch.setattr(tui_durable, "TerminalUi", Fake)
     assert tui_durable.pick_session([], [], "/", {}) is None
-    assert seen == {"input": sys.stdin, "terminal": sys.stdout}
+    assert seen == {"input": sys.stdin, "terminal": sys.stderr}

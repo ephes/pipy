@@ -378,7 +378,11 @@ class OrdinaryRpcServer(DurableRpcServer):
         await name_product(product, name)
 
     async def _move(self, command: str, cid: Any, fields: dict[str, Any]) -> None:
-        from .ordinary_session_transition import prepare_transition
+        from .ordinary_session_transition import (
+            CLOSE_FAILED,
+            prepare_transition,
+            release_source,
+        )
 
         source = self._product
         assert source is not None and self._watch is not None
@@ -419,21 +423,21 @@ class OrdinaryRpcServer(DurableRpcServer):
         if new is not source:
             self._watch.stop()
             self._product = new
-            try:
-                await source.close()
-            finally:
-                # Bound to the replacement even when the source's close
-                # fails. Its committed facts are the switch's baseline: they
-                # are not written as events (``get_messages`` reads them),
-                # and the keys of later events are the new session's.
-                self._session_id, self.store = (
-                    result.active.session_id,
-                    result.active.session_path,
-                )
-                self._refusal = None
-                self._events = CommittedEventWriter(self._writer, self._notice)
-                self._baseline = True
-                await self._attach()
+            # The transition has completed: a failed close of the source is
+            # one diagnostic line, the response still reports success.
+            if not await release_source(source):
+                self._notice(CLOSE_FAILED)
+            # The target's committed facts are the transition's baseline:
+            # they are not written as events (``get_messages`` reads them),
+            # and the keys of later events are the new session's.
+            self._session_id, self.store = (
+                result.active.session_id,
+                result.active.session_path,
+            )
+            self._refusal = None
+            self._events = CommittedEventWriter(self._writer, self._notice)
+            self._baseline = True
+            await self._attach()
         data: dict[str, Any] = {"cancelled": False}
         if command == "fork":
             data["text"] = "Forked native session"

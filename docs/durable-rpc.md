@@ -82,8 +82,8 @@ name. `set_session_name` accepts a nonempty `name`. A `durableKey` is unique
 within one session: a completed transition writes no events for the target's
 committed history (read it with `get_messages`), and every event after its
 response belongs to the target, so a client starts a new key set at that
-response. When closing the previous session fails, the connection is still
-bound to the target and the command answers the error.
+response. When closing the previous session fails, the transition has
+still completed: the command succeeds and stderr gets one line.
 [Supported history and targets](durable-session-selection.md#children-and-picker-edits-de44a2)
 
 A `prompt`, `steer` or `follow_up` whose text starts with `/` answers
