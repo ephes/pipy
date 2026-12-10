@@ -421,12 +421,16 @@ Worker decisions (DE44b):
      `foreign_workspace`, and an exact store path refuses (`invalid` for a
      migrated session's store, `not_legacy` for a born-durable or
      path-bound store). A tree a user moved out of its bucket, or reached
-     through a symbolic link in it, is not migrated, and an unmigrated
-     tree with another hard link refuses `invalid` until the link is
-     removed. *(Review rounds 1–2: a link made reverse export to the link,
-     or activation publish a source outside the bucket; the routed tree is
-     now the route's recorded source, checked resolved, and a stage's
-     source is the bucket's only link.)* Whether a reference names the
+     through a symbolic link in it, is not migrated, and a stage whose
+     recorded source is not exactly the selected bucket path is neither
+     validated nor activated by the command (DE41's new `exact_source`);
+     a tree moved after staging needs a new stage. *(Review rounds 1–3: a
+     link made reverse export to the link, or activation publish a source
+     outside the bucket; the routed tree is now the route's recorded
+     source, checked resolved, and the command validates and activates
+     only a stage of that exact path. A single-link rule tried in round 2
+     was dropped in round 3: it broke repeated reverses and the exact
+     source check covers what it guarded.)* Whether a reference names the
      tree or the store of a migrated session is decided by the route
      (`same_file` with its recorded source), not by path spelling.
   4. Discovery is DE44a's snapshot: a session changed during the lookup

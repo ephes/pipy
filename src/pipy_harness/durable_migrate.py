@@ -144,6 +144,8 @@ def run_migration(command: MigrateCommand) -> dict[str, Any]:
                 store,
                 workspace=workspace,
                 expected_identity=found.session_id,
+                # The route must record the bucket's tree itself.
+                exact_source=True,
             )
             value["entries"] = validated.entries
         elif command.action == "activate":
@@ -154,6 +156,8 @@ def run_migration(command: MigrateCommand) -> dict[str, Any]:
                 store,
                 workspace=workspace,
                 expected_identity=found.session_id,
+                # The route must record the bucket's tree itself.
+                exact_source=True,
             )
         else:
             from .native.session_migration import reverse_migration

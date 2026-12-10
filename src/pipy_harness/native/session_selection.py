@@ -325,23 +325,12 @@ def _legacy(candidate: SessionCandidate, workspace: Path) -> LegacySession:
 
 
 def _in_bucket(found: LegacySession, bucket: Path) -> LegacySession:
-    """The tree, resolved, must lie in this workspace's bucket; an
-    unmigrated tree must have no other hard link, so the source a stage
-    records and activation publishes is that file in the bucket."""
+    """The tree, with symbolic links resolved, must lie in this
+    workspace's bucket; that resolved path is the one passed on."""
     real = Path(os.path.realpath(found.tree))
     if not same_file(real.parent, str(bucket)):
         # A tree of another workspace, or a link or copy elsewhere.
         raise _foreign()
-    if found.store is None:
-        try:
-            links = os.stat(real).st_nlink
-        except OSError:
-            raise _unreadable(found.session_id) from None
-        if links != 1:
-            raise SessionSelectionRefused(
-                "invalid",
-                "the native tree has other hard links; remove them to migrate it",
-            )
     return replace(found, tree=real)
 
 

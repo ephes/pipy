@@ -467,11 +467,20 @@ def _fenced_snapshot(source: Path, identity: str, workspace: Path) -> SourceSnap
 
 
 def _validate_open(
-    storage: Storage, snapshot: SourceSnapshot, destination: Path, workspace: Path
+    storage: Storage,
+    snapshot: SourceSnapshot,
+    destination: Path,
+    workspace: Path,
+    exact_source: bool = False,
 ) -> int:
+    """``exact_source``: the stage must have recorded the resolved source
+    path itself, not another spelling or hard link of the same file."""
     record, data = _stage_contents(storage, destination, workspace)
-    if record["identity"] != snapshot.identity or not same_file(
-        snapshot.path, str(record.get("source"))
+    recorded = str(record.get("source"))
+    if record["identity"] != snapshot.identity or not (
+        recorded == str(snapshot.path)
+        if exact_source
+        else same_file(snapshot.path, recorded)
     ):
         raise LegacyMigrationError("destination stages another source")
     if data != snapshot.raw or record["sha256"] != snapshot.sha256:
@@ -505,6 +514,7 @@ def validate_staged_session(
     *,
     workspace: Path,
     expected_identity: str | None = None,
+    exact_source: bool = False,
 ) -> ValidatedStage:
     """Check a stage against its source under the exclusive identity fence.
 
@@ -522,7 +532,7 @@ def validate_staged_session(
         storage = _open_stage(destination)
         try:
             entries = _validate_open(
-                storage, snapshot, destination, workspace.resolve()
+                storage, snapshot, destination, workspace.resolve(), exact_source
             )
         finally:
             storage.close()
@@ -586,6 +596,7 @@ def activate_staged_session(
     *,
     workspace: Path,
     expected_identity: str | None = None,
+    exact_source: bool = False,
 ) -> Route:
     """Make a validated stage the only writable store of its session.
 
@@ -619,7 +630,9 @@ def activate_staged_session(
         snapshot = _fenced_snapshot(source, identity, workspace)
         storage = _open_stage(destination)
         try:
-            _validate_open(storage, snapshot, destination, workspace.resolve())
+            _validate_open(
+                storage, snapshot, destination, workspace.resolve(), exact_source
+            )
             # The stage's name must survive a power loss before a durable
             # record selects it (staging may have died before its sync).
             _sync_directory(destination.parent)

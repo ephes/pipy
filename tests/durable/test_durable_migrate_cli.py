@@ -725,14 +725,14 @@ def test_links_and_paths_outside_the_bucket_are_not_the_session(tmp_path, capsys
     source, workspace = rich_in_bucket(tmp_path)
     link = tmp_path / "elsewhere.jsonl"
     os.link(source, link)
-    # An unmigrated tree is migrated only from its bucket, as its only link.
+    # An unmigrated tree is migrated only from its bucket; another hard
+    # link elsewhere is not the session, and the stage records the bucket's.
     refused = migrate(capsys, "stage", str(link), workspace, expect=1)
     assert refused["error"] == "Durable migration refused: foreign_workspace\n"
-    refused = migrate(capsys, "stage", IDENTITY, workspace, expect=1)
-    assert refused["error"] == "Durable migration refused: invalid\n"
-    link.unlink()
     for action in ("stage", "validate", "activate"):
         migrate(capsys, action, IDENTITY, workspace)
+    route = read_route(IDENTITY)
+    assert route is not None and route.source == str(source)
     chosen = selected(workspace, IDENTITY)
     assert chosen.path is not None
     asyncio.run(
@@ -741,7 +741,6 @@ def test_links_and_paths_outside_the_bucket_are_not_the_session(tmp_path, capsys
         )
     )
     frozen = source.read_bytes()
-    os.link(source, link)
     # A link to the frozen tree names the session: the export replaces the
     # recorded tree, and the route selects it, not the link.
     back = migrate(capsys, "reverse", str(link), workspace)
@@ -854,3 +853,51 @@ def test_strict_refusal_quotes_nothing_from_the_tree(tmp_path, capsys):
 def test_parent_help_lists_migrate(capsys):
     assert durable_cli.durable_main(["--help"]) == 0
     assert "migrate" in capsys.readouterr().out
+
+
+def test_stage_of_a_moved_tree_is_not_activated_from_its_new_bucket(tmp_path, capsys):
+    """A stage records its tree's path; after the tree moved to another
+    bucket (a link left behind), activation from the new bucket refuses,
+    so no route names a source outside the bucket it is found in."""
+    source, workspace = rich_tree(tmp_path)
+    store = tmp_path / "stores" / "moved.sqlite"
+    first, second = tmp_path / "root-a", tmp_path / "root-b"
+    buckets = [
+        default_native_session_dir(workspace.resolve(), sessions_root=root)
+        for root in (first, second)
+    ]
+    for bucket in buckets:
+        bucket.mkdir(parents=True)
+    old = buckets[0] / source.name
+    os.replace(source, old)
+    common = ("--store", str(store))
+    migrate(capsys, "stage", IDENTITY, workspace, "--session-dir", str(first), *common)
+    new = buckets[1] / source.name
+    os.replace(old, new)
+    old.symlink_to(new)
+    for action in ("validate", "activate"):
+        refused = migrate(
+            capsys,
+            action,
+            IDENTITY,
+            workspace,
+            "--session-dir",
+            str(second),
+            *common,
+            expect=1,
+        )
+        assert refused["error"] == (
+            "Durable migration refused: refused: destination stages another source\n"
+        )
+    assert read_route(IDENTITY) is None
+
+
+def test_reverse_repeats_beside_a_hard_link_of_the_frozen_tree(tmp_path, capsys):
+    source, workspace = rich_in_bucket(tmp_path)
+    for action in ("stage", "validate", "activate"):
+        migrate(capsys, action, IDENTITY, workspace)
+    os.link(source, tmp_path / "backup.jsonl")
+    back = migrate(capsys, "reverse", IDENTITY, workspace)
+    retry = migrate(capsys, "reverse", IDENTITY, workspace)
+    assert back["generation"] == retry["generation"] == 2
+    assert retry["selected"] == "jsonl"
