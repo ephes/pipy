@@ -110,6 +110,17 @@ def test_recorded_native_scope_may_add_the_runs_lazy_imports(tmp_path, monkeypat
         ({**loaded, sources[3]: "0" * 64}, "drifted"),
         ({**loaded, "src/outside.py": "0" * 64}, "unlisted"),
         ({**loaded, "scripts/durable_tool_comparison.py": "0" * 64}, "unlisted"),
+        # Closure files the producer never records as modules, with their
+        # current bytes (DE45c-R1 review 1).
+        *(
+            ({**loaded, path: m.o.sha(ROOT / path)}, "unlisted")
+            for path in (
+                "CHANGELOG.md",
+                "docs/durable-headless.md",
+                "scripts/durable_headless_comparison.py",
+                "tests/durable/test_headless_comparison.py",
+            )
+        ),
         ({}, "module map absent"),
         ([], "module map absent"),
     ):

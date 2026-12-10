@@ -91,15 +91,22 @@ def _evidence_text(name: str) -> str:
     return "\n".join(parts)
 
 
-def _blob_sha(revision: str, path: str) -> str:
-    blob = subprocess.run(
+def _blob(revision: str, path: str) -> bytes:
+    return subprocess.run(
         ["git", "show", f"{revision}:{path}"],
         cwd=ROOT,
         capture_output=True,
         check=True,
         timeout=30,
     ).stdout
-    return hashlib.sha256(blob).hexdigest()
+
+
+def _blob_sha(revision: str, path: str) -> str:
+    return hashlib.sha256(_blob(revision, path)).hexdigest()
+
+
+def _blob_text(revision: str, path: str) -> str:
+    return _blob(revision, path).decode()
 
 
 def _is_ancestor(older: str, newer: str) -> bool:
@@ -209,8 +216,16 @@ def test_pinned_cases_and_phases_are_bound(pid):
             assert phase["phase"] in chain["repaired_phases"]
             revision = phase["tested_revision"]
             assert HEX40.fullmatch(revision), phase
+            assert revision != RECEIPT_VALUE["base_revision"], phase
             assert _is_ancestor(RECEIPT_VALUE["base_revision"], revision)
             assert _is_ancestor(revision, "HEAD")
+            # The rerun ran on a revision that holds its finding's repair:
+            # the phase script checks the recorded modules with the shared
+            # check, and the attested manifest is not the failing base one.
+            assert "check_native_modules(" in _blob_text(revision, phase["script"])
+            assert _blob_sha(revision, phase["manifest"]) != _blob_sha(
+                RECEIPT_VALUE["base_revision"], phase["manifest"]
+            )
         assert _blob_sha(revision, phase["manifest"]) == phase["manifest_sha256"]
         if phase["status"] == "PASS":
             assert phase["phase"] not in chain["invalid_phases"]

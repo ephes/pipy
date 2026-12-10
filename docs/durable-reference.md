@@ -1754,8 +1754,8 @@ attester requires its own fresh process and explicit pure lazy dependency roots.
 Since DE45c-R1 the headless, details and reporting phases share one module
 check at run and attest: the recorded native module map holds every module
 of the attester's pure scope and may add the run's lazy imports (host agent,
-extensions, MCP, tool rows), each inside the phase closure with its current
-bytes.
+extensions, MCP, tool rows), each a `pipy_harness` or `pipy_session` source
+module inside the phase closure with its current bytes.
 
 ## Normal details and next local history (DE13a)
 

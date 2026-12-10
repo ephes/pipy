@@ -3,10 +3,10 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "ac640852c979c0041d059de1a99c9044e0dd982938f1d947711a3209aac4d9dc"
+    "normal_details": "94506d1479c783f4c076fe7e90f524613a129c27b5c6b738f6270862a8f9906a"
   },
   "closure": {
-    "CHANGELOG.md": "e3df2117ab73b11e95b8e6df9dcaabb6c557201a53614903a9207850c0e65b3d",
+    "CHANGELOG.md": "ec0c67cc5f0c685ccb871ca5bfaed0e6660ed7f236de0bf5c93837417b428396",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -16,7 +16,7 @@
     "docs/durable-headless.md": "adb5181f9896d82f59d720aab4cd9b4b1cbf854b3bf78ca04652e83402c90983",
     "docs/durable-inspection.md": "8326e239f64c7708ca323c7314b789f820a48ce9b8d91d6d72b894c1f868bd77",
     "docs/durable-product-session.md": "26b447519a7585586b7f960f1f6f8345f9651791d9b07d0f5dea4c4953083297",
-    "docs/durable-reference.md": "153b3b3d9b376fde9dcc2a4a1537d0403fe61d42319dd5740adf51f952a352e0",
+    "docs/durable-reference.md": "983e00838c1b672438d88c6660a8c48366b41da480e68e6329e051800daeaa11",
     "docs/durable-restart-parking.md": "7a18102f2f39b9c5f74c4a66f4d76f59b4e03441525672c01efe5dc051f3a511",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
@@ -39,7 +39,7 @@
     "scripts/durable_details_comparison.py": "b21102bf1500beea51d489d6e9b8751e8918ea3dcee2be5644bc238a200bb699",
     "scripts/durable_documents_comparison.py": "ac0eaa411b89adcea02f9fa515a2c6713444e42f56411e8886025bce77205764",
     "scripts/durable_generation_comparison.py": "aabefe2b5d3e19cfcc3948589d9345a1bbb7be990855712541e1a720130da8e1",
-    "scripts/durable_headless_comparison.py": "72adde8f0f3b75d53269541e2c5fd90522ba7f2f3f05303511b4f5e7c3560af8",
+    "scripts/durable_headless_comparison.py": "a779944a9a0215cbd9dc99647f14042b19e1496ac4193b974a5099b2097226c6",
     "scripts/durable_inspection_comparison.py": "96da987814fce242f3bc33789cac0c610f756f2aca8ab6eab9b476c2b5d581f5",
     "scripts/durable_memory_comparison.py": "ded065542d011ac28b754a086737f347e28ca685aa2bf53f6ab11e575f099a46",
     "scripts/durable_product_comparison.py": "b50b36ddeeb7a8d72806f7086586f85b14bcba4cabd16c20a0f36f017935d6f1",
@@ -557,7 +557,7 @@
     "tests/durable/test_generation_faults.py": "49715e0e4ced5e2cf58a7d1c8621aea8317845afe788e18ed8c50b26800cff8d",
     "tests/durable/test_generation_lifecycle.py": "1867097697fcce8f3dbafeff84816a0d49991874d4eb656c4fb2a63a1588a90c",
     "tests/durable/test_generation_sqlite.py": "0f5ee44d790db73b6159a6976591acbd2fc323275b9e1f04a65f2b8b4f0c1fb6",
-    "tests/durable/test_headless_comparison.py": "8560ff4caa6e2e0610e550747d5796234f2d576b014e45ae1f8cc846eac7237c",
+    "tests/durable/test_headless_comparison.py": "a0d52fb083748aa71ab55f4fc310ef13d78da2adfba9d25f60da245a0001ec75",
     "tests/durable/test_inspection.py": "ed5b92538beb1eb249c67b72d1c5ffb9ea5052c7bb8cb6fb3e4e3189382ebd01",
     "tests/durable/test_inspection_comparison.py": "fa861733173da447ac8727793a5373032701e8b99c91578320a7b2194181e177",
     "tests/durable/test_inspection_compatibility.py": "7c348d810ec14fa3b6224c3c4e8b0f71cacb52c608b496a44335c626b50d7a38",

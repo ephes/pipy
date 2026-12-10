@@ -437,8 +437,9 @@ Decisions taken in DE45c:
 applied to the three phases. `check_native_modules` in
 `scripts/durable_headless_comparison.py` is the one check of the three, at
 run and in the fresh-process `attest()`: the recorded module map is a
-non-empty mapping whose every module is inside the phase closure with its
-current bytes, and it holds every module the comparing process has loaded
+non-empty mapping whose every entry is a `pipy_harness` or `pipy_session`
+source module (the only modules the producer records) inside the phase
+closure with its current bytes, and it holds every module the comparing process has loaded
 with the same bytes; it may add the modules the native run imported lazily.
 A module outside the closure, with changed bytes or missing from the
 record still fails. The tests in `test_headless_comparison.py`,
@@ -467,7 +468,14 @@ Decisions taken in DE45c-R1:
    receipt entry keeps the base run, which stays valid.
 4. **The receipt pins the branch revision the phases ran on.** As in
    DE45b, the coordinator refreshes `tested_revision` and the manifest
-   digests after a rebase.
+   digests after a rebase. The receipt test requires that revision to hold
+   the repair (the phase script uses the shared check and the manifest
+   differs from the failing base one), so the base run cannot pass as the
+   rerun (review 1).
+5. **Extra entries are source modules only.** Equality made extra entries
+   impossible before; accepting the run's lazy imports must not accept
+   other closure files (docs, scripts, tests) as imports, so an entry
+   outside `src/pipy_harness/` and `src/pipy_session/` fails (review 1).
 
 ## Process, wire and privacy evidence (b–e)
 

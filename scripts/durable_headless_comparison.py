@@ -359,14 +359,19 @@ def reference_modules(acceptance, output, config):
     return modules
 
 
+# The producer records only these packages (durable_product_comparison).
+PRODUCER_SOURCES = ("src/pipy_harness/", "src/pipy_session/")
+
+
 def check_native_modules(recorded, closure, label):
     """A recorded native inventory names each module the run used (DE45c-R1).
 
     Shared by the headless, details and reporting phases, at run and in the
-    fresh-process attest(). Each recorded module is in the phase closure with
-    its current bytes. The record holds every module this process has loaded
-    and may add the modules the native run imported lazily (host agent,
-    extensions, MCP, tool rows), which a pure comparing process never loads.
+    fresh-process attest(). Each recorded module is a pipy source module the
+    producer can record, in the phase closure with its current bytes. The
+    record holds every module this process has loaded and may add the
+    modules the native run imported lazily (host agent, extensions, MCP, tool
+    rows), which a pure comparing process never loads.
     """
     d.require(
         type(recorded) is dict and bool(recorded), label + " native module map absent"
@@ -374,6 +379,8 @@ def check_native_modules(recorded, closure, label):
     for name, digest in recorded.items():
         d.require(
             type(name) is str
+            and name.startswith(PRODUCER_SOURCES)
+            and name.endswith(".py")
             and name in closure
             and type(digest) is str
             and o.sha(ROOT / name) == digest,
