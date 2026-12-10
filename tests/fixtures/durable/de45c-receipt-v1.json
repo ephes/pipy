@@ -1,0 +1,2308 @@
+{
+  "schema_version": 1,
+  "slice": "DE45c",
+  "pin": {
+    "package": {
+      "name": "@earendil-works/pi-durable",
+      "version": "1.5.0"
+    },
+    "commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
+    "tree": "b7734e15f2c1a10846284f77034a2214746a4da6"
+  },
+  "base_revision": "fe0468d96e4d507986f1d5389423ecdf47fe25d1",
+  "tested_tree": "base_revision plus this change; the integration SHA is recorded by DE45h",
+  "runtime": {
+    "node": "v26.13.0",
+    "node_tarball_sha256": "d38bd5e5a2ddce6bbb5ce45e46e208337da4d51fffe611e567fd32073d6439f6",
+    "npm": "11.20.0",
+    "python": "3.15.2",
+    "sqlite": "3.53.1",
+    "platform": "macOS 27.2.1 arm64"
+  },
+  "pi_chain": {
+    "date": "2026-12-10",
+    "phases": [
+      "canonical-checkpoint-b-v1",
+      "env-conformance-suite-v1",
+      "generation-b-v1",
+      "headless-cli-v1",
+      "interrupted-tool-continuation-v1",
+      "normal-details-v1",
+      "retained-tool-reporting-v1",
+      "task-definition-publication-idle-v1",
+      "tool-execution-b-v1"
+    ],
+    "reference_traces": [
+      "context-heads-v1",
+      "env-conformance-v1",
+      "harness-round-v1",
+      "tool-recovery-v1"
+    ],
+    "first_run": "acceptance, reference and six trace compares exit 0; checkpoint, generation, tool, interrupted, definition publication and env conformance PASS; details, headless and reporting exit 2 (finding DE45c-F1)",
+    "repaired_phases": [],
+    "invalid_phases": [
+      "headless-cli-v1",
+      "normal-details-v1",
+      "retained-tool-reporting-v1"
+    ],
+    "reference_status": "reference-verified",
+    "inventory_pin_check": "OK"
+  },
+  "findings": [
+    {
+      "id": "DE45c-F1",
+      "rows": [
+        "P15",
+        "P17"
+      ],
+      "phases": [
+        "headless-cli-v1",
+        "normal-details-v1",
+        "retained-tool-reporting-v1"
+      ],
+      "kind": "invalid evidence",
+      "summary": "The three phases exit 2 ('fresh pure import scope differs'): the native headless run imports about 160 modules lazily (durable_cli opens the host agent with extensions, MCP and the TUI tool rows) that the comparing process's pure import scope lacks. It also fails on 17ce117e and e82e7970^ on this host, so it is not a regression of the audited range; no behaviour difference was observed.",
+      "repair": "open (DE45c-R1): the producer and its attester must accept the run's lazy imports inside the closure, as DE45b-F1 did for the task-runtime phase, and the three phases must be rerun",
+      "rerun": "pending"
+    }
+  ],
+  "repairs": [
+    {
+      "id": "DE45c-R1",
+      "rows": [
+        "P15",
+        "P17"
+      ],
+      "scope": "headless, details and reporting phases: accept lazy closure imports at attestation, rerun"
+    },
+    {
+      "id": "DE45c-R2",
+      "rows": [
+        "P18",
+        "P19"
+      ],
+      "scope": "U61: Usage.cost.totalFromProvider, the LiteLLM overflow pattern, the Zhipu non-retryable usage-limit error, layered SDK retry counts"
+    },
+    {
+      "id": "DE45c-R3",
+      "rows": [
+        "P20"
+      ],
+      "scope": "U49: pi-schema coercion and validation wording"
+    },
+    {
+      "id": "DE45c-R4",
+      "rows": [
+        "P25"
+      ],
+      "scope": "U45: afterTool on abort results; U47 compaction exclusion evidence"
+    }
+  ],
+  "cuts": [
+    {
+      "id": "run-admission",
+      "point": "committed intent",
+      "backends": [
+        "sqlite",
+        "jsonl"
+      ],
+      "tests": [
+        "test_de45c_effect_cuts::test_effect_cut_recovery_and_second_reopen_agree",
+        "test_cli_process::test_actual_cli_hard_kill_reopen_recovery_and_reuse"
+      ]
+    },
+    {
+      "id": "run-admission",
+      "point": "external effect",
+      "backends": [
+        "sqlite",
+        "jsonl"
+      ],
+      "tests": [
+        "test_de45c_effect_cuts::test_effect_cut_recovery_and_second_reopen_agree",
+        "test_task_runtime_sqlite::test_actual_effect_after_intent_before_receipt_has_no_generic_exactly_once_claim",
+        "test_cli_process::test_actual_cli_hard_kill_reopen_recovery_and_reuse"
+      ]
+    },
+    {
+      "id": "run-admission",
+      "point": "saved receipt",
+      "backends": [
+        "sqlite",
+        "jsonl"
+      ],
+      "tests": [
+        "test_de45c_effect_cuts::test_effect_cut_recovery_and_second_reopen_agree",
+        "test_cli_process::test_actual_cli_hard_kill_reopen_recovery_and_reuse"
+      ]
+    },
+    {
+      "id": "run-admission",
+      "point": "commit before client ack",
+      "backends": [
+        "sqlite",
+        "jsonl"
+      ],
+      "tests": [
+        "test_de45b_submission_cuts::test_cut_recovery_and_second_reopen_agree"
+      ]
+    },
+    {
+      "id": "progress-and-ownership",
+      "point": "partial/flush",
+      "backends": [
+        "sqlite"
+      ],
+      "coverage": "partial",
+      "open": "Killed on SQLite with recovery and a compared second reopen in the test process; the fresh writer and reader processes of the protocol are open",
+      "slice": "DE45e",
+      "tests": [
+        "test_de17_generation_sigkill::test_atomic_charge_across_two_process_deaths",
+        "test_deferred_progress::test_sigkill_loses_only_the_unstored_partial"
+      ]
+    },
+    {
+      "id": "progress-and-ownership",
+      "point": "retry deadline",
+      "backends": [
+        "sqlite"
+      ],
+      "coverage": "partial",
+      "open": "Killed on SQLite with recovery and a compared second reopen in the test process; the fresh writer and reader processes of the protocol are open",
+      "slice": "DE45e",
+      "tests": [
+        "test_de17_generation_sigkill::test_atomic_charge_across_two_process_deaths"
+      ]
+    },
+    {
+      "id": "progress-and-ownership",
+      "point": "poll/cancel",
+      "backends": [
+        "sqlite"
+      ],
+      "coverage": "partial",
+      "open": "Killed on SQLite with recovery and a compared second reopen in the test process; the fresh writer and reader processes of the protocol are open",
+      "slice": "DE45e",
+      "tests": [
+        "test_de17_generation_sigkill::test_atomic_charge_across_two_process_deaths",
+        "test_de17_generation::test_clean_close_preserves_original_poll"
+      ]
+    },
+    {
+      "id": "progress-and-ownership",
+      "point": "abort mark",
+      "backends": [
+        "sqlite"
+      ],
+      "coverage": "partial",
+      "open": "Killed on SQLite with recovery and a compared second reopen in the test process; the fresh writer and reader processes of the protocol are open",
+      "slice": "DE45e",
+      "tests": [
+        "test_owned_abort_cascade::test_atomic_owner_mark_reopens_passively_then_drains_once"
+      ]
+    },
+    {
+      "id": "progress-and-ownership",
+      "point": "owner/child end",
+      "backends": [
+        "sqlite"
+      ],
+      "coverage": "partial",
+      "open": "Killed on SQLite with recovery and a compared second reopen in the test process; the fresh writer and reader processes of the protocol are open",
+      "slice": "DE45e",
+      "tests": [
+        "test_subagent_tool::test_process_death_inside_the_child",
+        "test_subagent_background::test_a_restart_mid_answer_reports_once"
+      ]
+    },
+    {
+      "id": "progress-and-ownership",
+      "point": "boundary/fork",
+      "backends": [
+        "sqlite"
+      ],
+      "coverage": "partial",
+      "open": "Killed on SQLite with recovery and a compared second reopen in the test process; the fresh writer and reader processes of the protocol are open",
+      "slice": "DE45e",
+      "tests": [
+        "test_fork_context::test_sqlite_writer_death_at_a_fork_with_its_first_input",
+        "test_product_forks::test_sqlite_writer_death_at_a_product_fork"
+      ]
+    }
+  ],
+  "wire": {
+    "bound_to": "provider_checkpoint.FAMILIES",
+    "families": [
+      {
+        "family": "openai-completions",
+        "offline": [
+          "test_product_profiles::test_public_supported_family_actual_prepare_wire_settlement_private_dto",
+          "test_provider_checkpoint::test_catalog_fake_wire_key_rotation_and_header_privacy",
+          "test_provider_checkpoint::test_existing_oauth_refresh_authority_reconstructs_rotated_key"
+        ],
+        "live": "pending",
+        "credentials": "not held by the audit host"
+      },
+      {
+        "family": "openai-responses",
+        "offline": [
+          "test_product_profiles::test_public_supported_family_actual_prepare_wire_settlement_private_dto",
+          "test_provider_checkpoint::test_catalog_fake_wire_key_rotation_and_header_privacy",
+          "test_provider_checkpoint::test_existing_oauth_refresh_authority_reconstructs_rotated_key"
+        ],
+        "live": "pending",
+        "credentials": "not held by the audit host"
+      },
+      {
+        "family": "azure-openai-responses",
+        "offline": [
+          "test_product_profiles::test_public_supported_family_actual_prepare_wire_settlement_private_dto",
+          "test_provider_checkpoint::test_catalog_fake_wire_key_rotation_and_header_privacy",
+          "test_provider_checkpoint::test_azure_detached_target_and_drift_before_effect"
+        ],
+        "live": "pending",
+        "credentials": "not held by the audit host"
+      },
+      {
+        "family": "anthropic-messages",
+        "offline": [
+          "test_product_profiles::test_public_supported_family_actual_prepare_wire_settlement_private_dto",
+          "test_provider_checkpoint::test_catalog_fake_wire_key_rotation_and_header_privacy"
+        ],
+        "live": "pending",
+        "credentials": "not held by the audit host"
+      },
+      {
+        "family": "google-generative-ai",
+        "offline": [
+          "test_product_profiles::test_public_supported_family_actual_prepare_wire_settlement_private_dto",
+          "test_provider_checkpoint::test_catalog_fake_wire_key_rotation_and_header_privacy"
+        ],
+        "live": "pending",
+        "credentials": "not held by the audit host"
+      },
+      {
+        "family": "mistral",
+        "offline": [
+          "test_product_profiles::test_public_supported_family_actual_prepare_wire_settlement_private_dto",
+          "test_provider_checkpoint::test_catalog_fake_wire_key_rotation_and_header_privacy"
+        ],
+        "live": "pending",
+        "credentials": "not held by the audit host"
+      },
+      {
+        "family": "cloudflare-workers-ai",
+        "offline": [
+          "test_product_profiles::test_public_supported_family_actual_prepare_wire_settlement_private_dto",
+          "test_provider_checkpoint::test_catalog_fake_wire_key_rotation_and_header_privacy"
+        ],
+        "live": "pending",
+        "credentials": "not held by the audit host"
+      },
+      {
+        "family": "amazon-bedrock",
+        "offline": [
+          "test_product_profiles::test_public_supported_family_actual_prepare_wire_settlement_private_dto",
+          "test_provider_checkpoint::test_iam_saved_target_live_auth_rotation_and_target_drift"
+        ],
+        "live": "pending",
+        "credentials": "not held by the audit host"
+      },
+      {
+        "family": "google-vertex",
+        "offline": [
+          "test_product_profiles::test_public_supported_family_actual_prepare_wire_settlement_private_dto",
+          "test_provider_checkpoint::test_iam_saved_target_live_auth_rotation_and_target_drift"
+        ],
+        "live": "pending",
+        "credentials": "not held by the audit host"
+      },
+      {
+        "family": "openai-codex-responses",
+        "offline": [
+          "test_product_profiles::test_public_codex_actual_selected_credential_authority_and_sse",
+          "test_provider_checkpoint::test_codex_static_headers_sse_live_auth_overwrites_and_saved_options",
+          "test_provider_checkpoint::test_codex_custom_auth_authority_and_case_insensitive_wire_headers"
+        ],
+        "live": "pending",
+        "credentials": "not held by the audit host"
+      },
+      {
+        "family": "fake",
+        "offline": [
+          "test_product_profiles::test_public_native_fake_family_is_supported_without_transport_or_auth"
+        ],
+        "live": "pending",
+        "credentials": "not held by the audit host"
+      }
+    ],
+    "compare": [
+      {
+        "aspect": "changed and matching targets",
+        "tests": [
+          "test_provider_checkpoint::test_private_source_target_and_settings_drift_refuses_before_transport",
+          "test_product_profiles::test_explicit_current_profile_before_first_prepare_target_drift_after_prepare_refuses"
+        ]
+      },
+      {
+        "aspect": "headers reconstructed from auth",
+        "tests": [
+          "test_provider_checkpoint::test_catalog_fake_wire_key_rotation_and_header_privacy",
+          "test_provider_checkpoint::test_existing_oauth_refresh_authority_reconstructs_rotated_key",
+          "test_provider_checkpoint::test_codex_custom_auth_authority_and_case_insensitive_wire_headers"
+        ]
+      },
+      {
+        "aspect": "signed blocks",
+        "tests": [
+          "test_checkpoint_comparison::test_each_domain_mutant_is_schema_valid_and_detected",
+          "test_generation::test_rich_original_receipt_and_saved_tier_usage_are_committed_once"
+        ]
+      },
+      {
+        "aspect": "provider-reported costs",
+        "tests": [
+          "test_product_profiles::test_prepared_recovery_keeps_saved_options_and_actual_price_once"
+        ],
+        "gap": "Usage.cost.totalFromProvider is not carried natively (P19, DE45c-R2)"
+      },
+      {
+        "aspect": "retry limits",
+        "tests": [
+          "test_de17_generation::test_retry_provider_error_until_budget",
+          "test_ordinary_headless::test_the_ordinary_retry_policy_bounds_the_generation"
+        ],
+        "gap": "inner SDK retries are not counted at the transport (P18, DE45c-R2)"
+      },
+      {
+        "aspect": "overflow",
+        "tests": [
+          "test_compaction_overflow::test_compacts_and_retries_with_the_same_attempt_without_the_error",
+          "test_compaction_overflow::test_treats_a_length_stop_and_silent_overflow_as_ordinary_answers"
+        ],
+        "gap": "the LiteLLM overflow pattern of U61 is not classified (P18, DE45c-R2)"
+      },
+      {
+        "aspect": "cache/session identity",
+        "tests": [
+          "test_provider_checkpoint::test_detached_cache_defaults_recovery_and_ambient_drift",
+          "test_client_identity_capture::test_actual_capture_persists_only_override_and_default_identity_stays_host_owned"
+        ]
+      },
+      {
+        "aspect": "capability refusals",
+        "tests": [
+          "test_provider_checkpoint::test_callable_headers_refused_without_executing_or_private_put",
+          "test_provider_checkpoint::test_foreign_header_expression_and_cyclic_compat_refused_before_auth",
+          "test_generation_images::test_model_without_image_input_gets_the_ordinary_placeholder"
+        ]
+      }
+    ],
+    "attempts": [
+      {
+        "case": "every supported family: prepare, wire, settle, then resume",
+        "test": "test_product_profiles::test_public_supported_family_actual_prepare_wire_settlement_private_dto",
+        "wire_attempts": 1,
+        "possible_charges": 1,
+        "observation": "one wire call; resume after the stored receipt sends nothing"
+      },
+      {
+        "case": "provider error under the retry budget (503 with 2 retries; 400 prompt too long and 403 billing with none)",
+        "test": "test_de17_generation::test_retry_provider_error_until_budget",
+        "wire_attempts": "1 + retries (3, 1, 1)",
+        "possible_charges": "each failed attempt is an error with no stored usage; the final answer is charged once",
+        "observation": "entries 2 + retries; the non-retryable errors take no retry"
+      },
+      {
+        "case": "SIGKILL while the request is in flight, then at the charge commit (request phase)",
+        "test": "test_de17_generation_sigkill::test_atomic_charge_across_two_process_deaths",
+        "wire_attempts": 2,
+        "possible_charges": "2: the killed attempt is paid uncertainty, stored as an aborted partial; the replacement is charged once",
+        "observation": "the killed attempt's partial becomes one aborted entry; one replacement call after the backoff deadline"
+      },
+      {
+        "case": "SIGKILL in a deferred poll, then at the charge commit (poll phase)",
+        "test": "test_de17_generation_sigkill::test_atomic_charge_across_two_process_deaths",
+        "wire_attempts": "1 request, then polls of the same handle",
+        "possible_charges": 1,
+        "observation": "no new request after reopen; the same job handle is polled again"
+      },
+      {
+        "case": "real CLI hard kill while the provider call is in flight or before its receipt",
+        "test": "test_cli_process::test_actual_cli_hard_kill_reopen_recovery_and_reuse",
+        "wire_attempts": 3,
+        "possible_charges": "3: the killed attempt is paid uncertainty; prepares stay 2",
+        "observation": "providers 3 for provider-inflight and response-before-receipt, 2 for every other cut"
+      }
+    ],
+    "live_path": {
+      "steps": [
+        "start",
+        "stream",
+        "kill",
+        "reopen",
+        "tool",
+        "retry",
+        "cancel"
+      ],
+      "status": "pending",
+      "owner": "owner, live evidence",
+      "reason": "The audit host holds no provider credentials; none were looked for"
+    }
+  },
+  "rows": [
+    {
+      "id": "P14",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/harness-context.test.ts",
+          "sha256": "432a9684c21f3ca48fa2625c812fd2c39fa952f77b8b9042615bdda29969fca5"
+        },
+        {
+          "path": "packages/durable/test/harness-hook-reads.test.ts",
+          "sha256": "d04265c97672ba7fde44d525a7195821a090b7156bb44210696760af9deec07b"
+        },
+        {
+          "path": "packages/durable/test/harness-prompt.test.ts",
+          "sha256": "a504193a9194c59b1e13124d70aea11aed45ac48406991e023e77725d265b988"
+        }
+      ],
+      "pi_phases": [],
+      "reference_traces": [
+        {
+          "case": "context-heads-v1",
+          "fixture": "tests/fixtures/durable/context-heads-v1.json",
+          "sha256": "7603de1156c669f87a55776757c096e0fd2717701cb61534c1dbc381f3e5929a",
+          "result": "TRACE EQUAL"
+        }
+      ],
+      "native": [
+        {
+          "module": "test_context_cutoffs",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_context_entry_reads",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_fork_context",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_context_derivation",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_durable_hooks",
+          "backends": [
+            "memory",
+            "sqlite"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "context at every cutoff and unchanged raw history against the Pi capture",
+          "tests": [
+            "test_context_cutoffs::test_context_at_every_cutoff_matches_pi"
+          ]
+        },
+        {
+          "item": "exact request order, through forks of forks",
+          "tests": [
+            "test_fork_context::test_a_forks_first_request_is_the_parent_context_at_the_fork_entry_plus_input",
+            "test_fork_context::test_a_fork_of_a_fork_sends_its_ancestry_through_each_fork_point",
+            "test_context_derivation::test_positional_system_messages_and_tool_results_in_call_order"
+          ]
+        },
+        {
+          "item": "raw entry reads unchanged by compaction (U48)",
+          "tests": [
+            "test_context_entry_reads::test_a_task_pages_raw_history_unchanged_by_compaction",
+            "test_durable_hooks::test_hook_reads_see_raw_history_of_the_task_conversation"
+          ]
+        },
+        {
+          "item": "edits and missing tool results",
+          "tests": [
+            "test_context_derivation::test_the_newest_edit_per_target_within_the_active_range",
+            "test_context_derivation::test_missing_results_after_a_fork_and_stray_results_after_a_head",
+            "test_fork_context::test_a_fork_at_a_call_sends_synthesized_results_for_the_cut_calls"
+          ]
+        }
+      ],
+      "differences": [],
+      "gaps": [],
+      "bridge": [
+        "U48"
+      ],
+      "verdict": "holds",
+      "deferred": []
+    },
+    {
+      "id": "P15",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/harness-generation.test.ts",
+          "sha256": "4e78efbe8d674a30309760918686dd0ab5e56e96ddd541c819868bae64d566cb"
+        },
+        {
+          "path": "packages/durable/test/tools-images.test.ts",
+          "sha256": "5587d0f92d75de10cdfb3fe4b227f51c5238040c34318c20584499c4ad9d6a7c"
+        },
+        {
+          "path": "packages/durable/test/harness-structured-output.test.ts",
+          "sha256": "2bc348749188c049cf43fffeb31a5d5f2f7fec71f5ceea9047c1db8a2b80a7ce"
+        }
+      ],
+      "pi_phases": [
+        {
+          "script": "scripts/durable_checkpoint_comparison.py",
+          "phase": "canonical-checkpoint-b-v1",
+          "status": "PASS",
+          "manifest": "tests/fixtures/durable/canonical-checkpoint-v1.manifest.json",
+          "manifest_sha256": "9273a04d65e992a702ace3059fd8e06bb44f50e98a5bbb7eb1ea10edae22c60e",
+          "tree": "base"
+        },
+        {
+          "script": "scripts/durable_details_comparison.py",
+          "phase": "normal-details-v1",
+          "status": "INVALID",
+          "manifest": "tests/fixtures/durable/normal-details-v1.manifest.json",
+          "manifest_sha256": "c173f49cc09c2f52f46118f38c018405049cd94a6829d5745aac1c6f2b0d0c92",
+          "tree": "base"
+        },
+        {
+          "script": "scripts/durable_reporting_comparison.py",
+          "phase": "retained-tool-reporting-v1",
+          "status": "INVALID",
+          "manifest": "tests/fixtures/durable/retained-tool-reporting-v1.manifest.json",
+          "manifest_sha256": "7e2f4d03e7616bae9cbc55fd2a9962b1e5bce5f14181ecc7735ebe897ac54ac8",
+          "tree": "base"
+        }
+      ],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_checkpoint_comparison",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_details_comparison",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_generation_images",
+          "backends": [
+            "memory",
+            "sqlite"
+          ]
+        },
+        {
+          "module": "test_answer_thinking_level",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "full encoded values, including fields DTO equality omits",
+          "tests": [
+            "test_checkpoint_comparison::test_common_legacy_dto_profile_preserves_full_raw_native_fields",
+            "test_checkpoint_comparison::test_every_registered_field_has_executed_mapping_and_valid_negative"
+          ]
+        },
+        {
+          "item": "signatures and redaction are compared (mutants detected)",
+          "tests": [
+            "test_checkpoint_comparison::test_each_domain_mutant_is_schema_valid_and_detected"
+          ]
+        },
+        {
+          "item": "thinking level on stream and on poll (U50)",
+          "tests": [
+            "test_answer_thinking_level::test_streamed_and_polled_answers_match_pi_answer_thinking",
+            "test_answer_thinking_level::test_poll_after_reopen_records_the_requested_level"
+          ]
+        },
+        {
+          "item": "images by model capability and blocking",
+          "tests": [
+            "test_generation_images::test_model_with_image_input_gets_the_images",
+            "test_generation_images::test_model_without_image_input_gets_the_ordinary_placeholder",
+            "test_generation_images::test_block_images_sends_the_blocked_placeholder"
+          ]
+        },
+        {
+          "item": "tool details, controls and the rich next history",
+          "tests": [
+            "test_details_comparison::test_actual_cli_next_history_reopen_and_absent_null",
+            "test_details_comparison::test_schema_valid_semantic_controls"
+          ]
+        }
+      ],
+      "differences": [],
+      "gaps": [
+        {
+          "item": "Pi phases normal-details-v1 and retained-tool-reporting-v1",
+          "kind": "invalid-evidence",
+          "owner": "DE45c-R1",
+          "detail": "Both phases exit 2 on the base revision; see finding DE45c-F1"
+        }
+      ],
+      "bridge": [
+        "U50"
+      ],
+      "verdict": "open",
+      "deferred": []
+    },
+    {
+      "id": "P16",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/harness-generation.test.ts",
+          "sha256": "4e78efbe8d674a30309760918686dd0ab5e56e96ddd541c819868bae64d566cb"
+        },
+        {
+          "path": "packages/durable/test/provider-session-cache-e2e.test.ts",
+          "sha256": "bf95ada51b620cbb23492d349b3df56a2b14c3b71523d81c54184cff2943d0b5"
+        },
+        {
+          "path": "packages/durable/test/system-order-cache-e2e.test.ts",
+          "sha256": "63729aa1281bb151cb5de3ffe8dc34f201a13cb26eb8a96687b785d0b25bc2fd"
+        }
+      ],
+      "pi_phases": [
+        {
+          "script": "scripts/durable_generation_comparison.py",
+          "phase": "generation-b-v1",
+          "status": "PASS",
+          "manifest": "tests/fixtures/durable/generation-v1.manifest.json",
+          "manifest_sha256": "c2081ab6dec436d298d521f78b165157b44d676028fd2805edeaed30c3e762b2",
+          "tree": "base"
+        }
+      ],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_provider_checkpoint",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_client_identity_capture",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_product_profiles",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_generation_hooks",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "an actual wrapped model method receives Pi's fixture options",
+          "tests": [
+            "test_client_identity_capture::test_reconstructed_model_receives_pi_fixture_options"
+          ]
+        },
+        {
+          "item": "exact and changed targets refuse before transport",
+          "tests": [
+            "test_provider_checkpoint::test_private_source_target_and_settings_drift_refuses_before_transport",
+            "test_product_profiles::test_explicit_current_profile_before_first_prepare_target_drift_after_prepare_refuses",
+            "test_client_identity_capture::test_cold_override_survives_and_current_host_defaults_apply_only_outbound"
+          ]
+        },
+        {
+          "item": "every native wire family runs an actual durable generation (wire inventory)",
+          "tests": [
+            "test_product_profiles::test_public_supported_family_actual_prepare_wire_settlement_private_dto",
+            "test_product_profiles::test_public_codex_actual_selected_credential_authority_and_sse",
+            "test_product_profiles::test_public_native_fake_family_is_supported_without_transport_or_auth"
+          ]
+        },
+        {
+          "item": "credentials reconstructed after reopen, terminal reads without auth",
+          "tests": [
+            "test_provider_checkpoint::test_actual_checkpoint_close_reopen_reconstruct_and_terminal_read_without_auth"
+          ]
+        },
+        {
+          "item": "beforeProviderRequest replaces one request body (U47)",
+          "tests": [
+            "test_generation_hooks::test_before_provider_request_composes_for_one_request",
+            "test_generation_hooks::test_the_validated_replacement_is_what_is_sent"
+          ]
+        }
+      ],
+      "differences": [],
+      "gaps": [
+        {
+          "item": "one supported live path: start, stream, kill, reopen, tool, retry, cancel",
+          "kind": "pending-live",
+          "owner": "owner, live evidence",
+          "detail": "Needs provider credentials, which the audit host does not hold; every family's offline wire is in the wire inventory"
+        },
+        {
+          "item": "Pi's provider-session and system-order cache e2e cases",
+          "kind": "evidence",
+          "owner": "DE45h",
+          "detail": "No native port of the two pinned e2e cases; cache and session identity are checked by the wire inventory's cache/session identity tests only"
+        }
+      ],
+      "bridge": [
+        "U47",
+        "U50"
+      ],
+      "verdict": "open",
+      "deferred": []
+    },
+    {
+      "id": "P17",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/harness-generation-recovery.test.ts",
+          "sha256": "3af8f443ad4e08b3907e5150fe1f21333142653825464eed8f285a73366cba46"
+        },
+        {
+          "path": "packages/durable/test/harness-generation.test.ts",
+          "sha256": "4e78efbe8d674a30309760918686dd0ab5e56e96ddd541c819868bae64d566cb"
+        },
+        {
+          "path": "packages/durable/test/harness-restart-failure.test.ts",
+          "sha256": "2f6731390f40740cadba373337fb5e01e89c34b9a4139bd6bb3a28f1a5711223"
+        }
+      ],
+      "pi_phases": [
+        {
+          "script": "scripts/durable_generation_comparison.py",
+          "phase": "generation-b-v1",
+          "status": "PASS",
+          "manifest": "tests/fixtures/durable/generation-v1.manifest.json",
+          "manifest_sha256": "c2081ab6dec436d298d521f78b165157b44d676028fd2805edeaed30c3e762b2",
+          "tree": "base"
+        },
+        {
+          "script": "scripts/durable_headless_comparison.py",
+          "phase": "headless-cli-v1",
+          "status": "INVALID",
+          "manifest": "tests/fixtures/durable/headless-cli-v1.manifest.json",
+          "manifest_sha256": "3931cbea9d08aa00f7897bf9a573b3ccd98e0879ed2814b18573a949e28f523e",
+          "tree": "base"
+        }
+      ],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_cli_process",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_de17_generation_sigkill",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_de17_generation",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_generation_sqlite",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "stored partial and actual charged attempts before and after the charge commit",
+          "tests": [
+            "test_de17_generation_sigkill::test_atomic_charge_across_two_process_deaths",
+            "test_cli_process::test_actual_cli_hard_kill_reopen_recovery_and_reuse"
+          ]
+        },
+        {
+          "item": "a saved response is reused, never resent",
+          "tests": [
+            "test_cli_process::test_actual_cli_hard_kill_reopen_recovery_and_reuse",
+            "test_generation_sqlite::test_real_sigkill_generation_reuses_receipt_and_atomic_settlement"
+          ]
+        },
+        {
+          "item": "interrupted request versus clean close",
+          "tests": [
+            "test_de17_generation::test_native_recovery_matches_pi",
+            "test_de17_generation::test_cut_converts_streamed_partial_once"
+          ]
+        },
+        {
+          "item": "same-handle deferred poll and cancel",
+          "tests": [
+            "test_de17_generation::test_clean_close_preserves_original_poll",
+            "test_de17_generation::test_abort_cancels_original_deferred_response",
+            "test_de17_generation::test_cut_poll_at_restart_limit_cancels_job"
+          ]
+        }
+      ],
+      "differences": [],
+      "gaps": [
+        {
+          "item": "Pi phase headless-cli-v1",
+          "kind": "invalid-evidence",
+          "owner": "DE45c-R1",
+          "detail": "The phase exits 2 on the base revision; see finding DE45c-F1"
+        },
+        {
+          "item": "one supported live path: start, stream, kill, reopen, tool, retry, cancel",
+          "kind": "pending-live",
+          "owner": "owner, live evidence",
+          "detail": "Needs provider credentials, which the audit host does not hold; every family's offline wire is in the wire inventory"
+        }
+      ],
+      "bridge": [
+        "U04"
+      ],
+      "verdict": "open",
+      "deferred": []
+    },
+    {
+      "id": "P18",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/harness-generation.test.ts",
+          "sha256": "4e78efbe8d674a30309760918686dd0ab5e56e96ddd541c819868bae64d566cb"
+        },
+        {
+          "path": "packages/durable/test/harness-compaction.test.ts",
+          "sha256": "a2245f992d6c039a6dcaf69989446adc54089c0ce27366e0f22bdd104e8a0837"
+        }
+      ],
+      "pi_phases": [
+        {
+          "script": "scripts/durable_generation_comparison.py",
+          "phase": "generation-b-v1",
+          "status": "PASS",
+          "manifest": "tests/fixtures/durable/generation-v1.manifest.json",
+          "manifest_sha256": "c2081ab6dec436d298d521f78b165157b44d676028fd2805edeaed30c3e762b2",
+          "tree": "base"
+        }
+      ],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_compaction_comparison",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_de17_generation",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_compaction_overflow",
+          "backends": [
+            "memory",
+            "sqlite"
+          ]
+        },
+        {
+          "module": "test_compaction_outcomes",
+          "backends": [
+            "memory",
+            "sqlite"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "transport attempts counted at the wire under the retry budget",
+          "tests": [
+            "test_de17_generation::test_retry_provider_error_until_budget",
+            "test_compaction_outcomes::test_fails_with_model_error_after_any_retries"
+          ]
+        },
+        {
+          "item": "overflow compacts and retries the same attempt",
+          "tests": [
+            "test_compaction_overflow::test_compacts_and_retries_with_the_same_attempt_without_the_error",
+            "test_compaction_overflow::test_treats_a_length_stop_and_silent_overflow_as_ordinary_answers",
+            "test_compaction_comparison::test_native_product_compaction_matches_pi"
+          ]
+        },
+        {
+          "item": "non-retryable errors take no retry",
+          "tests": [
+            "test_de17_generation::test_retry_provider_error_until_budget"
+          ]
+        },
+        {
+          "item": "backoff classification and cancellation while sleeping or polling",
+          "tests": [
+            "test_de17_attempts::test_classification_matches_observed_reopen",
+            "test_de17_generation::test_abort_cancels_original_deferred_response"
+          ]
+        }
+      ],
+      "differences": [
+        {
+          "source": "tests/durable/test_compaction_comparison.py#_masked",
+          "reason": "Pi's pi.system baseline entries are dropped and a non-retryable summarizer error is compared by its 'Summarization failed:' prefix",
+          "owner": "DE29i (declared projection)"
+        }
+      ],
+      "gaps": [
+        {
+          "item": "U61 classifiers: LiteLLM context-overflow pattern and the non-retryable Zhipu usage-limit error",
+          "kind": "behavior",
+          "owner": "DE45c-R2",
+          "detail": "Neither pattern is in the native classifiers (provider_retry.py, generation_overflow.py)"
+        },
+        {
+          "item": "layered SDK retries counted at the transport",
+          "kind": "evidence",
+          "owner": "DE45c-R2",
+          "detail": "No test enables an inner provider retry (retry.provider.maxRetries > 0) and counts transport calls"
+        }
+      ],
+      "bridge": [
+        "U04",
+        "U61"
+      ],
+      "verdict": "open",
+      "deferred": []
+    },
+    {
+      "id": "P19",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/harness-deferred-progress.test.ts",
+          "sha256": "309d29bbbd9d087a08ced5e16349718d4186195fa7ad650ef7ac359a901bce4e"
+        },
+        {
+          "path": "packages/durable/test/harness-compaction.test.ts",
+          "sha256": "a2245f992d6c039a6dcaf69989446adc54089c0ce27366e0f22bdd104e8a0837"
+        },
+        {
+          "path": "packages/durable/test/session-forks.test.ts",
+          "sha256": "109b19f413e5ded65f4761a825b13f8e744fa858fe75e25969dba40c22142a21"
+        },
+        {
+          "path": "packages/durable/test/spec-usage.test.ts",
+          "sha256": "b4fc2d6f2c57ea699054f986ca4028d5f1ea6e362720ea1840470b7c7bc2d49f"
+        }
+      ],
+      "pi_phases": [
+        {
+          "script": "scripts/durable_generation_comparison.py",
+          "phase": "generation-b-v1",
+          "status": "PASS",
+          "manifest": "tests/fixtures/durable/generation-v1.manifest.json",
+          "manifest_sha256": "c2081ab6dec436d298d521f78b165157b44d676028fd2805edeaed30c3e762b2",
+          "tree": "base"
+        }
+      ],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_compaction_comparison",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_deferred_progress",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_usage_spelling",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_de45c_fork_usage",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_generation",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "nothing charged before the first store (U20)",
+          "tests": [
+            "test_deferred_progress::test_a_crash_keeps_only_the_stored_window",
+            "test_deferred_progress::test_sigkill_loses_only_the_unstored_partial"
+          ]
+        },
+        {
+          "item": "compaction spend and bucket sums",
+          "tests": [
+            "test_compaction_comparison::test_native_product_compaction_matches_pi"
+          ]
+        },
+        {
+          "item": "cache duration (1 h cache write) and saved tier usage",
+          "tests": [
+            "test_generation::test_rich_original_receipt_and_saved_tier_usage_are_committed_once"
+          ]
+        },
+        {
+          "item": "cost spelling disposition (P19u)",
+          "tests": [
+            "test_usage_spelling::test_new_writes_store_pi_spelling",
+            "test_usage_spelling::test_old_spelling_store_reads_in_pi_spelling",
+            "test_usage_spelling::test_sigkill_at_the_first_writing_commit"
+          ]
+        },
+        {
+          "item": "zero fork spend: Pi's fork-usage observations",
+          "tests": [
+            "test_de45c_fork_usage::test_a_fork_starts_with_empty_buckets_and_keeps_its_own_spend"
+          ]
+        }
+      ],
+      "differences": [],
+      "gaps": [
+        {
+          "item": "provider-reported total (Usage.cost.totalFromProvider, U61)",
+          "kind": "behavior",
+          "owner": "DE45c-R2",
+          "detail": "No native field or test carries the provider-reported total"
+        }
+      ],
+      "bridge": [
+        "U20",
+        "U60",
+        "U61"
+      ],
+      "verdict": "open",
+      "deferred": []
+    },
+    {
+      "id": "P20",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/tool-args-typebox.test.ts",
+          "sha256": "af661354a4a3f0062027688f75d789cf45e2e747bf17f70aeec8ba53b96fc848"
+        },
+        {
+          "path": "packages/durable/test/harness-callers.test.ts",
+          "sha256": "9e4cea225cac010778395935df0975adb0a8cf8573d213dc5c505f61302ba4e3"
+        },
+        {
+          "path": "packages/durable/test/harness-tool-hooks.test.ts",
+          "sha256": "bc8a249c58228325d63260884a6cf2a61374f1aaf7a44a687373a190d8594a38"
+        },
+        {
+          "path": "packages/durable/test/harness-tools.test.ts",
+          "sha256": "89d0a43dd115af1b1c7f61adb1cb350e285a3834656de7ec03efdc1c3fc01b5b"
+        },
+        {
+          "path": "packages/durable/test/harness-tools-recovery.test.ts",
+          "sha256": "d6f9275c1ee35d36bb667a64f9e4766f12cc8ad6b494249d0321ef6fcd0e8c73"
+        }
+      ],
+      "pi_phases": [
+        {
+          "script": "scripts/durable_tool_comparison.py",
+          "phase": "tool-execution-b-v1",
+          "status": "PASS",
+          "manifest": "tests/fixtures/durable/tool-execution-v1.manifest.json",
+          "manifest_sha256": "bc4bf4ff05b708800832a21d77719dce444adacd086486062508e84e68acdf6b",
+          "tree": "base"
+        }
+      ],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_tool_comparison",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_tool_hooks",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_agent_generation",
+          "backends": [
+            "memory",
+            "sqlite"
+          ]
+        },
+        {
+          "module": "test_tool_rounds",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_tool_callers_structured",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "offered versus callable authority",
+          "tests": [
+            "test_agent_generation::test_a_call_to_a_tool_the_request_did_not_offer_is_unavailable",
+            "test_agent_generation::test_the_agent_cannot_offer_a_tool_the_seed_does_not_authorize"
+          ]
+        },
+        {
+          "item": "before/after hook validation and final arguments",
+          "tests": [
+            "test_tool_hooks::test_invalid_replaced_arguments_settle_invalid_arguments",
+            "test_tool_hooks::test_before_tool_replaces_arguments_in_order"
+          ]
+        },
+        {
+          "item": "replay intersection: attempts differ from applications",
+          "tests": [
+            "test_tool_comparison::test_actual_replay_intersection_attempts_differ_from_applications"
+          ]
+        },
+        {
+          "item": "an unoffered call settles tool_unavailable in its own task (U46)",
+          "tests": [
+            "test_tool_rounds::test_an_unoffered_call_settles_in_its_own_flagged_task"
+          ]
+        },
+        {
+          "item": "registry drift during a request or a tool phase",
+          "tests": [
+            "test_agent_generation::test_a_change_during_a_request_does_not_widen_it",
+            "test_tool_hooks::test_a_reload_during_a_tool_phase_applies_from_the_next_phase"
+          ]
+        },
+        {
+          "item": "accepted argument shapes against the Pi capture",
+          "tests": [
+            "test_tool_callers_structured::test_native_registry_tools_match_pi_callers_and_structured_output"
+          ]
+        }
+      ],
+      "differences": [
+        {
+          "source": "tests/durable/test_tool_callers_structured.py#DIFFERENCES",
+          "reason": "Native renders a Harness error as [error (<code>)] where Pi renders [error]; schema error wording is pipy's validator's",
+          "owner": "DE24e2d (declared projection)"
+        }
+      ],
+      "gaps": [
+        {
+          "item": "pi-schema coercion and validation error wording (U49)",
+          "kind": "behavior",
+          "owner": "DE45c-R3",
+          "detail": "docs/durable-tools.md records U49 as open: arguments are checked by pipy's own validator, so coercion and the error text differ from pi-schema"
+        }
+      ],
+      "bridge": [
+        "U45",
+        "U46",
+        "U49",
+        "U60",
+        "U61"
+      ],
+      "verdict": "open",
+      "deferred": []
+    },
+    {
+      "id": "P21",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/harness-tools-recovery.test.ts",
+          "sha256": "d6f9275c1ee35d36bb667a64f9e4766f12cc8ad6b494249d0321ef6fcd0e8c73"
+        },
+        {
+          "path": "packages/durable/test/harness-nested-tools-restart.test.ts",
+          "sha256": "cc501b613d2845d187c3b382fd967351b87d19326ce2dcf9761da67b76cfcb17"
+        },
+        {
+          "path": "packages/durable/test/harness-restart-failure.test.ts",
+          "sha256": "2f6731390f40740cadba373337fb5e01e89c34b9a4139bd6bb3a28f1a5711223"
+        },
+        {
+          "path": "packages/durable/test/harness-blocked.test.ts",
+          "sha256": "a1db2d074009d7249afdd64ec26fa29c60b1182b57c21525dc4d76fcabd58b8d"
+        }
+      ],
+      "pi_phases": [
+        {
+          "script": "scripts/durable_interrupted_comparison.py",
+          "phase": "interrupted-tool-continuation-v1",
+          "status": "PASS",
+          "manifest": "tests/fixtures/durable/interrupted-tool-continuation-v1.manifest.json",
+          "manifest_sha256": "922264e9e3d64103a50edf8480da38704c6ecfe447e0dcdfe09e12bd89f373c1",
+          "tree": "base"
+        }
+      ],
+      "reference_traces": [
+        {
+          "case": "tool-recovery-v1",
+          "fixture": "tests/fixtures/durable/tool-recovery-v1.json",
+          "sha256": "3a20f89779e3ef73dcf1b8e03f7996178837d0cc037e80ecbac297b33f24ec67",
+          "result": "TRACE EQUAL"
+        }
+      ],
+      "native": [
+        {
+          "module": "test_interrupted_comparison",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_tool_nested_restart",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_tool_interrupted_sdk",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_tool_rounds",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_restart_limit_sqlite",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen",
+            "jsonl"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "an interrupted unsafe top-level call returns uncertainty and the run continues",
+          "tests": [
+            "test_interrupted_comparison::test_actual_sdk_crash_cold_cli_interrupted_next_answer_and_reopen",
+            "test_tool_interrupted_sdk::test_unsafe_cold_sdk_no_old_invocation_interrupted_answer"
+          ]
+        },
+        {
+          "item": "an interrupted nested call",
+          "tests": [
+            "test_tool_nested_restart::test_an_unsafe_callers_unfinished_nested_calls_are_abandoned"
+          ]
+        },
+        {
+          "item": "no second effect after a kill",
+          "tests": [
+            "test_tool_rounds::test_a_kill_mid_round_never_repeats_a_committed_effect"
+          ]
+        },
+        {
+          "item": "explicit holds for old records lacking authority",
+          "tests": [
+            "test_tool_recovery_historical_holds::test_all_historical_blocked_origins_precede_receipts"
+          ]
+        },
+        {
+          "item": "restart-limit result (U01)",
+          "tests": [
+            "test_restart_limit_sqlite::test_real_repeated_sigkill_faults_at_exact_limit_and_stays_ended",
+            "test_restart_limit_sdk::test_unsafe_execute_at_the_limit_ends_with_its_retained_output"
+          ]
+        }
+      ],
+      "differences": [],
+      "gaps": [],
+      "bridge": [
+        "U01"
+      ],
+      "verdict": "holds",
+      "deferred": []
+    },
+    {
+      "id": "P22",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/harness-tools.test.ts",
+          "sha256": "89d0a43dd115af1b1c7f61adb1cb350e285a3834656de7ec03efdc1c3fc01b5b"
+        },
+        {
+          "path": "packages/durable/test/harness-turn-limit.test.ts",
+          "sha256": "fc5c5882f5eccc1cc5a291d8d73bd6560639bc89d77c9ecbd3dfacaaf6a04d25"
+        }
+      ],
+      "pi_phases": [],
+      "reference_traces": [
+        {
+          "case": "harness-round-v1",
+          "fixture": "tests/fixtures/durable/harness-round-v1.json",
+          "sha256": "44611a354d1fa1aa22bd9c9a4a8f7b5c13ecf9cb46339b1d564dcf5e4edd4d7a",
+          "result": "TRACE EQUAL"
+        }
+      ],
+      "native": [
+        {
+          "module": "test_round_admission_vectors",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_round_controls",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_tool_rounds",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_round_settlement",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "sequential and parallel round admission",
+          "tests": [
+            "test_tool_rounds::test_parallel_rounds_admit_every_call_before_the_first_runs",
+            "test_tool_rounds::test_a_sequential_round_starts_one_call_at_a_time",
+            "test_round_admission_vectors::test_atomic_admission_reopen_and_reverse_settlement"
+          ]
+        },
+        {
+          "item": "bounded turns (U42)",
+          "tests": [
+            "test_round_settlement::test_a_round_that_reaches_max_turns_ends_the_run",
+            "test_round_controls::test_a_handoff_at_the_turn_limit_writes_its_reset_before_ending"
+          ]
+        },
+        {
+          "item": "ordered addTools and terminate",
+          "tests": [
+            "test_round_controls::test_add_tools_of_every_result_apply_in_call_order_also_when_terminating",
+            "test_round_settlement::test_a_round_whose_every_result_terminates_ends_the_run"
+          ]
+        },
+        {
+          "item": "a handoff continues the run (U44)",
+          "tests": [
+            "test_round_controls::test_a_handoff_continues_the_run_in_a_new_context",
+            "test_round_controls::test_the_last_handoff_in_call_order_wins"
+          ]
+        },
+        {
+          "item": "an abort keeps unstarted slots from running",
+          "tests": [
+            "test_tool_rounds::test_an_abort_keeps_a_call_not_started_from_running"
+          ]
+        }
+      ],
+      "differences": [
+        {
+          "source": "docs/durable-tools.md#tool-rounds-de25a",
+          "reason": "Tool tasks run one at a time, also in a parallel round (owner decision DE25e, revisited after DE26)",
+          "owner": "owner decision DE25e"
+        }
+      ],
+      "gaps": [
+        {
+          "item": "execution of overlapping calls in a parallel round",
+          "kind": "behavior",
+          "owner": "owner decision DE25e",
+          "detail": "The checklist requires overlapping execution; native admits every call first but runs them one at a time"
+        }
+      ],
+      "bridge": [
+        "U42",
+        "U44",
+        "U46"
+      ],
+      "verdict": "open",
+      "deferred": []
+    },
+    {
+      "id": "P23",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/harness-nested-tools.test.ts",
+          "sha256": "f1c2addbcc26058da2591ca8cd7dcb7afb98fecea8ff7935e9ffc789c1d0d06a"
+        },
+        {
+          "path": "packages/durable/test/harness-nested-tools-restart.test.ts",
+          "sha256": "cc501b613d2845d187c3b382fd967351b87d19326ce2dcf9761da67b76cfcb17"
+        },
+        {
+          "path": "packages/durable/test/harness-structured-output.test.ts",
+          "sha256": "2bc348749188c049cf43fffeb31a5d5f2f7fec71f5ceea9047c1db8a2b80a7ce"
+        }
+      ],
+      "pi_phases": [],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_tool_nested",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_tool_nested_abandon",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_tool_nested_restart",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_tool_live_modes",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "keyed nested calls and ordered receipts with actual child invocations",
+          "tests": [
+            "test_tool_nested::test_a_key_returns_its_call_and_refuses_another_before_any_effect",
+            "test_tool_nested::test_a_nested_call_runs_as_its_own_task_and_returns_to_its_caller"
+          ]
+        },
+        {
+          "item": "schema errors and unavailable nested tools",
+          "tests": [
+            "test_tool_nested::test_a_call_to_a_tool_that_is_not_available_returns_an_error"
+          ]
+        },
+        {
+          "item": "progress under the caller",
+          "tests": [
+            "test_tool_live_modes::test_a_nested_call_shows_under_its_caller_until_the_caller_settles"
+          ]
+        },
+        {
+          "item": "abandonment and cancellation",
+          "tests": [
+            "test_tool_nested_abandon::test_a_restart_abandons_an_unsafe_callers_calls_and_stores_their_results",
+            "test_tool_nested_abandon::test_a_caller_marked_during_a_nested_call_ends_it_with_an_aborted_result",
+            "test_tool_nested_abandon::test_a_cancelled_signal_admits_nothing"
+          ]
+        },
+        {
+          "item": "caller limit after a crash (U06)",
+          "tests": [
+            "test_tool_nested_restart::test_a_crash_counts_the_caller_and_its_nested_call_and_the_caller_ends_at_the_limit"
+          ]
+        },
+        {
+          "item": "nested controls are suppressed",
+          "tests": [
+            "test_tool_nested::test_a_nested_control_does_not_reach_the_caller"
+          ]
+        }
+      ],
+      "differences": [],
+      "gaps": [],
+      "bridge": [
+        "U06",
+        "U45",
+        "U60"
+      ],
+      "verdict": "holds",
+      "deferred": []
+    },
+    {
+      "id": "P24",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/harness-registry.test.ts",
+          "sha256": "be2e2ec5b3bd216182bd0357bc000d25088360a570061271992a4659373c146f"
+        },
+        {
+          "path": "packages/durable/test/harness-callers.test.ts",
+          "sha256": "9e4cea225cac010778395935df0975adb0a8cf8573d213dc5c505f61302ba4e3"
+        },
+        {
+          "path": "packages/durable/test/harness-turn-limit.test.ts",
+          "sha256": "fc5c5882f5eccc1cc5a291d8d73bd6560639bc89d77c9ecbd3dfacaaf6a04d25"
+        }
+      ],
+      "pi_phases": [],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_agent_registry",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_registry_agent_reopen",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_agent_generation",
+          "backends": [
+            "memory",
+            "sqlite"
+          ]
+        },
+        {
+          "module": "test_product_registry_tools",
+          "backends": [
+            "sqlite"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "ordered registry and wrapper replacement",
+          "tests": [
+            "test_agent_registry::test_installs_replaces_in_place_and_uninstalls_by_name",
+            "test_agent_registry::test_same_name_tools_replace_in_place_the_winner_is_wrapped_then_filtered",
+            "test_registry_agent_reopen::test_registry_changes_resolve_stored_agents_like_pi"
+          ]
+        },
+        {
+          "item": "caller exposure",
+          "tests": [
+            "test_agent_registry::test_the_model_is_offered_only_tools_it_may_call",
+            "test_product_registry_tools::test_nested_calls_reach_registry_tools_by_exposure_under_a_product_catalog"
+          ]
+        },
+        {
+          "item": "agent configuration including maxTurns (U42)",
+          "tests": [
+            "test_agent_registry::test_configure_replaces_clears_and_keeps_fields",
+            "test_agent_registry::test_a_task_owned_conversation_copies_its_owners_agent"
+          ]
+        },
+        {
+          "item": "phase-bound host getters",
+          "tests": [
+            "test_agent_generation::test_settings_are_read_once_per_agent_phase",
+            "test_agent_registry::test_a_settings_getter_is_read_at_every_call"
+          ]
+        },
+        {
+          "item": "tools through a changed registration",
+          "tests": [
+            "test_agent_generation::test_an_updated_declaration_under_the_same_name_replaces_the_old",
+            "test_product_registry_tools::test_a_redeclared_registry_tool_changes_the_catalog_and_refuses_a_fresh_run"
+          ]
+        }
+      ],
+      "differences": [],
+      "gaps": [
+        {
+          "item": "model selection through a changed registration",
+          "kind": "evidence",
+          "owner": "DE45h",
+          "detail": "Only a configured model is tested (test_agent_generation::test_a_configured_model_other_than_the_generations_faults_first); no test re-registers an extension's model"
+        }
+      ],
+      "bridge": [
+        "U42"
+      ],
+      "verdict": "open",
+      "deferred": []
+    },
+    {
+      "id": "P25",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/harness-after-run.test.ts",
+          "sha256": "93dc1e3ee2cb28c638b67fee2a8ebb9416beb73c9f454b04b30a0e2dc3c1fad5"
+        },
+        {
+          "path": "packages/durable/test/harness-tool-hooks.test.ts",
+          "sha256": "bc8a249c58228325d63260884a6cf2a61374f1aaf7a44a687373a190d8594a38"
+        },
+        {
+          "path": "packages/durable/test/harness-hook-reads.test.ts",
+          "sha256": "d04265c97672ba7fde44d525a7195821a090b7156bb44210696760af9deec07b"
+        },
+        {
+          "path": "packages/durable/test/harness-generation.test.ts",
+          "sha256": "4e78efbe8d674a30309760918686dd0ab5e56e96ddd541c819868bae64d566cb"
+        }
+      ],
+      "pi_phases": [],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_hook_memo_replay",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_after_run",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_tool_hooks",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_generation_hooks",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_tool_harness_results",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "ordered hooks and memo replay like Pi",
+          "tests": [
+            "test_hook_memo_replay::test_hooks_compose_and_replay_with_the_memo_like_pi",
+            "test_tool_hooks::test_sigkill_in_after_tool_replays_the_hook_with_its_memo",
+            "test_after_run::test_sigkill_in_after_run_asks_again_with_the_memo"
+          ]
+        },
+        {
+          "item": "contained errors",
+          "tests": [
+            "test_after_run::test_broken_requests_and_hooks_are_reported_and_the_rest_created",
+            "test_durable_hooks::test_hooks_compose_in_extension_order_and_a_throw_is_reported"
+          ]
+        },
+        {
+          "item": "beforeProviderRequest on every round (U47)",
+          "tests": [
+            "test_generation_hooks::test_before_provider_request_composes_for_one_request",
+            "test_generation_hooks::test_every_round_runs_the_hook"
+          ]
+        },
+        {
+          "item": "afterRun tasks keep the run busy (U43)",
+          "tests": [
+            "test_after_run::test_the_run_stays_busy_until_its_tasks_end",
+            "test_after_run::test_a_cut_in_drain_keeps_the_tasks_and_never_asks_again"
+          ]
+        },
+        {
+          "item": "afterTool on executed, interrupted, unavailable and blocked results (U45)",
+          "tests": [
+            "test_tool_hooks::test_after_tool_composes_on_an_executed_result",
+            "test_tool_hooks::test_interrupted_result_passes_after_tool",
+            "test_tool_harness_results::test_an_unoffered_call_is_an_empty_output_with_a_coded_diagnostic"
+          ]
+        },
+        {
+          "item": "raw entry reads in hooks (U48)",
+          "tests": [
+            "test_durable_hooks::test_hook_reads_see_raw_history_of_the_task_conversation",
+            "test_after_run::test_a_hook_reads_the_runs_history"
+          ]
+        }
+      ],
+      "differences": [],
+      "gaps": [
+        {
+          "item": "afterTool on the results of an abort (aborted, interrupted, abandoned; U45)",
+          "kind": "behavior",
+          "owner": "DE45c-R4",
+          "detail": "docs/durable-hooks.md records an open parity gap: the generation's abort closure writes those results without the hooks"
+        },
+        {
+          "item": "beforeProviderRequest does not run for compaction requests (U47)",
+          "kind": "evidence",
+          "owner": "DE45c-R4",
+          "detail": "No test installs the hook and checks that the summarizer request is untouched"
+        }
+      ],
+      "bridge": [
+        "U43",
+        "U45",
+        "U47",
+        "U48",
+        "U60"
+      ],
+      "verdict": "open",
+      "deferred": []
+    },
+    {
+      "id": "P26",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/harness-registry.test.ts",
+          "sha256": "be2e2ec5b3bd216182bd0357bc000d25088360a570061271992a4659373c146f"
+        },
+        {
+          "path": "packages/durable/test/examples/09-registry-reload.ts",
+          "sha256": "a90a2839c12b38c0e7d7ee0da1bab964e131f5e6c3105ccbaea088ca98ad4732"
+        },
+        {
+          "path": "packages/durable/test/env-node-conformance.test.ts",
+          "sha256": "b052a243a51aa777a4c835f15721ce08c2c875c976ca1c1d29a49e3641afbb9b"
+        }
+      ],
+      "pi_phases": [
+        {
+          "script": "scripts/durable_definition_publication_comparison.py",
+          "phase": "task-definition-publication-idle-v1",
+          "status": "PASS",
+          "manifest": "tests/fixtures/durable/task-definition-publication-idle-v1.manifest.json",
+          "manifest_sha256": "af8140ba255dfcdf78e594c48023d5e04dc6ed6e66bec81bf05e9c44c8705adb",
+          "tree": "base"
+        },
+        {
+          "script": "scripts/durable_env_conformance_comparison.py",
+          "phase": "env-conformance-suite-v1",
+          "status": "PASS",
+          "manifest": "tests/fixtures/durable/env-conformance-suite-v1.manifest.json",
+          "manifest_sha256": "fd59f668802354ef5205740044d8c8180d2af8764d21d613c9c8a479d4517ff3",
+          "tree": "base"
+        }
+      ],
+      "reference_traces": [
+        {
+          "case": "env-conformance-v1",
+          "fixture": "tests/fixtures/durable/env-conformance-v1.json",
+          "sha256": "0ce606e7429bd46dfdfd58595908db4ea22aaaea5b4b4412f0e25df5e09ad7fc",
+          "result": "TRACE EQUAL"
+        }
+      ],
+      "native": [
+        {
+          "module": "test_registry_reload",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_definition_publication_comparison",
+          "backends": [
+            "sqlite"
+          ]
+        },
+        {
+          "module": "test_env_conformance_comparison",
+          "backends": [
+            "local-env",
+            "fake-remote-env"
+          ]
+        },
+        {
+          "module": "test_reload_handover",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "resource and code reload",
+          "tests": [
+            "test_registry_reload::test_a_missing_task_blocks_and_runs_once_installed",
+            "test_reload_handover::test_matches_pi"
+          ]
+        },
+        {
+          "item": "in-flight handover: old resources until join, new ones after",
+          "tests": [
+            "test_registry_reload::test_a_reload_during_a_long_phase_hands_over_at_the_next_phase",
+            "test_registry_reload::test_the_old_definition_is_released_after_its_run_is_joined"
+          ]
+        },
+        {
+          "item": "task migration at the handover",
+          "tests": [
+            "test_registry_reload::test_a_newer_replacement_migrates_at_the_handover",
+            "test_reload_handover::test_a_failed_handover_migration_blocks_until_a_fixed_reinstall_after_reopen"
+          ]
+        },
+        {
+          "item": "watch overflow against Pi's conformance cases",
+          "tests": [
+            "test_env_conformance_comparison::test_each_case_has_pis_outcome"
+          ]
+        }
+      ],
+      "differences": [
+        {
+          "source": "tests/durable/test_env_conformance_comparison.py",
+          "reason": "Declared environment differences (listing cases, poll-only watch, timeouts) in the module header",
+          "owner": "DE32b7 (declared projection)"
+        }
+      ],
+      "gaps": [
+        {
+          "item": "in-flight generation handover",
+          "kind": "evidence",
+          "owner": "DE45h",
+          "detail": "Handover is tested for generic and tool tasks; no test reloads during a pi.generation request phase"
+        }
+      ],
+      "bridge": [],
+      "verdict": "open",
+      "deferred": []
+    },
+    {
+      "id": "P30",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/harness-compaction.test.ts",
+          "sha256": "a2245f992d6c039a6dcaf69989446adc54089c0ce27366e0f22bdd104e8a0837"
+        },
+        {
+          "path": "packages/durable/test/harness-restart-failure.test.ts",
+          "sha256": "2f6731390f40740cadba373337fb5e01e89c34b9a4139bd6bb3a28f1a5711223"
+        }
+      ],
+      "pi_phases": [],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_compaction_comparison",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_compaction_task",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_compaction_outcomes",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_compaction_blocking_sigkill",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_compaction_busy",
+          "backends": [
+            "memory",
+            "sqlite"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "manual, background and blocking compaction against Pi",
+          "tests": [
+            "test_compaction_comparison::test_native_product_compaction_matches_pi"
+          ]
+        },
+        {
+          "item": "stale placement",
+          "tests": [
+            "test_compaction_task::test_settles_stale_when_a_newer_head_lands_while_it_summarizes"
+          ]
+        },
+        {
+          "item": "retry and resend until the restart limit (U51)",
+          "tests": [
+            "test_compaction_outcomes::test_retries_a_retryable_error_with_the_pinned_request",
+            "test_compaction_outcomes::test_fails_restart_limit_once_cut_off_too_often"
+          ]
+        },
+        {
+          "item": "cancellation leaves no failure (U02)",
+          "tests": [
+            "test_compaction_task::test_abort_removes_the_status_and_records_no_failure",
+            "test_compaction_outcomes::test_an_abort_handler_cut_off_at_the_limit_removes_the_status_only"
+          ]
+        },
+        {
+          "item": "summary at the boundary that ends a run held for after-run tasks (U51)",
+          "tests": [
+            "test_compaction_busy::test_places_a_summary_at_the_boundary_ending_a_run_held_for_after_run_tasks"
+          ]
+        },
+        {
+          "item": "next request after a crash",
+          "tests": [
+            "test_compaction_blocking_sigkill::test_one_compaction_one_resend_and_one_generation_request_per_cut"
+          ]
+        },
+        {
+          "item": "abort during blocking and summarizing work",
+          "tests": [
+            "test_compaction_blocking::test_a_conversation_abort_aborts_the_waiting_generation",
+            "test_compaction_busy::test_conversation_abort_aborts_a_summarizing_compaction_and_keeps_a_queued_summary"
+          ]
+        }
+      ],
+      "differences": [
+        {
+          "source": "tests/durable/test_compaction_comparison.py#_masked",
+          "reason": "Pi's pi.system baseline entries are dropped and a non-retryable summarizer error is compared by its prefix",
+          "owner": "DE29i (declared projection)"
+        }
+      ],
+      "gaps": [],
+      "bridge": [
+        "U02",
+        "U51"
+      ],
+      "verdict": "holds-with-declared-differences",
+      "deferred": []
+    },
+    {
+      "id": "P31",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/session-forks.test.ts",
+          "sha256": "109b19f413e5ded65f4761a825b13f8e744fa858fe75e25969dba40c22142a21"
+        },
+        {
+          "path": "packages/durable/test/harness-conversations.test.ts",
+          "sha256": "9de21114fcad5d101a8d3e42e7b516c507338356b8d2e95ec965af827a893b81"
+        },
+        {
+          "path": "packages/durable/test/harness-view-run.test.ts",
+          "sha256": "13d25836c0121effd24dfb81fcca400bac578335807293203d6a464438d4678f"
+        }
+      ],
+      "pi_phases": [],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_fork_context",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_product_forks",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_session_forks",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_reset_races",
+          "backends": [
+            "memory",
+            "sqlite"
+          ]
+        },
+        {
+          "module": "test_de45c_fork_usage",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "fork at a concrete entry",
+          "tests": [
+            "test_fork_context::test_the_context_at_every_entry_equals_a_fork_at_that_entry",
+            "test_product_forks::test_fork_rebinds_the_product_and_runs_in_the_parent_context"
+          ]
+        },
+        {
+          "item": "asOf, current and initial document policies",
+          "tests": [
+            "test_session_forks::test_copies_as_of_and_current_bases_and_leaves_initial_documents_absent"
+          ]
+        },
+        {
+          "item": "no inherited work or spend",
+          "tests": [
+            "test_fork_context::test_a_fork_is_idle_while_its_parent_runs_with_queued_items",
+            "test_de45c_fork_usage::test_a_fork_starts_with_empty_buckets_and_keeps_its_own_spend"
+          ]
+        },
+        {
+          "item": "reset and handoff",
+          "tests": [
+            "test_product_forks::test_product_reset_and_handoff_start_new_contexts",
+            "test_round_controls::test_a_handoff_continues_the_run_in_a_new_context"
+          ]
+        },
+        {
+          "item": "queue and context after a racing reset",
+          "tests": [
+            "test_reset_races::test_a_reset_that_cut_the_run_is_kept_by_the_run_its_follow_up_starts",
+            "test_fork_context::test_a_parent_reset_before_the_fork_point_starts_the_forks_context"
+          ]
+        },
+        {
+          "item": "windowed fork-aware entries (U30)",
+          "tests": [
+            "test_fork_context::test_pages_fork_aware_history_through_deep_ancestor_caps_and_same_commit_prefixes"
+          ]
+        }
+      ],
+      "differences": [
+        {
+          "source": "docs/durable-forks.md",
+          "reason": "A raising conversation_created callback refuses the whole commit",
+          "owner": "DE30 (documented native contract)"
+        }
+      ],
+      "gaps": [],
+      "bridge": [
+        "U30",
+        "U44"
+      ],
+      "verdict": "holds-with-declared-differences",
+      "deferred": []
+    },
+    {
+      "id": "P32",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/examples/21-subagent-foreground.ts",
+          "sha256": "6d2a321da91028f58c2769c364086ee2da45f0cbbc5d87faee510773733c54b0"
+        },
+        {
+          "path": "packages/durable/test/examples/22-subagent-background.ts",
+          "sha256": "4f6835bc86ecebbfb76e964e91b4ad1d04f0730de960ededcef561d4728b8e1d"
+        },
+        {
+          "path": "packages/durable/test/harness-ownership.test.ts",
+          "sha256": "87388689767d16e67003ff4ef04f34685e17f3b72559bb9ef71e36fd995041df"
+        }
+      ],
+      "pi_phases": [],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_subagent_tool",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_subagent_background",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_env_per_conversation",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "per-conversation agents and environments",
+          "tests": [
+            "test_env_per_conversation::test_example_28_one_sandbox_per_conversation",
+            "test_env_per_conversation::test_a_task_owned_childs_tools_get_the_childs_environment"
+          ]
+        },
+        {
+          "item": "foreground subagent",
+          "tests": [
+            "test_subagent_tool::test_example_21_returns_the_child_answer",
+            "test_subagent_tool::test_the_child_runs_its_own_tools"
+          ]
+        },
+        {
+          "item": "background subagent, stop and reuse of a completed child",
+          "tests": [
+            "test_subagent_background::test_spawn_reports_the_answer_back",
+            "test_subagent_background::test_stop_aborts_the_childs_work_and_it_stays_usable",
+            "test_subagent_background::test_send_status_and_a_child_usable_later"
+          ]
+        },
+        {
+          "item": "a parent kill while a child tool is active leaves one unsafe effect",
+          "tests": [
+            "test_subagent_tool::test_process_death_inside_the_child"
+          ]
+        }
+      ],
+      "differences": [],
+      "gaps": [],
+      "bridge": [],
+      "verdict": "holds",
+      "deferred": []
+    }
+  ]
+}

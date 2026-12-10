@@ -8,6 +8,20 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- DE45c audit receipt for P14–P26 and P30–P32:
+  `tests/fixtures/durable/de45c-receipt-v1.json` records the Pi provider,
+  tool, agent and environment phases rerun on the pinned Node 26.13.0 (the
+  details, headless and reporting phases exit 2, finding DE45c-F1), the
+  native evidence, the checklist checks by test name, open gaps with their
+  owners, the offline wire inventory of every provider family with its
+  attempt and charge index, and the pending live path;
+  `tests/durable/test_de45c_receipt.py` binds it to the DE45a worksheet.
+  New `tests/durable/test_de45c_effect_cuts.py` kills a task writer right
+  after the effect-intent commit, the external call and the stored receipt
+  on SQLite and JSONL and compares a fresh writer's recovery with a fresh
+  reader's reopen; new `tests/durable/test_de45c_fork_usage.py` checks Pi's
+  fork-usage observations natively. No runtime change. See
+  `docs/durable-reference.md#de45c-audit-receipt`.
 - DE45b audit receipt for P01–P13 and P29:
   `tests/fixtures/durable/de45b-receipt-v1.json` records the Pi storage,
   document, task, abort and submission comparisons rerun on the pinned

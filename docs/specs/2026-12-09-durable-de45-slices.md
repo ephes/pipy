@@ -64,7 +64,7 @@ the actual DE44 candidate. Earlier green opt-in runs are baselines.
 | DE45a | Freeze the inventory and preregister workloads, cuts, projections and budgets below. Diff the pinned package exports, test registrars, plan P IDs and bridge U IDs against the worksheet. Fail on missing, duplicate or unclassified items. **Landed** ([status](#de45a-frozen-inventory-and-preregistration)). | Pin and DE01 registry now. Final inventory reads DE36–44 deliveries. |
 | DE45a2 | Same-host baselines for the time/RSS cells of g without an absolute ceiling (below), on the last reviewed pre-switch build. Re-run `check --pi-source` and re-read the checklist evidence on the DE44 candidate after DE36–44. | a, DE36–44 deliveries, an exclusive host. |
 | DE45b | P01–P13, P29. Run the existing storage, document, task, abort and submission comparisons on Memory, SQLite and reopened SQLite. Add DE40 portable JSONL storage cases, including sidecars/markers, power-loss limits and reclamation. Check reduced retention and negative controls. **Landed** ([receipt](#de45b-storage-document-task-abort-and-submission-receipt)). | a, DE27–28, DE31, DE40; final product receipts after DE44. |
-| DE45c | P14–P26, P30–P32. Compare provider/tool/agent behavior, rich request/response wires, ownership, forks and compaction through the pinned faux cases. Verify one supported live path from adoption on the audited build. Index actual wire attempts and possible charges. | a, DE13–31 and DE44 integration. |
+| DE45c | P14–P26, P30–P32. Compare provider/tool/agent behavior, rich request/response wires, ownership, forks and compaction through the pinned faux cases. Verify one supported live path from adoption on the audited build. Index actual wire attempts and possible charges. **Landed with open rows** ([receipt](#de45c-provider-tool-agent-wire-ownership-fork-and-compaction-receipt)). | a, DE13–31 and DE44 integration. |
 | DE45d | P33–P40 plus P27–P28. Compare env/tool/search results, real WASI replay, views and content-free telemetry. Audit hidden inputs and privacy by planted synthetic sentinels. | a, DE32–35, DE36 catch-up, DE37 store/output, DE38 models/installation, DE39 reports. |
 | DE45e | P41–P42 and cross-cutting SIGKILL table. Drive the ordinary entry points through the DE44 rehearsal with the default unset. Confirm single writer, rollback, output and repeat-open evidence. | DE40, completed DE41 migration, DE42 PTY, DE43 and DE44h. |
 | DE45f | D1 comparison, measurements and retain/replace disposition. Deliver raw samples, aggregate and correctness receipts for the same workload. | a, R15-3/4, DE16 invocation/close cuts, DE44. |
@@ -307,6 +307,116 @@ Decisions taken in DE45b:
    phase ran on this change, whose digests later re-pins replace. DE45h
    reruns the chain on the integrated SHA.
 6. **`coverage.json` is unchanged.** P rows stay `OPEN` until DE45h.
+
+## DE45c — provider, tool, agent, wire, ownership, fork and compaction receipt
+
+**Status: landed on branch evidence (2026-12-10), with open rows.** The
+receipt `tests/fixtures/durable/de45c-receipt-v1.json` audits P14–P26 and
+P30–P32 on base `fe0468d9` plus this change; DE45h records the integrated
+SHA. `tests/durable/test_de45c_receipt.py` binds it to the DE45a worksheet
+as DE45b's test does (each row once, checklist modules and bridge rows
+named, named tests present, claimed backends visible, pinned case digests
+equal to the worksheet's, every phase bound to its manifest on the base
+revision through Git). In addition a row is `open` exactly when it lists a
+gap with an owner, a phase that exited 2 keeps its row open through a gap
+owned by the finding's repair, the wire inventory is bound to
+`provider_checkpoint.FAMILIES` and to the preregistered compare list, and
+the live path is pending with its owner on P16 and P17
+([reproduction](../durable-reference.md#de45c-audit-receipt)).
+
+The Pi side ran on Node 26.13.0 (official tarball, SHA-256 as in DE40e) and
+npm 11.20.0 on the clean base tree: a fresh acceptance and reference with
+six trace compares equal (`context-heads-v1`, `tool-recovery-v1`,
+`harness-round-v1`, `env-conformance-v1`, `kernel-memory-v1`,
+`durable-abort-v1`), then the checkpoint, generation, tool, interrupted,
+definition publication and environment conformance phases (`PASS`) and
+`durable_parity_inventory.py check --pi-source` (`OK`). The details,
+headless and reporting phases exit 2 (finding DE45c-F1). The native side ran
+the 68 modules the receipt names once.
+
+| ID | Verdict | Pi phases and traces | Open (owner) |
+| --- | --- | --- | --- |
+| **P14** | holds | `context-heads-v1` | — |
+| **P15** | open | checkpoint; details and reporting invalid | phases (DE45c-R1) |
+| **P16** | open | generation | live path (owner, live evidence); cache e2e ports (DE45h) |
+| **P17** | open | generation; headless invalid | phase (DE45c-R1); live path (owner, live evidence) |
+| **P18** | open | generation | U61 classifiers, counted SDK retries (DE45c-R2) |
+| **P19** | open | generation | `totalFromProvider` (DE45c-R2) |
+| **P20** | open | tool | U49 coercion and wording (DE45c-R3) |
+| **P21** | holds | interrupted, `tool-recovery-v1` | — |
+| **P22** | open | `harness-round-v1` | overlapping parallel execution (owner decision DE25e) |
+| **P23** | holds | — (ported Pi cases) | — |
+| **P24** | open | — (ported Pi cases) | model selection through a changed registration (DE45h) |
+| **P25** | open | — (ported Pi cases) | afterTool on abort results, U47 compaction evidence (DE45c-R4) |
+| **P26** | open | definition publication, env conformance, `env-conformance-v1` | in-flight generation handover evidence (DE45h) |
+| **P30** | holds, declared projection | — (DE29i comparison in pytest) | — |
+| **P31** | holds, documented contract | — (ported Pi cases) | — |
+| **P32** | holds | — (ported Pi cases) | — |
+
+**Wire inventory.** Every member of `provider_checkpoint.FAMILIES` (eleven
+on this base) has an actual durable prepare, wire and settlement through a
+synthetic wire (`test_product_profiles.py`), and the provider checkpoint
+tests reconstruct its headers from auth. The receipt indexes the eight
+preregistered comparisons with their tests; three name a gap (provider
+totals, inner SDK retries, the LiteLLM overflow pattern). It also indexes
+actual wire attempts and possible charges: one call per family and none on
+resume after the receipt; 1 + retries under the retry budget; two attempts
+when a request is killed in flight, the first stored as an aborted partial
+(paid uncertainty); one request and repeated polls of the same handle when
+a deferred poll is killed; three provider calls for a CLI killed while the
+call is in flight or before its receipt, two otherwise. The one supported
+live path (start, stream, kill, reopen, tool, retry, cancel) needs provider
+credentials, which the audit host does not hold; it is pending with owner
+"owner, live evidence", and every family is recorded as offline-only.
+
+**Cuts.** `tests/durable/test_de45c_effect_cuts.py` closes the two
+run-admission cells DE45b left open and the second reopen of the third.
+A paused writer child kills right after the effect-intent commit, right
+after the external call or right after the effect's receipt is stored, on
+SQLite and portable JSONL. A fresh writer resumes, a fresh reader reopens,
+and both report every stored task field, the conversations, the external
+call log and the applied keys. A keyed effect is applied again after a cut
+before its receipt (a second call, one application); an unsafe effect ends
+`failed` with the uncertainty and never invents success; a stored receipt
+is never followed by a second call. SQLite and JSONL recover the same state
+apart from wall-clock times, and four negative controls (a lost field, a
+repeated effect, a write after the cut, a stale head) fail the comparison.
+The six `progress-and-ownership` points are `partial`: existing SQLite
+kills (DE17 generation, deferred progress, owned abort, subagents, forks)
+compare two reopens in the test process, so the fresh writer and reader
+processes of the protocol are left to DE45e.
+
+**Finding DE45c-F1 (P15, P17; open, DE45c-R1).** Phases `headless-cli-v1`,
+`normal-details-v1` and `retained-tool-reporting-v1` exit 2 with "fresh
+pure import scope differs": the native headless run imports about 160
+modules lazily (`durable_cli` opens the host agent with extensions, MCP and
+the tool rows) that the comparing process's pure scope lacks. The phases
+also fail on `17ce117e` and `e82e7970^` on this host, so this is not a
+regression of the audited range, and no behaviour difference was observed.
+The repair is the DE45b-F1 pattern (accept the run's lazy imports inside
+the closure at attestation) plus a rerun of the three phases; it changes
+the strictness of three attested harnesses and is not small, so it is left
+to its own slice.
+
+Decisions taken in DE45c:
+
+1. **A row with a gap is `open`, not `holds`.** The receipt adds the
+   verdict `open` and a gap list (`behavior`, `evidence`,
+   `invalid-evidence`, `pending-live`), each with an owner. Behaviour gaps
+   are scoped repair slices DE45c-R1–R4; missing tests that no behaviour
+   finding backs are DE45h's; the overlapping parallel execution keeps the
+   owner decision DE25e as its owner.
+2. **Native fork spend is checked with Pi's numbers.** The new
+   `tests/durable/test_de45c_fork_usage.py` replays Pi's `fork-usage.mts`
+   observations on Memory, SQLite and reopened SQLite: the fork's buckets
+   start empty and parent and child keep separate totals. It answers the
+   "native fork accounting" note of the evidence ledger for P19/P31; DE45h
+   updates the ledger when it reconciles the rows.
+3. **The effect cuts use the task runtime.** The intent, effect and receipt
+   points are task effects; the CLI's provider and tool cuts
+   (`test_cli_process.py`) are named in the same cells as further evidence.
+4. **The live path is recorded, not run.** No credentials were looked for.
+5. **`coverage.json` is unchanged.** P rows stay `OPEN` until DE45h.
 
 ## Process, wire and privacy evidence (b–e)
 

@@ -2505,6 +2505,53 @@ fresh writer's first recovery with a fresh reader's second reopen.
 `test_de45b_receipt.py` checks the receipt against
 `parity-inventory-v1.json` and the repository.
 
+## DE45c audit receipt
+
+`tests/fixtures/durable/de45c-receipt-v1.json` is the DE45c receipt for
+P14–P26 and P30–P32, in the shape of the DE45b receipt above. It adds a
+verdict `open` with owned gaps, the Pi phases that exited 2 with their
+finding, the offline wire inventory bound to `provider_checkpoint.FAMILIES`
+(the eight preregistered comparisons, every family's offline tests, actual
+wire attempts and possible charges) and the pending live path. The
+[DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45c-provider-tool-agent-wire-ownership-fork-and-compaction-receipt)
+summarizes it. To repeat the Pi side, put Node v26.13.0 first on `PATH` and
+run each phase into a fresh directory under one fresh parent:
+
+```sh
+scratch="$(mktemp -d /tmp/pipy-de45c.XXXXXX)"; s="$scratch/runs"; mkdir -m 700 "$s"
+pi=/Users/jochen/src/pi-mono
+uv run python scripts/durable_pi_comparison.py acceptance --pi-source "$pi" --output "$s/parent"
+uv run python scripts/durable_pi_comparison.py reference --pi-source "$pi" --output "$s/reference"
+for c in context-heads-v1 tool-recovery-v1 harness-round-v1 env-conformance-v1 \
+  kernel-memory-v1 durable-abort-v1; do
+  uv run python scripts/durable_pi_comparison.py compare \
+    "tests/fixtures/durable/$c.json" "$s/reference/$c/trace.json"
+done
+for p in checkpoint generation tool interrupted details headless reporting \
+  definition_publication; do
+  uv run python "scripts/durable_${p}_comparison.py" run --acceptance "$s/parent" --output "$s/$p"
+done
+uv run python scripts/durable_env_conformance_comparison.py --reference "$s/reference" \
+  --output "$s/env_conformance"
+uv run python scripts/durable_parity_inventory.py check --pi-source "$pi"
+```
+
+On the audited base the details, headless and reporting phases exit 2
+(finding DE45c-F1, open); every other command exits 0. The native side is
+ordinary pytest over the receipt's modules; the new tests are
+
+```sh
+uv run pytest -q tests/durable/test_de45c_effect_cuts.py \
+  tests/durable/test_de45c_fork_usage.py tests/durable/test_de45c_receipt.py
+```
+
+`test_de45c_effect_cuts.py` kills a task writer right after the
+effect-intent commit, right after the external call and right after the
+stored receipt on SQLite and portable JSONL, and compares a fresh writer's
+recovery with a fresh reader's reopen. `test_de45c_fork_usage.py` replays
+Pi's fork-usage observations natively. `test_de45c_receipt.py` checks the
+receipt against `parity-inventory-v1.json` and the repository.
+
 ## Portable JSONL conformance and ownership (DE40c)
 
 The Storage contract runs against Memory, SQLite and JSONL, with additional
