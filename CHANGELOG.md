@@ -53,11 +53,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
   absolute ceiling (DE27f write tail and checkpoint, DE28f publication with
   16 watchers at 1/4/16 MiB, fanout reopen after SIGKILL) one sample per
   exclusive slot, records the host load before and after each sample and
-  aggregates the median of five quiet samples of p95 latency and peak RSS
+  the heavy-slot commands that ran beside it, and aggregates the median of
+  five quiet samples (load at most 2, nothing beside it) of p95 latency and
+  peak RSS
   into `tests/fixtures/durable/budget-baselines-v1.json` (raw samples in
-  `budget-baselines-v1.samples.jsonl`). Cells without five quiet samples,
-  the WASI journal cells, DE38 and DE44h are recorded as pending with their
-  owners. The parity inventory check passes on the pre-switch build with
+  `budget-baselines-v1.samples.jsonl`; samples taken before the overlap
+  check are kept and marked superseded). Eleven of the 16 cells have a
+  baseline; the 128-task fanout and the 4/16 MiB publication cells (no
+  five quiet samples yet), the WASI journal cells, DE38 and DE44h are
+  recorded as pending with their owners. The parity inventory check passes on the pre-switch build with
   and without the pinned Pi source. No runtime change. See
   `docs/durable-reference.md`.
 - Phase `codemode-output-v1` (DE37d):

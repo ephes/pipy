@@ -62,7 +62,7 @@ the actual DE44 candidate. Earlier green opt-in runs are baselines.
 | Slice | Work and acceptance | Dependencies |
 | --- | --- | --- |
 | DE45a | Freeze the inventory and preregister workloads, cuts, projections and budgets below. Diff the pinned package exports, test registrars, plan P IDs and bridge U IDs against the worksheet. Fail on missing, duplicate or unclassified items. **Landed** ([status](#de45a-frozen-inventory-and-preregistration)). | Pin and DE01 registry now. Final inventory reads DE36–44 deliveries. |
-| DE45a2 | Same-host baselines for the time/RSS cells of g without an absolute ceiling (below), on the last reviewed pre-switch build. Re-run `check --pi-source` and re-read the checklist evidence on the DE44 candidate after DE36–44. **Driver, re-read and samples landed**; a cell is a baseline only once it has five quiet samples ([status](#de45a2-same-host-baselines-and-candidate-re-read)). | a, DE36–44 deliveries, an exclusive host. |
+| DE45a2 | Same-host baselines for the time/RSS cells of g without an absolute ceiling (below), on the last reviewed pre-switch build. Re-run `check --pi-source` and re-read the checklist evidence on the DE44 candidate after DE36–44. **Driver, re-read and samples landed**: 11 of 16 cells are baselines, the 128-task fanout and the 4/16 MiB publication cells are pending-quiet; a cell is a baseline only once it has five quiet samples without another heavy-slot command beside them ([status](#de45a2-same-host-baselines-and-candidate-re-read)). | a, DE36–44 deliveries, an exclusive host. |
 | DE45b | P01–P13, P29. Run the existing storage, document, task, abort and submission comparisons on Memory, SQLite and reopened SQLite. Add DE40 portable JSONL storage cases, including sidecars/markers, power-loss limits and reclamation. Check reduced retention and negative controls. **Landed** ([receipt](#de45b-storage-document-task-abort-and-submission-receipt)). | a, DE27–28, DE31, DE40; final product receipts after DE44. |
 | DE45c | P14–P26, P30–P32. Compare provider/tool/agent behavior, rich request/response wires, ownership, forks and compaction through the pinned faux cases. Verify one supported live path from adoption on the audited build. Index actual wire attempts and possible charges. **Landed with open rows** ([receipt](#de45c-provider-tool-agent-wire-ownership-fork-and-compaction-receipt)). | a, DE13–31 and DE44 integration. |
 | DE45d | P33–P40 plus P27–P28. Compare env/tool/search results, real WASI replay, views and content-free telemetry. Audit hidden inputs and privacy by planted synthetic sentinels. | a, DE32–35, DE36 catch-up, DE37 store/output, DE38 models/installation, DE39 reports. |
@@ -202,7 +202,11 @@ Decisions taken in DE45a:
 **Status: the driver, the re-read and the recorded samples landed. A cell
 is a baseline only with five quiet samples; the aggregate names each cell
 that is still `pending-quiet`, and DE45g takes no candidate sample of such a
-cell.**
+cell. After the evening re-measurement of 2026-12-10 (19:37–21:40 UTC, 57
+samples, none overlapped) 11 of the 16 cells are baselines: all eight
+write-tail cells, fanout with 32 tasks and both 1 MiB publication cells.
+Fanout with 128 tasks and the 4 and 16 MiB publication cells are
+`pending-quiet` ([below](#de45a2-pending-quiet-cells)).**
 `scripts/durable_budget_baselines.py` owns the workloads of g's relative
 time/RSS cells and records their baselines
 ([procedure](../durable-reference.md#same-host-budget-baselines-de45a2)).
@@ -232,20 +236,44 @@ Decisions taken in DE45a2:
    cell, the build (commit and `src` tree), the cell's workload digest, the
    machine (host name, OS, CPU, Python, SQLite, timer), the host load right
    before and
-   after (`uptime` and `vm_stat` free pages), the noisy flag, the exit,
+   after (`uptime` and `vm_stat` free pages), the noisy flag, the
+   heavy-slot pool beside the sample and the overlap flag, the exit,
    peak RSS (`wait4` of the sample process), CPU time and every raw latency
    with the workload's read-back counts.
 3. **Statistic.** A sample is noisy when the 1-minute load was above 2
    before or after it; the aggregate recomputes the flag from both readings
    and refuses a sample whose flag contradicts them, and it refuses samples
-   of more than one build or host. A cell's baseline is the median of the first five
-   quiet, successful samples in recorded order (no choice among quiet
+   of more than one build or host. A sample is overlapped when another
+   heavy-slot command shared the pool with it: another held slot in
+   `heavy-slot --status` right before the sample, or an admission (`start`
+   line of the pool's log) in another slot while it ran; a sample outside a
+   slot counts as overlapped. The aggregate recomputes this flag too. A
+   quiet sample is successful, not noisy and not overlapped. A cell's
+   baseline is the median of the first five
+   quiet samples in recorded order (no choice among quiet
    samples) of p95 latency and of peak RSS, plus the median of the
-   workload's other times; DE45g's limit is 1.25x each. Noisy and failed
-   samples stay in the raw file. A cell with fewer than five quiet samples
-   is `pending-quiet`: rerun `measure` for it on a quiet host (after 20:00
-   local time on atlas) and re-aggregate. The baseline is never raised
-   after DE45g has taken a candidate sample.
+   workload's other times; DE45g's limit is 1.25x each. Noisy, overlapped
+   and failed samples stay in the raw file. A cell with fewer than five
+   quiet samples is `pending-quiet`: rerun `measure` for it on a quiet host
+   (after 20:00 local time on atlas) and re-aggregate. The baseline is never
+   raised after DE45g has taken a candidate sample.
+   **Superseded daytime samples (coordinator, 2026-12-10).** Since
+   agent-stuff `9c5497a` `heavy-slot --exclusive` takes the exclusive lock
+   and one slot, and ordinary commands keep running beside it. Every sample
+   taken before the overlap check (the daytime run of 12:35–14:42 UTC
+   and four evening samples of 18:05–18:21 UTC on 2026-12-10) carries a
+   `superseded` reason in the raw file; the aggregate counts it per cell
+   and never uses it, and it is exempt from the digest check (several
+   were taken under an earlier digest). Every cell was measured again.
+   **Evening procedure.** An attempt starts only while the pool has no
+   holder or waiter and the 1-minute load is at most 1.5 (write tail),
+   1.2 (32-task fanout, 1 MiB), 1.0 (128-task fanout, 4 MiB) or 0.9
+   (16 MiB): a longer sample raises the load by itself (a 32-task fanout
+   sample took it from 1.42 to 2.28, a 128-task one from 1.10 to 2.13).
+   Each cell runs
+   until it has five quiet samples or three samples that do not count
+   (noisy, overlapped or failed), and then stays `pending-quiet` until a
+   later quiet window.
 4. **One process and one exclusive slot per sample.** Each sample runs in
    a fresh process (peak RSS is the cell's own) under
    `heavy-slot --exclusive -- timeout N`. The sample process (and the
@@ -269,10 +297,11 @@ Decisions taken in DE45a2:
    publications.** On this build a completed projection
    rescans the watched conversation's whole transcript for every
    publication (the DE09 cost debt that DE28f bounded in thawed tokens on
-   the publishing thread, not in time). In the recorded noisy
-   daytime samples the commit takes about 4–11 ms, while delivering one
-   publication to the 16 watchers takes about 2–4 s at 1 MiB and 9–15 s at
-   4 MiB. Two 16 MiB trial samples taken before the per-observer delivery
+   the publishing thread, not in time). In the quiet evening baselines at
+   1 MiB the commit's p95 is 3.4 ms (Memory) and 8.7 ms (SQLite), while
+   delivering one publication to the 16 watchers takes 2.2 s and 3.6 s
+   (median delivery p95). The superseded daytime samples delivered in
+   about 9–15 s at 4 MiB. Two 16 MiB trial samples taken before the per-observer delivery
    barrier (not in the recorded file) delivered in about 54–61 s with a
    peak RSS of about 3.6–3.8 GiB. Eight timed
    publications keep a 16 MiB sample within its 40-minute slot; their p95
@@ -285,6 +314,20 @@ Decisions taken in DE45a2:
    baseline on `ae866625`'s `src` before any candidate sample, which is the
    preregistration's "first qualifying build".
 
+### DE45a2 pending-quiet cells
+
+| Cell | Evening attempts | Why it has no baseline yet |
+| --- | --- | --- |
+| `fanout-reopen/sqlite/128` | 1 (noisy: 1.10 before, 2.13 after) | About two minutes of seeding, SIGKILL and eleven reopens raise the 1-minute load by about one, so a sample counts only from a host load of about 1.0 or less; it did not fall that low again before the loop's last start time (00:05 local). |
+| `de28f-publication/memory/4mib`, `de28f-publication/sqlite/4mib` | 0 | The loop takes cells in order and was still waiting for the 128-task window. A 1.5–2.5 minute sample also needs a start at a load of at most 1.0. |
+| `de28f-publication/memory/16mib`, `de28f-publication/sqlite/16mib` | 0 | Same order. A sample of ten minutes or more keeps one core busy throughout, so the 1-minute load at its end is about the host load plus one; it needs a start at 0.9 or below. |
+
+The owner of these cells is DE45a2's measurement: rerun `measure` for
+each in an exclusive slot on a quiet atlas (each cell to five quiet samples
+or three that do not count) and re-aggregate, before DE45g takes a
+candidate sample of that cell. The load rule counts the sample's own
+process; this is the coordinator's rule and stays as it is.
+
 Pending, with owners (also in the aggregate's `pending`):
 
 | Item | Owner | Reason |
@@ -294,7 +337,8 @@ Pending, with owners (also in the aggregate's `pending`):
 | DE44h default switch (P41, P42; DE45e dependency) | DE44h | Blocked by DE44g's limit 8. Nothing measured; DE45 audits h on the integrated revision. |
 
 **Re-read on the candidate.** On `ae866625` `check` and
-`check --pi-source` (pin `f9a26365`) both pass: the worksheet, plan, bridge,
+`check --pi-source` (pin `f9a26365`) both pass (again in the evening
+re-run of 2026-12-10): the worksheet, plan, bridge,
 checklist, worker order, coverage registry and preregistration digest
 agree, and every evidence module of P01–P43 exists. Of the DE36–44
 deliveries the checklist reads, DE36a1–d, DE37a–d, DE39a–f, DE40a–e, the
