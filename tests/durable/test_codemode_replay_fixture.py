@@ -438,7 +438,9 @@ def test_the_journal_fixtures_differences_carry_over_unchanged():
 # modules, then runs every import statement (also one inside a function: the
 # fixture may call it) of each loaded module under ``tests``, in a copy of
 # that module's namespace, until nothing new loads; prints the loaded files
-# under ``tests``. Python itself decides what an import loads.
+# under ``tests``. Python itself decides what an import loads. A rerun import
+# that fails loaded nothing (an optional import behind ``except ImportError``);
+# the two first imports fail the test.
 _LOADED = """
 import ast, json, sys
 from pathlib import Path
@@ -462,7 +464,10 @@ while todo := {name: module for name, module in ours().items() if name not in do
         for node in ast.walk(tree):
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 code = compile(ast.Module([node], []), module.__file__, "exec")
-                exec(code, dict(vars(module)))
+                try:
+                    exec(code, dict(vars(module)))
+                except ImportError:
+                    pass  # loaded nothing: a guarded or optional import
 print(json.dumps(sorted(str(Path(m.__file__).resolve()) for m in ours().values())))
 """
 

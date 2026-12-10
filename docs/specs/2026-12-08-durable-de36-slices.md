@@ -1203,10 +1203,11 @@ Without the change the fixture and its manifest do not exist.
     support); a test lets Python itself decide that set: a fresh
     interpreter on the `sys.path` pytest set up imports the two modules,
     runs every import statement of each loaded test module (also one
-    inside a function: the fixture may call it) until nothing new loads,
+    inside a function: the fixture may call it; one that raises
+    `ImportError` loaded nothing and is skipped) until nothing new loads,
     and the files under `tests` it loaded must equal the closure. Earlier
     rounds resolved imports by hand and each found another rule Python
-    has (review rounds 7 to 12).
+    has (review rounds 7 to 13).
   - *The pinned comparison.* The guest is Python, so no Pi run is
     compared (DE35 decision 30); the manifest pins the four Pi sources at
     the reference commit, each scenario names its Pi case, and with
