@@ -284,13 +284,16 @@ budget or malformed-call stop yet; `pipy durable start` runs tools),
 (`-r` on a terminal), `fork` (also a session found only in another
 workspace), `provider` (no catalog model, or the fake provider), a
 prompt that starts with `/` (`commands`) or holds an `@path`/`@image:`
-reference (`file_references`), `--system-prompt`, `--append-system-prompt`
-and `--no-context-files` when continuing a store (it keeps the system prompt
-it was created with), and JSON for a store whose history the event
-projection cannot show (`json_events`, a fork's inherited history; print
-works). The `json_events` check runs in the writer's open, after the
-open-time repairs every writer open applies (they may persist) and before
-the activity marker, any admission or provider call. Under `0` and unset nothing changes for a
+reference (`file_references`), and `--system-prompt`,
+`--append-system-prompt` and `--no-context-files` when continuing a store
+(it keeps the system prompt it was created with).
+
+JSON for a store whose history the event projection cannot show (a fork's
+inherited history) refuses `json_events` with status 2 in the writer's
+open instead: after the open-time repairs every writer open applies, which
+may persist in the store, and before the activity marker, any admission or
+provider call; print continues such a store. A committed view the store
+cannot read stays `pipy: durable session unavailable: …` (status 1). Under `0` and unset nothing changes for a
 new session.
 
 After a crash the session is continued like any other: the next `-c` run

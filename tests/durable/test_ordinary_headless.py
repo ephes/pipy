@@ -395,6 +395,31 @@ def test_json_continues_a_store_whose_retry_link_the_open_repairs(
     assert lines[-1]["type"] == "agent_settled" and len(wire.calls) == 1
 
 
+def test_an_unreadable_committed_view_stays_a_store_error_in_json(
+    tmp_path, workspace, monkeypatch, wire
+):
+    """Only a readable view the projection rejects is ``json_events``; a
+    view the store cannot read is the store error (status 1)."""
+    from pipy_harness.native.durable import completed_values
+
+    path = workspace / "product.sqlite"
+    sdk.create_durable_sync_session(
+        path, workspace=workspace, profile=profile(tmp_path, Wire()), tools={}
+    ).close()
+
+    def unreadable(*_args, **_kwargs):
+        completed_values.refuse()
+
+    monkeypatch.setattr(completed_values, "capture", unreadable)
+    monkeypatch.setenv(ENV, "1")
+    code, streams = run(
+        monkeypatch, workspace, "--mode", "json", *BASE, "--session", str(path), "x"
+    )
+    assert code == 1, streams.stderr
+    assert "durable session unavailable" in streams.stderr
+    assert "json_events" not in streams.stderr and wire.calls == []
+
+
 @pytest.mark.parametrize(
     ("retry", "expected"),
     [
