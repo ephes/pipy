@@ -175,35 +175,15 @@ def _select(
             if not durable:
                 return None
             picked = _pick(cwd, sessions_root)
-            if picked is not None and picked.kind == "jsonl":
+            if picked:
+                chosen = _picked(cwd, picked, durable, sessions_root)
+                if chosen.kind != "jsonl":
+                    return chosen
                 # Deliberate legacy choice: the ordinary TUI opens it exactly.
-                args.session_target = str(picked.path.absolute())
-                args.picked_native_session_id = picked.session_id
+                args.session_target = str(picked[0].listed.absolute())
+                args.picked_native_session_id = picked[0].session_id
                 args.resume_picker = False
                 return None
-            if picked is not None:
-                request = session_request(
-                    session=str(picked.listed.absolute()),
-                    expected_id=picked.session_id,
-                )
-                chosen = select_session(
-                    cwd,
-                    request,
-                    durable=durable,
-                    sessions_root=sessions_root,
-                    confirm_fork=decline,
-                )
-                if (chosen.kind, chosen.generation) != (
-                    picked.kind,
-                    picked.generation,
-                ):
-                    # Migrated, reversed or replaced while the picker was open.
-                    raise SessionSelectionRefused(
-                        "stale",
-                        "the chosen session changed while the picker was open; "
-                        "run -r again",
-                    )
-                return chosen
             # Nothing to pick: the selector's non-interactive ``-r``.
         return select_session(
             cwd,
@@ -224,13 +204,15 @@ def _select(
         raise
 
 
-def _pick(cwd: Path, sessions_root: Path | None) -> SessionCandidate | None:
-    """The candidate chosen in the two-kind picker, or ``None`` when there
-    is nothing to pick. A cancelled picker ends the start like the ordinary
-    one ("aborted", status 0)."""
+def _pick(cwd: Path, sessions_root: Path | None) -> list[SessionCandidate]:
+    """The candidates the picker showed for the chosen row (one per scan
+    that listed its path), or ``[]`` when there is nothing to pick. A
+    cancelled picker ends the start like the ordinary one ("aborted",
+    status 0)."""
     from pipy_harness.native.session_discovery import (
         DiscoveryBusy,
         discover_all_sessions,
+        discover_sessions,
     )
     from pipy_harness.native.session_tree import (
         default_native_session_dir,
@@ -241,24 +223,58 @@ def _pick(cwd: Path, sessions_root: Path | None) -> SessionCandidate | None:
     bucket = default_native_session_dir(cwd, sessions_root=sessions_root)
     root = native_sessions_root(session_dir=sessions_root)
     try:
-        # One scan for both tabs: this workspace's bucket is listed first
-        # and its rows are marked ``here``, so the tabs cannot disagree.
-        # Discovery tells a missing directory from an unreadable one.
-        listed = discover_all_sessions(root, first=bucket)
+        # The project tab reads this workspace's bucket as ``-c`` does; the
+        # all tab is the global scan. Discovery tells a missing directory
+        # from an unreadable one.
+        here = discover_sessions(bucket)
+        everywhere = discover_all_sessions(root, first=bucket)
     except DiscoveryBusy as busy:
         # The refusal ``-c`` gives for the same condition.
         raise SessionSelectionRefused(busy.reason, str(busy)) from None
     # A candidate that only refuses (a damaged route) is not offered.
-    listed = [c for c in listed if c.recovery is None]
-    if not listed:
-        return None
-    rows = {c.listed: c for c in reversed(listed)}
+    here = [c for c in here if c.recovery is None]
+    everywhere = [c for c in everywhere if c.recovery is None]
+    if not here and not everywhere:
+        return []
+    shown: dict[Path, list[SessionCandidate]] = {}
+    for candidate in here + everywhere:
+        shown.setdefault(candidate.listed, []).append(candidate)
     chosen = pick_session(
-        [_row(c) for c in listed if c.here], [_row(c) for c in listed], str(cwd)
+        [_row(c) for c in here], [_row(c) for c in everywhere], str(cwd)
     )
     if chosen is None:
         raise StartupSessionAborted("")
-    return rows[chosen]
+    return shown[chosen]
+
+
+def _picked(
+    cwd: Path,
+    picked: list[SessionCandidate],
+    durable: bool,
+    sessions_root: Path | None,
+) -> Selection:
+    """The selection of a picked row, asked again now by its exact path and
+    displayed identity. It must still be bound as a row of it was shown
+    (kind and route generation): a session migrated, reversed or replaced
+    since the scan refuses ``stale`` instead of opening something else."""
+    identities = {c.session_id for c in picked}
+    if len(identities) == 1:
+        chosen = select_session(
+            cwd,
+            session_request(
+                session=str(picked[0].listed.absolute()),
+                expected_id=picked[0].session_id,
+            ),
+            durable=durable,
+            sessions_root=sessions_root,
+        )
+        if any(
+            (chosen.kind, chosen.generation) == (c.kind, c.generation) for c in picked
+        ):
+            return chosen
+    raise SessionSelectionRefused(
+        "stale", "the chosen session changed since it was listed; run -r again"
+    )
 
 
 def _row(candidate: SessionCandidate) -> SessionListEntry:

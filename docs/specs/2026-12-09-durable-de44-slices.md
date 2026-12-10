@@ -915,13 +915,20 @@ decisions (DE44f):
   picker scan refuses with the selector's reason. The system prompt is
   composed only for a new store or Memory: an existing store keeps its
   template, so today's prompt sources cannot block its reopen.
-- *Review rounds 2–3, simplified in round 3.* Two scans (project and all
-  sessions) could list one session bound two ways (a migration between
-  them, a bucket alias). Both picker tabs now come from one
-  `discover_all_sessions` scan with this workspace's bucket first; its
-  rows (`here`) are the project tab. Discovery is called without its own
-  directory checks, so a missing directory lists nothing and an
-  unreadable one refuses `unreadable` as for `-c`.
+- *Review rounds 2–4, simplified in round 4.* Rounds 2–3 checked the two
+  picker scans against each other before showing them, then built both
+  tabs from one global scan; round 4 found that the global scan may reach
+  this workspace's bucket through a sibling alias or skip a looping one.
+  *Decision:* the project tab is `discover_sessions(bucket)` again (the
+  bucket `-c` reads, so an unreadable one refuses `unreadable` before any
+  picker) and the all tab the global scan; nothing is compared before the
+  picker. Instead every chosen row, of either kind, is asked again
+  through the selector by its exact path and displayed identity, and is
+  accepted only when the result has the kind and route generation of a
+  row shown for that path; otherwise `stale` (a migration activated or
+  reversed, or the file replaced, since the scan). A legacy row is handed
+  to the ordinary TUI only after that check. Discovery is called without
+  its own directory checks, so a missing directory lists nothing.
 - *Limits (documented, not handled).*
   1. Model tools, extensions, skills, prompt templates, MCP, commands
      other than `/compact`, `/tree`, `/quit` and `/exit`, `!` lines and
@@ -948,6 +955,12 @@ decisions (DE44f):
      branch; the read-only viewer paints none either.
   8. An existing store keeps the request template its creator bound
      (DE44c limit 3) and its provider, model and API (DE44d limit 3).
+  9. An all-tab row names the path the global scan listed, which may go
+     through a bucket alias; an alias retargeted between the scan and the
+     pick to a file with the same identity, kind and generation is opened
+     (DE44a limits 1–2: only another process of this user rewriting the
+     private sessions directory can do that). Project-tab rows use the
+     bucket path `-c` uses.
 
 **DE44g — rehearsal.** With the ordinary policy explicitly set to 1, run
 the DE43g handover both ways, adding print/JSON as a producer and consumer.

@@ -367,34 +367,73 @@ def test_a_session_reversed_while_the_picker_is_open_refuses(
     picking(monkeypatch, reverse_then_choose)
     monkeypatch.setenv(ENV, "1")
     code, err = run(monkeypatch, workspace, "-r", *BASE)
-    assert code == 2 and "changed while the picker was open" in err
+    assert code == 2 and "changed since it was listed" in err
     assert terminal == []
 
 
-def test_both_picker_tabs_come_from_one_scan(
+def test_tabs_that_disagree_open_the_binding_one_of_them_showed(
     workspace, monkeypatch, terminal, both_kinds
 ):
-    """The project tab is the global scan's rows of this bucket, so the two
-    tabs cannot show one session bound two ways (a migration between two
-    scans, or a bucket alias)."""
+    """The all tab's scan saw an older binding of the store's path (a scan
+    between two route changes): the project tab's row is still current, so
+    the pick opens it rather than refusing."""
+    import dataclasses
+
     from pipy_harness.native import session_discovery
 
-    def second_scan(*_args, **_kwargs):
-        raise AssertionError("a second scan")
+    real = session_discovery.discover_all_sessions
 
-    monkeypatch.setattr(session_discovery, "discover_sessions", second_scan)
-    store, tree = both_kinds
-    shown = []
+    def older(*args, **kwargs):
+        found = real(*args, **kwargs)
+        return [dataclasses.replace(found[0], generation=7), *found[1:]]
 
-    def pick(project, everything, cwd):
-        shown.append(([r.path for r in project], [r.path for r in everything]))
-        return project[0].path
-
-    monkeypatch.setattr(tui_durable, "pick_session", pick)
+    monkeypatch.setattr(session_discovery, "discover_all_sessions", older)
+    store, _tree = both_kinds
+    picking(monkeypatch, lambda rows: rows[0].path)
     code, err = run(monkeypatch, workspace, "-r", *BASE)
     assert code == 0, err
-    assert shown == [([store, tree], [store, tree])]
     assert terminal[-1][0].store == store
+
+
+def test_a_legacy_row_migrated_after_listing_refuses(
+    tmp_path, workspace, monkeypatch, terminal, both_kinds
+):
+    """A JSONL row whose tree was migrated while the picker was open is not
+    handed to the ordinary TUI: its path now selects the store."""
+    _store, tree = both_kinds
+    (tmp_path / "stores").mkdir(mode=0o700)
+
+    def migrate_then_choose(rows):
+        migrate(tmp_path, tree, workspace)
+        return rows[1].path
+
+    picking(monkeypatch, migrate_then_choose)
+    with_ordinary = []
+    monkeypatch.setattr(cli, "_resolve_native_startup_session", with_ordinary.append)
+    code, err = run(monkeypatch, workspace, "-r", *BASE)
+    assert code == 2 and "changed since it was listed" in err
+    assert terminal == [] and with_ordinary == []
+
+
+def test_an_unreadable_project_bucket_refuses_the_picker(
+    tmp_path, workspace, monkeypatch, terminal, wire
+):
+    """A bucket the global scan would skip (a symlink loop) refuses as for
+    ``-c`` instead of showing a partial picker."""
+    from pipy_harness.native.session_tree import default_native_session_dir
+
+    other = tmp_path / "other"
+    other.mkdir()
+    NativeSessionTree.create(other).close_writer()
+    bucket = default_native_session_dir(workspace.resolve())
+    os.symlink(bucket, bucket)
+    seen = picking(monkeypatch, lambda rows: None)
+    monkeypatch.setenv(ENV, "1")
+    code, err = run(monkeypatch, workspace, "-r", *BASE)
+    assert code == 2, err
+    assert seen == [] and terminal == []
+    code, continued = run(monkeypatch, workspace, "-c", *BASE)
+    assert code == 2 and continued.splitlines()[-1] == err.splitlines()[-1]
 
 
 def test_the_picker_with_nothing_to_pick_starts_a_new_store(
