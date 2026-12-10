@@ -13,10 +13,10 @@ session root, store and effects database).
   partial into one aborted answer, asks the provider again and paints A's
   answer once.
 
-Not covered here (no durable capability yet): abort of a running run (the
-product session has no abort; DE16l is scheduler-only), a subagent tool call
-(DE31) and the session picker (a durable store is opened by exact path);
-fork and clone are ``test_tui_forks`` (DE42u1); see docs/durable-tui.md.
+Not covered here (no durable capability yet): a subagent tool call (DE31)
+and the session picker (a durable store is opened by exact path); fork and
+clone are ``test_tui_forks`` (DE42u1), Escape's abort is ``test_tui_abort``;
+see docs/durable-tui.md.
 """
 
 from __future__ import annotations

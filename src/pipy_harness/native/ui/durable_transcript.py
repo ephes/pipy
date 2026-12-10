@@ -216,7 +216,7 @@ class DurableTranscriptSink:
             self._row = None
             self._waiting.clear()
             if isinstance(event, AgentRunCompleted):
-                self._run_failure(event)
+                self._run_end(event)
             self._renderer.stop_working()
             return
         if self._live:
@@ -288,15 +288,22 @@ class DurableTranscriptSink:
             if not self._tool_event(event):
                 self._adapter.emit(event)
 
-    def _run_failure(self, event: AgentRunCompleted) -> None:
-        """A failed run's cause, unless its stopped answer already shows one.
+    def _run_end(self, event: AgentRunCompleted) -> None:
+        """A failed or aborted run's end, unless its stopped answer already
+        shows one.
 
-        The reducer draws a stopped assistant's own marker (``Error: ...``),
-        as the ordinary loop does; a run that failed without one (a fault
-        before any answer, a restart limit) gets its durable cause here.
+        The reducer draws a stopped assistant's own marker (``Error: ...``,
+        ``Operation aborted``), as the ordinary loop does; a run that failed
+        without one (a fault before any answer, a restart limit) gets its
+        durable cause here, and a run aborted without one (an abort during
+        the provider request or a tool round) Pi's ``Operation aborted``.
         """
         result = event.result
-        if result.outcome is not AgentRunOutcome.FAILED or result.failure is None:
+        if result.outcome is AgentRunOutcome.FAILED and result.failure is not None:
+            line = "Error: " + result.failure.message.value
+        elif result.outcome is AgentRunOutcome.CANCELLED:
+            line = OPERATION_ABORTED
+        else:
             return
         last = result.messages[-1] if result.messages else None
         if (
@@ -304,10 +311,12 @@ class DurableTranscriptSink:
             and stopped_assistant_marker(last) is not None
         ):
             return
-        self._transcript.add_error("Error: " + result.failure.message.value)
+        self._transcript.add_error(line)
 
 
 SUBAGENT_LINE = "Subagent conversation {}"
+# Pi ``AssistantMessageComponent``'s line for an aborted turn.
+OPERATION_ABORTED = "Operation aborted"
 
 
 def _progress_text(event: ToolCallUpdated) -> str:

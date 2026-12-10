@@ -115,10 +115,35 @@ entry. `first` means the first visible entry, `empty` means there are none,
 and `marker` identifies the entry that set the context start. Listing the
 tree keeps the current binding.
 
+## Abort with Escape
+
+Escape while a run executes aborts it, as Escape aborts a streaming run in
+Pi: the TUI calls the product's `abort()` (DE43c4,
+[product session](durable-product-session.md)), which marks the run's live
+work in one commit; the run's own execution then ends it `aborted`. A
+provider request in flight is cancelled, a running tool call gets its
+cancel signal and the abort waits for its physical exit (its result stays
+under its call), and the transcript draws the run's committed end as the
+ordinary TUI does (`Operation aborted`, once; a reopen and the read-only
+viewer draw it the same way for any aborted run). The editor is ready
+again and the next prompt starts a new run. The same holds for the run a
+reopen resumes.
+
+Escape during `/compact` cancels the compaction (the product's `abort()`
+marks the live compaction too) and shows Pi's `Compaction cancelled` error;
+nothing is summarized. A second Escape while the abort waits starts no
+second abort. A refused abort (for example `incompatible` when the tool
+catalog changed since the run started) shows `Error: durable session
+refused (<code>)`, as other refused controls do, and the run continues;
+Escape tries again. An idle Escape does nothing: Pi's double Escape on an
+empty editor (`doubleEscapeAction`: tree or fork selector) is not in the
+ordinary pipy TUI either.
+
 EOF (Ctrl+D on an empty editor), `/quit` or `/exit` disconnects: the
 transcript watch stops, the product session closes and releases the store,
-and the terminal mode is restored. Ctrl+C disconnects too (exit code 130);
-a run that was executing stays resumable.
+and the terminal mode is restored. Ctrl+C disconnects too (exit code 130),
+also while a run executes: unlike Escape it aborts nothing, and the run
+stays resumable.
 
 If painting a committed row fails, the transcript watch ends: the TUI shows
 the error, takes no further prompt (nothing is drawn twice or guessed), and
@@ -154,10 +179,6 @@ Each item names the durable capability it waits for; the
 [DE42u follow-ups](specs/2026-12-09-durable-de42-followups.md) cut the
 ones whose capability exists into slices.
 
-- Abort while a run executes: the product's `abort()` exists (DE43c4,
-  [product session](durable-product-session.md)), but Escape is not wired
-  to it yet and still shows a notice; Ctrl+C disconnects and reopening
-  resumes.
 - Running an authorized retry from the TUI (it needs the nonce; see above).
 - Subagent tool calls in the product: the product does not install the
   opt-in `subagent` extension (DE31e decision 53); a store whose runs made
@@ -222,7 +243,15 @@ slot synthetic: the scheduler ran the fixture's calls one at a time), a
 `codemode` call's nested call, a subagent call's child, the writer feed's
 watch) and runs a PTY case: SIGKILL of the TUI while a slow tool runs, one
 reopen that paints the stored running row, reruns the replay-safe call in
-the same row and shows one result and one answer. `tests/durable/test_durable_viewer_modes.py` runs the read-only
+the same row and shows one result and one answer.
+`tests/durable/test_tui_abort.py` presses Escape in a PTY while the
+provider request runs (its cancel token is cancelled, `Operation aborted`
+is drawn once, the next prompt answers), while a tool runs (its cancel
+event is set, one call, the next prompt answers) and while `/compact`
+summarizes (`Compaction cancelled`, the compaction task `aborted`), and
+covers a repeated Escape and a refused abort without a PTY and the
+aborted run's line on Memory and SQLite, live and reopened.
+`tests/durable/test_durable_viewer_modes.py` runs the read-only
 TUI in a PTY beside a writer process blocked in a tool call: no typed line
 is sent, the writer's SIGKILL leaves the store and its WAL unchanged, and the
 next writer's recovery is painted once.

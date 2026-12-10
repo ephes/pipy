@@ -33,10 +33,13 @@ then draws the fork's view: its inherited history as restored rows, then
 its own. Bare ``/fork`` selects a prompt to edit on a fork just before it;
 ``/tree`` lists the bound path and its fork children.
 
-Not yet (docs/specs/2026-12-09-durable-de42-followups.md): aborting a
-running run with Escape (the product's ``abort()`` exists since DE43c4; the
-TUI does not call it yet), queued or steering input while a
-run executes (busy admission), tree switching, streamed partials, and painting
+Escape while a run or ``/compact`` executes calls the product's ``abort()``
+(DE43c4) on the loop thread; the run's committed end is painted as any other
+(``Operation aborted``), a refusal as other refused controls. Ctrl+C
+disconnects and aborts nothing.
+
+Not yet (docs/specs/2026-12-09-durable-de42-followups.md): queued or
+steering input while a run executes (busy admission), tree switching, streamed partials, and painting
 the imported history of a migrated store. Input on a migrated
 store runs on its imported history (DE41 seeding); a history that cannot
 become a durable context is refused with its reason.
@@ -94,10 +97,7 @@ FORK_REDRAW_FAILED = (
     "Error: forked into conversation {child}, but its transcript could not be "
     "drawn; reopen the store to continue."
 )
-ABORT_UNAVAILABLE = (
-    "Abort is not available for a durable run yet. Ctrl+C disconnects; "
-    "reopening the store resumes the run."
-)
+ABORT_FAILED = "Error: the abort failed; the run was not aborted."
 # Every editor hotkey sentinel starts with NUL (custom_editor.HOTKEY_*).
 HOTKEY_MARKER = "\x00"
 COMMANDS_UNAVAILABLE = (
@@ -274,6 +274,11 @@ class DurableTerminalSession:
         watch = await product.observe_completed()
         self._feed = attach_transcript(watch, self._sink, self._transcript)
 
+    async def _abort(self) -> None:
+        product = self._product
+        assert product is not None
+        await product.abort()
+
     async def _disconnect(self) -> None:
         feed, product, host = self._feed, self._product, self._host
         self._feed = self._product = self._host = None
@@ -306,15 +311,51 @@ class DurableTerminalSession:
             self._run(self._resume, startup=True)
 
     def _wait(self, future: concurrent.futures.Future[T]) -> T:
-        done = threading.Event()
-        future.add_done_callback(lambda _: done.set())
-        abort = threading.Event()
-        while not done.is_set():
-            outcome = self._ui.wait_for_active_turn_interrupt(done, abort)
-            if outcome == TURN_ABORTED and not done.is_set():
-                abort.clear()
-                self._transcript.add_notice(ABORT_UNAVAILABLE)
+        """Wait for ``future`` while watching the terminal: Escape aborts
+        the executing work through the product (Pi aborts a streaming run
+        on Escape), one abort at a time; Ctrl+C raises (disconnect)."""
+        wake = threading.Event()
+        future.add_done_callback(lambda _: wake.set())
+        escape = threading.Event()
+        aborting: concurrent.futures.Future[None] | None = None
+        while True:
+            # Cleared before the checks: a completion after them wakes the
+            # watcher again.
+            wake.clear()
+            if aborting is not None and aborting.done():
+                if self._aborted(aborting):
+                    # The product's abort returned once the work it marked
+                    # ended: only the run's last paint is left, and the
+                    # watcher is not entered again (keys typed meanwhile
+                    # reach the editor).
+                    concurrent.futures.wait((future,))
+                aborting = None
+            if future.done():
+                break
+            outcome = self._ui.wait_for_active_turn_interrupt(wake, escape)
+            escape.clear()
+            if outcome == TURN_ABORTED and aborting is None and not future.done():
+                aborting = self._worker.schedule(self._abort)
+                aborting.add_done_callback(lambda _: wake.set())
+        if aborting is not None:
+            # The product's abort returns once the work it marked ended.
+            concurrent.futures.wait((aborting,))
+            self._aborted(aborting)
         return future.result()
+
+    def _aborted(self, aborting: concurrent.futures.Future[None]) -> bool:
+        """Show a refused abort and return whether the abort succeeded; an
+        abort that reached the run shows nothing of its own (the run's
+        committed end is painted)."""
+        if aborting.cancelled():
+            return False
+        error = aborting.exception()
+        if isinstance(error, DurableProductError):
+            self._refused(error, startup=False)
+        elif error is not None:
+            # Private backend payloads stay private.
+            self._transcript.add_error(ABORT_FAILED)
+        return error is None
 
     def _run(
         self, body: Callable[[], Awaitable[DurableRunResult]], *, startup: bool = False
@@ -581,6 +622,9 @@ def fork_refusal(error: DurableProductError, entry_id: int | None) -> str | None
 
 def compaction_notice(result: DurableCompaction) -> tuple[str, bool]:
     """The line a compaction's outcome shows, and whether it is an error."""
+    if result.status == "aborted":
+        # Pi's error for a manual compaction cancelled with Escape.
+        return "Compaction cancelled", True
     if result.status == "completed":
         if result.submission_id is None and result.entry_id is None:
             return "Nothing to compact.", False

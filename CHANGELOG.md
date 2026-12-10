@@ -73,6 +73,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `unsupported: <capability>`. A JSONL session, or unset/`0` without a durable store,
   keeps the ordinary server. See `docs/durable-rpc.md`.
 
+- Escape in `pipy durable tui` aborts the executing run through the
+  product's `abort()` (DE43c4), as Escape aborts a streaming run in Pi: the
+  provider request is cancelled or the running tool gets its cancel
+  signal, the transcript draws `Operation aborted` from the committed end,
+  and the next prompt starts a new run. Escape during `/compact` cancels
+  the compaction (`Compaction cancelled`). A refused abort shows the
+  product's code and the run continues; Ctrl+C still disconnects without
+  aborting. See `docs/durable-tui.md`.
 - The ordinary SDK under the durable session policy (DE44c):
   `create_product_session` and `open_product_session` read
   `PIPY_DURABLE_DEFAULT` once and select through the DE44a selector. With

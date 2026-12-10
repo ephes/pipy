@@ -414,7 +414,9 @@ Decided in the slice:
    Refusals commit nothing, so there is no SIGKILL acceptance for them.
    Superseded by DE43c5 (below).
 9. **TUI.** Escape in the durable TUI still shows its notice; wiring it to
-   `abort()` is a DE42 follow-up (the row there is unblocked).
+   `abort()` is a DE42 follow-up (the row there is unblocked). Done since
+   (2026-12-10): Escape calls `abort()`; see the
+   [DE42 follow-ups](2026-12-09-durable-de42-followups.md#escape-aborts-2026-12-10).
 
 Acceptance (`tests/durable/test_product_abort.py`, Memory and SQLite
 through the `stores` fixture; `test_product_abort_modes.py`, SQLite):

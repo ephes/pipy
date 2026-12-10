@@ -16,11 +16,11 @@ Paths below are relative to `src/pipy_harness/`.
 ## Where each "Not yet" item stands (2026-12-09)
 
 The table states the TUI as this spec found it; where a slice has landed
-since, its row says so (today: DE42u1–u2).
+since, its row says so (today: DE42u1–u2 and the Escape abort).
 
 | Item | Capability on this stack | Verdict |
 | --- | --- | --- |
-| Abort while a run executes | Since DE43c4 `DurableProductSession.abort()` (also the sync SDK and RPC `abort`) marks the conversation's live work, withdraws its queued inputs and returns once the run ended `aborted`. The TUI's Escape still shows its notice. | **Unblocked**: wire Escape to the product `abort()` (DE43c4). |
+| Abort while a run executes | Since DE43c4 `DurableProductSession.abort()` (also the sync SDK and RPC `abort`) marks the conversation's live work, withdraws its queued inputs and returns once the run ended `aborted`. Before 2026-12-10 the TUI's Escape showed a notice. | **Done** (2026-12-10): Escape calls the product `abort()` ([Escape aborts](#escape-aborts-2026-12-10)). |
 | Running an authorized retry | `resume(DurableRunSelection(task, resolution_nonce))` exists (DE19c) and is what headless `resume --task --resolution-nonce` calls. The TUI only lacks a way to take the nonce. | **Doable**: DE42u4. |
 | Subagent calls | The running row names the child (DE42t). The product's host agent does not install the `subagent` extension and a child under the product's recovery catalog faults at prepare (DE31e decision 53). | **Waits** for subagents in the product (a catalog for children, DE31e decision 53 / DE31f). |
 | Steering and follow-up input | `steer`/`follow_up` refuse (`UnsupportedDurableCapability`); busy product admission over the DE19 inbox is DE43c's open row; `reset` and `fork` refuse `busy` too (DE30f decisions 22, 24). | **Waits** for busy product admission (DE43c). |
@@ -58,7 +58,6 @@ path). Each slice is sized for about one worker run.
 
 | Item | Waits for |
 | --- | --- |
-| Abort (Escape while a run executes) | The TUI's wiring only: the product `abort()` exists since DE43c4. |
 | Steering and follow-up input, `/fork` or reset while busy | Busy product admission over the DE19 inbox (DE43c). |
 | A subagent child's transcript under its call | Subagents in the product (DE31e decision 53, DE31f). |
 | `/tree` branch switching | A product rebind to an existing conversation of the store (not scheduled; DE43's `new_session`/switch would share it). |
@@ -269,3 +268,77 @@ prompt restores its text to the editor. The fake provider receives the
 inherited prefix and the edited prompt on the next submit. EOF restores
 the terminal. Command routing also covers `/clone`, `/fork N` and an
 unsupported `/tree` argument in `tests/durable/test_tui_forks.py`.
+
+## Escape aborts (2026-12-10)
+
+The DE43c4 decision 9 follow-up: Escape in the durable TUI calls the
+product's `abort()` instead of showing a notice. Pi coding agent 1.5.0
+(`modes/interactive/interactive-mode.ts`, `setupKeyHandlers`): Escape
+while the session streams restores the queued messages to the editor and
+calls `session.abort()` without awaiting it; while a `!` command runs it
+calls `abortBash()`; during a compaction `abortCompaction()` (a cancelled
+manual compaction shows the error `Compaction cancelled`); during an
+auto-retry `abortRetry()`; on an idle empty editor a second Escape within
+500 ms opens the tree or fork selector (`doubleEscapeAction`, default
+`tree`).
+
+Decided in the slice:
+
+18. **Escape while a run executes calls `abort()`.** It covers Pi's
+    streaming case, a provider request and a tool round alike (Pi's
+    `isStreaming` spans the run's tool execution), and the run a reopen
+    resumes. The abort is scheduled on the TUI's loop thread beside the
+    executing `resume()`; the active-turn watch keeps running, so the
+    product's abort, which returns once the run ended, never blocks the
+    terminal. The outcome needs no line of the TUI's own: it is the run's
+    committed end. An abort during the provider request or a tool round
+    commits no aborted answer, so the projection's `RunCancelled` had no
+    row to mark; the transcript sink (`DurableTranscriptSink._run_end`,
+    beside a failed run's cause) now draws Pi's `Operation aborted` for a
+    cancelled run whose last message shows no stopped marker, once, live,
+    after a reopen and in the read-only viewer (any aborted run, whoever
+    aborted it). After a successful abort the TUI waits for the run's last
+    paint without entering the terminal watcher again, so keys typed after
+    `Operation aborted` reach the editor. No queued messages exist to
+    restore (the TUI takes no input while a run executes).
+19. **One abort at a time.** Further Escapes while an abort waits start
+    none (Pi's `abort()` is idempotent; the product's mark would be a
+    second commit with nothing new to mark). After a refusal Escape tries
+    again.
+20. **Refusals as other controls.** A refused abort (`incompatible`,
+    `profile_required`, `foreign_live_task`, `closed`) is the TUI's
+    ordinary refusal line, `Error: durable session refused (<code>)`, as
+    for `/compact` or a busy fork; the session stays writable and the run
+    continues. A refusal that arrives after the run ended is still shown.
+21. **Escape during `/compact`** calls the same `abort()`, which marks the
+    live compaction (DE43c4); the aborted compaction's notice is Pi's
+    `Compaction cancelled` error instead of `Error: compaction aborted`.
+22. **Ctrl+C keeps disconnecting.** The ordinary pipy TUI treats an
+    active-turn Ctrl+C as Escape; the durable TUI keeps Ctrl+C as its
+    disconnect (exit code 130, the run stays resumable), so a run can be
+    left to finish in a later process and Escape is the one abort key.
+23. **No idle double Escape.** Pi's `doubleEscapeAction` needs the line
+    editor to report an Escape on an empty editor; the shared editor
+    swallows it, and the ordinary pipy TUI does not implement the setting
+    either. The durable TUI offers bare `/fork` (Pi's fork selector) and
+    `/tree` (a listing, no selector) instead; a double Escape for both TUIs
+    is a later slice of the shared editor. `!` lines (and so `abortBash`)
+    are DE42u3, retry abort waits for `abort_retry` (DE43c4 decision 7).
+
+Acceptance: `tests/durable/test_tui_abort.py`. The sink on Memory and
+SQLite: a run aborted while its provider request runs shows the prompt,
+one `Operation aborted` and the next prompt's answer, live and in a
+reopened view. Without a PTY, on a real
+loop owner with a stub product: Escape calls `abort()` once and draws
+nothing of its own; three Escapes while the abort waits call it once; a
+refused abort shows the refusal line, keeps the session writable, and a
+second Escape calls it again; a refusal after the run ended is shown; an
+aborted compaction's notice. In a PTY (private HOME, config, theme,
+session root and store): Escape while the provider request runs (the
+request's cancel token is cancelled, `Operation aborted` once between
+prompt A and prompt B, generations `aborted` then `completed`, an idle
+Escape in between does nothing), while a tool runs (its cancel event is
+set, the tool task ran once, the next prompt answers) and while `/compact`
+summarizes (`Compaction cancelled`, the compaction `aborted`, no summary);
+each ends with a clean EOF and the terminal mode restored. The pinned
+plan and evidence rows keep their text (coverage contract).
