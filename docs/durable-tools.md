@@ -679,7 +679,10 @@ Pi durable has neither stop. A store created by an ordinary entry point
 `PIPY_DURABLE_DEFAULT=1`, `pipy -p`, `--mode json`, `--mode rpc` and
 plain `pipy`) stores them as the session document `pipy.tool-stops`,
 `{"budget": 50, "malformed": 3}` (`tool_stops.py`), written in the
-store's creation commit. Every opener applies a stored document, the
+store's creation commit. A fork or clone child the ordinary binding
+creates (DE44a2) copies its parent's document in its own creation commit,
+so both stop alike; a new sibling gets the ordinary value. Every opener
+applies a stored document, the
 explicit durable SDK and `pipy durable` included, so a reopened run counts
 the same way whichever surface continues it. A store without the document
 (every store the explicit SDK or `pipy durable start` creates) keeps Pi's

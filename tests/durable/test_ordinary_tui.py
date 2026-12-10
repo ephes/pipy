@@ -196,6 +196,18 @@ def test_reopening_a_store_composes_no_system_prompt(
     assert not terminal[-1][0].created
 
 
+@pytest.mark.parametrize(("flags", "tools"), [(BASE, {}), (["-ne"], None)])
+def test_the_binding_keeps_its_tools_for_session_children(
+    workspace, monkeypatch, terminal, wire, flags, tools
+):
+    """A fork, clone, new sibling or switch binds the lifetime's tools
+    (DE44i with DE44a2): the terminal binding carries them."""
+    monkeypatch.setenv(ENV, "1")
+    assert run(monkeypatch, workspace, *flags)[0] == 0
+    binding = terminal[-1][0]
+    assert binding.outer_sessions and binding.tools == tools
+
+
 def test_no_session_runs_on_memory_without_session_files(
     tmp_path, workspace, monkeypatch, terminal, wire
 ):

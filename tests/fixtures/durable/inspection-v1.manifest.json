@@ -3,7 +3,7 @@
   "phase": "inspection-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "completed": "f9201fa121de7372b39680e0c9b39f1c56cac1568c6809506e00be8c33de3acb"
+    "completed": "c2e3373dfbe48f50b1d7f05e50fa42c188ea8c58926d8724be21ea5cf240aa08"
   },
   "closure": {
     "CHANGELOG.md": "a4ea90837d4937190c60f2220a5a72616e37612bc08a5acdcb0a4cac4a833f5f",
@@ -18,7 +18,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "51fa86fe7e74878e62e5d5c43c60907d58608d458ae07c6a6d458beaa2967629",
-    "docs/durable-tools.md": "936542d15a85e97df764e464d2bcbf5d35c1f982a599de236b7652d632b87a17",
+    "docs/durable-tools.md": "9402a1cd480399b7184088fc130b43078449f4fb13572f51b5e5c8c924dc6510",
     "docs/harness-spec.md": "5e7754a5e86d8f98c2b281aea8fb16194f3ef15d6c07d6f1cb533961e3093bd6",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/session-storage.md": "084afb08855ad68f7653fd3acb90b72bb21a6bfe1f6526d581b7c1381cf96cc5",
@@ -755,7 +755,10 @@
     "src/pipy_harness/rpc_durable.py": "14ef4a4fcd2fa670a1dca756098b632bd4304f6e00cf0d8174d5322d86544fff",
     "src/pipy_harness/tui_durable.py": "e3c01de7b89eaa3e9465cb7ef018ba051f03702bab172f55dbd6a11c57d1981b",
     "src/pipy_harness/native/durable/codemode_output.py": "2c87096bbb80d28fb83849cf899a0deb2ec7b8aab288651e7b7877a224feadd8",
-    "src/pipy_harness/native/durable/tool_stops.py": "decf32b4cb78184150d6882548bc689ed28e2223a63fb90e71b7dffff26bb23e"
+    "src/pipy_harness/native/durable/tool_stops.py": "decf32b4cb78184150d6882548bc689ed28e2223a63fb90e71b7dffff26bb23e",
+    "src/pipy_harness/native/session_children.py": "2613608707791b18418de614a0253b02683eb8a50ef0242df784eec15dd09040",
+    "src/pipy_harness/native/session_picker_actions.py": "4589604192b7e945db56c76470a9bed2e799113afe10b917e85d2ea38bbb45ba",
+    "src/pipy_harness/ordinary_session_transition.py": "35215639cd750d2c9e60484349f898f5f472e829c99b1b79b1e9cd2151be2576"
   },
   "reference_sources": {
     "packages/ai/src/api/anthropic-messages.ts": "f1348f1919aa9c4d2ed69767e4f64727e29df0455e8998a7da55773197fce48b",

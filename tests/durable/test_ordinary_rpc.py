@@ -936,10 +936,12 @@ def test_a_kill_during_an_active_tool_settles_it_once_on_reconnect(
     assert len(wire.calls) == 1
 
 
-def test_rpc_clone_and_switch_rebind_the_view(tmp_path, monkeypatch):
+@pytest.mark.parametrize("tools", [False, True])
+def test_rpc_clone_and_switch_rebind_the_view(tmp_path, monkeypatch, tools):
     monkeypatch.setenv(ENV, "1")
     use_wire(TextWire(), tmp_path)
-    rpc = Ordinary(tmp_path)
+    # With the built-in tools (DE44i) each child binds them too.
+    rpc = Ordinary(tmp_path, *(TOOLS if tools else BASE))
     try:
         assert ask(rpc, {"id": "p", "type": "prompt", "message": "ROOT"})["success"]
         rpc.until(ends(1))

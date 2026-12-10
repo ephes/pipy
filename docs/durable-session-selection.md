@@ -222,8 +222,18 @@ Its own admissions, usage counters and replayable events start empty.
 The header records the parent path and inherits its name unless overridden.
 A fresh sibling (`/new`, RPC or SDK) starts with empty history and no name.
 
+A child binds the tools of the binding that creates it: the CLI's tools
+for a startup child (the built-in tools, `--no-tools`: none), the running
+lifetime's for an in-session fork, clone, sibling or switch. A switch to a
+store bound with other tools, or with tools but without the ordinary tool
+stops, refuses `incompatible` and keeps the source. Every child stores the
+ordinary tool stops (`pipy.tool-stops`): a fork or clone copies its
+parent's document unchanged, a parent without one (it binds no tools) and
+a fresh sibling get the ordinary value (DE44i,
+[tool stops](durable-tools.md#ordinary-tool-stops-de44i)).
+
 A fork requires an idle source with standalone messages. A migrated store,
-tool catalog, tool call, compaction, reset or other unsupported entry in the
+tool call or result, compaction, reset or other unsupported entry in the
 selected prefix refuses the copy. A legacy JSONL source is read strictly
 under its writer fence. Model and thinking settings in the source do not
 change the destination profile. A branch with labels refuses the fork because

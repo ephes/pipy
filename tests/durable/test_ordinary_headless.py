@@ -477,6 +477,28 @@ def test_fork_of_a_durable_store_runs_in_a_named_child(
     assert messages[-3]["content"] == "first" and messages[-1]["content"] == "x"
 
 
+def test_fork_with_the_builtin_tools_binds_them_and_the_stops(
+    tmp_path, workspace, monkeypatch, wire
+):
+    from pipy_harness.durable_viewer import open_durable_viewer
+    from pipy_harness.native.durable.tool_stops import stored
+
+    monkeypatch.setenv(ENV, "1")
+    assert run(monkeypatch, workspace, "-p", "-ne", "first")[0] == 0
+    (store,) = stores(tmp_path)
+    code, streams = run(monkeypatch, workspace, "-p", "-ne", "--fork", str(store), "x")
+    assert code == 0, streams.stderr
+    (child,) = [path for path in stores(tmp_path) if path != store]
+    tools = [t["function"]["name"] for t in wire.calls[1][1]["body"]["tools"]]
+    assert sorted(tools) == ["bash", "edit", "find", "grep", "ls", "read", "write"]
+    for path in (store, child):
+        with open_durable_viewer(path, workspace=workspace) as viewer:
+            assert viewer._stable(lambda v=viewer: stored(v._storage)) == {
+                "budget": 50,
+                "malformed": 3,
+            }
+
+
 def test_latest_legacy_session_requires_a_choice(
     tmp_path, workspace, monkeypatch, wire
 ):

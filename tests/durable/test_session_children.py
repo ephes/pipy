@@ -255,3 +255,114 @@ def test_picker_refuses_same_id_replacement(tmp_path):
         edit_candidate(row, None)
     with opened(source, workspace) as session:
         assert session.snapshot().messages == ()
+
+
+# -- DE44i tools and stops on children ----------------------------------------
+
+BUILTINS = sorted(["bash", "edit", "find", "grep", "ls", "read", "write"])
+
+
+def stops_of(path, workspace):
+    from pipy_harness.durable_viewer import open_durable_viewer
+    from pipy_harness.native.durable.tool_stops import stored
+
+    with open_durable_viewer(path, workspace=workspace) as viewer:
+        return viewer._stable(lambda: stored(viewer._storage))
+
+
+def offered(call):
+    return sorted(t["function"]["name"] for t in call[1]["body"].get("tools", ()))
+
+
+@pytest.mark.parametrize(
+    ("tools", "stops"),
+    [
+        (None, "ordinary"),
+        (None, {"budget": 7, "malformed": 2}),
+        # A store created before DE44i: no tools and no stops.
+        ({}, None),
+    ],
+)
+def test_children_bind_the_tools_and_copy_the_tool_stops(tmp_path, tools, stops):
+    from pipy_harness.native.durable.tool_stops import (
+        MALFORMED_LIMIT,
+        ORDINARY_BUDGET,
+        TOOL_STOPS,
+    )
+    from pipy_harness.native.session_discovery import create_session_store
+
+    ordinary = {"budget": ORDINARY_BUDGET, "malformed": MALFORMED_LIMIT}
+    workspace = workspace_of(tmp_path)
+
+    def initialize(tx):
+        if isinstance(stops, dict):
+            tx.doc(TOOL_STOPS).update(stops)
+
+    source = create_session_store(
+        bucket_of(workspace),
+        "parent",
+        workspace=workspace,
+        profile=profile(tmp_path, Wire()),
+        tools=tools,
+        tool_stops=stops == "ordinary",
+        initialize=initialize,
+    )
+    parent = stops_of(source, workspace)
+    assert parent == (ordinary if stops == "ordinary" else stops)
+    wire = Wire()
+    with sdk.open_product_session(
+        workspace=workspace,
+        session_path=source,
+        provider=profile(workspace, wire),
+        tools=tools,
+    ) as session:
+        session.submit("first")
+        clone = session.clone()
+        assert clone.refusal is None
+        fork = session.fork(clone.active.leaf_id)
+        fresh = session.new_session()
+        session.submit("in the new sibling")
+    expected = BUILTINS if tools is None else []
+    assert {tuple(offered(call)) for call in wire.calls} == {tuple(expected)}
+    # A fork or clone copies its parent's stops; a parent without them and
+    # a new sibling get the ordinary ones.
+    copied = ordinary if parent is None else parent
+    assert stops_of(clone.active.session_path, workspace) == copied
+    assert stops_of(fork.active.session_path, workspace) == copied
+    assert stops_of(fresh.active.session_path, workspace) == ordinary
+    # Every child opens on the ordinary binding with the same tools.
+    for child in (clone, fork):
+        with sdk.open_product_session(
+            workspace=workspace,
+            session_path=child.active.session_path,
+            provider=profile(workspace, Wire()),
+            tools=tools,
+        ) as reopened:
+            assert texts(reopened.snapshot().messages) == ["first", "done"]
+
+
+def test_a_switch_to_a_store_with_other_tools_refuses_before_release(tmp_path):
+    workspace = workspace_of(tmp_path)
+    source = born(tmp_path, workspace, "parent")
+    from pipy_harness.native.session_discovery import create_session_store
+
+    other = create_session_store(
+        bucket_of(workspace),
+        "other",
+        workspace=workspace,
+        profile=profile(tmp_path, Wire()),
+        tools=None,
+        tool_stops=True,
+    )
+    with opened(source, workspace) as session:
+        session.submit("first")
+        with pytest.raises(sdk.DurableProductError) as refused:
+            session.switch_session(other)
+        assert refused.value.code == "incompatible"
+        # The source stays bound and usable.
+        assert texts(session.submit("second").messages) == [
+            "first",
+            "done",
+            "second",
+            "done",
+        ]

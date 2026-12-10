@@ -269,7 +269,7 @@ in RPC's `tool_execution_start`/`update`/`end` events as it commits.
 DE44a: the `PIPY_DURABLE_DEFAULT` switch, an activity marker ranking SQLite
 sessions, passive discovery of both kinds (routes resolved; a snapshot the writer
 re-checks, with documented limits) and one selection table; ordinary entry points adopt it in DE44c–f, children in
-DE44a2. Ordinary file forks publish a self-contained message prefix before opening the child.
+DE44a2. Ordinary file forks publish a self-contained message prefix before opening the child. A child binds the same tools as its lifetime and a fork or clone copies its parent's tool stops (DE44i).
 The terminal picker edits both file kinds and checks SQLite edits under the writer lease. [Ordinary session selection](durable-session-selection.md)
 DE44b: `pipy durable migrate stage|validate|activate|reverse` runs the DE41
 operations for one session resolved through the DE44a selector, with fixed

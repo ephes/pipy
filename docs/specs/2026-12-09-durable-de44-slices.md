@@ -275,6 +275,10 @@ DE44c–g refusals below for file children, names, picker edits and switches.
   value, keeps the child's limits those its history ran under. A parent
   bound with tools no longer refuses `not_supported` for that reason; its
   tool calls and results still do (only standalone messages are copied).
+  Tests: `test_children_bind_the_tools_and_copy_the_tool_stops` (ordinary,
+  custom and absent stops), `test_a_switch_to_a_store_with_other_tools_refuses_before_release`,
+  the RPC clone/switch test with the built-in tools, the headless `--fork`
+  with tools, and the terminal binding and move tests.
 
 Worker decisions (DE44a):
 

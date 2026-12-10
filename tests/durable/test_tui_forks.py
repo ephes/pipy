@@ -576,6 +576,7 @@ def terminal_session(tmp_path, worker, product, feed):
     session.read_only = False
     session._read_only_reason = durable_tui.VIEW_STOPPED
     session._live = ()
+    session._binding = durable_tui.TerminalBinding("store", False, tmp_path, None)
     return session, terminal
 
 
@@ -670,6 +671,39 @@ def test_outer_session_move_with_failed_redraw_is_read_only(
     session.session_command(command, "target.sqlite")
     assert session.read_only
     assert "target" in str(terminal.rows()) and "private" not in str(terminal.rows())
+
+
+@pytest.mark.parametrize("command", ["/fork", "/clone", "/new", "/resume"])
+def test_outer_session_moves_bind_the_lifetime_tools(
+    tmp_path, worker, monkeypatch, command
+):
+    """Each transition hands the binding's tools to the child builder and
+    the replacement's open (DE44i with DE44a2)."""
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from pipy_harness import ordinary_session_transition
+
+    source = _Product()
+    session, _terminal = terminal_session(tmp_path, worker, source, _Feed())
+    session._workspace = tmp_path
+    session._outer_sessions = True
+    tools = {"sentinel": object()}
+    session._binding = replace(session._binding, outer_sessions=True, tools=tools)
+    seen = []
+
+    async def prepared(product, operation, **kwargs):
+        seen.append(kwargs["tools"])
+        return product, SimpleNamespace(refusal="missing_leaf")
+
+    monkeypatch.setattr(ordinary_session_transition, "prepare_transition", prepared)
+    if command == "/fork":
+        session.fork(1)
+    elif command == "/clone":
+        session.fork(None)
+    else:
+        session.session_command(command, "target.sqlite")
+    assert seen == [tools]
 
 
 # -- PTY -----------------------------------------------------------------------
