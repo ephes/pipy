@@ -440,20 +440,23 @@ _IMPORT_ENV = dict(os.environ)
 
 # Run in a fresh interpreter on pytest's ``sys.path`` and in the environment
 # the test modules were imported in: imports the two test modules, so Python
-# runs every module-level import as it did when pytest collected them;
-# then runs every import statement inside a function (the fixture may call
-# it) of each loaded module under ``tests``, in a copy of that module's
+# runs every module-level import as it did when pytest collected them; then,
+# in the environment the test runs in, runs every import statement inside a
+# function (the fixture may call it, as a test runs it) of each loaded module
+# under ``tests``, in a copy of that module's
 # namespace, until nothing new loads; prints the loaded files under
 # ``tests``. Python itself decides what an import loads. It fails closed: a
 # function-level import that fails on its own (one that needs what its
 # function did first, or an optional one) fails the test until it is one the
 # scan can repeat.
 _LOADED = """
-import ast, json, sys
+import ast, json, os, sys
 from pathlib import Path
 tests = Path(sys.argv[1])
 sys.path[:] = json.loads(sys.argv[2])
 import test_codemode_replay_fixture, test_codemode_replay_stress
+os.environ.clear()
+os.environ.update(json.loads(sys.argv[3]))
 
 def ours():
     return {
@@ -487,7 +490,14 @@ def _test_inputs() -> set[str]:
     import, directly or through another."""
     tests = ROOT / "tests"
     loaded = subprocess.run(
-        [sys.executable, "-c", _LOADED, str(tests), json.dumps(sys.path)],
+        [
+            sys.executable,
+            "-c",
+            _LOADED,
+            str(tests),
+            json.dumps(sys.path),
+            json.dumps(dict(os.environ)),
+        ],
         env=_IMPORT_ENV,
         capture_output=True,
         text=True,

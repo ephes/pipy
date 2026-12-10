@@ -1204,13 +1204,13 @@ Without the change the fixture and its manifest do not exist.
     interpreter on the `sys.path` pytest set up, in the environment the
     modules were collected in (before an autouse fixture changes it),
     imports the two modules, so every module-level import runs as at
-    collection, then runs every
+    collection, then, in the test's environment, runs every
     import inside a function of each loaded test module (the fixture may
     call it) until nothing new loads; the files under `tests` it loaded
     must equal the closure. It fails closed: a function-level import that
     fails on its own fails the test. Earlier rounds resolved imports, and
     then guarded ones, by hand, and each found another rule Python has
-    (review rounds 7 to 16).
+    (review rounds 7 to 17).
   - *The pinned comparison.* The guest is Python, so no Pi run is
     compared (DE35 decision 30); the manifest pins the four Pi sources at
     the reference commit, each scenario names its Pi case, and with
