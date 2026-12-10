@@ -1017,25 +1017,34 @@ in flight.
 - *Checked both ways.* The same messages in RPC, the viewer, the SDK
   snapshot, JSON events and the terminal; the same durable keys in the held
   writer, the viewer and a later reopen; one queued input in writer and
-  viewer; usage from the same samples (the ordinary snapshot counts prompt
-  tokens with the cached ones, RPC's `get_session_stats` apart, as Pi);
+  viewer; usage from the same samples in every answer of RPC and JSON and
+  in the totals of RPC's `get_session_stats` and the SDK snapshot (which
+  counts prompt tokens with the cached ones, RPC apart, as Pi);
   real provider requests per prompt (one extra for each request cut in
   flight); the exact binding (`sessionId`/`sessionFile`, route generation
-  1 then 2); no JSONL tree for the born store; owner-only store, WAL,
-  bucket and export; a sentinel in a prompt and in the tree absent from
-  every stderr, the migrate output, the lock directory (activity markers,
-  route records, fences) and settings; no workflow archive record.
+  1 then 2); no JSONL tree for the born store; owner-only store, bucket
+  and export, and the WAL (and index) while a writer holds the store; a
+  sentinel in a prompt and in the tree absent from the stderr of every
+  process without a terminal, the migrate output, the lock directory
+  (activity markers, route records, fences) and settings; no workflow
+  archive record. The terminal's stderr shares the PTY with its screen,
+  which shows the typed prompt itself, so it is not checked separately.
 
 Worker decisions and findings (DE44g):
 
 - *Defect fixed (small and local).* A writer opening a store another
   process owns was refused `unavailable`, the code of a private storage
   failure, while `pipy durable inspect` and the viewer say `busy`.
-  `_acquire` now maps the ownership conflict to `busy`, so ordinary print
-  and JSON print `pipy: durable session unavailable: busy`, RPC `Durable
-  command unavailable: busy` and the SDKs raise `DurableProductError("busy")`.
-  No caller relied on `unavailable` there (the store-guard refusal keeps
-  `store_guard_held`).
+  The lock contention now raises `StoreOwnedElsewhere`, a subclass of
+  `StorageOwnershipError`, and `_acquire` maps it to `busy`, so ordinary
+  print and JSON print `pipy: durable session unavailable: busy`, RPC
+  `Durable command unavailable: busy` and the SDKs raise
+  `DurableProductError("busy")`. Other ownership failures keep their codes
+  (review round 1): a lock file replaced while it was locked stays
+  `unavailable`, the store guard `store_guard_held`, and a store already
+  open in this process `unavailable` (selection refuses it `busy` first,
+  DE44c limit 4). DE41's race tests now expect `busy` for a store a
+  migrator holds.
 - *Queue placement (observed, not changed).* An input admitted while a
   recovered run still has a steer queued joins the successor run that steer
   starts at the final boundary (DE19b placement): D and E share one request

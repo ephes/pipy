@@ -71,7 +71,7 @@ from .native.durable.inspection_values import (
 )
 from .native.durable.legacy_import import SEED_KIND, import_record
 from .native.durable.ordinary_abort import mark_scope
-from .native.durable.ownership import StorageOwnershipError, StoreGuardHeld
+from .native.durable.ownership import StoreGuardHeld, StoreOwnedElsewhere
 from .native.durable.product_acquisition import acquire
 from .native.durable.product_activity import (
     Binding,
@@ -2791,9 +2791,10 @@ async def _acquire(
         return session, binding[0]
     except StoreGuardHeld as error:
         raise DurableProductError("store_guard_held", guard=error) from None
-    except StorageOwnershipError:
-        # Another writer owns the store (DE44g): the refusal names it, as
-        # inspection and the viewer do.
+    except StoreOwnedElsewhere:
+        # Another process owns the store as writer (DE44g): the refusal
+        # names it, as inspection and the viewer do. Other ownership
+        # failures (a lock file replaced meanwhile) stay ``unavailable``.
         raise DurableProductError("busy") from None
     except DurableProductError:
         raise

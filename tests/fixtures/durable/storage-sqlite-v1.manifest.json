@@ -31,7 +31,7 @@
     "src/pipy_harness/native/durable/documents.py": "bec1a005c2141783dfa30ac69fa76ad5500b1c70492b19933a7e16d3c505690f",
     "src/pipy_harness/native/durable/draft_tracker.py": "8b19f015b6e01b7942ad699a3d64d69c897c623671eec491e5c296fcc3799288",
     "src/pipy_harness/native/durable/memory.py": "646ba5781e36077d2cc6850b30f771e4a8dd46adaff33489d8619329456e2dcd",
-    "src/pipy_harness/native/durable/ownership.py": "73b72ebc40ecfb7a0ea2fc6faee47fd361625f717d391749bf6dc284ad0208cc",
+    "src/pipy_harness/native/durable/ownership.py": "71f265a0770a9bad3bda4ea198e1e26c75b898a1c3dbe090b1eb3b25d5b515f4",
     "src/pipy_harness/native/durable/records.py": "3342faba8cfe6134f9ae920de5fde123adb46157d4b29bce8474fa183aea19f0",
     "src/pipy_harness/native/durable/session.py": "6960e877f3b8055df2c8eb74ea6686ecbbe8fce1c7aaa3960a79dec670930ae2",
     "src/pipy_harness/native/durable/session_core.py": "83fbb72438ad746d4de52c228700dc81682e45a6f89b1bd43448f6f287ee2560",

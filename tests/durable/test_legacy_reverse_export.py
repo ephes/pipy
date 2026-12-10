@@ -428,7 +428,7 @@ def test_races_and_process_death_at_every_export_cut(tmp_path, cut):
             activate_staged_session(source, path, workspace=workspace)
         deleted, _ = delete_native_session(source, expected_id=SEEDED)
         assert not deleted and source.exists()
-        with pytest.raises(DurableProductError, match="store_guard_held|unavailable"):
+        with pytest.raises(DurableProductError, match="store_guard_held|busy"):
             asyncio.run(
                 asyncio.wait_for(
                     open_durable_product_session(path, workspace=workspace, tools={}),

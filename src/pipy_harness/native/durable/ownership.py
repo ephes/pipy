@@ -169,6 +169,10 @@ class StorageOwnershipError(RuntimeError):
     """Another owner holds the path: another process, or this one via any alias."""
 
 
+class StoreOwnedElsewhere(StorageOwnershipError):
+    """Another process holds the store's exclusive lock (its writer)."""
+
+
 class StoreGuardHeld(StorageOwnershipError):
     """The owner lock is available but a copy of the bash guard survives."""
 
@@ -819,7 +823,7 @@ def _flock(fd: int, path: StoragePath, label: str, owner_fd: int | None) -> None
     except BlockingIOError:
         if owner_fd is not None:
             raise StoreGuardHeld(owner_fd, fd) from None
-        raise StorageOwnershipError(
+        raise StoreOwnedElsewhere(
             f"The durable store {path.database!r} is owned by another process"
             + _holder(fd)
         ) from None

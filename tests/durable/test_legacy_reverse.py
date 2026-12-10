@@ -185,7 +185,7 @@ def test_races_and_process_death_at_every_reverse_cut(tmp_path, cut):
             activate_staged_session(source, staged.path, workspace=workspace)
         deleted, _ = delete_native_session(source, expected_id=IDENTITY)
         assert not deleted and source.exists()
-        product_refused(staged.path, workspace, "store_guard_held|unavailable")
+        product_refused(staged.path, workspace, "store_guard_held|busy")
     finally:
         child.send_signal(signal.SIGKILL)
         child.wait(timeout=30)

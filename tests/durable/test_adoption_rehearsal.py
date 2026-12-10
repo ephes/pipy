@@ -32,6 +32,8 @@ asserted and the limit named. Linux and macOS only (POSIX PTY).
 
 from __future__ import annotations
 
+import asyncio
+import fcntl
 import json
 import os
 import select
@@ -47,16 +49,24 @@ from typing import Any, cast
 
 import pytest
 import test_tui_process
+from generation_support import Wire
+from test_ordinary_headless import profile as fixture_profile
 from test_tui_process import PRELUDE, TuiChild, screen_rows
 
 from pipy_harness.native.agent.content import ProductContent
 from pipy_harness.native.agent.messages import AgentAssistantMessage, AgentUserMessage
+from pipy_harness.native.durable import ownership
 from pipy_harness.native.session_tree import (
     MessageEntry,
     NativeSessionTree,
     default_native_session_dir,
 )
-from pipy_harness.sdk import open_durable_viewer
+from pipy_harness.sdk import (
+    DurableProductError,
+    create_durable_product_session,
+    open_durable_product_session,
+    open_durable_viewer,
+)
 
 pytestmark = pytest.mark.skipif(
     sys.platform.startswith("win"), reason="POSIX PTY acceptance"
@@ -334,6 +344,25 @@ def json_runs(out: str) -> list[list[str]]:
     return runs
 
 
+# Each fixture answer: 20 prompt tokens (4 of them cached) and 10 output
+# tokens, in Pi's spelling (input without the cached tokens).
+SAMPLE = (16, 10, 4)
+
+
+def usages(messages: list[dict]) -> list[tuple[int, int, int]]:
+    """Each assistant message's usage as (input, output, cacheRead)."""
+    return [
+        (m["usage"]["input"], m["usage"]["output"], m["usage"]["cacheRead"])
+        for m in messages
+        if m["role"] == "assistant"
+    ]
+
+
+def json_usages(out: str) -> list[tuple[int, int, int]]:
+    ends = [json.loads(line) for line in out.splitlines()]
+    return usages([e["message"] for e in ends if e["type"] == "message_end"])
+
+
 def rpc_texts(messages: list[dict]) -> list[str]:
     texts = []
     for message in messages:
@@ -405,9 +434,7 @@ def viewer_keys(root: Path, store: Path, workspace: Path) -> list[str]:
 def assert_private(root: Path, store: Path, *streams: str) -> None:
     """The store is private, and the sentinel (which the store holds, as
     the viewer reads it) reaches no other channel."""
-    for path in (store, store.with_name(store.name + "-wal")):
-        if path.exists():
-            assert stat.S_IMODE(path.stat().st_mode) == 0o600, path
+    assert stat.S_IMODE(store.stat().st_mode) == 0o600
     assert stat.S_IMODE(store.parent.stat().st_mode) == 0o700
     for stream in streams:
         assert SENTINEL not in stream
@@ -451,7 +478,8 @@ def sdk_turn(root: Path, workspace: Path, path: Path, prompt: str) -> dict:
 
 def final_rpc(root: Path, workspace: Path, sid: str) -> tuple[list, list, dict]:
     """A completed reopen over ``--mode rpc``: the replayed keys, the
-    messages and the session statistics; nothing runs."""
+    messages and the session statistics; nothing runs. Every answer carries
+    its own usage sample."""
     sent = requests(root)
     mode = Mode(root, workspace, [*RPC, "--session", sid])
     try:
@@ -474,6 +502,7 @@ def final_rpc(root: Path, workspace: Path, sid: str) -> tuple[list, list, dict]:
         mode.close()
     assert code == 0 and SENTINEL not in err, err
     assert requests(root) == sent
+    assert set(usages(listed)) == {SAMPLE}
     return keys, rpc_texts(listed), stats
 
 
@@ -518,6 +547,11 @@ def test_fresh_store_handed_forward_through_every_ordinary_mode(rehearsal):
         assert state["isStreaming"] is True and state["pendingMessageCount"] == 1
         listed = writer.ask({"id": "m", "type": "get_messages"})["data"]["messages"]
         keys = [r["durableKey"] for r in writer.records if "durableKey" in r]
+        # While the writer holds the store, its log and index are private.
+        wal = store.with_name(store.name + "-wal")
+        for path in (wal, store.with_name(store.name + "-shm")):
+            if path == wal or path.exists():
+                assert stat.S_IMODE(path.stat().st_mode) == 0o600, path
 
         # Competing writers refuse before any admission.
         code, out, err = run(root, workspace, ["-p", "-c", *BASE, "prompt X"])
@@ -572,6 +606,7 @@ def test_fresh_store_handed_forward_through_every_ordinary_mode(rehearsal):
         ["prompt C", "answer-for C"],
         ["prompt D", "prompt E", "answer-for E"],
     ]
+    assert json_usages(out) == [SAMPLE, SAMPLE]
     assert requests(root) == ["A", "A", "B", "C", "C", "E"]
 
     # 5. The ordinary SDK opens the exact store and answers F.
@@ -705,6 +740,7 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
     #    nothing for the imported seed (DE41 seeding, step 4).
     snapshot = sdk_turn(root, workspace, source, "prompt A")
     assert [m[1] for m in snapshot["messages"]] == ["prompt A", "answer-for A"]
+    assert snapshot["usage"] == {"input": 20, "output": 10, "cacheRead": 4}
     assert source.read_bytes() == frozen
     # The first request carried the imported branch, not the side branch.
     with closing(sqlite3.connect(root / "effects.sqlite")) as db:
@@ -741,6 +777,7 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
         ["prompt B", "answer-for B"],
         ["prompt C", "answer-for C"],
     ]
+    assert json_usages(out) == [SAMPLE, SAMPLE]
 
     # 4. Print by unique prefix.
     code, out, err = run(
@@ -777,6 +814,13 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
     assert listed == durable == viewer_texts(store, workspace)
     assert replayed == viewer_keys(root, store, workspace)
     assert (stats["userMessages"], stats["assistantMessages"]) == (5, 5)
+    assert stats["tokens"] == {
+        "input": 80,
+        "output": 50,
+        "cacheRead": 20,
+        "cacheWrite": 0,
+        "total": 150,
+    }
     assert requests(root) == ["A", "B", "B", "C", "D", "E"]
 
     # 7. Reverse after writes: the tree is selected again and holds the
@@ -796,19 +840,23 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
     #    request is made and the store is unchanged.
     code, out, err = run(root, workspace, ["-p", "-c", *BASE, "after"])
     assert (code, out) == (2, "") and "is a legacy session" in err
+    diagnostics.append(err)
     code, out, err = run(
         root, workspace, ["-p", "--session", str(store), *BASE, "after"]
     )
     assert (code, out) == (2, "") and "an import stage, not a session" in err
+    diagnostics.append(err)
     fake = ["--native-provider", "fake"]
     code, out, err = run(
         root, workspace, ["-p", "--session", LEGACY, *fake, "chosen tree"]
     )
     assert code == 0 and out, err
+    diagnostics.append(err)
     code, out, err = run(
         root, workspace, ["-p", "-c", *fake, "after reverse"], policy="0"
     )
     assert code == 0 and out, err
+    diagnostics.append(err)
     assert branch_texts(source)[: len(history)] == history
     assert [
         t for t in branch_texts(source) if t in ("chosen tree", "after reverse")
@@ -821,3 +869,54 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
     assert requests(root) == ["A", "B", "B", "C", "D", "E"]
     assert stores(root) == [store]
     assert_private(root, store, *diagnostics)
+
+
+# -- the ownership refusal the rehearsal found ---------------------------------
+
+
+def _store(root: Path) -> Path:
+    path = root / "owned.sqlite"
+
+    async def create():
+        product = await create_durable_product_session(
+            path, workspace=root, profile=fixture_profile(root, Wire()), tools={}
+        )
+        await product.close()
+
+    asyncio.run(asyncio.wait_for(create(), 60))
+    return path
+
+
+def _open_code(path: Path, workspace: Path) -> str:
+    async def open_():
+        await open_durable_product_session(path, workspace=workspace, tools={})
+
+    with pytest.raises(DurableProductError) as refused:
+        asyncio.run(asyncio.wait_for(open_(), 60))
+    return refused.value.code
+
+
+def test_a_store_another_owner_locks_refuses_busy(tmp_path):
+    """The exclusive lock held through another open file description (as
+    another process holds it) refuses the writer ``busy``."""
+    path = _store(tmp_path)
+    fd = os.open(str(path) + ownership.LOCK_SUFFIX, os.O_RDWR)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert _open_code(path, tmp_path) == "busy"
+    finally:
+        os.close(fd)
+
+
+def test_a_lock_file_replaced_while_locking_stays_unavailable(tmp_path, monkeypatch):
+    """Not contention: a lock file replaced between its lock and the check
+    keeps the private ``unavailable`` refusal."""
+    path = _store(tmp_path)
+    lock = Path(str(path) + ownership.LOCK_SUFFIX)
+
+    def replace_lock() -> None:
+        lock.rename(lock.with_name(lock.name + ".old"))
+        lock.touch(mode=0o600)
+
+    monkeypatch.setattr(ownership, "_after_lock", replace_lock)
+    assert _open_code(path, tmp_path) == "unavailable"
