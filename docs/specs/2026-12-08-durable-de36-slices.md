@@ -1200,17 +1200,28 @@ Without the change the fixture and its manifest do not exist.
     the fixture and stress tests and every module under `tests` they
     import, directly or through another (the in-process harness, the
     hosts and tools, the early-end script, the masking, the generation
-    support); a test lets Python itself decide that set: a fresh
-    interpreter on the `sys.path` pytest set up, in the environment the
-    modules were collected in (before an autouse fixture changes it),
-    imports the two modules, so every module-level import runs as at
-    collection, then, in the test's environment, runs every
-    import inside a function of each loaded test module (the fixture may
-    call it) until nothing new loads; the files under `tests` it loaded
-    must equal the closure. It fails closed: a function-level import that
-    fails on its own fails the test. Earlier rounds resolved imports, and
-    then guarded ones, by hand, and each found another rule Python has
-    (review rounds 7 to 17).
+    support); a test lets Python itself decide that set as far as
+    module-level imports go: a fresh interpreter on the `sys.path` pytest
+    set up, in the environment the modules were collected in (before an
+    autouse fixture changes it), imports the two modules, and the files
+    under `tests` it loaded, plus the inputs pinned by hand, must equal
+    the closure. Imports inside functions are not followed: the one test
+    input only a function loads (`tool_support.py`, imported inside a
+    `test_tool_boundaries` test) is pinned by hand. Rounds 7 to 17 grew a
+    scan that also repeated function-level imports, and each round found
+    another rule Python has for them; round 18 cut the scan back to
+    module-level imports (decision: the drift guard is a test aid, not
+    an operating path, so a smaller guard with stated limits beats an
+    ever-growing one).
+  - *Limits of the closure guard* (documented, not fixed; none affects a
+    run, only how early a changed test helper is noticed):
+    - A test helper imported only inside a function is not found by the
+      scan; a new one must be added to `BY_HAND` and the closure by hand.
+    - An import whose branch depends on the environment or on `sys.path`
+      changes made at test time is seen as at collection only.
+    - Namespace-package shadowing, star imports that load submodules and
+      guarded optional imports are seen exactly as Python resolves them
+      at collection; anything a test loads later is outside the scan.
   - *The pinned comparison.* The guest is Python, so no Pi run is
     compared (DE35 decision 30); the manifest pins the four Pi sources at
     the reference commit, each scenario names its Pi case, and with

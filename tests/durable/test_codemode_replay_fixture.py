@@ -438,66 +438,36 @@ def test_the_journal_fixtures_differences_carry_over_unchanged():
 # changed it for a test: module-level imports ran in it.
 _IMPORT_ENV = dict(os.environ)
 
+# Test inputs only a function loads (``test_tool_boundaries`` imports
+# ``tool_support`` inside a test): the scan below does not follow imports
+# inside functions, so they are pinned by hand (DE36d, review round 18).
+BY_HAND = {"tests/durable/tool_support.py"}
+
 # Run in a fresh interpreter on pytest's ``sys.path`` and in the environment
 # the test modules were imported in: imports the two test modules, so Python
-# runs every module-level import as it did when pytest collected them; then,
-# in the environment the test runs in, runs every import statement inside a
-# function (the fixture may call it, as a test runs it) of each loaded module
-# under ``tests``, in a copy of that module's
-# namespace, until nothing new loads; prints the loaded files under
-# ``tests``. Python itself decides what an import loads. It fails closed: a
-# function-level import that fails on its own (one that needs what its
-# function did first, or an optional one) fails the test until it is one the
-# scan can repeat.
+# itself runs every module-level import as it did when pytest collected them,
+# and prints the loaded files under ``tests``.
 _LOADED = """
-import ast, json, os, sys
+import json, sys
 from pathlib import Path
 tests = Path(sys.argv[1])
 sys.path[:] = json.loads(sys.argv[2])
 import test_codemode_replay_fixture, test_codemode_replay_stress
-os.environ.clear()
-os.environ.update(json.loads(sys.argv[3]))
-
-def ours():
-    return {
-        name: module
-        for name, module in list(sys.modules.items())
-        if getattr(module, "__file__", None)
-        and Path(module.__file__).resolve().is_relative_to(tests)
-    }
-
-def deferred(tree):
-    for function in ast.walk(tree):
-        if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            for node in ast.walk(function):
-                if isinstance(node, (ast.Import, ast.ImportFrom)):
-                    yield node
-
-done = set()
-while todo := {name: module for name, module in ours().items() if name not in done}:
-    for name, module in todo.items():
-        done.add(name)
-        tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
-        for node in deferred(tree):
-            code = compile(ast.Module([node], []), module.__file__, "exec")
-            exec(code, dict(vars(module)))
-print(json.dumps(sorted(str(Path(m.__file__).resolve()) for m in ours().values())))
+print(json.dumps(sorted(
+    str(Path(module.__file__).resolve())
+    for module in list(sys.modules.values())
+    if getattr(module, "__file__", None)
+    and Path(module.__file__).resolve().is_relative_to(tests)
+)))
 """
 
 
 def _test_inputs() -> set[str]:
-    """The fixture and stress tests and every module under ``tests`` they
-    import, directly or through another."""
+    """The fixture and stress tests and every module under ``tests`` their
+    module-level imports load, directly or through another."""
     tests = ROOT / "tests"
     loaded = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            _LOADED,
-            str(tests),
-            json.dumps(sys.path),
-            json.dumps(dict(os.environ)),
-        ],
+        [sys.executable, "-c", _LOADED, str(tests), json.dumps(sys.path)],
         env=_IMPORT_ENV,
         capture_output=True,
         text=True,
@@ -513,7 +483,8 @@ def test_the_closure_pins_every_test_input():
     tests = {
         path for path in CLOSURE if path.startswith("tests/") and path.endswith(".py")
     }
-    assert tests == _test_inputs()
+    assert BY_HAND <= tests
+    assert tests == _test_inputs() | BY_HAND
 
 
 @pytest.mark.skipif(
