@@ -3038,6 +3038,7 @@ async def open_durable_product_session(
         expected_binding=expected_binding,
         on_report=None,
         require_bound_tools=_require_bound_tools,
+        require_projection=_require_projection,
     )
 
 
@@ -3063,6 +3064,7 @@ async def _open_session(
     expected_binding: Binding | None = None,
     on_report: OnReport | None,
     require_bound_tools: bool = False,
+    require_projection: bool = False,
 ) -> DurableProductSession:
     _agent_option(agent)
     product_settings(settings)
@@ -3112,7 +3114,7 @@ async def _open_session(
             pass
         # DE44d: after the open-time repairs, under the lease and before
         # the activity marker, so a refusal ranks nothing.
-        _projectable(session._owner.storage, opened, _require_projection)
+        _projectable(session._owner.storage, opened, require_projection)
         # A guarded operation: close (also after a cancelled open) waits
         # for it, so the lease is held until the marker is written.
         session.commit(lambda _tx: mark_writer(session, path, workspace))
