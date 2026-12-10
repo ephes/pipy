@@ -816,22 +816,18 @@ An admission that fails records `error` without a message.
   callback counts in every live task loaded at open (Pi `#track` runs
   there too); a close listener (Pi `#seal`) counts every kept task out and
   stops all counting, also when the Session fails. Keyed by task ID, a
-  task is counted in at most once, whichever path sees it first, so, when
-  every measurement reaches the adapter, the sum per label is exactly the
-  live count and 0 after close. A measurement is sent once and never
-  retried: a decrement that raises or finds no `metrics` leaves its task
-  counted (one report), and the docs say so (review 3). With the NOOP
-  adapter nothing is kept. Measurements leave in the order this
+  task is counted in at most once, whichever path sees it first. With the
+  NOOP adapter nothing is kept. Measurements leave in the order this
   bookkeeping decided them, through one drainer at a time and never under
   its lock, so a close cannot send a task's decrement before the
   publication that counted it in sent the increment (review 1). A
   decrement is sent only for an increment that reached the adapter (Pi
-  sends it regardless), so an adapter that raised on the increment, or had
-  no `metrics` capability then, and recovered cannot leave the sum below 0
-  (reviews 1 and 2). The counter protocol leaves failure atomicity open;
-  durable assumes an instrument that raises recorded nothing, and the docs
-  state that an adapter recording before it raises stays one higher for
-  that task (review 2).
+  sends it regardless; review 1, and review 2 for a root without
+  `metrics`). A measurement is sent once and never retried, so the sum per
+  label is the live count and 0 after close when every gauge call records
+  exactly what it was given, and off by what went unrecorded otherwise;
+  the counter protocol leaves an adapter's failure atomicity open, and the
+  docs state this one condition instead of cases (reviews 2–4).
 - **Gauge labels resolve against the registry as well** (decision 10):
   the definition registered for the stored kind in the scheduler's
   definitions, or with an agent source in its registry's current snapshot,
