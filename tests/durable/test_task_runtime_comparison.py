@@ -3,6 +3,8 @@
 import asyncio
 import copy
 import importlib.util
+import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -128,3 +130,87 @@ def test_attestation_accepts_the_runs_lazy_modules_in_a_fresh_process(monkeypatc
     ):
         with pytest.raises(m.o.EvidenceError, match="native producer drift"):
             m.check_native_modules(broken)
+
+
+class ReachedReceipts(Exception):
+    """attest() passed its native inventory check and reached the CLI receipts."""
+
+
+def _attest_folder(tmp_path, monkeypatch, recorded):
+    # attest() with the checks before the native inventory stubbed: they
+    # need a full Pi acceptance run. The inventory check runs for real.
+    acceptance = tmp_path / "acceptance"
+    snapshot = acceptance / "reference/snapshot"
+    snapshot.mkdir(parents=True)
+    shutil.copyfile(m.DRIVER, snapshot / m.DESTINATION)
+    (acceptance / "acceptance.json").write_text(
+        json.dumps({"execution_id": "parent"}), encoding="utf-8"
+    )
+    folder = tmp_path / "task_runtime"
+    folder.mkdir()
+    for name in ("observed", "native", "input", "resolutions"):
+        (folder / (name + ".json")).write_text("{}", encoding="utf-8")
+    (acceptance / "reference/source-sha256.json").write_text("{}", encoding="utf-8")
+    result = {
+        "schema_version": 1,
+        "phase": m.PHASE,
+        "status": "PASS",
+        "parent_execution_id": "parent",
+        "parent_acceptance_sha256": m.o.sha(acceptance / "acceptance.json"),
+        "manifest_sha256": m.o.sha(m.MANIFEST),
+        "native_backends": ["memory", "sqlite", "reopen"],
+        "cases": len(m.CASES),
+        "mutants": [],
+        "invalid_exit": 2,
+        "fresh_reference_bootstrap": False,
+        "scheduler": True,
+        "execution_id": "00000000-0000-4000-8000-000000000000",
+        "module_sha256": {},
+        "native_module_sha256": recorded,
+        "artifacts_sha256": {},
+    }
+    (folder / "result.json").write_text(json.dumps(result), encoding="utf-8")
+    monkeypatch.setattr(m, "configuration", lambda: {"reference_sources": {}})
+    monkeypatch.setattr(m.v.artifacts, "attest", lambda *args: None)
+    monkeypatch.setattr(
+        m.o.acceptance,
+        "attest_reference",
+        lambda *args: {"installed_dependencies": {}},
+    )
+    monkeypatch.setattr(m.o, "verify_sources", lambda *args: None)
+    monkeypatch.setattr(m.o, "verify_resolutions", lambda *args: {})
+    monkeypatch.setattr(m.o, "module_dependencies", lambda *args: None)
+    monkeypatch.setattr(m, "artifact_hashes", lambda folder: {})
+    monkeypatch.setattr(m, "compare", lambda reference, actual: 0)
+    monkeypatch.setattr(m, "recipe", lambda: {})
+    monkeypatch.setattr(m, "MUTANTS", ())
+
+    def reached(*args):
+        raise ReachedReceipts
+
+    monkeypatch.setattr(m, "process_identity", reached)
+    (folder / "processes").mkdir()
+    (folder / "processes/node-version.json").write_text("{}", encoding="utf-8")
+    return folder, acceptance
+
+
+def test_attest_accepts_a_producer_inventory_with_lazy_modules(tmp_path, monkeypatch):
+    # DE45b review 2: attest() itself, not only its helper. The attesting
+    # process loaded fewer modules than the producer run, which imported
+    # some lazily. Exact equality (the round-1 Critical) refuses this.
+    sources = sorted(
+        path for path in m.CLOSURE if path.startswith("src/") and path.endswith(".py")
+    )
+    loaded = {path: m.o.sha(ROOT / path) for path in sources[:3]}
+    lazy = sources[3]
+    monkeypatch.setattr(m, "native_modules", lambda: dict(loaded))
+    folder, acceptance = _attest_folder(
+        tmp_path / "good", monkeypatch, {**loaded, lazy: m.o.sha(ROOT / lazy)}
+    )
+    with pytest.raises(ReachedReceipts):
+        m.attest(folder, acceptance)
+    folder, acceptance = _attest_folder(
+        tmp_path / "bad", monkeypatch, {**loaded, lazy: "0" * 64}
+    )
+    with pytest.raises(m.o.EvidenceError, match="native producer drift"):
+        m.attest(folder, acceptance)

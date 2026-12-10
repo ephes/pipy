@@ -3,7 +3,7 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "2f164e5f6088b2fbca9eaf71195e7470e895e8546838f5f0d753d45f1fcab699"
+    "canonical-checkpoint": "2493743c056d85450895e19beb425f524bbfa146ba04d4ed2df117cd0407d8d7"
   },
   "closure": {
     "CHANGELOG.md": "a2fe354bcb579d44649ab6f9e1acb81e0ffefc90d3631e31ba699e48c13d1a07",
@@ -521,7 +521,7 @@
     "tests/durable/test_task_migration.py": "31d283d2ad6a477f520a80b47c8b5126c6f5d100e599f7a194e19e5b312a5862",
     "tests/durable/test_task_migration_core.py": "62e920f6a7d24c1437ee4028e51cbf13784bd44c2838adab432773ab831525c6",
     "tests/durable/test_task_runtime.py": "f63b05e3c6a9598366f06afdd522829e4dc2cbbfc29e7c5b60686f1645c1a4a1",
-    "tests/durable/test_task_runtime_comparison.py": "ac0b1fef0d5c062ed9eb522f3d4e5a81de2ae41878533adea9fe2f289eead5bf",
+    "tests/durable/test_task_runtime_comparison.py": "9a35c687da257b7de9f6cb141d4a34b04c900bfa86fce935e429c0a7d0b93f94",
     "tests/durable/test_task_runtime_sqlite.py": "eb316db7a5bfa240dffbb5ab108868c358b70be05e828a543400b72a7915a2c3",
     "tests/fixtures/durable/canonical-input-v1.json": "0030cca1bfd438d2c5af85d4e43fb576279f700dbb74dba6d856866318ac41ab",
     "tests/fixtures/durable/coverage.json": "9f9b6c154d4ae001baf33b8fd4a39cdc11cbd07d0e73f8afbf0bc3e8ed07f7cd",

@@ -154,7 +154,9 @@ def semantic(projection: dict[str, Any]) -> dict[str, Any]:
         },
         "displays": completed["displays"],
         "runs": completed["runs"],
-        "outcomes": [o[:2] for o in completed["outcomes"]],
+        "outcomes": completed["outcomes"],
+        "messages": completed["messages"],
+        "pending_inputs": completed["pending_inputs"],
         "counts": projection["counts"],
     }
 
@@ -471,7 +473,7 @@ def test_cut_recovery_and_second_reopen_agree(observed, backend, cut):
             assert user_texts(projection) == ["first"]
             assert first["effects"] == 0
             return
-        # The original run places it exactly once and answers it.
+        # Recovery places it exactly once, in a run of its own, and answers it.
         assert statuses == [["run", "done", None], ["key", "done", None]]
         assert user_texts(projection) == ["first", "queued"]
         assert first["effects"] == 2
@@ -482,14 +484,23 @@ def test_cut_recovery_and_second_reopen_agree(observed, backend, cut):
             and _strings(e["row"].get("model")) == ["queued"]
         ]
         assert rows[first["settled"][3]]["entry"] == placed
-    # Every answered submission is answered by an assistant entry of the run
-    # its receipt names, and that run completed.
+    # Every answered submission is answered by the result of the run its
+    # receipt names: that run took its entry as input and completed with
+    # exactly that assistant entry, the fixture provider's reply.
     runs = {r[0]: r for r in projection["completed"]["runs"]}
     outcomes = {o[0]: o[2] for o in projection["completed"]["outcomes"]}
+    texts = {e["id"]: _strings(e["row"].get("model")) for e in projection["entries"]}
     for row in projection["submissions"]:
+        run = runs[row["runId"]]
+        assert row["entry"] in [run[2], *run[3]]
+        assert outcomes[row["runId"]] == {
+            "status": "completed",
+            "result": {"entryId": row["answer"]},
+        }
         assert kinds[row["answer"]] == "pi.assistant"
-        assert row["runId"] in runs
-        assert outcomes[row["runId"]]["status"] == "completed"
+        assert texts[row["answer"]][0] == "done"
+    assert projection["completed"]["messages"] == 2 * len(projection["submissions"])
+    assert projection["completed"]["pending_inputs"] == 0
     settled = rows[first["settled"][3]]
     assert first["settled"][1:3] == [settled["entry"], settled["runId"]]
     assert second["effects"] == first["effects"]
