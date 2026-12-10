@@ -928,6 +928,8 @@ decisions (DE44f):
   with, and the project tab reads the same bucket as `-c` (an unreadable
   one refuses `unreadable` before any picker; discovery is called without
   directory checks of its own, so a missing one lists nothing).
+  Round 6: the refusal names no path (a file name is not terminal-safe on
+  stderr).
 - *Limits (documented, not handled).*
   1. Model tools, extensions, skills, prompt templates, MCP, commands
      other than `/compact`, `/tree`, `/quit` and `/exit`, `!` lines and
@@ -960,6 +962,14 @@ decisions (DE44f):
      (DE44a limits 1–2: only another process of this user rewriting the
      private sessions directory can do that). Project-tab rows use the
      bucket path `-c` uses.
+  10. *Review round 6 (after round 5: a limit, not handled).* A migration
+     activated and reversed again between a scan and the check of the
+     chosen row is not seen: a reversed tree carries no route generation
+     in discovery or selection, so the row still reads as the same JSONL
+     session. The row then opens that identity's current binding (the
+     tree again) under the ordinary writer's DE41 fences; telling the two
+     apart needs a route generation on reversed trees, which DE44a does
+     not record.
 
 **DE44g — rehearsal.** With the ordinary policy explicitly set to 1, run
 the DE43g handover both ways, adding print/JSON as a producer and consumer.

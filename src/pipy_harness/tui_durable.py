@@ -243,7 +243,8 @@ def _pick(cwd: Path, sessions_root: Path | None) -> SessionCandidate | None:
             # or reversed between them): a row there would be ambiguous.
             raise SessionSelectionRefused(
                 "stale",
-                f"session changed while listing: {candidate.listed}; run -r again",
+                # No path in the message: a file name is not terminal-safe.
+                "sessions changed while listing; run -r again",
             )
     chosen = pick_session(
         [_row(c) for c in here], [_row(c) for c in everywhere], str(cwd)

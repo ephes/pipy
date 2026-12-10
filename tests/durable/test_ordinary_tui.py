@@ -390,7 +390,7 @@ def test_scans_that_disagree_on_a_path_refuse_before_the_picker(
     monkeypatch.setattr(session_discovery, "discover_all_sessions", moved)
     seen = picking(monkeypatch, lambda rows: rows[0].path)
     code, err = run(monkeypatch, workspace, "-r", *BASE)
-    assert code == 2 and "session changed while listing" in err
+    assert code == 2 and "sessions changed while listing" in err
     assert seen == [] and terminal == []
 
 
