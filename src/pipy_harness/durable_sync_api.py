@@ -38,7 +38,10 @@ from pipy_harness.durable_product_api import (
     create_memory_product_session,
     open_durable_product_session,
 )
-from pipy_harness.native.agent.messages import AgentUserMessage
+from pipy_harness.native.agent.messages import (
+    AgentTranscriptMessage,
+    AgentUserMessage,
+)
 from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
 from pipy_harness.native.durable.agent_settings import SettingsSource
 from pipy_harness.native.durable.completed_projection import (
@@ -278,6 +281,11 @@ class DurableSyncSession:
         return self._call(
             lambda: self._product.inspect(task_id, limit=limit, cursor=cursor)
         )
+
+    def imported_history(self) -> tuple[AgentTranscriptMessage, ...]:
+        """A migrated store's imported native branch (DE44f/DE44j); reads
+        only, empty for any other store."""
+        return self._call(self._product.imported_history)
 
     def completed(self) -> CompletedSnapshot:
         """The committed conversation view as of this call.

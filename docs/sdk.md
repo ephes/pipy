@@ -362,7 +362,10 @@ material is kept in its auth store (`<auth_path>.request-material`), as for
 every durable session. `open_product_session` opens an exact
 durable SQLite store, or a migrated tree whose route selects one, durably
 under either value; a native tree and an injected `tree` keep the legacy
-writer.
+writer. A migrated session's imported coding history leads
+`snapshot().messages` and every `submit` result, as an ordinary reopen holds
+the tree's history (DE44j); usage and the counters count the durable rows
+only. [Imported history](durable-legacy-migration.md#imported-history-on-every-view)
 
 ```python
 import os

@@ -25,6 +25,9 @@ Reads:
   committed since the last read (``data_version`` polling; there is no
   in-process publication across processes).
 
+- ``imported_history()``: a migrated store's imported native branch
+  (DE44j), as the writer's ``imported_history()`` reads it (DE44f), without
+  writing or settling anything.
 - ``compacting()``: whether the committed ``pipy.live`` lists a compaction
   (Pi ``isCompacting``; it leaves the ``changed()`` mark), and
   ``completed_compacting()`` both reads of one committed state; ``model``:
@@ -56,6 +59,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, TypeVar
 
+from pipy_harness.native.agent.messages import AgentTranscriptMessage
 from pipy_harness.native.durable import sqlite_schema
 from pipy_harness.native.durable.completed_values import CompletedSnapshot, capture
 from pipy_harness.native.durable.inspection import inspect_live, inspect_task
@@ -229,6 +233,8 @@ class DurableViewer:
         self._lock = threading.Lock()
         self._closed = False
         self._seen: int | None = None
+        # The proven seed draft of an unseeded migrated store (``_draft``).
+        self._proven: dict[str, Any] | None = None
         bound = self._stable(lambda: header(storage, path, workspace))
         self.conversation_id = int(bound["conversation"])
         # The committed provider and model selection of the store's profile.
@@ -298,6 +304,64 @@ class DurableViewer:
                 cursor=cursor,
             )
         )
+
+    def imported_history(self) -> tuple[AgentTranscriptMessage, ...]:
+        """A migrated store's imported branch (DE44j), read as the product's
+        ``imported_history()`` reads it: the seed entry once the writer's
+        first admission wrote it, before that the proven seed draft, built
+        here read-only while the store's route selects this path. Empty for
+        any other store and for history that cannot be seeded. Never writes
+        and does not move the ``changed()`` mark."""
+        from pipy_harness.native.legacy_seed import imported_transcript
+
+        storage = self._storage
+
+        def read() -> tuple[AgentTranscriptMessage, ...]:
+            value = header(storage, self.path, self._workspace)
+            return imported_transcript(storage, value, lambda: self._draft(value))
+
+        return self._stable(read, mark=False)  # type: ignore[no-any-return]
+
+    def _draft(self, value: dict[str, Any]) -> dict[str, Any] | None:
+        """The seed draft of an activated store not seeded yet, or ``None``.
+
+        Passive: the route is read without settling or repairing it (the
+        writer's open does both), and a store the route does not select
+        (staged, reversed or another copy) shows no imported history. The
+        proof runs once per viewer; the staged rows it reads never change.
+        """
+        from pipy_harness.native.durable.legacy_import import (
+            LegacyImportError,
+            import_record,
+        )
+        from pipy_harness.native.legacy_seed import SeedRefused, legacy_seed
+        from pipy_harness.native.session_routes import (
+            RouteRecoveryRequired,
+            read_route,
+        )
+
+        legacy = value["legacy_import"]
+        try:
+            record = import_record(self._storage)
+            route = read_route(legacy, repair=False)
+        except (LegacyImportError, RouteRecoveryRequired, OSError):
+            return None
+        if (
+            record is None
+            or record.get("identity") != legacy
+            or route is None
+            or route.store != "sqlite"
+            or route.path != str(self.path)
+            or (record.get("source"), record.get("sha256"))
+            != (route.source, route.sha256)
+        ):
+            return None
+        if self._proven is None:
+            try:
+                self._proven = legacy_seed(self._storage, value)
+            except SeedRefused:
+                return None
+        return self._proven
 
     def compacting(self) -> bool:
         """Whether the committed ``pipy.live`` lists a compaction (does not

@@ -13,7 +13,9 @@ recovers, resumes or runs anything (Pi ``HarnessOptions.readOnly``).
   the committed state at that moment, which the projection takes as the
   commits that led to it, so the records equal the writer's.
 - ``get_state``, ``get_messages``, ``get_last_assistant_text``,
-  ``get_session_stats`` and ``get_commands`` read one fresh committed view;
+  ``get_session_stats`` and ``get_commands`` read one fresh committed view
+  (a migrated store's imported branch leads ``get_messages`` as in the
+  writer mode, DE44j);
   the events of anything it shows that was not written yet are written
   before the response. ``get_state.model`` is the store's committed
   selection, ``thinkingLevel`` is ``null`` (the store does not record it)
@@ -53,6 +55,7 @@ from pipy_harness.durable_viewer import (
     ViewerFollow,
     open_durable_viewer,
 )
+from pipy_harness.native.agent.messages import AgentTranscriptMessage
 from pipy_harness.native.automation.durable_args import DurableCommand
 from pipy_harness.native.automation.jsonl import JsonlLineBuffer, JsonlWriter
 from pipy_harness.native.durable.completed_values import CompletedSnapshot
@@ -195,6 +198,13 @@ class DurableRpcViewer:
 
     # -- reads (under ``_lock``, from one committed view) -------------------
 
+    def _imported(self) -> tuple[AgentTranscriptMessage, ...]:
+        """A migrated store's imported branch (DE44j); it leads the listed
+        messages as in the writer mode."""
+        viewer = self._viewer
+        assert viewer is not None
+        return viewer.imported_history()
+
     def _get_state(
         self, snapshot: CompletedSnapshot, compacting: bool
     ) -> dict[str, Any]:
@@ -213,19 +223,19 @@ class DurableRpcViewer:
             "sessionId": str(snapshot.conversation_id),
             "sessionName": None,
             "autoCompactionEnabled": False,
-            "messageCount": len(committed_messages(snapshot)),
+            "messageCount": len(committed_messages(snapshot, self._imported())),
             "pendingMessageCount": snapshot.pending_input_count,
         }
 
     def _get_messages(
         self, snapshot: CompletedSnapshot, compacting: bool
     ) -> dict[str, Any]:
-        return {"messages": committed_messages(snapshot)}
+        return {"messages": committed_messages(snapshot, self._imported())}
 
     def _get_last_assistant_text(
         self, snapshot: CompletedSnapshot, compacting: bool
     ) -> dict[str, Any]:
-        return last_assistant_text(snapshot)
+        return last_assistant_text(snapshot, self._imported())
 
     def _get_session_stats(
         self, snapshot: CompletedSnapshot, compacting: bool

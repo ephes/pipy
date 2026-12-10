@@ -91,7 +91,10 @@ After `activate`, the session opens as its store wherever the ordinary
 selection runs, and its first input seeds the imported history
 ([Seeding](#seeding-the-imported-history)). The terminal (plain `pipy` and
 `pipy durable tui`) shows the imported branch once as restored history
-above the durable rows, read from the seed without writing (DE44f). If the seed proof fails, the
+above the durable rows, read from the seed without writing (DE44f); RPC
+`get_messages`, the ordinary SDK's snapshot and both read-only viewers list
+it before the durable rows too (DE44j,
+[Imported history on every view](#imported-history-on-every-view)). If the seed proof fails, the
 store takes no input but `pipy durable inspect --store` reads it and
 `reverse` selects the unchanged tree. Recovering a damaged route, deleting
 a stage and removing a reversed store are manual (see the limits in the
@@ -348,10 +351,31 @@ sends the same, from durable entries:
    an ordinary entry without head) and appends the summary of a seed entry
    that is active in the derived view. A later head marker past the seed
    ends both its messages and its summary, as a new compaction ends the old
-   summary. The committed transcript view projects nothing for the seed, so
-   RPC `get_messages`, the viewer, the SDK snapshot and JSON events show
-   only rows committed after activation; the terminal (plain `pipy` and
-   `pipy durable tui`) paints the imported branch from the seed (DE44f).
+   summary. The committed transcript view projects nothing for the seed:
+   its events and keys are the rows committed after activation. The views
+   read the imported branch beside it (below).
+
+### Imported history on every view
+
+`DurableProductSession.imported_history()` (DE44f) and
+`DurableViewer.imported_history()` (DE44j) read the same messages through
+one function: the seed entry once the first admission wrote it, before
+that the proven seed draft. Neither seeds or writes anything. The viewer
+builds the draft itself, read-only, and only while the session's route
+selects the store's path (it reads the route without settling or
+repairing it); a store the route does not select, a history the proof
+refuses and a born store show no imported rows. Where they appear:
+
+| View | Imported branch |
+| --- | --- |
+| Terminal (plain `pipy`, `pipy durable tui`, its `--read-only` viewer) | Painted once as restored history above the committed rows. |
+| RPC (`--mode rpc`, `pipy durable rpc`, its `--read-only` viewer) | Leads `get_messages`, system messages included, as the ordinary `get_messages` lists a tree; counted in `get_state.messageCount`; read by `get_last_assistant_text`. `get_session_stats` and the replayed events stay the committed rows. |
+| Ordinary SDK (`open_product_session`) | Its coding messages (no system messages) lead `snapshot().messages` and every `submit` result, as an ordinary reopen holds the tree's history; usage and counters count the committed rows only, as an ordinary reopen counts its own lifetime only. |
+| `--mode json`, `-p` | None: JSON writes the session header and this run's events, print the answer, as Pi and the ordinary executor do on a resumed session. |
+
+The summary of a compaction inside the imported branch is not listed (it
+stays in the seed's data for the system prompt; the terminal does not
+paint it either).
 
 A history the proof refuses opens, but its store takes no input; the
 refusal's `reason` names one of: unreadable staged history, a branch that
@@ -493,9 +517,7 @@ migrator, activation, picker delete and product open in
 
 ## Not yet available
 
-Only the terminal paints the imported history; RPC `get_messages`, the
-viewer, the SDK snapshot and JSON events show only rows committed after
-activation (DE44g limit 2). Durable generation replaces imported tool
+Durable generation replaces imported tool
 result images with the ordinary loop's placeholders per request, for a
 model without image input or with `images.blockImages` set
 ([images](durable-generation.md#images-in-requests)); the seed proof uses

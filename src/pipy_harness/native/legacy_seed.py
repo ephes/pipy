@@ -16,8 +16,9 @@ nothing is written.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from dataclasses import replace
-from typing import Any
+from typing import Any, cast
 
 from pipy_harness.native.agent.content import ProductContent
 from pipy_harness.native.agent.messages import (
@@ -53,7 +54,7 @@ from pipy_harness.native.durable.product_values import (
     IMPORTED_UNREPLAYABLE,
     IMPORTED_UNSENDABLE,
 )
-from pipy_harness.native.durable.records import EntryRecord
+from pipy_harness.native.durable.records import ConversationId, EntryId, EntryRecord
 from pipy_harness.native.durable.storage import Storage
 from pipy_harness.native.models import ProviderRequest, ProviderSystemMessage
 from pipy_harness.native.session_tree import (
@@ -215,6 +216,35 @@ def legacy_seed(storage: Storage, value: Tree) -> Tree:
     return draft
 
 
+def imported_transcript(
+    storage: Storage, value: Tree, draft: Callable[[], Tree | None]
+) -> tuple[AgentTranscriptMessage, ...]:
+    """The imported branch a migrated store's bound conversation starts
+    with: the messages of its seed entry, or, before the first admission
+    wrote it, of ``draft()`` (the proven seed that admission would append).
+    Empty for a store without imported history, for one that cannot be
+    seeded and for a conversation that does not see the seed. Reads only.
+
+    ``value`` is the product header; the product (DE44f) and the passive
+    viewer (DE44j) read through this one function.
+    """
+    if "legacy_import" not in value:
+        return ()
+    seeded = value.get("legacy_seed")
+    if seeded is None:
+        found = draft()
+    else:
+        entry = storage.entry(
+            EntryId(seeded), conversation_id=ConversationId(value["conversation"])
+        )
+        found = None if entry is None else cast(Tree, entry.entry.to_tree())
+    if found is None or found.get("kind") != SEED_KIND:
+        return ()
+    return tuple(
+        cast(AgentTranscriptMessage, decode_canonical(item)) for item in found["model"]
+    )
+
+
 def canonical_view(request: ProviderRequest) -> Tree:
     prompt, messages, anchors = provider_view(request)
     return {
@@ -230,6 +260,7 @@ __all__ = [
     "PROBE",
     "SeedRefused",
     "canonical_view",
+    "imported_transcript",
     "legacy_seed",
     "open_call",
     "ordinary_request",

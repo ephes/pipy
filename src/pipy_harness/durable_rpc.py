@@ -28,7 +28,10 @@ call. The main thread reads stdin and dispatches one command at a time.
   caller runs (``nested:<task id>``, ``nested-end:<task id>``).
 - ``get_state``, ``get_messages``, ``get_last_assistant_text``,
   ``get_session_stats`` (committed usage settlements) and ``get_commands``
-  (empty) read the completed view.
+  (empty) read the completed view. A migrated store's imported branch
+  (DE44j, ``imported_history()``) leads ``get_messages`` and counts in
+  ``get_state.messageCount`` and ``get_last_assistant_text``; the session
+  statistics count the committed rows only.
 - ``bash`` runs the command as the ordinary RPC does (the allowlisted
   command sandbox in the workspace, ``bash_execution_update`` deltas, the
   same response) and, before answering, records the execution as a
@@ -72,7 +75,7 @@ from __future__ import annotations
 import asyncio
 import sys
 import threading
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import Any, BinaryIO, TextIO, TypeVar
 
@@ -98,6 +101,7 @@ from pipy_harness.native.agent.events import AgentEvent
 from pipy_harness.native.agent.messages import (
     AgentAssistantMessage,
     AgentToolResultMessage,
+    AgentTranscriptMessage,
     AgentUserMessage,
 )
 from pipy_harness.native.automation.agent_events import AutomationAgentEventAdapter
@@ -343,6 +347,7 @@ class DurableRpcServer:
         # client has seen); ``self._events.refused``: the projection refused.
         self._closing = False
         self._conversation_id = 0
+        self._imported: tuple[AgentTranscriptMessage, ...] = ()
         # Main-thread registry of running ``bash`` commands (``_bash_lock``).
         self._bash_lock = threading.Lock()
         self._bash_runs: dict[object, _BashRun] = {}
@@ -637,6 +642,9 @@ class DurableRpcServer:
         not terminal yet (the unfinished run to resume once)."""
         self._gate = asyncio.Lock()
         self._product = await self._open_product()
+        # A migrated store's imported branch leads the listed messages
+        # (DE44j); it cannot change while this server binds the store.
+        self._imported = await self._product.imported_history()
         watch = await self._product.observe_completed()
         self._watch = watch
         snapshot = watch.snapshot
@@ -1012,7 +1020,7 @@ class DurableRpcServer:
             "sessionId": self._session_id or str(snapshot.conversation_id),
             "sessionName": None,
             "autoCompactionEnabled": configured.auto_compaction,
-            "messageCount": len(committed_messages(snapshot)),
+            "messageCount": len(committed_messages(snapshot, self._imported)),
             "pendingMessageCount": snapshot.pending_input_count,
         }
 
@@ -1022,10 +1030,10 @@ class DurableRpcServer:
         return await product._compacting()
 
     async def _get_messages(self) -> dict[str, Any]:
-        return {"messages": committed_messages(await self._view())}
+        return {"messages": committed_messages(await self._view(), self._imported)}
 
     async def _get_last_assistant_text(self) -> dict[str, Any]:
-        return last_assistant_text(await self._view())
+        return last_assistant_text(await self._view(), self._imported)
 
     async def _get_session_stats(self) -> dict[str, Any]:
         return session_stats(await self._view(), self.store, self._session_id)
@@ -1064,10 +1072,13 @@ class DurableRpcServer:
             await asyncio.gather(*running, return_exceptions=True)
 
 
-def last_assistant_text(snapshot: CompletedSnapshot) -> dict[str, Any]:
-    """``get_last_assistant_text`` from one committed view."""
-    for message in reversed(snapshot.messages):
-        value = message.decode()
+def last_assistant_text(
+    snapshot: CompletedSnapshot, imported: Sequence[AgentTranscriptMessage] = ()
+) -> dict[str, Any]:
+    """``get_last_assistant_text`` from one committed view, after the
+    ``imported`` branch of a migrated store (DE44j)."""
+    shown = (*imported, *(message.decode() for message in snapshot.messages))
+    for value in reversed(shown):
         if isinstance(value, AgentAssistantMessage) and value.content.value:
             return {"text": value.content.value}
     return {"text": None}
@@ -1111,9 +1122,13 @@ def session_stats(
     }
 
 
-def committed_messages(snapshot: CompletedSnapshot) -> list[dict[str, Any]]:
-    """The completed messages with the ``bash`` records at their place."""
-    shown: list[dict[str, Any]] = []
+def committed_messages(
+    snapshot: CompletedSnapshot, imported: Sequence[AgentTranscriptMessage] = ()
+) -> list[dict[str, Any]]:
+    """The completed messages with the ``bash`` records at their place,
+    after the ``imported`` branch of a migrated store (DE44j: its system
+    messages included, as the ordinary ``get_messages`` lists a tree)."""
+    shown: list[dict[str, Any]] = [serialize_message(m) for m in imported]
     displays = list(snapshot.displays)
     for index, message in enumerate((*snapshot.messages, None)):
         while displays and displays[0].after == index:

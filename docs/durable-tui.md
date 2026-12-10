@@ -221,7 +221,8 @@ A migrated session (DE41) shows its imported branch once, as restored
 history above its durable rows, before and after its first prompt seeded
 it; a `/clone` of it in `pipy durable tui` shows the same prefix. The rows
 are read from the seed (`DurableProductSession.imported_history()`), so a
-read never seeds or writes.
+read never seeds or writes. The read-only viewer paints the same branch once
+above the committed rows (DE44j, `DurableViewer.imported_history()`).
 
 What the binding cannot keep refuses by name before any session write
 (`pipy: <capability> is not supported by a durable ordinary session yet;
@@ -282,7 +283,7 @@ ones whose capability exists into slices.
   first prompt runs on the imported branch, seeded as the model context
   exactly as the ordinary loop would send it
   ([seeding](durable-legacy-migration.md#seeding-the-imported-history)).
-  The read-only viewer does not paint the imported branch.
+  The read-only viewer paints it too since DE44j.
 
 ## Evidence
 

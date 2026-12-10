@@ -9,7 +9,8 @@ recovers, resumes or runs anything (Pi ``HarnessOptions.readOnly``).
 
 The transcript is drawn as the writer TUI draws it, from committed facts
 through the committed event projection, the ordinary reducer and the
-ordinary renderer: the baseline at open, then each committed state a follow
+ordinary renderer: a migrated store's imported branch once (DE44j, as the
+writer terminal paints it), the baseline at open, then each committed state a follow
 thread polls (``ViewerFollow``). A store a killed writer left unfinished is
 painted as committed (no working row, nothing resumed) until a writer
 recovers it; that recovery is painted when it commits.
@@ -84,6 +85,11 @@ class DurableViewerTerminal:
         self._viewer = viewer
         feed = viewer_feed(viewer.conversation_id, self._sink, self._transcript)
         self._feed = feed
+        # A migrated store's imported branch once, above the committed rows,
+        # as the writer terminal paints it (DE44f, DE44j).
+        history = viewer.imported_history()
+        if history:
+            self._sink.imported(history)
         with self._lock:
             feed.apply(viewer.completed())
         self._follow = ViewerFollow(

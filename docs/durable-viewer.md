@@ -15,6 +15,7 @@ from pipy_harness.sdk import open_durable_viewer
 
 with open_durable_viewer(Path("run.sqlite"), workspace=Path(".")) as viewer:
     snapshot = viewer.completed()          # committed conversation view
+    imported = viewer.imported_history()   # a migrated store's prefix (DE44j)
     page = viewer.inspect()                # passive task metadata
     while not done(snapshot):
         if viewer.wait_changed(1.0):       # another connection committed
@@ -49,6 +50,14 @@ with open_durable_viewer(Path("run.sqlite"), workspace=Path(".")) as viewer:
   A read that fails while `data_version` moved is read again too; one that
   fails on an unchanged state refuses with a fixed code (an inspection
   refusal keeps its own).
+- **Imported history (DE44j).** `imported_history()` returns a migrated
+  store's imported native branch as the writer's `imported_history()`
+  reads it: the seed entry once the first admission wrote it, before that
+  the proven seed draft, built here read-only while the session's route
+  selects this path (the route is read without settling or repairing it).
+  It is empty for any other store and for history that cannot be seeded,
+  and it does not move the `changed()` mark.
+  [Imported history on every view](durable-legacy-migration.md#imported-history-on-every-view)
 - **Change detection.** `changed()` says whether another connection
   committed since the viewer's last read; `wait_changed(timeout)` polls it
   (every 50 ms). Across processes there is no in-process publication to wait

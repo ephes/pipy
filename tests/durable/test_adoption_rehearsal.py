@@ -18,7 +18,9 @@ test kills or releases it.
 - Migrated legacy session, reverse: ``pipy durable migrate`` activates a
   native tree; the ordinary SDK answers first through the frozen tree's
   path, RPC is killed with B in flight, JSON recovers B, print answers D
-  and the TUI paints the imported branch once. ``migrate reverse`` exports
+  and the TUI paints the imported branch once. The imported branch leads
+  the SDK snapshot, RPC ``get_messages`` and both viewers (DE44j); JSON and
+  print show no earlier history, as Pi. ``migrate reverse`` exports
   the writes; under ``0`` the ordinary executor continues the tree, under
   ``1`` ``-c`` asks for a choice, and the retained store refuses a writer.
 
@@ -374,9 +376,12 @@ def rpc_texts(messages: list[dict]) -> list[str]:
 
 
 def viewer_texts(store: Path, workspace: Path) -> list[str]:
+    """The viewer's messages: a migrated store's imported branch (DE44j),
+    then the committed rows."""
     viewer = open_durable_viewer(store, workspace=workspace)
     try:
-        return [
+        imported = [cast(Any, m).content.value for m in viewer.imported_history()]
+        return imported + [
             cast(Any, m.decode()).content.value for m in viewer.completed().messages
         ]
     finally:
@@ -484,10 +489,12 @@ def sdk_turn(root: Path, workspace: Path, path: Path, prompt: str) -> dict:
     return snapshot
 
 
-def final_rpc(root: Path, workspace: Path, sid: str) -> tuple[list, list, dict]:
+def final_rpc(
+    root: Path, workspace: Path, sid: str, imported: int = 0
+) -> tuple[list, list, dict]:
     """A completed reopen over ``--mode rpc``: the replayed keys, the
-    messages and the session statistics; nothing runs. Every answer carries
-    its own usage sample."""
+    messages and the session statistics; nothing runs. Every durable answer
+    (after the ``imported`` leading rows) carries its own usage sample."""
     sent = requests(root)
     mode = Mode(root, workspace, [*RPC, "--session", sid])
     try:
@@ -495,6 +502,7 @@ def final_rpc(root: Path, workspace: Path, sid: str) -> tuple[list, list, dict]:
         state = mode.ask({"id": "s", "type": "get_state"})["data"]
         assert state["sessionId"] == sid and state["pendingMessageCount"] == 0
         listed = mode.ask({"id": "m", "type": "get_messages"})["data"]["messages"]
+        assert state["messageCount"] == len(listed)
         stats = mode.ask({"id": "t", "type": "get_session_stats"})["data"]
         # Session navigation waits for DE44a2 (DE44e limit 3); an image
         # attachment is refused before admission (DE44e limit 5).
@@ -510,7 +518,7 @@ def final_rpc(root: Path, workspace: Path, sid: str) -> tuple[list, list, dict]:
         mode.close()
     assert code == 0 and SENTINEL not in err, err
     assert requests(root) == sent
-    assert set(usages(listed)) == {SAMPLE}
+    assert set(usages(listed[imported:])) == {SAMPLE}
     return keys, rpc_texts(listed), stats
 
 
@@ -740,11 +748,19 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
     assert (active["selected"], active["generation"]) == ("sqlite", 1)
 
     # 1. The ordinary SDK opens the frozen tree's path: its route selects
-    #    the store. The snapshot is the committed view, which projects
-    #    nothing for the imported seed (DE41 seeding, step 4).
+    #    the store. The snapshot is the imported branch (DE44j, as an
+    #    ordinary reopen holds the tree's history), then the committed
+    #    view; usage and turns count the committed rows only.
+    imported = [f"legacy question {SENTINEL}", "legacy answer"]
+    imported += ["legacy follow-up", "legacy reply"]
     snapshot = sdk_turn(root, workspace, source, "prompt A")
-    assert [m[1] for m in snapshot["messages"]] == ["prompt A", "answer-for A"]
+    assert [m[1] for m in snapshot["messages"]] == [
+        *imported,
+        "prompt A",
+        "answer-for A",
+    ]
     assert snapshot["usage"] == {"input": 20, "output": 10, "cacheRead": 4}
+    assert snapshot["turns"] == 1
     assert source.read_bytes() == frozen
     # The first request carried the imported branch, not the side branch.
     with closing(sqlite3.connect(root / "effects.sqlite")) as db:
@@ -764,6 +780,11 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
         assert writer.event()["event"] == "launch"
         state = writer.ask({"id": "s0", "type": "get_state"})["data"]
         assert (state["sessionId"], state["sessionFile"]) == (LEGACY, str(store))
+        # The imported branch leads ``get_messages`` (DE44j).
+        listed = writer.ask({"id": "m0", "type": "get_messages"})["data"]
+        expected = [*imported, "prompt A", "answer-for A"]
+        assert rpc_texts(listed["messages"]) == expected
+        assert state["messageCount"] == len(expected)
         prompt = writer.ask({"id": "B", "type": "prompt", "message": "prompt B"})
         assert prompt["data"] == {"disposition": "started"}
         assert writer.event()["word"] == "B"
@@ -783,6 +804,8 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
         ["prompt C", "answer-for C"],
     ]
     assert json_usages(out) == [SAMPLE, SAMPLE]
+    # JSON writes this run's events only, no earlier history (as Pi).
+    assert not [t for t in imported if t in out]
 
     # 4. Print by unique prefix.
     code, out, err = run(
@@ -804,19 +827,23 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
         lines = screen_rows(last)
     finally:
         last.close()
-    imported = [SENTINEL, "legacy answer", "legacy follow-up", "legacy reply"]
-    rows = [once(lines, text) for text in imported]
+    painted = [SENTINEL, "legacy answer", "legacy follow-up", "legacy reply"]
+    rows = [once(lines, text) for text in painted]
     for word in "ABCDE":
         rows += [once(lines, f"prompt {word}"), once(lines, f"answer-for {word}")]
     assert rows == sorted(rows)
     assert not [x for x in lines if "abandoned side" in x or "side answer" in x]
 
-    # 6. A completed reopen: RPC, the viewer and the SDK read the rows
-    #    committed after activation; only the terminal paints the imported
-    #    branch (DE44f), the committed view projects nothing for the seed.
+    # 6. A completed reopen: RPC and the viewer (SDK and read-only RPC)
+    #    list the imported branch, then the rows committed after activation
+    #    (DE44j, as the SDK did in step 1); the replayed events and the
+    #    session statistics are the committed rows only.
     durable = [t for w in "ABCDE" for t in (f"prompt {w}", f"answer-for {w}")]
-    replayed, listed, stats = final_rpc(root, workspace, LEGACY)
-    assert listed == durable == viewer_texts(store, workspace)
+    replayed, listed, stats = final_rpc(root, workspace, LEGACY, len(imported))
+    assert listed == [*imported, *durable] == viewer_texts(store, workspace)
+    viewed = viewer_rpc(root, store, workspace, [{"id": "m", "type": "get_messages"}])
+    (response,) = [r for r in viewed if r.get("type") == "response"]
+    assert rpc_texts(response["data"]["messages"]) == listed
     assert replayed == viewer_keys(root, store, workspace)
     assert (stats["userMessages"], stats["assistantMessages"]) == (5, 5)
     assert stats["tokens"] == {
@@ -869,7 +896,8 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
         "chosen tree",
         "after reverse",
     ]
-    assert viewer_texts(store, workspace) == durable
+    # The retained store still holds its seed: the viewer shows it.
+    assert viewer_texts(store, workspace) == [*imported, *durable]
     assert store.read_bytes() == retained
     assert requests(root) == ["A", "B", "B", "C", "D", "E"]
     assert stores(root) == [store]

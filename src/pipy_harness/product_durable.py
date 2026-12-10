@@ -7,7 +7,8 @@ Memory; an existing durable store opens durably under either policy. This
 module adapts the blocking durable facade (``DurableSyncSession``) to the
 ordinary ``ProductSession`` contract: ``submit`` admits one input and drives
 the product until it settles, returning a ``CodingSessionResultSnapshot``;
-``snapshot`` reads the committed view; the observer receives each committed
+``snapshot`` reads the committed view (after a migrated store's imported
+coding history, DE44j); the observer receives each committed
 fact's ``AgentEvent`` values once (``CommittedEventProjection``); ``close``
 releases the store.
 
@@ -45,6 +46,7 @@ from pipy_harness.native.agent.events import (
     AgentRunStarted,
 )
 from pipy_harness.native.agent.messages import (
+    AgentSystemMessage,
     AgentToolResultMessage,
     AgentUserMessage,
 )
@@ -252,16 +254,20 @@ def _result(
     completed: CompletedSnapshot,
     selection: tuple[str, str],
     failure: AgentFailure | None = None,
+    imported: tuple[Any, ...] = (),
 ) -> CodingSessionResultSnapshot:
-    """The ordinary result over the committed view: settled messages, the
-    usage the loop accumulates, user turns, tool results and the failure of
-    the last submission's run."""
+    """The ordinary result over the committed view: settled messages after
+    a migrated store's ``imported`` coding history (DE44j, as an ordinary
+    reopen holds its tree's history), the usage the loop accumulates, user
+    turns, tool results and the failure of the last submission's run. The
+    counters and usage count the committed rows only, as an ordinary reopen
+    counts its own lifetime only."""
     settled = tuple(m for m in completed.messages if not m.intermediate)
     messages: tuple[Any, ...] = tuple(m.decode() for m in settled)
     return CodingSessionResultSnapshot(
         provider_name=selection[0],
         model_id=selection[1],
-        messages=messages,
+        messages=(*imported, *messages),
         usage=event_projection._usage(messages, settled),
         user_turn_count=sum(type(m) is AgentUserMessage for m in messages),
         tool_invocation_count=sum(type(m) is AgentToolResultMessage for m in messages),
@@ -324,8 +330,15 @@ class DurableBackedProductSession(ProductSession):
         self._abort_pending: concurrent.futures.Future[None] | None = None
         self._projection: CommittedEventProjection | None = None
         try:
+            # A migrated store's imported history (DE44j): its coding
+            # messages lead every result, as the ordinary loop restores a
+            # tree's history without its system messages. It cannot change
+            # while this lifetime binds the store (no fork or switch here).
+            self._imported: tuple[Any, ...] = tuple(
+                m for m in sync.imported_history() if type(m) is not AgentSystemMessage
+            )
             completed = sync.completed()
-            self._last = _result(completed, self._selection)
+            self._last = _result(completed, self._selection, imported=self._imported)
             if observer is not None:
                 # Facts committed before this lifetime are not replayed, as
                 # an ordinary reopen emits nothing for restored history;
@@ -393,7 +406,7 @@ class DurableBackedProductSession(ProductSession):
                 completed = self._drive(content)
                 if self._projection is not None:
                     self._project(self._projection, completed)
-                self._last = _result(completed, self._selection, self._failure)
+                self._last = self._snapshot_of(completed)
                 return self._last
             except BaseException:
                 self._shutdown()
@@ -484,10 +497,11 @@ class DurableBackedProductSession(ProductSession):
         """The committed view while open; the last one after close."""
         with self._entry():
             if not self._closed:
-                self._last = _result(
-                    self._sync.completed(), self._selection, self._failure
-                )
+                self._last = self._snapshot_of(self._sync.completed())
             return self._last
+
+    def _snapshot_of(self, completed: CompletedSnapshot) -> CodingSessionResultSnapshot:
+        return _result(completed, self._selection, self._failure, self._imported)
 
     def close(self) -> None:
         with self._entry():
@@ -498,7 +512,7 @@ class DurableBackedProductSession(ProductSession):
             return
         self._closed = True
         try:
-            self._last = _result(self._sync.completed(), self._selection, self._failure)
+            self._last = self._snapshot_of(self._sync.completed())
         except DurableProductError:
             pass
         finally:

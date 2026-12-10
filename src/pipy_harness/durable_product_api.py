@@ -136,7 +136,6 @@ from .native.durable.product_wake import ProductWake
 from .native.durable.records import (
     OMITTED,
     ConversationId,
-    EntryId,
     EntryRecord,
     SubmissionRecord,
     TaskId,
@@ -2139,26 +2138,15 @@ class DurableProductSession:
         cannot be seeded, and for a conversation that does not see the
         seed. Reads only: nothing is seeded or written."""
         self._check("durable_imported_history")
+        from .native.legacy_seed import imported_transcript
 
-        def seed() -> Tree | None:
-            value = self._header()
-            if "legacy_import" not in value:
-                return None
-            seeded = value.get("legacy_seed")
-            if seeded is None:
-                return self._legacy_seed
-            found = self._session._owner.storage.entry(
-                EntryId(seeded), conversation_id=ConversationId(value["conversation"])
+        def read() -> tuple[AgentTranscriptMessage, ...]:
+            storage = self._session._owner.storage
+            return imported_transcript(
+                storage, self._header(), lambda: self._legacy_seed
             )
-            return None if found is None else cast(Tree, found.entry.to_tree())
 
-        found = await self._read(seed)
-        if found is None or found.get("kind") != SEED_KIND:
-            return ()
-        return tuple(
-            cast(AgentTranscriptMessage, decode_canonical(item))
-            for item in found["model"]
-        )
+        return await self._read(read)
 
     async def tree(
         self,

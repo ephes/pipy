@@ -101,6 +101,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44f | Plain TUI and picker | a–c, completed DE42 PTY/controls and DE43 projection. Includes the DE41 imported-history presentation. |
 | DE44g | Cross-mode adoption rehearsal | a–f, DE36–40 including privacy/telemetry and storage conformance, DE41–43 complete. |
 | DE44h | Change the unset default and publish usage | g and green pre-switch campaign evidence. DE45 audits h on the integrated revision. |
+| DE44j | Imported legacy history on every ordinary view | f (DE41 seed, `imported_history()`), g's rehearsal. Found by g (limit 2); blocks h. |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -953,7 +954,7 @@ decisions (DE44f):
   6. A non-terminal interactive start refuses `terminal` under `1` (the
      ordinary piped REPL is not offered for durable sessions).
   7. A migrated store whose history cannot be seeded paints no imported
-     branch; the read-only viewer paints none either.
+     branch. (The read-only viewer paints a seedable one since DE44j.)
   8. An existing store keeps the request template its creator bound
      (DE44c limit 3) and its provider, model and API (DE44d limit 3).
   9. An all-tab row names the path the global scan listed, which may go
@@ -984,8 +985,8 @@ evidence for each supported family and one supported live stream, kill,
 resume, tool, retry and cancel before promotion. Preserve only summary-safe
 receipts. Missing live evidence blocks h. [Required evidence](2026-10-19-durable-execution-plan.md#provider-privacy-and-operational-evidence)
 
-*Status (2026-12-10): DE44g rehearsed; DE44h stays blocked (limits 1, 2
-and 8 below).* `tests/durable/test_adoption_rehearsal.py` runs every
+*Status (2026-12-10): DE44g rehearsed; DE44h stays blocked (limits 1 and
+8 below; limit 2 is closed by DE44j).* `tests/durable/test_adoption_rehearsal.py` runs every
 ordinary entry point as its own process under an explicit
 `PIPY_DURABLE_DEFAULT=1` (private HOME, config, theme, sessions root and
 lock directory; plain `pipy` in the PTY harness of `test_tui_process`).
@@ -1069,11 +1070,11 @@ Worker decisions and findings (DE44g):
      the tool part of the live evidence are not reachable here; DE43g covers
      the cuts on the explicit commands. Blocks DE44h.
   2. Imported history: RPC `get_messages`, the viewer, the SDK snapshot and
-     JSON show only rows committed after activation; only the terminal
-     paints the imported branch (DE44f; the committed view projects nothing
-     for the seed, [seeding](../durable-legacy-migration.md#seeding-the-imported-history)).
-     An ordinary RPC or SDK client of a migrated session sees no earlier
-     history. Blocks DE44h for such clients.
+     JSON showed only rows committed after activation; only the terminal
+     painted the imported branch (DE44f). *Closed by DE44j:* the migrated
+     path now asserts the imported branch in the SDK snapshot, RPC
+     `get_messages` (writer and read-only), the viewer and the terminal;
+     JSON shows none, as Pi.
   3. Branches: RPC `get_tree` answers `unsupported` (DE44e limit 3); forks
      wait for DE44a2.
   4. Attachments: an RPC image prompt answers `unsupported` (DE44e limit
@@ -1087,6 +1088,69 @@ Worker decisions and findings (DE44g):
      have their in-process cases in DE44c and DE44e.
   8. Live provider evidence is missing. Blocks DE44h, as the work order
      says.
+
+**DE44j — imported history on every view.** A migrated session shows
+its imported (DE41) branch read-only wherever Pi shows prior messages:
+RPC `get_messages`/`get_state` (as Pi's), the ordinary SDK's message view,
+the passive viewer and, where Pi shows prior history, print and JSON. Read
+it as DE44f does (`imported_history()`), write nothing. DE44g's migrated
+path asserts it on every mode.
+
+*Status (2026-12-10): DE44j implemented.*
+[Imported history on every view](../durable-legacy-migration.md#imported-history-on-every-view)
+One reader, `legacy_seed.imported_transcript(storage, header, draft)`,
+serves the product's `imported_history()` (DE44f, now a thin call) and the
+new `DurableViewer.imported_history()`; `DurableSyncSession` forwards it.
+Tests: `tests/durable/test_imported_history_views.py` (SQLite, before and
+after seeding, both DE41 fixture trees; a history that cannot be seeded;
+a store reversed before any admission, which the viewer does not prove;
+a born store and Memory without imported rows) and the migrated path of
+`tests/durable/test_adoption_rehearsal.py`. Worker decisions (DE44j):
+
+- *What each view lists.* RPC (`--mode rpc`, `pipy durable rpc`, its
+  `--read-only` viewer): the transcript messages first, system messages
+  included, because the ordinary `get_messages` lists `build_context` of
+  the tree, which includes them; `get_state.messageCount` and
+  `get_last_assistant_text` follow the listed messages, as Pi derives
+  both from the same messages. Ordinary SDK: the coding messages only
+  (no system messages), because an ordinary reopen's
+  `CodingSessionResultSnapshot.messages` is the coding history and its
+  type admits no system message. Terminals: painted once (DE44f; the
+  read-only TUI viewer now too).
+- *Committed-only counts.* `get_session_stats`, the SDK's usage and
+  counters and the replayed events (`durableKey`s) stay the committed
+  rows: the ordinary reopen counts its own lifetime only, DE44g's usage
+  checks compare committed samples, and an imported row is no committed
+  fact a client could skip by key.
+- *JSON and print.* Unchanged: Pi's print and JSON modes show no earlier
+  messages on a resumed session (JSON writes the session header and this
+  run's events, `agent_end` lists the run's messages; print writes the
+  final answer), and neither does the ordinary executor. The rehearsal
+  asserts that no imported text reaches the JSON stream.
+- *Read once per binding.* RPC and the SDK facade read the history at
+  open: the ordinary route takes no fork or switch, so the bound
+  conversation, and with it the history, cannot change while they hold it
+  (`pipy durable rpc` serves no fork command either). Viewers read it per
+  request; the viewer proves the draft once and reads the route each time.
+- *Passive viewer draft.* Before the first admission the viewer proves
+  the same draft the writer would (`legacy_seed`), read-only, only while
+  the route (read with `repair=False`, without settling) selects this path
+  and names this stage's source and hash; otherwise, and when the route,
+  import record or proof cannot be read, it shows no imported rows instead
+  of failing the view. Reason: the viewer must never write, and a store
+  the route does not select is not the session.
+- *Limits (documented, not handled).*
+  1. A compaction summary inside the imported branch is not listed (the
+     ordinary `get_messages` lists it as a user message after the
+     compaction's system checkpoint): it stays in the seed's data for the
+     system prompt, the seed does not record where its checkpoint is, and
+     the terminal does not paint it either (DE44f).
+  2. A route the viewer cannot read (damaged, or a directory a killed
+     publisher left unreadable) shows no imported rows before the first
+     admission; the writer's open repairs or refuses it.
+  3. A store whose history cannot be seeded lists no imported rows in any
+     view (DE44f limit 7, now for every view); its writer refuses input
+     with the reason.
 
 **DE44h — switch.** Change the one unset policy value. Repeat the selector
 matrix and g's public smoke/crash paths with the variable absent, plus a

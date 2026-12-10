@@ -18,9 +18,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   reverse order, then reversed and reopened under both values. It checks
   messages, durable keys, queue, usage, provider request counts, exact
   binding and that a private sentinel stays out of stderr, lock files and
-  settings. Model tools, the imported history outside the terminal and
-  live provider evidence remain open and block DE44h (see the DE44 work
-  orders).
+  settings. Model tools and live provider evidence remain open and block
+  DE44h (see the DE44 work orders); the migrated path asserts the imported
+  branch in the SDK snapshot, RPC, both viewers and the terminal (DE44j).
 - Durable parent acceptance (2026-12-10): DE13 (historical blocked
   calls), DE16 (cancellation and close), DE17 (sleep, retry, deferred poll
   and wake, with U50's requested thinking level) and DE40 (portable JSONL
@@ -47,6 +47,18 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - The durable RPC crash test closes the running command’s input during teardown and checks that its workspace has no surviving processes.
 
 ### Added
+
+- Imported history on every view (DE44j): a session migrated with
+  `pipy durable migrate` now shows its imported native branch, read-only,
+  before its durable rows in RPC `get_messages` (with
+  `get_state.messageCount` and `get_last_assistant_text`) on `--mode rpc`
+  and `pipy durable rpc`, in the ordinary SDK's `snapshot().messages` and
+  `submit` results, in `pipy durable rpc --read-only` and in
+  `pipy durable tui --read-only`, as the terminal already painted it
+  (DE44f). `DurableViewer.imported_history()` and
+  `DurableSyncSession.imported_history()` read it. Nothing is seeded or
+  written by a read; JSON and print keep showing only the current run, as
+  Pi. See [Imported history on every view](docs/durable-legacy-migration.md#imported-history-on-every-view).
 
 - Ordinary print, stdin and `--mode json` under the durable session
   policy (DE44d): they read `PIPY_DURABLE_DEFAULT` once and select through
