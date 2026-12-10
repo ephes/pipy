@@ -134,7 +134,14 @@ NO_ARGS: Any = object()
 
 
 class ToolError(Exception):
-    """A tool call failed; the message is the tool's error text."""
+    """A tool call failed; the message is the tool's error text. A durable
+    call's error may carry ``structured_output`` (Pi's
+    ``error.structuredOutput``): the tool's structured value, or a
+    schema-less tool's text; the attribute is absent otherwise."""
+
+
+# A cached ``ToolError`` without ``structured_output``.
+_NO_OUTPUT: Any = object()
 
 
 def _comparable(name: str) -> str:
@@ -286,11 +293,16 @@ class PendingCall:
             try:
                 self._outcome = (True, self._wait())
             except ToolError as exc:
-                self._outcome = (False, str(exc))
+                output = getattr(exc, "structured_output", _NO_OUTPUT)
+                self._outcome = (False, (str(exc), output))
         ok, value = self._outcome
         if ok:
             return value
-        raise ToolError(value)
+        message, output = value
+        error = ToolError(message)
+        if output is not _NO_OUTPUT:
+            error.structured_output = output  # type: ignore[attr-defined]
+        raise error
 
     def __repr__(self) -> str:
         state = "pending" if self._outcome is None else "settled"
@@ -1010,7 +1022,14 @@ class Wire:
         if ok is True and "value" not in reply and isinstance(reply.get("text"), str):
             return str(reply["text"])
         if ok is False and isinstance(reply.get("error"), str):
-            raise ToolError(reply["error"])
+            error = ToolError(reply["error"])
+            if "properties" in reply:
+                properties = reply["properties"]
+                if not isinstance(properties, dict):
+                    protocol_failure("the host sent a malformed tool result")
+                if "structuredOutput" in properties:
+                    error.structured_output = properties["structuredOutput"]  # type: ignore[attr-defined]
+            raise error
         protocol_failure("the host sent a malformed tool result")
 
     def discover(self, name: str, args: dict[str, Any]) -> Any:

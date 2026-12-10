@@ -1205,7 +1205,7 @@ A call runs the script deterministically (DE35a) and keeps two documents
 in its `pi.tool` task, which retire with it (`durable.codemode_docs`):
 
 - **`pi.codemode.run`.** The call's first commit pins `start`: the module
-  version (`CODEMODE_MODULE_VERSION = 1`), `startedAt` (the call's clock,
+  version (`CODEMODE_MODULE_VERSION = 2` since DE37b), `startedAt` (the call's clock,
   whole ms), a 32-bit `seed`, the effective `deadline` (`startedAt` plus
   `timeout_ms` when set, else plus the configured `wall_seconds`, else
   `null` for no time limit, DE36a), the DE34c discovery record's `tools`
@@ -1214,9 +1214,10 @@ in its `pi.tool` task, which retire with it (`durable.codemode_docs`):
   durable store's values as that commit read them, DE37a, below). The worker starts from exactly that
   record, and the sandbox's fingerprint is committed into it before any
   call is launched. `result` is the outcome the call decided, stored once,
-  with a successful script's store writes as `pendingWrites` (DE37a);
-  `outputDir` is the directory of the call's output files, recorded before
-  the first one is written (DE37c, [below](#the-durable-codemode-result-de37c)).
+  with its `details.calls` (DE37b, below) and a successful script's store
+  writes as `pendingWrites` (DE37a); `outputDir` is the directory of the
+  call's output files, recorded before the first one is written (DE37c,
+  [below](#the-durable-codemode-result-de37c)).
 - **`pi.codemode.journal`.** One entry per delivered result, in delivery
   order: the call `id`, the clock value `at`, `issuedAfter` (the calls the
   script had made after processing it, once acknowledged) and, for a
@@ -1239,8 +1240,8 @@ checks the calls it holds against those an earlier attempt admitted and
 goes on live (DE36b). Every outcome an
 attempt stores ends the call's live nested calls in the same commit
 (DE36a2, [the attempt's end](#codemode-recovery-guide-de36d)).
-The result's layout, output files and images are DE37c's (below); its
-`details.calls` are DE37b's.
+The result's layout, output files and images are DE37c's, its result
+mapping and `details.calls` DE37b's (both below).
 Tests: `tests/durable/test_durable_codemode_tool.py` (Memory, SQLite,
 reopen, SIGKILL before the first admission, after an admission before its
 result's journal commit, after a journal commit before its delivery, after
@@ -1297,7 +1298,8 @@ a port of Pi `output.ts`'s `formatResult`) as content blocks: a header
 block ("Script completed" or "Script failed", "Wall time <s.s> seconds",
 "Output:"), then the script's text items (`==> text N/M <==` when there are
 several), its `print()` output in one `<console_output>` block, on failure
-"Script error:" with the error and the calls already made, and its images,
+"Script error:" with the error and the calls already made (the names and
+statuses of its `details.calls` rows, DE37b), and its images,
 adjacent texts joined. A Python script returns no value, so there is no
 value item. The model reads the text blocks joined by newlines (an empty
 line after "Output:"); a result with an image carries the image blocks.
@@ -1335,6 +1337,55 @@ with a recording writer; the tool on Memory and SQLite with a local
 environment, the durable `read`'s image shown with `image()`, SIGKILL after
 `output.txt` and after `outputDir`'s commit). See the
 [work order](specs/2026-12-08-durable-de37-slices.md#de37c-decisions-2026-12-10).
+
+## The durable codemode result mapping (DE37b)
+
+What a script gets for `tools.<name>(args)` follows Pi's `outcomeOf`:
+
+- **Values.** A tool with an output schema returns its structured value,
+  also from an error result that carries one; on a success without one,
+  `None`. A schema-less tool returns its text without images (Pi
+  `textOf`), bounded by the output limits stored with its result, as the
+  model reads it.
+- **Errors.** Any other error raises `ToolError`. Its message is, in this
+  order: the Harness's reason, for an error the Harness wrote (a
+  `beforeTool` block, an unavailable tool or invalid arguments that stayed
+  an error after `afterTool`, an argument refusal the tool raised, an
+  interruption, the restart limit, a tool that raised, or a nested call
+  that faulted, was orphaned, held or ended without a receipt); else a
+  schema-less tool's text; else its error diagnostics; else
+  `Tool <name> failed`. Such a Harness error never returns a value, even
+  one an `afterTool` hook added.
+- **`structured_output`.** A schema-less tool's `ToolError` carries its
+  text as `structured_output` (Pi's `error.structuredOutput`), `""` for a
+  Harness error; a structured tool's error has none. The attribute is
+  absent otherwise, and a submitted call's every `.result()` raises with
+  the same value. A reply too long for `reply_bytes` with it is the
+  size-limit `ToolError` without it.
+- **Call rows.** Every stored outcome, refusals and divergences included,
+  carries `details.calls` (the tool result's `details`): one row per tool
+  call, by id, with the name, the arguments as compact JSON cut to 200
+  characters, `status` (`ok`, `error` for an error result even when the
+  script got a value, or `cancelled` for a call still running or never
+  launched when the outcome was decided), `durationMs` (measured around
+  the keyed call; on a replay the time to reattach) and an error's
+  message cut to 500. A rerun rebuilds them from the replayed calls. A
+  script's own outcome takes the rows once: they are its failure's call
+  summary and its `details`, beside `fullOutputPath` when its output was
+  cut (DE37c, as Pi's `complete`).
+
+Live and replayed calls map alike: the nested call's stored output records
+the Harness's reason (`rejection` for a nested call's call-phase rejection
+or argument refusal while it stays an error, `ended` for a call the
+Harness ended without a receipt), and the mapping reads it, the stored
+diagnostics, ending and limits. The model-facing projection is unchanged.
+
+Upgrade: the module version is 2 and the prelude changed, so a call
+interrupted under an earlier code mode is refused on its rerun ("it
+started under code mode version 1, this is 2"); run the script again.
+Tests: `tests/durable/test_durable_codemode_mapping.py` (Memory and
+SQLite, live and replayed after a SIGKILL). See the
+[work order](specs/2026-12-08-durable-de37-slices.md#de37b-decisions-2026-12-10).
 
 ## Codemode recovery guide (DE36d)
 
@@ -1554,7 +1605,8 @@ Pi: Python instead of JavaScript, the fingerprint's parts, the random
 stream, the clock while the interpreter starts, weak references, the
 declared limits (file metadata under `/lib`, real sleeping), keyword
 arguments of the globals, the module version,
-the result and store (DE37), error properties (DE37), model globals
+the result and store (DE37), the error property's spelling and the call
+rows (DE37b), model globals
 (DE38) and nested calls that run in turn (DE25e). Not a Pi capture: the
 pinned comparison of the durable tool is DE38c's. See the
 [work order](specs/2026-12-08-durable-de35-slices.md#de35c-acceptance) and

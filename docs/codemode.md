@@ -180,7 +180,10 @@ What a call returns depends on the tool:
 - A call that fails without structured content raises `ToolError` with the
   tool's error text, or `Tool "<name>" failed` when the tool gave none. So do
   a call that a `tool_call` hook blocked and a call whose arguments do not fit
-  the tool's schema.
+  the tool's schema. The durable `codemode` tool follows Pi's mapping instead,
+  where a schema-less tool's `ToolError` also carries its text as
+  `structured_output` (see
+  [durable tools](durable-tools.md#the-durable-codemode-result-mapping-de37b)).
 
 A `tool_result` hook sees the result before the script does. A hook that
 replaces the content decides the structured content with it: the script

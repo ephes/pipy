@@ -160,6 +160,8 @@ class DurableCodemodeTool:
             result_text(stored),
             is_error=stored["isError"] is True,
             provider_correlation_id=request.provider_correlation_id,
+            # ``details.calls`` (DE37b) and ``fullOutputPath`` (DE37c);
+            # none on an outcome stored before DE37b.
             details=stored.get("details", NO_TOOL_DETAILS),
             blocks=result_blocks(stored),
         )

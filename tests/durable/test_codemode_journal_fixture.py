@@ -120,7 +120,8 @@ DIFFERENCES = {
     "globals-keyword-arguments",
     "module-version",
     "result-and-store",
-    "error-properties",
+    "error-property-spelling",
+    "call-rows",
     "nested-calls-in-turn",
     "model-globals",
 }
@@ -168,15 +169,19 @@ _WALL_TIME = re.compile(r"Wall time [0-9.]+ seconds")
 
 
 def _without_wall_time(value: Any) -> Any:
-    """The result layout's wall time is the host's real time; it is the
-    one value of a stored outcome that differs between runs."""
+    """The result layout's wall time and a call row's ``durationMs``
+    (DE37b) are the host's real time; they are the values of a stored
+    outcome that differ between runs."""
 
     if isinstance(value, str):
         return _WALL_TIME.sub("Wall time <seconds> seconds", value)
     if isinstance(value, list):
         return [_without_wall_time(item) for item in value]
     if isinstance(value, dict):
-        return {key: _without_wall_time(item) for key, item in value.items()}
+        return {
+            key: "<ms>" if key == "durationMs" else _without_wall_time(item)
+            for key, item in value.items()
+        }
     return value
 
 

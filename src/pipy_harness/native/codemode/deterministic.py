@@ -90,19 +90,22 @@ class HostCall:
 class Outcome:
     """A call's answer (Pi ``CodemodeOutcome``): ``value`` returns to the
     script; an error raises ``ToolError`` (a tool) or ``ValueError`` (a
-    global) with ``message``."""
+    global) with ``message``. A tool error's ``properties`` (Pi's error
+    properties, a JSON object) reach the guest's ``ToolError``: its
+    ``structuredOutput`` as ``structured_output`` (DE37 decision 7)."""
 
     ok: bool
     value: Any = None
     message: str = ""
+    properties: dict[str, Any] | None = None
 
     @classmethod
     def of(cls, value: Any) -> Outcome:
         return cls(True, value)
 
     @classmethod
-    def error(cls, message: str) -> Outcome:
-        return cls(False, message=message)
+    def error(cls, message: str, properties: dict[str, Any] | None = None) -> Outcome:
+        return cls(False, message=message, properties=properties)
 
 
 @dataclass(frozen=True, slots=True)
@@ -531,7 +534,18 @@ def _reply_frame(call: HostCall, seq: int, outcome: Outcome, limit: int) -> byte
                 f"The answer to call {call.id} is not JSON: {type(exc).__name__}: {exc}"
             ) from None
     else:
-        line = host._encode(head | {"ok": False, "error": str(outcome.message)})
+        error: dict[str, Any] = {"ok": False, "error": str(outcome.message)}
+        if outcome.properties is not None and call.target == "tool":
+            error["properties"] = outcome.properties
+        try:
+            line = host._encode(head | error, allow_nan=False)
+            if not host._has_only_string_keys(error.get("properties")):
+                raise TypeError("object keys must be strings")
+        except (TypeError, ValueError, RecursionError) as exc:
+            raise ValueError(
+                f"The answer to call {call.id} is not JSON: {type(exc).__name__}: {exc}"
+            ) from None
+    # Too long, also with its properties: the size-limit error without them.
     if len(line) > limit:
         what = f'Tool "{call.name}"' if call.target == "tool" else f"{call.name}()"
         line = host._encode(

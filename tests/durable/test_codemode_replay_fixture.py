@@ -130,7 +130,8 @@ JOURNAL_DIFFERENCES = {
     "globals-keyword-arguments",
     "module-version",
     "result-and-store",
-    "error-properties",
+    "error-property-spelling",
+    "call-rows",
     "nested-calls-in-turn",
     "model-globals",
 }
@@ -341,13 +342,17 @@ _WALL_TIME = re.compile(r"Wall time [0-9.]+ seconds")
 
 def masked(value: Any) -> Any:
     """The wasmtime version kept to its major version and the wall time
-    masked, in every string."""
+    masked, in every string; a call row's ``durationMs`` (real time,
+    DE37b) masked too."""
     if isinstance(value, str):
         return fingerprint(_WALL_TIME.sub("Wall time <seconds> seconds", value))
     if isinstance(value, list | tuple):
         return [masked(item) for item in value]
     if isinstance(value, dict):
-        return {key: masked(item) for key, item in value.items()}
+        return {
+            key: "<ms>" if key == "durationMs" else masked(item)
+            for key, item in value.items()
+        }
     return value
 
 

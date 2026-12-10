@@ -135,6 +135,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
   points (`ValueError`), also in the ordinary codemode tool; a durable
   call interrupted under the previous sandbox whose fingerprint was
   recorded is refused on its rerun. See `docs/durable-tools.md`.
+- A durable `codemode` script gets Pi's values for its tool calls (DE37b):
+  a structured tool's value also from an error result, a schema-less
+  tool's text without images and within its output limits, and for an
+  error the Harness wrote (a blocked or refused call, an interruption, the
+  restart limit, a tool that raised) that reason as the `ToolError`
+  message. A schema-less tool's `ToolError` carries its text as
+  `structured_output`. Every stored outcome lists the script's tool calls
+  in `details.calls`. The code mode version is now 2, so a call
+  interrupted under the previous version is refused on its rerun. See
+  `docs/durable-tools.md`.
 - The ordinary SDK under the durable session policy (DE44c):
   `create_product_session` and `open_product_session` read
   `PIPY_DURABLE_DEFAULT` once and select through the DE44a selector. With

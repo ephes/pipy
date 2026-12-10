@@ -182,6 +182,11 @@ def assert_stored_once(port: Attempts, result: Any, text: str) -> None:
     assert result.is_error
     assert result.content.value == text
     assert results(port) == [stored_result(text, True)]
+    # A divergence's outcome lists the calls too (DE37b).
+    ((details),) = port.details("rerun")
+    assert all(
+        row["status"] in ("ok", "error", "cancelled") for row in details["calls"]
+    )
 
 
 # -- Pi's divergence cases ----------------------------------------------------------------

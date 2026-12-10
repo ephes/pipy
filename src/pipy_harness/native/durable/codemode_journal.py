@@ -78,7 +78,6 @@ from dataclasses import dataclass
 from typing import Any, TypeVar, cast
 
 from pipy_harness.native.agent.content import NO_STRUCTURED_CONTENT
-from pipy_harness.native.agent.nested_calls import tool_error_text
 from pipy_harness.native.codemode.deterministic import (
     DeclaredTool,
     HostCall,
@@ -88,14 +87,21 @@ from pipy_harness.native.codemode.deterministic import (
 )
 from pipy_harness.native.codemode.outcome import (
     CPU_SECONDS_MAX,
+    CallStatus,
     ScriptLimits,
     ScriptOutcome,
+    ToolCallRecord,
 )
 from pipy_harness.native.codemode.runtime import CodemodePaths
 from pipy_harness.native.tools.base import NestedToolResult
 
 from .codec import OwnedJson
-from .codemode_discovery import DiscoveryError, discover, script_tools
+from .codemode_discovery import (
+    CODEMODE_INTERNAL_PREFIX,
+    DiscoveryError,
+    discover,
+    script_tools,
+)
 from .codemode_docs import (
     CODEMODE_MODULE_VERSION,
     GLOBALS,
@@ -137,6 +143,8 @@ DIVERGED = "The script took a different path when resumed after a restart: "
 FAILED = "Code mode failed: an internal error ended the script."
 # Pi ``ARGS_PREVIEW_CHARS``: arguments in a message are cut to this length.
 PREVIEW_CHARS = 200
+# Pi's cut of a call row's error text (decision 8).
+ERROR_CHARS = 500
 
 
 def _now() -> int:
@@ -236,6 +244,10 @@ class CodemodeCall:
         # them all, also those it never dispatched.
         self._idles_heard: set[int] = set()
         self._calls_heard: set[int] = set()
+        # ``details.calls`` (decision 8): a row per tool call, by id, and
+        # when each was started or its keyed call began (monotonic s).
+        self._rows: dict[int, Tree] = {}
+        self._row_clock: dict[int, float] = {}
         # Set when the call ends: waits for nested calls stop, and calls not
         # admitted yet are not admitted.
         self._stop = threading.Event()
@@ -573,6 +585,10 @@ class CodemodeCall:
         from . import tool_nested
 
         await self._quiesce()
+        # Every stored outcome lists the calls made so far (decision 8);
+        # the script's own outcome brings its own (``_complete``).
+        if "details" not in decided:
+            decided = {**decided, "details": self._details()}
 
         async def close(tx: Any) -> Tree:
             run = await tx.doc(RUN_DOC)
@@ -611,8 +627,16 @@ class CodemodeCall:
     async def _complete(self, outcome: ScriptOutcome) -> Tree:
         """The script's own outcome in Pi's layout (DE37c), its files
         written before it is stored, stored once (Pi ``complete``) with a
-        successful script's store writes as pending (DE37a)."""
+        successful script's store writes as pending (DE37a). As Pi's
+        ``complete``, the call rows (``details.calls``, DE37b) are taken
+        once and are both the failure's call summary and the stored
+        ``details``, with ``fullOutputPath`` when the output was cut."""
 
+        # Calls the run accepted but never dispatched are listed too.
+        for call in outcome.issued:
+            self._row(call)
+        await self._quiesce()
+        details = self._details()
         setup, start = self._setup, self._start
         formatted = await _in_thread(
             format_result,
@@ -620,12 +644,19 @@ class CodemodeCall:
             generated_images=0,
             wall_ms=_now() - start["startedAt"],
             max_output_tokens=start["maxOutputTokens"],
-            calls=outcome.calls,
+            calls=[
+                ToolCallRecord(row["name"], CallStatus(row["status"]))
+                for row in details["calls"]
+            ],
             write=output_files(setup.env, setup.commit, setup.cancel),
         )
-        stored: Tree = {"output": formatted.content, "isError": not outcome.ok}
         if formatted.full_output_path is not None:
-            stored["details"] = {"fullOutputPath": formatted.full_output_path}
+            details["fullOutputPath"] = formatted.full_output_path
+        stored: Tree = {
+            "output": formatted.content,
+            "isError": not outcome.ok,
+            "details": details,
+        }
         return await self._decide(
             stored, pending_writes(outcome.store_writes) if outcome.ok else None
         )
@@ -683,6 +714,8 @@ class CodemodeCall:
         self._deliver_replayed()
 
     def _on_call(self, call: HostCall) -> None:
+        # Its row first: a call handed over after the stop is listed too.
+        self._row(call)
         if self._ended is not None or self._failure is not None:
             return
         # A rerun checks every call its run reported against the journal,
@@ -827,6 +860,7 @@ class CodemodeCall:
         stored result without running the tool again (decision 2)."""
 
         key = f"c{call.id}"
+        self._timed(call.id)
 
         async def read(tx: Any) -> Tree | None:
             return await admitted_call(tx, key, f"{self._setup.call_id}/{key}")
@@ -867,6 +901,7 @@ class CodemodeCall:
             )
         else:
             # The text the script caught before, not a recomputed one.
+            self._finish_row(call.id, refusal["text"])
             self._ready[call.id] = Outcome.error(refusal["text"])
             self._deliver_replayed()
 
@@ -896,11 +931,11 @@ class CodemodeCall:
             if self._ended is None:
                 self._fail(error)
             return
+        structured = self._structured(call.name)
+        self._finish_row(call.id, _row_error(call.name, structured, result))
         if self._stopped:
             return
-        self._ready[call.id] = _outcome_of(
-            call.name, self._structured(call.name), result
-        )
+        self._ready[call.id] = _outcome_of(call.name, structured, result)
         self._deliver_replayed()
 
     def _deliver_replayed(self) -> None:
@@ -998,6 +1033,7 @@ class CodemodeCall:
 
         global_: Tree | None = None
         refusal: Tree | None = None
+        self._timed(call.id)
         try:
             if call.target == "tool":
                 outcome, refusal = await self._call_tool(call)
@@ -1031,6 +1067,7 @@ class CodemodeCall:
             # the script's call fails and the call goes on. A refusal
             # ``execute`` raises (a key admitted with another tool or other
             # arguments) depends on stored state and ends the call.
+            self._finish_row(call.id, refusal)
             return Outcome.error(refusal), {"name": call.name, "text": refusal}
         if self._stopped:
             # Nothing launches after the stop (decision 4 (a)).
@@ -1058,7 +1095,56 @@ class CodemodeCall:
             admitted=admitted,
             unstarted=admitted,
         )
-        return _outcome_of(call.name, self._structured(call.name), result), None
+        structured = self._structured(call.name)
+        self._finish_row(call.id, _row_error(call.name, structured, result))
+        return _outcome_of(call.name, structured, result), None
+
+    # -- the call rows (decision 8) ------------------------------------------------
+
+    def _row(self, call: HostCall) -> None:
+        """Pi ``started``: a ``running`` row for a tool call, once."""
+
+        if call.target != "tool" or call.id in self._rows:
+            return
+        self._rows[call.id] = {
+            "id": call.id,
+            "name": call.name.removeprefix(CODEMODE_INTERNAL_PREFIX),
+            "args": _preview(call.args),
+            "status": "running",
+        }
+        self._row_clock[call.id] = time.monotonic()
+
+    def _timed(self, call_id: int) -> None:
+        """The keyed call (or its reattachment) starts: its duration counts
+        from here."""
+
+        if call_id in self._row_clock:
+            self._row_clock[call_id] = time.monotonic()
+
+    def _finish_row(self, call_id: int, error: str | None) -> None:
+        """Pi ``finishRow``: ``ok``, or ``error`` with its text."""
+
+        row = self._rows.get(call_id)
+        if row is None or row["status"] != "running":
+            return
+        row["status"] = "ok" if error is None else "error"
+        row["durationMs"] = self._elapsed(call_id)
+        if error is not None:
+            row["error"] = _cut(error, ERROR_CHARS)
+
+    def _elapsed(self, call_id: int) -> int:
+        return max(0, round((time.monotonic() - self._row_clock[call_id]) * 1000))
+
+    def _details(self) -> Tree:
+        """Pi ``details``: the rows by id, a running one ``cancelled``."""
+
+        calls = []
+        for call_id in sorted(self._rows):
+            row = dict(self._rows[call_id])
+            if row["status"] == "running":
+                row.update(status="cancelled", durationMs=self._elapsed(call_id))
+            calls.append(row)
+        return {"calls": calls}
 
     def _structured(self, name: str) -> bool:
         return any(
@@ -1319,15 +1405,21 @@ def _same_global_arguments(arguments: object, global_: Mapping[str, Any]) -> boo
 
 
 def _preview(value: object) -> str:
-    """Compact JSON, cut to :data:`PREVIEW_CHARS` (Pi ``cut``); a lone
-    surrogate cannot be stored, so it becomes ``?``."""
+    """Compact JSON, cut to :data:`PREVIEW_CHARS` (Pi ``cut``)."""
 
     try:
         text = json.dumps(value, separators=(",", ":"), ensure_ascii=False)
     except (TypeError, ValueError, RecursionError):
         text = "?"
-    if len(text) > PREVIEW_CHARS:
-        text = text[: PREVIEW_CHARS - 3] + "..."
+    return _cut(text, PREVIEW_CHARS)
+
+
+def _cut(text: str, limit: int) -> str:
+    """Pi ``cut``: ``text`` within ``limit`` code points, ending ``...`` when
+    cut; a lone surrogate cannot be stored, so it becomes ``?``."""
+
+    if len(text) > limit:
+        text = text[: limit - 3] + "..."
     return text.encode("utf-8", "replace").decode("utf-8")
 
 
@@ -1368,19 +1460,56 @@ def _fingerprint_changed(recorded: str, fingerprint: str) -> str:
 
 
 def _outcome_of(name: str, structured: bool, result: NestedToolResult) -> Outcome:
-    """What a script gets for a nested call (Pi ``outcomeOf``, DE35b's
-    part): a tool with an output schema returns its structured value, also
-    on an error result that carries one; any other tool its text; any other
-    error raises with the tool's error text. DE37 completes the mapping
-    (error properties, images)."""
+    """What a script gets for a nested call (Pi ``outcomeOf``, DE37 decision
+    6). A tool with an output schema resolves with its structured value,
+    also on an error result that carries one, else on success with
+    ``None``; a schema-less tool with its text (Pi ``textOf``). An error the
+    Harness wrote never resolves. Any other error rejects with
+    :func:`_error_message`; a schema-less tool's error carries its text as
+    ``structuredOutput`` (``""`` for a Harness error, whose value Pi drops)."""
 
+    harness = _disposition(result) == "harness"
     value = result.structured_content
-    has_value = value is not NO_STRUCTURED_CONTENT
-    if structured and has_value:
-        return Outcome.of(value)
-    if not result.is_error:
-        return Outcome.of(None if structured else result.content)
-    return Outcome.error(tool_error_text(name, result.content))
+    text = _script_text(result)
+    if not harness:
+        if structured and value is not NO_STRUCTURED_CONTENT:
+            return Outcome.of(value)
+        if not result.is_error:
+            return Outcome.of(None if structured else text)
+    properties = None if structured else {"structuredOutput": "" if harness else text}
+    return Outcome.error(_error_message(name, structured, result), properties)
+
+
+def _error_message(name: str, structured: bool, result: NestedToolResult) -> str:
+    """An error's message (decision 6): a Harness error's reason; else a
+    schema-less tool's text; else its error diagnostics; else ``Tool <name>
+    failed``."""
+
+    messages = result.error_messages
+    if _disposition(result) == "harness":
+        message = messages[0] if messages else ""
+    elif not structured and _script_text(result):
+        message = _script_text(result)
+    else:
+        message = "\n".join(messages)
+    return message or f"Tool {name} failed"
+
+
+def _row_error(name: str, structured: bool, result: NestedToolResult) -> str | None:
+    """A returned call's row error: an error result's message, also when the
+    script got its value (decision 8)."""
+
+    return _error_message(name, structured, result) if result.is_error else None
+
+
+def _disposition(result: NestedToolResult) -> str:
+    if result.disposition is not None:
+        return result.disposition
+    return "error" if result.is_error else "ok"
+
+
+def _script_text(result: NestedToolResult) -> str:
+    return result.content if result.script_text is None else result.script_text
 
 
 __all__ = [

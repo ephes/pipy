@@ -21,7 +21,7 @@ import inspect
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from pipy_harness.native.agent.content import ToolPartialResult
 from pipy_harness.native.tools.base import NestedToolResult, ToolInfo
@@ -32,7 +32,8 @@ from .generation_tasks import TOOL_TASK, nested_key, nested_tool_input
 from .phase_telemetry import replay
 from .records import safe_integer
 from .tool_hooks import copy_json
-from .tool_output_values import project_tool_output
+from .tool_output_values import bound_text, ending_text, project_tool_output
+from .tool_progress_values import diagnostics
 from .tool_values import read_native_tool_output
 
 Tree = dict[str, Any]
@@ -95,6 +96,7 @@ def returned(
     control (``terminate``) never reaches the caller (Pi ``nestedResult``)."""
     tree, outcome = read_native_tool_output(stored["output"])
     message = project_tool_output(tree, outcome)
+    disposition, messages = _script_error(tree, message.is_error)
     return NestedToolResult(
         message.content.value,
         is_error=message.is_error,
@@ -104,7 +106,41 @@ def returned(
         tool_call_id=call_id,
         arguments=arguments,
         duration_ms=duration_ms,
+        disposition=disposition,
+        error_messages=messages,
+        # Pi ``textOf``: the text without images (a result with blocks
+        # stores their text joined), bounded as the model reads it.
+        script_text=bound_text(
+            outcome.result.content.value, tree.get("limits")
+        ).content,
     )
+
+
+def _script_error(
+    tree: Tree, is_error: bool
+) -> tuple[Literal["ok", "error", "harness"], tuple[str, ...]]:
+    """What a calling script learns of a stored result (DE37 decision 6):
+    an error the Harness wrote (a call-phase rejection or argument refusal
+    that stayed an error, a call it ended without a receipt, or an ending
+    other than ``completed``) with its reason first, else an ordinary
+    error with its error diagnostics' messages."""
+    if not is_error:
+        return "ok", ()
+    errors = [
+        item.message
+        for item in diagnostics(tree.get("diagnostics", []), harness=True)
+        if item.severity == "error"
+    ]
+    cause = tree.get("rejection") or tree.get("ended")
+    if cause is not None:
+        reason = cause["message"]
+        if reason in errors:
+            errors.remove(reason)
+    elif tree.get("ending", "completed") != "completed":
+        reason = ending_text(tree)
+    else:
+        return "error", tuple(errors)
+    return "harness", (reason, *errors)
 
 
 def fallback_result(call_id: str, name: str, outcome: Tree) -> NestedToolResult:
@@ -117,15 +153,23 @@ def fallback_result(call_id: str, name: str, outcome: Tree) -> NestedToolResult:
         text = f"Tool {name} could not resume: {outcome.get('reason', '')}"
     else:
         text = f"Tool {name} ended without a result"
-    return NestedToolResult(text, is_error=True, tool_call_id=call_id)
+    return _harness_result(call_id, text)
 
 
 def held_result(call_id: str, name: str) -> NestedToolResult:
     """A nested call that is held (blocked ``incompatible``) and cannot run."""
+    return _harness_result(call_id, f"Tool {name} is held and cannot run")
+
+
+def _harness_result(call_id: str, text: str) -> NestedToolResult:
+    """An error without a stored output: its text is the reason (DE37b)."""
     return NestedToolResult(
-        f"Tool {name} is held and cannot run",
+        text,
         is_error=True,
         tool_call_id=call_id,
+        disposition="harness",
+        error_messages=(text,),
+        script_text="",
     )
 
 

@@ -586,7 +586,16 @@ def test_an_unexpected_error_is_stored_with_the_holds_end_in_one_commit(
     assert result.is_error
     assert result.content.value == FAILED
     # The outcome and the children's end in one commit, the text fixed.
-    assert seen == [{"output": [{"type": "text", "text": FAILED}], "isError": True}]
+    ((stored,),) = [seen]
+    assert stored == {
+        "output": [{"type": "text", "text": FAILED}],
+        "isError": True,
+        # The held call is listed, cancelled (DE37b).
+        "details": {
+            "calls": [{**stored["details"]["calls"][0], "status": "cancelled"}]
+        },
+    }
+    assert stored["details"]["calls"][0]["name"] == "hold"
     (hold,) = nested_rows(session).values()
     assert ended_aborted(hold)
     stored = json.dumps(codemode_result(session, _cid).content.value)

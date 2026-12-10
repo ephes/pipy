@@ -101,6 +101,12 @@ class Slow(Echo):
         return super().invoke(request, context)
 
 
+def _without_details(stored: Any) -> Any:
+    if type(stored) is dict and "details" in stored:
+        return {key: value for key, value in stored.items() if key != "details"}
+    return stored
+
+
 @dataclass
 class Attempts:
     """The codemode tool port with an in-process rerun: a first attempt
@@ -142,7 +148,17 @@ class Attempts:
             self.current._fail(Cut())
 
     def of(self, phase: str, kind: str) -> list[Any]:
-        return [v for p, e, v in self.events if p == phase and e == kind]
+        """What a phase observed; a stored outcome without its
+        ``details`` (DE37b, see :meth:`details`)."""
+        return [
+            _without_details(v) if kind == "result" else v
+            for p, e, v in self.events
+            if p == phase and e == kind
+        ]
+
+    def details(self, phase: str) -> list[Any]:
+        """The ``details`` of each outcome a phase stored."""
+        return [v["details"] for p, e, v in self.events if p == phase and e == "result"]
 
     def invoke(self, request: Any, context: Any) -> ToolExecutionResult:
         api, nested = context.api, context.nested_tools

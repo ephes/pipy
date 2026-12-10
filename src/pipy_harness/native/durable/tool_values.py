@@ -158,7 +158,14 @@ def native_tool_output(
     failure: str | None = None,
     interrupted: Tree | None = None,
     limits: Tree | None = None,
+    rejection: Tree | None = None,
+    ended: Tree | None = None,
 ) -> Tree:
+    """The stored output of ``outcome``. ``rejection`` (a nested call's
+    argument refusal or call-phase rejection) and ``ended`` (a nested call
+    the Harness ended without a receipt) record the Harness's reason,
+    ``{"code", "message"}``, beside the result for a calling codemode
+    script (DE37 decision 6); the model never reads them."""
     tree: Tree = {
         "version": 1,
         "outcome": encode_canonical(outcome),
@@ -175,6 +182,8 @@ def native_tool_output(
         or failure is not None
         or interrupted is not None
         or limits is not None
+        or rejection is not None
+        or ended is not None
         or _beyond_bound(outcome.result.content.value)
     ):
         tree.update(
@@ -189,7 +198,27 @@ def native_tool_output(
             tree.update(ending="interrupted", recovery=interrupted)
         if limits is not None:
             tree["limits"] = limits
+        for name, cause in (("rejection", rejection), ("ended", ended)):
+            if cause is not None:
+                tree[name] = cause
     return read_native_tool_output(tree)[0]
+
+
+# The codes of the Harness's reasons a stored output may record (DE37b).
+HARNESS_CAUSES = {
+    "rejection": frozenset(("blocked", "tool_unavailable", "invalid_arguments")),
+    "ended": frozenset(("aborted", "interrupted", "abandoned")),
+}
+
+
+def _check_cause(tree: Tree) -> None:
+    for name, codes in HARNESS_CAUSES.items():
+        if name in tree:
+            cause = shape(tree[name], {"code", "message"})
+            if cause["code"] not in codes or type(cause["message"]) is not str:
+                refuse()
+    if "rejection" in tree and "ended" in tree:
+        refuse()
 
 
 def _beyond_bound(text: str) -> bool:
@@ -211,7 +240,7 @@ def read_native_tool_output(value: object) -> tuple[Tree, ToolExecutionOutcome]:
             | (
                 {"ending", "diagnostics", "recovery"} if tree["version"] == 2 else set()
             ),
-            {"limits"} if tree["version"] == 2 else set(),
+            {"limits", *HARNESS_CAUSES} if tree["version"] == 2 else set(),
         )
         outcome = decode_canonical(tree["outcome"])
         if (
@@ -220,6 +249,7 @@ def read_native_tool_output(value: object) -> tuple[Tree, ToolExecutionOutcome]:
         ):
             refuse()
         if tree["version"] == 2:
+            _check_cause(tree)
             check_ending(tree, outcome)
             project_tool_output(tree, outcome)
         return tree, outcome

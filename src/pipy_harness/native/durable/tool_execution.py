@@ -726,9 +726,11 @@ class _Tool:
         diagnostic (Pi ``harnessError``, DE24e2d), which stays while every
         hook leaves it an error: native hooks cannot change diagnostics, and
         a hook that made a success dropped it (a later error is the hook's
-        own).
+        own). A nested call's output also records the diagnostic as its
+        ``rejection`` while it applies, for a calling script (DE37b).
         """
         diagnostic = harness_error_diagnostic(code, outcome.result.content.value)
+        cause = _cause(diagnostic) if is_nested(record) else None
         empty = replace(outcome.result, content=ProductContent(""))
         outcome, output = await after_tool(
             hooks,
@@ -740,6 +742,7 @@ class _Tool:
                 value,
                 datetime.now(timezone.utc),
                 diagnostics=[diagnostic] if erred else None,
+                rejection=cause if erred else None,
             ),
             message=diagnostic["message"],
         )
@@ -1039,14 +1042,28 @@ class _Tool:
                     "invalid_result", retained, outcome.execution_seconds
                 ) from None
             completed = not outcome.malformed_arguments
+            # A nested call's argument refusal raised by its port records the
+            # executor's text while the result stays an error (DE37b).
+            refused = (
+                _cause(
+                    harness_error_diagnostic(
+                        "invalid_arguments", outcome.result.content.value
+                    )
+                )
+                if outcome.malformed_arguments and is_nested(record)
+                else None
+            )
             outcome, output = await after_tool(
                 hooks,
                 call,
                 stored_arguments(final["arguments"]),
                 outcome,
                 None,
-                lambda value, _erred: native_tool_output(
-                    value, datetime.now(timezone.utc), diagnostics=reported
+                lambda value, erred: native_tool_output(
+                    value,
+                    datetime.now(timezone.utc),
+                    diagnostics=reported,
+                    rejection=refused if erred else None,
                 ),
             )
             outcome, output = _structured(
@@ -1281,6 +1298,11 @@ class _Tool:
         await runtime.commit(blocked_state)
 
 
+def _cause(diagnostic: Tree) -> Tree:
+    """A Harness diagnostic as a stored output's ``rejection`` (DE37b)."""
+    return {"code": diagnostic["code"], "message": diagnostic["message"]}
+
+
 def _structured(
     runtime: TaskRuntime,
     record: Tree,
@@ -1323,6 +1345,8 @@ def _structured(
         diagnostics=[*reported, *harness],
         failure=failure,
         limits=registration.limits,
+        # Kept while the result stays an error (DE37b).
+        rejection=output.get("rejection") if checked.result.is_error else None,
     )
 
 
@@ -1555,6 +1579,8 @@ async def _store_ended(tx: TaskTx, current: Tree, uncertain: bool) -> Tree:
         outcome,
         datetime.now(timezone.utc),
         diagnostics=[*reported, *([] if added is None else [added])],
+        # The reason whole, also when the diagnostic had no room (DE37b).
+        ended={"code": code, "message": message},
     )
     return await _store_nested(tx, current, {"nativeToolOutput": output})
 

@@ -254,7 +254,7 @@ def test_the_tool_is_pis_model_only_replay_safe_and_opt_in():
     assert tool.definition.input_schema == CODEMODE_SCHEMA
     # The options line is part of the description.
     assert "// @options:" in tool.definition.description
-    assert CODEMODE_MODULE_VERSION == 1
+    assert CODEMODE_MODULE_VERSION == 2
     assert (RUN_DOC.kind, RUN_DOC.scope, RUN_DOC.version) == (
         "pi.codemode.run",
         "task",
@@ -427,13 +427,20 @@ def test_the_first_attempt_pins_its_start_and_journals_every_result(
     # The outcome is stored once.
     (stored,) = observed.of("result")
     header, body = result.content.value.split("\n\n", 1)
+    calls = stored["details"]["calls"]
     assert stored == {
         "output": [
             {"type": "text", "text": header + "\n"},
             {"type": "text", "text": body},
         ],
         "isError": False,
+        # One row per tool call (DE37b), carried by the tool result.
+        "details": {"calls": calls},
     }
+    assert result.details == stored["details"]
+    assert [(row["id"], row["status"]) for row in calls] == [
+        (call_id, "ok") for call_id in sorted(row["id"] for row in calls)
+    ]
 
 
 @needs_runtime
@@ -554,6 +561,12 @@ def observe(event, value):
         die()
 
 codemode_journal._observe = observe
+if os.environ.get("CODEMODE_CHILD_VERSION"):
+    # A start pinned under an earlier module version.
+    from pipy_harness.native.durable import codemode_docs
+    version = int(os.environ["CODEMODE_CHILD_VERSION"])
+    codemode_docs.CODEMODE_MODULE_VERSION = version
+    codemode_journal.CODEMODE_MODULE_VERSION = version
 from pipy_harness.native.durable import tool_nested
 real_execute = tool_nested.DurableNestedCalls.execute
 
@@ -577,11 +590,13 @@ raise AssertionError("the cut was not reached")
 """
 
 
-def run_child(tmp_path: Path, cut: str, code: str) -> None:
+def run_child(
+    tmp_path: Path, cut: str, code: str, env: dict[str, str] | None = None
+) -> None:
     child = subprocess.run(
         [sys.executable, "-c", CHILD, str(TESTS_DIR), str(tmp_path), cut, code],
         timeout=120,
-        env={**os.environ},
+        env={**os.environ, **(env or {})},
         capture_output=True,
         text=True,
         check=False,
@@ -736,18 +751,26 @@ def test_a_sigkill_after_the_outcome_returns_it_without_a_worker(tmp_path, monke
 
 
 @needs_runtime
-@pytest.mark.parametrize("refusal", ["version", "deadline"])
+@pytest.mark.parametrize("refusal", ["version", "version-1", "deadline"])
 def test_a_rerun_refuses_another_module_version_and_a_passed_deadline(
     tmp_path, monkeypatch, refusal
 ):
+    """``version-1``: a start pinned before DE37b's result mapping (DE37
+    decision 5)."""
     isolated(monkeypatch, tmp_path)
-    run_child(tmp_path, "admission", TIMED)
+    old = {"CODEMODE_CHILD_VERSION": "1"} if refusal == "version-1" else None
+    run_child(tmp_path, "admission", TIMED, old)
     run, _journal, _keys, _status = read_cut(tmp_path / "session.sqlite")
     monkeypatch.setattr(codemode_journal, "start_script", NoWorker())
-    if refusal == "version":
-        monkeypatch.setattr(codemode_journal, "CODEMODE_MODULE_VERSION", 2)
+    if refusal == "version-1":
+        assert run["start"]["version"] == 1
         expected = (
             "The script cannot resume: it started under code mode version 1, this is 2."
+        )
+    elif refusal == "version":
+        monkeypatch.setattr(codemode_journal, "CODEMODE_MODULE_VERSION", 3)
+        expected = (
+            "The script cannot resume: it started under code mode version 2, this is 3."
         )
     else:
         deadline = run["start"]["deadline"]
@@ -759,7 +782,9 @@ def test_a_rerun_refuses_another_module_version_and_a_passed_deadline(
     assert result.is_error
     assert result.content.value == expected
     assert keys == []
-    assert len(observed.of("result")) == 1
+    (stored,) = observed.of("result")
+    # A refusal's outcome has its rows too: no call was made (DE37b).
+    assert stored["details"] == {"calls": []}
 
 
 @needs_runtime

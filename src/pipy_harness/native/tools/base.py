@@ -739,6 +739,16 @@ class NestedToolResult:
     ``None`` when it was refused before it started. ``terminate`` is the
     result's early-termination hint (Pi ``result.terminate``); it has no
     effect on the calling tool.
+
+    A durable nested call also says what a codemode script gets from it
+    (DE37 decision 6), from its stored output: ``disposition`` is ``"ok"``,
+    ``"error"`` (an ordinary error result) or ``"harness"`` (an error the
+    Harness wrote: a call-phase rejection, a runtime argument refusal, an
+    ending other than ``completed``, or no stored output); ``None`` where
+    nothing says (then ``is_error`` decides). ``error_messages`` are the
+    Harness's reason first, if any, then the error diagnostics' messages;
+    ``script_text`` the result's text without its images under its stored
+    output limits (``None``: ``content``).
     """
 
     content: str
@@ -751,6 +761,9 @@ class NestedToolResult:
     duration_ms: float | None = None
     terminate: bool = False
     nested_call_evidence: NestedCallEvidence | None = None
+    disposition: Literal["ok", "error", "harness"] | None = None
+    error_messages: tuple[str, ...] = ()
+    script_text: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "details", copy_tool_details(self.details))

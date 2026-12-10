@@ -14,7 +14,9 @@ terminal tasks retire their documents):
   ``fingerprint`` once the sandbox reported it, before any call is
   admitted), ``result``, the
   outcome the call decided, written once, so a rerun returns it without a
-  worker, and with a successful script's result its store writes,
+  worker, with ``details.calls``, one row per tool call the script made
+  (DE37b), and ``details.fullOutputPath`` when its output was cut (DE37c),
+  and with a successful script's result its store writes,
   ``pendingWrites`` (``deleted`` keys and ``set`` texts, DE37a).
 - ``pi.codemode.journal``: ``entries``, one per delivered result in
   delivery order (``id``, ``at``, ``issuedAfter`` once acknowledged, a
@@ -63,8 +65,9 @@ from .documents import Doc, define_doc
 Tree = dict[str, Any]
 
 # pipy's own counter of what turns stored results into what a script sees
-# (result mapping, globals, start data); Pi's is 2 (decision 13).
-CODEMODE_MODULE_VERSION = 1
+# (result mapping, globals, start data; DE35 decision 13). 2: DE37b's
+# result mapping (error properties, Pi's message order, DE37 decision 5).
+CODEMODE_MODULE_VERSION = 2
 
 RUN_DOC: Doc[Tree] = define_doc(
     "pi.codemode.run",
@@ -172,7 +175,8 @@ def pinned_limits(start: Mapping[str, Any]) -> ScriptLimits | None:
 
 def stored_result(text: str, is_error: bool) -> Tree:
     """An outcome the call decided as ``pi.codemode.run`` stores it (Pi's
-    ``errorResult``: the text alone, no header); the script's own outcome
+    ``errorResult``: the text alone, no header); the call adds ``details``
+    when it stores it (``details.calls``, DE37b). The script's own outcome
     is stored in Pi's layout (``codemode_output``, DE37c)."""
 
     return {"output": [{"type": "text", "text": text}], "isError": is_error}

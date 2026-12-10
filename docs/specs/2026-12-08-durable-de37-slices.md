@@ -112,7 +112,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
 | DE37a | The durable store: `STORE_DOC` (`pi.codemode.store`, decision 1) in `durable/codemode_docs.py`; the first commit copies its values into `start.store` (decision 2); `_complete` commits the result with a successful script's writes as pending, and the receipt's commit applies them (`on_receipt`, decision 3); values stored as their JSON text and `store()` refusing surrogate code points in the prelude, with the host-Python matrix rerun (decision 4); no other outcome writes. Pi's store, fork and checkpoint cases. | DE36d | Implemented (branch `durable-de37a-1210`, [decisions](#de37a-decisions-2026-12-10)) |
-| DE37b | The result mapping: Pi's `outcomeOf` complete from the stored nested output's diagnostics and bounded text (decision 6), `ToolError.structured_output` in the prelude and the outcome's `properties` on the wire (decision 7), `details.calls` on every stored outcome, rebuilt on a rerun (decision 8), `CODEMODE_MODULE_VERSION = 2` (decision 5); call-phase rejections keep their reason (decision 6); both fixtures rewritten and the host-Python matrix rerun (decisions 7, 15). | DE37a | Open |
+| DE37b | The result mapping: Pi's `outcomeOf` complete from the stored nested output's diagnostics and bounded text (decision 6), `ToolError.structured_output` in the prelude and the outcome's `properties` on the wire (decision 7), `details.calls` on every stored outcome, rebuilt on a rerun (decision 8), `CODEMODE_MODULE_VERSION = 2` (decision 5); call-phase rejections keep their reason (decision 6); both fixtures rewritten and the host-Python matrix rerun (decisions 7, 15). | DE37a | Implemented on DE37c (branch `durable-de37b2-1210`, [decisions](#de37b-decisions-2026-12-10)) |
 | DE37c | Pi's output: `durable/codemode_output.py` (`format_result`, decision 9), the registration's output limits, the recorded output directory and fixed file names (decision 10), images saved and labelled (decision 11), `details.fullOutputPath`, the stored result's image blocks; timeout and expiry outcomes in Pi's form (decision 12). | DE37b | Implemented before DE37b (branch `durable-de37c-1210`, [decisions](#de37c-decisions-2026-12-10)); DE37b adds `details.calls` |
 | DE37d | Evidence and docs: the pinned comparison `codemode-output-v1` of `formatResult` (decision 13), the native fixture rewritten, the declared differences, the store, result and output sections of the docs; P38 passes at branch level. | DE37c | Open |
 
@@ -770,6 +770,80 @@ SQLite:
   (DE35 decision 31) with the new fingerprint, manifests rehashed; the
   DE35a, DE35b, DE35c and DE36 test files pass under CPython 3.11–3.15,
   recorded as DE35c recorded them.
+
+## DE37b decisions (2026-12-10)
+
+Implementation choices, recorded without an owner question:
+
+34. **A Harness rejection is told by a stored `rejection`.** `_reject`
+    records `{"code", "message"}` (the coded diagnostic's) in a nested
+    call's output while the result stays an error (the `afterTool`
+    build's `erred` flag), as `_Tool.run` does for a port-raised
+    `ToolArgumentError` (`invalid_arguments`, the executor's text
+    shortened as a diagnostic's); `_structured` keeps it while the final
+    result is an error. Model-issued calls record nothing, so their
+    receipts are unchanged. Reason: one field and one rule for both paths;
+    a tool can report the Harness's codes, but not this field.
+35. **Results stored before DE37b** have neither field and map as
+    ordinary errors (a DE24e2d rejection's empty text gives the
+    diagnostic's message, one stored before DE24e2d its text). Reason:
+    only a codemode call started under version 1 could read one on a
+    rerun, and the version refuses it.
+36. **`ended` holds the reason whole**, also when `harness_diagnostic` had
+    no room left for it. `rejection` and `ended` are optional fields of a
+    version-2 stored output, checked by `read_native_tool_output` (the
+    codes of each field, never both); the projection does not read them.
+37. **`NestedToolResult`** gains `disposition`, `error_messages` (the
+    Harness's reason first, then the error diagnostics without the
+    rejection's own) and `script_text` (`bound_text` of the stored text
+    under the stored limits: a result with blocks stores their text
+    joined, which is `textOf`). `None` defaults keep every other producer
+    as it was (`is_error` decides).
+38. **Rows.** A row starts in `_on_call` before any guard, and at
+    `_complete` for each call the run accepted but never dispatched
+    (`ScriptOutcome.issued`); only tool calls have rows. `durationMs` is
+    whole ms from the keyed call's start (its launch, or the replay's
+    read), and a cancelled row's runs until the outcome is decided. A
+    returned error's `error` is the mapping's message, also when the
+    script got a value; a local refusal's is its text. `_decide` adds
+    `details` after its quiesce, so every stored outcome has it. The
+    codemode tool's result carries it as its `details` (Pi's result
+    details); an outcome stored before DE37b has none. The rows grow with
+    the calls a script makes, as Pi's and as the journal do.
+39. **The wire.** Only a tool call's error carries `properties`, encoded
+    like a value (no NaN, string keys); the guest refuses a non-object
+    `properties` as a protocol failure.
+40. **Tests.** A new `tests/durable/test_durable_codemode_mapping.py`
+    instead of extending `test_durable_codemode_tool.py` (in the journal
+    fixture's closure): the script-level cases run in one script, live
+    on Memory and SQLite and once more replayed after a SIGKILL that cuts
+    the call before its outcome's commit (every call answered from its
+    stored output, none launched). Children that end interrupted, abandoned
+    (`_store_ended`'s `ended`) or blocked are pinned where they are made,
+    in `test_tool_nested.py`; faulted, orphaned, held, failed, restart-
+    limit and aborted results on `returned()`, `fallback_result()` and
+    `held_result()` over outputs `native_tool_output` builds. Live and
+    replayed calls map through the same `returned()` of the same stored
+    output, so one live case per stored shape and one replay of the
+    script-level cases pin both.
+41. **Fixtures.** Both rewritten (version 2, the prelude hash, `details`),
+    with `durationMs` masked as real time; `error-properties` retired for
+    `error-property-spelling` and `call-rows`, `module-version` and
+    `result-and-store` updated; every manifest pinning a changed file
+    rehashed.
+42. **On DE37c.** DE37b and DE37c ran in parallel; DE37b was rebased onto
+    DE37c, and its decisions are numbered 34–42, after DE37c's 24–33. As Pi's
+    `complete`, `_complete` lists the calls the run never dispatched,
+    waits as `_decide` does, then takes the rows once: they are the
+    failure's call summary of `format_result` (replacing
+    `ScriptOutcome.calls`, DE37c decision 29) and the stored `details`,
+    with `fullOutputPath` beside `calls` when the output was cut;
+    `_decide` adds rows only to an outcome without `details`. Reason: one
+    source for both lists, so the summary and `details.calls` never
+    disagree, and Pi's `{...details, fullOutputPath}`. The manifests'
+    `result-and-store` keeps DE37c's narrowed text with `details.calls`
+    added (owner DE37d), and DE37b's `error-property-spelling` and
+    `call-rows` stand beside it, the same in both codemode manifests.
 
 ## DE37c acceptance
 

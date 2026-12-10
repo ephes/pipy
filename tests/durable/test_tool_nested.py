@@ -32,6 +32,7 @@ from test_tool_boundaries import isolated
 from tool_support import CountedWire, Keyed, counts, database
 
 from pipy_harness.native.agent.request import snapshot_provider_request
+from pipy_harness.native.durable import tool_execution
 from pipy_harness.native.durable.generation_agent import AgentSource, DurableTool
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.registry import Extension, Hook, Registry
@@ -127,6 +128,13 @@ class Caller:
             else PLANS[self.plan](context.nested_tools)
         )
         text = "\n".join(o if type(o) is str else describe(o) for o in outcomes)
+        for o in outcomes:
+            if type(o) is not str:
+                # What a codemode script would learn of it (DE37b).
+                record(
+                    self.root,
+                    "mapped " + json.dumps([o.disposition, *o.error_messages]),
+                )
         record(self.root, "returned " + text)
         return ToolExecutionResult(
             request.tool_request_id,
@@ -449,6 +457,11 @@ def test_an_unsafe_nested_call_interrupted_gives_its_caller_a_stored_error(
     assert lines[0] == "caller" and lines.count("caller") == 3
     returned = [line for line in lines if line.startswith("returned ")]
     assert len(returned) == 1 and ":True:" in returned[0]
+    # A codemode script gets the interruption as the Harness's reason (DE37b).
+    mapped = [line for line in lines if line.startswith("mapped ")]
+    assert mapped[-1] == "mapped " + json.dumps(
+        ["harness", "Tool execution interrupted; result is uncertain."]
+    )
     assert "interrupted" in "\n".join(lines[lines.index(returned[0]) :])
     nested = next(
         r for r in rows if r["kind"] == "pi.tool" and r["input"]["kind"] == "nested"
@@ -505,6 +518,9 @@ def test_the_tool_hooks_run_on_nested_calls(session, tmp_path):
         f"{call_id}/1:True:<harness>\\n[error (blocked)] Tool call blocked: "
         "no nesting\\n</harness>"
     )
+    assert "mapped " + json.dumps(
+        ["harness", "Tool call blocked: no nesting"]
+    ) in caller_lines(tmp_path)
     assert keyed_args(tmp_path) == []
 
 
@@ -512,7 +528,23 @@ def test_an_unsafe_nested_caller_abandons_its_own_nested_call(tmp_path, monkeypa
     isolated(monkeypatch, tmp_path)
     # caller (safe) -> inner (unsafe) -> keyed (unsafe), cut in keyed's intent.
     killed(tmp_path, "deep-intent", "first", "outer")
+    saved = []
+    real_store_nested = tool_execution._store_nested
+
+    async def store_nested(tx, current, output):
+        saved.append(output["nativeToolOutput"])
+        return await real_store_nested(tx, current, output)
+
+    monkeypatch.setattr(tool_execution, "_store_nested", store_nested)
     rows, (result,) = resumed(tmp_path, "outer")
+    # keyed's result records why the Harness ended it, for a calling script
+    # (DE37b); the model reads its diagnostic as before.
+    assert {
+        "code": "interrupted",
+        "message": (
+            "Tool keyed was interrupted by a restart and may have partially run"
+        ),
+    } in [output.get("ended") for output in saved]
     # inner cannot rerun: it abandons keyed (DE24c) and ends interrupted
     # instead of being held; its caller gets that error and the run completes.
     by_name = {
