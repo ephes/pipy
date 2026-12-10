@@ -71,7 +71,7 @@ from .native.durable.inspection_values import (
 )
 from .native.durable.legacy_import import SEED_KIND, import_record
 from .native.durable.ordinary_abort import mark_scope
-from .native.durable.ownership import StoreGuardHeld
+from .native.durable.ownership import StorageOwnershipError, StoreGuardHeld
 from .native.durable.product_acquisition import acquire
 from .native.durable.product_activity import (
     Binding,
@@ -2791,6 +2791,10 @@ async def _acquire(
         return session, binding[0]
     except StoreGuardHeld as error:
         raise DurableProductError("store_guard_held", guard=error) from None
+    except StorageOwnershipError:
+        # Another writer owns the store (DE44g): the refusal names it, as
+        # inspection and the viewer do.
+        raise DurableProductError("busy") from None
     except DurableProductError:
         raise
     except Exception:  # noqa: BLE001 - storage failures never expose paths or payloads

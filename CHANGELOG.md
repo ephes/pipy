@@ -8,6 +8,19 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- Cross-mode adoption rehearsal (DE44g):
+  `tests/durable/test_adoption_rehearsal.py` hands one session between
+  plain `pipy` (PTY), `pipy -p`, `pipy --mode json`, `pipy --mode rpc` and
+  the ordinary SDK, each its own process under `PIPY_DURABLE_DEFAULT=1`:
+  a fresh store forward (SIGKILLs with a request in flight, a competing
+  writer, a passive viewer, a queued steer, a JSON reopen under `0`
+  mid-recovery) and a session migrated with `pipy durable migrate` in
+  reverse order, then reversed and reopened under both values. It checks
+  messages, durable keys, queue, usage, provider request counts, exact
+  binding and that a private sentinel stays out of stderr, lock files and
+  settings. Model tools, the imported history outside the terminal and
+  live provider evidence remain open and block DE44h (see the DE44 work
+  orders).
 - Durable parent acceptance (2026-12-10): DE13 (historical blocked
   calls), DE16 (cancellation and close), DE17 (sleep, retry, deferred poll
   and wake, with U50's requested thinking level) and DE40 (portable JSONL
@@ -2560,6 +2573,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- Opening a durable store that another process owns as writer now refuses
+  `busy` instead of `unavailable` (ordinary print and JSON:
+  `pipy: durable session unavailable: busy`; `pipy durable rpc`,
+  `pipy durable tui` and ordinary `--mode rpc`: `Durable command
+  unavailable: busy`; the SDKs: `DurableProductError("busy")`), as
+  `pipy durable inspect` and the viewer already did (found by DE44g).
 - pipy imports again under Python 3.11: the durable scheduler's phase-name
   map (DE39d) had a `MappingProxyType` dataclass default, which Python
   3.11 refuses as mutable; it now has a default factory.

@@ -16,7 +16,8 @@ the workspace's extension and MCP tools are bound as for `start`
 ([host wiring](durable-tools.md#host-wiring-de24e2c)). A store
 that refuses to open (for example a second writer, or a missing profile)
 ends the command with `Durable command unavailable: <code>` on stderr and
-exit code 1 before any line is read.
+exit code 1 before any line is read; the code is `busy` while another
+process owns the store as writer.
 
 ## Ordinary `--mode rpc` under the durable policy (DE44e)
 

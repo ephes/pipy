@@ -1,0 +1,823 @@
+"""DE44g: cross-mode adoption rehearsal on the ordinary entry points.
+
+Evidence, not machinery: with ``PIPY_DURABLE_DEFAULT=1`` set explicitly,
+one session is handed between the ordinary entry points (``pipy`` in a
+real PTY, ``pipy -p``, ``pipy --mode json``, ``pipy --mode rpc`` and the
+ordinary SDK's ``open_product_session``), each mode its own process with a
+private HOME, config, theme, sessions root and lock directory. The fixture
+wire records every provider request it receives and answers each prompt
+with ``answer-for <last word>``; a prompt can be held in flight, where the
+test kills or releases it.
+
+- Fresh store, forward: the TUI creates it and is killed with A in flight;
+  print continues A and answers B; RPC holds C with a steered D queued
+  while a competing print writer refuses and the read-only viewer sees the
+  same messages, queue and keys; RPC is killed there; JSON under the kill
+  switch (``0``) recovers C and D mid-recovery and answers E; the ordinary
+  SDK answers F; the TUI reopens and answers G.
+- Migrated legacy session, reverse: ``pipy durable migrate`` activates a
+  native tree; the ordinary SDK answers first through the frozen tree's
+  path, RPC is killed with B in flight, JSON recovers B, print answers D
+  and the TUI paints the imported branch once. ``migrate reverse`` exports
+  the writes; under ``0`` the ordinary executor continues the tree, under
+  ``1`` ``-c`` asks for a choice, and the retained store refuses a writer.
+
+Both: every prompt and answer once in every mode, the same messages, usage
+and durable keys, real provider calls counted per prompt (a request cut in
+flight is sent again once, DE17), exact store binding, and a private
+sentinel kept out of every diagnostic channel, workflow record and lock
+file. Where a step stops at a documented DE44a–f limit, the refusal is
+asserted and the limit named. Linux and macOS only (POSIX PTY).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import select
+import signal
+import sqlite3
+import stat
+import subprocess
+import sys
+import time
+from contextlib import closing
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+import test_tui_process
+from test_tui_process import PRELUDE, TuiChild, screen_rows
+
+from pipy_harness.native.agent.content import ProductContent
+from pipy_harness.native.agent.messages import AgentAssistantMessage, AgentUserMessage
+from pipy_harness.native.session_tree import (
+    MessageEntry,
+    NativeSessionTree,
+    default_native_session_dir,
+)
+from pipy_harness.sdk import open_durable_viewer
+
+pytestmark = pytest.mark.skipif(
+    sys.platform.startswith("win"), reason="POSIX PTY acceptance"
+)
+
+SUPPORT = Path(__file__).parent
+SRC = SUPPORT.parents[1] / "src"
+ENV = "PIPY_DURABLE_DEFAULT"
+# Private content: it belongs in the store and the export, nowhere else.
+SENTINEL = "zq-private-sentinel-7c41"
+BASE = ["--no-tools", "-ne"]
+RPC = [
+    "--mode",
+    "rpc",
+    "--native-provider",
+    "openai",
+    "--native-model",
+    "gpt-test",
+    "--no-tools",
+]
+
+# Every mode's provider and entry point. The wire records each request it
+# receives before answering; a held prompt reports ``inflight`` and blocks
+# until the test releases or kills the process.
+LAUNCH = r"""
+import copy, sqlite3, threading
+from pathlib import Path
+from generation_support import SPEC, Wire, JsonResponse
+from pipy_harness import durable_cli, headless_durable
+from pipy_harness.sdk import DurableProviderProfile
+root = Path(sys.argv[1])
+hold = os.environ.get("PIPY_TEST_HOLD")
+class Marked(Wire):
+    def post_json(self, url, **kwargs):
+        body = kwargs["body"]
+        with sqlite3.connect(root / "effects.sqlite") as db:
+            db.execute("CREATE TABLE IF NOT EXISTS providers (body TEXT)")
+            db.execute("INSERT INTO providers VALUES (?)", (json.dumps(body),))
+        users = [m for m in body["messages"] if m["role"] == "user"]
+        text = users[-1]["content"]
+        if isinstance(text, list):
+            text = "".join(part.get("text", "") for part in text)
+        word = text.split()[-1]
+        if word == hold:
+            say("inflight", word=word)
+            if command() != "release":
+                threading.Event().wait()
+        response = super().post_json(url, **kwargs)
+        reply = copy.deepcopy(dict(response.body))
+        reply["choices"][0]["message"]["content"] = "answer-for " + word
+        return JsonResponse(200, reply)
+profile = DurableProviderProfile(SPEC, auth_path=root / "auth.json", env={},
+    runtime_api_key="fixture-key", http_client=Marked())
+headless_durable.headless_profile = lambda *a, **k: profile
+durable_cli.build_profile = lambda *a: profile
+workspace = Path(os.environ["PIPY_TEST_WORKSPACE"])
+argv = json.loads(os.environ["PIPY_TEST_ARGV"])
+say("launch")
+if argv[0] == "sdk":
+    from pipy_harness.sdk import open_product_session
+    with open_product_session(workspace=workspace, session_path=Path(argv[1]),
+            provider=profile, tools={}) as session:
+        assert type(session).__name__ == "DurableBackedProductSession"
+        for prompt in argv[2:]:
+            result = session.submit(prompt)
+            assert result.provider_failure is None, result.provider_failure
+        snapshot = session.snapshot()
+        say("snapshot",
+            messages=[[type(m).__name__, m.content.value] for m in snapshot.messages],
+            usage={"input": snapshot.usage.input_tokens,
+                "output": snapshot.usage.output_tokens,
+                "cacheRead": snapshot.usage.cache_read_tokens},
+            turns=snapshot.user_turn_count)
+    raise SystemExit(0)
+from pipy_harness.cli import main as cli_main
+tail = [] if argv[0] == "durable" else ["--cwd", str(workspace)]
+raise SystemExit(cli_main([*argv, *tail]))
+"""
+
+PROGRAM = PRELUDE + LAUNCH
+
+
+def environment(root: Path, policy: str, **extra: str) -> dict[str, str]:
+    state = root / "state"
+    return {
+        "PATH": os.defpath,
+        "HOME": str(root / "home"),
+        "LC_ALL": "C.UTF-8",
+        "PIPY_CONFIG_HOME": str(root / "config"),
+        "PIPY_AUTH_DIR": str(root / "home" / "auth"),
+        "PIPY_NATIVE_THEME_PATH": str(state / "native-theme.json"),
+        "PIPY_NATIVE_SESSIONS_ROOT": str(state),
+        "PIPY_SESSION_DIR": str(state / "archive"),
+        "PIPY_NATIVE_WRITER_LOCK_DIR": str(root / "locks"),
+        ENV: policy,
+        **extra,
+    }
+
+
+class Mode:
+    """One ordinary entry point in its own process over plain pipes, with
+    the PTY harness's event and command channels."""
+
+    def __init__(
+        self,
+        root: Path,
+        workspace: Path,
+        argv: list[str],
+        *,
+        policy: str = "1",
+        stdin: str = "",
+        **extra: str,
+    ) -> None:
+        events_r, events_w = os.pipe()
+        commands_r, self.commands = os.pipe()
+        env = environment(
+            root,
+            policy,
+            PIPY_TEST_EVENT_FD=str(events_w),
+            PIPY_TEST_COMMAND_FD=str(commands_r),
+            PIPY_TEST_ARGV=json.dumps(argv),
+            PIPY_TEST_WORKSPACE=str(workspace),
+            **extra,
+        )
+        self.process = subprocess.Popen(
+            [sys.executable, "-I", "-c", PROGRAM, str(root), str(SUPPORT)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
+            cwd=root,
+            pass_fds=(events_w, commands_r),
+            start_new_session=True,
+        )
+        os.close(events_w)
+        os.close(commands_r)
+        self.events = events_r
+        self._pending = b""
+        self._lines = b""
+        self.records: list[dict] = []
+        if stdin:
+            self.send(stdin)
+
+    def send(self, text: str) -> None:
+        assert self.process.stdin is not None
+        self.process.stdin.write(text.encode())
+        self.process.stdin.flush()
+
+    def ask(self, command: dict) -> dict:
+        """One RPC command and its response."""
+        self.send(json.dumps(command) + "\n")
+        return self.record(
+            lambda r: r.get("id") == command["id"] and r.get("type") == "response"
+        )
+
+    def record(self, predicate, timeout: float = 60) -> dict:
+        """RPC stdout records until ``predicate`` matches one."""
+        assert self.process.stdout is not None
+        deadline = time.monotonic() + timeout
+        fd = self.process.stdout.fileno()
+        while True:
+            while b"\n" in self._lines:
+                line, self._lines = self._lines.split(b"\n", 1)
+                record = json.loads(line)
+                self.records.append(record)
+                if predicate(record):
+                    return record
+            remaining = deadline - time.monotonic()
+            ready = select.select([fd], [], [], max(remaining, 0))[0]
+            chunk = os.read(fd, 65536) if ready else b""
+            if not chunk:
+                raise AssertionError(f"no matching record: {self.records[-5:]}")
+            self._lines += chunk
+
+    def event(self, timeout: float = 60) -> dict:
+        deadline = time.monotonic() + timeout
+        while b"\n" not in self._pending:
+            remaining = deadline - time.monotonic()
+            ready = select.select([self.events], [], [], max(remaining, 0))[0]
+            chunk = os.read(self.events, 65536) if ready else b""
+            if not chunk:
+                raise AssertionError("no child event")
+            self._pending += chunk
+        line, self._pending = self._pending.split(b"\n", 1)
+        return json.loads(line)
+
+    def release(self) -> None:
+        os.write(self.commands, b"release\n")
+
+    def finish(self, timeout: float = 60) -> tuple[int, str, str]:
+        """Close stdin and collect the exit status and both streams."""
+        out, err = self.process.communicate(timeout=timeout)
+        out = self._lines + out
+        return self.process.returncode, out.decode(), err.decode()
+
+    def kill(self) -> None:
+        os.kill(self.process.pid, signal.SIGKILL)
+        assert self.process.wait(timeout=30) == -signal.SIGKILL
+
+    def close(self) -> None:
+        if self.process.poll() is None:
+            os.kill(self.process.pid, signal.SIGKILL)
+        self.process.wait(timeout=30)
+        for stream in (self.process.stdin, self.process.stdout, self.process.stderr):
+            if stream is not None:
+                stream.close()
+        for fd in (self.commands, self.events):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+
+def run(root: Path, workspace: Path, argv: list[str], **kwargs) -> tuple:
+    """One mode to its exit."""
+    mode = Mode(root, workspace, argv, **kwargs)
+    try:
+        assert mode.event()["event"] == "launch"
+        return mode.finish()
+    finally:
+        mode.close()
+
+
+def tui(root: Path, workspace: Path, argv: list[str], policy: str = "1", **extra):
+    return TuiChild(
+        PROGRAM,
+        root,
+        PIPY_TEST_ARGV=json.dumps([*argv, *BASE]),
+        PIPY_TEST_WORKSPACE=str(workspace),
+        PIPY_AUTH_DIR=str(root / "home" / "auth"),
+        **{ENV: policy},
+        **extra,
+    )
+
+
+def requests(root: Path) -> list[str]:
+    """The last user word of every provider request received, in order."""
+    with closing(sqlite3.connect(root / "effects.sqlite")) as db:
+        bodies = [json.loads(b) for (b,) in db.execute("SELECT body FROM providers")]
+    words = []
+    for body in bodies:
+        users = [m for m in body["messages"] if m["role"] == "user"]
+        text = users[-1]["content"]
+        if isinstance(text, list):
+            text = "".join(part.get("text", "") for part in text)
+        words.append(text.split()[-1])
+    return words
+
+
+def once(lines: list[str], text: str) -> int:
+    found = [i for i, line in enumerate(lines) if text in line]
+    assert len(found) == 1, (text, lines)
+    return found[0]
+
+
+def json_runs(out: str) -> list[list[str]]:
+    """The message texts of each run in a JSON stream; every run is whole."""
+    runs: list[list[str]] = []
+    current: list[str] | None = None
+    for line in map(json.loads, out.splitlines()):
+        if line["type"] == "agent_start":
+            assert current is None
+            current = []
+        elif line["type"] == "agent_end":
+            assert current is not None
+            runs.append(current)
+            current = None
+        elif line["type"] == "message_end":
+            assert current is not None
+            content = line["message"]["content"]
+            if not isinstance(content, str):
+                content = "".join(p.get("text", "") for p in content)
+            current.append(content)
+    assert current is None
+    return runs
+
+
+def rpc_texts(messages: list[dict]) -> list[str]:
+    texts = []
+    for message in messages:
+        content = message["content"]
+        if isinstance(content, list):
+            content = "".join(p.get("text", "") for p in content if p["type"] == "text")
+        texts.append(str(content))
+    return texts
+
+
+def viewer_texts(store: Path, workspace: Path) -> list[str]:
+    viewer = open_durable_viewer(store, workspace=workspace)
+    try:
+        return [
+            cast(Any, m.decode()).content.value for m in viewer.completed().messages
+        ]
+    finally:
+        viewer.close()
+
+
+def bucket(root: Path, workspace: Path) -> Path:
+    return default_native_session_dir(
+        workspace.resolve(), sessions_root=root / "state" / "native-sessions"
+    )
+
+
+def stores(root: Path) -> list[Path]:
+    return sorted((root / "state").rglob("*.sqlite"))
+
+
+def viewer_rpc(root: Path, store: Path, workspace: Path, lines: list[dict]) -> list:
+    """``pipy durable rpc --read-only`` with ``lines`` on stdin."""
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            f"import sys;sys.path.insert(0,{str(SRC)!r});"
+            "from pipy_harness.cli import main;sys.exit(main(sys.argv[1:]))",
+            "durable",
+            "rpc",
+            "--read-only",
+            "--store",
+            str(store),
+            "--workspace",
+            str(workspace),
+        ],
+        input="".join(json.dumps(line) + "\n" for line in lines),
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env=environment(root, "1"),
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert SENTINEL not in result.stderr
+    return [json.loads(x) for x in result.stdout.splitlines()]
+
+
+def viewer_keys(root: Path, store: Path, workspace: Path) -> list[str]:
+    """The durable keys the read-only viewer replays."""
+    return [
+        r["durableKey"]
+        for r in viewer_rpc(root, store, workspace, [])
+        if "durableKey" in r
+    ]
+
+
+def assert_private(root: Path, store: Path, *streams: str) -> None:
+    """The store is private, and the sentinel (which the store holds, as
+    the viewer reads it) reaches no other channel."""
+    for path in (store, store.with_name(store.name + "-wal")):
+        if path.exists():
+            assert stat.S_IMODE(path.stat().st_mode) == 0o600, path
+    assert stat.S_IMODE(store.parent.stat().st_mode) == 0o700
+    for stream in streams:
+        assert SENTINEL not in stream
+    # The ordinary routes write no workflow archive record; the lock
+    # directory (activity markers, routes, fences) and the configuration
+    # hold metadata only.
+    archive = root / "state" / "archive"
+    assert not archive.exists() or not [p for p in archive.rglob("*") if p.is_file()]
+    for directory in (root / "locks", root / "config"):
+        for path in directory.rglob("*") if directory.exists() else ():
+            if path.is_file():
+                assert SENTINEL.encode() not in path.read_bytes(), path
+
+
+@pytest.fixture
+def rehearsal(tmp_path, monkeypatch):
+    tmp_path = tmp_path.resolve()
+    for name in ("home", "config", "state"):
+        (tmp_path / name).mkdir()
+    workspace = tmp_path / "work"
+    workspace.mkdir()
+    for name, value in environment(tmp_path, "1").items():
+        monkeypatch.setenv(name, value)
+    # Seven runs: keep the whole transcript in view.
+    monkeypatch.setattr(test_tui_process, "ROWS", 200)
+    return tmp_path, workspace
+
+
+def sdk_turn(root: Path, workspace: Path, path: Path, prompt: str) -> dict:
+    """The ordinary SDK opens ``path`` exactly and submits ``prompt``."""
+    mode = Mode(root, workspace, ["sdk", str(path), prompt])
+    try:
+        assert mode.event()["event"] == "launch"
+        snapshot = mode.event()
+        code, _, err = mode.finish()
+    finally:
+        mode.close()
+    assert code == 0 and SENTINEL not in err, err
+    return snapshot
+
+
+def final_rpc(root: Path, workspace: Path, sid: str) -> tuple[list, list, dict]:
+    """A completed reopen over ``--mode rpc``: the replayed keys, the
+    messages and the session statistics; nothing runs."""
+    sent = requests(root)
+    mode = Mode(root, workspace, [*RPC, "--session", sid])
+    try:
+        assert mode.event()["event"] == "launch"
+        state = mode.ask({"id": "s", "type": "get_state"})["data"]
+        assert state["sessionId"] == sid and state["pendingMessageCount"] == 0
+        listed = mode.ask({"id": "m", "type": "get_messages"})["data"]["messages"]
+        stats = mode.ask({"id": "t", "type": "get_session_stats"})["data"]
+        # Session navigation waits for DE44a2 (DE44e limit 3); an image
+        # attachment is refused before admission (DE44e limit 5).
+        assert mode.ask({"id": "g", "type": "get_tree"})["error"] == "unsupported"
+        image = {"type": "image", "data": "aGk=", "mimeType": "image/png"}
+        attached = mode.ask(
+            {"id": "i", "type": "prompt", "message": "look", "images": [image]}
+        )
+        assert attached["error"] == "unsupported"
+        keys = [r["durableKey"] for r in mode.records if "durableKey" in r]
+        code, _, err = mode.finish()
+    finally:
+        mode.close()
+    assert code == 0 and SENTINEL not in err, err
+    assert requests(root) == sent
+    return keys, rpc_texts(listed), stats
+
+
+def test_fresh_store_handed_forward_through_every_ordinary_mode(rehearsal):
+    root, workspace = rehearsal
+    diagnostics: list[str] = []
+
+    # 1. TUI: a new born-durable store; killed with A in flight.
+    first = tui(root, workspace, [], PIPY_TEST_HOLD="A")
+    try:
+        assert first.event()["event"] == "launch"
+        first.ready_after(b"(new store)")
+        first.type(f"prompt {SENTINEL} A\r")
+        assert first.event()["word"] == "A"
+        os.kill(first.process.pid, signal.SIGKILL)
+        assert first.process.wait(timeout=30) == -signal.SIGKILL
+    finally:
+        first.close()
+    (store,) = stores(root)
+    assert store.parent == bucket(root, workspace)
+    sid = store.stem.split("_", 1)[1]
+    assert requests(root) == ["A"]
+
+    # 2. Print continues it: A is sent again once (DE17) and answered, then B.
+    code, out, err = run(root, workspace, ["-p", "-c", *BASE, "prompt B"])
+    assert (code, out) == (0, "answer-for B\n"), err
+    diagnostics.append(err)
+    assert requests(root) == ["A", "A", "B"]
+
+    # 3. RPC holds C; a steered D is queued behind it.
+    writer = Mode(root, workspace, [*RPC, "-c"], PIPY_TEST_HOLD="C")
+    try:
+        assert writer.event()["event"] == "launch"
+        state = writer.ask({"id": "s0", "type": "get_state"})["data"]
+        assert (state["sessionId"], state["sessionFile"]) == (sid, str(store))
+        prompt = writer.ask({"id": "C", "type": "prompt", "message": "prompt C"})
+        assert prompt["data"] == {"disposition": "started"}
+        assert writer.event()["word"] == "C"
+        steer = writer.ask({"id": "D", "type": "steer", "message": "prompt D"})
+        assert steer["data"]["disposition"] == "queued"
+        state = writer.ask({"id": "s1", "type": "get_state"})["data"]
+        assert state["isStreaming"] is True and state["pendingMessageCount"] == 1
+        listed = writer.ask({"id": "m", "type": "get_messages"})["data"]["messages"]
+        keys = [r["durableKey"] for r in writer.records if "durableKey" in r]
+
+        # Competing writers refuse before any admission.
+        code, out, err = run(root, workspace, ["-p", "-c", *BASE, "prompt X"])
+        assert (code, out, err) == (1, "", "pipy: durable session unavailable: busy\n")
+        code, out, err = run(root, workspace, [*RPC, "-c"])
+        assert (code, out, err) == (1, "", "Durable command unavailable: busy\n")
+        # The passive viewer sees the same messages, queue and keys and
+        # refuses a write.
+        viewed = viewer_rpc(
+            root,
+            store,
+            workspace,
+            [
+                {"id": "v", "type": "prompt", "message": "viewer"},
+                {"id": "s", "type": "get_state"},
+                {"id": "m", "type": "get_messages"},
+            ],
+        )
+        (refused,) = [r for r in viewed if r.get("id") == "v"]
+        assert refused["error"] == "read_only"
+        (seen,) = [r for r in viewed if r.get("id") == "s"]
+        assert seen["data"]["isStreaming"] is True
+        assert seen["data"]["pendingMessageCount"] == 1
+        (messages,) = [r for r in viewed if r.get("id") == "m"]
+        assert messages["data"]["messages"] == listed
+        assert [r["durableKey"] for r in viewed if "durableKey" in r] == keys
+        writer.kill()
+        assert writer.process.stderr is not None
+        diagnostics.append(writer.process.stderr.read().decode())
+    finally:
+        writer.close()
+    assert rpc_texts(listed) == [
+        f"prompt {SENTINEL} A",
+        "answer-for A",
+        "prompt B",
+        "answer-for B",
+        "prompt C",
+    ]
+    assert requests(root) == ["A", "A", "B", "C"]
+
+    # 4. JSON under the kill switch, mid-recovery: the existing store still
+    #    opens durably (DE44a: an existing binding wins). The recovered run
+    #    is shown whole; at its final boundary the steer D starts the
+    #    successor run and E, still queued then, joins it before its first
+    #    request (DE19b placement): one answer for both.
+    code, out, err = run(
+        root, workspace, ["--mode", "json", "-c", *BASE, "prompt E"], policy="0"
+    )
+    assert code == 0, err
+    diagnostics.append(err)
+    assert json_runs(out) == [
+        ["prompt C", "answer-for C"],
+        ["prompt D", "prompt E", "answer-for E"],
+    ]
+    assert requests(root) == ["A", "A", "B", "C", "C", "E"]
+
+    # 5. The ordinary SDK opens the exact store and answers F.
+    snapshot = sdk_turn(root, workspace, store, "prompt F")
+
+    # 6. The TUI reopens with ``-c``: everything once; G answers.
+    last = tui(root, workspace, ["-c"])
+    try:
+        assert last.event()["event"] == "launch"
+        ready = last.ready_after(b"answer-for F")
+        last.type("prompt G\r")
+        last.ready_after(b"answer-for G", after=ready)
+        last.type("\x04")
+        assert last.exited() == 0
+        lines = screen_rows(last)
+    finally:
+        last.close()
+    shown = [once(lines, SENTINEL)] + [once(lines, f"prompt {w}") for w in "BCDEFG"]
+    answers = [once(lines, f"answer-for {w}") for w in "ABCEFG"]
+    assert shown == sorted(shown) and answers == sorted(answers)
+    assert all(p < a for p, a in zip(shown[:3] + shown[4:], answers, strict=True))
+    assert shown[3] < shown[4] and not [x for x in lines if "answer-for D" in x]
+
+    # 7. A completed reopen: every mode reads the same conversation.
+    expected = [f"prompt {SENTINEL} A", "answer-for A"]
+    for word in "BCDEFG":
+        expected.append(f"prompt {word}")
+        if word != "D":
+            expected.append(f"answer-for {word}")
+    replayed, listed, stats = final_rpc(root, workspace, sid)
+    assert listed == expected == viewer_texts(store, workspace)
+    assert [m[1] for m in snapshot["messages"]] == expected[:-2]
+    # Keys are stable across processes: the held writer's and the viewer's
+    # keys open the reopened writer's replay.
+    assert replayed[: len(keys)] == keys
+    assert replayed == viewer_keys(root, store, workspace)
+    # Usage: six answered requests of 20 prompt (4 cached) and 10 output
+    # tokens. The ordinary snapshot counts prompt tokens with the cached
+    # ones (five answers when F settled); RPC counts them apart, as Pi.
+    assert snapshot["usage"] == {"input": 100, "output": 50, "cacheRead": 20}
+    assert stats["tokens"] == {
+        "input": 96,
+        "output": 60,
+        "cacheRead": 24,
+        "cacheWrite": 0,
+        "total": 180,
+    }
+    assert (stats["userMessages"], stats["assistantMessages"]) == (7, 6)
+    # Real calls: one per answered run, plus one resend for each request
+    # cut in flight (A and C).
+    assert requests(root) == ["A", "A", "B", "C", "C", "E", "F", "G"]
+    assert stores(root) == [store]
+    assert not list(root.rglob("*.jsonl"))
+    assert_private(root, store, *diagnostics)
+
+
+LEGACY = "legacy-rehearsal"
+
+
+def legacy_tree(root: Path, workspace: Path) -> Path:
+    """A native tree in the workspace bucket: one turn, an abandoned side
+    branch, then the active branch's second turn."""
+    tree = NativeSessionTree.create(
+        workspace, session_dir=bucket(root, workspace), session_id=LEGACY
+    )
+    try:
+        tree.append_message(
+            AgentUserMessage(ProductContent(f"legacy question {SENTINEL}"))
+        )
+        kept = tree.append_message(
+            AgentAssistantMessage(ProductContent("legacy answer"))
+        )
+        tree.append_message(AgentUserMessage(ProductContent("abandoned side")))
+        tree.append_message(AgentAssistantMessage(ProductContent("side answer")))
+        tree.branch(kept.id)
+        tree.append_message(AgentUserMessage(ProductContent("legacy follow-up")))
+        tree.append_message(AgentAssistantMessage(ProductContent("legacy reply")))
+        assert tree.path is not None
+        return tree.path
+    finally:
+        tree.close_writer()
+
+
+def migrate(root: Path, workspace: Path, action: str) -> dict:
+    """``pipy durable migrate <action>`` in its own process."""
+    profile = ["--provider", "openai", "--model", "gpt-test", "--no-tools"]
+    code, out, err = run(
+        root,
+        workspace,
+        [
+            "durable",
+            "migrate",
+            action,
+            "--session",
+            LEGACY,
+            "--workspace",
+            str(workspace),
+            "--format",
+            "json",
+            *(profile if action == "stage" else ()),
+        ],
+    )
+    assert code == 0 and err == "", err
+    assert SENTINEL not in out
+    return json.loads(out)
+
+
+def branch_texts(path: Path) -> list[str]:
+    tree = NativeSessionTree.open(path, persist=False)
+    return [
+        cast(Any, m.message).content.value
+        for m in tree.get_branch()
+        if isinstance(m, MessageEntry)
+    ]
+
+
+def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
+    root, workspace = rehearsal
+    diagnostics: list[str] = []
+    source = legacy_tree(root, workspace)
+    frozen = source.read_bytes()
+    staged = migrate(root, workspace, "stage")
+    (store,) = stores(root)
+    assert (staged["selected"], staged["store"]) == ("jsonl", str(store))
+    assert migrate(root, workspace, "validate")["entries"] == 6
+    active = migrate(root, workspace, "activate")
+    assert (active["selected"], active["generation"]) == ("sqlite", 1)
+
+    # 1. The ordinary SDK opens the frozen tree's path: its route selects
+    #    the store. The snapshot is the committed view, which projects
+    #    nothing for the imported seed (DE41 seeding, step 4).
+    snapshot = sdk_turn(root, workspace, source, "prompt A")
+    assert [m[1] for m in snapshot["messages"]] == ["prompt A", "answer-for A"]
+    assert source.read_bytes() == frozen
+    # The first request carried the imported branch, not the side branch.
+    with closing(sqlite3.connect(root / "effects.sqlite")) as db:
+        (body,) = [json.loads(b) for (b,) in db.execute("SELECT body FROM providers")]
+    sent = [m["content"] for m in body["messages"] if m["role"] != "system"]
+    assert sent == [
+        f"legacy question {SENTINEL}",
+        "legacy answer",
+        "legacy follow-up",
+        "legacy reply",
+        "prompt A",
+    ]
+
+    # 2. RPC by ID: B held in flight, then killed.
+    writer = Mode(root, workspace, [*RPC, "--session", LEGACY], PIPY_TEST_HOLD="B")
+    try:
+        assert writer.event()["event"] == "launch"
+        state = writer.ask({"id": "s0", "type": "get_state"})["data"]
+        assert (state["sessionId"], state["sessionFile"]) == (LEGACY, str(store))
+        prompt = writer.ask({"id": "B", "type": "prompt", "message": "prompt B"})
+        assert prompt["data"] == {"disposition": "started"}
+        assert writer.event()["word"] == "B"
+        writer.kill()
+        assert writer.process.stderr is not None
+        diagnostics.append(writer.process.stderr.read().decode())
+    finally:
+        writer.close()
+
+    # 3. JSON with ``-c``: the routed session is the latest; B is resent.
+    code, out, err = run(root, workspace, ["--mode", "json", "-c", *BASE, "prompt C"])
+    assert code == 0, err
+    diagnostics.append(err)
+    assert json_runs(out) == [
+        ["prompt B", "answer-for B"],
+        ["prompt C", "answer-for C"],
+    ]
+
+    # 4. Print by unique prefix.
+    code, out, err = run(
+        root, workspace, ["-p", "--session", LEGACY[:10], *BASE, "prompt D"]
+    )
+    assert (code, out) == (0, "answer-for D\n"), err
+    diagnostics.append(err)
+
+    # 5. The TUI paints the imported branch once above the durable rows;
+    #    the abandoned side branch is not shown.
+    last = tui(root, workspace, ["-c"])
+    try:
+        assert last.event()["event"] == "launch"
+        ready = last.ready_after(b"answer-for D")
+        last.type("prompt E\r")
+        last.ready_after(b"answer-for E", after=ready)
+        last.type("\x04")
+        assert last.exited() == 0
+        lines = screen_rows(last)
+    finally:
+        last.close()
+    imported = [SENTINEL, "legacy answer", "legacy follow-up", "legacy reply"]
+    rows = [once(lines, text) for text in imported]
+    for word in "ABCDE":
+        rows += [once(lines, f"prompt {word}"), once(lines, f"answer-for {word}")]
+    assert rows == sorted(rows)
+    assert not [x for x in lines if "abandoned side" in x or "side answer" in x]
+
+    # 6. A completed reopen: RPC, the viewer and the SDK read the rows
+    #    committed after activation; only the terminal paints the imported
+    #    branch (DE44f), the committed view projects nothing for the seed.
+    durable = [t for w in "ABCDE" for t in (f"prompt {w}", f"answer-for {w}")]
+    replayed, listed, stats = final_rpc(root, workspace, LEGACY)
+    assert listed == durable == viewer_texts(store, workspace)
+    assert replayed == viewer_keys(root, store, workspace)
+    assert (stats["userMessages"], stats["assistantMessages"]) == (5, 5)
+    assert requests(root) == ["A", "B", "B", "C", "D", "E"]
+
+    # 7. Reverse after writes: the tree is selected again and holds the
+    #    imported branch and every durable turn (DE41 reverse export).
+    reversed_ = migrate(root, workspace, "reverse")
+    assert (reversed_["selected"], reversed_["generation"]) == ("jsonl", 2)
+    history = [f"legacy question {SENTINEL}", "legacy answer"]
+    history += ["legacy follow-up", "legacy reply", *durable]
+    assert branch_texts(source) == history
+    assert stat.S_IMODE(source.stat().st_mode) == 0o600
+    retained = store.read_bytes()
+
+    # 8. The kill switch after reverse. Under ``1`` ``-c`` stops for a
+    #    choice (DE44a), the retained store refuses a writer by path (DE41
+    #    staged import) and the tree opens by ID with the ordinary
+    #    executor; under ``0`` ``-c`` continues the tree. No durable
+    #    request is made and the store is unchanged.
+    code, out, err = run(root, workspace, ["-p", "-c", *BASE, "after"])
+    assert (code, out) == (2, "") and "is a legacy session" in err
+    code, out, err = run(
+        root, workspace, ["-p", "--session", str(store), *BASE, "after"]
+    )
+    assert (code, out) == (2, "") and "an import stage, not a session" in err
+    fake = ["--native-provider", "fake"]
+    code, out, err = run(
+        root, workspace, ["-p", "--session", LEGACY, *fake, "chosen tree"]
+    )
+    assert code == 0 and out, err
+    code, out, err = run(
+        root, workspace, ["-p", "-c", *fake, "after reverse"], policy="0"
+    )
+    assert code == 0 and out, err
+    assert branch_texts(source)[: len(history)] == history
+    assert [
+        t for t in branch_texts(source) if t in ("chosen tree", "after reverse")
+    ] == [
+        "chosen tree",
+        "after reverse",
+    ]
+    assert viewer_texts(store, workspace) == durable
+    assert store.read_bytes() == retained
+    assert requests(root) == ["A", "B", "B", "C", "D", "E"]
+    assert stores(root) == [store]
+    assert_private(root, store, *diagnostics)

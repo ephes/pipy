@@ -984,6 +984,101 @@ evidence for each supported family and one supported live stream, kill,
 resume, tool, retry and cancel before promotion. Preserve only summary-safe
 receipts. Missing live evidence blocks h. [Required evidence](2026-10-19-durable-execution-plan.md#provider-privacy-and-operational-evidence)
 
+*Status (2026-12-10): DE44g rehearsed; DE44h stays blocked (limits 1, 2
+and 8 below).* `tests/durable/test_adoption_rehearsal.py` runs every
+ordinary entry point as its own process under an explicit
+`PIPY_DURABLE_DEFAULT=1` (private HOME, config, theme, sessions root and
+lock directory; plain `pipy` in the PTY harness of `test_tui_process`).
+A fixture wire records every request it receives and can hold a prompt
+in flight.
+
+- *Fresh store, forward.* `pipy` creates the born-durable store and is
+  SIGKILLed with A in flight; `pipy -p -c` sends A again once (DE17) and
+  answers B; `pipy --mode rpc -c` holds C with a steered D queued, while a
+  competing `pipy -p -c` and a second `--mode rpc -c` refuse `busy` before
+  any admission and `pipy durable rpc --read-only` refuses a write and
+  lists the same messages, queue count and durable keys; RPC is SIGKILLed
+  there; `pipy --mode json -c` under `0` (the kill switch, a fresh process
+  mid-recovery) shows the recovered run whole, then D and E; the ordinary
+  SDK opens the exact store and answers F; `pipy -c` shows every row once
+  and answers G; a later `--mode rpc --session <id>` runs nothing.
+- *Migrated session, reverse order.* A native tree with an abandoned side
+  branch is staged, validated and activated with `pipy durable migrate`
+  (separate processes); the ordinary SDK opens the frozen tree's path,
+  which follows the route (the first request carries the active imported
+  branch only); `--mode rpc --session <id>` is SIGKILLed with B in flight;
+  `--mode json -c` sends B again and answers C; `-p --session <prefix>`
+  answers D; `pipy -c` paints the imported branch once above A–E. `migrate
+  reverse` exports every durable turn to the tree. After it, under `1`,
+  `-c` stops with the legacy choice, the retained store refuses a writer
+  by path (`an import stage, not a session`) and `--session <id>` runs the
+  ordinary executor on the tree; under `0`, `-c` continues the tree. The
+  store stays byte-identical and no durable request is made.
+- *Checked both ways.* The same messages in RPC, the viewer, the SDK
+  snapshot, JSON events and the terminal; the same durable keys in the held
+  writer, the viewer and a later reopen; one queued input in writer and
+  viewer; usage from the same samples (the ordinary snapshot counts prompt
+  tokens with the cached ones, RPC's `get_session_stats` apart, as Pi);
+  real provider requests per prompt (one extra for each request cut in
+  flight); the exact binding (`sessionId`/`sessionFile`, route generation
+  1 then 2); no JSONL tree for the born store; owner-only store, WAL,
+  bucket and export; a sentinel in a prompt and in the tree absent from
+  every stderr, the migrate output, the lock directory (activity markers,
+  route records, fences) and settings; no workflow archive record.
+
+Worker decisions and findings (DE44g):
+
+- *Defect fixed (small and local).* A writer opening a store another
+  process owns was refused `unavailable`, the code of a private storage
+  failure, while `pipy durable inspect` and the viewer say `busy`.
+  `_acquire` now maps the ownership conflict to `busy`, so ordinary print
+  and JSON print `pipy: durable session unavailable: busy`, RPC `Durable
+  command unavailable: busy` and the SDKs raise `DurableProductError("busy")`.
+  No caller relied on `unavailable` there (the store-guard refusal keeps
+  `store_guard_held`).
+- *Queue placement (observed, not changed).* An input admitted while a
+  recovered run still has a steer queued joins the successor run that steer
+  starts at the final boundary (DE19b placement): D and E share one request
+  and one answer.
+- *Processes, not threads.* Every mode is a separate process so that each
+  handover crosses a real lease release, as an operator would run them; the
+  in-process cases stay with DE44c–f.
+- *Telemetry.* The ordinary entry points take no telemetry adapter (their
+  durable sessions use the no-op context); their content-free channels are
+  stderr (with DE39f's report lines on RPC) and the lock directory, which
+  the sentinel check covers. Span content is DE39's evidence
+  (`test_durable_telemetry_*.py`).
+- *Provider evidence.* Workers run offline without provider credentials.
+  Offline wire evidence per supported family is DE26's
+  (`test_product_profiles.py`, `test_provider_checkpoint.py`); the
+  rehearsal adds the ordinary entry points on the fixture wire. Live
+  evidence (one supported provider: stream, kill, resume, tool, retry,
+  cancel) is not captured here.
+- *Limits (asserted or not reachable through the ordinary entry points).*
+  1. No model tools: the routes require `--no-tools -ne` (DE44c limit 8,
+     DE44d limit 2, DE44f limit 1), so cuts in a tool call, spill files and
+     the tool part of the live evidence are not reachable here; DE43g covers
+     the cuts on the explicit commands. Blocks DE44h.
+  2. Imported history: RPC `get_messages`, the viewer, the SDK snapshot and
+     JSON show only rows committed after activation; only the terminal
+     paints the imported branch (DE44f; the committed view projects nothing
+     for the seed, [seeding](../durable-legacy-migration.md#seeding-the-imported-history)).
+     An ordinary RPC or SDK client of a migrated session sees no earlier
+     history. Blocks DE44h for such clients.
+  3. Branches: RPC `get_tree` answers `unsupported` (DE44e limit 3); forks
+     wait for DE44a2.
+  4. Attachments: an RPC image prompt answers `unsupported` (DE44e limit
+     5) and writes nothing; file references refuse by name (DE44c).
+  5. Deletion: an ordinary SQLite session cannot be deleted yet (picker
+     delete refuses, DE44f limit 2, owner DE44a2); a reversed store stays
+     on disk (DE44b limit 2).
+  6. Streaming: answers appear when committed (DE44c limit 1, DE44f limit
+     4).
+  7. Cancel across processes is not rehearsed: SDK cancel and RPC `abort`
+     have their in-process cases in DE44c and DE44e.
+  8. Live provider evidence is missing. Blocks DE44h, as the work order
+     says.
+
 **DE44h — switch.** Change the one unset policy value. Repeat the selector
 matrix and g's public smoke/crash paths with the variable absent, plus a
 switch-0 new session and exact reopen of a switch-1 session. Record the

@@ -3,19 +3,19 @@
   "phase": "task-orphan-missing-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_failed_migration": "c6214d275e768a10005f612902fa02dd955fb10ef9fd80916aba34e29f05fcdc"
+    "orphan_failed_migration": "6f500de931b649fa7b053314772b2c9dbd2a2604905d75f1d0b9600857de5e85"
   },
   "closure": {
-    "CHANGELOG.md": "0be3d1a541754648ff0a860b12ac250ef13a82896f14189c3f9af256b54dcb0f",
+    "CHANGELOG.md": "b2d6bacf7eb8059539bf57f870b3e8338ce72df93915784844fd21a619f4209f",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
     "docs/durable-canonical-codec.md": "5a2056be22ae9b780f79b67bb8c68dd7befac759867af3965340d51a7c9628b6",
     "docs/durable-completed-projection.md": "2bc1e77ec2aa197a28596aa22771983e85e38512c873ec98394e1c4db4d1eb85",
     "docs/durable-generation.md": "d68ac2bf2b07b6c98986af5a1bcc55572dd479117784720801ca95cfc99d7ad6",
-    "docs/durable-headless.md": "e0d0c44814e16d8506451442201bf64105adb022ce5fa795e0b4945f4fce2517",
+    "docs/durable-headless.md": "a0c6d4287634cb17e414fcff10c721b67adbbc93a1f8c6e2327fdb0e119a8688",
     "docs/durable-inspection.md": "8326e239f64c7708ca323c7314b789f820a48ce9b8d91d6d72b894c1f868bd77",
-    "docs/durable-product-session.md": "5ca0bb06fed31aaa42d7e4ce617fd29740858b22005da9c8a4bb8c9a6ea543fa",
+    "docs/durable-product-session.md": "26b447519a7585586b7f960f1f6f8345f9651791d9b07d0f5dea4c4953083297",
     "docs/durable-reference.md": "4bb579c77f6a6b59a973d6b16d6899aa19d52e720b73e434b8b550dff1d90395",
     "docs/durable-restart-parking.md": "7a18102f2f39b9c5f74c4a66f4d76f59b4e03441525672c01efe5dc051f3a511",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
@@ -139,7 +139,7 @@
     "src/pipy_harness/capture.py": "b7dad7389afa4b791cb5114f08f8718e7865e0647c48be01ef831380a674dc78",
     "src/pipy_harness/cli.py": "7a530c79597b47c5d4dd1bafcfed84ea647e03205938dcc4ab38d2528844990f",
     "src/pipy_harness/durable_cli.py": "6328bfc583045ca0adb8a7dcda1b6560eefe3d989953558ab2e6fa4e9e1bbe61",
-    "src/pipy_harness/durable_product_api.py": "d59636712483da51cbc5d073fb75135f5f576486bfc1f47aaaedb69057bfa4ca",
+    "src/pipy_harness/durable_product_api.py": "ee443e8da556938c2ef88321594675da6f99c82c7d57114c3200ac5477627725",
     "src/pipy_harness/exit_signals.py": "608a9c7f2cbb0f3e7439d1c3de58ae6a0dbf7005f29d70e0575ec5fd566f89c8",
     "src/pipy_harness/extensions.py": "24695c5d4c50704330badf3111616134f707a9c93cdcd036fdd7215d1d3594c3",
     "src/pipy_harness/models.py": "bf55b18a0f105b871eeada3a14fc9b84d7b059a3a014dd395434315989156ef3",

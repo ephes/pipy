@@ -295,7 +295,9 @@ inherited history) refuses `json_events` with status 2 in the writer's
 open instead: after the open-time repairs every writer open applies, which
 may persist in the store, and before the activity marker, any admission or
 provider call; print continues such a store. A committed view the store
-cannot read stays `pipy: durable session unavailable: …` (status 1). Under `0` and unset nothing changes for a
+cannot read stays `pipy: durable session unavailable: …` (status 1), and a
+store another process owns as writer refuses `pipy: durable session
+unavailable: busy` (status 1) before any admission. Under `0` and unset nothing changes for a
 new session.
 
 After a crash the session is continued like any other: the next `-c` run

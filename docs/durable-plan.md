@@ -287,6 +287,12 @@ selection with the DE42 terminal session; `-r` under `1` opens one picker
 over both kinds, a migrated session paints its imported branch once, and
 `--no-tools -ne` are required (forks and other unbound flags refuse by name).
 [Plain `pipy`](durable-tui.md#plain-pipy-under-the-durable-policy-de44f)
+DE44g: a cross-mode rehearsal hands a fresh store and a migrated session
+between `pipy`, `-p`, `--mode json`, `--mode rpc` and the ordinary SDK as
+separate processes under `1`, with a competing writer (now refused `busy`),
+a passive viewer, kill-switch reopens and `migrate reverse`; model tools,
+the imported history outside the terminal and live provider evidence still
+block DE44h. [Rehearsal](specs/2026-12-09-durable-de44-slices.md#work-orders-and-acceptance)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

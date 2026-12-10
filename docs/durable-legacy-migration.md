@@ -348,8 +348,10 @@ sends the same, from durable entries:
    an ordinary entry without head) and appends the summary of a seed entry
    that is active in the derived view. A later head marker past the seed
    ends both its messages and its summary, as a new compaction ends the old
-   summary. The committed transcript view projects nothing for the seed:
-   `pipy durable tui` does not paint the imported history yet.
+   summary. The committed transcript view projects nothing for the seed, so
+   RPC `get_messages`, the viewer, the SDK snapshot and JSON events show
+   only rows committed after activation; the terminal (plain `pipy` and
+   `pipy durable tui`) paints the imported branch from the seed (DE44f).
 
 A history the proof refuses opens, but its store takes no input; the
 refusal's `reason` names one of: unreadable staged history, a branch that
@@ -491,8 +493,9 @@ migrator, activation, picker delete and product open in
 
 ## Not yet available
 
-`pipy durable tui` does not paint the imported history (it shows only rows
-committed after activation). Durable generation replaces imported tool
+Only the terminal paints the imported history; RPC `get_messages`, the
+viewer, the SDK snapshot and JSON events show only rows committed after
+activation (DE44g limit 2). Durable generation replaces imported tool
 result images with the ordinary loop's placeholders per request, for a
 model without image input or with `images.blockImages` set
 ([images](durable-generation.md#images-in-requests)); the seed proof uses

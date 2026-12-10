@@ -475,7 +475,7 @@ The factories and `DurableProductSession`, `DurableHostTransaction`,
 | Operation | Committed meaning |
 | --- | --- |
 | `await create_durable_product_session(path, workspace=..., profile=...)` | Create one empty product header and actual ownerless conversation together. |
-| `await open_durable_product_session(path, workspace=..., profile=None, selection=None)` | Open the existing product store, including an empty one. Adopt a validated DE18a key when present. |
+| `await open_durable_product_session(path, workspace=..., profile=None, selection=None)` | Open the existing product store, including an empty one. Adopt a validated DE18a key when present. Refuse `busy` while another owner holds the store. |
 | `await product.submit(text_or_user_message, request_id=None, when_idle=None, when_busy=None)` | Start an idle run or queue input in the active conversation. Return the numeric admission receipt. Behind items a failed run kept, commit the input queued and the final boundary together; the receipt then has no entry or generation until a boundary places it. `when_idle="reject"` refuses an idle conversation with `idle` before any write. |
 | `await product.submit_continue(request_id=None)` | In an idle conversation, place kept queued items and start a run with them and the continue, adding no entry. Return its receipt (`entry_id` is `None`). `busy` while a run is active. |
 | `await product.commit(callback)` | Run `callback(host_tx)` in one commit: in-commit admission, `host.` documents and display-only entries together ([host commit](#host-commit-de43e)). |
