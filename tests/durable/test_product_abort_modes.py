@@ -1,8 +1,8 @@
 """DE43c4: ``abort`` through ``pipy durable rpc`` and SIGKILL around its commit.
 
 RPC answers ``abort`` once the run's cleanup has retired, after the events
-it committed; ``abort_retry`` and the settings keep refusing
-``incompatible`` (``test_durable_rpc.py``). The cuts (SQLite, the hook
+it committed; ``abort_retry`` keeps refusing ``incompatible``
+(``test_durable_rpc.py``). The cuts (SQLite, the hook
 blocks after the kill) fall on both sides of the abort's one commit, which
 marks the run and withdraws the queued input, through RPC and the sync SDK:
 before it the next process finishes the run and its follow-up, after it the

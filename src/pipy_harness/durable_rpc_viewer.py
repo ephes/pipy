@@ -46,6 +46,7 @@ from pipy_harness.durable_rpc import (
     respond_error,
     session_stats,
 )
+from pipy_harness.durable_rpc_settings import SETTINGS_COMMANDS
 from pipy_harness.durable_viewer import (
     POLL_SECONDS,
     DurableViewer,
@@ -71,6 +72,7 @@ WRITE_COMMANDS = frozenset(
         "abort",
         "compact",
         *_PRODUCT_CONTROLS,
+        *SETTINGS_COMMANDS,
     }
 )
 

@@ -50,8 +50,11 @@ call. The main thread reads stdin and dispatches one command at a time.
   conversation's live work and withdraws its queued inputs, the run ends
   ``aborted``; the response follows once its cleanup has retired and its
   committed events are written.
-- Remaining controls (``abort_retry`` and the model/thinking/queue/auto
-  settings) report that counterpart's refusal (DE43c4: ``incompatible``).
+- The configuration commands (``set_model``, ``cycle_model``, the
+  thinking, queue-mode, auto-compaction and auto-retry commands, DE43c5)
+  call the product's ``configure`` (``durable_rpc_settings.py``);
+  ``get_state`` reports the effective configuration.
+- ``abort_retry`` reports the product's refusal (DE43c4: ``incompatible``).
   Every other command answers the error ``unsupported``. Product refusals
   are reported with their ``DurableProductError`` code as the response's
   ``error``.
@@ -79,6 +82,16 @@ from pipy_harness.durable_product_api import (
     DurableProductSession,
     create_durable_product_session,
     open_durable_product_session,
+)
+from pipy_harness.durable_rpc_settings import (
+    SETTINGS_COMMANDS,
+    CatalogModels,
+    ModelSource,
+    argument_error,
+    model,
+    next_level,
+    next_model,
+    setting,
 )
 from pipy_harness.durable_sync_api import _LoopOwner
 from pipy_harness.native.agent.events import AgentEvent
@@ -113,7 +126,6 @@ from pipy_harness.native.durable.completed_values import (
     CompletedSnapshot,
 )
 from pipy_harness.native.durable.event_projection import CommittedEventProjection
-from pipy_harness.native.durable.inbox import DEFAULT_QUEUE_MODES
 from pipy_harness.native.durable.inspection_values import InspectionPage
 from pipy_harness.native.durable.product_values import DurableProductError
 from pipy_harness.native.durable.tool_execution import ToolRegistration
@@ -130,17 +142,10 @@ UNSUPPORTED = "unsupported"
 DRAIN_TIMEOUT = 120.0
 
 
-# Remaining DE43c refusals. Explicit inputs, abort and compaction have handlers.
+# Remaining DE43c refusals. Explicit inputs, abort, compaction and the
+# configuration commands (DE43c5) have handlers.
 _PRODUCT_CONTROLS: dict[str, str] = {
     "abort_retry": "abort_retry",
-    "set_model": "configure",
-    "cycle_model": "configure",
-    "set_thinking_level": "configure",
-    "cycle_thinking_level": "configure",
-    "set_steering_mode": "configure",
-    "set_follow_up_mode": "configure",
-    "set_auto_compaction": "configure",
-    "set_auto_retry": "configure",
 }
 
 
@@ -291,18 +296,17 @@ class DurableRpcServer:
         *,
         store: Path,
         workspace: Path,
-        model: tuple[str, str],
-        thinking: str | None,
         stdin: TextIO,
         stdout_buffer: BinaryIO,
         error_stream: TextIO,
         drain_timeout: float = DRAIN_TIMEOUT,
+        models: ModelSource | None = None,
     ) -> None:
         self._open_product = open_product
+        # Where ``set_model``/``cycle_model`` find models (DE43c5).
+        self._models = models
         self.store = store
         self._workspace = workspace
-        self._model = {"provider": model[0], "id": model[1]}
-        self._thinking = thinking or "off"
         self._stdin = stdin
         self._writer = JsonlWriter(stdout_buffer)
         self._error = error_stream
@@ -448,6 +452,13 @@ class DurableRpcServer:
         if reader is not None:
             data = self._call(lambda: reader(self))
             self._respond(cid, ctype, data)
+            return
+        if ctype in SETTINGS_COMMANDS:
+            error = argument_error(ctype, command)
+            if error is not None:
+                self._respond_error(cid, ctype, error)
+                return
+            self._call(lambda: self._configure(cid, ctype, command))
             return
         if ctype in _PRODUCT_CONTROLS:
             self._call(lambda: self._control(_PRODUCT_CONTROLS[ctype]))
@@ -860,6 +871,79 @@ class DurableRpcServer:
         assert product is not None
         await getattr(product, method)()
 
+    async def _configure(self, cid: Any, ctype: str, command: dict[str, Any]) -> None:
+        """A configuration command (DE43c5): one ``configure`` commit, the
+        ordinary response, then ``thinking_level_changed`` when the effective
+        level changed."""
+        product, gate = self._product, self._gate
+        assert product is not None and gate is not None
+        before = await product.configuration()
+        data: Any = None
+        if ctype in ("set_model", "cycle_model"):
+            target = await self._model_target(ctype, command, before)
+            if target is not None:
+                models = self._models
+                found = (
+                    None
+                    if models is None
+                    else await asyncio.to_thread(models.profile, *target)
+                )
+                if found is None:
+                    async with gate:
+                        self._respond_error(cid, ctype, "unknown provider/model")
+                    return
+                await product.configure(profile=found)
+                after = await product.configuration()
+                data = model(after.provider, after.model)
+                if ctype == "cycle_model":
+                    data = {
+                        "model": data,
+                        "thinkingLevel": after.thinking,
+                        "isScoped": False,
+                    }
+        elif ctype == "cycle_thinking_level":
+            profile = product._profile
+            level = next_level(
+                None if profile is None else profile._driver.spec, before.thinking
+            )
+            if level is not None:
+                await product.configure(thinking=level)
+                data = {"level": level}
+        else:
+            await product.configure(**setting(ctype, command))
+        after = await product.configuration()
+        async with gate:
+            self._respond_configured(cid, ctype, data)
+            if after.thinking != before.thinking:
+                self._writer.write_line(
+                    {"type": "thinking_level_changed", "level": after.thinking}
+                )
+
+    async def _model_target(
+        self, ctype: str, command: dict[str, Any], before: Any
+    ) -> tuple[str, str] | None:
+        """``set_model``'s provider/model, or the model ``cycle_model``
+        moves to (``None``: nothing to cycle to)."""
+        if ctype == "set_model":
+            return command["provider"], command["modelId"]
+        models = self._models
+        available = [] if models is None else await asyncio.to_thread(models.available)
+        return next_model(available, (before.provider, before.model))
+
+    def _respond_configured(self, cid: Any, ctype: str, data: Any) -> None:
+        if data is None and ctype.startswith("cycle_"):
+            # Pi's ``... | null``: nothing to cycle to answers ``data: null``.
+            record: dict[str, Any] = {
+                "type": "response",
+                "command": ctype,
+                "success": True,
+            }
+            if cid is not None:
+                record = {"id": cid, **record}
+            self._writer.write_line({**record, "data": None})
+        else:
+            self._respond(cid, ctype, data)
+
     async def _view(self) -> CompletedSnapshot:
         watch = self._watch
         assert watch is not None
@@ -888,18 +972,20 @@ class DurableRpcServer:
 
     async def _get_state(self) -> dict[str, Any]:
         snapshot = await self._view()
-        steering, follow_up = DEFAULT_QUEUE_MODES
+        product = self._product
+        assert product is not None
+        configured = await product.configuration()
         return {
-            "model": dict(self._model),
-            "thinkingLevel": self._thinking,
+            "model": model(configured.provider, configured.model),
+            "thinkingLevel": configured.thinking,
             "isStreaming": self._streaming(),
             "isCompacting": await self._product_compacting(),
-            "steeringMode": steering,
-            "followUpMode": follow_up,
+            "steeringMode": configured.steering_mode,
+            "followUpMode": configured.follow_up_mode,
             "sessionFile": str(self.store),
             "sessionId": str(snapshot.conversation_id),
             "sessionName": None,
-            "autoCompactionEnabled": False,
+            "autoCompactionEnabled": configured.auto_compaction,
             "messageCount": len(committed_messages(snapshot)),
             "pendingMessageCount": snapshot.pending_input_count,
         }
@@ -1061,11 +1147,10 @@ def run_durable_rpc(
         open_product,
         store=command.store,
         workspace=workspace,
-        model=(command.provider, command.model),
-        thinking=command.thinking,
         stdin=sys.stdin if stdin is None else stdin,
         stdout_buffer=sys.stdout.buffer if stdout_buffer is None else stdout_buffer,
         error_stream=errors,
+        models=CatalogModels(command),
     )
     try:
         return server.run()

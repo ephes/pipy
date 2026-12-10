@@ -210,6 +210,29 @@ does not wait for it. After a SIGKILL behind the mark's commit the next
 reason, and the CLI reports a completed generation whose run ended unanswered
 as failed.
 
+`configure()` (DE43c5, Pi `Conversation.configure` and the harness settings)
+stores `thinking`, `steering_mode`, `follow_up_mode` (`"all"` or
+`"one-at-a-time"`), `auto_compaction` and `auto_retry` in one commit to the
+session document `pipy.product.settings`; `None` keeps a field, another
+option refuses `incompatible`, a bad value `invalid_request`, before any
+write. The settings apply while a run executes and while idle: queue modes at
+the next inbox boundary (read inside that boundary's commit, also by a
+reopened process or after a SIGKILL), the thinking level at the next prepare
+(a prepared request keeps its own), auto-compaction at the next prepare's
+threshold check (over the `settings` source's `compaction.enabled`) and
+auto-retry at the next failed attempt (over the profile's retry policy).
+`configure(profile=…)` with a profile for another model rebinds the store:
+while every task is terminal, one commit replaces the header's selection
+and request template and keeps the previous one in its `bindings` for the
+runs it seeded; the session then runs with the new profile. While anything
+is live it refuses `busy` without a write; a product opened without a
+profile refuses `profile_required`. Afterwards the store opens only with a
+profile for the new selection (`incompatible` otherwise; pipy versions
+before DE43c5 refuse a rebound store), and a retry of a run from before the
+change refuses `incompatible`. `configuration()` returns the effective
+`DurableConfiguration`: provider and model from the header, the stored
+settings over the host's (thinking `off` when neither sets one).
+
 A store whose latest generation failed, faulted, was aborted or orphaned
 before DE19d still has an active run with placed inputs. Opening it ends that
 run from the committed outcome in one commit, without applying

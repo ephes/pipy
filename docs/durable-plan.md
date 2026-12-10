@@ -236,7 +236,7 @@ with events from committed facts keyed by `durableKey`; a killed RPC process
 hands its run to the next one without a repeated effect.
 [Durable JSON/RPC](durable-rpc.md) DE43c2 exposes keyed `steer` and `follow_up` on an active run in RPC and both SDKs.
 DE43c3 adds busy `prompt`, SDK `submit` and host-commit admission. DE29h serves
-manual compaction. DE43c4 adds `abort` on RPC and both SDKs (the host's conversation abort now reaches a bare generation root); retry abort and the settings keep refusing `incompatible`. A read-only viewer (DE43d,
+manual compaction. DE43c4 adds `abort` on RPC and both SDKs (the host's conversation abort now reaches a bare generation root); retry abort keeps refusing `incompatible`. DE43c5 makes configuration durable on RPC and both SDKs (a settings document read at the inbox boundaries and at prepare; a model change rebinds the header selection while nothing is live). A read-only viewer (DE43d,
 option A) reads a store beside its live writer without the lease.
 [Read-only viewer](durable-viewer.md) The host commit (DE43e,
 `commit(callback)` on both SDKs) admits with `host.` document writes and

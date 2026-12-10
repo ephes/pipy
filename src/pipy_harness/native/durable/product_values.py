@@ -171,6 +171,20 @@ class DurableRunSelection:
             raise DurableProductError("invalid_request")
 
 
+@dataclass(frozen=True, slots=True)
+class DurableConfiguration:
+    """The effective configuration of a product session (DE43c5): the
+    header's selection, the stored settings over the host's."""
+
+    provider: str
+    model: str
+    thinking: str
+    steering_mode: str
+    follow_up_mode: str
+    auto_compaction: bool
+    auto_retry: bool
+
+
 @dataclass(frozen=True, slots=True, repr=False)
 class DurableRunResult:
     task_id: int
@@ -254,6 +268,8 @@ class DurableProviderProfile:
         after_failed_run: str = "keep",
         *,
         agent: bool = False,
+        thinking_source: Callable[[], str | None] | None = None,
+        retry_source: Callable[[], bool | None] | None = None,
     ) -> Task[Any, Any, Any]:
         return _generation_definition(
             replace(
@@ -262,6 +278,8 @@ class DurableProviderProfile:
                 queue_modes=queue_modes,
                 after_failed_run=after_failed_run,
                 agent=agent,
+                thinking_source=thinking_source,
+                retry_source=retry_source,
             )
         )
 

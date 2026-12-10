@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .definition_generation import DefinitionBinding, DefinitionGeneration
 from .session import SessionClosedError, SessionFailed
@@ -11,6 +11,7 @@ from .task_values import identity
 
 if TYPE_CHECKING:
     from .scheduler import TaskScheduler
+    from .tasks import Task
 
 
 def _ready(failure: BaseException | None, closed: bool, opened: bool) -> None:
@@ -117,3 +118,48 @@ def _publish(
 
     method = "remove_definition" if incoming is None else "install_definition"
     return scheduler._session._on_line_sync(method, change)
+
+
+def rebind_builtins(
+    scheduler: TaskScheduler, definitions: tuple[Task[Any, Any, Any], ...]
+) -> None:
+    """Replace built-in definitions (``pi.generation``, ``pi.tool``,
+    ``pi.compaction``) of an opened scheduler that runs nothing (DE43c5: a
+    product's model change rebinds them to its new header selection).
+
+    Extension definitions and their installers stay; a registry sync keeps
+    the replaced built-ins (it reuses every reserved binding). Called on the
+    Session line, so no commit or dispatch reads a half-replaced catalog.
+    """
+    from .definition_generation import RESERVED
+    from .run_slots import lanes
+
+    incoming = [DefinitionBinding.own(task) for task in definitions]
+    if any(identity(b.captured.name) not in RESERVED for b in incoming):
+        raise ValueError("Only built-in task definitions are rebound")
+
+    def change() -> None:
+        while True:
+            with scheduler._guard:
+                failure = scheduler._owner._failure
+                closed = scheduler._owner._line_sealed or scheduler._host_done
+                opened = scheduler._opened
+                busy = bool(lanes(scheduler)) or scheduler._draining
+                previous = scheduler._definition_generation
+            _ready(failure, closed, opened)
+            if busy:
+                raise RuntimeError("Task scheduler is busy")
+            entries = dict(previous.bindings)
+            for binding in incoming:
+                entries[identity(binding.captured.name)] = binding
+            candidate = DefinitionGeneration(entries.values(), previous.installers)
+            with scheduler._guard:
+                if scheduler._definition_generation is previous and not (
+                    lanes(scheduler) or scheduler._draining
+                ):
+                    scheduler._definition_generation = candidate
+                    scheduler._refused_rounds.clear()
+                    return
+            del previous, candidate, entries
+
+    scheduler._session._on_line_sync("rebind_builtins", change)

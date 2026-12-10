@@ -50,6 +50,7 @@ from pipy_harness.native.durable.product_compaction import DurableCompaction
 from pipy_harness.native.durable.product_values import (
     DurableAdjudication,
     DurableAdmission,
+    DurableConfiguration,
     DurableProductError,
     DurableProviderProfile,
     DurableRunResult,
@@ -85,6 +86,7 @@ __all__ = [
     "DurableAdmission",
     "DurableAdjudication",
     "DurableCompaction",
+    "DurableConfiguration",
     "DurableProductError",
     "DurableProviderProfile",
     "DurableRunResult",

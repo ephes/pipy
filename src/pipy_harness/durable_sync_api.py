@@ -29,7 +29,7 @@ import threading
 from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from types import TracebackType
-from typing import TypeVar
+from typing import Any, TypeVar
 
 from pipy_harness.durable_product_api import (
     DurableHostTransaction,
@@ -61,6 +61,7 @@ from pipy_harness.native.durable.product_forks import DEFAULT_TREE_LIMIT
 from pipy_harness.native.durable.product_values import (
     DurableAdjudication,
     DurableAdmission,
+    DurableConfiguration,
     DurableProductError,
     DurableProviderProfile,
     DurableRunResult,
@@ -436,15 +437,20 @@ class DurableSyncSession:
         future.add_done_callback(lambda done: done.cancelled() or done.exception())
         return future
 
+    def configure(self, **options: Any) -> None:
+        """Store configuration in one commit (async ``configure``, DE43c5)."""
+        self._call(lambda: self._product.configure(**options))
+
+    def configuration(self) -> DurableConfiguration:
+        """The effective configuration (async ``configuration``, DE43c5)."""
+        return self._call(self._product.configuration)
+
     # -- refused controls -----------------------------------------------------
 
     def inject(self, *args: object, **kwargs: object) -> None:
         raise UnsupportedDurableCapability
 
     def abort_retry(self, *args: object, **kwargs: object) -> None:
-        raise UnsupportedDurableCapability
-
-    def configure(self, *args: object, **kwargs: object) -> None:
         raise UnsupportedDurableCapability
 
     # -- lifetime -------------------------------------------------------------

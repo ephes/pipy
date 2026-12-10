@@ -86,6 +86,7 @@ def header(storage: Storage, path: Path, workspace: Path) -> Tree:
                 "legacy_seed",
                 "session_id",
                 "verification",
+                "bindings",
             }
         )
         != {
@@ -113,14 +114,23 @@ def header(storage: Storage, path: Path, workspace: Path) -> Tree:
     ):
         raise DurableProductError("incompatible")
     safe_integer(value["conversation"])
-    selected = value["selection"]
+    _profile(value, _selection(value, workspace), workspace)
+    _bindings(value, workspace)
+    _structure(storage, value)
+    return cast(Tree, value)
+
+
+def _selection(binding: Tree, workspace: Path) -> AgentProviderRequestSnapshot:
+    """A selection binding's request template, checked against its
+    selection (provider, model, API family)."""
+    selected = binding["selection"]
     if (
         type(selected) is not list
         or len(selected) != 3
         or any(type(s) is not str for s in selected)
     ):
         raise DurableProductError("incompatible")
-    template = decode_canonical(value["template"])
+    template = decode_canonical(binding["template"])
     if type(template) is not AgentProviderRequestSnapshot:
         raise DurableProductError("incompatible")
     request = template.request
@@ -134,9 +144,49 @@ def header(storage: Storage, path: Path, workspace: Path) -> Tree:
         or request.provider_header_callback is not None
     ):
         raise DurableProductError("incompatible")
-    _profile(value, template, workspace)
-    _structure(storage, value)
-    return cast(Tree, value)
+    return template
+
+
+def _bindings(value: Tree, workspace: Path) -> None:
+    """DE43c5: the selection bindings a model change replaced, oldest
+    first. Each holds the generations up to ``through`` (its newest task
+    when it was replaced); openers that predate the key refuse the store."""
+    if "bindings" not in value:
+        return
+    found = value["bindings"]
+    if type(found) is not list or not found:
+        raise DurableProductError("incompatible")
+    last = 0
+    for binding in found:
+        if type(binding) is not dict or set(binding) != {
+            "through",
+            "selection",
+            "template",
+        }:
+            raise DurableProductError("incompatible")
+        through = safe_integer(binding["through"])
+        if through < last:
+            raise DurableProductError("incompatible")
+        last = through
+        _profile(
+            {**value, "selection": binding["selection"]},
+            _selection(binding, workspace),
+            workspace,
+        )
+
+
+def template_for(value: Tree, run_id: int) -> Any:
+    """The encoded template the run ``run_id`` was seeded from: the binding
+    in force when its first generation was created (DE43c5)."""
+    for binding in value.get("bindings", ()):
+        if run_id <= binding["through"]:
+            return binding["template"]
+    return value["template"]
+
+
+def earlier_binding(value: Tree, run_id: int) -> bool:
+    """Whether ``run_id`` was seeded before a model change."""
+    return any(run_id <= b["through"] for b in value.get("bindings", ()))
 
 
 def _profile(
@@ -297,7 +347,7 @@ def _continue_run(storage: Storage, value: Tree, run: Tree, latest: int) -> None
     root = storage.task(TaskId(latest))
     if root is None:
         raise DurableProductError("incompatible")
-    validate_generation(cast(Tree, root.to_tree()), value, value["template"])
+    validate_generation(cast(Tree, root.to_tree()), value, template_for(value, latest))
 
 
 def _opener(storage: Storage, cid: int, run: Tree, seed_entry: int) -> None:
@@ -744,7 +794,7 @@ def bound_seed(
         {k: expected_entry[k] for k in entry}
     ):
         raise DurableProductError("incompatible")
-    template = decode_canonical(value["template"])
+    template = decode_canonical(template_for(value, value["initial_generation"]))
     if type(template) is not AgentProviderRequestSnapshot:
         raise DurableProductError("incompatible")
     expected = seed(template, message)

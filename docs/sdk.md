@@ -214,8 +214,10 @@ the manual compaction result. `abort()` (DE43c4) marks the conversation's
 live work and blocks until an executing `resume()` has retired it; an idle
 run ends `aborted` on the next `resume()`, like the async `abort()`
 ([product session](durable-product-session.md)).
-`abort_retry`, `configure` and `inject` raise
-`UnsupportedDurableCapability` (`incompatible`). [`pipy durable rpc`](durable-rpc.md)
+`configure(...)` and `configuration()` (DE43c5) store and read the durable
+configuration like the async methods
+([product session](durable-product-session.md)). `abort_retry` and `inject`
+raise `UnsupportedDurableCapability` (`incompatible`). [`pipy durable rpc`](durable-rpc.md)
 serves the same store over the ordinary RPC framing, and
 `open_durable_viewer` reads it read-only beside a live writer without the
 lease ([read-only viewer](durable-viewer.md)). `commit(callback)` runs the

@@ -7,8 +7,9 @@ live foreground work and withdraws its queued inputs in one commit; the
 generation's abort handler ends the run ``aborted``. ``abort()`` executes
 nothing: while a ``resume()`` executes, its scheduler runs the cleanup and
 both calls return the aborted run; otherwise the next ``resume()`` does.
-Before writing it makes the checks a resume makes. ``abort_retry`` and the
-configuration controls keep refusing ``incompatible``.
+Before writing it makes the checks a resume makes. ``abort_retry`` keeps
+refusing ``incompatible``, as ``configure`` does for an option it does not
+know (its options are in ``test_product_configure.py``, DE43c5).
 
 Memory and SQLite through the ``stores`` fixture; the RPC and the SIGKILL
 cuts are in ``test_product_abort_modes.py``.

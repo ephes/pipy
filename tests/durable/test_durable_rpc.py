@@ -93,6 +93,7 @@ class Client:
         drain_timeout: float = 30.0,
         settings=None,
         default_tools: bool = False,
+        models=None,
     ) -> None:
         from pipy_harness.durable_rpc import DurableRpcServer
 
@@ -126,12 +127,11 @@ class Client:
             open_product,
             store=path,
             workspace=root,
-            model=("openai", "gpt-test"),
-            thinking=None,
             stdin=self._server_in,
             stdout_buffer=self._server_out,
             error_stream=self._error,
             drain_timeout=drain_timeout,
+            models=models,
         )
         self.records: queue.Queue[dict[str, Any]] = queue.Queue()
         self.seen: list[dict[str, Any]] = []
@@ -398,18 +398,9 @@ def test_prompt_while_a_run_executes_queues_a_follow_up(client):
 
 
 # Controls still awaiting a durable product implementation (DE43c4: retry
-# abort and configuration stay refused; ``abort`` has its own tests).
-BUSY_CONTROLS = (
-    "abort_retry",
-    "set_model",
-    "cycle_model",
-    "set_thinking_level",
-    "cycle_thinking_level",
-    "set_steering_mode",
-    "set_follow_up_mode",
-    "set_auto_compaction",
-    "set_auto_retry",
-)
+# abort stays refused; ``abort`` and the configuration commands, DE43c5,
+# have their own tests).
+BUSY_CONTROLS = ("abort_retry",)
 
 
 def test_busy_controls_report_the_product_refusal_while_running_and_idle(client):
@@ -590,8 +581,6 @@ def test_missing_profile_or_store_fails_before_reading(tmp_path):
             refuse,
             store=tmp_path / "product.sqlite",
             workspace=tmp_path,
-            model=("openai", "gpt-test"),
-            thinking=None,
             stdin=stdin,
             stdout_buffer=stdout,
             error_stream=error,

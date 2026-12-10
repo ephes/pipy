@@ -54,6 +54,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
   sandbox failure "the worker ended by signal <n>"; when the host is
   closing within 2 seconds, nothing is stored and the script is replayed
   after the restart. See `docs/durable-tools.md`.
+- Durable configuration (DE43c5): `DurableProductSession.configure()` /
+  `configuration()`, the same on `DurableSyncSession`, and the
+  `set_steering_mode`, `set_follow_up_mode`, `set_auto_compaction`,
+  `set_auto_retry`, `set_thinking_level`, `cycle_thinking_level`,
+  `set_model` and `cycle_model` commands of `pipy durable rpc` store the
+  queue modes, auto-compaction, auto-retry and thinking level in one commit
+  to a durable settings document, effective at the next inbox boundary,
+  prepare or failed attempt while a run executes and while idle, and kept
+  across reopens. A model change rebinds the store's header selection while
+  nothing is live (`busy` otherwise); `get_state` reports the effective
+  configuration. `abort_retry` keeps refusing `incompatible`.
 - `abort` on the durable product (DE43c4): `DurableProductSession.abort()`,
   `DurableSyncSession.abort()` and the `abort` command of `pipy durable rpc`
   mark the conversation's live work and withdraw its queued inputs in one
@@ -75,6 +86,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   migrated.
   Stop older pipy binaries before migrating. See
   `docs/durable-legacy-migration.md`.
+  `abort_retry` and the configuration controls kept refusing `incompatible`
+  until DE43c5.
 - A durable `codemode` call resumes after a restart (DE36b): once the
   rerun has replayed its journal (or, without journal entries, once the
   script's first run waits), it checks every call it holds against the

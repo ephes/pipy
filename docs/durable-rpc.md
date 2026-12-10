@@ -31,7 +31,7 @@ dying); the next mode opens the same path.
 | --- | --- |
 | `prompt` | Admits the message with the request `id` as its request ID, answers `{"disposition": "started"}` for a placed input or `{"disposition": "queued"}` for a receipt without a run, which is an input waiting for placement when first admitted. RPC drives the run; while a `compact` here drives runs from items a failed run kept, RPC starts no resume beside it: the compaction drives a prompt queued on its run, and the last pending `compact` here starts the resume for what remains. A `compact` sent while a run executed here drives nothing a later prompt starts, so that prompt resumes at once and its resume finishes the compaction; while such a `compact` drives what that run left (after it ended), it counts as an idle one. Resending a prompt with the same string `id` returns the same submission and runs nothing twice; the disposition then reflects the stored receipt, not its settlement, so a replay of an input that was withdrawn or settled `unanswered` before any boundary placed it still answers `queued` (one placed before its run failed keeps its run and answers `started`) (`pendingMessageCount` and the event stream show the committed state); a prompt without a string `id` is not deduplicated. `images` are refused (`unsupported`). |
 | `bash`, `abort_bash` | As `--mode rpc` (DE43f): the command runs in the workspace through the same allowlisted command sandbox, with the same `bash_execution_update` deltas and the same response; `abort_bash` cancels running commands. Before answering, the execution is recorded as a `bashExecution` display-only entry through the host commit, so every mode that opens the store shows it; see below. |
-| `get_state` | From the completed view: `messageCount` counts committed entries and recorded bash executions, `pendingMessageCount` counts queued input submissions (including items a failed run kept), `isStreaming` is true while a run executes here (a resume RPC started, while it holds the product control and until it returns) and its written events have not ended it; it stays false for a run only a `compact` drives, also while a resume waits behind that compaction (the compaction's own state is `isCompacting`). `steeringMode` / `followUpMode` are the durable queue defaults (`one-at-a-time`), `isCompacting` is true while the committed `pipy.live` lists a compaction (DE29h), `autoCompactionEnabled` is false, `sessionId` is the store's conversation ID. |
+| `get_state` | From the completed view: `messageCount` counts committed entries and recorded bash executions, `pendingMessageCount` counts queued input submissions (including items a failed run kept), `isStreaming` is true while a run executes here (a resume RPC started, while it holds the product control and until it returns) and its written events have not ended it; it stays false for a run only a `compact` drives, also while a resume waits behind that compaction (the compaction's own state is `isCompacting`). `model`, `thinkingLevel`, `steeringMode`, `followUpMode` and `autoCompactionEnabled` are the effective configuration (DE43c5: the header's selection, the stored settings over the host's; `thinkingLevel` is `off` when neither sets one), `isCompacting` is true while the committed `pipy.live` lists a compaction (DE29h), `sessionId` is the store's conversation ID. |
 | `get_messages` | The committed conversation entries (user, assistant, tool result) in the ordinary message shape, with each recorded bash execution as a `bashExecution` message (`command`, `output`, `exitCode`, `cancelled`, `truncated`, as Pi lists its bash executions) at its committed place. |
 | `get_last_assistant_text` | The last committed assistant text, or `null`. |
 | `get_session_stats` | Message counts from the committed entries (`totalMessages` includes recorded bash executions); tokens and cost from the committed usage settlements. |
@@ -39,7 +39,8 @@ dying); the next mode opens the same path.
 | `compact` | DE29h: the product's `compact(customInstructions)`, answered once the compaction is terminal with Pi's `CompactionResult` (`{"submissionId": …}`, or `{}` when there was nothing to compact); a compaction that did not complete answers the error `compaction <status> (<reason>)`, a product refusal its code. Other commands are served meanwhile; EOF waits for it as for a run. The server opens the store without `settings`, so the policy is Pi's with `enabled: false`. |
 | `steer`, `follow_up` | Queue a nonempty text `message` for the active run. The acknowledgement carries the submission ID. See busy controls below. |
 | `abort` | DE43c4: the product's `abort()`. One commit marks the conversation's live work (the run's generation, its tool calls, a live compaction) and withdraws its queued inputs (`unanswered`/`aborted`); the run ends `aborted`. The response (`{"type":"response","command":"abort","success":true}`) follows once that work has physically retired and the events it committed (the run's `agent_end`) are written. With nothing live it only withdraws queued inputs (with none, it writes nothing) and succeeds. When marked work is left after the cleanup resume (it refused, such as `selection_required` for an authorized retry), the response is that refusal. See below. |
-| `abort_retry`, `set_model`, `cycle_model`, `set_thinking_level`, `cycle_thinking_level`, `set_steering_mode`, `set_follow_up_mode`, `set_auto_compaction`, `set_auto_retry` | Busy controls (DE43c4): the durable product counterpart's refusal, `incompatible`, while a run executes and while idle; see below. |
+| `set_steering_mode`, `set_follow_up_mode`, `set_auto_compaction`, `set_auto_retry`, `set_thinking_level`, `cycle_thinking_level`, `set_model`, `cycle_model` | DE43c5: the product's `configure`, while a run executes and while idle (a model change only while nothing is live); see [configuration](#configuration-de43c5). |
+| `abort_retry` | The durable product counterpart's refusal, `incompatible` (DE43c4), while a run executes and while idle. |
 | everything else | The ordinary well-formed error response with `"error": "unsupported"`. |
 
 Parse errors and unknown commands answer exactly as `--mode rpc` does. A
@@ -88,14 +89,34 @@ work it did not mark (a background compaction) gets none. Commands are
 handled in order, so a `prompt` sent after `abort` waits for its response
 and then starts a run of its own. A process killed before the commit leaves
 the run to finish on the next open; one killed after it leaves the run to end
-`aborted` there without a provider request. The other controls keep refusing:
+`aborted` there without a provider request. `abort_retry` keeps refusing
+`incompatible`: DE17 persists retry backoff and DE19c records operator
+retries, but cancelling just the selected run's retry attempt still needs a
+product operation (DE43c4 decision: refused in RPC and both SDKs).
 
-| Control | Remaining dependency |
+## Configuration (DE43c5)
+
+The configuration commands take the ordinary arguments and answer the
+ordinary errors for a bad one (`invalid steering mode`, `invalid follow-up
+mode`, `enabled must be a boolean`, `set_auto_retry requires an exact boolean
+enabled`, `unknown thinking level: <level>`, `unknown provider/model`). Each
+calls the product's `configure`: one commit to the store's settings
+document, so a reopened RPC, SDK or TUI process keeps it.
+
+| Command | Takes effect |
 | --- | --- |
-| `abort_retry` | DE17 persists retry backoff and DE19c records operator retries. Cancelling just the selected run's retry attempt still needs a product operation (DE43c4 decision: refused in RPC and both SDKs). |
-| model and thinking selection or cycling | `pi.agent` can store these fields. The product still needs to resolve and apply a changed request profile at the next prepare. |
-| steering/follow-up mode, auto-retry | Durable product settings read at the execution boundary. |
-| `set_auto_compaction` | A durable configuration of the compaction policy (DE42/DE44). |
+| `set_steering_mode`, `set_follow_up_mode` | At the next inbox boundary, also of the run executing now (the boundary reads the stored modes in its own commit). |
+| `set_thinking_level` | At the next prepare: a request already prepared keeps its level. The response is followed by `thinking_level_changed` when the level changed. |
+| `cycle_thinking_level` | Pi's cycle over the model's available levels; `data: null` for a model without reasoning, else `{"level": …}`. |
+| `set_auto_compaction` | At the next prepare's threshold check (the server's own default stays Pi's policy with `enabled: false`). |
+| `set_auto_retry` | At the next failed provider attempt. |
+| `set_model` | Builds the profile for `provider`/`modelId` from the catalog as the command line does and answers `{"provider", "id"}`. Only while nothing is live: while a run or any task is live it answers `busy` and changes nothing. One commit rebinds the store's header selection; the runs before it keep theirs. |
+| `cycle_model` | The next of the catalog's models with configured auth (catalog order); `{"model", "thinkingLevel", "isScoped": false}`, `data: null` with fewer than two. `busy` as `set_model`. |
+
+After a model change the store opens only with a profile for the new
+model: start the next `pipy durable rpc`, `tui` or SDK session with that
+`--provider`/`--model` (`get_state.model` names it). A retry of a run from
+before the change refuses `incompatible` (its request names the old model).
 
 ## Events and sequence keys
 

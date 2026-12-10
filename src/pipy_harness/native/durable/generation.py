@@ -989,6 +989,10 @@ class _Generation:
     # (the host's settings) is read once per dispatch and per deferred poll,
     # as the ordinary loop reads the setting per request.
     block_images: bool | Callable[[], bool] = False
+    # DE43c5: the product's stored thinking level and auto-retry switch, read
+    # at prepare and when a failed attempt is charged; ``None``: the host's.
+    thinking_source: Callable[[], str | None] | None = None
+    retry_source: Callable[[], bool | None] | None = None
 
     async def _images_blocked(
         self,
@@ -1012,6 +1016,16 @@ class _Generation:
             await self._cancel(frame, attempt, runtime, context)
             raise
         return value
+
+    def _thinking(self) -> str | None:
+        stored = None if self.thinking_source is None else self.thinking_source()
+        return self.thinking if stored is None else stored
+
+    def _retry_policy(self) -> GenerationRetry:
+        stored = None if self.retry_source is None else self.retry_source()
+        if stored is None or stored == self.retry_policy.enabled:
+            return self.retry_policy
+        return replace(self.retry_policy, enabled=stored)
 
     def _blocked(self, request: ProviderRequest, blocked: bool) -> ProviderRequest:
         """With images blocked, the request the hooks see (Pi
@@ -1169,7 +1183,7 @@ class _Generation:
                 env=self.env,
                 runtime_api_key=self.runtime_api_key,
                 config=self.config,
-                thinking=self.thinking,
+                thinking=self._thinking(),
                 options=self.options,
                 pricing=self.pricing,
                 json_client=self.http_client is not None,
@@ -1532,7 +1546,7 @@ class _Generation:
             "cut_off" if failed is None else "retryable_error",
             now=runtime.now(),
             attempt=attempt.number,
-            policy=self.retry_policy,
+            policy=self._retry_policy(),
         )
         if decision.action == "failed":
             return False  # Settle the completed final error through its usual receipt.

@@ -99,7 +99,6 @@ async def product_api_commit(product, change):
     [
         "inject",
         "abort_retry",
-        "configure",
     ],
 )
 def test_unsupported_product_controls_refuse_without_admission(tmp_path, method):

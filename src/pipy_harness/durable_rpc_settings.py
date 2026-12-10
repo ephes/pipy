@@ -1,0 +1,145 @@
+"""The RPC configuration commands over the durable product (DE43c5).
+
+``set_model``, ``cycle_model``, ``set_thinking_level``,
+``cycle_thinking_level``, ``set_steering_mode``, ``set_follow_up_mode``,
+``set_auto_compaction`` and ``set_auto_retry`` take the ordinary arguments,
+answer the ordinary errors for a bad one and call the product's
+``configure``: one commit, effective at the next boundary, prepare or failed
+attempt, while a run executes and while idle. A model change rebinds the
+header's selection and refuses ``busy`` while anything is live. Product
+refusals answer their ``DurableProductError`` code.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from typing import TYPE_CHECKING, Any, Protocol
+
+from pipy_harness.native.durable.product_settings import QUEUE_MODES, THINKING_LEVELS
+from pipy_harness.native.durable.product_values import DurableProviderProfile
+
+if TYPE_CHECKING:
+    from pipy_harness.native.automation.durable_args import DurableCommand
+    from pipy_harness.native.catalog import NativeModelSpec
+    from pipy_harness.native.catalog_state import ProviderCatalogState
+
+SETTINGS_COMMANDS = frozenset(
+    {
+        "set_model",
+        "cycle_model",
+        "set_thinking_level",
+        "cycle_thinking_level",
+        "set_steering_mode",
+        "set_follow_up_mode",
+        "set_auto_compaction",
+        "set_auto_retry",
+    }
+)
+
+
+class ModelSource(Protocol):
+    """Where ``set_model`` and ``cycle_model`` find models: a profile for a
+    provider/model (``None`` when unknown) and the available models, in
+    catalog order."""
+
+    def profile(self, provider: str, model: str) -> DurableProviderProfile | None: ...
+
+    def available(self) -> list[tuple[str, str]]: ...
+
+
+class CatalogModels:
+    """The command line's catalog: the profile ``build_profile`` would build
+    for ``--provider``/``--model``, and the catalog's models with
+    configured auth."""
+
+    def __init__(self, command: DurableCommand) -> None:
+        self._command = command
+        self._catalog: ProviderCatalogState | None = None
+
+    def _state(self) -> ProviderCatalogState:
+        if self._catalog is None:
+            import os
+
+            from pipy_harness.native.catalog_state import ProviderCatalogState
+
+            self._catalog = ProviderCatalogState(env=dict(os.environ))
+        return self._catalog
+
+    def profile(self, provider: str, model: str) -> DurableProviderProfile | None:
+        from pipy_harness import durable_cli
+        from pipy_harness.native.automation.durable_args import DurableCLIError
+
+        try:
+            return durable_cli.build_profile(
+                replace(self._command, provider=provider, model=model)
+            )
+        except DurableCLIError:
+            return None
+
+    def available(self) -> list[tuple[str, str]]:
+        return [
+            (spec.provider_name, spec.model_id)
+            for spec in self._state().get_available()
+        ]
+
+
+def argument_error(ctype: str, command: dict[str, Any]) -> str | None:
+    """The ordinary RPC's error text for a bad argument, else ``None``."""
+    if ctype == "set_steering_mode" and command.get("mode") not in QUEUE_MODES:
+        return "invalid steering mode"
+    if ctype == "set_follow_up_mode" and command.get("mode") not in QUEUE_MODES:
+        return "invalid follow-up mode"
+    if ctype == "set_auto_compaction" and type(command.get("enabled")) is not bool:
+        return "enabled must be a boolean"
+    if ctype == "set_auto_retry" and type(command.get("enabled")) is not bool:
+        return "set_auto_retry requires an exact boolean enabled"
+    if ctype == "set_thinking_level":
+        level = command.get("level")
+        if type(level) is not str or level not in THINKING_LEVELS:
+            return f"unknown thinking level: {level}"
+    if ctype == "set_model" and not (
+        isinstance(command.get("provider"), str)
+        and isinstance(command.get("modelId"), str)
+    ):
+        return "unknown provider/model"
+    return None
+
+
+def setting(ctype: str, command: dict[str, Any]) -> dict[str, Any]:
+    """The ``configure`` option a plain setting command sets."""
+    if ctype == "set_steering_mode":
+        return {"steering_mode": command["mode"]}
+    if ctype == "set_follow_up_mode":
+        return {"follow_up_mode": command["mode"]}
+    if ctype == "set_auto_compaction":
+        return {"auto_compaction": command["enabled"]}
+    if ctype == "set_auto_retry":
+        return {"auto_retry": command["enabled"]}
+    return {"thinking": command["level"]}
+
+
+def next_level(spec: NativeModelSpec | None, current: str) -> str | None:
+    """Pi ``cycleThinkingLevel``: ``None`` for a model without reasoning."""
+    from pipy_harness.native.thinking import (
+        available_thinking_levels,
+        next_thinking_level,
+    )
+
+    if spec is None or not spec.reasoning:
+        return None
+    return next_thinking_level(available_thinking_levels(spec), current)
+
+
+def next_model(
+    available: list[tuple[str, str]], current: tuple[str, str]
+) -> tuple[str, str] | None:
+    """The model after ``current`` (the first when it is not listed);
+    ``None`` with fewer than two."""
+    if len(available) < 2:
+        return None
+    index = available.index(current) if current in available else -1
+    return available[(index + 1) % len(available)]
+
+
+def model(provider: str, model_id: str) -> dict[str, str]:
+    return {"provider": provider, "id": model_id}

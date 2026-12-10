@@ -305,13 +305,18 @@ def queue_modes(value: object) -> QueueModes:
 
 
 async def prepare_boundary(tx: AsyncTx, cid: int, modes: QueueModes) -> Boundary:
-    """Read the head and the ordered inbox; callers do this before table writes."""
+    """Read the head and the ordered inbox; callers do this before table writes.
+
+    The product settings document's queue modes, when stored, replace the
+    host's ``modes`` (DE43c5)."""
+    from .product_settings import boundary_modes
+
     marker = await tx.latest_head_marker(cid)
     head = None if marker is None else safe_integer(marker.to_tree()["head"])
     inbox = await tx.doc(INBOX, conversation_id=cid)
     items = inbox["items"]
     queued = cast(list[dict[str, Any]], items.snapshot().thaw())
-    steering, follow_up = queue_modes(modes)
+    steering, follow_up = await boundary_modes(tx, queue_modes(modes))
     unusable = set()
     for item in queued:
         if item["mode"] != "write":
