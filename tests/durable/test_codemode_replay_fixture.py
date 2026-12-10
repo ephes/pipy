@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import importlib
 import importlib.util
 import json
 import os
@@ -436,8 +437,8 @@ def test_the_journal_fixtures_differences_carry_over_unchanged():
 
 
 def _imported(path: Path, package: str) -> list[str]:
-    """Every module name an import in ``path`` may load (``from a import b``
-    may load ``a.b``)."""
+    """Every module name an import statement in ``path`` loads, also one
+    inside a function: the fixture may call it."""
     names: list[str] = []
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
@@ -445,8 +446,27 @@ def _imported(path: Path, package: str) -> list[str]:
         elif isinstance(node, ast.ImportFrom) and (package or not node.level):
             dots = "." * node.level
             base = importlib.util.resolve_name(dots + (node.module or ""), package)
-            names += [base, *(f"{base}.{alias.name}" for alias in node.names)]
+            names += [base]
+            names += [
+                f"{base}.{alias.name}"
+                for alias in node.names
+                if _loads_submodule(base, alias.name)
+            ]
     return names
+
+
+def _loads_submodule(package: str, name: str) -> bool:
+    """Whether ``from package import name`` loads ``package.name``: as in
+    Python, only when ``package`` is a package and ``name`` is not one of its
+    attributes, or is the submodule itself."""
+    try:
+        module = importlib.import_module(package)
+    except ImportError:
+        return False
+    if not hasattr(module, "__path__"):
+        return False
+    value = getattr(module, name, None)
+    return value is None or getattr(value, "__name__", None) == f"{package}.{name}"
 
 
 def _loaded(name: str) -> list[tuple[Path, str]]:

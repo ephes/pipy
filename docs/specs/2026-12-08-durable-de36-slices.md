@@ -1200,10 +1200,12 @@ Without the change the fixture and its manifest do not exist.
     the fixture and stress tests and every module under `tests` they
     import, directly or through another (the in-process harness, the
     hosts and tools, the early-end script, the masking, the generation
-    support); a test computes that set from the imports, each module and
-    parent package resolved by Python's own import system on the
-    `sys.path` pytest set up, and compares it with the closure (review
-    rounds 7 to 10).
+    support); a test computes that set from every import statement, also
+    one inside a function (the fixture may call it), each resolved as
+    Python resolves it on the `sys.path` pytest set up (the module and its
+    parent packages; `from a import b` loads `a.b` only where `b` is not
+    already an attribute of the package), and compares it with the closure
+    (review rounds 7 to 11).
   - *The pinned comparison.* The guest is Python, so no Pi run is
     compared (DE35 decision 30); the manifest pins the four Pi sources at
     the reference commit, each scenario names its Pi case, and with
