@@ -1159,6 +1159,9 @@ a born store and Memory without imported rows) and the migrated path of
   shared its last result. Reverted, not repaired further: the ordinary
   facade's `result_snapshot()` returns the same message objects on every
   call too, so sharing the imported prefix keeps the ordinary contract.
+  Round 6: the SDK guide says the message objects may be shared and tool
+  `details` are read-only; the suggested deep-nesting regression test is
+  not added (nothing copies the prefix any more).
 - *Limits (documented, not handled).*
   1. A compaction summary inside the imported branch is not listed (the
      ordinary `get_messages` lists it as a user message after the

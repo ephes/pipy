@@ -386,7 +386,10 @@ def work(profile: DurableProviderProfile) -> None:
 
 The session keeps the ordinary contract: `submit` returns a
 `CodingSessionResultSnapshot` after the submission settles, snapshots are
-immutable, `cancel` works from any thread, the observer receives each
+immutable tuples whose message objects may be shared between results (as
+the ordinary facade shares its history; a migrated session's imported
+prefix is the same objects in every result, so treat tool `details` as
+read-only), `cancel` works from any thread, the observer receives each
 committed fact's `AgentEvent` values once (history committed before the
 open is not replayed, except a run an earlier lifetime left open: it is
 projected again from its start, so its events stay balanced), and an error closes the lifetime

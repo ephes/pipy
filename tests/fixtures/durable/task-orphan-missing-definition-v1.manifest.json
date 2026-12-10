@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "bda432d499538ff8c36b4436630ed2ee1b463701f530d8445a6d024c0e8e0c6c"
+    "definition_publication": "75784e9aa1447d4e3147d0cd84ad2d30f4676c3c44c0af665ae625baa54c00e3"
   },
   "closure": {
     "CHANGELOG.md": "ae7baa62f12b24a7bf3b9ce0048fa468d472270524ddfcb6374970cc509ee6c4",
@@ -27,7 +27,7 @@
     "docs/evidence/de14b4-orphan-missing-definition.md": "7aeb37069f8e707ea1a4ee70969216a8d5568aa836b5ce4ac21738b13f4fc127",
     "docs/harness-spec.md": "5e7754a5e86d8f98c2b281aea8fb16194f3ef15d6c07d6f1cb533961e3093bd6",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
-    "docs/sdk.md": "ccf7132733ade2ce0e2273db863701ea3019cd989a767f9754804e5e8d01f9eb",
+    "docs/sdk.md": "67f43b66d4672ccdd437156c900458a42a9c1f59dfc3fdd408a642cc6f661c08",
     "docs/session-storage.md": "084afb08855ad68f7653fd3acb90b72bb21a6bfe1f6526d581b7c1381cf96cc5",
     "docs/specs/2026-10-19-durable-execution-evidence.md": "41e75f26d0484cc498acd1a22a15a32d79e01191ea217c48f347b589bf90ded6",
     "docs/specs/2026-10-19-durable-execution-plan.md": "4ff357bd7afc8dea35517273fc605302b618b45a850cff886ee3b3a5f61d9d76",
