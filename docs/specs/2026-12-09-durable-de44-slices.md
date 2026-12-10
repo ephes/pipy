@@ -647,9 +647,14 @@ in another process; the lost output printed again by a credential-free
   template per input). JSON on a store whose committed history the event
   projection cannot show (a fork's inherited history) refuses
   `json_events` before admission; a later shape it refuses mid-run ends
-  with status 1 and a stderr notice. The settings' `retry.enabled`,
-  `retry.maxRetries` and `retry.baseDelayMs` become the generation's
-  `GenerationRetry`, so turning retries off stops durable resends too.
+  with status 1 and a stderr notice. *(Round 2: the check reads the store
+  passively through `open_durable_viewer` before the writer opens, so a
+  refused command writes no activity marker or repair.)* The ordinary
+  resolved retry policy (`retry_policy_from_settings`: attempts, base
+  delay, cap, `retry.provider.maxRetries` over `retry.maxRetries`) becomes
+  the generation's `GenerationRetry`; the durable transport makes one
+  attempt per request, so both make the same number of attempts (Pi's
+  doubling without the ordinary jitter, round 2).
   `-r` opens the picker check only when it is the selected mode
   (`--session` wins, as in the ordinary CLI). A missing `--cwd` refuses
   as the ordinary adapter does (`cwd is not a directory`).

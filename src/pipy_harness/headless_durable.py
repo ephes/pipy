@@ -278,18 +278,21 @@ def headless_profile(
 
 
 def _generation_retry(settings: SettingsManager) -> GenerationRetry:
-    """The settings' ``retry.enabled``, ``retry.maxRetries`` and
-    ``retry.baseDelayMs`` as the durable generation's retry policy, so a
-    setting that stops retries stops them here too."""
-    from pipy_harness.native.durable.records import SAFE_INTEGER
+    """The ordinary run's resolved retry policy (``retry_policy_from_settings``:
+    ``retry.enabled``, ``retry.provider.maxRetries`` over
+    ``retry.maxRetries``, the base delay and its cap, with the ordinary
+    bounds) as the durable generation's. The durable transport makes one
+    attempt per request and leaves retries to the generation, so both make
+    the same number of attempts."""
+    from pipy_harness.native.settings import retry_policy_from_settings
 
-    def bounded(value: int) -> int:
-        return max(0, min(SAFE_INTEGER, value))
-
+    policy = retry_policy_from_settings(settings)
+    retries = policy.max_attempts - 1
     return GenerationRetry(
-        settings.get_retry_enabled(),
-        bounded(settings.get_retry_max_retries()),
-        bounded(settings.get_retry_base_delay_ms()),
+        retries > 0,
+        retries,
+        round(policy.initial_delay_seconds * 1000),
+        round(policy.max_delay_seconds * 1000),
     )
 
 
@@ -427,17 +430,15 @@ def _run(args: Any, app_mode: str, selection: Selection, prompt: str) -> int:
         writer = JsonlWriter(sys.stdout.buffer)
         events = _JsonEvents(writer)
     try:
+        if events is not None and selection.action == "open":
+            _require_projection(selection)
         session = _open(args, selection, profile, settings, events)
     except DurableProductError as error:
         return _unavailable(error)
     if events is not None and not session.observing:
+        # The history changed between the passive check and the open.
         session.close()
-        raise _refuse(
-            "json_events",
-            "use --print for this session (its committed history has a shape "
-            "the event projection cannot show yet, so no events would be "
-            "written)",
-        )
+        raise _json_events_refused()
     try:
         with session:
             result = _submit(session, prompt, selection, writer, events)
@@ -456,6 +457,43 @@ def _run(args: Any, app_mode: str, selection: Selection, prompt: str) -> int:
         )
         return 1
     return _report(result, app_mode)
+
+
+def _json_events_refused() -> DurableOrdinaryUnsupported:
+    return _refuse(
+        "json_events",
+        "use --print for this session (its committed history has a shape "
+        "the event projection cannot show yet, so no events would be written)",
+    )
+
+
+def _require_projection(selection: Selection) -> None:
+    """Refuse JSON for a store whose committed history the event projection
+    cannot show, read passively (``open_durable_viewer``) before the writer
+    opens, so a refused command writes nothing (no repair, no activity
+    marker)."""
+    from pipy_harness.durable_viewer import open_durable_viewer
+    from pipy_harness.native.durable.event_projection import (
+        CommittedEventProjection,
+    )
+
+    assert selection.path is not None
+    viewer = open_durable_viewer(
+        selection.path, workspace=selection.workspace.resolve()
+    )
+    try:
+        completed = viewer.completed()
+    finally:
+        viewer.close()
+    try:
+        CommittedEventProjection(completed.conversation_id, _Drop()).apply(completed)
+    except ValueError:
+        raise _json_events_refused() from None
+
+
+class _Drop:
+    def emit(self, event: Any) -> None:
+        return None
 
 
 def _submit(

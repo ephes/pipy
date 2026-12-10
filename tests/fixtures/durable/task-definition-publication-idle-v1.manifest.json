@@ -3,17 +3,17 @@
   "phase": "task-definition-publication-idle-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "restart_policy_live": "0037e828fc05dffac39f21b190ed3508bdb4508b7316dbe9b9bf94f17c8c92ae"
+    "restart_policy_live": "70f72a6ea6227763674624dc65f46872e42409efe74701797a4e9eb8acabfb32"
   },
   "closure": {
-    "CHANGELOG.md": "0db909788040580c53dee66982de355c84232c9c74983e8ec5da82d9af630cc4",
+    "CHANGELOG.md": "4d02feed8a747d66aea4d149afbee02ee1a7af73216a04734fbaff3fcc2dcf9f",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
     "docs/durable-canonical-codec.md": "5a2056be22ae9b780f79b67bb8c68dd7befac759867af3965340d51a7c9628b6",
     "docs/durable-completed-projection.md": "2bc1e77ec2aa197a28596aa22771983e85e38512c873ec98394e1c4db4d1eb85",
     "docs/durable-generation.md": "d68ac2bf2b07b6c98986af5a1bcc55572dd479117784720801ca95cfc99d7ad6",
-    "docs/durable-headless.md": "206e89aa8c80c98e26761a7dd1ada9c968a4a649e2094397783c7ab41c11d0b6",
+    "docs/durable-headless.md": "eae82cedefe4cdd8e9646c44a53fc00fdfc223c3294c639edd7de9dabde674b2",
     "docs/durable-inspection.md": "8326e239f64c7708ca323c7314b789f820a48ce9b8d91d6d72b894c1f868bd77",
     "docs/durable-product-session.md": "5ca0bb06fed31aaa42d7e4ce617fd29740858b22005da9c8a4bb8c9a6ea543fa",
     "docs/durable-reference.md": "2f98a7880dfd211140b4d2f2fdc58064d18f650a2b309bf5cbcdcdc88ccd5566",
@@ -894,7 +894,7 @@
     "src/pipy_harness/durable_rpc_settings.py": "fc6bdd31307044c596ffbc8b07e7a72ed0ecc4e9f30d8a7bbcc1f6116b0fac06",
     "src/pipy_harness/native/durable/product_settings.py": "ba56668c7f0e39951e2c7521ed4a5864c291027e866aadf5cf6bde921bf9cbfd",
     "src/pipy_harness/native/durable/report_lines.py": "a3fb7c803ac12fb75d84c0751741dbfe12ec12c10c6e12b31658216727750b56",
-    "src/pipy_harness/headless_durable.py": "be3060c40af9729481e23121f82f534f4b701454dc088ae2bebcfc215c2ca0b2"
+    "src/pipy_harness/headless_durable.py": "24847e5ffce5f3de41b73969f85c6ca77193bf4530b74d6ef919add53b960e3b"
   },
   "reference_sources": {
     "packages/durable/src/harness/agent.ts": "0f725e7f1d6ea98edf7f7f2f891b46e46491d87f7cc98aa0e129c473830da014",

@@ -29,6 +29,7 @@ from tool_support import CountedWire, counts
 from pipy_harness import cli, headless_durable, sdk
 from pipy_harness.native.catalog import NativeModelSpec
 from pipy_harness.native.durable import sqlite as durable_sqlite
+from pipy_harness.native.session_activity import read_activity
 from pipy_harness.native.session_tree import NativeSessionTree
 
 ENV = "PIPY_DURABLE_DEFAULT"
@@ -307,32 +308,39 @@ def test_json_refuses_a_store_whose_history_it_cannot_project(
         session.submit("first")
         completed = session.resume().completed
         session.fork(completed.messages[-1].entry_id)
+    before, marker = path.read_bytes(), read_activity(path)
     monkeypatch.setenv(ENV, "1")
     code, streams = run(
         monkeypatch, workspace, "--mode", "json", *BASE, "--session", str(path), "x"
     )
     assert code == 2 and "json_events is not supported" in streams.stderr
     assert streams.stdout == "" and wire.calls == []
+    # Refused before the writer opened: the store and its activity marker
+    # are untouched, so the refusal cannot change what -c selects.
+    assert path.read_bytes() == before and read_activity(path) == marker
     code, streams = run(
         monkeypatch, workspace, "-p", *BASE, "--session", str(path), "in the fork"
     )
     assert (code, streams.stdout) == (0, "done\n")
 
 
-def test_the_retry_settings_become_the_generation_retry_policy(workspace):
+@pytest.mark.parametrize(
+    ("retry", "expected"),
+    [
+        ({"enabled": False, "maxRetries": 5}, (False, 0, 500, 10000)),
+        ({"maxRetries": 4, "provider": {"maxRetries": 0}}, (False, 0, 2000, 60000)),
+        ({"maxRetries": 100, "baseDelayMs": 0}, (True, 9, 500, 60000)),
+        ({}, (True, 3, 2000, 60000)),
+    ],
+)
+def test_the_ordinary_retry_policy_bounds_the_generation(workspace, retry, expected):
     from pipy_harness.native.durable.generation_backoff import GenerationRetry
     from pipy_harness.native.settings import SettingsManager
 
     (workspace / ".pipy").mkdir()
-    (workspace / ".pipy" / "settings.json").write_text(
-        json.dumps({"retry": {"enabled": False, "maxRetries": 0, "baseDelayMs": 5}})
-    )
+    (workspace / ".pipy" / "settings.json").write_text(json.dumps({"retry": retry}))
     settings = SettingsManager.for_workspace(workspace, project_trusted=True)
-    assert headless_durable._generation_retry(settings) == GenerationRetry(False, 0, 5)
-    defaults = SettingsManager.for_workspace(workspace, project_trusted=False)
-    assert headless_durable._generation_retry(defaults) == GenerationRetry(
-        True, 3, 2000
-    )
+    assert headless_durable._generation_retry(settings) == GenerationRetry(*expected)
 
 
 def test_fork_of_a_durable_store_refuses_by_name(

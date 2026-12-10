@@ -270,9 +270,9 @@ tools: `--system-prompt`, `--append-system-prompt`, `SYSTEM.md`/
 CLI's `--native-provider`/`--native-model`, else the settings'
 `defaultProvider`/`defaultModel`, with the ordinary startup thinking level
 (`--thinking`, else `defaultThinkingLevel`, else `medium`, clamped to the
-model) and the settings' retry and transport options (`retry.enabled`,
-`retry.maxRetries` and `retry.baseDelayMs` also set the durable
-generation's retries). An existing store
+model) and the settings' retry and transport options (the resolved retry
+policy also bounds the durable generation's retries: the same number of
+attempts, base delay and cap as the ordinary run). An existing store
 keeps the profile it was created with: another provider, model or thinking
 level refuses before admission.
 

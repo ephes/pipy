@@ -41,10 +41,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   in the workspace bucket (Memory with `--no-session`), continued with
   `-c`, `-r` or `--session`; an existing durable store opens durably under
   either value. Print writes the final answer, JSON the session header, the
-  committed events and `agent_settled`. Model tools, extensions,
-  `--api-key`, `--name`, the `-r` picker, forks and commands or file
-  references in the prompt refuse by name before any session write (pass
-  `--no-tools -ne`). Unset or `0` keeps new sessions unchanged. See
+  committed events and `agent_settled`; JSON refuses `json_events` for a
+  store whose history the event projection cannot show (a fork's inherited
+  history). Model tools, extensions, `--api-key`, `--name`, the `-r`
+  picker, forks, commands or file references in the prompt, and
+  `--system-prompt`, `--append-system-prompt` or `--no-context-files` when
+  continuing a store refuse by name before any session write (pass
+  `--no-tools -ne`). The settings' retry policy bounds the durable
+  generation's retries. Unset or `0` keeps new sessions unchanged. See
   `docs/durable-headless.md`.
 
 - The ordinary SDK under the durable session policy (DE44c):
