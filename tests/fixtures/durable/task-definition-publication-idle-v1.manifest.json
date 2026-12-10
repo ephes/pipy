@@ -3,7 +3,7 @@
   "phase": "task-definition-publication-idle-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "restart_policy_live": "787ea34060a6ae65015d4f6ac5e62f8e011d5a3f556f48250f6995fe9753a998"
+    "restart_policy_live": "4063f2170ac5e5559589d7e52e5f41b5b05c9c0032119da69c4eda9dfa8dec3b"
   },
   "closure": {
     "CHANGELOG.md": "aa94e4f0cfa8525bd188c390e8f6b83a4d9e9e4c8e6b575dc91fc710977cab6c",
@@ -16,7 +16,7 @@
     "docs/durable-headless.md": "adb5181f9896d82f59d720aab4cd9b4b1cbf854b3bf78ca04652e83402c90983",
     "docs/durable-inspection.md": "8326e239f64c7708ca323c7314b789f820a48ce9b8d91d6d72b894c1f868bd77",
     "docs/durable-product-session.md": "26b447519a7585586b7f960f1f6f8345f9651791d9b07d0f5dea4c4953083297",
-    "docs/durable-reference.md": "eb7074094d1a2d965605667d2b873488d7203cddc8c6cad92d64f41554fb9221",
+    "docs/durable-reference.md": "8c18080fa705bb5934f623ee7add6b9563c2577517b3909e0f177b44c9b7bb2a",
     "docs/durable-restart-parking.md": "7a18102f2f39b9c5f74c4a66f4d76f59b4e03441525672c01efe5dc051f3a511",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",

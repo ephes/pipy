@@ -764,6 +764,10 @@ def noisy(before: dict[str, Any], after: dict[str, Any]) -> bool:
 
 
 LOG_SETTLE_S = 1.0
+LOG_READS = 5
+# Samples measured before the proof of the slot (the evening run of
+# 2026-12-10 ended 21:40 UTC) carry no ``unproven`` list; any later one must.
+LEGACY_OVERLAP_BEFORE = "2026-12-10T22:00:00Z"
 
 
 def local_stamp(text: str) -> float:
@@ -836,13 +840,15 @@ def heavy_slot_overlap(
 def overlapped(heavy_slot: dict[str, Any]) -> bool:
     """A sample shared the host unless it ran in a slot with nobody beside it.
 
-    Samples recorded before the evidence check (2026-12-10) have no
-    ``unproven`` list; they are judged on the lists they carry.
+    Samples measured before ``LEGACY_OVERLAP_BEFORE`` have no ``unproven``
+    or ``held_at_end`` list; they are judged on the lists they carry
+    (``_current`` refuses a later sample without them).
     """
     return (
         not heavy_slot.get("slot")
         or bool(heavy_slot["held_at_start"])
         or bool(heavy_slot["started_during"])
+        or bool(heavy_slot.get("held_at_end"))
         or bool(heavy_slot.get("unproven"))
     )
 
@@ -853,14 +859,70 @@ def ancestor_pids() -> frozenset[int]:
     pid = os.getppid()
     while pid > 1 and pid not in pids:
         pids.add(pid)
-        out = subprocess.run(
-            ["ps", "-o", "ppid=", "-p", str(pid)],
-            capture_output=True,
-            text=True,
-            check=False,
-        ).stdout.strip()
+        try:
+            out = subprocess.run(
+                ["ps", "-o", "ppid=", "-p", str(pid)],
+                capture_output=True,
+                text=True,
+                check=False,
+            ).stdout.strip()
+        except OSError:
+            # Keep the pids known so far; no match among them is unproven.
+            break
         pid = int(out) if out.isdigit() else 0
     return frozenset(pids)
+
+
+def pool_evidence(
+    pool: str,
+    own_slot: str,
+    status_at_start: dict[str, Any],
+    since: float,
+    until: float,
+) -> dict[str, Any]:
+    """The overlap lists of a sample that ran in ``own_slot`` of ``pool``.
+
+    Reads the pool status again after the sample (``held_at_end``: a command
+    admitted during the sample and still running). heavy-slot appends log
+    lines from a detached writer, so the log is read until two reads
+    ``LOG_SETTLE_S`` apart give the same lists, at most ``LOG_READS`` times;
+    a log that keeps changing leaves the sample unproven. A command that
+    started and ended within the sample and whose line the writer lost (it
+    gives up on a log that hangs) is not seen; the load check is the
+    backstop for it.
+    """
+    ancestors = ancestor_pids()
+    unproven: list[str] = []
+    try:
+        status_at_end = _pool_status(pool) or {}
+    except (OSError, subprocess.SubprocessError, ValueError):
+        status_at_end = {}
+        unproven.append("no pool status after the sample")
+    held_at_end = [
+        f"{slot['slot']}: {slot.get('holder', '')}".rstrip()
+        for slot in status_at_end.get("slot_states", [])
+        if slot.get("state") == "held" and slot.get("slot") != own_slot
+    ]
+    found: dict[str, Any] | None = None
+    for _ in range(LOG_READS):
+        time.sleep(LOG_SETTLE_S)
+        current = heavy_slot_overlap(
+            status_at_start,
+            _pool_log(pool, since, until),
+            own_slot,
+            since,
+            until,
+            ancestors,
+        )
+        if current == found:
+            break
+        found = current
+    else:
+        unproven.append("pool log still changing after the sample")
+    assert found is not None
+    found["held_at_end"] = held_at_end
+    found["unproven"] = [*found["unproven"], *unproven]
+    return found
 
 
 def _pool_status(pool: str | None) -> dict[str, Any] | None:
@@ -989,19 +1051,7 @@ def measure(cell_id: str, ref: str, samples: Path, timeout: float) -> dict[str, 
     elif pool_status is None:
         heavy.update(held_at_start=[], started_during=[], unproven=["no pool status"])
     else:
-        # heavy-slot appends log lines from a detached writer; give a line
-        # stamped before ``until`` a moment to arrive.
-        time.sleep(LOG_SETTLE_S)
-        heavy.update(
-            heavy_slot_overlap(
-                pool_status,
-                _pool_log(pool, since, until),
-                own_slot,
-                since,
-                until,
-                ancestor_pids(),
-            )
-        )
+        heavy.update(pool_evidence(pool, own_slot, pool_status, since, until))
     record: dict[str, Any] = {
         "schema": SCHEMA,
         "cell": cell_id,
@@ -1050,6 +1100,11 @@ def _current(cell_id: str, samples: list[dict[str, Any]]) -> list[dict[str, Any]
             raise ValueError(f"{cell_id}: noisy flag contradicts the load")
         if "heavy_slot" not in s or s.get("overlap") != overlapped(s["heavy_slot"]):
             raise ValueError(f"{cell_id}: overlap flag missing or contradicts the pool")
+        proof = ("unproven", "held_at_end")
+        if s["load_before"]["at"] >= LEGACY_OVERLAP_BEFORE and not all(
+            key in s["heavy_slot"] for key in proof
+        ):
+            raise ValueError(f"{cell_id}: overlap evidence without proof of the slot")
         current.append(s)
     return current
 

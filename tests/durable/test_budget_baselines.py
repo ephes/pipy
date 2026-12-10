@@ -61,6 +61,8 @@ QUIET_POOL: dict[str, Any] = {
     "slot": "slot-0.lock",
     "held_at_start": [],
     "started_during": [],
+    "held_at_end": [],
+    "unproven": [],
 }
 
 
@@ -536,14 +538,92 @@ def test_measure_counts_a_sample_only_with_proof_of_its_own_slot(
     assert quiet["overlap"] is False
 
     # Another command admitted while a slow status call runs.
+    calls: list[float] = []
+
     def slow_status(pool: str | None) -> dict[str, Any]:
-        pool_log(
-            tmp_path, log_line("start", stamp(time.time()), "slot-1.lock", "racer")
-        )
-        time.sleep(1.5)
+        if not calls:
+            pool_log(
+                tmp_path, log_line("start", stamp(time.time()), "slot-1.lock", "racer")
+            )
+            time.sleep(1.5)
+        calls.append(time.time())
         return alone
 
     monkeypatch.setattr(drv, "_pool_status", slow_status)
     raced = drv.measure("de27f-write-tail/memory/0", "HEAD", out, 60.0)
     assert [s["label"] for s in raced["heavy_slot"]["started_during"]] == ["racer"]
     assert raced["overlap"] is True
+
+
+def test_a_command_still_held_after_the_sample_or_logged_late_overlaps_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(drv, "LOG_SETTLE_S", 0.0)
+    monkeypatch.setattr(drv, "ancestor_pids", lambda: ME)
+    alone = {"slot_states": STATUS["slot_states"][:2]}
+    since = drv.local_stamp("2026-12-10T20:00:10+0100")
+    until = since + 30
+    mine = log_line("start", "20:00:09", "slot-0.lock", "me")
+    late = log_line("start", "20:00:20", "slot-1.lock", "late")
+    # Admitted during the sample and still running at its end.
+    monkeypatch.setattr(drv, "_pool_status", lambda pool: STATUS)
+    monkeypatch.setattr(drv, "_pool_log", lambda pool, a, b: [mine])
+    held = drv.pool_evidence("/pool", "slot-0.lock", alone, since, until)
+    assert held["held_at_end"] == ["slot-2.lock: pid 2 since: gate"]
+    assert drv.overlapped({"slot": "slot-0.lock", **held})
+    # Its log line arrives only after the first read.
+    monkeypatch.setattr(drv, "_pool_status", lambda pool: alone)
+    reads: list[int] = []
+
+    def arriving(pool: str, a: float, b: float) -> list[str]:
+        reads.append(1)
+        return [mine] if len(reads) == 1 else [mine, late]
+
+    monkeypatch.setattr(drv, "_pool_log", arriving)
+    found = drv.pool_evidence("/pool", "slot-0.lock", alone, since, until)
+    assert [r["label"] for r in found["started_during"]] == ["late"]
+    assert found["unproven"] == []
+
+    # A log that never settles leaves the sample unproven.
+    def growing(pool: str, a: float, b: float) -> list[str]:
+        reads.append(1)
+        return [mine, *[late] * len(reads)]
+
+    monkeypatch.setattr(drv, "_pool_log", growing)
+    restless = drv.pool_evidence("/pool", "slot-0.lock", alone, since, until)
+    assert restless["unproven"] == ["pool log still changing after the sample"]
+    assert drv.overlapped({"slot": "slot-0.lock", **restless})
+    # A status that fails after the sample keeps the sample, unproven.
+
+    def broken(pool: str | None) -> dict[str, Any]:
+        raise OSError("no heavy-slot")
+
+    monkeypatch.setattr(drv, "_pool_status", broken)
+    monkeypatch.setattr(drv, "_pool_log", lambda pool, a, b: [mine])
+    blind = drv.pool_evidence("/pool", "slot-0.lock", alone, since, until)
+    assert blind["unproven"] == ["no pool status after the sample"]
+
+
+def test_only_samples_before_the_proof_may_lack_it() -> None:
+    legacy_pool = {
+        k: v for k, v in QUIET_POOL.items() if k not in ("unproven", "held_at_end")
+    }
+    old = {
+        **sample(CELL, 1.0, 10),
+        "heavy_slot": legacy_pool,
+        "load_before": {**load(1.0), "at": "2026-12-10T21:38:31Z"},
+    }
+    assert drv.aggregate([old])["cells"][CELL]["quiet"] == 1
+    new = {**old, "load_before": {**load(1.0), "at": "2026-12-10T22:00:00Z"}}
+    with pytest.raises(ValueError, match="proof of the slot"):
+        drv.aggregate([new])
+
+
+def test_ancestor_pids_keeps_what_it_knows_when_ps_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def refused(*args: Any, **kwargs: Any) -> Any:
+        raise PermissionError("ps")
+
+    monkeypatch.setattr(drv.subprocess, "run", refused)
+    assert drv.ancestor_pids() >= {os.getpid(), os.getppid()} - {1}

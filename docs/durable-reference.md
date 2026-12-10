@@ -2494,11 +2494,14 @@ empty the pool (it takes the exclusive lock and one slot), so `measure`
 also records the other holders of its pool (`heavy-slot --status`) right
 before the sample and every admission in the pool's log while it ran; a
 sample with any of them, or run outside a slot, is overlapped. So is a
-sample without proof of its own slot (its `unproven` list): the status
-does not show that slot held, or the pool log has no admission of it at
-or before the sample whose pid is the sample's process or a parent.
-Samples recorded before that check (2026-12-10) carry no `unproven` list
-and are judged on the lists they carry. The
+sample with another holder in the status read after it (`held_at_end`)
+and a sample without proof of its own slot (its `unproven` list): the
+status does not show that slot held, the pool log has no admission of it
+at or before the sample whose pid is the sample's process or a parent,
+the status after the sample failed, or the log kept changing over five
+reads one second apart. Samples measured before 22:00 UTC on 2026-12-10
+carry neither list and are judged on the lists they carry; the aggregate
+refuses a later sample without them. The
 baseline of a cell is the median of its first five quiet samples
 (successful, not noisy, not overlapped; p95 latency and peak RSS), and a
 cell with fewer is `pending-quiet`. A raw line with a `superseded` reason

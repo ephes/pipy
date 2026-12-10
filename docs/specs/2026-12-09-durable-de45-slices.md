@@ -288,12 +288,20 @@ Decisions taken in DE45a2:
    sample's slot not held in the status, or no `start` line of that slot
    in the pool log at or before the window whose pid is the sample's
    process or one of its parents (heavy-slot logs the pid of the command
-   it runs). A sample with anything in `unproven` is overlapped. The
-   evening samples were recorded before this check and carry no
-   `unproven` list; they stay as recorded (decision: they were taken in
-   exclusive slots on atlas under the procedure above, and re-measuring
-   is DE45a2's next quiet window, not this repair), and `overlapped`
-   judges them on the lists they carry. Every later sample needs the proof.
+   it runs). After the sample it reads the status again (`held_at_end`)
+   and reads the log until two reads one second apart agree (at most five
+   reads; a log that keeps changing, or a failed status, is unproven,
+   and the measurement is kept). A sample with anything in `unproven` or
+   `held_at_end` is overlapped. Limit: a command that starts and ends
+   within the sample and whose log line heavy-slot's detached writer
+   loses (it gives up on a hanging log) is not seen; the load check is
+   the backstop. The evening samples (all before 22:00 UTC on
+   2026-12-10) were recorded before this check and carry neither list;
+   they stay as recorded (decision: they were taken in exclusive slots
+   on atlas under the procedure above, and re-measuring is DE45a2's next
+   quiet window, not this repair), and `overlapped` judges them on the
+   lists they carry. The aggregate refuses a sample from 22:00 UTC on
+   that lacks them.
 4. **One process and one exclusive slot per sample.** Each sample runs in
    a fresh process (peak RSS is the cell's own) under
    `heavy-slot --exclusive -- timeout N`. The sample process (and the
