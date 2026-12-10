@@ -317,7 +317,8 @@ SHA. `tests/durable/test_de45c_receipt.py` binds it to the DE45a worksheet
 as DE45b's test does (each row once, checklist modules and bridge rows
 named, named tests present, claimed backends visible, pinned case digests
 equal to the worksheet's, every phase bound to its manifest on the base
-revision through Git). In addition a row is `open` exactly when it lists a
+revision through Git, or, for a phase rerun after its repair, on the clean
+revision it ran on). In addition a row is `open` exactly when it lists a
 gap with an owner, a phase that exited 2 keeps its row open through a gap
 owned by the finding's repair, the wire inventory is bound to
 `provider_checkpoint.FAMILIES` and to the preregistered compare list, and
@@ -331,15 +332,16 @@ six trace compares equal (`context-heads-v1`, `tool-recovery-v1`,
 `durable-abort-v1`), then the checkpoint, generation, tool, interrupted,
 definition publication and environment conformance phases (`PASS`) and
 `durable_parity_inventory.py check --pi-source` (`OK`). The details,
-headless and reporting phases exit 2 (finding DE45c-F1). The native side ran
-the 68 modules the receipt names once.
+headless and reporting phases exited 2 (finding DE45c-F1); after the
+DE45c-R1 repair they pass ([below](#de45c-r1-lazy-imports-in-the-headless-details-and-reporting-phases)).
+The native side ran the 68 modules the receipt names once.
 
 | ID | Verdict | Pi phases and traces | Open (owner) |
 | --- | --- | --- | --- |
 | **P14** | holds | `context-heads-v1` | — |
-| **P15** | open | checkpoint; details and reporting invalid | phases (DE45c-R1) |
+| **P15** | holds after repair | checkpoint; details and reporting (rerun after DE45c-R1) | — |
 | **P16** | open | generation | live path (owner, live evidence); cache e2e ports (DE45h) |
-| **P17** | open | generation; headless invalid | phase (DE45c-R1); live path (owner, live evidence) |
+| **P17** | open | generation; headless (rerun after DE45c-R1) | live path (owner, live evidence) |
 | **P18** | open | generation | U61 classifiers, counted SDK retries (DE45c-R2) |
 | **P19** | open | generation | `totalFromProvider`, tool usage settlement (DE45c-R2) |
 | **P20** | open | tool | U49 coercion and wording (DE45c-R3) |
@@ -395,17 +397,16 @@ kills (DE17 generation, deferred progress, owned abort, subagents, forks)
 compare two reopens in the test process, so the fresh writer and reader
 processes of the protocol are left to DE45e.
 
-**Finding DE45c-F1 (P15, P17; open, DE45c-R1).** Phases `headless-cli-v1`,
-`normal-details-v1` and `retained-tool-reporting-v1` exit 2 with "fresh
-pure import scope differs": the native headless run imports about 160
-modules lazily (`durable_cli` opens the host agent with extensions, MCP and
-the tool rows) that the comparing process's pure scope lacks. The phases
-also fail on `17ce117e` and `e82e7970^` on this host, so this is not a
-regression of the audited range, and no behaviour difference was observed.
-The repair is the DE45b-F1 pattern (accept the run's lazy imports inside
-the closure at attestation) plus a rerun of the three phases; it changes
-the strictness of three attested harnesses and is not small, so it is left
-to its own slice.
+**Finding DE45c-F1 (P15, P17; repaired by DE45c-R1).** Phases
+`headless-cli-v1`, `normal-details-v1` and `retained-tool-reporting-v1`
+exited 2 with "pure import scope differs": the native headless run imports
+closure modules lazily (`durable_cli` opens the host agent with extensions,
+MCP and the tool rows) that the comparing process's pure scope lacks. On
+the base revision the recorded map held 433 modules against 370 in the pure
+scope; each of the 63 extra modules is in the closure with its current
+bytes, and no pure-scope module was missing. The phases also failed on
+`17ce117e` and `e82e7970^` on this host, so this is not a regression of the
+audited range, and no behaviour difference was observed.
 
 Decisions taken in DE45c:
 
@@ -429,6 +430,44 @@ Decisions taken in DE45c:
    (`test_cli_process.py`) are named in the same cells as further evidence.
 4. **The live path is recorded, not run.** No credentials were looked for.
 5. **`coverage.json` is unchanged.** P rows stay `OPEN` until DE45h.
+
+### DE45c-R1 — lazy imports in the headless, details and reporting phases
+
+**Status: landed on branch evidence (2026-12-10).** The DE45b-F1 pattern
+applied to the three phases. `check_native_modules` in
+`scripts/durable_headless_comparison.py` is the one check of the three, at
+run and in the fresh-process `attest()`: the recorded module map is a
+non-empty mapping whose every module is inside the phase closure with its
+current bytes, and it holds every module the comparing process has loaded
+with the same bytes; it may add the modules the native run imported lazily.
+A module outside the closure, with changed bytes or missing from the
+record still fails. The tests in `test_headless_comparison.py`,
+`test_details_comparison.py` and `test_reporting_comparison.py` fail
+without the change ("pure import scope differs") and cover each refusal.
+On the clean repaired revision one fresh acceptance and the headless,
+details, reporting and interrupted phases exit 0 on Node 26.13.0, and
+`attest()` of each run passes in its own fresh process. The receipt
+records the three repaired phases with that revision and its manifest
+digests; P15 holds, P17 stays open only for the live path.
+
+Decisions taken in DE45c-R1:
+
+1. **The pure scope stays the lower bound.** The comparing processes keep
+   their explicit lazy roots and their import of the native producer, so
+   the record must still hold those modules; the check only stops
+   requiring equality.
+2. **One check in the root of the three phases.** Details and reporting
+   inherit headless's closure, so the check lives in
+   `durable_headless_comparison.py` and takes the phase closure and label.
+   DE45b's task-runtime check is not merged with it: its closure and its
+   before/after recording differ, and moving it would re-pin more phases
+   for no behaviour.
+3. **The interrupted phase is rerun but not re-recorded.** Its closure
+   includes the three scripts and it passes on the repaired revision; its
+   receipt entry keeps the base run, which stays valid.
+4. **The receipt pins the branch revision the phases ran on.** As in
+   DE45b, the coordinator refreshes `tested_revision` and the manifest
+   digests after a rebase.
 
 ## Process, wire and privacy evidence (b–e)
 

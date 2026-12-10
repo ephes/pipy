@@ -39,12 +39,13 @@
       "tool-recovery-v1"
     ],
     "first_run": "acceptance, reference and six trace compares exit 0; checkpoint, generation, tool, interrupted, definition publication and env conformance PASS; details, headless and reporting exit 2 (finding DE45c-F1)",
-    "repaired_phases": [],
-    "invalid_phases": [
+    "repaired_run": "after DE45c-R1: a fresh acceptance and the headless, details, reporting and interrupted phases exit 0 on the clean repaired revision; attest() of each passes in a fresh process",
+    "repaired_phases": [
       "headless-cli-v1",
       "normal-details-v1",
       "retained-tool-reporting-v1"
     ],
+    "invalid_phases": [],
     "reference_status": "reference-verified",
     "inventory_pin_check": "OK"
   },
@@ -61,15 +62,17 @@
         "retained-tool-reporting-v1"
       ],
       "kind": "invalid evidence",
-      "status": "open",
-      "summary": "The three phases exit 2 ('fresh pure import scope differs'): the native headless run imports about 160 modules lazily (durable_cli opens the host agent with extensions, MCP and the TUI tool rows) that the comparing process's pure import scope lacks. It also fails on 17ce117e and e82e7970^ on this host, so it is not a regression of the audited range; no behaviour difference was observed.",
-      "repair": "open (DE45c-R1): the producer and its attester must accept the run's lazy imports inside the closure, as DE45b-F1 did for the task-runtime phase, and the three phases must be rerun",
-      "rerun": "pending"
+      "status": "repaired",
+      "summary": "The three phases exited 2 ('pure import scope differs'): the native headless run imports closure modules lazily (durable_cli opens the host agent with extensions, MCP and the TUI tool rows) that the comparing process's pure import scope lacks; on the base revision the recorded map held 433 modules against 370 in the pure scope, all inside the closure with their current bytes. It also failed on 17ce117e and e82e7970^ on this host, so it is not a regression of the audited range; no behaviour difference was observed.",
+      "repair": "DE45c-R1: the headless, details and reporting phases share check_native_modules in durable_headless_comparison.py at run and in attest(); the recorded map must hold every module the comparing process loaded and may add the run's lazy imports, each inside the phase closure with its current bytes; a module outside the closure, with changed bytes or missing from the record fails; regression tests in test_headless_comparison.py, test_details_comparison.py and test_reporting_comparison.py",
+      "repaired_by": "DE45c-R1",
+      "rerun": "headless, details and reporting PASS on one fresh acceptance on the clean repaired revision, and attest() of each run passes in its own fresh process; the interrupted phase, whose closure includes the three scripts, also passes there"
     }
   ],
   "repairs": [
     {
       "id": "DE45c-R1",
+      "status": "landed",
       "rows": [
         "P15",
         "P17"
@@ -78,6 +81,7 @@
     },
     {
       "id": "DE45c-R2",
+      "status": "open",
       "rows": [
         "P18",
         "P19"
@@ -86,6 +90,7 @@
     },
     {
       "id": "DE45c-R3",
+      "status": "open",
       "rows": [
         "P20"
       ],
@@ -93,6 +98,7 @@
     },
     {
       "id": "DE45c-R4",
+      "status": "open",
       "rows": [
         "P25"
       ],
@@ -599,18 +605,20 @@
         {
           "script": "scripts/durable_details_comparison.py",
           "phase": "normal-details-v1",
-          "status": "INVALID",
+          "status": "PASS",
           "manifest": "tests/fixtures/durable/normal-details-v1.manifest.json",
-          "manifest_sha256": "c173f49cc09c2f52f46118f38c018405049cd94a6829d5745aac1c6f2b0d0c92",
-          "tree": "base"
+          "manifest_sha256": "ac640852c979c0041d059de1a99c9044e0dd982938f1d947711a3209aac4d9dc",
+          "tree": "change",
+          "tested_revision": "c44d8abd659bf7f6b048aaa44adf40468db2986b"
         },
         {
           "script": "scripts/durable_reporting_comparison.py",
           "phase": "retained-tool-reporting-v1",
-          "status": "INVALID",
+          "status": "PASS",
           "manifest": "tests/fixtures/durable/retained-tool-reporting-v1.manifest.json",
-          "manifest_sha256": "7e2f4d03e7616bae9cbc55fd2a9962b1e5bce5f14181ecc7735ebe897ac54ac8",
-          "tree": "base"
+          "manifest_sha256": "0501cbe98982d2ac6fa7bb77e0af885042b8a8b1221fc5103f40d9194ae2c32f",
+          "tree": "change",
+          "tested_revision": "c44d8abd659bf7f6b048aaa44adf40468db2986b"
         }
       ],
       "reference_traces": [],
@@ -684,18 +692,11 @@
         }
       ],
       "differences": [],
-      "gaps": [
-        {
-          "item": "Pi phases normal-details-v1 and retained-tool-reporting-v1",
-          "kind": "invalid-evidence",
-          "owner": "DE45c-R1",
-          "detail": "Both phases exit 2 on the base revision; see finding DE45c-F1"
-        }
-      ],
+      "gaps": [],
       "bridge": [
         "U50"
       ],
-      "verdict": "open",
+      "verdict": "holds",
       "deferred": []
     },
     {
@@ -844,10 +845,11 @@
         {
           "script": "scripts/durable_headless_comparison.py",
           "phase": "headless-cli-v1",
-          "status": "INVALID",
+          "status": "PASS",
           "manifest": "tests/fixtures/durable/headless-cli-v1.manifest.json",
-          "manifest_sha256": "3931cbea9d08aa00f7897bf9a573b3ccd98e0879ed2814b18573a949e28f523e",
-          "tree": "base"
+          "manifest_sha256": "c2f9f61776f2285565cfed9092711f14ac12aae0e8c1519160f43f63e8dd901e",
+          "tree": "change",
+          "tested_revision": "c44d8abd659bf7f6b048aaa44adf40468db2986b"
         }
       ],
       "reference_traces": [],
@@ -915,12 +917,6 @@
       ],
       "differences": [],
       "gaps": [
-        {
-          "item": "Pi phase headless-cli-v1",
-          "kind": "invalid-evidence",
-          "owner": "DE45c-R1",
-          "detail": "The phase exits 2 on the base revision; see finding DE45c-F1"
-        },
         {
           "item": "one supported live path: start, stream, kill, reopen, tool, retry, cancel",
           "kind": "pending-live",
