@@ -21,15 +21,17 @@ The counts come from the store itself, never from process memory:
   call takes a place too). The tool task settles it in its ``call`` phase
   without running it: a Harness result with the code ``budget_exhausted``.
 - *Malformed calls.* When a tool round closes, the run's streak is read
-  from its generation's tool tasks in call order: a call whose stored
-  outcome has ``malformed_arguments`` (the Harness's validation or the
-  tool's own ``ToolArgumentError``, as in the ordinary loop) adds one, a
-  Harness result for an unoffered, unresolved, blocked or over-budget call
-  (``tool_unavailable``, ``blocked``, ``budget_exhausted``) leaves it, and
-  every other result resets it. When the streak reaches ``malformed`` at
-  any call (a later valid call in the same round does not undo it), the
-  run ends like a failure (reason ``tool_malformed``) without another
-  request.
+  from its generation's tool tasks in call order: a Harness result
+  ``invalid_arguments`` or a run of the tool whose stored outcome has
+  ``malformed_arguments`` (its own ``ToolArgumentError``, as in the
+  ordinary loop) adds one; a Harness result for an unoffered, unresolved,
+  blocked or over-budget call (``tool_unavailable``, ``blocked``,
+  ``budget_exhausted``) leaves it; every other result resets it. A Harness
+  result is one decided in the call phase: its receipt has no intent, so a
+  tool that ran cannot pose as one by its diagnostics. When the streak
+  reaches ``malformed`` at any call (a later valid call in the same round
+  does not undo it), the run ends like a failure (reason
+  ``tool_malformed``) without another request.
 
 Both count per generation, as Pi's ``maxTurns`` does: a run a linked retry
 generation continues counts again from that generation's first call.
@@ -160,11 +162,16 @@ def malformed_detail(limit: int) -> str:
 
 
 async def _kind(tx: TaskTx, row: Tree) -> str:
-    """``malformed`` for a call whose stored outcome says its arguments were
-    malformed (the Harness's validation or the tool's ``ToolArgumentError``),
-    ``neutral`` for a Harness result of an unoffered, unresolved, blocked or
-    over-budget call (no output, its one coded diagnostic), ``reset`` for
-    every other settled result."""
+    """``malformed``, ``neutral`` or ``reset`` for a settled call.
+
+    A call the tool ran has an intent in its receipt: it is malformed when
+    its stored outcome says so (the tool's ``ToolArgumentError``, as the
+    ordinary loop counts it), else it resets the streak, whatever
+    diagnostics it reported. A result the Harness decided in the call
+    phase has none: ``invalid_arguments`` is malformed, an unoffered,
+    unresolved, blocked or over-budget call is neutral (the ordinary loop's
+    unauthorized and blocked calls), anything else (a restart-limit
+    cut-off) resets it."""
     outcome = row["state"].get("outcome", {})
     result = outcome.get("result") if type(outcome) is dict else None
     if type(result) is not dict or type(result.get("entryId")) is not int:
@@ -176,11 +183,14 @@ async def _kind(tx: TaskTx, row: Tree) -> str:
     if entry_failure(data) is not None:
         return "reset"
     full, stored, _call, _key = entry_tool_output(data)
+    receipt = data.get("nativeToolReceipt") if type(data) is dict else None
+    if type(receipt) is not dict or receipt.get("intent") is not None:
+        return "malformed" if stored.malformed_arguments else "reset"
     errors = [
         d.get("code")
         for d in full.get("diagnostics") or ()
         if type(d) is dict and d.get("severity") == "error"
     ]
-    if not stored.result.content.value and len(errors) == 1 and errors[0] in _NEUTRAL:
-        return "neutral"
-    return "malformed" if stored.malformed_arguments else "reset"
+    if errors == ["invalid_arguments"]:
+        return "malformed"
+    return "neutral" if len(errors) == 1 and errors[0] in _NEUTRAL else "reset"

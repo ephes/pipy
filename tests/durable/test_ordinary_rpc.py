@@ -350,6 +350,7 @@ def test_a_new_store_reopens_durably_under_the_legacy_policy(
         ((*BASE, "--tools", "read"), "tools"),
         ((*TOOLS, "--exclude-tools", "bash"), "tools"),
         ((*TOOLS, "--tools", ""), "tools"),
+        ((*TOOLS, "--tools", "read,+write"), "tools"),
         ((*BASE, "--no-builtin-tools"), "tools"),
         ((*TOOLS, "--tool-budget", "10"), "tool_budget"),
         (("--mode", "rpc", "--no-tools"), "provider"),

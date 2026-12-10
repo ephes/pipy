@@ -222,6 +222,7 @@ def test_empty_input_refuses_before_any_file(
         # Review round 1: the flags refuse even where their options normalize
         # to a plain selection.
         (["-p", "-ne", "--tools", "", "hello"], "tools"),
+        (["-p", "-ne", "--tools", "read,+write", "hello"], "tools"),
         (["-p", "-ne", "--exclude-tools", "", "hello"], "tools"),
         (["-p", "-ne", "--no-tools", "--no-builtin-tools", "hello"], "tools"),
         (["-p", "-ne", "--tool-budget", "10", "hello"], "tool_budget"),

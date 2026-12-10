@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import signal
+from dataclasses import replace
 
 import pytest
 from generation_support import SPEC, Wire
@@ -240,13 +241,20 @@ class Strict(Keyed):
     (``ToolArgumentError``); ``reports``: it succeeds and reports an error
     diagnostic coded ``invalid_arguments``."""
 
-    def __init__(self, root, mode):
-        super().__init__(root)
+    def __init__(self, root, mode, name="keyed"):
+        super().__init__(root, name)
         self.mode = mode
 
     def invoke(self, request, context):
         if self.mode == "argument_error":
             raise ToolArgumentError("keyed", "x is out of range", field_path=("x",))
+        if self.mode == "empty":
+            # Looks like a Harness refusal: no output, one coded error.
+            context.report_diagnostic(
+                severity="error", message="looked odd", code="blocked"
+            )
+            result = super().invoke(request, context)
+            return replace(result, output_text="")
         context.report_diagnostic(
             severity="error", message="looked odd", code="invalid_arguments"
         )
@@ -270,6 +278,32 @@ def test_the_stored_outcome_decides_what_is_malformed(tmp_path, workspace, kind,
     else:
         assert result.provider_failure is None
         assert len(wire.calls) == 4 and counts(tmp_path)["calls"] == 3
+
+
+@pytest.mark.parametrize("kind", ["memory", "sqlite"])
+def test_a_tool_that_ran_resets_the_streak_whatever_it_reports(
+    tmp_path, workspace, kind
+):
+    """Review round 2: a successful run with no output and a ``blocked``
+    diagnostic of its own is not a Harness refusal (its receipt has an
+    intent), so it resets the streak like any result the tool returned."""
+    tools = {
+        **registry(tmp_path),
+        "empty": ToolRegistration(
+            Strict(tmp_path, "empty", "empty"), "fixture.empty", "1"
+        ),
+    }
+    wire = Script(
+        (("keyed", BAD),),
+        (("keyed", BAD),),
+        (("empty", GOOD),),
+        (("keyed", BAD),),
+        (),
+    )
+    with ordinary(kind, tmp_path, workspace, wire, tools) as session:
+        result = session.submit("work")
+    assert result.provider_failure is None
+    assert len(wire.calls) == 5 and counts(tmp_path)["calls"] == 1
 
 
 def test_the_explicit_sdk_keeps_pi_behaviour(tmp_path, workspace, budget):
@@ -503,8 +537,10 @@ def test_a_kill_in_a_tool_keeps_its_place_in_the_budget(tmp_path, style):
         assert len(wire.calls) == 2
     assert "uncertain" in settled[0]
     assert settled[1:] == ["actual fixture output"] * 2 + [exhausted(3)]
-    # The killed call ran once; two of the three later calls ran.
+    # The killed call ran once; two of the three later calls ran
+    # (``calls`` counts every invocation, ``applications`` every key).
     assert counts(tmp_path)["applications"] == 3
+    assert counts(tmp_path)["calls"] == 3
 
 
 def test_a_kill_between_malformed_calls_keeps_the_streak(tmp_path):

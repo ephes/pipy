@@ -206,7 +206,8 @@ Escape, `/compact`, `/tree`, Ctrl+O). The session uses the ordinary
 SDK's durable binding ([DE44c](sdk.md)): the model, provider and thinking
 level come from `--native-provider`/`--native-model`/`--thinking` or the
 settings' defaults, the retry policy from the settings, and a new store's
-system prompt is the ordinary one with the same tools. The seven built-in
+system prompt is the ordinary one with the same tools (listing the skills
+the read tool can load, unless `--no-skills`). The seven built-in
 tools are bound (DE44i) with the ordinary loop's
 [tool stops](durable-tools.md#ordinary-tool-stops-de44i) stored in the
 session; `--no-tools` binds none, and a store continues only with the
@@ -239,7 +240,8 @@ pass `-ne`), `--skill`, `--prompt-template` and
 `--theme` (`resources`), an `--input-runtime` other than `auto`
 (`input_runtime`; the terminal editor is always used), `--api-key`, `--name`, `--fork` and a
 foreign-workspace copy (`fork`), `--system-prompt`,
-`--append-system-prompt` and `--no-context-files` when continuing a store,
+`--append-system-prompt`, `--no-context-files` and `--no-skills` when
+continuing a store,
 and a positional prompt that is a command or `!` line (after leading
 spaces, as a typed line) or holds a file reference. A picker scan that
 cannot list completely refuses as `-c` does (`busy`, `unreadable`). When

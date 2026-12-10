@@ -1305,7 +1305,8 @@ stops stored; a PTY kill after an unsafe bash effect, continued with
   the model get another request). Malformed is read from the stored
   outcome's `malformed_arguments`, not from a diagnostic code, which a
   successful tool may report itself; a neutral Harness result is
-  recognised by its shape (no output, its one coded diagnostic).
+  recognised by its shape (no output, its one coded diagnostic; replaced
+  in round 2 by the receipt's missing intent).
   `--no-skills` reaches the composed prompt (it was dropped, so a global
   skill's description and path reached the provider) and refuses
   `no_skills` on an existing store, like `--no-context-files`. The tool
@@ -1315,6 +1316,14 @@ stops stored; a PTY kill after an unsafe bash effect, continued with
   versus a reported `invalid_arguments` diagnostic, the explicit SDK with
   a valid call past the budget, the unsafe-effect kill recovered by both
   SDK styles, `--no-skills` with a global skill.
+- *Review round 2.* A Harness result is recognised by its receipt: a call
+  the Harness decided in the call phase has no intent, a call the tool ran
+  has one, so a tool that returns no output and reports a `blocked` (or
+  other neutral) diagnostic resets the streak instead of posing as a
+  refusal. The tool flags are checked as given before any normalization
+  (`--tools read,+write` raised a generic error before the `tools`
+  refusal); `bound_tools` no longer normalizes at all. The recovery test
+  also counts invocations, not only applications by key.
 - *Rehearsal.* The fixture wire answers a request that offers tools with
   one `ls` call first and the prompt after its result; a held prompt is
   held at that second request, so the TUI and RPC kills happen after

@@ -171,28 +171,23 @@ def bound_tools(
     built-in tools, ``{}`` with ``--no-tools``. Another selection (tool
     flags, or a ``defaultTools`` setting other than the built-ins) refuses
     ``tools``: the durable store binds its catalog once."""
-    from pipy_harness.cli import _tool_filter_options_from_args
-    from pipy_harness.native.tool_capabilities import (
-        DEFAULT_TOOL_NAMES,
-        ToolFilterOptions,
-    )
+    from pipy_harness.native.tool_capabilities import DEFAULT_TOOL_NAMES
 
-    options = _tool_filter_options_from_args(args)
-    # The flags themselves, not only their normalized options: ``--tools ''``
-    # or ``--no-tools --no-builtin-tools`` normalize to a plain selection.
-    filtered = (
+    # The flags as given: normalized, ``--tools ''`` or ``--no-tools
+    # --no-builtin-tools`` would read as a plain selection, and an invalid
+    # list (``read,+write``) would raise its own error first.
+    if (
         getattr(args, "tools", None) is not None
         or getattr(args, "exclude_tools", None) is not None
         or bool(getattr(args, "no_builtin_tools", False))
-    )
-    if not filtered and options == ToolFilterOptions(no_tools=True):
-        return {}
-    if filtered or options != ToolFilterOptions():
+    ):
         raise _refuse(
             "tools",
             "omit --tools, --exclude-tools and --no-builtin-tools (pass "
             "--no-tools for none; another tool selection is not bound yet)",
         )
+    if getattr(args, "no_tools", False):
+        return {}
     selected = None if settings is None else settings.get_default_tools()
     if selected is not None and set(selected) != set(DEFAULT_TOOL_NAMES):
         raise _refuse(
