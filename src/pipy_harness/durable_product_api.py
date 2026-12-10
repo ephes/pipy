@@ -506,6 +506,9 @@ class DurableProductSession:
         # replaced by each settings commit before it releases the line.
         self._configured: Tree = dict(configured or {})
         follow_settings(session, self._adopt_settings)
+        # A model change's profile, taken when its header commit publishes.
+        self._rebinding: DurableProviderProfile | None = None
+        follow_settings(session, self._adopt_binding, HEADER.kind)
         # DE29h: the compaction policy source (product default: Pi's values
         # with ``enabled: false``), never persisted; the stored
         # auto-compaction and auto-retry switches read over it (DE43c5).
@@ -521,10 +524,6 @@ class DurableProductSession:
         self._restart_policy = RestartPolicy(restart_limit)
         self._session, self._path, self._workspace = session, path, workspace
         self._tool_driver = tool
-        # DE43c5: each profile this product was given, by its selection; the
-        # header's committed selection picks the defaults ``configuration``
-        # reports.
-        self._profiles = {} if profile is None else {profile._selection: profile}
         self._profile, self._tool, self._selection = (
             profile,
             _captured_tool_definition(tool),
@@ -2553,6 +2552,13 @@ class DurableProductSession:
         # The commit listener, on the line: the stored document as committed.
         self._configured = value
 
+    def _adopt_binding(self, value: Tree) -> None:
+        # The commit listener, on the line: a committed model change makes
+        # its profile the product's before any later read.
+        pending = self._rebinding
+        if pending is not None and value.get("selection") == list(pending._selection):
+            self._profile, self._rebinding = pending, None
+
     async def _store_settings(self, fields: Tree) -> None:
         async def write(tx: AsyncTx) -> bool:
             await self._write_settings(tx, fields)
@@ -2571,7 +2577,6 @@ class DurableProductSession:
         previous one kept in ``bindings`` for the runs it seeded) and stores
         ``fields``; then the built-in definitions follow the new profile."""
         storage = self._session._owner.storage
-        self._profiles[profile._selection] = profile
 
         def template(value: Tree) -> AgentProviderRequestSnapshot:
             current = decode_canonical(value["template"])
@@ -2612,8 +2617,12 @@ class DurableProductSession:
             binding["template"] = encode_canonical(template(value))
             if fields:
                 await self._write_settings(tx, fields)
+            self._rebinding = profile
 
-        await self._paused_commit(rebind)
+        try:
+            await self._paused_commit(rebind)
+        finally:
+            self._rebinding = None
         value = await self._read(self._header)
         self._profile = profile
         self._compaction = profile._compaction_definition(self._settings)
@@ -2637,12 +2646,15 @@ class DurableProductSession:
 
         # One committed revision: the header's selection and the stored
         # settings read together; the defaults are that selection's profile.
-        value, stored = await self._read(
-            lambda: (self._header(), stored_settings(self._session._owner.storage))
+        value, stored, profile = await self._read(
+            lambda: (
+                self._header(),
+                stored_settings(self._session._owner.storage),
+                self._profile,
+            )
         )
         provider, model = value["selection"][0], value["selection"][1]
-        known = self._profiles.get(tuple(value["selection"]))
-        driver = None if known is None else known._driver
+        driver = None if profile is None else profile._driver
         thinking = stored.get(
             "thinkingLevel", None if driver is None else driver.thinking
         )

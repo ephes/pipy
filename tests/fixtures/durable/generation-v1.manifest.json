@@ -3,7 +3,7 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "04e57e186dc868b17b8cd180453ed33fd04d3d21e8e710451f632ff93868aece"
+    "canonical-checkpoint": "5579e80326f6a1ca5a79e32e062d8ac6aa4ba79d010ea18501581cca92854b92"
   },
   "closure": {
     "CHANGELOG.md": "8c446367a27a9badc1a93cc0dca06553f897105fc856c8c2e5999d8174657ab4",
@@ -52,7 +52,7 @@
     "src/pipy_harness/capture.py": "b7dad7389afa4b791cb5114f08f8718e7865e0647c48be01ef831380a674dc78",
     "src/pipy_harness/cli.py": "e7a60cbb81a79963a0001e90a14cd858e626ee783f30c35a05b59715111d66e7",
     "src/pipy_harness/durable_cli.py": "eadaf4f891f0a24460f1ef5f3c517531ccbb4d7bea423ef0b94dfc67ac3757c1",
-    "src/pipy_harness/durable_product_api.py": "6b9336e547cf9f079996092aee3c71344f002214f4e4033bebe596036a744572",
+    "src/pipy_harness/durable_product_api.py": "2524c60ac587bd451b7f87da13ea3c8b41e0c97721d5af926414c5b407204362",
     "src/pipy_harness/exit_signals.py": "608a9c7f2cbb0f3e7439d1c3de58ae6a0dbf7005f29d70e0575ec5fd566f89c8",
     "src/pipy_harness/extensions.py": "24695c5d4c50704330badf3111616134f707a9c93cdcd036fdd7215d1d3594c3",
     "src/pipy_harness/models.py": "bf55b18a0f105b871eeada3a14fc9b84d7b059a3a014dd395434315989156ef3",
@@ -712,7 +712,7 @@
     "src/pipy_harness/durable_migrate.py": "ba726a09635ef0067d8c130158fc5b7657ecc5c7080ce01dc9c661e8fa004ca2",
     "src/pipy_harness/product_durable.py": "b506cb0d214a7cd52307354158f53747418444fa5ac07ab2b0f60e04f6b9c82c",
     "src/pipy_harness/durable_rpc_settings.py": "fc6bdd31307044c596ffbc8b07e7a72ed0ecc4e9f30d8a7bbcc1f6116b0fac06",
-    "src/pipy_harness/native/durable/product_settings.py": "c1c500eca813ae3582c5db539c7224cf59d7a6ae6e35137549d7d04a98eca238"
+    "src/pipy_harness/native/durable/product_settings.py": "ba56668c7f0e39951e2c7521ed4a5864c291027e866aadf5cf6bde921bf9cbfd"
   },
   "reference_sources": {
     "packages/ai/src/api/anthropic-messages.ts": "f1348f1919aa9c4d2ed69767e4f64727e29df0455e8998a7da55773197fce48b",

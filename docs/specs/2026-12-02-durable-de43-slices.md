@@ -525,8 +525,9 @@ Decided in the slice:
    generation up to `through` validates against the binding it was seeded
    with (by its run: a run's generations, retries included, keep the
    binding of the run's first generation), later ones against the current
-   one. Then the product takes the new
-   profile and, when its scheduler is open, rebinds the three built-in
+   one. The product takes the new profile when that commit publishes
+   (a refused change leaves the bound one) and, when its scheduler is open,
+   rebinds the three built-in
    definitions (generation, tool, compaction) with the new recovery catalog
    (`definition_publication.rebind_builtins`, refused while the scheduler
    runs anything). The same profile again writes nothing. Openers that
@@ -545,7 +546,7 @@ Decided in the slice:
    effective `DurableConfiguration` (provider, model, thinking level, queue
    modes, auto-compaction for the selected model, auto-retry), read from one
    committed revision: the header's selection and the stored document
-   together, with the defaults of the profile for that selection. A
+   together with the profile bound to it, whose defaults it reports. A
    read-only viewer refuses
    `configure` `read_only` (unchanged).
 6. **RPC.** `set_steering_mode`, `set_follow_up_mode`,

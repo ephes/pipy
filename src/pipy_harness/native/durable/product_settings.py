@@ -148,16 +148,19 @@ def overlay(
     return current
 
 
-def follow(session: Session, adopt: Callable[[Tree], None]) -> Callable[[], None]:
-    """Hand each committed settings document to ``adopt`` while its commit
-    still holds the line, so no read after the commit sees the older value."""
+def follow(
+    session: Session, adopt: Callable[[Tree], None], kind: str = SETTINGS.kind
+) -> Callable[[], None]:
+    """Hand each committed ``kind`` document (the settings by default) to
+    ``adopt`` while its commit still holds the line, so no read after the
+    commit sees the older value."""
     from .tx import DocumentChanged
 
     def stored(publication: CommitPublication) -> None:
         for change in publication.changes:
             if (
                 type(change) is DocumentChanged
-                and change.record.to_tree().get("kind") == SETTINGS.kind
+                and change.record.to_tree().get("kind") == kind
             ):
                 value = change.value.thaw()
                 if type(value) is dict:
