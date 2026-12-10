@@ -15,18 +15,22 @@ hook blocks after the kill, as DE35b's); Memory has no reopen, so its rerun
 is forced in process through the cancel event (DE35 decision 28) with
 ``test_durable_codemode_replay.py``'s harness.
 
-A kill point is an event kind and its occurrence (the second ``admission``,
-the third ``journal`` commit). Each script has a fixed schedule of its
-points (``POINTS``: how many of each kind its uninterrupted run passes,
-listed kind by kind), so a seed always names the same point. The first kill
-of seed ``n`` is the ``(n mod E)``-th of the ``E`` points (from 0), so 30
-seeds cover every point of each script; later attempts are killed again or
-not as the seed's generator says (one in three), the fourth never, and none
-once the outcome is stored (a reopen then returns it and passes no point).
-Only kinds whose number the script fixes are scheduled (journal commits
-only for the sequential script), so the first attempt dies exactly at its
-point; a rerun may pass fewer points of a kind and is then cut at the
-outcome's commit, so every scheduled kill happens.
+A kill point names a step by what it did, so how a run batches its journal
+commits does not move it: ``("admission", n)`` and ``("delivered", n)``
+by occurrence, ``("entry", id)`` for the journal commit that first holds
+call ``id``'s result, ``("count", k)`` for the one that first holds the
+count after result ``k`` (``k`` 0: ``firstIssued``), and ``("result", 1)``
+for the outcome's commit. Each script's schedule (``schedule``) lists every
+point its uninterrupted run passes, checked against the reference run. The
+first kill of seed ``n`` is the ``(n mod E)``-th of the ``E`` points (from
+0), so 30 seeds cover every point of each script, and the first attempt
+dies exactly there. Later attempts are killed again or not as the seed's
+generator says (one in three), the fourth never, and none once the outcome
+is stored (a reopen then returns it and passes no point). A rerun passes
+only what is new to it (it admits only the calls it launches, journals
+only new results and counts, and delivers the replayed results again), so
+a point it does not pass is cut at the outcome's commit: every scheduled
+kill happens.
 The seed is printed and is part of the test id, so a failure reproduces
 with ``-k``.
 
@@ -73,24 +77,19 @@ from pipy_harness.native.durable.sqlite import open_sqlite_storage
 TESTS_DIR = Path(__file__).parent
 STARTED_AT = 1_768_471_200_000
 SEED = 1
-KILL_EVENTS = ("journal", "delivered", "admission", "result")
 SEEDS = 30
 MEMORY_SEEDS = 6
 MAX_ATTEMPTS = 4
 # The chance that an attempt after the first is killed again.
 KILL_AGAIN = 1 / 3
 
-# The kill points each script's uninterrupted run passes, by kind: only
-# kinds whose number the script fixes. Admissions, deliveries and the
-# outcome are fixed for every script; journal commits only for the
-# sequential one, where each count commit gates its next call and each
-# result is committed before the script can go on. Submitted calls can
-# share a commit between results and counts that arrive together, so their
-# scripts are cut at the delivery right after a result's journal commit.
+# Each script's tool calls (admissions) and results (calls with a result:
+# tools and globals, each delivered once and journaled once, each but the
+# last followed by a recorded count).
 POINTS = {
-    "mixed": {"admission": 4, "delivered": 6, "result": 1},
-    "sequential": {"admission": 3, "delivered": 3, "journal": 6, "result": 1},
-    "submitted": {"admission": 3, "delivered": 4, "result": 1},
+    "mixed": {"admissions": 4, "results": 6},
+    "sequential": {"admissions": 3, "results": 3},
+    "submitted": {"admissions": 3, "results": 4},
 }
 
 SCRIPTS = {
@@ -155,7 +154,9 @@ def plain(event: str, value: Any) -> Any:
         return [value.id, value.target, value.name, value.args]
     if event == "journal":
         return {
-            "entries": [entry["id"] for entry in value["entries"]],
+            "entries": [
+                [entry["id"], entry.get("issuedAfter")] for entry in value["entries"]
+            ],
             "firstIssued": value.get("firstIssued"),
         }
     if event in ("idle", "delivered"):
@@ -179,10 +180,52 @@ Point = tuple[str, int]
 
 
 def schedule(script: str) -> list[Point]:
-    """The script's kill points, kind by kind: the same for every run."""
-    return [
-        (kind, n) for kind, count in POINTS[script].items() for n in range(1, count + 1)
-    ]
+    """Every kill point of the script's uninterrupted run, kind by kind."""
+    admissions, results = POINTS[script]["admissions"], POINTS[script]["results"]
+    return (
+        [("admission", n) for n in range(1, admissions + 1)]
+        + [("delivered", n) for n in range(1, results + 1)]
+        + [("entry", n) for n in range(1, results + 1)]
+        + [("count", k) for k in range(results)]
+        + [("result", 1)]
+    )
+
+
+class Points:
+    """Names the kill points an attempt passes, from its ``_observe``
+    events as ``plain`` spells them. A journal commit passes an ``entry``
+    point for each result and a ``count`` point for each count it is the
+    first to hold, so batching does not rename them; a rerun starts from
+    the journal it found, whose entries and counts it does not pass."""
+
+    def __init__(self, found: dict[str, Any] | None = None) -> None:
+        self.seen: Counter[str] = Counter()
+        self.held: set[Point] = set()
+        if found is not None:
+            self.feed("journal", plain("journal", found))
+
+    def feed(self, event: str, value: Any) -> list[Point]:
+        if event in ("admission", "delivered"):
+            self.seen[event] += 1
+            return [(event, self.seen[event])]
+        if event == "result":
+            return [("result", 1)]
+        if event != "journal":
+            return []
+        holds: list[Point] = [("entry", entry_id) for entry_id, _ in value["entries"]]
+        if value.get("firstIssued") is not None:
+            holds.append(("count", 0))
+        holds += [
+            ("count", k)
+            for k, (_id, after) in enumerate(value["entries"], 1)
+            if after is not None
+        ]
+        new = [point for point in holds if point not in self.held]
+        self.held.update(new)
+        return new
+
+    def of(self, events: list[tuple[str, Any]]) -> list[Point]:
+        return [point for event, value in events for point in self.feed(event, value)]
 
 
 def child_main(root: Path, attempt: int, kill: Point | None, code: str) -> None:
@@ -194,24 +237,23 @@ def child_main(root: Path, attempt: int, kill: Point | None, code: str) -> None:
     kill is recorded there as ``["killed", [kind, n]]``."""
 
     trace = open(root / f"trace-{attempt}.jsonl", "a", encoding="utf-8")  # noqa: SIM115
-    seen: Counter[str] = Counter()
+    path = root / "session.sqlite"
+    points = Points(read_state(path).journal if path.exists() else None)
 
     def write(line: Any) -> None:
         trace.write(json.dumps(line) + "\n")
         trace.flush()
 
     def observe(event: str, value: Any) -> None:
-        write([event, plain(event, value)])
-        if event not in KILL_EVENTS:
-            return
-        seen[event] += 1
-        if kill is not None and ((event, seen[event]) == kill or event == "result"):
-            write(["killed", [event, seen[event]]])
+        spelled = plain(event, value)
+        write([event, spelled])
+        passed = points.feed(event, spelled)
+        if kill is not None and (kill in passed or event == "result"):
+            write(["killed", list(kill if kill in passed else ("result", 1))])
             die()
 
     pin_stress_clock(setattr)
     codemode_journal._observe = observe
-    path = root / "session.sqlite"
     if not path.exists():
         session = Session(open_sqlite_storage(str(path), mode="create"))
         try:
@@ -373,8 +415,8 @@ class Reference:
     output: str
     runs: tuple[str, ...]
     keys: tuple[str, ...]
-    # How many kill points of each kind the uninterrupted run passed.
-    points: dict[str, int]
+    # The kill points the uninterrupted run passed, in order.
+    points: tuple[Point, ...]
 
 
 _references: dict[str, Reference] = {}
@@ -401,13 +443,12 @@ def reference(name: str, base: Path) -> Reference:
             ran = runs(root)
             # Each call's value is unique, so a run names its key.
             assert len(ran) == len(set(ran)) == len(state.nested), ran
-            points = Counter(e for e, _v in trace_of(root, 0) if e in KILL_EVENTS)
             _references[name] = Reference(
                 result["text"],
                 output_text(result["text"]),
                 tuple(sorted(ran)),
                 tuple(sorted(n.key for n in state.nested)),
-                dict(points),
+                tuple(Points().of(trace_of(root, 0))),
             )
         return _references[name]
 
@@ -432,9 +473,9 @@ def test_sigkills_at_seeded_points_end_with_the_uninterrupted_output(
     print(label)
     ref = uninterrupted(script)
     points = schedule(script)
-    # The schedule is the uninterrupted run's; 30 seeds cover all of it.
-    for kind, count in POINTS[script].items():
-        assert ref.points[kind] == count, ref
+    # The schedule is every point of the uninterrupted run, each passed
+    # once; 30 seeds cover all of it.
+    assert sorted(ref.points) == sorted(points), ref
     assert len(points) <= SEEDS
     rng = random.Random(f"{script}:{seed}")
     path = tmp_path / "session.sqlite"
@@ -460,19 +501,19 @@ def test_sigkills_at_seeded_points_end_with_the_uninterrupted_output(
             again = set(ran_now) & {json.dumps(v) for v in before.answered()}
             assert not again, f"{where}: answered calls ran again: {again}"
         if kill is not None:
-            # A scheduled kill happens. The first attempt runs the whole
-            # script and dies at its point. A rerun admits only the calls it
-            # launches (a held call that reattaches to an earlier key
-            # reports an admission too), journals only what is new and
-            # delivers the replayed results again, so it may pass fewer
-            # points of a kind: then it dies at the outcome's commit, and
-            # its trace shows that it passed fewer.
+            # A scheduled kill happens. The first attempt passes every point
+            # and dies at its own. A rerun passes only what is new to it (it
+            # admits only the calls it launches, a held call that reattaches
+            # to an earlier key included, journals only new results and
+            # counts, and delivers the replayed results again): a point it
+            # does not pass is cut at the outcome's commit, and its trace
+            # shows it never passed it.
             assert killed, where
             (marker,) = [value for event, value in events if event == "killed"]
-            passed = sum(1 for event, _value in events if event == kill[0])
+            passed = Points(before.journal if before else None).of(events)
             assert tuple(marker) == kill or (
-                attempt > 0 and marker[0] == "result" and passed < kill[1]
-            ), f"{where}: killed at {marker} after {passed} {kill[0]} events"
+                attempt > 0 and tuple(marker) == ("result", 1) and kill not in passed
+            ), f"{where}: killed at {marker}, passed {passed}"
         if not killed:
             break
         kills.append(kill)
@@ -514,20 +555,14 @@ def test_an_in_process_rerun_on_memory_ends_with_the_uninterrupted_output(
     print(label)
     ref = uninterrupted(script)
     rng = random.Random(f"memory:{script}:{seed}")
-    # A delivery or an admission, whose occurrences do not depend on how
-    # the run batches its journal commits, so every seed cuts; journal
-    # cuts in process are DE36a's and DE36b's (``entries_after``), and
-    # after the outcome's commit an attempt returns it (the SQLite test
-    # has that cut).
-    point = rng.choice(
-        [p for p in schedule(script) if p[0] in ("delivered", "admission")]
-    )
+    # Any point but the outcome's commit, after which an attempt returns
+    # its outcome (the SQLite test has that cut).
+    point = rng.choice([p for p in schedule(script) if p != ("result", 1)])
     pin_stress_clock(monkeypatch.setattr)
-    seen: Counter[str] = Counter()
+    points = Points()
 
-    def cut(event: str, _value: Any) -> bool:
-        seen[event] += 1
-        return (event, seen[event]) == point
+    def cut(event: str, value: Any) -> bool:
+        return point in points.feed(event, plain(event, value))
 
     found: dict[str, Any] = {}
 

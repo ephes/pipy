@@ -1144,30 +1144,30 @@ Without the change the fixture and its manifest do not exist.
     scripts read the clock only where the last delivered result is fixed
     (after a sequential call), since the arrival order of submitted calls
     and a global may differ between runs.
-  - *Seeded kill points.* The kill points are the `_observe` events
-    `journal` (result and count commits), `delivered`, `admission` and
-    `result`, each named by its kind and occurrence (the second
-    `admission`). Each script has a fixed schedule (`POINTS`, listed kind
-    by kind) of the kinds whose number the script fixes, checked against
-    its reference run, so a seed names the same point on every run (review
-    round 2): admissions, deliveries and the outcome for every script, and
-    journal commits only for the sequential one, where each count commit
-    gates the next call. Submitted calls can share a journal commit between
-    results and counts that arrive together, so the number of commits is
-    not fixed (review rounds 3 and 4); those scripts are cut at the
-    delivery that follows a result's journal commit instead (simplified in
-    round 4 instead of bounding the batching). Seed `n`'s first attempt
-    dies exactly at the `(n mod E)`-th of the `E` points (from 0), so 30
-    seeds cover every point of each script (13, 8 and 11 points); each
-    later attempt dies again with probability one in three at a point the
-    seed's generator picks, the fourth never, and none once the outcome is
-    stored (the reopen returns it and passes no point; review round 2), so
-    some seeds are killed two or three times. A rerun admits only the calls
-    it launches (a held call that reattaches to an earlier key reports an
-    admission too), journals only what is new and delivers its replayed
-    results again (review rounds 1 and 3), so a point a rerun does not
-    reach is cut at the outcome's commit and its trace must show that it
-    passed fewer points of that kind: every scheduled kill happens.
+  - *Seeded kill points.* A kill point names a step by what it did:
+    `("admission", n)` and `("delivered", n)` by occurrence, `("entry",
+    id)` for the journal commit that first holds call `id`'s result,
+    `("count", k)` for the one that first holds the count after result `k`
+    (`k` 0: `firstIssued`), and `("result", 1)` for the outcome's commit.
+    Submitted calls can share a journal commit between results and counts
+    that arrive together, so counting journal commits gave no stable
+    schedule (review rounds 1 to 5); named by content, every result and
+    every count commit of every script is a point whatever the batching
+    (simplified in round 5 instead of bounding the batching). Each
+    script's schedule lists every point its uninterrupted run passes (13,
+    16 and 23 points), checked against the reference run, so a seed names
+    the same point on every run. Seed `n`'s first attempt dies exactly at
+    the `(n mod E)`-th of the `E` points (from 0), so 30 seeds cover every
+    point of each script; each later attempt dies again with probability
+    one in three at a point the seed's generator picks, the fourth never,
+    and none once the outcome is stored (the reopen returns it and passes
+    no point; review round 2), so some seeds are killed two or three
+    times. A rerun passes only what is new to it (it admits only the calls
+    it launches, a held call that reattaches to an earlier key included,
+    journals only new results and counts, and delivers the replayed
+    results again), so a point it does not pass is cut at the outcome's
+    commit, and its trace must show it never passed it: every scheduled
+    kill happens.
   - *"Running at the kill"* is a nested child whose row is not terminal
     after the kill and whose tool run started in the killed attempt; each
     such kill allows that value one more run (`echo` is replay-safe). Every
@@ -1178,12 +1178,10 @@ Without the change the fixture and its manifest do not exist.
     before an `idle` whose `seq` reaches the number of journal entries it
     found, and the tool log must show no run, during that attempt, of a
     call the found journal answered.
-  - *Memory.* Six seeded in-process cuts per script at a delivery or an
-    admission (their occurrences do not depend on journal batching, so
-    every seed cuts; in-process journal cuts are DE36a's and DE36b's
-    `entries_after` cases, and after the outcome's commit an attempt
-    returns its stored outcome), on DE36a's in-process rerun harness; the
-    host closing ends no child there, so every tool runs exactly once.
+  - *Memory.* Six seeded in-process cuts per script at any point of the
+    schedule but the outcome's commit (after it an attempt returns its
+    stored outcome), on DE36a's in-process rerun harness; the host closing
+    ends no child there, so every tool runs exactly once.
   - *The fixture's scenarios* use the in-process harness on both backends
     (one value each). "Target" is the journaled-entry case (a global where
     the journal has a tool call: "..., but was a tool call"), "first run"
