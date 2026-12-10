@@ -206,25 +206,40 @@ def test_a_linked_snapshot_refuses(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("name", "message"),
+    "name",
     [
-        ("source-sha256.json", "Reference inventory incomplete"),
-        ("dependency-sha256.json", "Reference inventory incomplete"),
-        ("run.json", "Verified pinned reference required"),
+        "source-sha256.json",
+        "dependency-sha256.json",
+        "run.json",
+        "reference.tar",
+        "kernel-memory-v1/trace.json",
     ],
 )
 @pytest.mark.parametrize("kind", ["link", "fifo"])
 def test_a_special_evidence_file_refuses_before_it_is_read(
-    tmp_path, monkeypatch, name, message, kind
+    tmp_path, monkeypatch, name, kind
 ):
+    """Any evidence the parent opens (the receipt, inventories, archive,
+    a case's files) as a link or a FIFO refuses."""
     reference = Reference(tmp_path, monkeypatch)
-    sidecar = tmp_path / name
-    sidecar.unlink()
+    evidence = tmp_path / name
+    evidence.parent.mkdir(exist_ok=True)
+    evidence.unlink(missing_ok=True)
     if kind == "link":
-        sidecar.symlink_to(tmp_path / "snapshot/a.ts")
+        evidence.symlink_to(tmp_path / "snapshot/a.ts")
     else:
-        os.mkfifo(sidecar)
-    reference.refuses(message)
+        os.mkfifo(evidence)
+    reference.refuses("Reference evidence must be regular files")
+    assert reference.checked == reference.attested == []
+
+
+def test_a_linked_evidence_directory_refuses(tmp_path, monkeypatch):
+    reference = Reference(tmp_path / "ref", monkeypatch)
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "ref/kernel-memory-v1").symlink_to(
+        tmp_path / "outside", target_is_directory=True
+    )
+    reference.refuses("Reference evidence must be regular files")
     assert reference.checked == reference.attested == []
 
 
@@ -235,16 +250,23 @@ def test_a_special_file_refuses_before_it_is_read(tmp_path, monkeypatch):
     assert reference.checked == reference.attested == []
 
 
-def test_an_unlistable_directory_refuses(tmp_path, monkeypatch):
+@pytest.mark.parametrize("where", ["snapshot/node_modules/hidden", "kernel-memory-v1"])
+def test_an_unlistable_directory_refuses(tmp_path, monkeypatch, where):
     """A directory the walk cannot list (its files reachable by path) is
-    not skipped."""
-    reference = Reference(tmp_path, monkeypatch, extra=("node_modules/hidden/code.js",))
-    hidden = tmp_path / "snapshot/node_modules/hidden"
-    hidden.chmod(0o300)
-    try:
-        reference.refuses("Reference snapshot unreadable")
-    finally:
-        hidden.chmod(0o700)
+    not skipped. The listing error is injected, so the test holds for any
+    user, root included."""
+    reference = Reference(tmp_path, monkeypatch, extra=("node_modules/hidden/a.js",))
+    hidden = tmp_path / where
+    hidden.mkdir(exist_ok=True)
+    scandir = os.scandir
+
+    def refusing(path: Any = ".") -> Any:
+        if Path(path) == hidden:
+            raise PermissionError(13, "Permission denied", str(path))
+        return scandir(path)
+
+    monkeypatch.setattr(os, "scandir", refusing)
+    reference.refuses("Reference snapshot unreadable")
     assert reference.checked == reference.attested == []
 
 

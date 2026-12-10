@@ -2438,8 +2438,8 @@ durability claims and the full list of differences are in
 
 Phase `telemetry-v1` attests the Pi side:
 `scripts/durable_telemetry_comparison.py` takes a reference run whose
-snapshot holds only regular files its inventories list and links that stay
-inside it, checks the manifest's pinned sources and every listed file at
+evidence is regular files without links and whose snapshot holds only
+regular files its inventories list and links that stay inside it, checks the manifest's pinned sources and every listed file at
 its digest, then lets the parent's `attest_reference` verify the run (the
 installed dependencies are trusted as that run's `npm ci` output); it
 copies the recording setup file

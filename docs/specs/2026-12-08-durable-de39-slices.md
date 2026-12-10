@@ -935,9 +935,11 @@ delivered revision's gates.
   (`storage-memory-v1`, `storage-sqlite-v1`). The acceptance's scenario
   bullet and decision 12 are revised accordingly (review 2): Pi's SQLite
   telemetry is not captured.
-- **A complete reference** (reviews 2 to 5), checked in three steps.
-  Shape, before any snapshot file is read: the snapshot and the evidence
-  files are not links, the snapshot is a directory the walk lists whole
+- **A complete reference** (reviews 2 to 6), checked in three steps.
+  Shape, before any of its files is read: the evidence outside the
+  snapshot (receipt, inventories, archive, per-case files) holds only
+  regular files and directories, no links; the snapshot is not a link but
+  a directory the walk lists whole
   (an unlistable directory refuses), every symlink resolves inside it,
   every file is a regular file, and the source, dependency and adapter
   inventories list exactly those files. Content, before the parent reads

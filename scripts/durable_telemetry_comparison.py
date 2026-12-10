@@ -173,9 +173,22 @@ def _files(snapshot: Path) -> set[str]:
     return found
 
 
+def _evidence(reference: Path) -> None:
+    """The reference's evidence outside the snapshot (the receipt,
+    inventories, archive, per-case results), before the parent opens any of
+    it: regular files and directories the walk lists whole, no links."""
+    for parent, dirs, names in os.walk(reference, onerror=_refuse):
+        if Path(parent) == reference and "snapshot" in dirs:
+            dirs.remove("snapshot")
+        for name in [*dirs, *names]:
+            path = Path(parent) / name
+            if path.is_symlink() or (name in names and not path.is_file()):
+                raise o.EvidenceError("Reference evidence must be regular files")
+
+
 def _inventory(reference: Path, name: str) -> dict[str, str]:
     path = reference / name
-    if path.is_symlink() or not path.is_file():
+    if not path.is_file():
         raise o.EvidenceError("Reference inventory incomplete")
     inventory = o.load(path)
     if type(inventory) is not dict or not all(
@@ -188,8 +201,9 @@ def _inventory(reference: Path, name: str) -> dict[str, str]:
 def verified_snapshot(reference: Path, sources: dict[str, str]) -> Path:
     """The snapshot of a pinned reference run, checked in three steps.
 
-    Its shape, before any snapshot file is read: the snapshot and the
-    reference's evidence files are not links, the snapshot is a directory
+    Its shape, before any of its files is read: the snapshot is not a link,
+    the evidence outside it holds only regular files and directories (no
+    links), the snapshot is a directory
     the walk can list whole, every symlink in it stays inside, every file
     is a regular file the source, dependency or adapter inventory lists,
     and the inventories list nothing else. Its content, before the parent
@@ -210,8 +224,8 @@ def verified_snapshot(reference: Path, sources: dict[str, str]) -> Path:
     snapshot = reference / "snapshot"
     if snapshot.is_symlink() or not snapshot.is_dir():
         raise o.EvidenceError("Reference snapshot must be a directory")
-    run = reference / "run.json"
-    if run.is_symlink() or not run.is_file():
+    _evidence(reference)
+    if not (reference / "run.json").is_file():
         raise o.EvidenceError("Verified pinned reference required")
     source = _inventory(reference, "source-sha256.json")
     dependency = _inventory(reference, "dependency-sha256.json")
