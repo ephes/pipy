@@ -141,7 +141,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   error the Harness wrote (a blocked or refused call, an interruption, the
   restart limit, a tool that raised) that reason as the `ToolError`
   message. A schema-less tool's `ToolError` carries its text as
-  `structured_output`. Every stored outcome lists the script's tool calls
+  `structured_output`, an empty string for an error the Harness wrote
+  (also a call refused by its arguments before it was admitted, live and
+  replayed). Every stored outcome lists the script's tool calls
   in `details.calls` (beside `fullOutputPath` when the output was cut),
   and a failed script's "calls already made" are those rows, as in Pi.
   The code mode version is now 2, so a call
