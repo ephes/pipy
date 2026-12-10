@@ -14,9 +14,11 @@ releases the store.
 What the durable product cannot bind yet is refused by name before any
 effect (:class:`DurableOrdinaryUnsupported`), never approximated: a live
 ``ProviderPort`` (durable recovery reconstructs the provider from a
-``DurableProviderProfile``), plain ``ToolPort`` tools, settings, resources,
-codemode, tool search, MCP, commands and file references in a prompt and the
-session transitions (fork, clone, new session, switch). Limits are listed in the DE44 work order.
+``DurableProviderProfile``), tools other than ``tools={}`` (the ordinary
+loop's tool budget and malformed-call stop have no durable counterpart yet),
+settings, resources, codemode, tool search, MCP, commands and file
+references in a prompt and the session transitions (fork, clone, new
+session, switch). Limits are listed in the DE44 work order.
 """
 
 from __future__ import annotations
@@ -50,7 +52,6 @@ from pipy_harness.native.durable.product_values import (
     DurableProductError,
     DurableProviderProfile,
 )
-from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.native.file_references import parse_file_references
 from pipy_harness.native.image_attachment import parse_image_references
 from pipy_harness.native.session_selection import Selection
@@ -94,8 +95,10 @@ def durable_arguments(
     tool_search: object,
     mcp: object,
     opening: bool,
-) -> tuple[DurableProviderProfile, Mapping[str, ToolRegistration] | None]:
-    """The profile and tool registrations, or a refusal by capability name."""
+) -> DurableProviderProfile:
+    """The profile, or a refusal by capability name. Only ``tools={}`` is
+    bound: the ordinary loop's tool budget and its stop after three
+    malformed calls have no durable counterpart yet."""
     suffix = _OPEN if opening else _CREATE
     if type(provider) is not DurableProviderProfile:
         _refuse(
@@ -104,14 +107,11 @@ def durable_arguments(
             "reconstructs the provider; a live ProviderPort cannot be)",
             suffix,
         )
-    if tools is not None and (
-        not isinstance(tools, Mapping)
-        or any(type(value) is not ToolRegistration for value in tools.values())
-    ):
+    if not isinstance(tools, Mapping) or tools:
         _refuse(
             "tools",
-            "register each tool as ToolRegistration(port, implementation, "
-            "revision) so recovery can check it",
+            "pass tools={} (the durable loop has no tool budget or "
+            "malformed-call stop yet; the explicit durable SDK runs tools)",
             suffix,
         )
     if settings is not None:
@@ -129,7 +129,7 @@ def durable_arguments(
         _refuse("tool_search", "omit tool_search", suffix)
     if mcp is not None:
         _refuse("mcp", "omit mcp (MCP tools wait for DE38)", suffix)
-    return provider, tools
+    return provider
 
 
 class _PromptOnly:
@@ -146,22 +146,15 @@ class _PromptOnly:
 
 
 def ordinary_system_prompt(
-    workspace: Path,
-    profile: DurableProviderProfile,
-    tools: Mapping[str, ToolRegistration] | None,
-    load_context_files: bool,
+    workspace: Path, profile: DurableProviderProfile, load_context_files: bool
 ) -> str:
-    """The system prompt the ordinary session composes for these tools, so a
-    durable request carries the same one (preamble, workspace instructions,
-    tool sections); settings are absent, so project sources fail closed as
-    in the ordinary session without settings."""
+    """The system prompt the ordinary session composes without tools, so a
+    durable request carries the same one (preamble, workspace instructions);
+    settings are absent, so project sources fail closed as in the ordinary
+    session without settings."""
     adapter = CodingSessionAdapter(
         provider=_PromptOnly(profile),
-        tool_registry=(
-            None
-            if tools is None
-            else {name: registration.port for name, registration in tools.items()}
-        ),
+        tool_registry={},
         instruction_loader=(
             default_workspace_instruction_loader
             if load_context_files
@@ -174,6 +167,23 @@ def ordinary_system_prompt(
 class _Discard:
     def emit(self, event: AgentEvent) -> None:
         return None
+
+
+class _Guarded:
+    """The caller's observer, remembering an error it raised itself, so a
+    ``ValueError`` from ``emit`` propagates instead of reading as a shape
+    the projection refuses."""
+
+    def __init__(self, observer: AgentEventSink) -> None:
+        self._observer = observer
+        self.error: BaseException | None = None
+
+    def emit(self, event: AgentEvent) -> None:
+        try:
+            self._observer.emit(event)
+        except BaseException as exc:
+            self.error = exc
+            raise
 
 
 def _result(
@@ -239,10 +249,14 @@ class DurableBackedProductSession(ProductSession):
         self._diagnostic = diagnostic_sink
         self._selection = profile._selection[0], profile._selection[1]
         self._failure: AgentFailure | None = None
-        # ``cancel`` acts only while this facade drives a submission; an
-        # abort it requested settles before the next admission.
+        # ``cancel`` acts only while this facade drives a submission: before
+        # the admission commits it is remembered and requested right after
+        # it; an abort it requested settles before the next admission.
         self._cancel_lock = threading.Lock()
         self._running = False
+        self._admitted = False
+        self._cancelled = False
+        self._guard: _Guarded | None = None
         self._abort_pending: concurrent.futures.Future[None] | None = None
         self._projection: CommittedEventProjection | None = None
         try:
@@ -255,9 +269,10 @@ class DurableBackedProductSession(ProductSession):
                     completed.conversation_id, _Discard()
                 )
                 if self._project(baseline, completed):
+                    self._guard = _Guarded(observer)
                     self._projection = CommittedEventProjection(
                         completed.conversation_id,
-                        observer,
+                        self._guard,
                         delivered=baseline.delivered,
                     )
         except BaseException:
@@ -275,6 +290,8 @@ class DurableBackedProductSession(ProductSession):
             projection.apply(completed)
             return True
         except ValueError:
+            if self._guard is not None and self._guard.error is not None:
+                raise
             self._projection = None
             if self._diagnostic is not None:
                 self._diagnostic(
@@ -323,9 +340,13 @@ class DurableBackedProductSession(ProductSession):
     def _drive(self, content: str) -> CompletedSnapshot:
         self._failure = None
         with self._cancel_lock:
-            self._running = True
+            self._running, self._admitted, self._cancelled = True, False, False
         try:
             admission = self._sync.submit(content, request_id=uuid.uuid4().hex)
+            with self._cancel_lock:
+                self._admitted = True
+                if self._cancelled and self._abort_pending is None:
+                    self._abort_pending = self._sync.request_abort()
             previous: tuple[int, str] | None = None
             while True:
                 result = self._sync.resume()
@@ -340,7 +361,12 @@ class DurableBackedProductSession(ProductSession):
                 if state in ("done", "unanswered"):
                     # The run that answered (or ended without answering) the
                     # submission is the last one ``resume`` executed.
-                    self._failure = _run_failure(state, tree, result.inspection.outcome)
+                    with self._cancel_lock:
+                        cancelled = self._cancelled
+                    if not cancelled:
+                        self._failure = _run_failure(
+                            state, tree, result.inspection.outcome
+                        )
                     return result.completed
                 # A recovered earlier run settled first; the input runs next.
                 if previous == (result.task_id, state):
@@ -360,9 +386,15 @@ class DurableBackedProductSession(ProductSession):
 
     def cancel(self) -> None:
         """Abort the submission this facade drives, from any thread, without
-        waiting for its cleanup. Idle it is inert."""
+        waiting for its cleanup; idle it is inert. Like Pi's abort it acts on
+        the conversation's live work: while ``submit`` first settles a
+        recovered earlier run, that run ends aborted and the queued input is
+        withdrawn. A cancelled submission reports no ``provider_failure``."""
         with self._cancel_lock:
-            if self._running and self._abort_pending is None:
+            if not self._running:
+                return
+            self._cancelled = True
+            if self._admitted and self._abort_pending is None:
                 self._abort_pending = self._sync.request_abort()
 
     def fork(self, entry_id: str | None = None) -> Never:
@@ -407,8 +439,10 @@ class DurableBackedProductSession(ProductSession):
         except DurableProductError:
             pass
         finally:
-            self._settle_abort()
-            self._sync.close()
+            try:
+                self._settle_abort()
+            finally:
+                self._sync.close()
 
     def __enter__(self) -> DurableBackedProductSession:
         with self._entry():
@@ -441,7 +475,7 @@ def create_ephemeral(
     mcp: object,
 ) -> ProductSession:
     """A new ephemeral durable session on Memory (selection ``memory``)."""
-    profile, registrations = durable_arguments(
+    profile = durable_arguments(
         provider=provider,
         tools=tools,
         settings=settings,
@@ -451,11 +485,9 @@ def create_ephemeral(
         mcp=mcp,
         opening=False,
     )
-    prompt = ordinary_system_prompt(
-        workspace, profile, registrations, load_context_files
-    )
+    prompt = ordinary_system_prompt(workspace, profile, load_context_files)
     sync = create_memory_sync_session(
-        workspace=workspace, profile=profile, tools=registrations, system_prompt=prompt
+        workspace=workspace, profile=profile, tools={}, system_prompt=prompt
     )
     return DurableBackedProductSession(sync, profile, observer, diagnostic_sink)
 
@@ -478,7 +510,7 @@ def open_store(
     lease (``expected_binding``)."""
     if selection.workspace.resolve() != workspace:
         raise ValueError("native session workspace does not match")
-    profile, registrations = durable_arguments(
+    profile = durable_arguments(
         provider=provider,
         tools=tools,
         settings=settings,
@@ -493,7 +525,7 @@ def open_store(
         selection.path,
         workspace=workspace,
         profile=profile,
-        tools=registrations,
+        tools={},
         expected_binding=selection.binding,
     )
     return DurableBackedProductSession(sync, profile, observer, diagnostic_sink)

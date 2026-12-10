@@ -265,7 +265,7 @@ refusal codes and no session content in its output.
 [Migration command](durable-legacy-migration.md#command)
 DE44c: the ordinary SDK factories select through it; under `1` a session
 without a tree is an ephemeral durable product on Memory (a
-`DurableProviderProfile` as `provider`), and an exact store path opens
+`DurableProviderProfile` as `provider`, no model tools yet), and an exact store path opens
 durably under either value; unbound capabilities refuse by name
 (`DurableOrdinaryUnsupported`). [Ordinary SDK](sdk.md#ordinary-sdk-under-the-durable-policy-de44c)
 The DE22 fixture exercises pure result transforms across SQLite reopen.

@@ -8,8 +8,9 @@ returned object keeps the ordinary ``ProductSession`` contract (blocking
 ``submit`` returning a ``CodingSessionResultSnapshot``, immutable snapshots,
 observer events, close). Capabilities the durable product cannot bind yet
 refuse by name before any effect. SQLite evidence comes from fresh
-processes: the ordinary writer is SIGKILLed after admission and after an
-unsafe effect, and the explicit durable SDK recovers the committed run.
+processes: the ordinary writer is SIGKILLed after admission and after the
+run's terminal commit, and the explicit durable SDK recovers the committed
+run.
 """
 
 from __future__ import annotations
@@ -23,14 +24,8 @@ from pathlib import Path
 import pytest
 from generation_support import SPEC, Wire
 from sqlite_child_support import Child
-from test_product_process import (
-    PROGRAM,
-    REOPEN,
-    SUPPORT,
-    assert_interrupted_recovery,
-    interrupted_authority,
-)
-from tool_support import counts
+from test_product_process import PROGRAM, SUPPORT
+from tool_support import CountedWire, counts
 
 from pipy_harness import sdk
 from pipy_harness.models import HarnessStatus
@@ -115,6 +110,15 @@ def record_requests(monkeypatch):
 
     monkeypatch.setattr(generation, "execute_provider", execute)
     return seen
+
+
+def _registry(root):
+    from tool_support import Keyed
+
+    from pipy_harness.native.durable.tool_execution import ToolRegistration
+
+    port = Keyed(root)
+    return {"keyed": ToolRegistration(port, "fixture.keyed", "1")}
 
 
 def texts(messages):
@@ -284,6 +288,8 @@ def test_cancel_from_another_thread_aborts_the_running_submission(
 UNSUPPORTED = {
     "provider": lambda root, ws: {"provider": Recording()},
     "tools": lambda root, ws: {"tools": dict(production_tool_registry())},
+    "tools-omitted": lambda root, ws: {"tools": None},
+    "tools-registrations": lambda root, ws: {"tools": _registry(root)},
     "settings": lambda root, ws: {
         "settings": SettingsManager.for_workspace(ws, project_trusted=False)
     },
@@ -299,11 +305,15 @@ def test_durable_policy_refuses_unbound_capabilities_by_name(
 ):
     monkeypatch.setenv(ENV, "1")
     wire = Wire()
-    arguments = {"workspace": workspace, "provider": profile(tmp_path, wire)}
+    arguments = {
+        "workspace": workspace,
+        "provider": profile(tmp_path, wire),
+        "tools": {},
+    }
     arguments.update(UNSUPPORTED[name](tmp_path, workspace))
     with pytest.raises(sdk.DurableOrdinaryUnsupported) as refused:
         sdk.create_product_session(**arguments)
-    assert refused.value.capability == name
+    assert refused.value.capability == name.split("-")[0]
     assert "PIPY_DURABLE_DEFAULT=0" in str(refused.value)
     assert wire.calls == [] and session_files(tmp_path) == []
 
@@ -353,14 +363,16 @@ def test_provider_request_matches_the_ordinary_session(
 ):
     (workspace / "AGENTS.md").write_text("Project rule: be brief.\n")
     ordinary = Recording()
-    with sdk.create_product_session(workspace=workspace, provider=ordinary) as session:
+    with sdk.create_product_session(
+        workspace=workspace, provider=ordinary, tools={}
+    ) as session:
         session.submit("compare me")
     [expected] = ordinary.requests
 
     monkeypatch.setenv(ENV, "1")
     seen = record_requests(monkeypatch)
     with sdk.create_product_session(
-        workspace=workspace, provider=profile(tmp_path, Wire())
+        workspace=workspace, provider=profile(tmp_path, Wire()), tools={}
     ) as session:
         session.submit("compare me")
     [actual] = seen
@@ -371,9 +383,7 @@ def test_provider_request_matches_the_ordinary_session(
         expected.provider_name,
         expected.model_id,
     )
-    assert [t.name for t in actual.available_tools] == [
-        t.name for t in expected.available_tools
-    ]
+    assert actual.available_tools == expected.available_tools == ()
     assert texts(actual.messages) == texts(expected.messages) == ["compare me"]
 
 
@@ -592,6 +602,68 @@ def test_a_relative_store_path_names_the_file_from_the_process_directory(
         assert texts(opened.snapshot().messages)[0] == "process directory store"
 
 
+def test_a_home_relative_store_path_expands_before_the_selector(tmp_path, monkeypatch):
+    home = tmp_path / "HOME"
+    home.mkdir()
+    wire = Wire()
+    _store(tmp_path, home, wire, "home store")
+    with sdk.open_product_session(
+        workspace=home,
+        session_path=Path("~/product.sqlite"),
+        provider=profile(tmp_path, wire),
+        tools={},
+    ) as opened:
+        assert is_durable(opened)
+        assert texts(opened.snapshot().messages)[0] == "home store"
+
+
+def test_cancel_before_the_admission_commits_aborts_that_submission(
+    tmp_path, workspace, monkeypatch
+):
+    monkeypatch.setenv(ENV, "1")
+    wire = Wire()
+    with sdk.create_product_session(
+        workspace=workspace, provider=profile(tmp_path, wire), tools={}
+    ) as session:
+        admit = session._sync.submit
+
+        def cancelled_first(*args, **kwargs):
+            session.cancel()
+            return admit(*args, **kwargs)
+
+        session._sync.submit = cancelled_first  # type: ignore[method-assign]
+        result = session.submit("withdrawn")
+        assert "done" not in texts(result.messages)
+        assert result.provider_failure is None and wire.calls == []
+        session._sync.submit = admit  # type: ignore[method-assign]
+        assert texts(session.submit("next").messages)[-2:] == ["next", "done"]
+    assert len(wire.calls) == 1
+
+
+def test_an_error_the_observer_raises_propagates_and_closes(
+    tmp_path, workspace, monkeypatch
+):
+    monkeypatch.setenv(ENV, "1")
+
+    class Raising:
+        def emit(self, event):
+            raise ValueError("observer bug")
+
+    notices = []
+    session = sdk.create_product_session(
+        workspace=workspace,
+        provider=profile(tmp_path, Wire()),
+        tools={},
+        observer=Raising(),
+        diagnostic_sink=notices.append,
+    )
+    with pytest.raises(ValueError, match="observer bug"):
+        session.submit("hello")
+    assert notices == []
+    with pytest.raises(RuntimeError, match="closed"):
+        session.submit("again")
+
+
 def test_idle_cancel_is_inert_for_a_reopened_store(tmp_path, workspace):
     """An input admitted earlier and not yet run is not aborted by an idle
     ``cancel``; the next submission runs it."""
@@ -674,20 +746,6 @@ def test_an_observer_on_a_fork_gets_a_notice_instead_of_guessed_events(
     assert sink.events == [] and len(notices) == 1
 
 
-def test_legacy_policy_refuses_tool_registrations(tmp_path, workspace):
-    from tool_support import Keyed
-
-    from pipy_harness.native.durable.tool_execution import ToolRegistration
-
-    port = Keyed(tmp_path)
-    with pytest.raises(TypeError, match="ToolRegistration"):
-        sdk.create_product_session(
-            workspace=workspace,
-            provider=Recording(),
-            tools={"keyed": ToolRegistration(port, "fixture.keyed", "1")},
-        )
-
-
 # -- SIGKILL cuts with the ordinary writer, recovered by the explicit SDK --------------
 
 
@@ -697,8 +755,9 @@ def main():
     os.environ['PIPY_DURABLE_DEFAULT']='1'
     from pipy_harness.sdk import create_durable_sync_session,open_product_session
     global armed
-    create_durable_sync_session(root/'product.sqlite',workspace=root,profile=profile,tools=registry).close()
-    session=open_product_session(workspace=root,session_path=root/'product.sqlite',provider=profile,tools=registry)
+    wire.names=()
+    create_durable_sync_session(root/'product.sqlite',workspace=root,profile=profile,tools={}).close()
+    session=open_product_session(workspace=root,session_path=root/'product.sqlite',provider=profile,tools={})
     assert type(session).__name__!='ProductSession'
     armed=True
     session.submit('input')
@@ -708,53 +767,50 @@ main()
 ORDINARY_PROGRAM = PROGRAM.split("async def main():", 1)[0] + ORDINARY_MAIN
 
 
-@pytest.mark.parametrize("cut", ["admission", "effect"])
+def _recovery_profile(root):
+    return sdk.DurableProviderProfile(
+        SPEC,
+        auth_path=root / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=CountedWire(root, ()),
+    )
+
+
+@pytest.mark.parametrize("cut", ["admission", "final"])
 def test_ordinary_writer_killed_then_explicit_sdk_recovers_once(tmp_path, cut):
     """SIGKILL the ordinary SDK's durable writer after the admission commit
-    (before ``submit`` returns) or after an unsafe tool's effect (before its
-    receipt). A fresh process reopens with the explicit async SDK, finishes
-    the committed run once, and the ordinary SDK reopens it without a call."""
+    or after the run's terminal commit, both before ``submit`` returns. A
+    fresh owner reopens with the explicit SDK and finishes the committed run
+    with one provider call in all; the ordinary SDK then reopens it without
+    a call."""
     with Child(ORDINARY_PROGRAM, str(tmp_path), SUPPORT, cut, home=tmp_path) as child:
         before = child.expect(cut)
         child.kill_child_only()
         assert child.wait() == -signal.SIGKILL
         child.wait_stdout_eof()
-    authority = interrupted_authority(tmp_path, cut)
-    with Child(REOPEN, str(tmp_path), SUPPORT, cut, home=tmp_path) as child:
-        result = child.expect("reopened")
-        assert result["before"] == before["counts"]
-        assert child.wait() == 0
-        child.wait_stdout_eof()
-    finished = result["counts"]
-    # One invocation of each tool's effect and one answer per provider turn.
-    assert finished["applications"] == 2
-    assert_interrupted_recovery(tmp_path, authority)
-    # A second, independent owner: the ordinary SDK sees the same run and
-    # calls nothing.
+    assert before["counts"]["providers"] == (0 if cut == "admission" else 1)
+    with sdk.open_durable_sync_session(
+        tmp_path / "product.sqlite",
+        workspace=tmp_path,
+        profile=_recovery_profile(tmp_path),
+        tools={},
+    ) as session:
+        result = session.resume()
+        assert result.status == "terminal"
+        assert result.inspection.outcome == "completed"
+        assert texts(m.decode() for m in result.completed.messages) == [
+            "input",
+            "done",
+        ]
+    finished = counts(tmp_path)
+    assert finished["providers"] == 1
     with sdk.open_product_session(
         workspace=tmp_path,
         session_path=tmp_path / "product.sqlite",
-        provider=sdk.DurableProviderProfile(
-            SPEC,
-            auth_path=tmp_path / "auth.json",
-            env={},
-            runtime_api_key="fixture-key",
-            http_client=Wire(),
-        ),
-        tools=_registry(tmp_path),
-    ) as session:
-        snapshot = session.snapshot()
-    assert len(snapshot.messages) == 5 and snapshot.user_turn_count == 1
-    assert counts(tmp_path) == finished
-
-
-def _registry(root):
-    from tool_support import Keyed
-
-    from pipy_harness.native.durable.tool_execution import ToolRegistration
-
-    ports = [Keyed(root, name) for name in ("keyed", "later")]
-    return {
-        p.definition.name: ToolRegistration(p, "fixture." + p.definition.name, "1")
-        for p in ports
-    }
+        provider=_recovery_profile(tmp_path),
+        tools={},
+    ) as reopened:
+        snapshot = reopened.snapshot()
+    assert texts(snapshot.messages) == ["input", "done"]
+    assert snapshot.user_turn_count == 1 and counts(tmp_path) == finished

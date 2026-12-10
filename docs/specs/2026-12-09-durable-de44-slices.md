@@ -475,8 +475,9 @@ whose route selects one) opens durably under either value with
 missing path still reaches it. The durable lifetime is
 `product_durable.DurableBackedProductSession`, a `ProductSession` over the
 sync facade (`DurableSyncSession`). Tests: `tests/durable/test_ordinary_sdk.py`
-(Memory and SQLite, both SIGKILL cuts recovered by the explicit async SDK in
-a fresh process and reopened again by the ordinary SDK). Worker decisions
+(Memory and SQLite; the ordinary writer SIGKILLed after admission and
+after the run's terminal commit, recovered by the explicit SDK as another
+owner and reopened again by the ordinary SDK). Worker decisions
 (DE44c):
 
 - *Provider.* Durable recovery reconstructs the provider from saved
@@ -486,8 +487,7 @@ a fresh process and reopened again by the ordinary SDK). Worker decisions
   refuses `provider`. Under `0` a profile without a store is a `TypeError`.
 - *One refusal type.* `DurableOrdinaryUnsupported(ValueError)` carries
   `capability` and a next action, raised before any provider call, tool
-  effect or store write: `provider`, `tools` (plain `ToolPort` values;
-  `ToolRegistration` values and the default built-ins are bound),
+  effect or store write: `provider`, `tools` (anything but `tools={}`),
   `settings`, `resources`, `codemode`, `tool_search`, `mcp`, `commands` (a
   text starting with `/`), `file_references` (an `@path` or `@image:`
   reference the ordinary parser finds), `fork`, `clone`, `new_session` and
@@ -495,10 +495,17 @@ a fresh process and reopened again by the ordinary SDK). Worker decisions
   argument whose ordinary meaning cannot be kept.
 - *Same request.* A new Memory session's request template carries the
   system prompt the ordinary composition builds for the same workspace,
-  tools and `load_context_files` (`ordinary_system_prompt`, settings
+  no tools and `load_context_files` (`ordinary_system_prompt`, settings
   absent as in the ordinary session without settings); the test compares
-  system prompt, cwd, provider/model, tool names and messages with the
+  system prompt, cwd, provider/model, tools and messages with the
   ordinary session's request.
+- *No model tools yet (review round 2).* The ordinary loop stops after 50
+  tool invocations per submission and fails on the third malformed call;
+  the durable product's loop (Pi's) has neither. Rather than run tools
+  without those stops, the ordinary SDK binds `tools={}` only and refuses
+  `tools` otherwise (also `None`, whose ordinary meaning is the default
+  built-ins). Tools run through the explicit durable SDK. This replaces
+  round 1's disputed limit.
 - *Submit.* Admits one input under a generated request key, then drives
   `resume()` until that submission is `done` or `unanswered` (a recovered
   earlier run may settle first; no progress refuses). A held run raises
@@ -510,21 +517,26 @@ a fresh process and reopened again by the ordinary SDK). Worker decisions
   that ended `failed`/`faulted`, sets `provider_failure`
   (`DurableRunFailed`, the fixed reason code only); the lifetime stays
   open, as for an ordinary provider failure (review round 1).
-- *Cancel (review round 1).* Acts only while this facade drives a
+- *Cancel (review rounds 1–2).* Acts only while this facade drives a
   submission: it schedules `abort()` without waiting (any thread), and the
   next submission first waits for that abort to settle, so it can never
-  reach a later input. Idle it is inert; an input admitted by an earlier
-  lifetime is not touched.
+  reach a later input. A cancel before the admission commits is
+  remembered and requested right after it, so the input is withdrawn
+  before any run. Like Pi's abort it acts on the conversation's live work:
+  while `submit` first settles a recovered earlier run, that run ends
+  aborted and the queued input is withdrawn. A cancelled submission
+  reports no `provider_failure`. Idle it is inert.
 - *Observer.* After each submission the committed facts project through
   `CommittedEventProjection` once; history committed before the lifetime is
   not replayed, as an ordinary reopen emits nothing for restored history.
   A committed shape the projection cannot show (a fork's inherited
   history) stops observer events with one notice to `diagnostic_sink`, as
   `pipy durable rpc` does; nothing is refused after the writer opened
-  (review round 1).
-- *Exact path (review round 1).* A relative `session_path` names the file
-  from the process directory, as the legacy lease resolves it; it is made
-  absolute before selection.
+  (review round 1). An error the observer raises itself propagates and
+  closes the lifetime (review round 2).
+- *Exact path (review rounds 1–2).* `~` is expanded and a relative
+  `session_path` names the file from the process directory, as the legacy
+  lease resolves it; it is made absolute before selection.
 - *Memory.* `create_memory_product_session` is the product over
   `MemoryStorage`; its header binds the placeholder `/dev/null/…` path,
   which can never name a file. It holds no database, so selection beside
@@ -549,17 +561,17 @@ a fresh process and reopened again by the ordinary SDK). Worker decisions
   7. The private request material of the profile lives in its auth store
      (`<auth_path>.request-material`) at first prepare, as for every
      durable session, and outlives the Memory session; the Memory session
-     writes no session file (review round 1, disputed: the credential store
-     is the caller's, not session state; a material lifecycle for
+     writes no session file (review rounds 1–2, disputed: the auth store
+     is the caller's credential store named by the profile, not session
+     state; "disk-free" is kept for the default call with a
+     `ProviderPort`, which stays legacy; a material lifecycle for
      ephemeral sessions belongs with DE38).
-  8. *Loop limits (review round 1, disputed as out of scope).* The durable
-     run follows the durable product's loop policy (Pi's: every malformed
-     call is answered with an error result and the model continues; no
-     per-submission tool budget). The legacy executor's malformed-call
-     fatal and tool budget are pipy loop policy the durable product does
-     not have; adding them belongs in the product's generation, not in this
-     adapter. Until then an ordinary workflow that relies on them blocks
-     DE44h.
+  8. Model tools wait for durable counterparts of the ordinary tool
+     budget and malformed-call stop (see *No model tools yet*); an
+     ordinary workflow with tools blocks DE44h until then.
+  9. The SIGKILL cut after an unsafe tool effect is not reachable through
+     the ordinary SDK while it binds no tools; the explicit SDK's process
+     tests (`tests/durable/test_product_process.py`) cover it.
 
 **DE44d — headless.** Use the ordinary print/stdin parser and JSON event
 writer on the shared product. Check UTF-8/multiline and image inputs,

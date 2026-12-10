@@ -305,7 +305,7 @@ All factory arguments are keyword-only:
 | --- | --- |
 | `workspace: Path` | Required directory; expanded, resolved and validated before preparation. |
 | `provider: ProviderPort` | Required tool-capable provider; a `DurableProviderProfile` for a [durable session](#ordinary-sdk-under-the-durable-policy-de44c). |
-| `tools` | Optional name-to-model-tool dictionary; defaults to the production registry. A [durable session](#ordinary-sdk-under-the-durable-policy-de44c) takes `ToolRegistration` values. |
+| `tools` | Optional name-to-model-tool dictionary; defaults to the production registry. A [durable session](#ordinary-sdk-under-the-durable-policy-de44c) takes `{}` only. |
 | `settings: SettingsManager` | Optional existing settings/trust owner; omitted settings fail closed for project sources. |
 | `resources: RuntimeResourceOptions` | Optional native resource loading options, including explicit extensions. |
 | `tree: NativeSessionTree` | Optional private product tree (legacy writer); otherwise ephemeral (on Memory under `PIPY_DURABLE_DEFAULT=1`). |
@@ -353,7 +353,11 @@ than `0` or `1` refuses before any file is opened. With `1`,
 `create_product_session` without `tree` runs an ephemeral durable product
 on Memory: no session file, state for the life of the process. Pass a
 `DurableProviderProfile` as `provider` (a live `ProviderPort` cannot be
-reconstructed after a restart). `open_product_session` opens an exact
+reconstructed after a restart) and `tools={}`: the durable loop has no tool
+budget or malformed-call stop yet, so the ordinary SDK binds no model tools
+there; run tools through the explicit durable SDK. The profile's request
+material is kept in its auth store (`<auth_path>.request-material`), as for
+every durable session. `open_product_session` opens an exact
 durable SQLite store, or a migrated tree whose route selects one, durably
 under either value; a native tree and an injected `tree` keep the legacy
 writer.
@@ -368,7 +372,9 @@ os.environ["PIPY_DURABLE_DEFAULT"] = "1"  # read once per factory call
 
 
 def work(profile: DurableProviderProfile) -> None:
-    with create_product_session(workspace=Path.cwd(), provider=profile) as session:
+    with create_product_session(
+        workspace=Path.cwd(), provider=profile, tools={}
+    ) as session:
         first = session.submit("Read the project and explain it")
         print(first.messages[-1])
 ```
@@ -377,20 +383,26 @@ The session keeps the ordinary contract: `submit` returns a
 `CodingSessionResultSnapshot` after the submission settles, snapshots are
 immutable, `cancel` works from any thread, the observer receives each
 committed fact's `AgentEvent` values once, and an error closes the lifetime
-and releases the store. The provider request carries the same system prompt,
-tools and messages as the ordinary session's. To keep a durable session on
+and releases the store; an error the observer raises closes it too. The
+provider request carries the same system prompt and messages as the
+ordinary session's with `tools={}`. To keep a durable session on
 disk, create the store with `create_durable_sync_session` (or
 `create_session_store`) and open it here.
 
 What the durable product cannot bind yet raises
 `DurableOrdinaryUnsupported` (a `ValueError` with `capability` and the next
-action) before any provider call or effect: a live `ProviderPort`, plain
-`ToolPort` tools (register them as `ToolRegistration`), `settings`,
+action) before any provider call or effect: a live `ProviderPort`, `tools`
+other than `{}` (also omitted `tools`), `settings`,
 `resources`, `codemode`, `tool_search`, `mcp`, a text starting with `/` or
 holding an `@path`/`@image:` reference, and `fork`, `clone`, `new_session`
 and `switch_session`. Observer events arrive once the submission settles,
-not while it streams. A run that ends without an answer sets
-`provider_failure`; `cancel` aborts only a running submission. See the
+not while it streams; an observer on a store whose history the projection
+cannot show (a fork's inherited history) gets no events and one notice on
+`diagnostic_sink`. A run that ends without an answer sets
+`provider_failure`, except a cancelled one. `cancel` acts only while
+`submit` runs, also before the input is admitted; like Pi's abort it ends
+the conversation's live work, including a recovered earlier run `submit`
+settles first. `~` in `session_path` is expanded. See the
 [DE44c limits](specs/2026-12-09-durable-de44-slices.md).
 
 ### Codemode, tool search and MCP
