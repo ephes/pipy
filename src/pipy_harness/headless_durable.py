@@ -100,6 +100,7 @@ def run_headless_durable(
     _check_tool_budget(args)
     if not selection.workspace.is_dir():
         raise ValueError(f"cwd is not a directory: {selection.workspace}")
+    _check_input_runtime(args, selection.workspace.resolve())
     prompt = _prompt(args, app_mode)
     refuse_unbound_text(prompt, _NEXT)
     return _run(args, app_mode, selection, prompt)
@@ -211,6 +212,19 @@ def _check_tool_budget(args: Any) -> None:
             "--tool-budget must be in "
             f"[1, {MAX_AGENT_TOOL_BUDGET}]; got {args.tool_budget}"
         )
+
+
+def _check_input_runtime(args: Any, workspace: Path) -> None:
+    """The ordinary startup check of an explicit ``--input-runtime``, against
+    the selected session's workspace."""
+    from pipy_harness.native.repl_input import validate_native_repl_input_runtime
+
+    validate_native_repl_input_runtime(
+        input_stream=sys.stdin,
+        error_stream=sys.stderr,
+        input_runtime=args.input_runtime,
+        workspace=workspace,
+    )
 
 
 def _prompt(args: Any, app_mode: str) -> str:

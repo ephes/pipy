@@ -39,7 +39,11 @@ from pipy_harness.durable_sync_api import (
     open_durable_sync_session,
 )
 from pipy_harness.native.agent import AgentEventSink, ProductContent
-from pipy_harness.native.agent.events import AgentEvent
+from pipy_harness.native.agent.events import (
+    AgentEvent,
+    AgentRunSettled,
+    AgentRunStarted,
+)
 from pipy_harness.native.agent.messages import (
     AgentToolResultMessage,
     AgentUserMessage,
@@ -48,7 +52,10 @@ from pipy_harness.native.agent.results import AgentFailure
 from pipy_harness.native.coding.state import CodingSessionResultSnapshot
 from pipy_harness.native.durable import event_projection
 from pipy_harness.native.durable.completed_values import CompletedSnapshot
-from pipy_harness.native.durable.event_projection import CommittedEventProjection
+from pipy_harness.native.durable.event_projection import (
+    CommittedEventProjection,
+    ProjectedEvent,
+)
 from pipy_harness.native.durable.product_values import (
     DurableProductError,
     DurableProviderProfile,
@@ -195,6 +202,19 @@ def ordinary_system_prompt(
     return adapter.prepare_session_context(workspace).system_prompt
 
 
+def _open_run(events: tuple[ProjectedEvent, ...]) -> frozenset[str]:
+    """The fact keys of the last run ``events`` start but do not settle."""
+    keys: list[str] | None = None
+    for projected in events:
+        if isinstance(projected.event, AgentRunStarted):
+            keys = []
+        if keys is not None and projected.key not in keys:
+            keys.append(projected.key)
+        if isinstance(projected.event, AgentRunSettled):
+            keys = None
+    return frozenset(keys or ())
+
+
 class _Discard:
     def emit(self, event: AgentEvent) -> None:
         return None
@@ -297,16 +317,19 @@ class DurableBackedProductSession(ProductSession):
             self._last = _result(completed, self._selection)
             if observer is not None:
                 # Facts committed before this lifetime are not replayed, as
-                # an ordinary reopen emits nothing for restored history.
+                # an ordinary reopen emits nothing for restored history;
+                # only a run an earlier lifetime left open is projected
+                # again from its start, so the observer sees it whole.
                 baseline = CommittedEventProjection(
                     completed.conversation_id, _Discard()
                 )
-                if self._project(baseline, completed):
+                shown = self._project(baseline, completed)
+                if shown is not None:
                     self._guard = _Guarded(observer)
                     self._projection = CommittedEventProjection(
                         completed.conversation_id,
                         self._guard,
-                        delivered=baseline.delivered,
+                        delivered=baseline.delivered - _open_run(shown),
                     )
         except BaseException:
             sync.close()
@@ -314,14 +337,14 @@ class DurableBackedProductSession(ProductSession):
 
     def _project(
         self, projection: CommittedEventProjection, completed: CompletedSnapshot
-    ) -> bool:
-        """Apply ``projection``; a committed shape it cannot show (a fork's
-        inherited history, entries a boundary placed) stops observer events
-        with one diagnostic notice, as ``pipy durable rpc`` does: no event
-        is guessed, and reads keep working."""
+    ) -> tuple[ProjectedEvent, ...] | None:
+        """Apply ``projection`` and return what it emitted; a committed
+        shape it cannot show (a fork's inherited history, entries a boundary
+        placed) stops observer events with one diagnostic notice and returns
+        ``None``, as ``pipy durable rpc`` does: no event is guessed, and
+        reads keep working."""
         try:
-            projection.apply(completed)
-            return True
+            return projection.apply(completed)
         except ValueError:
             if self._guard is not None and self._guard.error is not None:
                 raise
@@ -331,7 +354,7 @@ class DurableBackedProductSession(ProductSession):
                     "pipy: committed history has a shape the event projection "
                     "cannot show yet; no further observer events\n"
                 )
-            return False
+            return None
 
     @property
     def observing(self) -> bool:

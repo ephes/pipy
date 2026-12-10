@@ -48,7 +48,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `--system-prompt`, `--append-system-prompt` or `--no-context-files` when
   continuing a store refuse by name before any session write (pass
   `--no-tools -ne`). The settings' retry policy bounds the durable
-  generation's retries. Unset or `0` keeps new sessions unchanged. See
+  generation's retries; `--thinking` applies to a continued store as in an
+  ordinary run, and `--input-runtime` is checked as at ordinary startup.
+  An ordinary SDK observer (DE44c) that reopens a store whose run an
+  earlier process left open receives that run from its `agent_start`, so
+  JSON recovery writes balanced lifecycle events. Unset or `0` keeps new sessions unchanged. See
   `docs/durable-headless.md`.
 
 - The ordinary SDK under the durable session policy (DE44c):

@@ -683,6 +683,18 @@ in another process; the lost output printed again by a credential-free
   `AutomationAgentEventAdapter`, and `agent_settled` once a run started.
   A store or product refusal is `pipy: durable session unavailable:
   <code>` (status 1); a selector refusal or a refusal by name is status 2.
+- *Cumulative review round 7.* A run an earlier lifetime left open (a
+  kill after admission) is projected again from its start when
+  `DurableBackedProductSession` opens with an observer: the baseline
+  keeps every fact delivered except those of the last run it starts but
+  does not settle. JSON recovery then shows the recovered run whole
+  (`agent_start` … `agent_end`) before the new input's run; this applies
+  to every DE44c observer, which otherwise saw an `agent_end` without its
+  start. The thinking level stays the invocation's (`--thinking`, else the
+  settings), as an ordinary `-c --thinking` changes it for the continued
+  session; the writer binds provider, model and API only. An explicit `--input-runtime`
+  is checked with the ordinary `validate_native_repl_input_runtime`
+  against the selected workspace, before the prompt is read.
 - *Prompt checks first.* `refuse_unbound_text` (moved out of DE44c's
   `submit`) runs before any store is created, so a refused prompt leaves
   no empty store.
@@ -696,8 +708,9 @@ in another process; the lost output printed again by a credential-free
      malformed-call stop (DE44c limit 8) and extension hosting (DE36–DE38)
      exist.
   3. Only the CLI's provider/model or the settings' defaults select the
-     model; a store keeps its bound profile, and another provider, model or
-     thinking level refuses before admission instead of switching.
+     model; a store keeps its bound provider, model and API, and another
+     one refuses before admission instead of switching (the thinking level
+     is the invocation's, see the round 7 decision).
   4. SIGINT is not mapped to the durable abort: the interrupt closes the
      lifetime (DE44c) and ends the process; the next `-c` run settles the
      interrupted work.

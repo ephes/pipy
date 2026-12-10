@@ -52,13 +52,14 @@ def workspace(tmp_path):
     return path
 
 
-def profile(root, wire, spec=SPEC):
+def profile(root, wire, spec=SPEC, thinking=None):
     return sdk.DurableProviderProfile(
         spec,
         auth_path=root / "auth" / "auth.json",
         env={},
         runtime_api_key="fixture-key",
         http_client=wire,
+        thinking=thinking,
     )
 
 
@@ -518,6 +519,48 @@ def test_another_profile_refuses_before_admission(
     assert committed_texts(store, workspace, wire) == ["first", "done"]
 
 
+def test_continuing_applies_this_invocations_thinking_level(
+    tmp_path, workspace, monkeypatch, wire
+):
+    """As an ordinary ``-c --thinking``: the store binds provider, model and
+    API; the thinking level is the invocation's."""
+    reasoning = NativeModelSpec(
+        "openai", "gpt-test", "Test", "openai-completions", reasoning=True
+    )
+    monkeypatch.setenv(ENV, "1")
+    for level, text in (("low", "first"), ("high", "second")):
+        monkeypatch.setattr(
+            headless_durable,
+            "headless_profile",
+            lambda *_a, _l=level, **_k: profile(tmp_path, wire, reasoning, _l),
+        )
+        extra = ["-c"] if text == "second" else []
+        code, streams = run(monkeypatch, workspace, "-p", *extra, *BASE, text)
+        assert code == 0, streams.stderr
+    efforts = [json.dumps(kwargs, default=str) for _url, kwargs in wire.calls]
+    assert '"reasoning_effort": "low"' in efforts[0]
+    assert '"reasoning_effort": "high"' in efforts[1]
+    (store,) = stores(tmp_path)
+    assert committed_texts(store, workspace, wire) == [
+        "first",
+        "done",
+        "second",
+        "done",
+    ]
+
+
+def test_an_explicit_input_runtime_is_validated_as_ordinary_startup(
+    tmp_path, workspace, monkeypatch, wire
+):
+    monkeypatch.setenv(ENV, "1")
+    code, streams = run(
+        monkeypatch, workspace, "-p", "--input-runtime", "readline", *BASE, "hi"
+    )
+    assert code == 2 and streams.stdout == ""
+    assert "readline" in streams.stderr
+    assert wire.calls == [] and stores(tmp_path) == []
+
+
 def test_a_failed_run_reports_on_stderr_with_status_one(
     tmp_path, workspace, monkeypatch
 ):
@@ -599,6 +642,29 @@ def _generation_records(store):
     return [row for row in rows if row["kind"] == "pi.generation"]
 
 
+def _runs(lines):
+    """The message texts of each run, checking that every ``agent_end``
+    closes an ``agent_start`` of the same stream."""
+    runs: list[list[str]] = []
+    current: list[str] | None = None
+    for line in lines:
+        if line["type"] == "agent_start":
+            assert current is None, lines
+            current = []
+        elif line["type"] == "agent_end":
+            assert current is not None, lines
+            runs.append(current)
+            current = None
+        elif line["type"] == "message_end":
+            assert current is not None, lines
+            content = line["message"]["content"]
+            if not isinstance(content, str):
+                content = "".join(part.get("text", "") for part in content)
+            current.append(content)
+    assert current is None, lines
+    return runs
+
+
 def _requests(root):
     with closing(sqlite3.connect(root / "effects.sqlite")) as db:
         return [body for (body,) in db.execute("SELECT body FROM providers")]
@@ -651,6 +717,10 @@ def test_print_writer_killed_then_json_mode_recovers(tmp_path, monkeypatch, cut)
     assert code == 0, streams.stderr
     lines = streams.lines()
     assert lines[0]["type"] == "session" and lines[-1]["type"] == "agent_settled"
+    # Every run the stream shows is whole: a run the kill left open is
+    # projected from its start, then the next input's run.
+    recovered = [] if cut in ("before-admission", "final") else [["input", "done"]]
+    assert _runs(lines[1:-1]) == [*recovered, ["next", "done"]]
     assert stores(tmp_path / "sessions") == [store]
     texts = committed_texts(store, tmp_path, Wire())
     if cut == "before-admission":

@@ -384,7 +384,9 @@ def work(profile: DurableProviderProfile) -> None:
 The session keeps the ordinary contract: `submit` returns a
 `CodingSessionResultSnapshot` after the submission settles, snapshots are
 immutable, `cancel` works from any thread, the observer receives each
-committed fact's `AgentEvent` values once, and an error closes the lifetime
+committed fact's `AgentEvent` values once (history committed before the
+open is not replayed, except a run an earlier lifetime left open: it is
+projected again from its start, so its events stay balanced), and an error closes the lifetime
 and releases the store; an error the observer raises closes it too. The
 provider request carries the same system prompt and messages as the
 ordinary session's with `tools={}`. To keep a durable session on

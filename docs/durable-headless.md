@@ -273,8 +273,10 @@ CLI's `--native-provider`/`--native-model`, else the settings'
 model) and the settings' retry and transport options (the resolved retry
 policy also bounds the durable generation's retries: the same number of
 attempts, base delay and cap as the ordinary run). An existing store
-keeps the profile it was created with: another provider, model or thinking
-level refuses before admission.
+keeps the provider, model and API it was created with: another one refuses
+before admission. The thinking level is the invocation's, as with an
+ordinary `-c --thinking`. An
+explicit `--input-runtime` is checked as at ordinary startup.
 
 What the binding cannot keep refuses by name with status 2 before any
 session write or provider call (`… is not supported by a durable ordinary
@@ -297,7 +299,8 @@ cannot read stays `pipy: durable session unavailable: …` (status 1). Under `0`
 new session.
 
 After a crash the session is continued like any other: the next `-c` run
-settles the interrupted run once before its own input (a stored provider
+settles the interrupted run once before its own input (in JSON its events
+are written from its `agent_start`, before the new input's run; a stored provider
 receipt is not requested again; a request cut off in flight is charged and
 sent again under the [retry policy](durable-sleep-retry.md#generation-attempts)).
 An answer committed before the output was written prints again without
