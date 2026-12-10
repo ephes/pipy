@@ -43,7 +43,7 @@ from .session_discovery import (
     read_head,
     read_tree,
 )
-from .session_routes import RouteRecoveryRequired, read_route
+from .session_routes import Route, RouteRecoveryRequired, read_route, same_file
 from .session_tree import (
     default_native_session_dir,
     native_sessions_root,
@@ -260,11 +260,14 @@ def select_legacy_session(
     of the workspace ``cwd`` for migration or reversal (DE44b).
 
     Passive, like :func:`select_session`: it opens no writer and writes
-    nothing. A match only in another workspace refuses
-    ``foreign_workspace``; a born-durable or path-bound store refuses
+    nothing. The tree is the one the session's DE41 route records (the
+    frozen source, or the tree a reverse selected), never another link to
+    it, and it must lie in this workspace's bucket; otherwise, or for a
+    match only in another workspace, the reference refuses
+    ``foreign_workspace``. A born-durable or path-bound store refuses
     ``not_legacy`` (it has no frozen source); a damaged route refuses
-    ``recovery_required``. The DE41 operation checks everything again under
-    its fence.
+    ``recovery_required``. The DE41 operation checks the tree, its identity
+    and the route again under its fence.
     """
     workspace = cwd.expanduser().resolve()
     root = native_sessions_root(state_root=state_root, session_dir=sessions_root)
@@ -279,30 +282,55 @@ def select_legacy_session(
             candidate, foreign = base.resolve(ref)
         except DiscoveryBusy as busy:
             raise SessionSelectionRefused(busy.reason, str(busy)) from None
-    if foreign:
+        if foreign:
+            raise _foreign()
+        if candidate.recovery is not None:
+            raise _recovery(candidate)
+        found = _legacy(candidate, workspace)
+    if not same_file(found.tree.parent, str(bucket)):
+        # Only a tree in its own workspace's bucket is migrated: a link or
+        # copy elsewhere, or a tree of another workspace given by path.
+        raise _foreign()
+    return found
+
+
+def _legacy(candidate: SessionCandidate, workspace: Path) -> LegacySession:
+    sid = candidate.session_id
+    routed = candidate.kind == "sqlite" and candidate.generation is not None
+    if candidate.kind == "sqlite" and not (
+        routed and candidate.listed != candidate.path
+    ):
+        if routed:
+            # An exact path to a migrated session's store.
+            raise SessionSelectionRefused(
+                "invalid", "give the migrated session's id or its native tree"
+            )
         raise SessionSelectionRefused(
-            "foreign_workspace", "the session belongs to another workspace"
+            "not_legacy", "a durable session store has no native tree to migrate"
         )
-    if candidate.recovery is not None:
-        raise _recovery(candidate)
-    if candidate.kind == "jsonl":
-        return LegacySession(candidate.session_id, candidate.path, workspace)
-    if candidate.generation is not None and candidate.listed != candidate.path:
-        # A routed session: listed by its frozen tree, opened as its store.
-        return LegacySession(
-            candidate.session_id,
-            candidate.listed,
-            workspace,
-            candidate.path,
-            candidate.generation,
-        )
-    if candidate.generation is not None:
-        # An exact path to a migrated session's store.
+    route = _route_of(sid)
+    if route == "recovery_required":
+        raise _route_recovery(sid)
+    if not isinstance(route, Route):
+        if routed:
+            raise _route_recovery(sid)
+        return LegacySession(sid, candidate.path, workspace)
+    if route.store == "jsonl":
+        # Reversed: the tree the route selects, whichever link named it.
+        return LegacySession(sid, Path(route.path), workspace)
+    if not routed or route.generation != candidate.generation:
+        # The route moved since discovery listed the session: retry.
         raise SessionSelectionRefused(
-            "invalid", "give the migrated session's id or its native tree"
+            "busy", "the session's migration route changed; retry"
         )
-    raise SessionSelectionRefused(
-        "not_legacy", "a durable session store has no native tree to migrate"
+    return LegacySession(
+        sid, Path(route.source), workspace, candidate.path, route.generation
+    )
+
+
+def _foreign() -> SessionSelectionRefused:
+    return SessionSelectionRefused(
+        "foreign_workspace", "the session belongs to another workspace"
     )
 
 

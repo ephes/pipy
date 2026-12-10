@@ -31,6 +31,13 @@ class DurableHelp(Exception):
     pass
 
 
+class _Dispatched(argparse.Action):
+    """``migrate`` is no store command: ``parse_migrate_args`` parses it."""
+
+    def __call__(self, *_args: object, **_kwargs: object) -> NoReturn:
+        raise DurableCLIError
+
+
 class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
         # argparse's diagnostic contains arbitrary caller values. Never echo it.
@@ -122,6 +129,14 @@ def build_parser() -> argparse.ArgumentParser:
         if action in OPERATOR_ACTIONS:
             sub.add_argument("--task", required=True)
             sub.add_argument("--nonce", required=True)
+    # Listed for help only: ``durable_main`` dispatches ``migrate`` to
+    # ``parse_migrate_args`` (DE44b) before this parser runs.
+    subs.add_parser(
+        "migrate",
+        add_help=False,
+        help="stage|validate|activate|reverse a native session "
+        "(pipy durable migrate <action> --help)",
+    ).add_argument("rest", nargs=argparse.REMAINDER, action=_Dispatched)
     return parser
 
 

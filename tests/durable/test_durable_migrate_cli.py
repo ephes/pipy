@@ -235,8 +235,12 @@ def test_every_command_repeats_after_a_lost_acknowledgement(tmp_path, capsys):
     refused = migrate(capsys, "stage", IDENTITY, workspace, expect=1)
     assert "session is already migrated" in refused["error"]
     back = migrate(capsys, "reverse", IDENTITY, workspace)
-    assert migrate(capsys, "reverse", IDENTITY, workspace) == back
-    assert back["generation"] == 2
+    retry = migrate(capsys, "reverse", IDENTITY, workspace)
+    assert back["generation"] == retry["generation"] == 2
+    assert back["selected"] == retry["selected"] == "jsonl"
+    # The retry acts on no store; it names none rather than a guess.
+    assert back["store"] == str(source.with_suffix(".sqlite"))
+    assert retry["store"] is None
 
 
 def test_text_output_names_identity_kind_generation_and_store(tmp_path, capsys):
@@ -278,6 +282,11 @@ def test_explicit_store_and_session_dir(tmp_path, capsys):
         capsys, "reverse", IDENTITY, workspace, "--session-dir", str(sessions)
     )
     assert (back["selected"], back["store"]) == ("jsonl", str(destination))
+    # A retry acts on no store: the route no longer names the one it left.
+    retry = migrate(
+        capsys, "reverse", IDENTITY, workspace, "--session-dir", str(sessions)
+    )
+    assert (retry["generation"], retry["store"]) == (2, None)
     # The default root does not list the custom root's session; its route
     # names the ID, so DE44a refuses rather than reporting no session.
     refused = migrate(capsys, "validate", IDENTITY, workspace, expect=1)
@@ -327,7 +336,7 @@ def test_refusals_name_a_fixed_reason(tmp_path, capsys):
     foreign = migrate(capsys, "stage", IDENTITY, other, expect=1)
     assert foreign["error"] == "Durable migration refused: foreign_workspace\n"
     mismatch = migrate(capsys, "stage", str(source), other, expect=1)
-    assert "workspace does not match the native session" in mismatch["error"]
+    assert mismatch["error"] == "Durable migration refused: foreign_workspace\n"
     # A born-durable session has no frozen source: nothing to migrate or
     # reverse, and it stays reachable with the switch off.
     born = create_session_store(
@@ -685,3 +694,99 @@ def test_stage_binds_the_execution_profile(tmp_path, capsys, monkeypatch, no_too
     finally:
         storage.close()
     assert ("read" in tools) is not no_tools
+
+
+def test_tree_replaced_after_selection_refuses_under_the_fence(
+    tmp_path, capsys, monkeypatch
+):
+    """The selected identity is checked again by the DE41 call: a tree
+    replaced by another session's while the profile is built is not staged."""
+    source, workspace = rich_in_bucket(tmp_path)
+    other = NativeSessionTree.create(
+        workspace, session_dir=tmp_path / "other", session_id="other-session"
+    )
+    other.append_session_info("other")
+    other.close_writer()
+    assert other.path is not None
+
+    def swap(_command):
+        os.replace(other.path, source)
+        return profile(tmp_path, Wire())
+
+    monkeypatch.setattr(durable_cli, "build_profile", swap)
+    refused = migrate(capsys, "stage", IDENTITY, workspace, expect=1)
+    assert refused["error"] == (
+        "Durable migration refused: refused: native session identity changed\n"
+    )
+    assert not source.with_suffix(".sqlite").exists()
+
+
+def test_links_and_paths_outside_the_bucket_are_not_the_session(tmp_path, capsys):
+    source, workspace = rich_in_bucket(tmp_path)
+    link = tmp_path / "elsewhere.jsonl"
+    os.link(source, link)
+    # An unmigrated tree is migrated only from its bucket.
+    refused = migrate(capsys, "stage", str(link), workspace, expect=1)
+    assert refused["error"] == "Durable migration refused: foreign_workspace\n"
+    for action in ("stage", "validate", "activate"):
+        migrate(capsys, action, IDENTITY, workspace)
+    chosen = selected(workspace, IDENTITY)
+    assert chosen.path is not None
+    asyncio.run(
+        asyncio.wait_for(
+            first_prompt(chosen.path, workspace, chosen.binding, Wire(), "one"), 30
+        )
+    )
+    frozen = source.read_bytes()
+    # A link to the frozen tree names the session: the export replaces the
+    # recorded tree, and the route selects it, not the link.
+    back = migrate(capsys, "reverse", str(link), workspace)
+    assert back["selected"] == "jsonl"
+    route = read_route(IDENTITY)
+    assert route is not None and route.path == str(source)
+    assert source.read_bytes().startswith(frozen) and source.read_bytes() != frozen
+    assert link.read_bytes() == frozen
+    # A tree of this workspace given by path from another workspace.
+    other = tmp_path / "other"
+    other.mkdir()
+    for action in ("stage", "activate", "reverse"):
+        refused = migrate(capsys, action, str(source), other, expect=1)
+        assert refused["error"] == "Durable migration refused: foreign_workspace\n"
+    assert read_route(IDENTITY) == route
+
+
+def test_strict_refusal_quotes_nothing_from_the_tree(tmp_path, capsys):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    bucket = bucket_of(workspace)
+    bucket.mkdir(parents=True)
+    tree = bucket / "malformed.jsonl"
+    header = {
+        "type": "session",
+        "version": 1,
+        "id": "SENTINEL id",
+        "cwd": str(workspace.resolve()),
+        "timestamp": "2026-01-01T00:00:00Z",
+    }
+    tree.write_text(json.dumps(header) + "\n")
+    code, out, err = cli(
+        capsys,
+        "stage",
+        "--session",
+        str(tree),
+        "--workspace",
+        str(workspace),
+        "--provider",
+        "openai",
+        "--model",
+        "gpt-test",
+        "--no-tools",
+    )
+    assert (code, out) == (1, "")
+    assert "SENTINEL" not in err
+    assert err.startswith("Durable migration refused: ")
+
+
+def test_parent_help_lists_migrate(capsys):
+    assert durable_cli.durable_main(["--help"]) == 0
+    assert "migrate" in capsys.readouterr().out

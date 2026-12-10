@@ -211,9 +211,11 @@ Children (`--fork`, foreign copies, `/fork`, `/clone`, RPC and SDK
 `session_selection.select_legacy_session(cwd, ref, sessions_root=...)`
 resolves the `--session` reference of `pipy durable migrate` with the same
 lookup (ID, unique prefix or tree path; local, then one global scan) to a
-native session: its tree and, once migrated, the store its route selects
-and the route generation. It refuses a match only in another workspace
-(`foreign_workspace`), a born-durable or path-bound store (`not_legacy`),
+native session: the tree its route records (else the listed tree) and,
+once migrated, the store its route selects and the route generation. It
+refuses a match only in another workspace or a tree outside this
+workspace's bucket (`foreign_workspace`), a born-durable or path-bound
+store (`not_legacy`),
 an exact path to a migrated session's store (`invalid`: give the ID or the
 tree) and a damaged route (`recovery_required`). Like `select_session` it
 is passive; the DE41 operation checks everything again under its fence.

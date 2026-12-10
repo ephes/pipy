@@ -173,6 +173,18 @@ def source_identity(source: Path) -> str:
     return identity
 
 
+def _identity_of(source: Path, expected: str | None) -> str:
+    """The tree's identity, which must be ``expected`` when one is given.
+
+    Each operation checks the tree again under the identity's fence, so a
+    tree replaced after this read refuses there.
+    """
+    identity = source_identity(source)
+    if expected is not None and identity != expected:
+        raise LegacyMigrationError("native session identity changed")
+    return identity
+
+
 def _destination(destination: Path) -> Path:
     if not isinstance(destination, Path):
         raise LegacyMigrationError("destination must be a path")
@@ -242,6 +254,7 @@ def stage_legacy_session(
     tools: Mapping[str, ToolRegistration] | None = None,
     request_template: AgentProviderRequestSnapshot | None = None,
     agent: AgentSource | None = None,
+    expected_identity: str | None = None,
 ) -> StagedSession:
     """Copy one strictly valid tree into a new durable store at ``destination``.
 
@@ -258,7 +271,7 @@ def stage_legacy_session(
     destination = _destination(destination)
     if not isinstance(workspace, Path):
         raise LegacyMigrationError("workspace must be a path")
-    identity = source_identity(source)
+    identity = _identity_of(source, expected_identity)
     with claim_identity(identity, exclusive=True):
         current = _current_route(identity)
         if current is not None and current.store == "sqlite":
@@ -466,17 +479,21 @@ def _staged_source(storage: Storage) -> str:
 
 
 def _paths_of(
-    source: Path, destination: Path, workspace: Path
+    source: Path, destination: Path, workspace: Path, expected: str | None
 ) -> tuple[Path, Path, str]:
     source = _source_path(source)
     destination = _destination(destination)
     if not isinstance(workspace, Path):
         raise LegacyMigrationError("workspace must be a path")
-    return source, destination, source_identity(source)
+    return source, destination, _identity_of(source, expected)
 
 
 def validate_staged_session(
-    source: Path, destination: Path, *, workspace: Path
+    source: Path,
+    destination: Path,
+    *,
+    workspace: Path,
+    expected_identity: str | None = None,
 ) -> ValidatedStage:
     """Check a stage against its source under the exclusive identity fence.
 
@@ -486,7 +503,9 @@ def validate_staged_session(
     native context projections are then compared. No record is written on
     either side; an open writer raises ``LegacyWriterBusy``.
     """
-    source, destination, identity = _paths_of(source, destination, workspace)
+    source, destination, identity = _paths_of(
+        source, destination, workspace, expected_identity
+    )
     with claim_identity(identity, exclusive=True):
         snapshot = _fenced_snapshot(source, identity, workspace)
         storage = _open_stage(destination)
@@ -551,7 +570,11 @@ def _check_selected(route: Route, destination: Path, workspace: Path) -> None:
 
 
 def activate_staged_session(
-    source: Path, destination: Path, *, workspace: Path
+    source: Path,
+    destination: Path,
+    *,
+    workspace: Path,
+    expected_identity: str | None = None,
 ) -> Route:
     """Make a validated stage the only writable store of its session.
 
@@ -566,7 +589,7 @@ def activate_staged_session(
     destination = _destination(destination)
     if not isinstance(workspace, Path):
         raise LegacyMigrationError("workspace must be a path")
-    identity = source_identity(source)
+    identity = _identity_of(source, expected_identity)
     with claim_identity(identity, exclusive=True):
         current = _current_route(identity)
         if current is not None and current.store == "sqlite":
@@ -615,7 +638,13 @@ def _store_seq(storage: Storage) -> int:
         raise LegacyMigrationError("destination is not a valid staged store") from exc
 
 
-def reverse_migration(source: Path, destination: Path, *, workspace: Path) -> Route:
+def reverse_migration(
+    source: Path,
+    destination: Path,
+    *,
+    workspace: Path,
+    expected_identity: str | None = None,
+) -> Route:
     """Select the native tree again, with the store's new writes exported.
 
     Synchronous; call it off the event loop. Under the exclusive identity
@@ -633,7 +662,7 @@ def reverse_migration(source: Path, destination: Path, *, workspace: Path) -> Ro
     destination = _destination(destination)
     if not isinstance(workspace, Path):
         raise LegacyMigrationError("workspace must be a path")
-    identity = source_identity(source)
+    identity = _identity_of(source, expected_identity)
     with claim_identity(identity, exclusive=True):
         current = _current_route(identity)
         if current is None:

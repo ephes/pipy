@@ -386,12 +386,19 @@ Worker decisions (DE44b):
   thinking, built-in plus workspace agent tools, none with `--no-tools`),
   through a new optional `agent` argument of `stage_legacy_session` and
   `create_bound_store`. The other actions take no profile.
+- *Identity under the fence (review round 1).* The selected ID is passed
+  to the DE41 call (new optional `expected_identity`), which refuses when
+  the tree read before taking the fence holds another session; DE41
+  already checks the tree's identity again under the fence.
 - *Fixed output.* Output names the session ID, the selected kind, the
   route generation, the store path and, for `validate`, the entry count.
   A refusal prints a code (`busy`, `recovery_required`, `refused`,
   `unavailable`, or the selector's code) and for DE41 refusals DE41's
-  reason, which holds no path or content; the selector's messages, which
-  may echo the reference, are not printed.
+  reason, which holds no path or content (the strict reader's detail,
+  which can quote the tree, is dropped); the selector's messages, which
+  may echo the reference, are not printed. A `reverse` repeated after the
+  route already selects the tree names no store, since the route no
+  longer records it.
 - *Older binaries are an operating procedure.* A binary that predates
   route checks cannot be detected (one without the fence takes no lock),
   so the command documents the stop instead of asking for a flag that
@@ -406,10 +413,15 @@ Worker decisions (DE44b):
      without `activate`, or a store after `reverse`, stays on disk until
      the user deletes it. A tree that changed after staging needs a new
      stage at another `--store` (the default name is taken).
-  3. A session is migrated only from its own workspace: a match only in
-     another workspace refuses `foreign_workspace`, and an exact store path
-     refuses (`invalid` for a migrated session's store, `not_legacy` for a
-     born-durable or path-bound store).
+  3. A session is migrated only from its own workspace's bucket: a match
+     only in another workspace, a tree given by path from another workspace
+     and an unmigrated tree outside the bucket (a link or copy) refuse
+     `foreign_workspace`, and an exact store path refuses (`invalid` for a
+     migrated session's store, `not_legacy` for a born-durable or
+     path-bound store). A tree a user moved out of its bucket is not
+     migrated. *(Review round 1: a link outside the bucket made reverse
+     export to the link; the routed tree is now the route's recorded
+     source.)*
   4. Discovery is DE44a's snapshot: a session changed during the lookup
      may resolve to a tree DE41 then refuses (`source changed`, `not
      migrated`, `selects another store`), and nothing is written then.

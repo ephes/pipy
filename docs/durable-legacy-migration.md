@@ -35,8 +35,14 @@ pipy durable migrate reverse --session 0b7c --workspace . --format json
   prefix of one, or the path of the native tree, in the workspace's
   bucket under the default sessions root or `--session-dir`. A migrated
   session is found by its frozen tree and resolves to the store its route
-  selects. A session only in another workspace refuses
-  `foreign_workspace`; a born-durable store refuses `not_legacy` (it has
+  selects. The tree acted on is the one the route records (a link to it
+  names the same session), and it must lie in this workspace's bucket: a
+  match only in another workspace, a tree given by path from another
+  workspace and an unmigrated tree outside the bucket refuse
+  `foreign_workspace`. The session ID found here is passed to the DE41
+  call, which refuses `native session identity changed` when the tree at
+  that path holds another session by the time it takes the fence. A
+  born-durable store refuses `not_legacy` (it has
   no frozen tree; it opens under either value of `PIPY_DURABLE_DEFAULT`);
   a damaged route refuses `recovery_required`; the selector's other codes
   (`not_found`, `ambiguous`, `busy`, `unreadable`, `invalid`) pass through.
@@ -59,15 +65,20 @@ pipy durable migrate reverse --session 0b7c --workspace . --format json
 - Output (stdout, `--format text` or `json`) names the session ID, the
   store kind the route selects (`jsonl` or `sqlite`), the route
   generation (none before the first activation), the store path and, for
-  `validate`, the number of entries. No session content is printed.
+  `validate`, the number of entries. A `reverse` repeated after the route
+  already selects the tree names no store (`null`, text `-`) unless
+  `--store` is given: the route no longer records the store it left. No
+  session content is printed.
 - A refusal exits 1 with `Durable migration refused: <code>` on stderr,
   followed for a DE41 refusal by its fixed reason: `busy` (a writer has
   the tree or store open, or another migrator holds the fence),
   `recovery_required` (the route needs recovery), `unavailable` (the
   writer lock directory) or `refused` (any other DE41 reason, such as
   `session is already migrated`, `source changed since it was staged`,
-  `durable store has new writes that cannot be exported: …`). An invalid
-  request exits 2 before anything is read.
+  `durable store has new writes that cannot be exported: …`). The strict
+  reader's detail, which can quote the tree, is dropped: that refusal reads
+  `native session is not strictly valid`. An invalid request exits 2
+  before anything is read.
 
 After `activate`, the session opens as its store wherever the ordinary
 selection runs, and its first input seeds the imported history

@@ -30,6 +30,8 @@ if TYPE_CHECKING:
     from .native.session_selection import LegacySession
 
 REFUSED = "Durable migration refused: "
+# DE41's one refusal whose message carries a detail from the tree.
+STRICT = "native session is not strictly valid"
 
 
 class MigrationRefused(Exception):
@@ -91,7 +93,7 @@ def render(command: MigrateCommand, value: dict[str, Any]) -> str:
         f"migrate {command.action}: session {value['session_id']} "
         f"selected {value['selected']} "
         f"generation {'-' if generation is None else generation} "
-        f"store {value['store']}"
+        f"store {'-' if value['store'] is None else value['store']}"
     )
     if "entries" in value:
         text += f" entries {value['entries']}"
@@ -137,16 +139,31 @@ def run_migration(command: MigrateCommand) -> dict[str, Any]:
         elif command.action == "validate":
             from .native.session_migration import validate_staged_session
 
-            validated = validate_staged_session(found.tree, store, workspace=workspace)
+            validated = validate_staged_session(
+                found.tree,
+                store,
+                workspace=workspace,
+                expected_identity=found.session_id,
+            )
             value["entries"] = validated.entries
         elif command.action == "activate":
             from .native.session_migration import activate_staged_session
 
-            route = activate_staged_session(found.tree, store, workspace=workspace)
+            route = activate_staged_session(
+                found.tree,
+                store,
+                workspace=workspace,
+                expected_identity=found.session_id,
+            )
         else:
             from .native.session_migration import reverse_migration
 
-            route = reverse_migration(found.tree, store, workspace=workspace)
+            route = reverse_migration(
+                found.tree,
+                store,
+                workspace=workspace,
+                expected_identity=found.session_id,
+            )
         if route is None:
             # Stage and validate change no route: report the current one.
             route = read_route(found.session_id, repair=False)
@@ -157,7 +174,14 @@ def run_migration(command: MigrateCommand) -> dict[str, Any]:
         raise mapped from None
     value["selected"] = "jsonl" if route is None else route.store
     value["generation"] = None if route is None else route.generation
-    value["store"] = str(store)
+    # A reverse of a session whose route already selects its tree acts on
+    # no store, and the route no longer names the one it left: no guess.
+    known = (
+        command.action != "reverse"
+        or found.store is not None
+        or command.store is not None
+    )
+    value["store"] = str(store) if known else None
     return {
         key: value[key]
         for key in ("session_id", "selected", "generation", "store", "entries")
@@ -198,6 +222,7 @@ def _stage(
             workspace=workspace,
             profile=profile,
             tools={} if command.no_tools else None,
+            expected_identity=found.session_id,
             agent=host.agent,
         )
     finally:
@@ -214,6 +239,9 @@ def _refusal(error: Exception) -> MigrationRefused | None:
         return MigrationRefused("busy", str(error))
     if isinstance(error, LegacyMigrationError):
         reason = str(error)
+        if reason.startswith(STRICT):
+            # The strict reader's detail can quote the tree's records.
+            reason = STRICT
         if "in use" in reason:
             return MigrationRefused("busy", reason)
         if reason.startswith("session route needs recovery"):
