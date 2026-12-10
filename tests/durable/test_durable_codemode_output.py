@@ -56,6 +56,7 @@ from pipy_harness.native.durable.codemode_journal import CodemodeCallSetup
 from pipy_harness.native.durable.codemode_output import (
     NO_ENV,
     UNUSABLE_DIR,
+    Limits,
     Written,
     format_result,
     one_line,
@@ -752,3 +753,58 @@ def test_a_rerun_after_a_crash_writes_to_the_same_paths(tmp_path, monkeypatch, c
     assert [p.name for p in temp.iterdir()] == [directory.name]
     assert sorted(p.name for p in directory.iterdir()) == ["output.txt"]
     assert (directory / "output.txt").read_text() == "x" * 60_000
+
+
+def test_lone_surrogates_in_the_body_become_replacement_characters():
+    """Review round 1: script text, console output and an error message
+    with lone surrogates are made valid before the budget and the spill, so
+    the preview and ``output.txt`` hold the same valid text."""
+    write = Recorder()
+    script = outcome(
+        "a\ud800" * 30_000,
+        ConsoleText("p\udfff\n"),
+        error=ScriptError(ErrorKind.SCRIPT, "ValueError: \ud83d"),
+    )
+    result = formatted(script, write)
+    text = within_the_native_bound(result.content)
+    text.encode("utf-8")
+    spilled = write.files["output.txt"]
+    assert isinstance(spilled, str)
+    spilled.encode("utf-8")
+    assert spilled.startswith("a\ufffd" * 3)
+    assert "p\ufffd\n" in spilled and spilled.endswith(
+        "ValueError: \ufffd\n\nNo tool calls were made."
+    )
+
+
+def test_a_zero_line_budget_keeps_no_tail_line():
+    """Review round 1: ``[-0:]`` would keep every line."""
+    write = Recorder()
+    result = formatted(
+        outcome("\n".join("x" for _ in range(250))),
+        write,
+        limits=Limits(MAX_BYTES, 100),
+    )
+    head, tail = head_and_tail(result.content[1]["text"])
+    assert (head, tail) == ("", "")
+    assert len(text_of(result.content).split("\n")) <= 100
+
+
+SURROGATE_SCRIPT = (
+    'text("a\\ud800" * 30_000)\nprint("p\\udfff")\nraise ValueError("\\ud83d")\n'
+)
+
+
+@needs_runtime
+def test_a_script_with_lone_surrogates_keeps_its_result(
+    tmp_path, monkeypatch, backend, observed
+):
+    isolated(monkeypatch, tmp_path)
+    env_root(tmp_path, monkeypatch)
+    result = run_once(backend, tmp_path, SURROGATE_SCRIPT)
+    assert result.is_error
+    assert result.content.value.startswith("Script failed\n"), result.content.value
+    (stored,) = observed.of("result")
+    path = stored["details"]["fullOutputPath"]
+    Path(path).read_text(encoding="utf-8")
+    text_of(stored["output"]).encode("utf-8")

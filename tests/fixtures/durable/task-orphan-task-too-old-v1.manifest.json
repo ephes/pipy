@@ -3,7 +3,7 @@
   "phase": "task-orphan-task-too-old-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_definition": "ba1932c0133bb08101215503b6ae026a658b5badac48868d5248a0cc46966842"
+    "orphan_missing_definition": "6d7fa09809fd490692e32443a82fa4d63aad04640069a34ea1d0f3c20a23a199"
   },
   "closure": {
     "CHANGELOG.md": "934e6a3fc7f1d912993b3af17f181d2aa440cf5fa7c95de6bb0d8a7c1762d638",
@@ -926,7 +926,7 @@
     "src/pipy_harness/headless_durable.py": "35e4d42856f374ee4495fd9f4790cc73f71ba52f0a2546cd75b272de0de40b9d",
     "src/pipy_harness/rpc_durable.py": "895ba2a7d7f8b04a8d6a30ac8bc63d797dfe8da241064d59f9fb3e9783fd1cd9",
     "src/pipy_harness/tui_durable.py": "fb62a831c19082bd19eb6925c88ada36533639ebc1f23c76fce436bc06dd33fd",
-    "src/pipy_harness/native/durable/codemode_output.py": "2c736ee55e3b28f5695180583c5c48a4069594502539438fcdad59664766d91e"
+    "src/pipy_harness/native/durable/codemode_output.py": "2c87096bbb80d28fb83849cf899a0deb2ec7b8aab288651e7b7877a224feadd8"
   },
   "reference_sources": {
     "packages/agent/src/types.ts": "6ad1a3e1ea6cfa0770421aca9a23726061d8d31fdeb5c17c8acd5d7cea0e74b1",

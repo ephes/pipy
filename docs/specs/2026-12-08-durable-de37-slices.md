@@ -544,8 +544,8 @@ records why. Numbered from 1 for this spec.
     writes apart (without an environment all of them fail).
 12. **Timeouts and expiry.** A live timeout is a failed script ("Script
     timed out: <message>" with the calls made); a deadline that passed
-    while the call was interrupted is DE35b's stored refusal, now with
-    `details` and in Pi's shape, without a worker, a new call or an output
+    while the call was interrupted is DE35b's stored refusal, in Pi's
+    shape (its `details` with DE37b's, DE37c decision 29), without a worker, a new call or an output
     directory. A refusal's or divergence's result has no header (Pi's
     `errorResult` is the text alone).
 13. **A pinned comparison of the layout.** `formatResult` is pure but for
@@ -813,7 +813,8 @@ local environment in a temp directory:
 - **`read` and `image()`.** The durable `read` tool's image result shown
   with `image()` is saved and labelled (U53's code mode cell).
 - **Expiry.** A deadline passed during the interruption: stored refusal
-  with details, no worker, no new admission, no `outputDir`.
+  (its `details` come with DE37b, decision 29), no worker, no new
+  admission, no `outputDir`.
 
 ## DE37c decisions (2026-12-10)
 
@@ -855,7 +856,8 @@ parallel with DE37b, so it touches neither the result mapping nor
     own call records (`ScriptOutcome.calls`, name and status) until DE37b's
     `details.calls` rows replace them; `generated_images` is 0 until DE38b
     counts `models.generateImages()` images. `details` is stored only with
-    `fullOutputPath`; DE37b stores it on every outcome.
+    `fullOutputPath`; DE37b stores it on every outcome, refusals and
+    divergence included.
 30. **The stored shape is Pi's blocks.** `result.output` is the header
     block, then text and image blocks (`{"type": "image", "data",
     "mimeType"}`); `codemode_docs.result_blocks` turns a stored result with
@@ -879,9 +881,15 @@ parallel with DE37b, so it touches neither the result mapping nor
     `details.calls`; the store's text form and receipt-time writes), owner
     DE37d, which turns it into its declared differences; the manifests'
     owner pattern admits DE37d.
+33. **Lone surrogates in the body** (a script's text or console output,
+    an error message) are replaced by U+FFFD before the budgets and the
+    spill, so the preview and `output.txt` hold the same valid UTF-8 text
+    and the native result check never refuses it (review round 1). A line
+    budget of 0 keeps no tail line (Python's `[-0:]` would keep them all;
+    only limits below the native bound reach it).
 
-DE37c tests: `tests/durable/test_durable_codemode_output.py`, 41 cases
-(21 of `format_result` with a recording writer, 20 of the tool on Memory
+DE37c tests: `tests/durable/test_durable_codemode_output.py`, 45 cases
+(23 of `format_result` with a recording writer, 22 of the tool on Memory
 and SQLite with a local environment and two SIGKILL cuts).
 
 ## DE37d acceptance

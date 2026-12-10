@@ -636,7 +636,7 @@
     "src/pipy_harness/native/durable/tool_output_window.py": "69fa50adeff229f5700f0438c64923c5cadeddc496e5509f4ea2265a593e1c22",
     "src/pipy_harness/native/durable/codemode_docs.py": "28f6125400c892e9e99378bf5ecb2019e4bd41cadefec9ed5d9472b244a57a39",
     "src/pipy_harness/native/durable/codemode_journal.py": "82d1f747be33fc7413577f32a3e2bf53a1a27c849af05bd24a53ef0e018f2db9",
-    "src/pipy_harness/native/durable/codemode_output.py": "2c736ee55e3b28f5695180583c5c48a4069594502539438fcdad59664766d91e",
+    "src/pipy_harness/native/durable/codemode_output.py": "2c87096bbb80d28fb83849cf899a0deb2ec7b8aab288651e7b7877a224feadd8",
     "src/pipy_harness/native/durable/codemode_tool.py": "58098ac773f5da01a4abe52e39d979640057030d8709a85d7d59aecefa5976c9",
     "src/pipy_harness/native/durable/coding_tools/extension.py": "8906da3ab27af1fd180279d9954bf5cb173c43eefac2aecfa44408b8ac53956f",
     "src/pipy_harness/native/durable/usage_ledger.py": "93d4a5ea64e7ecfe2fb14c0762ec978ecf90e029a325540e0930c89082cb8629",

@@ -365,6 +365,12 @@ def format_result(
         items.append(f"Script error:\n{error_text(outcome.error, calls)}")
     if generated_images > 0 and not any(isinstance(i, ScriptImage) for i in items):
         items.append(_note(generated_images))
+    # Lone surrogates have no UTF-8 form: the preview and the spill hold
+    # the same valid text (review round 1).
+    items = [
+        item if isinstance(item, ScriptImage) else _SURROGATE.sub("\ufffd", item)
+        for item in items
+    ]
     joined = join_adjacent_text(items)
     texts = [str(item) for item in joined if not isinstance(item, ScriptImage)]
     images = [item for item in joined if isinstance(item, ScriptImage)]
@@ -392,7 +398,9 @@ def format_result(
         max_output_tokens, limits, [*fixed, bound, spilled]
     )
     head = "\n".join(_head(combined, unit_budget).split("\n")[:line_budget])
-    tail = "\n".join(_tail(combined, unit_budget).split("\n")[-line_budget:])
+    tail_lines = _tail(combined, unit_budget).split("\n")
+    # ``[-0:]`` would keep every line (review round 1).
+    tail = "\n".join(tail_lines[-line_budget:] if line_budget else [])
     text = _warning(combined, head, tail) + spilled
     body = _place_images([text, *images], saved)
     return Formatted(
