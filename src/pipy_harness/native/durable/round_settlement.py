@@ -17,6 +17,11 @@ round, in this order (Pi ``finishToolRound``):
   the round that reaches it ends the run like a failure
   (``turn_limit``, detail ``"<n> turn(s)"``), under ``afterFailedRun``,
   without another request and without ``afterRun``.
+- **malformed calls** (pipy, DE44i): a store the ordinary binding created
+  ends the run like a failure on the third malformed call in a row
+  (``tool_malformed``, detail ``"3 consecutive malformed tool calls"``),
+  under ``afterFailedRun`` and without another request; see
+  ``tool_stops``. Pi has no such stop.
 - otherwise the run goes on to its ``postTools`` boundary and the next
   request (``generation._post_tools``).
 
@@ -100,10 +105,11 @@ def turn_detail(turns: int) -> str:
 class Settlement:
     """A round end read before the settling commit's first table write."""
 
-    kind: str  # "terminate" | "turn_limit"
+    kind: str  # "terminate" | "turn_limit" | "tool_malformed"
     assistant: int
     last: int
     turns: int
+    detail: str | None = None
     run: Any = None
     boundary: Any = None
     retried: Any = None
@@ -158,11 +164,19 @@ async def prepare_settlement(
                 tx._tx, current["conversationId"], current["id"]
             )
         return settlement
-    if agent.max_turns is not None and turns >= agent.max_turns:
+    from .tool_stops import MALFORMED_REASON, malformed_detail, malformed_stop
+
+    limit = await malformed_stop(tx, current["id"])
+    if limit is not None:
+        settlement = Settlement(MALFORMED_REASON, assistant, last, turns)
+        settlement.detail = malformed_detail(limit)
+    elif agent.max_turns is not None and turns >= agent.max_turns:
         settlement = Settlement("turn_limit", assistant, last, turns)
-        settlement.failure = await driver._failure(tx, current)
-        return settlement
-    return None
+        settlement.detail = turn_detail(turns)
+    else:
+        return None
+    settlement.failure = await driver._failure(tx, current)
+    return settlement
 
 
 def settlement_boundaries(settlement: Settlement | None) -> tuple[Any, ...]:
@@ -218,10 +232,7 @@ async def settle_round(
         from .submissions import end_failed_run
 
         await end_failed_run(
-            tx._tx,
-            settlement.failure,
-            "turn_limit",
-            detail=turn_detail(settlement.turns),
+            tx._tx, settlement.failure, settlement.kind, detail=settlement.detail
         )
     result = {"entryId": settlement.assistant}
     return {"status": "terminal", "outcome": {"status": "completed", "result": result}}

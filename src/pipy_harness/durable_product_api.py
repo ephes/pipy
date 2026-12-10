@@ -2855,6 +2855,7 @@ def create_bound_store(
     extra: Callable[[SyncTx], None] = lambda _tx: None,
     session_id: str | None = None,
     agent: AgentSource | None = None,
+    system_prompt: str = "",
 ) -> Path:
     """Create a closed store at ``storage_path`` whose header binds ``bound_path``.
 
@@ -2872,7 +2873,7 @@ def create_bound_store(
     _session_id_option(session_id)
     _agent_option(agent)
     bound, workspace, _tool, definition, template = _binding_inputs(
-        bound_path, workspace, profile, request_template, tools, agent
+        bound_path, workspace, profile, request_template, tools, agent, system_prompt
     )
     raw = open_sqlite_storage(str(storage_path), mode="create", durability="full")
     try:
@@ -2997,6 +2998,7 @@ async def create_memory_product_session(
     system_prompt: str = "",
     restart_limit: object = 5,
     on_report: OnReport | None = None,
+    tool_stops: bool = False,
 ) -> DurableProductSession:
     """An ephemeral product session on Memory (DE44c).
 
@@ -3006,10 +3008,13 @@ async def create_memory_product_session(
     :data:`MEMORY_PATH`. ``system_prompt`` seeds the request template, as
     the ordinary session composes it. ``on_report`` is the host's report
     sink (DE39f; the ordinary RPC route passes its report line, DE44e).
+    ``tool_stops`` stores the ordinary loop's tool stops (DE44i, the
+    ordinary binding's).
     """
     from .native.durable.memory import MemoryStorage
+    from .native.durable.tool_stops import write_ordinary
 
-    if type(system_prompt) is not str:
+    if type(system_prompt) is not str or type(tool_stops) is not bool:
         raise DurableProductError("invalid_request")
     if on_report is not None:
         _report_option(on_report)
@@ -3017,12 +3022,14 @@ async def create_memory_product_session(
         MEMORY_PATH, workspace, profile, None, tools, None, system_prompt
     )
 
+    def create(tx: SyncTx) -> int:
+        created = _create_binding(tx, path, workspace, profile, definition, template)
+        if tool_stops:
+            write_ordinary(tx)
+        return created
+
     def setup(session: Session) -> int:
-        return session.commit(
-            lambda tx: _create_binding(
-                tx, path, workspace, profile, definition, template
-            )
-        )
+        return session.commit(create)
 
     session, conversation_id = await _acquire(MemoryStorage, setup, on_report)
     return DurableProductSession(
@@ -3112,7 +3119,7 @@ async def _open_session(
         def validate(tx: SyncTx) -> int:
             value = header(session._owner.storage, path, workspace)
             require_binding(value, path, expected_binding)
-            _bound_tools(value, tool, require_bound_tools)
+            _bound_tools(value, tool, require_bound_tools, session._owner.storage)
             seeding.extend(_seeding(session._owner.storage, value, path))
             # DE43c5: the stored settings, read at open.
             configured.update(stored_settings(session._owner.storage))
@@ -3209,21 +3216,26 @@ def _projectable(storage: Storage, conversation_id: int, required: bool) -> None
 
 
 class ToolCatalogNotBound(DurableProductError):
-    """The ordinary SDK's open (DE44c) found a store bound with another tool
-    catalog; raised before any session write, an ``incompatible``
-    refusal."""
+    """The ordinary binding's open (DE44c) found a store bound with another
+    tool catalog, or with tools but without the ordinary tool stops (DE44i:
+    a store the explicit SDK created with tools); raised before any session
+    write, an ``incompatible`` refusal."""
 
     def __init__(self) -> None:
         super().__init__("incompatible")
 
 
-def _bound_tools(value: Tree, tool: _Tool, required: bool) -> None:
+def _bound_tools(value: Tree, tool: _Tool, required: bool, storage: Storage) -> None:
     if not required:
         return
+    from .native.durable.tool_stops import stored
+
     try:
         current = _tool_tree(_captured_tool_definition(tool))
         same = RecoveryCatalog.capture(value, current).unchanged
-    except (ValueError, TypeError, KeyError):
+        # Tools run on the ordinary binding only under its stored stops.
+        same = same and (not current["tools"] or stored(storage) is not None)
+    except (ValueError, TypeError, KeyError, DurableProductError):
         same = False
     if not same:
         raise ToolCatalogNotBound

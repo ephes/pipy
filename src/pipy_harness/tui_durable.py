@@ -7,7 +7,8 @@ executor or session file exists:
 * a SQLite selection (a new session under ``1``, or an existing durable
   store under either value) and Memory (``--no-session`` under ``1``) are
   driven by the DE42 durable terminal session (``durable_tui``) on DE44c's
-  binding (no model tools, no extensions): committed rows, the resumed
+  binding (the built-in tools under the ordinary tool stops, DE44i; no
+  extensions): committed rows, the resumed
   unfinished run, Escape, ``/compact`` and ``/tree``; ``/fork`` and
   ``/clone`` show a notice (an ordinary fork makes a new session file, which
   waits for the DE44a2 child builder);
@@ -21,7 +22,9 @@ an exact ``--session`` choice. Under ``0`` the ordinary picker stays.
 
 What the binding cannot keep refuses by name before any session write
 (:class:`DurableOrdinaryUnsupported`, status 2): a terminal is required,
-model tools (``--no-tools``), extensions (``-ne``), skill, prompt-template
+another tool selection than the built-ins or ``--no-tools`` and a
+``--tool-budget`` other than 50 (DE44i), extensions (``-ne``), skill,
+prompt-template
 and theme flags, ``--input-runtime``, ``--api-key``, ``--name``, forks and
 foreign copies, prompt flags when continuing a store, and a positional
 prompt that is a command or ``!`` line or holds a file reference. A typed
@@ -54,6 +57,7 @@ from pipy_harness.product_durable import (
 
 if TYPE_CHECKING:
     from pipy_harness.native.durable.product_values import DurableProviderProfile
+    from pipy_harness.native.durable.tool_execution import ToolRegistration
     from pipy_harness.native.session_discovery import SessionCandidate
     from pipy_harness.native.session_tree_commands import SessionListEntry
 
@@ -341,6 +345,8 @@ def _binding(
 
     settings = headless_durable._settings(args, workspace)
     profile = headless_durable.headless_profile(args, workspace, settings)
+    # DE44i: the built-in tools (``--no-tools``: none) under stored stops.
+    tools = headless_durable.bound_tools(args, settings)
     created = selection.action in ("new", "ephemeral")
 
     async def open_product(notice: durable_tui.Notice) -> durable_tui.Opened:
@@ -349,21 +355,26 @@ def _binding(
         if selection.kind == "memory":
             # Composed only for a new session: an existing store keeps the
             # request template it was created with.
-            prompt = headless_durable._system_prompt(args, workspace, profile, settings)
+            prompt = headless_durable._system_prompt(
+                args, workspace, profile, settings, tools
+            )
             memory = await create_memory_product_session(
                 workspace=workspace,
                 profile=profile,
-                tools={},
+                tools=tools,
                 system_prompt=prompt,
                 on_report=on_report,
+                tool_stops=True,
             )
             return memory, None
         assert selection.path is not None
         binding = selection.binding
         if selection.action == "new":
-            prompt = headless_durable._system_prompt(args, workspace, profile, settings)
+            prompt = headless_durable._system_prompt(
+                args, workspace, profile, settings, tools
+            )
             await asyncio.to_thread(
-                _create_store, selection, workspace, profile, prompt
+                _create_store, selection, workspace, profile, prompt, tools
             )
             binding = (selection.session_id, None)
         try:
@@ -372,12 +383,13 @@ def _binding(
                 selection.path,
                 workspace=workspace,
                 profile=profile,
-                tools={},
+                tools=tools,
                 expected_binding=binding,
                 require_bound_tools=True,
             )
         except ToolCatalogNotBound:
-            # A store bound with model tools: the ordinary route binds none.
+            # A store bound with other tools, or with tools but without the
+            # ordinary stops (the explicit SDK's).
             raise DurableCLIError("tools", exit_code=1) from None
         return product, None
 
@@ -398,25 +410,22 @@ def _create_store(
     workspace: Path,
     profile: DurableProviderProfile,
     prompt: str,
+    tools: dict[str, ToolRegistration] | None,
 ) -> None:
-    """Publish the born-durable store with the ordinary request template."""
-    from pipy_harness.native.agent.request import snapshot_provider_request
-    from pipy_harness.native.models import ProviderRequest
+    """Publish the born-durable store with the ordinary request template
+    and tool stops."""
     from pipy_harness.native.session_discovery import create_session_store
 
     assert selection.session_id is not None and selection.path is not None
-    provider, model = profile._selection[:2]
-    template = snapshot_provider_request(
-        ProviderRequest(prompt, "", provider, model, workspace, available_tools=())
-    )
     create_session_store(
         selection.bucket,
         selection.session_id,
         workspace=workspace,
         profile=profile,
         path=selection.path,
-        tools={},
-        request_template=template,
+        tools=tools,
+        system_prompt=prompt,
+        tool_stops=True,
     )
 
 

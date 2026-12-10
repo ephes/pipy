@@ -378,6 +378,7 @@ diagnostic with the result's code.
 | `invalid_arguments` | arguments refused before or after `beforeTool`, or that the intent cannot store | the validator's message (native wording, U49) |
 | `blocked` | a `beforeTool` block or throw | `Tool call blocked: <reason>` |
 | `aborted` | a call an abort ended before it started, or a started call aborted without a result that cannot have run | `Tool <name> was aborted` |
+| `budget_exhausted` | pipy only: a call past the [ordinary tool budget](#ordinary-tool-stops-de44i) of a store that stores it | `tool budget exhausted (limit <n>)` |
 
 - **Stored.** The tool task stores version 2 output: an empty outcome text
   and the diagnostic. The message may use a whole diagnostic's budget
@@ -668,6 +669,53 @@ settles the round in call order (Pi 1.5 `finishToolRound`;
 
 The generation completes with `{"entryId": <answer>}` in each case, as
 Pi's generation does.
+
+## Ordinary tool stops (DE44i)
+
+The ordinary pipy loop stops a submission's tools after 50 invocations and
+fails the run on the third malformed call in a row (`loop_policy.py`).
+Pi durable has neither stop. A store created by an ordinary entry point
+(`create_product_session`/`open_product_session` under
+`PIPY_DURABLE_DEFAULT=1`, `pipy -p`, `--mode json`, `--mode rpc` and
+plain `pipy`) stores them as the session document `pipy.tool-stops`,
+`{"budget": 50, "malformed": 3}` (`tool_stops.py`), written in the
+store's creation commit. Every opener applies a stored document, the
+explicit durable SDK and `pipy durable` included, so a reopened run counts
+the same way whichever surface continues it. A store without the document
+(every store the explicit SDK or `pipy durable start` creates) keeps Pi's
+behaviour.
+
+- **Budget.** A model-issued call whose run (generation) already issued
+  `budget` calls settles, before its arguments are checked, as a Harness
+  result `budget_exhausted` with the text `tool budget exhausted (limit
+  <n>)`; the tool does not run and the run goes on, so the model can
+  answer. Every model-issued call takes a place, a malformed or an
+  unoffered one too. The count is read in the call's first commit, so a
+  call cut by a kill keeps its place.
+- **Malformed calls.** When a round settles, its run's model-issued calls
+  are read in call order: an `invalid_arguments` result adds one to the
+  streak, a result the tool returned resets it, and `tool_unavailable`,
+  `blocked` and `budget_exhausted` leave it. At `malformed` the run ends
+  like a failure: a product run's inputs settle `unanswered` with reason
+  `tool_malformed` and detail `3 consecutive malformed tool calls`, under
+  `afterFailedRun`, without another request. Terminate takes precedence;
+  the malformed stop takes precedence over the turn limit.
+- **Declared difference from Pi.** Pi durable runs tools without these
+  stops. pipy keeps them on the ordinary entry points because the
+  ordinary loop has them: switching a user's session to the durable
+  product must not let a looping model run unbounded tools or keep
+  retrying broken calls. The explicit durable SDK keeps Pi's behaviour.
+- **Differences from the ordinary loop.** A malformed call takes a budget
+  place (the ordinary loop gives it none); a round is atomic, so the calls
+  after the third malformed one in the same round still run before the
+  run ends (the ordinary loop stops at it); both counts are per run
+  (generation), so a linked retry counts from its first call and the
+  streak does not carry into the next submission (the ordinary session
+  carries it).
+
+Tests: `tests/durable/test_ordinary_tool_stops.py` (Memory and SQLite, a
+reopened store through the explicit SDK, SIGKILL inside a tool and between
+malformed calls).
 
 ## Round controls (DE25b2)
 

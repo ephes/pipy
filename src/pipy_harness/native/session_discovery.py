@@ -855,6 +855,8 @@ def create_session_store(
     path: Path | None = None,
     tools: Mapping[str, ToolRegistration] | None = None,
     request_template: AgentProviderRequestSnapshot | None = None,
+    system_prompt: str = "",
+    tool_stops: bool = False,
 ) -> Path:
     """Create one born-durable store with zero inputs and publish it.
 
@@ -874,10 +876,14 @@ def create_session_store(
     Open it with ``open_durable_product_session(...,
     expected_binding=(session_id, None))``.
     Raises :class:`SessionIdentityTaken` when the identity is in use.
+    ``system_prompt`` seeds a request template built here (without
+    ``request_template``); ``tool_stops`` stores the ordinary loop's tool
+    stops (DE44i), as the ordinary entry points do.
     """
     from pipy_harness.durable_product_api import create_bound_store
 
     from .durable.ownership import SIDECARS
+    from .durable.tool_stops import write_ordinary
 
     validate_session_id(session_id)
     final = path if path is not None else new_store_path(bucket, session_id)
@@ -898,6 +904,8 @@ def create_session_store(
             request_template=request_template,
             tools=tools,
             session_id=session_id,
+            system_prompt=system_prompt,
+            extra=write_ordinary if tool_stops else lambda _tx: None,
         )
         if any(os.path.lexists(f"{staged}{suffix}") for suffix in SIDECARS):
             raise OSError("new store did not close cleanly")

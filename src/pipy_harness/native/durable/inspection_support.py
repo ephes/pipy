@@ -16,6 +16,7 @@ from .generation_tasks import (
     frame_version,
     is_nested,
     tool_row,
+    unoffered,
 )
 from .inspection_read import round_facts, tasks
 from .inspection_values import InspectionSupport
@@ -63,6 +64,10 @@ def matches(
         )
         if call is None:
             return False
+        if unoffered(row["input"]):
+            # Settles ``tool_unavailable`` without running or resolving a
+            # registration (U46), so nothing holds it (DE44i).
+            return not snapshot.authorizes(call.tool_name)
         _registration(row, call, snapshot, support)
         return True
     return None

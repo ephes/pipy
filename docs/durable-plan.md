@@ -293,12 +293,17 @@ over both kinds, a migrated session paints its imported branch once, and
 DE44g: a cross-mode rehearsal hands a fresh store and a migrated session
 between `pipy`, `-p`, `--mode json`, `--mode rpc` and the ordinary SDK as
 separate processes under `1`, with a competing writer (now refused `busy`),
-a passive viewer, kill-switch reopens and `migrate reverse`; model tools
-and live provider evidence still block DE44h. [Rehearsal](specs/2026-12-09-durable-de44-slices.md#work-orders-and-acceptance)
+a passive viewer, kill-switch reopens and `migrate reverse`; live provider
+evidence still blocks DE44h. [Rehearsal](specs/2026-12-09-durable-de44-slices.md#work-orders-and-acceptance)
 DE44j: a migrated session's imported branch also leads RPC `get_messages`,
 the ordinary SDK's snapshot and both read-only viewers, read without
 writing; JSON and print show no earlier history, as Pi.
 [Imported history on every view](durable-legacy-migration.md#imported-history-on-every-view)
+DE44i: the ordinary entry points bind the built-in tools (`--no-tools` none)
+with the ordinary loop's stops stored in the session (50 invocations per
+run, a failed run on the third malformed call in a row), a declared
+difference from Pi; extensions and MCP stay refused (`-ne`).
+[Ordinary tool stops](durable-tools.md#ordinary-tool-stops-de44i)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

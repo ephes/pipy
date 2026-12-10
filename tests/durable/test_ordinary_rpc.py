@@ -49,6 +49,8 @@ BASE = (
     "gpt-test",
     "--no-tools",
 )
+# DE44i: the ordinary default, the built-in tools.
+TOOLS = BASE[:-1]
 
 
 @pytest.fixture(autouse=True)
@@ -344,18 +346,10 @@ def test_a_new_store_reopens_durably_under_the_legacy_policy(
 @pytest.mark.parametrize(
     ("argv", "capability"),
     [
-        (
-            (
-                "--mode",
-                "rpc",
-                "--native-provider",
-                "openai",
-                "--native-model",
-                "gpt-test",
-            ),
-            "tools",
-        ),
+        # DE44i: the built-in tools are bound; other selections refuse.
         ((*BASE, "--tools", "read"), "tools"),
+        ((*TOOLS, "--exclude-tools", "bash"), "tools"),
+        ((*TOOLS, "--tool-budget", "10"), "tool_budget"),
         (("--mode", "rpc", "--no-tools"), "provider"),
         (
             (
@@ -821,3 +815,118 @@ def test_a_steer_killed_at_its_commit_is_placed_once_after_a_keyed_resend(
     finally:
         wire.release.set()
         assert rpc.close() == 0
+
+
+# -- DE44i: the built-in tools ---------------------------------------------------
+
+
+@pytest.mark.parametrize("flags", [(), ("--no-session",)])
+def test_the_ordinary_rpc_runs_the_builtin_tools(tmp_path, monkeypatch, flags):
+    from test_ordinary_tool_stops import Script
+
+    monkeypatch.setenv(ENV, "1")
+    (work(tmp_path) / "notes.txt").write_text("hello\n")
+    wire = Script((("ls", '{"path": "."}'),), ())
+    use_wire(wire, tmp_path)
+    rpc = Ordinary(tmp_path, *TOOLS, *flags)
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "list"})["success"]
+        rpc.until(ends(1))
+        messages = ask(rpc, {"id": "m", "type": "get_messages"})["data"]["messages"]
+        assert [m["role"] for m in messages] == [
+            "user",
+            "assistant",
+            "toolResult",
+            "assistant",
+        ]
+        assert "notes.txt" in roles_and_texts(messages)[2][1]
+        types = [r.get("type") for r in rpc.seen]
+        assert "tool_execution_start" in types and "tool_execution_end" in types
+    finally:
+        assert rpc.close() == 0
+    offered = sorted(t["function"]["name"] for t in wire.calls[0][1]["body"]["tools"])
+    assert offered == sorted(["bash", "edit", "find", "grep", "ls", "read", "write"])
+    if not flags:
+        # The store keeps its tools: reopening it without them refuses.
+        errors = io.StringIO()
+        code = rpc_durable.run_if_durable(
+            parse(tmp_path, *BASE, "-c"),
+            None,
+            stdin=io.StringIO(""),
+            stdout_buffer=io.BytesIO(),
+            error_stream=errors,
+        )
+        assert code == 1 and "Durable command unavailable: tools" in errors.getvalue()
+
+
+def killed_tool(root: Path, cut: str) -> None:
+    """A child: the ordinary route on a new store with the built-in tools,
+    SIGKILLed during an active bash call, after its effect."""
+    from test_ordinary_tool_stops import Script
+
+    from pipy_harness.native.tools import bash
+
+    isolate(root)
+    os.environ[ENV] = "1"
+    use_wire(
+        Script((("bash", json.dumps({"command": "echo effect >> effect.txt"})),)), root
+    )
+    original = bash.BashTool.invoke
+
+    def invoke(self, request, context):
+        original(self, request, context)
+        os.kill(os.getpid(), signal.SIGKILL)
+        threading.Event().wait(10)
+        raise AssertionError("SIGKILL was not delivered")
+
+    bash.BashTool.invoke = invoke  # type: ignore[method-assign]
+    r, w = os.pipe()
+    os.write(
+        w,
+        (json.dumps({"id": "A", "type": "prompt", "message": "input"}) + "\n").encode(),
+    )
+    with (
+        (root / "killed.jsonl").open("wb") as output,
+        (root / "killed.err").open("w") as errors,
+    ):
+        rpc_durable.run_if_durable(
+            parse(root, *TOOLS),
+            None,
+            stdin=os.fdopen(r, "r"),
+            stdout_buffer=output,
+            error_stream=errors,
+        )
+    raise AssertionError("required kill barrier absent")
+
+
+def test_a_kill_during_an_active_tool_settles_it_once_on_reconnect(
+    tmp_path, monkeypatch
+):
+    """DE44e acceptance (limit 2), now reachable: SIGKILL the ordinary RPC
+    writer inside a bash call after its effect. The reconnect (under the
+    kill switch ``0``) settles the call without running it again and the
+    run answers once; a keyed resend is acknowledged without a new run."""
+    from test_ordinary_tool_stops import Script
+
+    run_child("killed_tool", tmp_path, "tool")
+    assert (work(tmp_path) / "effect.txt").read_text() == "effect\n"
+    monkeypatch.setenv(ENV, "0")
+    wire = Script(())
+    use_wire(wire, tmp_path)
+    rpc = Ordinary(tmp_path, *TOOLS, "-c")
+    try:
+        rpc.until(lambda r: r.get("type") == "agent_end")
+        resent = ask(rpc, {"id": "A", "type": "prompt", "message": "input"})
+        assert resent["data"] == {"disposition": "started"}
+        messages = ask(rpc, {"id": "m", "type": "get_messages"})["data"]["messages"]
+        assert [m["role"] for m in messages] == [
+            "user",
+            "assistant",
+            "toolResult",
+            "assistant",
+        ]
+        assert "result is uncertain" in roles_and_texts(messages)[2][1]
+    finally:
+        assert rpc.close() == 0
+    assert (work(tmp_path) / "effect.txt").read_text() == "effect\n"
+    assert len(wire.calls) == 1

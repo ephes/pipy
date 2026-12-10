@@ -37,11 +37,18 @@ otherwise the ordinary server runs unchanged:
 | A JSONL tree, a new session under `0` or unset, `--no-session` under `0` | The ordinary server |
 
 ```bash
-PIPY_DURABLE_DEFAULT=1 pipy --mode rpc --no-tools \
+PIPY_DURABLE_DEFAULT=1 pipy --mode rpc \
   --native-provider openai-codex --native-model gpt-6.1-sol
 # later, under either value: reopen the same store
-pipy --mode rpc -c --no-tools --native-provider openai-codex --native-model gpt-6.1-sol
+pipy --mode rpc -c --native-provider openai-codex --native-model gpt-6.1-sol
 ```
+
+The server binds the seven built-in tools (DE44i) with the ordinary
+loop's [tool stops](durable-tools.md#ordinary-tool-stops-de44i) stored in
+the session (50 invocations per run, a failed run on the third malformed
+call in a row); `--no-tools` binds none. Tool calls produce the
+`tool_execution_*` events of `pipy durable rpc`. A store reopens only with
+the tools it was created with.
 
 `get_state` and `get_session_stats` name the store as `sessionFile` and
 its outer session ID as `sessionId`. An invalid `PIPY_DURABLE_DEFAULT`, a
@@ -57,7 +64,8 @@ write, with the supported next action:
 
 | Capability | Refused when |
 | --- | --- |
-| `tools` | `--no-tools` is missing or `--tools` is given (the durable loop has no tool budget or malformed-call stop yet; `pipy durable rpc` runs tools), or the store was created with model tools (`Durable command unavailable: tools`) |
+| `tools` | `--tools`, `--exclude-tools`, `--no-builtin-tools` or a `defaultTools` setting other than the built-ins; a store created with other tools, or by `pipy durable` with tools (no ordinary stops), refuses `Durable command unavailable: tools` |
+| `tool_budget` | a `--tool-budget` other than 50 |
 | `provider` | `--native-provider`/`--native-model` are missing or name the fake provider (the `defaultProvider`/`defaultModel` settings are not used) |
 | `api_key` | `--api-key` (a runtime key cannot be reconstructed for recovery) |
 | `system_prompt` | `--system-prompt` or `--append-system-prompt` |

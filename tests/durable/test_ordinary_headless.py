@@ -214,8 +214,12 @@ def test_empty_input_refuses_before_any_file(
 @pytest.mark.parametrize(
     ("argv", "capability"),
     [
-        (["-p", "hello"], "tools"),
+        # DE44i: the built-in tools are bound; extensions still need -ne.
+        (["-p", "hello"], "extensions"),
         (["-p", "--no-tools", "hello"], "extensions"),
+        (["-p", "-ne", "--tools", "read", "hello"], "tools"),
+        (["-p", "-ne", "--exclude-tools", "bash", "hello"], "tools"),
+        (["-p", "-ne", "--tool-budget", "10", "hello"], "tool_budget"),
         (["-p", *BASE, "-e", "ext.py", "hello"], "extensions"),
         (["-p", *BASE, "--api-key", "k", "hello"], "api_key"),
         (["-p", *BASE, "--name", "n", "hello"], "name"),
@@ -794,3 +798,162 @@ def test_output_lost_after_the_final_commit_is_reconstructed_without_credentials
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout == b"done\n" and counts(tmp_path) == sent
+
+
+# -- DE44i: the built-in tools under the stored ordinary tool stops -----------------
+
+
+def _script_profile(tmp_path, monkeypatch, *rounds):
+    from test_ordinary_tool_stops import Script
+
+    value = Script(*rounds)
+    monkeypatch.setattr(
+        headless_durable, "headless_profile", lambda *_a, **_k: profile(tmp_path, value)
+    )
+    return value
+
+
+def test_print_and_json_run_the_builtin_tools(tmp_path, workspace, monkeypatch):
+    from pipy_harness.native.durable import tool_stops
+    from pipy_harness.native.durable.inspection_read import peek_document
+    from pipy_harness.native.durable.sqlite import open_sqlite_storage
+
+    monkeypatch.setenv(ENV, "1")
+    (workspace / "notes.txt").write_text("hello\n")
+    wire = _script_profile(tmp_path, monkeypatch, (("ls", '{"path": "."}'),), ())
+    code, streams = run(monkeypatch, workspace, "-p", "-ne", "list the files")
+    assert code == 0, streams.stderr
+    assert streams.stdout == "done\n"
+    offered = sorted(t["function"]["name"] for t in wire.calls[0][1]["body"]["tools"])
+    assert offered == sorted(["bash", "edit", "find", "grep", "ls", "read", "write"])
+    assert "notes.txt" in wire.calls[1][1]["body"]["messages"][-1]["content"]
+    (store,) = stores(tmp_path)
+    storage = open_sqlite_storage(str(store), mode="open")
+    try:
+        stops = peek_document(storage, tool_stops.TOOL_STOPS, None)
+    finally:
+        storage.close()
+    assert stops is not None and stops["value"] == {"budget": 50, "malformed": 3}
+    # JSON continues the same store and shows the tool's execution.
+    wire.rounds = [(("read", '{"path": "notes.txt"}'),), ()]
+    code, streams = run(monkeypatch, workspace, "--mode", "json", "-c", "-ne", "read")
+    assert code == 0, streams.stderr
+    types = [line["type"] for line in streams.lines()]
+    assert "tool_execution_start" in types and "tool_execution_end" in types
+    assert stores(tmp_path) == [store]
+    # The store keeps its tools: continuing it without them refuses.
+    code, streams = run(monkeypatch, workspace, "-p", "-c", *BASE, "more")
+    assert code == 2 and "tools is not supported" in streams.stderr
+    assert len(wire.calls) == 4
+
+
+def test_a_default_tools_setting_other_than_the_builtins_refuses(
+    tmp_path, workspace, monkeypatch
+):
+    monkeypatch.setenv(ENV, "1")
+    config = tmp_path / "PIPY_CONFIG_HOME"
+    config.mkdir()
+    (config / "settings.json").write_text(json.dumps({"defaultTools": ["read"]}))
+    wire = _script_profile(tmp_path, monkeypatch)
+    code, streams = run(monkeypatch, workspace, "-p", "-ne", "hello")
+    assert code == 2 and "tools is not supported" in streams.stderr
+    assert "defaultTools" in streams.stderr
+    assert session_files(tmp_path) == [] and wire.calls == []
+    # --no-tools binds none whatever the setting says.
+    code, streams = run(monkeypatch, workspace, "-p", *BASE, "hello")
+    assert code == 0, streams.stderr
+
+
+TOOL_PRINT_PROGRAM = r"""
+import sqlite3
+from pathlib import Path
+from contextlib import redirect_stdout
+sys.path.insert(0,sys.argv[2])
+from generation_support import SPEC,Wire
+from tool_support import counts,database
+root=Path(sys.argv[1]);cut=sys.argv[3];database(root)
+os.environ['PIPY_DURABLE_DEFAULT']='1'
+os.environ['PIPY_NATIVE_WRITER_LOCK_DIR']=str(root/'locks')
+event_stream=sys.stdout
+def say(event,**fields):
+    event_stream.write(json.dumps({'event':event,'pid':os.getpid(),**fields})+'\n');event_stream.flush()
+def barrier(stage):
+    say(stage,counts=counts(root))
+    assert command()=='release'
+class Scripted(Wire):
+    def post_json(self,url,**kw):
+        with sqlite3.connect(root/'effects.sqlite') as db: db.execute('INSERT INTO providers VALUES (?)',('x',))
+        first=not self.calls
+        self.tool_calls=('bash',) if first else ()
+        response=super().post_json(url,**kw)
+        if first:
+            call=response.body['choices'][0]['message']['tool_calls'][0]
+            call['function']['arguments']=json.dumps({'command':'echo effect >> effect.txt'})
+        return response
+from pipy_harness import cli,headless_durable,sdk
+from pipy_harness.native.tools import bash
+profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=Scripted())
+headless_durable.headless_profile=lambda *a,**k:profile
+original=bash.BashTool.invoke
+def invoke(self,request,context):
+    result=original(self,request,context)
+    barrier(cut)
+    return result
+bash.BashTool.invoke=invoke
+with (root/'killed-print-output.txt').open('w') as output,redirect_stdout(output):
+    cli.main(['-p','-ne','--cwd',str(root),'--session-dir',str(root/'sessions'),'input'])
+raise AssertionError('required kill barrier absent')
+"""
+
+
+def test_print_killed_in_a_tool_then_json_mode_recovers(tmp_path, monkeypatch):
+    """SIGKILL the print writer after the bash tool's effect, before its
+    receipt (DE44c acceptance item 9, now reachable through the ordinary
+    entry points). JSON mode continues the session: the call is settled
+    without running again (bash is unsafe to replay), the run answers once,
+    then the next input."""
+    with Child(
+        TOOL_PRINT_PROGRAM, str(tmp_path), SUPPORT, "tool-effect", home=tmp_path
+    ) as child:
+        child.expect("tool-effect")
+        child.kill_child_only()
+        assert child.wait() == -signal.SIGKILL
+        child.wait_stdout_eof()
+    assert (tmp_path / "effect.txt").read_text() == "effect\n"
+    (store,) = stores(tmp_path / "sessions")
+    recovery = sdk.DurableProviderProfile(
+        SPEC,
+        auth_path=tmp_path / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=CountedWire(tmp_path, ()),
+    )
+    monkeypatch.setattr(headless_durable, "headless_profile", lambda *a, **k: recovery)
+    monkeypatch.setenv(ENV, "1")
+    streams = Streams(monkeypatch)
+    code = cli.main(
+        [
+            "--mode",
+            "json",
+            "-c",
+            "-ne",
+            "--cwd",
+            str(tmp_path),
+            "--session-dir",
+            str(tmp_path / "sessions"),
+            "next",
+        ]
+    )
+    assert code == 0, streams.stderr
+    lines = streams.lines()
+    types = [line["type"] for line in lines]
+    assert types.count("agent_start") == types.count("agent_end") == 2
+    assert stores(tmp_path / "sessions") == [store]
+    # Not run again; the model read the uncertain result.
+    assert (tmp_path / "effect.txt").read_text() == "effect\n"
+    with sdk.open_durable_sync_session(store, workspace=tmp_path) as session:
+        texts = [m.decode().content.value for m in session.completed().messages]
+    assert texts[0] == "input" and texts[-2:] == ["next", "done"]
+    assert "Tool execution interrupted; result is uncertain." in texts[2]
+    # One request before the kill, then the recovered run's and the next one.
+    assert counts(tmp_path)["providers"] == 3

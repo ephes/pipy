@@ -83,6 +83,7 @@ from .tool_progress_values import (
     progress,
 )
 from .tool_resolution import Unavailable, callable_infos, current_support, resolve
+from .tool_stops import BUDGET_CODE, budget_text, over_budget
 from .tool_structured import (
     HarnessExecutor,
     StructuredOutputBroken,
@@ -561,9 +562,11 @@ class _Tool:
             captured.append(
                 await (tx.nested_tool_call() if nested else tx.model_tool_call())
             )
+            # DE44i: the ordinary binding's stored budget (none: Pi).
+            captured.append(None if nested else await over_budget(tx, current))
 
         await runtime.commit(read)
-        model = captured[0]
+        model, budget = captured
         # One restart-limit decision per phase (ending and hook salvage).
         ending = runtime.restart_ending(record)
         hooks = await self._hooks(runtime, context)
@@ -571,6 +574,12 @@ class _Tool:
         if ending is not None:
             await self.end_cut_off(
                 record, runtime, previous, model.call, hooks, ending == "salvage"
+            )
+            return
+        if budget is not None:
+            # DE44i: over the ordinary budget, settled without running.
+            await self._unavailable(
+                runtime, previous, record, hooks, model.call, budget
             )
             return
         if not nested and unoffered(record["input"]):
@@ -626,17 +635,22 @@ class _Tool:
         record: Tree,
         hooks: HookRunner,
         call: Any,
+        budget: int | None = None,
     ) -> None:
         """A nested call to a tool that cannot be called, or a model-issued
         call flagged ``unoffered``, settles ``tool_unavailable`` without
-        running (Pi ``resolveTool``, ``isUnoffered``)."""
+        running (Pi ``resolveTool``, ``isUnoffered``); a model-issued call
+        over the ordinary ``budget`` settles ``budget_exhausted`` (DE44i)."""
         key = await runtime.memo("pi.tool.call-key", "pipy-tool-" + uuid4().hex)
         if type(key) is not str:
             refuse()
-        result = ToolExecutor({}).error_result(
-            call, f"Tool {call.tool_name} is not available"
+        text, code = (
+            (f"Tool {call.tool_name} is not available", "tool_unavailable")
+            if budget is None
+            else (budget_text(budget), BUDGET_CODE)
         )
-        outcome = ToolExecutionOutcome(result, malformed_arguments=True)
+        result = ToolExecutor({}).error_result(call, text)
+        outcome = ToolExecutionOutcome(result, malformed_arguments=budget is None)
         await self._reject(
             runtime,
             previous,
@@ -645,7 +659,7 @@ class _Tool:
             hooks,
             call,
             outcome,
-            "tool_unavailable",
+            code,
             raw_arguments(call),
         )
 

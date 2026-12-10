@@ -12,13 +12,19 @@ coding history, DE44j); the observer receives each committed
 fact's ``AgentEvent`` values once (``CommittedEventProjection``); ``close``
 releases the store.
 
+Tools (DE44i): ``tools=None`` binds the built-in tools, a mapping of
+``ToolRegistration`` values binds those (``{}``: none). Every session this
+binding creates stores the ordinary loop's tool stops (``tool_stops``), so
+its runs stop after the ordinary tool budget and on the third malformed
+call in a row, also when another opener drives them; a store with tools
+but without the stops (the explicit SDK's) refuses ``tools``.
+
 What the durable product cannot bind yet is refused by name before any
 effect (:class:`DurableOrdinaryUnsupported`), never approximated: a live
 ``ProviderPort`` (durable recovery reconstructs the provider from a
-``DurableProviderProfile``), tools other than ``tools={}`` (the ordinary
-loop's tool budget and malformed-call stop have no durable counterpart yet),
-settings, resources, codemode, tool search, MCP, commands and file
-references in a prompt and the session transitions (fork, clone, new
+``DurableProviderProfile``), plain tool ports (they carry no recovery
+identity), settings, resources, codemode, tool search, MCP, commands and
+file references in a prompt and the session transitions (fork, clone, new
 session, switch). Limits are listed in the DE44 work order.
 """
 
@@ -62,6 +68,9 @@ from pipy_harness.native.durable.product_values import (
     DurableProductError,
     DurableProviderProfile,
 )
+from pipy_harness.native.durable.tool_execution import (
+    ToolRegistration,
+)
 from pipy_harness.native.file_references import parse_file_references
 from pipy_harness.native.image_attachment import parse_image_references
 from pipy_harness.native.session_selection import Selection
@@ -74,6 +83,11 @@ from pipy_harness.product_api import ProductSession
 
 _CREATE = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
 _OPEN = "a durable store always opens durably"
+STORE_TOOLS = (
+    "pass the tools this store was created with (a store the explicit "
+    "durable SDK created with tools has no ordinary tool stops: open it "
+    "with the durable SDK)"
+)
 
 
 class DurableOrdinaryUnsupported(ValueError):
@@ -106,10 +120,9 @@ def durable_arguments(
     tool_search: object,
     mcp: object,
     opening: bool,
-) -> DurableProviderProfile:
-    """The profile, or a refusal by capability name. Only ``tools={}`` is
-    bound: the ordinary loop's tool budget and its stop after three
-    malformed calls have no durable counterpart yet."""
+) -> tuple[DurableProviderProfile, Mapping[str, ToolRegistration] | None]:
+    """The profile and the tool registrations (``None``: the built-in
+    tools), or a refusal by capability name."""
     suffix = _OPEN if opening else _CREATE
     if type(provider) is not DurableProviderProfile:
         _refuse(
@@ -118,11 +131,14 @@ def durable_arguments(
             "reconstructs the provider; a live ProviderPort cannot be)",
             suffix,
         )
-    if not isinstance(tools, Mapping) or tools:
+    if tools is not None and (
+        not isinstance(tools, Mapping)
+        or any(type(value) is not ToolRegistration for value in tools.values())
+    ):
         _refuse(
             "tools",
-            "pass tools={} (the durable loop has no tool budget or "
-            "malformed-call stop yet; the explicit durable SDK runs tools)",
+            "pass tools=None for the built-in tools or ToolRegistration "
+            "values (a plain tool port carries no recovery identity)",
             suffix,
         )
     if settings is not None:
@@ -140,7 +156,7 @@ def durable_arguments(
         _refuse("tool_search", "omit tool_search", suffix)
     if mcp is not None:
         _refuse("mcp", "omit mcp (MCP tools wait for DE38)", suffix)
-    return provider
+    return provider, None if tools is None else dict(tools)
 
 
 def unbound_input(content: str) -> str | None:
@@ -190,19 +206,25 @@ def ordinary_system_prompt(
     profile: DurableProviderProfile,
     load_context_files: bool,
     *,
+    tools: Mapping[str, ToolRegistration] | None,
     settings: SettingsManager | None = None,
     system_prompt_source: str | None = None,
     append_sources: list[str] | None = None,
 ) -> str:
-    """The system prompt the ordinary session composes without tools, so a
-    durable request carries the same one (preamble, ``--system-prompt`` and
+    """The system prompt the ordinary session composes with the same tools
+    (``None``: the built-in tools), so a durable request carries the same
+    one (preamble, tools and their rules, ``--system-prompt`` and
     ``--append-system-prompt`` sources, workspace instructions). Without
     ``settings`` project sources fail closed, as in the ordinary session
     without settings; the CLI passes the settings its trust decision
     built (DE44d)."""
     adapter = CodingSessionAdapter(
         provider=_PromptOnly(profile),
-        tool_registry={},
+        tool_registry=(
+            None
+            if tools is None
+            else {name: registration.port for name, registration in tools.items()}
+        ),
         instruction_loader=(
             default_workspace_instruction_loader
             if load_context_files
@@ -551,8 +573,9 @@ def create_ephemeral(
     tool_search: object,
     mcp: object,
 ) -> ProductSession:
-    """A new ephemeral durable session on Memory (selection ``memory``)."""
-    profile = durable_arguments(
+    """A new ephemeral durable session on Memory (selection ``memory``)
+    with the ordinary tool stops (DE44i)."""
+    profile, registrations = durable_arguments(
         provider=provider,
         tools=tools,
         settings=settings,
@@ -562,9 +585,15 @@ def create_ephemeral(
         mcp=mcp,
         opening=False,
     )
-    prompt = ordinary_system_prompt(workspace, profile, load_context_files)
+    prompt = ordinary_system_prompt(
+        workspace, profile, load_context_files, tools=registrations
+    )
     sync = create_memory_sync_session(
-        workspace=workspace, profile=profile, tools={}, system_prompt=prompt
+        workspace=workspace,
+        profile=profile,
+        tools=registrations,
+        system_prompt=prompt,
+        tool_stops=True,
     )
     return DurableBackedProductSession(sync, profile, observer, diagnostic_sink)
 
@@ -590,7 +619,7 @@ def open_store(
     the event projection cannot show the committed history."""
     if selection.workspace.resolve() != workspace:
         raise ValueError("native session workspace does not match")
-    profile = durable_arguments(
+    profile, registrations = durable_arguments(
         provider=provider,
         tools=tools,
         settings=settings,
@@ -602,28 +631,26 @@ def open_store(
     )
     assert selection.path is not None
     try:
-        # Checked under the lease before any session write: a store bound with model
-        # tools would admit an input its next run refuses as a changed
-        # catalog.
+        # Checked under the lease before any session write: a store bound
+        # with other tools would admit an input its next run refuses as a
+        # changed catalog, and one with tools but without the ordinary
+        # stops would run them without (DE44i).
         sync = open_durable_sync_session(
             selection.path,
             workspace=workspace,
             profile=profile,
-            tools={},
+            tools=registrations,
             expected_binding=selection.binding,
             _require_bound_tools=True,
             _require_projection=require_projection,
         )
     except ToolCatalogNotBound:
-        _refuse(
-            "tools",
-            "open this store with the durable SDK and the tools it was created with",
-            _OPEN,
-        )
+        _refuse("tools", STORE_TOOLS, _OPEN)
     return DurableBackedProductSession(sync, profile, observer, diagnostic_sink)
 
 
 __all__ = [
+    "STORE_TOOLS",
     "DurableBackedProductSession",
     "DurableOrdinaryUnsupported",
     "create_ephemeral",

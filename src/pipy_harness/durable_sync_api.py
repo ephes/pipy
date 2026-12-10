@@ -557,16 +557,19 @@ def create_memory_sync_session(
     profile: DurableProviderProfile,
     tools: Mapping[str, ToolRegistration] | None = None,
     system_prompt: str = "",
+    tool_stops: bool = False,
 ) -> DurableSyncSession:
     """An ephemeral product session on Memory (DE44c), as
     ``create_memory_product_session``; the ordinary SDK's durable policy
-    uses it for a new session without a tree."""
+    uses it for a new session without a tree, with the ordinary tool stops
+    (DE44i)."""
     return _open(
         lambda: create_memory_product_session(
             workspace=workspace,
             profile=profile,
             tools=tools,
             system_prompt=system_prompt,
+            tool_stops=tool_stops,
         )
     )
 

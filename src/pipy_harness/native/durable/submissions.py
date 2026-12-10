@@ -357,6 +357,8 @@ POLICY_REASONS = frozenset(
         "restart_limit",
         "nothing_to_answer",
         "turn_limit",
+        # pipy: the ordinary binding's malformed-call stop (DE44i).
+        "tool_malformed",
     )
 )
 

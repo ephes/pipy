@@ -355,9 +355,15 @@ than `0` or `1` refuses before any file is opened. With `1`,
 `create_product_session` without `tree` runs an ephemeral durable product
 on Memory: no session file, state for the life of the process. Pass a
 `DurableProviderProfile` as `provider` (a live `ProviderPort` cannot be
-reconstructed after a restart) and `tools={}`: the durable loop has no tool
-budget or malformed-call stop yet, so the ordinary SDK binds no model tools
-there; run tools through the explicit durable SDK. The profile's request
+reconstructed after a restart). Omitted `tools` binds the seven built-in
+tools (`read`, `bash`, `edit`, `write`, `grep`, `find`, `ls`), a mapping of
+`ToolRegistration` values binds those, and `tools={}` none. A session the
+ordinary SDK creates keeps the ordinary loop's stops, stored with the
+session so every reopen counts the same way: 50 tool invocations per run
+(a call past it gets the error result `tool budget exhausted (limit 50)`)
+and a run that fails on the third malformed call in a row
+([ordinary tool stops](durable-tools.md#ordinary-tool-stops-de44i); Pi
+durable has neither). The profile's request
 material is kept in its auth store (`<auth_path>.request-material`), as for
 every durable session. `open_product_session` opens an exact
 durable SQLite store, or a migrated tree whose route selects one, durably
@@ -377,9 +383,7 @@ os.environ["PIPY_DURABLE_DEFAULT"] = "1"  # read once per factory call
 
 
 def work(profile: DurableProviderProfile) -> None:
-    with create_product_session(
-        workspace=Path.cwd(), provider=profile, tools={}
-    ) as session:
+    with create_product_session(workspace=Path.cwd(), provider=profile) as session:
         first = session.submit("Read the project and explain it")
         print(first.messages[-1])
 ```
@@ -395,15 +399,16 @@ committed fact's `AgentEvent` values once (history committed before the
 open is not replayed, except a run an earlier lifetime left open: it is
 projected again from its start, so its events stay balanced), and an error closes the lifetime
 and releases the store; an error the observer raises closes it too. The
-provider request carries the same system prompt and messages as the
-ordinary session's with `tools={}`. To keep a durable session on
-disk, create the store with `create_durable_sync_session` (or
-`create_session_store`) and open it here.
+provider request carries the same system prompt, tools and messages as
+the ordinary session's. To keep a durable session on disk, create the
+store with `create_session_store(..., tool_stops=True)` (the ordinary
+stops) or `create_durable_sync_session` (Pi's behaviour, tools only
+through the durable SDK) and open it here.
 
 What the durable product cannot bind yet raises
 `DurableOrdinaryUnsupported` (a `ValueError` with `capability` and the next
 action) before any provider call or effect: a live `ProviderPort`, `tools`
-other than `{}` (also omitted `tools`), `settings`,
+given as plain tool ports (they carry no recovery identity), `settings`,
 `resources`, `codemode`, `tool_search`, `mcp`, a text starting with `/` or
 holding an `@path`/`@image:` reference, and `fork`, `clone`, `new_session`
 and `switch_session`. Observer events arrive once the submission settles,
@@ -416,10 +421,11 @@ right after the admission. Like Pi's abort it ends the conversation's live
 work, including a recovered earlier run `submit` settles first. An input
 already placed in the conversation stays there after an abort; an input
 still queued behind that earlier run is withdrawn and missing from the
-returned snapshot. A store created with model tools refuses `tools` here
-(also with `tools={}`) before any session write (no repair, activity
-marker or input; SQLite may still checkpoint its log on close); open it
-with the durable SDK. `~` in `session_path` is expanded. See the
+returned snapshot. A store opens only with the tools it was created with,
+and a store the explicit durable SDK created with tools (it has no
+ordinary stops) refuses `tools` here before any session write (no
+repair, activity marker or input; SQLite may still checkpoint its log on
+close); open it with the durable SDK. `~` in `session_path` is expanded. See the
 [DE44c limits](specs/2026-12-09-durable-de44-slices.md).
 
 ### Codemode, tool search and MCP

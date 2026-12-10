@@ -101,6 +101,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44f | Plain TUI and picker | a–c, completed DE42 PTY/controls and DE43 projection. Includes the DE41 imported-history presentation. |
 | DE44g | Cross-mode adoption rehearsal | a–f, DE36–40 including privacy/telemetry and storage conformance, DE41–43 complete. |
 | DE44h | Change the unset default and publish usage | g and green pre-switch campaign evidence. DE45 audits h on the integrated revision. |
+| DE44i | Built-in model tools on the ordinary entry points, with the ordinary loop's tool budget and malformed-call stop stored per session | c–g. Lifts the "no model tools" blocker of h. |
 | DE44j | Imported legacy history on every ordinary view | f (DE41 seed, `imported_history()`), g's rehearsal. Found by g (limit 2); blocks h. |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
@@ -514,7 +515,9 @@ owner and reopened again by the ordinary SDK). Worker decisions
   without those stops, the ordinary SDK binds `tools={}` only and refuses
   `tools` otherwise (also `None`, whose ordinary meaning is the default
   built-ins). Tools run through the explicit durable SDK. This replaces
-  round 1's disputed limit.
+  round 1's disputed limit. *(DE44i: the stops now exist; the ordinary
+  SDK binds the built-ins for omitted `tools` and `ToolRegistration`
+  mappings, and refuses plain tool ports only.)*
 - *Submit.* Admits one input under a generated request key, then drives
   `resume()` until that submission is `done` or `unanswered` (a recovered
   earlier run may settle first; no progress refuses). A held run raises
@@ -588,13 +591,16 @@ owner and reopened again by the ordinary SDK). Worker decisions
      ephemeral sessions, not in this adapter).
   8. Model tools wait for durable counterparts of the ordinary tool
      budget and malformed-call stop (see *No model tools yet*); an
-     ordinary workflow with tools blocks DE44h until then.
+     ordinary workflow with tools blocks DE44h until then. *Resolved by
+     DE44i.*
   9. *Pending acceptance (review round 3).* The SIGKILL cut after an
      unsafe tool effect before its receipt, recovered across SDK styles,
      is not reachable through the ordinary SDK while it binds no tools; it
      stays an open DE44c acceptance item until the ordinary SDK binds
      tools. The explicit SDK's process tests
      (`tests/durable/test_product_process.py`) cover the cut itself.
+     *Resolved by DE44i:* `test_ordinary_tool_stops.py` kills inside a
+     tool through the ordinary SDK and reopens it there.
 
 **DE44d — headless.** Use the ordinary print/stdin parser and JSON event
 writer on the shared product. Check UTF-8/multiline and image inputs,
@@ -709,7 +715,8 @@ in another process; the lost output printed again by a credential-free
   2. Default ordinary print (built-in tools, auto-loaded extensions) refuses
      under `1`; it blocks DE44h until the durable tool budget and
      malformed-call stop (DE44c limit 8) and extension hosting (DE36–DE38)
-     exist.
+     exist. *DE44i binds the built-in tools; `-ne` stays required until
+     extension hosting.*
   3. Only the CLI's provider/model or the settings' defaults select the
      model; a store keeps its bound provider, model and API, and another
      one refuses before admission instead of switching (the thinking level
@@ -806,8 +813,9 @@ reconnected under `0` with `-c` and a keyed resend). Worker decisions
   `--no-context-files`) as its request template; the writer then opens it
   with `expected_binding=(id, None)`.
 - *Limits (documented, not handled).*
-  1. Model tools, workspace extensions, skills, prompt templates, MCP and
-     extension commands are not bound (`get_commands` is empty); workspace
+  1. Model tools (*bound since DE44i*), workspace extensions, skills,
+     prompt templates, MCP and extension commands are not bound
+     (`get_commands` is empty); workspace
      extensions are not loaded even without flags. Settings are read only
      where `pipy durable rpc` reads them: the provider profile reads the
      workspace's layered settings (`images.blockImages`) under the saved or
@@ -818,6 +826,8 @@ reconnected under `0` with `-c` and a keyed resend). Worker decisions
      reachable through the ordinary route while it binds no tools (as
      DE44c limit 9); `pipy durable rpc`'s process tests
      (`test_durable_rpc.py`) cover that cut on the same server.
+     *Resolved by DE44i:*
+     `test_a_kill_during_an_active_tool_settles_it_once_on_reconnect`.
   3. RPC `fork`, `clone`, `new_session`, `switch_session`, `get_tree`,
      `get_fork_messages`, `get_entries`, `set_session_name`,
      `get_available_models` and `export_html` answer `unsupported` (the DE43 server's table); session
@@ -939,7 +949,10 @@ decisions (DE44f):
      after an unsafe tool effect and with a subagent active are therefore
      not reachable through this route; `test_tui_process.py` and
      `test_tui_running_tools.py` cover them on the same terminal session
-     through `pipy durable tui`.
+     through `pipy durable tui`. *DE44i binds the built-in tools (only
+     `-ne` is required) and adds the PTY kill after an unsafe tool effect
+     (`test_kill_in_an_unsafe_tool_then_continue_settles_it_once`); the
+     subagent kill stays unreachable (no subagent tool is bound).*
   2. `/fork`, `/clone`, `/new`, `/resume`, `/name`, `--name`, `--fork` and
      the picker's rename/delete wait for DE44a2.
   3. No busy input: the editor reads no prompt while a run executes
@@ -985,8 +998,9 @@ evidence for each supported family and one supported live stream, kill,
 resume, tool, retry and cancel before promotion. Preserve only summary-safe
 receipts. Missing live evidence blocks h. [Required evidence](2026-10-19-durable-execution-plan.md#provider-privacy-and-operational-evidence)
 
-*Status (2026-12-10): DE44g rehearsed; DE44h stays blocked (limits 1 and
-8 below; limit 2 is closed by DE44j).* `tests/durable/test_adoption_rehearsal.py` runs every
+*Status (2026-12-10): DE44g rehearsed; DE44h stays blocked (limit 8
+below; limit 1 resolved by DE44i, which also runs one tool call per mode
+on the fresh store's path; limit 2 is closed by DE44j).* `tests/durable/test_adoption_rehearsal.py` runs every
 ordinary entry point as its own process under an explicit
 `PIPY_DURABLE_DEFAULT=1` (private HOME, config, theme, sessions root and
 lock directory; plain `pipy` in the PTY harness of `test_tui_process`).
@@ -1068,7 +1082,12 @@ Worker decisions and findings (DE44g):
   1. No model tools: the routes require `--no-tools -ne` (DE44c limit 8,
      DE44d limit 2, DE44f limit 1), so cuts in a tool call, spill files and
      the tool part of the live evidence are not reachable here; DE43g covers
-     the cuts on the explicit commands. Blocks DE44h.
+     the cuts on the explicit commands. Blocks DE44h. *Resolved by DE44i:
+     the fresh store's path runs one built-in `ls` call in every mode
+     (the TUI's and RPC's before the kill, print, JSON, the SDK and the
+     final TUI), each settled once. The migrated path stays on
+     `--no-tools` (DE44i limit 4); the tool part of the live evidence is
+     limit 8.*
   2. Imported history: RPC `get_messages`, the viewer, the SDK snapshot and
      JSON showed only rows committed after activation; only the terminal
      painted the imported branch (DE44f). *Closed by DE44j:* the migrated
@@ -1191,3 +1210,125 @@ CLI/TUI/JSON/RPC, architecture and Unreleased with concrete start, reopen
 and rollback examples. Report any remaining required refusal to its owning
 slice before enabling the default. The final audit consumes the released
 entry-point evidence; this change alone closes no parity row.
+
+**DE44i — ordinary model tools.** Give the durable product loop the
+ordinary loop's two tool stops (50 invocations per submission, a stop on
+the third malformed call in a row) as a policy of the ordinary binding
+only, stored durably so a reopened run counts the same way, and declare
+them as a difference from Pi. Bind the default built-in tools on the
+ordinary SDK (`tools=None` and registrations), print/JSON, RPC and TUI;
+drop the `--no-tools` requirement, keep extensions and MCP refused.
+Update DE44g's rehearsal to run one tool call per mode. Test Memory and
+SQLite, reopen, and a SIGKILL inside a tool wherever a route reaches it.
+
+*Status (2026-12-10): DE44i implemented.* [Ordinary tool stops](../durable-tools.md#ordinary-tool-stops-de44i)
+Tests: `tests/durable/test_ordinary_tool_stops.py` (built-in tools,
+budget, malformed stop and its reset on Memory and SQLite; the explicit
+SDK keeping Pi's behaviour; a reopened store counting the same way in the
+explicit SDK; a SIGKILL inside a tool keeping its budget place and one
+between malformed calls keeping the streak), new cases in
+`test_ordinary_sdk.py`, `test_ordinary_headless.py` (print and JSON with
+tools; print SIGKILLed after a bash effect, recovered by JSON),
+`test_ordinary_rpc.py` (Memory and SQLite with tools; SIGKILL during an
+active bash call, reconnected under `0`), `test_ordinary_tui.py` (the
+stops stored; a PTY kill after an unsafe bash effect, continued with
+`-c` under `0`) and `test_adoption_rehearsal.py`. Worker decisions
+(DE44i):
+
+- *Stored policy, not a process flag.* The ordinary binding writes the
+  session document `pipy.tool-stops` (`{"budget": 50, "malformed": 3}`)
+  in the store's creation commit (`create_session_store(...,
+  tool_stops=True)`, `create_memory_product_session(tool_stops=True)`).
+  Every opener applies a stored document, the explicit SDK included, so
+  a reopened run counts the same way whichever surface continues it; a
+  store without it keeps Pi's behaviour. A flag per opener would let two
+  surfaces count one run differently.
+- *Budget in the call's first commit.* The budget is checked in the tool
+  task's `call` phase read commit by counting the same generation's
+  earlier model-issued tool tasks (IDs are in call order), so a call cut
+  by a kill keeps its place and a reopen computes the same answer. A call
+  past the budget settles as a Harness result `budget_exhausted`
+  (`tool budget exhausted (limit <n>)`, the ordinary loop's text) before
+  its arguments are checked, as the ordinary loop checks the budget
+  first; the run continues so the model can answer.
+- *Every model call takes a place.* Malformed and unoffered calls count
+  too (the ordinary loop gives a malformed call no slot). Counting task
+  rows is simpler and exactly reproducible; the difference only moves the
+  limit for a model that keeps sending broken calls, which the malformed
+  stop ends first.
+- *Malformed stop at round settlement.* The streak is computed from the
+  generation's model-issued tool tasks in call order when a round
+  settles: `invalid_arguments` adds one, a result the tool returned resets
+  it, `tool_unavailable`, `blocked` and `budget_exhausted` are neutral (as
+  an unauthorized or blocked call in the ordinary loop). At the limit the
+  run ends like `turn_limit` (DE25b1): inputs `unanswered` with reason
+  `tool_malformed` (new in `POLICY_REASONS`) and detail `3 consecutive
+  malformed tool calls`, under `afterFailedRun`. Terminate takes
+  precedence, then the malformed stop, then the turn limit.
+- *Per generation.* Both counts are per run (generation), as Pi's
+  `maxTurns` (DE25b1): a linked retry counts from its first call. The
+  ordinary session carries the malformed streak into its next submission;
+  a durable store does not, because a per-run count is recomputable from
+  that run's tasks alone.
+- *Tool binding.* `tools=None` binds the seven built-ins
+  (`builtin_registrations()`), a mapping of `ToolRegistration` values
+  binds those, `{}` none; plain `ToolPort` values still refuse `tools`
+  (no recovery identity). An existing store opens only with its catalog,
+  and a store with tools but without the stops (the explicit SDK's, or
+  `pipy durable start`'s) refuses `tools` (`ToolCatalogNotBound`) under
+  the lease, before any write, so an ordinary surface never runs tools
+  without its stops.
+- *CLI selection.* The routes bind the built-ins by default and `{}` for
+  `--no-tools`; `--tools`, `--exclude-tools`, `--no-builtin-tools` and a
+  `defaultTools` setting other than the built-ins refuse `tools`, a
+  `--tool-budget` other than 50 refuses `tool_budget` (the stored budget
+  is the ordinary default; a per-store budget would need a stored value
+  every opener honours, which no surface asks for yet). `-ne` stays
+  required on print and TUI (extensions and MCP are not bound); RPC never
+  loaded extensions.
+- *Same request.* The system prompt is the ordinary composition with the
+  same tools (`ordinary_system_prompt(..., tools=...)`), so a new store's
+  template lists the tools and, with tools, the skills the read tool can
+  load, as the ordinary run's does.
+- *Defect fixed (small and local).* Live inspection treated a pending
+  unoffered tool task as not executable, so `resume` stopped `held` and
+  the ordinary `submit` raised `durable run is held` for a round with an
+  unoffered call. `inspection_support.py` now treats an unoffered call as
+  executable when the snapshot does not authorize its tool (the call
+  phase settles it `tool_unavailable`).
+- *Rehearsal.* The fixture wire answers a request that offers tools with
+  one `ls` call first and the prompt after its result; a held prompt is
+  held at that second request, so the TUI and RPC kills happen after
+  their tool ran. The migrated path stays on `--no-tools` (limit 4).
+- *Limits (documented, not handled).*
+  1. Differences from the ordinary loop: a malformed call takes a budget
+     place; the calls after the third malformed one in the same round
+     still run (a Pi round is atomic) before the run ends; the streak does
+     not carry into the next submission, and a linked retry counts anew.
+  2. Only the default built-in set or none: tool filters, another
+     `defaultTools` setting, `--tool-budget` other than 50, extension and
+     MCP tools, codemode, tool search and subagents refuse or stay
+     unbound. Each blocks DE44h for a workflow that uses it.
+  3. A store the explicit SDK or `pipy durable start` created with tools
+     has no stops and refuses on the ordinary routes (`tools`); continue
+     it with `pipy durable`.
+  4. `pipy durable migrate stage` binds the explicit SDK's tools (built-in
+     plus extension and MCP tools, no stops): an ordinary route continues
+     a migrated session only when it was staged with `--no-tools` and is
+     opened with `--no-tools`. Blocks DE44h for migrated sessions that use
+     tools; owner: the migration command (DE44b).
+  5. A recovered earlier run that fails (for example `tool_malformed`)
+     leaves a newly admitted input unstarted: `submit` reports `durable
+     submission did not settle` (DE44d limit 5).
+  6. The snapshot's malformed-argument fields stay at their defaults
+     (DE44c limit 2), and the ordinary tool-result image normalizer's
+     `images.autoResize` setting is not applied (the durable binding takes
+     no settings).
+
+*DE44h blockers after DE44i:* the imported history outside the terminal
+(DE44g limit 2), live provider evidence (DE44g limit 8), migrated sessions
+with tools (limit 4 above), and every refusal by name that an ordinary
+workflow uses: extensions, MCP and other tool selections (limit 2),
+settings and resources (DE44c limit 6), forks, names and session
+transitions (DE44a2), busy input and streaming in the terminal (DE44f
+limits 3–4).

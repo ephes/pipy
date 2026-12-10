@@ -195,10 +195,10 @@ runs unchanged:
 | A JSONL tree, a new session under `0` or unset, `--no-session` under `0` | The ordinary TUI |
 
 ```bash
-PIPY_DURABLE_DEFAULT=1 pipy --no-tools -ne \
+PIPY_DURABLE_DEFAULT=1 pipy -ne \
   --native-provider openai-codex --native-model gpt-6.1-sol
 # later, under either value: continue the same store
-pipy -c --no-tools -ne --native-provider openai-codex --native-model gpt-6.1-sol
+pipy -c -ne --native-provider openai-codex --native-model gpt-6.1-sol
 ```
 
 Everything above applies (committed rows, the resumed unfinished run,
@@ -206,8 +206,12 @@ Escape, `/compact`, `/tree`, Ctrl+O). The session uses the ordinary
 SDK's durable binding ([DE44c](sdk.md)): the model, provider and thinking
 level come from `--native-provider`/`--native-model`/`--thinking` or the
 settings' defaults, the retry policy from the settings, and a new store's
-system prompt is the ordinary one without tools. A positional prompt is
-sent as the first input, as in the ordinary TUI.
+system prompt is the ordinary one with the same tools. The seven built-in
+tools are bound (DE44i) with the ordinary loop's
+[tool stops](durable-tools.md#ordinary-tool-stops-de44i) stored in the
+session; `--no-tools` binds none, and a store continues only with the
+tools it was created with. A positional prompt is sent as the first
+input, as in the ordinary TUI.
 
 `-r` on a terminal under `1` opens the ordinary session picker over both
 session kinds (this workspace's sessions and, in the all scope, every
@@ -227,8 +231,11 @@ above the committed rows (DE44j, `DurableViewer.imported_history()`).
 What the binding cannot keep refuses by name before any session write
 (`pipy: <capability> is not supported by a durable ordinary session yet;
 <next action>`, exit code 2): no terminal on stdin and stderr (`terminal`;
-pass the prompt with `-p`), model tools (`tools`; pass `--no-tools`),
-extensions (`extensions`; pass `-ne`), `--skill`, `--prompt-template` and
+pass the prompt with `-p`), a tool selection other than the built-ins or
+none (`tools`: `--tools`, `--exclude-tools`, `--no-builtin-tools`, a
+`defaultTools` setting, a store created with other tools), a
+`--tool-budget` other than 50 (`tool_budget`), extensions (`extensions`;
+pass `-ne`), `--skill`, `--prompt-template` and
 `--theme` (`resources`), an `--input-runtime` other than `auto`
 (`input_runtime`; the terminal editor is always used), `--api-key`, `--name`, `--fork` and a
 foreign-workspace copy (`fork`), `--system-prompt`,

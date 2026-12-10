@@ -53,6 +53,8 @@ from pipy_harness.sdk import open_durable_product_session
 
 ENV = "PIPY_DURABLE_DEFAULT"
 BASE = ["--no-tools", "-ne"]
+# DE44i: the ordinary default, the built-in tools.
+TOOLS = ["-ne"]
 
 
 @pytest.fixture(autouse=True)
@@ -208,8 +210,12 @@ def test_no_session_runs_on_memory_without_session_files(
 @pytest.mark.parametrize(
     ("argv", "capability"),
     [
-        ([], "tools"),
+        # DE44i: the built-in tools are bound; other selections refuse.
+        ([], "extensions"),
         (["--no-tools"], "extensions"),
+        (["-ne", "--tools", "read"], "tools"),
+        (["-ne", "--no-builtin-tools"], "tools"),
+        (["-ne", "--tool-budget", "10"], "tool_budget"),
         ([*BASE, "--api-key", "k"], "api_key"),
         ([*BASE, "--name", "n"], "name"),
         ([*BASE, "/compact"], "commands"),
@@ -231,6 +237,34 @@ def test_unbound_options_refuse_by_name_before_any_file(
     assert code == 2, err
     assert f"{capability} is not supported" in err
     assert terminal == [] and session_files(tmp_path) == []
+
+
+@pytest.mark.parametrize("flags", [[], ["--no-session"]])
+def test_the_builtin_tools_are_bound_with_the_ordinary_stops(
+    tmp_path, workspace, monkeypatch, terminal, wire, flags
+):
+    from pipy_harness.native.durable import tool_stops
+    from pipy_harness.native.durable.inspection_read import peek_document
+    from pipy_harness.native.durable.sqlite import open_sqlite_storage
+
+    monkeypatch.setenv(ENV, "1")
+    code, err = run(monkeypatch, workspace, *flags, *TOOLS)
+    assert code == 0, err
+    ((binding, _),) = terminal
+    if flags:
+        assert binding.store is None and session_files(tmp_path) == []
+        return
+    (store,) = stores(tmp_path)
+    storage = open_sqlite_storage(str(store), mode="open")
+    try:
+        stops = peek_document(storage, tool_stops.TOOL_STOPS, None)
+    finally:
+        storage.close()
+    assert stops is not None and stops["value"] == {"budget": 50, "malformed": 3}
+    # The store keeps its tools: continuing it without them refuses.
+    code, err = run(monkeypatch, workspace, "-c", *BASE)
+    assert code == 2 and "Durable command unavailable: tools" in err, err
+    assert len(terminal) == 1
 
 
 def test_a_terminal_is_required(tmp_path, workspace, monkeypatch, terminal, wire):
@@ -575,6 +609,17 @@ class Marked(Wire):
         if isinstance(text, list):
             text = "".join(part.get("text", "") for part in text)
         word = text.split()[-1]
+        if word == "tool" and body["messages"][-1]["role"] == "user":
+            # DE44i: one bash call with an effect, then the answer.
+            self.tool_calls = ("bash",)
+            response = super().post_json(url, **kwargs)
+            self.tool_calls = ()
+            reply = json.loads(json.dumps(response.body))
+            call = reply["choices"][0]["message"]["tool_calls"][0]
+            call["function"]["arguments"] = json.dumps(
+                {"command": "echo effect >> effect.txt"}
+            )
+            return JsonResponse(200, reply)
         if word == hold:
             say("inflight")
             command()
@@ -586,6 +631,15 @@ class Marked(Wire):
 profile = DurableProviderProfile(SPEC, auth_path=root / "auth.json", env={},
     runtime_api_key="fixture-key", http_client=Marked())
 headless_durable.headless_profile = lambda *a, **k: profile
+if os.environ.get("PIPY_TEST_HOLD_TOOL"):
+    from pipy_harness.native.tools import bash
+    original = bash.BashTool.invoke
+    def invoke(self, request, context):
+        result = original(self, request, context)
+        say("tool-effect")
+        command()
+        raise AssertionError("the held tool was released")
+    bash.BashTool.invoke = invoke
 from pipy_harness.cli import main as cli_main
 say("launch")
 argv = json.loads(os.environ["PIPY_TEST_ARGV"])
@@ -595,11 +649,11 @@ raise SystemExit(cli_main([*argv, "--cwd", os.environ["PIPY_TEST_WORKSPACE"]]))
 PROGRAM = PRELUDE + LAUNCH
 
 
-def child(root, workspace, *argv, policy="1", **extra):
+def child(root, workspace, *argv, policy="1", base=BASE, **extra):
     return TuiChild(
         PROGRAM,
         root,
-        PIPY_TEST_ARGV=json.dumps([*argv, *BASE]),
+        PIPY_TEST_ARGV=json.dumps([*argv, *base]),
         PIPY_TEST_WORKSPACE=str(workspace),
         PIPY_DURABLE_DEFAULT=policy,
         **extra,
@@ -732,3 +786,43 @@ def test_a_migrated_session_shows_its_imported_branch_once(pty_root, monkeypatch
     assert once(lines, "imported answer") < once(lines, "prompt X")
     assert len(provider_bodies(root)) == 1
     assert Path(migrated).exists()
+
+
+def test_kill_in_an_unsafe_tool_then_continue_settles_it_once(pty_root):
+    """DE44f acceptance (limit 1), now reachable: a new durable session in a
+    real terminal with the built-in tools. SIGKILL after bash's effect,
+    before its receipt; ``-c`` under ``0`` settles the call without running
+    it again (bash is unsafe to replay) and the run answers once."""
+    root, workspace = pty_root
+    first = child(root, workspace, base=TOOLS, PIPY_TEST_HOLD_TOOL="1")
+    try:
+        assert first.event()["event"] == "launch"
+        first.ready_after(b"(new store)")
+        first.type("run a tool\r")
+        assert first.event()["event"] == "tool-effect"
+        os.kill(first.process.pid, signal.SIGKILL)
+        assert first.process.wait(timeout=30) == -signal.SIGKILL
+    finally:
+        first.close()
+    assert (workspace / "effect.txt").read_text() == "effect\n"
+    assert len(provider_bodies(root)) == 1
+
+    second = child(root, workspace, "-c", policy="0", base=TOOLS)
+    try:
+        assert second.event()["event"] == "launch"
+        answered = second.ready_after(b"answer-for tool")
+        second.type("prompt B\r")
+        second.ready_after(b"answer-for B", after=answered)
+        second.type("\x04")
+        assert second.exited() == 0
+        lines = screen_rows(second)
+    finally:
+        second.close()
+    once(lines, "answer-for tool")
+    assert (workspace / "effect.txt").read_text() == "effect\n"
+    bodies = provider_bodies(root)
+    # The tool round, the answer after the settled call, and B.
+    assert len(bodies) == 3
+    tool_message = bodies[1]["messages"][-1]
+    assert tool_message["role"] == "tool"
+    assert "uncertain" in json.dumps(tool_message)

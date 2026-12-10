@@ -10,9 +10,14 @@ server (``DurableRpcServer``): the same framing, committed events with
 and startup recovery as ``pipy durable rpc``. A JSONL tree or no session
 returns ``None``: the ordinary server runs unchanged.
 
+Tools (DE44i): the route binds the seven built-in tools (``--no-tools``:
+none) and a store it creates keeps the ordinary loop's tool stops; another
+tool selection and a ``--tool-budget`` other than 50 refuse
+``tools``/``tool_budget`` (``headless_durable.bound_tools``).
+
 What the durable route cannot bind yet is refused by name before any store
 write (:class:`DurableOrdinaryUnsupported`, as the DE44c SDK refuses):
-model tools (``--no-tools`` is required), a provider other than an explicit
+a provider other than an explicit
 catalog ``--native-provider``/``--native-model``, ``--api-key``, system
 prompt flags, ``--no-context-files`` on an existing store, ``--approve`` and
 ``--no-approve``, explicit resources and extension flags, ``--name``,
@@ -39,14 +44,13 @@ from pipy_harness.durable_product_api import (
 )
 from pipy_harness.durable_rpc import DurableRpcServer
 from pipy_harness.durable_rpc_settings import CatalogModels
-from pipy_harness.native.agent.request import snapshot_provider_request
 from pipy_harness.native.automation.durable_args import (
     DurableCLIError,
     DurableCommand,
 )
 from pipy_harness.native.catalog import THINKING_LEVELS
 from pipy_harness.native.durable.report_lines import report_sink
-from pipy_harness.native.models import ProviderRequest
+from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.native.session_discovery import create_session_store
 from pipy_harness.native.session_policy import read_durable_default
 from pipy_harness.native.session_selection import (
@@ -129,12 +133,6 @@ _UNBOUND: tuple[tuple[str, Callable[[Any, Selection], object], str], ...] = (
         "reconstructed for recovery)",
     ),
     (
-        "tools",
-        lambda a, _s: not a.no_tools or a.tools is not None,
-        "pass --no-tools (the durable loop has no tool budget or malformed-call "
-        "stop yet; pipy durable rpc runs tools)",
-    ),
-    (
         "system_prompt",
         lambda a, _s: a.system_prompt is not None or a.append_system_prompt,
         "omit the system prompt flags",
@@ -190,7 +188,7 @@ def _check_flags(args: Any, selection: Selection) -> DurableCommand:
         provider=args.native_provider,
         model=args.native_model,
         thinking=args.thinking,
-        no_tools=True,
+        no_tools=bool(args.no_tools),
         format="text",
         prompt=None,
         stdin=False,
@@ -198,6 +196,16 @@ def _check_flags(args: Any, selection: Selection) -> DurableCommand:
         conversation_id=None,
         nonce=None,
     )
+
+
+def _tools(args: Any, command: DurableCommand) -> dict[str, ToolRegistration] | None:
+    """The ordinary binding's tools (DE44i), checked against the workspace
+    settings ``pipy durable rpc`` reads (``defaultTools``)."""
+    from pipy_harness import durable_cli, headless_durable
+
+    headless_durable._check_tool_budget(args)
+    settings = durable_cli.workspace_settings(command, dict(os.environ))
+    return headless_durable.bound_tools(args, settings)
 
 
 def _admit(content: str) -> str | None:
@@ -220,6 +228,7 @@ def run_if_durable(
         return None
     # Named refusals first: an extension flag's value parses as the prompt.
     command = _check_flags(args, selection)
+    tools = _tools(args, command)
     if args.prompt is not None:
         raise ValueError(
             "--mode rpc does not accept a positional prompt; send a "
@@ -245,20 +254,19 @@ def run_if_durable(
             return await create_memory_product_session(
                 workspace=workspace,
                 profile=profile,
-                tools={},
+                tools=tools,
                 system_prompt=ordinary_system_prompt(
-                    workspace, profile, load_context_files
+                    workspace, profile, load_context_files, tools=tools
                 ),
                 on_report=on_report,
+                tool_stops=True,
             )
         assert selection.path is not None
         binding = selection.binding
         if selection.action == "new":
             assert selection.session_id is not None
-            prompt = ordinary_system_prompt(workspace, profile, load_context_files)
-            provider, model = profile._selection[:2]
-            template = snapshot_provider_request(
-                ProviderRequest(prompt, "", provider, model, workspace)
+            prompt = ordinary_system_prompt(
+                workspace, profile, load_context_files, tools=tools
             )
             await asyncio.to_thread(
                 create_session_store,
@@ -267,8 +275,9 @@ def run_if_durable(
                 workspace=workspace,
                 profile=profile,
                 path=selection.path,
-                tools={},
-                request_template=template,
+                tools=tools,
+                system_prompt=prompt,
+                tool_stops=True,
             )
             binding = (selection.session_id, None)
         try:
@@ -277,12 +286,13 @@ def run_if_durable(
                 selection.path,
                 workspace=workspace,
                 profile=profile,
-                tools={},
+                tools=tools,
                 expected_binding=binding,
                 require_bound_tools=True,
             )
         except ToolCatalogNotBound:
-            # A store bound with model tools: the ordinary route binds none.
+            # A store bound with other tools, or with tools but without the
+            # ordinary stops (the explicit SDK's).
             raise DurableCLIError("tools", exit_code=1) from None
 
     server = DurableRpcServer(

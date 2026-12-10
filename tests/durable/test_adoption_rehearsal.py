@@ -7,16 +7,21 @@ ordinary SDK's ``open_product_session``), each mode its own process with a
 private HOME, config, theme, sessions root and lock directory. The fixture
 wire records every provider request it receives and answers each prompt
 with ``answer-for <last word>``; a prompt can be held in flight, where the
-test kills or releases it.
+test kills or releases it. When a request offers tools (DE44i: the ordinary
+routes bind the built-in tools), the wire first answers with one ``ls``
+call and answers the prompt after its result, so each mode that sends a
+prompt runs one tool call; a held prompt is held at that second request.
 
-- Fresh store, forward: the TUI creates it and is killed with A in flight;
+- Fresh store, forward (built-in tools): the TUI creates it and is killed with A in flight;
   print continues A and answers B; RPC holds C with a steered D queued
   while a competing print writer refuses and the read-only viewer sees the
   same messages, queue and keys; RPC is killed there; JSON under the kill
   switch (``0``) recovers C and D mid-recovery and answers E; the ordinary
   SDK answers F; the TUI reopens and answers G.
-- Migrated legacy session, reverse: ``pipy durable migrate`` activates a
-  native tree; the ordinary SDK answers first through the frozen tree's
+- Migrated legacy session, reverse (``--no-tools``: ``pipy durable
+  migrate`` binds the explicit SDK's tools, without the ordinary stops,
+  so an ordinary route opens a migrated store only without tools, DE44i
+  limit): ``pipy durable migrate`` activates a native tree; the ordinary SDK answers first through the frozen tree's
   path, RPC is killed with B in flight, JSON recovers B, print answers D
   and the TUI paints the imported branch once. The imported branch leads
   the SDK snapshot, RPC ``get_messages`` and both viewers (DE44j); JSON and
@@ -89,6 +94,9 @@ RPC = [
     "gpt-test",
     "--no-tools",
 ]
+# DE44i: the ordinary default, the built-in tools.
+TOOLS = ["-ne"]
+RPC_TOOLS = RPC[:-1]
 
 # Every mode's provider and entry point. The wire records each request it
 # receives before answering; a held prompt reports ``inflight`` and blocks
@@ -112,13 +120,22 @@ class Marked(Wire):
         if isinstance(text, list):
             text = "".join(part.get("text", "") for part in text)
         word = text.split()[-1]
-        if word == hold:
+        tool_round = bool(body.get("tools")) and body["messages"][-1]["role"] == "user"
+        if word == hold and not tool_round:
             say("inflight", word=word)
             if command() != "release":
                 threading.Event().wait()
+        self.tool_calls = ("ls",) if tool_round else ()
         response = super().post_json(url, **kwargs)
         reply = copy.deepcopy(dict(response.body))
-        reply["choices"][0]["message"]["content"] = "answer-for " + word
+        message = reply["choices"][0]["message"]
+        if tool_round:
+            message["content"] = ""
+            call = message["tool_calls"][0]
+            call["id"] = "call-" + word
+            call["function"]["arguments"] = json.dumps({"path": "."})
+        else:
+            message["content"] = "answer-for " + word
         return JsonResponse(200, reply)
 profile = DurableProviderProfile(SPEC, auth_path=root / "auth.json", env={},
     runtime_api_key="fixture-key", http_client=Marked())
@@ -129,15 +146,17 @@ argv = json.loads(os.environ["PIPY_TEST_ARGV"])
 say("launch")
 if argv[0] == "sdk":
     from pipy_harness.sdk import open_product_session
+    tools = {} if os.environ.get("PIPY_TEST_NO_TOOLS") else None
     with open_product_session(workspace=workspace, session_path=Path(argv[1]),
-            provider=profile, tools={}) as session:
+            provider=profile, tools=tools) as session:
         assert type(session).__name__ == "DurableBackedProductSession"
         for prompt in argv[2:]:
             result = session.submit(prompt)
             assert result.provider_failure is None, result.provider_failure
         snapshot = session.snapshot()
         say("snapshot",
-            messages=[[type(m).__name__, m.content.value] for m in snapshot.messages],
+            messages=[[type(m).__name__, getattr(m.content, "value", "")]
+                for m in snapshot.messages],
             usage={"input": snapshot.usage.input_tokens,
                 "output": snapshot.usage.output_tokens,
                 "cacheRead": snapshot.usage.cache_read_tokens},
@@ -292,11 +311,18 @@ def run(root: Path, workspace: Path, argv: list[str], **kwargs) -> tuple:
         mode.close()
 
 
-def tui(root: Path, workspace: Path, argv: list[str], policy: str = "1", **extra):
+def tui(
+    root: Path,
+    workspace: Path,
+    argv: list[str],
+    policy: str = "1",
+    base: list[str] = BASE,
+    **extra,
+):
     return TuiChild(
         PROGRAM,
         root,
-        PIPY_TEST_ARGV=json.dumps([*argv, *BASE]),
+        PIPY_TEST_ARGV=json.dumps([*argv, *base]),
         PIPY_TEST_WORKSPACE=str(workspace),
         PIPY_AUTH_DIR=str(root / "home" / "auth"),
         **{ENV: policy},
@@ -305,7 +331,8 @@ def tui(root: Path, workspace: Path, argv: list[str], policy: str = "1", **extra
 
 
 def requests(root: Path) -> list[str]:
-    """The last user word of every provider request received, in order."""
+    """The last user word of every provider request received, in order; a
+    request after a tool result is marked ``+``."""
     with closing(sqlite3.connect(root / "effects.sqlite")) as db:
         bodies = [json.loads(b) for (b,) in db.execute("SELECT body FROM providers")]
     words = []
@@ -314,7 +341,8 @@ def requests(root: Path) -> list[str]:
         text = users[-1]["content"]
         if isinstance(text, list):
             text = "".join(part.get("text", "") for part in text)
-        words.append(text.split()[-1])
+        mark = "+" if body["messages"][-1]["role"] == "tool" else ""
+        words.append(text.split()[-1] + mark)
     return words
 
 
@@ -341,7 +369,8 @@ def json_runs(out: str) -> list[list[str]]:
             content = line["message"]["content"]
             if not isinstance(content, str):
                 content = "".join(p.get("text", "") for p in content)
-            current.append(content)
+            if line["message"]["role"] != "toolResult" and content:
+                current.append(content)
     assert current is None
     return runs
 
@@ -366,13 +395,25 @@ def json_usages(out: str) -> list[tuple[int, int, int]]:
 
 
 def rpc_texts(messages: list[dict]) -> list[str]:
+    """The prompts and answers; a tool round's call and result are left out
+    (``tool_results`` counts them)."""
     texts = []
     for message in messages:
         content = message["content"]
         if isinstance(content, list):
             content = "".join(p.get("text", "") for p in content if p["type"] == "text")
-        texts.append(str(content))
+        if message["role"] != "toolResult" and content:
+            texts.append(str(content))
     return texts
+
+
+def tool_results(messages: list[dict]) -> list[str]:
+    """The text of each tool result."""
+    return [
+        "".join(p.get("text", "") for p in m["content"])
+        for m in messages
+        if m["role"] == "toolResult"
+    ]
 
 
 def viewer_texts(store: Path, workspace: Path) -> list[str]:
@@ -381,8 +422,11 @@ def viewer_texts(store: Path, workspace: Path) -> list[str]:
     viewer = open_durable_viewer(store, workspace=workspace)
     try:
         imported = [cast(Any, m).content.value for m in viewer.imported_history()]
+        decoded = [cast(Any, m.decode()) for m in viewer.completed().messages]
         return imported + [
-            cast(Any, m.decode()).content.value for m in viewer.completed().messages
+            m.content.value
+            for m in decoded
+            if type(m).__name__ != "AgentToolResultMessage" and m.content.value
         ]
     finally:
         viewer.close()
@@ -476,9 +520,13 @@ def rehearsal(tmp_path, monkeypatch):
     return tmp_path, workspace
 
 
-def sdk_turn(root: Path, workspace: Path, path: Path, prompt: str) -> dict:
-    """The ordinary SDK opens ``path`` exactly and submits ``prompt``."""
-    mode = Mode(root, workspace, ["sdk", str(path), prompt])
+def sdk_turn(
+    root: Path, workspace: Path, path: Path, prompt: str, *, tools: bool = False
+) -> dict:
+    """The ordinary SDK opens ``path`` exactly and submits ``prompt``, with
+    the built-in tools (``tools``) or none."""
+    extra = {} if tools else {"PIPY_TEST_NO_TOOLS": "1"}
+    mode = Mode(root, workspace, ["sdk", str(path), prompt], **extra)
     try:
         assert mode.event()["event"] == "launch"
         snapshot = mode.event()
@@ -490,13 +538,17 @@ def sdk_turn(root: Path, workspace: Path, path: Path, prompt: str) -> dict:
 
 
 def final_rpc(
-    root: Path, workspace: Path, sid: str, imported: int = 0
+    root: Path,
+    workspace: Path,
+    sid: str,
+    rpc: list[str] = RPC,
+    imported: int = 0,
 ) -> tuple[list, list, dict]:
     """A completed reopen over ``--mode rpc``: the replayed keys, the
     messages and the session statistics; nothing runs. Every durable answer
     (after the ``imported`` leading rows) carries its own usage sample."""
     sent = requests(root)
-    mode = Mode(root, workspace, [*RPC, "--session", sid])
+    mode = Mode(root, workspace, [*rpc, "--session", sid])
     try:
         assert mode.event()["event"] == "launch"
         state = mode.ask({"id": "s", "type": "get_state"})["data"]
@@ -519,7 +571,7 @@ def final_rpc(
     assert code == 0 and SENTINEL not in err, err
     assert requests(root) == sent
     assert set(usages(listed[imported:])) == {SAMPLE}
-    return keys, rpc_texts(listed), stats
+    return keys, listed, stats
 
 
 def test_fresh_store_handed_forward_through_every_ordinary_mode(rehearsal):
@@ -527,7 +579,7 @@ def test_fresh_store_handed_forward_through_every_ordinary_mode(rehearsal):
     diagnostics: list[str] = []
 
     # 1. TUI: a new born-durable store; killed with A in flight.
-    first = tui(root, workspace, [], PIPY_TEST_HOLD="A")
+    first = tui(root, workspace, [], base=TOOLS, PIPY_TEST_HOLD="A")
     try:
         assert first.event()["event"] == "launch"
         first.ready_after(b"(new store)")
@@ -540,16 +592,18 @@ def test_fresh_store_handed_forward_through_every_ordinary_mode(rehearsal):
     (store,) = stores(root)
     assert store.parent == bucket(root, workspace)
     sid = store.stem.split("_", 1)[1]
-    assert requests(root) == ["A"]
+    # The tool round ran (one ``ls``); A's answer request was cut in flight.
+    assert requests(root) == ["A", "A+"]
 
-    # 2. Print continues it: A is sent again once (DE17) and answered, then B.
-    code, out, err = run(root, workspace, ["-p", "-c", *BASE, "prompt B"])
+    # 2. Print continues it: A's answer request is sent again once (DE17)
+    #    and answered, then B runs its tool round.
+    code, out, err = run(root, workspace, ["-p", "-c", *TOOLS, "prompt B"])
     assert (code, out) == (0, "answer-for B\n"), err
     diagnostics.append(err)
-    assert requests(root) == ["A", "A", "B"]
+    assert requests(root) == ["A", "A+", "A+", "B", "B+"]
 
     # 3. RPC holds C; a steered D is queued behind it.
-    writer = Mode(root, workspace, [*RPC, "-c"], PIPY_TEST_HOLD="C")
+    writer = Mode(root, workspace, [*RPC_TOOLS, "-c"], PIPY_TEST_HOLD="C")
     try:
         assert writer.event()["event"] == "launch"
         state = writer.ask({"id": "s0", "type": "get_state"})["data"]
@@ -566,9 +620,9 @@ def test_fresh_store_handed_forward_through_every_ordinary_mode(rehearsal):
         assert_live_sidecars(store)
 
         # Competing writers refuse before any admission.
-        code, out, err = run(root, workspace, ["-p", "-c", *BASE, "prompt X"])
+        code, out, err = run(root, workspace, ["-p", "-c", *TOOLS, "prompt X"])
         assert (code, out, err) == (1, "", "pipy: durable session unavailable: busy\n")
-        code, out, err = run(root, workspace, [*RPC, "-c"])
+        code, out, err = run(root, workspace, [*RPC_TOOLS, "-c"])
         assert (code, out, err) == (1, "", "Durable command unavailable: busy\n")
         # The passive viewer sees the same messages, queue and keys and
         # refuses a write.
@@ -602,7 +656,7 @@ def test_fresh_store_handed_forward_through_every_ordinary_mode(rehearsal):
         "answer-for B",
         "prompt C",
     ]
-    assert requests(root) == ["A", "A", "B", "C"]
+    assert requests(root) == ["A", "A+", "A+", "B", "B+", "C", "C+"]
 
     # 4. JSON under the kill switch, mid-recovery: the existing store still
     #    opens durably (DE44a: an existing binding wins). The recovered run
@@ -610,7 +664,7 @@ def test_fresh_store_handed_forward_through_every_ordinary_mode(rehearsal):
     #    successor run and E, still queued then, joins it before its first
     #    request (DE19b placement): one answer for both.
     code, out, err = run(
-        root, workspace, ["--mode", "json", "-c", *BASE, "prompt E"], policy="0"
+        root, workspace, ["--mode", "json", "-c", *TOOLS, "prompt E"], policy="0"
     )
     assert code == 0, err
     diagnostics.append(err)
@@ -618,14 +672,18 @@ def test_fresh_store_handed_forward_through_every_ordinary_mode(rehearsal):
         ["prompt C", "answer-for C"],
         ["prompt D", "prompt E", "answer-for E"],
     ]
-    assert json_usages(out) == [SAMPLE, SAMPLE]
-    assert requests(root) == ["A", "A", "B", "C", "C", "E"]
+    # Each run shows its tool round's call and its answer.
+    assert json_usages(out) == [SAMPLE] * 4
+    # The recovered run shows the tool call RPC ran; E runs its own.
+    types = [json.loads(x)["type"] for x in out.splitlines()]
+    assert types.count("tool_execution_end") == 2
+    assert requests(root) == ["A", "A+", "A+", "B", "B+", "C", "C+", "C+", "E", "E+"]
 
     # 5. The ordinary SDK opens the exact store and answers F.
-    snapshot = sdk_turn(root, workspace, store, "prompt F")
+    snapshot = sdk_turn(root, workspace, store, "prompt F", tools=True)
 
     # 6. The TUI reopens with ``-c``: everything once; G answers.
-    last = tui(root, workspace, ["-c"])
+    last = tui(root, workspace, ["-c"], base=TOOLS)
     try:
         assert last.event()["event"] == "launch"
         ready = last.ready_after(b"answer-for F")
@@ -648,28 +706,38 @@ def test_fresh_store_handed_forward_through_every_ordinary_mode(rehearsal):
         expected.append(f"prompt {word}")
         if word != "D":
             expected.append(f"answer-for {word}")
-    replayed, listed, stats = final_rpc(root, workspace, sid)
+    replayed, messages, stats = final_rpc(root, workspace, sid, RPC_TOOLS)
+    listed = rpc_texts(messages)
     assert listed == expected == viewer_texts(store, workspace)
-    assert [m[1] for m in snapshot["messages"]] == expected[:-2]
+    texts = [m[1] for m in snapshot["messages"] if m[0] != "AgentToolResultMessage"]
+    assert [t for t in texts if t] == expected[:-2], snapshot["messages"]
+    # One tool call per run: A (TUI), B (print), C (RPC), E (JSON), F (SDK)
+    # and G (TUI), each run once and settled once.
+    assert len(tool_results(messages)) == 6
+    assert len({*tool_results(messages)}) == 1
     # Keys are stable across processes: the held writer's and the viewer's
     # keys open the reopened writer's replay.
     assert replayed[: len(keys)] == keys
     assert replayed == viewer_keys(root, store, workspace)
-    # Usage: six answered requests of 20 prompt (4 cached) and 10 output
-    # tokens. The ordinary snapshot counts prompt tokens with the cached
-    # ones (five answers when F settled); RPC counts them apart, as Pi.
-    assert snapshot["usage"] == {"input": 100, "output": 50, "cacheRead": 20}
+    # Usage: six runs of two answered requests (the tool call and the
+    # answer), each of 20 prompt (4 cached) and 10 output tokens. The
+    # ordinary snapshot counts prompt tokens with the cached ones (five
+    # runs when F settled); RPC counts them apart, as Pi.
+    assert snapshot["usage"] == {"input": 200, "output": 100, "cacheRead": 40}
     assert stats["tokens"] == {
-        "input": 96,
-        "output": 60,
-        "cacheRead": 24,
+        "input": 192,
+        "output": 120,
+        "cacheRead": 48,
         "cacheWrite": 0,
-        "total": 180,
+        "total": 360,
     }
-    assert (stats["userMessages"], stats["assistantMessages"]) == (7, 6)
-    # Real calls: one per answered run, plus one resend for each request
-    # cut in flight (A and C).
-    assert requests(root) == ["A", "A", "B", "C", "C", "E", "F", "G"]
+    assert (stats["userMessages"], stats["assistantMessages"]) == (7, 12)
+    # Real calls: two per answered run, plus one resend for each request
+    # cut in flight (A's and C's answer requests).
+    assert requests(root) == [
+        *("A", "A+", "A+", "B", "B+", "C", "C+", "C+", "E", "E+"),
+        *("F", "F+", "G", "G+"),
+    ]
     assert stores(root) == [store]
     assert not list(root.rglob("*.jsonl"))
     assert_private(root, store, *diagnostics)
@@ -839,7 +907,10 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
     #    (DE44j, as the SDK did in step 1); the replayed events and the
     #    session statistics are the committed rows only.
     durable = [t for w in "ABCDE" for t in (f"prompt {w}", f"answer-for {w}")]
-    replayed, listed, stats = final_rpc(root, workspace, LEGACY, len(imported))
+    replayed, messages, stats = final_rpc(
+        root, workspace, LEGACY, imported=len(imported)
+    )
+    listed = rpc_texts(messages)
     assert listed == [*imported, *durable] == viewer_texts(store, workspace)
     viewed = viewer_rpc(root, store, workspace, [{"id": "m", "type": "get_messages"}])
     (response,) = [r for r in viewed if r.get("type") == "response"]

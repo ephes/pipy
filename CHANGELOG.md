@@ -35,9 +35,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   reverse order, then reversed and reopened under both values. It checks
   messages, durable keys, queue, usage, provider request counts, exact
   binding and that a private sentinel stays out of stderr, lock files and
-  settings. Model tools and live provider evidence remain open and block
-  DE44h (see the DE44 work orders); the migrated path asserts the imported
-  branch in the SDK snapshot, RPC, both viewers and the terminal (DE44j).
+  settings. Since DE44i the fresh store's path runs one built-in tool call
+  in every mode. Live provider evidence remains open and blocks DE44h (see
+  the DE44 work orders); the migrated path asserts the imported branch in
+  the SDK snapshot, RPC, both viewers and the terminal (DE44j).
 - Durable parent acceptance (2026-12-10): DE13 (historical blocked
   calls), DE16 (cancellation and close), DE17 (sleep, retry, deferred poll
   and wake, with U50's requested thinking level) and DE40 (portable JSONL
@@ -77,6 +78,21 @@ entries oldest-first, and a version bump shows the new entries at startup.
   written by a read; JSON and print keep showing only the current run, as
   Pi. See [Imported history on every view](docs/durable-legacy-migration.md#imported-history-on-every-view).
 
+- Model tools on the ordinary durable entry points (DE44i): under
+  `PIPY_DURABLE_DEFAULT=1`, `pipy -p`, `--mode json`, `--mode rpc`, plain
+  `pipy` and `create_product_session`/`open_product_session` (omitted
+  `tools`) bind the seven built-in tools; `--no-tools` (`tools={}`) binds
+  none and `ToolRegistration` mappings bind those. A session these create
+  stores the ordinary loop's stops (`pipy.tool-stops`): 50 tool
+  invocations per run, after which a call gets the error result `tool
+  budget exhausted (limit 50)`, and a run that fails with reason
+  `tool_malformed` on the third malformed call in a row. Every opener
+  applies them, so a reopened run counts the same way; stores the explicit
+  durable SDK creates keep Pi's behaviour (a declared difference from Pi,
+  see `docs/durable-tools.md`). `--no-tools` is no longer required; `-ne`
+  still is (extensions and MCP stay refused), and `--tools`,
+  `--exclude-tools`, `--no-builtin-tools`, another `defaultTools` setting
+  and a `--tool-budget` other than 50 refuse by name.
 - Ordinary print, stdin and `--mode json` under the durable session
   policy (DE44d): they read `PIPY_DURABLE_DEFAULT` once and select through
   the DE44a selector. With `1`, a new session is a born-durable SQLite store
@@ -2626,6 +2642,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- A durable run with a pending unoffered tool call (an inspection of the
+  live store) is no longer reported held: `resume` drives it to its
+  `tool_unavailable` result instead of stopping, and the ordinary SDK's
+  `submit` no longer raises `durable run is held` for it.
 - Opening a durable store that another process owns as writer now refuses
   `busy` instead of `unavailable` (ordinary print and JSON:
   `pipy: durable session unavailable: busy`; `pipy durable rpc`,

@@ -242,12 +242,21 @@ before any file is opened.
 
 ```bash
 export PIPY_DURABLE_DEFAULT=1
-pipy -p --no-tools -ne --native-provider openai-codex --native-model gpt-6.1-sol 'Summarise the README'
-printf 'Line one\nLine two\n' | pipy -p -c --no-tools -ne \
+pipy -p -ne --native-provider openai-codex --native-model gpt-6.1-sol 'Summarise the README'
+printf 'Line one\nLine two\n' | pipy -p -c -ne \
   --native-provider openai-codex --native-model gpt-6.1-sol
-pipy --mode json -c --no-tools -ne \
+pipy --mode json -c -ne \
   --native-provider openai-codex --native-model gpt-6.1-sol 'And now in one sentence'
 ```
+
+The run binds the seven built-in tools (DE44i), as ordinary print does,
+with the ordinary loop's stops stored in the session: 50 tool invocations
+per run (a call past it gets `tool budget exhausted (limit 50)`) and a run
+that fails on the third malformed call in a row (`DurableRunFailed`,
+reason `tool_malformed`); see
+[ordinary tool stops](durable-tools.md#ordinary-tool-stops-de44i).
+`--no-tools` binds none. A store keeps the tools it was created with:
+continuing it with another set refuses `tools`.
 
 Under `1`, `-c` and non-interactive `-r` whose latest session is a legacy
 tree stop with `legacy_choice_required`: reopen it with `--session` or
@@ -263,8 +272,8 @@ the committed events through the ordinary automation serializer, then one
 `agent_settled`. Events are written once the submission settles, not while
 it streams, and carry no streamed `message_update` deltas.
 
-The request carries the system prompt the ordinary run builds without
-tools: `--system-prompt`, `--append-system-prompt`, `SYSTEM.md`/
+The request carries the system prompt the ordinary run builds with the
+same tools (including the skills it lists when tools are bound): `--system-prompt`, `--append-system-prompt`, `SYSTEM.md`/
 `APPEND_SYSTEM.md` and workspace instructions under the same project trust
 (`--no-context-files` leaves the instructions out). The profile is the
 CLI's `--native-provider`/`--native-model`, else the settings'
@@ -280,9 +289,11 @@ explicit `--input-runtime` is checked as at ordinary startup.
 
 What the binding cannot keep refuses by name with status 2 before any
 session write or provider call (`… is not supported by a durable ordinary
-session yet; …`): `tools` (pass `--no-tools`: the durable loop has no tool
-budget or malformed-call stop yet; `pipy durable start` runs tools),
-`extensions` (pass `-ne` and no `-e`), `api_key`, `name`, `resume_picker`
+session yet; …`): `tools` (`--tools`, `--exclude-tools`,
+`--no-builtin-tools`, a `defaultTools` setting other than the built-ins,
+or a store created with other tools or by `pipy durable start` with
+tools), `tool_budget` (a `--tool-budget` other than 50), `extensions`
+(pass `-ne` and no `-e`: extension and MCP tools are not bound), `api_key`, `name`, `resume_picker`
 (`-r` on a terminal), `fork` (also a session found only in another
 workspace), `provider` (no catalog model, or the fake provider), a
 prompt that starts with `/` (`commands`) or holds an `@path`/`@image:`

@@ -297,9 +297,9 @@ def test_cancel_from_another_thread_aborts_the_running_submission(
 
 UNSUPPORTED = {
     "provider": lambda root, ws: {"provider": Recording()},
+    # Plain ports carry no recovery identity; None (the built-in tools) and
+    # ToolRegistration values are bound (DE44i, test_ordinary_tool_stops.py).
     "tools": lambda root, ws: {"tools": dict(production_tool_registry())},
-    "tools-omitted": lambda root, ws: {"tools": None},
-    "tools-registrations": lambda root, ws: {"tools": _registry(root)},
     "settings": lambda root, ws: {
         "settings": SettingsManager.for_workspace(ws, project_trusted=False)
     },
@@ -368,13 +368,14 @@ def test_injected_tree_keeps_the_legacy_writer_under_the_durable_policy(
     assert len(provider.requests) == 1
 
 
+@pytest.mark.parametrize("tools", [{}, None], ids=["no-tools", "builtin"])
 def test_provider_request_matches_the_ordinary_session(
-    tmp_path, workspace, monkeypatch
+    tmp_path, workspace, monkeypatch, tools
 ):
     (workspace / "AGENTS.md").write_text("Project rule: be brief.\n")
     ordinary = Recording()
     with sdk.create_product_session(
-        workspace=workspace, provider=ordinary, tools={}
+        workspace=workspace, provider=ordinary, tools=tools
     ) as session:
         session.submit("compare me")
     [expected] = ordinary.requests
@@ -382,7 +383,7 @@ def test_provider_request_matches_the_ordinary_session(
     monkeypatch.setenv(ENV, "1")
     seen = record_requests(monkeypatch)
     with sdk.create_product_session(
-        workspace=workspace, provider=profile(tmp_path, Wire()), tools={}
+        workspace=workspace, provider=profile(tmp_path, Wire()), tools=tools
     ) as session:
         session.submit("compare me")
     [actual] = seen
@@ -393,7 +394,14 @@ def test_provider_request_matches_the_ordinary_session(
         expected.provider_name,
         expected.model_id,
     )
-    assert actual.available_tools == expected.available_tools == ()
+    # DE44i: the built-in tools with the ordinary model declarations (the
+    # durable request holds its schemas frozen).
+    from pipy_harness.native.agent.system_messages import tool_declaration
+
+    assert [tool_declaration(t) for t in actual.available_tools] == [
+        tool_declaration(t) for t in expected.available_tools
+    ]
+    assert len(actual.available_tools) == (0 if tools == {} else 7)
     assert texts(actual.messages) == texts(expected.messages) == ["compare me"]
 
 

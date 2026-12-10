@@ -20,9 +20,15 @@ answer to stdout; JSON writes the session header, the committed events
 through the ordinary automation serializer and one ``agent_settled``.
 Diagnostics go to stderr.
 
+Tools (DE44i): the run binds the seven built-in tools (``--no-tools``:
+none) and the store keeps the ordinary loop's tool stops (``tool_stops``);
+another tool selection (``--tools``, ``--exclude-tools``,
+``--no-builtin-tools``, a ``defaultTools`` setting other than the built-ins)
+and a ``--tool-budget`` other than 50 refuse ``tools``/``tool_budget``.
+
 What the binding cannot keep is refused by name before any session write
-or provider call (:class:`DurableOrdinaryUnsupported`, status 2): model
-tools (``--no-tools`` is required), extensions (``-ne`` is required),
+or provider call (:class:`DurableOrdinaryUnsupported`, status 2):
+extensions (``-ne`` is required),
 ``--api-key``, ``--name``, the TTY picker of ``-r``, forks, a foreign
 session copy, commands or file references in the prompt, and prompt flags
 when continuing a store. JSON for a store whose history the event
@@ -49,6 +55,7 @@ from pipy_harness.native.durable.product_values import (
     DurableProductError,
     DurableProviderProfile,
 )
+from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.native.session_policy import read_durable_default
 from pipy_harness.native.session_selection import (
     Selection,
@@ -157,15 +164,39 @@ def _select(
         raise
 
 
-def _refuse_unbound_flags(args: Any) -> None:
+def bound_tools(
+    args: Any, settings: SettingsManager | None
+) -> dict[str, ToolRegistration] | None:
+    """The tools of the ordinary binding (DE44i): ``None`` for the seven
+    built-in tools, ``{}`` with ``--no-tools``. Another selection (tool
+    flags, or a ``defaultTools`` setting other than the built-ins) refuses
+    ``tools``: the durable store binds its catalog once."""
     from pipy_harness.cli import _tool_filter_options_from_args
+    from pipy_harness.native.tool_capabilities import (
+        DEFAULT_TOOL_NAMES,
+        ToolFilterOptions,
+    )
 
-    if not _tool_filter_options_from_args(args).no_tools:
+    options = _tool_filter_options_from_args(args)
+    if options == ToolFilterOptions(no_tools=True):
+        return {}
+    if options != ToolFilterOptions():
         raise _refuse(
             "tools",
-            "pass --no-tools (the durable loop has no tool budget or "
-            "malformed-call stop yet; pipy durable start runs tools)",
+            "omit --tools, --exclude-tools and --no-builtin-tools (pass "
+            "--no-tools for none; another tool selection is not bound yet)",
         )
+    selected = None if settings is None else settings.get_default_tools()
+    if selected is not None and set(selected) != set(DEFAULT_TOOL_NAMES):
+        raise _refuse(
+            "tools",
+            "remove the defaultTools setting or pass --no-tools (another "
+            "default tool selection is not bound yet)",
+        )
+    return None
+
+
+def _refuse_unbound_flags(args: Any) -> None:
     if (
         not getattr(args, "no_extensions", False)
         or getattr(args, "extensions", None)
@@ -204,13 +235,21 @@ def _refuse_prompt_flags(args: Any) -> None:
 
 
 def _check_tool_budget(args: Any) -> None:
-    """The ordinary range check, so an invalid value fails as it does there."""
+    """The ordinary range check, so an invalid value fails as it does there;
+    the stored stops keep the ordinary default (DE44i)."""
     from pipy_harness.native.agent.loop_policy import MAX_AGENT_TOOL_BUDGET
+    from pipy_harness.native.durable.tool_stops import ORDINARY_BUDGET
 
     if args.tool_budget < 1 or args.tool_budget > MAX_AGENT_TOOL_BUDGET:
         raise ValueError(
             "--tool-budget must be in "
             f"[1, {MAX_AGENT_TOOL_BUDGET}]; got {args.tool_budget}"
+        )
+    if args.tool_budget != ORDINARY_BUDGET:
+        raise _refuse(
+            "tool_budget",
+            f"omit --tool-budget (a durable store keeps the ordinary budget "
+            f"of {ORDINARY_BUDGET})",
         )
 
 
@@ -319,6 +358,7 @@ def _system_prompt(
     workspace: Path,
     profile: DurableProviderProfile,
     settings: SettingsManager,
+    tools: dict[str, ToolRegistration] | None,
 ) -> str:
     from pipy_harness.product_durable import ordinary_system_prompt
 
@@ -326,6 +366,7 @@ def _system_prompt(
         workspace,
         profile,
         not getattr(args, "no_context_files", False),
+        tools=tools,
         settings=settings,
         system_prompt_source=getattr(args, "system_prompt", None),
         append_sources=getattr(args, "append_system_prompt", None),
@@ -343,43 +384,36 @@ def _open(
     from pipy_harness.product_durable import open_store
 
     workspace = selection.workspace.resolve()
+    tools = bound_tools(args, settings)
     if selection.kind == "memory":
-        prompt = _system_prompt(args, workspace, profile, settings)
+        prompt = _system_prompt(args, workspace, profile, settings, tools)
         sync = create_memory_sync_session(
-            workspace=workspace, profile=profile, tools={}, system_prompt=prompt
+            workspace=workspace,
+            profile=profile,
+            tools=tools,
+            system_prompt=prompt,
+            tool_stops=True,
         )
         return DurableBackedProductSession(sync, profile, observer, _stderr)
     if selection.action == "new":
-        from pipy_harness.native.agent.request import snapshot_provider_request
-        from pipy_harness.native.models import ProviderRequest
         from pipy_harness.native.session_discovery import create_session_store
 
         assert selection.session_id is not None and selection.path is not None
-        prompt = _system_prompt(args, workspace, profile, settings)
-        template = snapshot_provider_request(
-            ProviderRequest(
-                prompt,
-                "",
-                profile._selection[0],
-                profile._selection[1],
-                workspace,
-                available_tools=(),
-            )
-        )
         create_session_store(
             selection.bucket,
             selection.session_id,
             workspace=workspace,
             profile=profile,
             path=selection.path,
-            tools={},
-            request_template=template,
+            tools=tools,
+            system_prompt=_system_prompt(args, workspace, profile, settings, tools),
+            tool_stops=True,
         )
     session = open_store(
         selection,
         workspace=workspace,
         provider=profile,
-        tools={},
+        tools=tools,
         settings=None,
         resources=None,
         observer=observer,
@@ -515,4 +549,4 @@ def _report(result: CodingSessionResultSnapshot, app_mode: str) -> int:
     return 0
 
 
-__all__ = ["headless_profile", "run_headless_durable"]
+__all__ = ["bound_tools", "headless_profile", "run_headless_durable"]
