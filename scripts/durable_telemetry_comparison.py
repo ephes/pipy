@@ -149,10 +149,10 @@ RUNNER = "node_modules/vitest/vitest.mjs"
 
 
 def _files(snapshot: Path) -> set[str]:
-    """Every file in the snapshot. A symlink, to a file or a directory, must
-    resolve to an existing entry inside the snapshot, so a symlinked
-    directory's files are listed under its target (workspace links are
-    checked against the lockfile by ``installed_dependencies``)."""
+    """Every file in the snapshot, each a regular file. A symlink, to a file
+    or a directory, must resolve to an existing entry inside the snapshot,
+    so a symlinked directory's files are listed under its target (workspace
+    links are checked against the lockfile by ``installed_dependencies``)."""
     root = snapshot.resolve()
     found = set()
     for parent, dirs, names in os.walk(snapshot):
@@ -163,45 +163,71 @@ def _files(snapshot: Path) -> set[str]:
                 if not target.is_relative_to(root) or not target.exists():
                     raise o.EvidenceError("Reference link escapes the snapshot")
         for name in names:
+            if not (Path(parent) / name).is_file():
+                raise o.EvidenceError("Reference file is not a regular file")
             found.add(str((Path(parent) / name).relative_to(snapshot)))
     return found
 
 
+def _inventory(reference: Path, name: str) -> dict[str, str]:
+    inventory = o.load(reference / name)
+    if type(inventory) is not dict or not all(
+        type(path) is str and type(digest) is str for path, digest in inventory.items()
+    ):
+        raise o.EvidenceError("Reference inventory incomplete")
+    return inventory
+
+
 def verified_snapshot(reference: Path, sources: dict[str, str]) -> Path:
-    """The snapshot of a pinned reference run the parent attests whose
-    inventories (sources, installed dependencies, the reference adapters)
-    list every file the snapshot holds, the pinned Pi sources at the
-    manifest's digests and the Vitest runner among them, each verified at
-    its digest: nothing a test run can import is unverified."""
+    """The snapshot of a pinned reference run, checked in two steps.
+
+    First its shape, before any of its files is read: the snapshot is a
+    directory, not a link; every symlink in it stays inside; every file is
+    a regular file the source, dependency or adapter inventory lists, and
+    the inventories list nothing else. Then its evidence: the parent's own
+    attestation (the run's identity, every case's result and evidence, the
+    archive, adapters, installed dependencies), the receipt's schema, the
+    parent manifest's pinned sources (``package-lock.json`` included), the
+    inventories' digests in the receipt, the pinned Pi sources and the
+    Vitest runner listed, and every listed file at its digest.
+
+    The installed dependencies' files are bound to the run that installed
+    them (``npm ci`` from the pinned lockfile, its inventory's digest in the
+    receipt), not to a digest pinned here: the installation is
+    platform-specific, and the reference directory is the operator's own
+    output of the pinned runner."""
 
     reference = reference.resolve()
-    # The parent's own attestation: the run's identity, every case's result,
-    # traces, projections, fixtures, module resolutions and commands, the
-    # archive, sources, adapters and installed dependencies.
-    receipt = o.acceptance.attest_reference(o, reference, o.manifest(), o.FIXTURES)
     snapshot = reference / "snapshot"
-    inventories = []
-    for filename, field in [
+    if snapshot.is_symlink() or not snapshot.is_dir():
+        raise o.EvidenceError("Reference snapshot must be a directory")
+    source = _inventory(reference, "source-sha256.json")
+    dependency = _inventory(reference, "dependency-sha256.json")
+    parent = o.manifest()
+    adapters = {
+        entry["destination"]: entry["sha256"] for entry in parent["adapters"].values()
+    }
+    if (
+        _files(snapshot) != set(source) | set(dependency) | set(adapters)
+        or any(source.get(name) != digest for name, digest in sources.items())
+        or RUNNER not in dependency
+    ):
+        raise o.EvidenceError("Reference inventory incomplete")
+    receipt = o.acceptance.attest_reference(o, reference, parent, o.FIXTURES)
+    if receipt.get("schema_version") != 2:
+        raise o.EvidenceError("Verified pinned reference required")
+    for name, field in [
         ("source-sha256.json", "source_inventory_sha256"),
         ("dependency-sha256.json", "dependency_inventory_sha256"),
     ]:
-        inventory = reference / filename
-        if o.sha(inventory) != receipt.get(field):
+        if o.sha(reference / name) != receipt.get(field):
             raise o.EvidenceError("Reference inventory changed")
-        inventories.append(o.load(inventory))
-    source, dependency = inventories
-    adapters = {
-        entry["destination"]: entry["sha256"] for entry in receipt["adapters"].values()
-    }
-    if (
-        type(source) is not dict
-        or type(dependency) is not dict
-        or any(source.get(name) != digest for name, digest in sources.items())
-        or RUNNER not in dependency
-        or _files(snapshot) != set(source) | set(dependency) | set(adapters)
+    for inventory in (
+        parent["reference"]["source_sha256"],
+        source,
+        dependency,
+        adapters,
     ):
-        raise o.EvidenceError("Reference inventory incomplete")
-    for inventory in (source, dependency, adapters):
         o.verify_sources(snapshot, inventory)
     return snapshot
 

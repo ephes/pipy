@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import shutil
 import sys
 from pathlib import Path
 from typing import Any
@@ -55,34 +57,18 @@ def test_a_changed_closure_file_refuses(monkeypatch):
         m.manifest()
 
 
-def test_an_unverified_reference_refuses(tmp_path):
-    (tmp_path / "run.json").write_text(json.dumps({"status": "failed"}))
-    with pytest.raises(m.o.EvidenceError, match="Incomplete fresh reference"):
-        m.verified_snapshot(tmp_path, {})
-
-
-def test_the_parent_attests_the_reference_run(tmp_path, monkeypatch):
-    """The parent's attestation runs first; its refusal is the script's."""
-    seen = []
-
-    def attest(o, folder, config, fixtures):
-        seen.append((folder, config, fixtures))
-        raise m.o.EvidenceError("Case result drift")
-
-    monkeypatch.setattr(m.o.acceptance, "attest_reference", attest)
-    with pytest.raises(m.o.EvidenceError, match="Case result drift"):
-        m.verified_snapshot(tmp_path, {})
-    assert seen == [(tmp_path.resolve(), m.o.manifest(), m.o.FIXTURES)]
-
-
 ADAPTERS = {a["destination"]: a["sha256"] for a in m.o.manifest()["adapters"].values()}
 SOURCE, DEPENDENCY = {"a.ts": "1" * 64}, {m.RUNNER: "1" * 64}
+PINNED = m.o.manifest()["reference"]["source_sha256"]
 
 
-def _reference(tmp_path, monkeypatch, source, dependency, *, extra=()):
-    """A reference the parent attests (its attestation replaced) whose
-    snapshot holds the inventories' files, the adapters and ``extra``."""
+def _reference(tmp_path, monkeypatch, source, dependency, *, extra=(), receipt=None):
+    """A reference whose snapshot holds the inventories' files, the adapters
+    and ``extra``. Unless ``receipt`` is False, the parent's attestation is
+    replaced: it is recorded and returns the receipt (default: version 2
+    with the inventories' digests)."""
     snapshot = tmp_path / "snapshot"
+    snapshot.mkdir(parents=True)
     for name in [*source, *dependency, *ADAPTERS, *extra]:
         (snapshot / name).parent.mkdir(parents=True, exist_ok=True)
         (snapshot / name).write_text("")
@@ -91,13 +77,59 @@ def _reference(tmp_path, monkeypatch, source, dependency, *, extra=()):
         ("dependency-sha256.json", dependency),
     ):
         (tmp_path / name).write_text(json.dumps(value))
-    receipt = {
-        "adapters": m.o.manifest()["adapters"],
-        "source_inventory_sha256": m.o.sha(tmp_path / "source-sha256.json"),
-        "dependency_inventory_sha256": m.o.sha(tmp_path / "dependency-sha256.json"),
-    }
-    monkeypatch.setattr(m.o.acceptance, "attest_reference", lambda *_: receipt)
-    return tmp_path
+    attested: list[Any] = []
+    if receipt is not False:
+        value = (
+            receipt
+            if receipt is not None
+            else {
+                "schema_version": 2,
+                "source_inventory_sha256": m.o.sha(tmp_path / "source-sha256.json"),
+                "dependency_inventory_sha256": m.o.sha(
+                    tmp_path / "dependency-sha256.json"
+                ),
+            }
+        )
+
+        def attest(o, folder, config, fixtures):
+            attested.append((folder, config, fixtures))
+            return value
+
+        monkeypatch.setattr(m.o.acceptance, "attest_reference", attest)
+    return tmp_path, attested
+
+
+def test_an_unverified_reference_refuses(tmp_path, monkeypatch):
+    reference, _ = _reference(tmp_path, monkeypatch, SOURCE, DEPENDENCY, receipt=False)
+    (reference / "run.json").write_text(json.dumps({"status": "failed"}))
+    with pytest.raises(m.o.EvidenceError, match="Incomplete fresh reference"):
+        m.verified_snapshot(reference, SOURCE)
+
+
+def test_the_parent_attests_the_reference_run(tmp_path, monkeypatch):
+    """The parent's attestation of the reference run; its refusal is the
+    script's."""
+    reference, _ = _reference(tmp_path, monkeypatch, SOURCE, DEPENDENCY)
+    seen = []
+
+    def attest(o, folder, config, fixtures):
+        seen.append((folder, config, fixtures))
+        raise m.o.EvidenceError("Case result drift")
+
+    monkeypatch.setattr(m.o.acceptance, "attest_reference", attest)
+    with pytest.raises(m.o.EvidenceError, match="Case result drift"):
+        m.verified_snapshot(reference, SOURCE)
+    assert seen == [(reference.resolve(), m.o.manifest(), m.o.FIXTURES)]
+
+
+@pytest.mark.parametrize("version", [None, 1, 3, "2"])
+def test_an_unsupported_receipt_version_refuses(tmp_path, monkeypatch, version):
+    receipt = {} if version is None else {"schema_version": version}
+    reference, _ = _reference(
+        tmp_path, monkeypatch, SOURCE, DEPENDENCY, receipt=receipt
+    )
+    with pytest.raises(m.o.EvidenceError, match="Verified pinned reference required"):
+        m.verified_snapshot(reference, SOURCE)
 
 
 @pytest.mark.parametrize(
@@ -114,19 +146,51 @@ def _reference(tmp_path, monkeypatch, source, dependency, *, extra=()):
         (SOURCE, DEPENDENCY, ("node_modules/vitest/dist/unlisted.js",)),
     ],
 )
-def test_an_incomplete_reference_inventory_refuses(
+def test_an_incomplete_reference_inventory_refuses_before_attestation(
     tmp_path, monkeypatch, source, dependency, extra
 ):
-    reference = _reference(tmp_path, monkeypatch, source, dependency, extra=extra)
+    reference, attested = _reference(
+        tmp_path, monkeypatch, source, dependency, extra=extra
+    )
     with pytest.raises(m.o.EvidenceError, match="Reference inventory incomplete"):
         m.verified_snapshot(reference, SOURCE)
+    assert attested == []
+
+
+def test_an_inventory_path_outside_the_snapshot_refuses(tmp_path, monkeypatch):
+    """A listed path no snapshot file has (outside it, say) is never read."""
+    reference, attested = _reference(tmp_path, monkeypatch, SOURCE, DEPENDENCY)
+    (reference / "source-sha256.json").write_text(
+        json.dumps({**SOURCE, "../outside.ts": "1" * 64})
+    )
+    with pytest.raises(m.o.EvidenceError, match="Reference inventory incomplete"):
+        m.verified_snapshot(reference, SOURCE)
+    assert attested == []
+
+
+def test_a_linked_snapshot_refuses(tmp_path, monkeypatch):
+    outside, _ = _reference(tmp_path / "outside", monkeypatch, SOURCE, DEPENDENCY)
+    reference, attested = _reference(tmp_path / "ref", monkeypatch, SOURCE, DEPENDENCY)
+    shutil.rmtree(reference / "snapshot")
+    (reference / "snapshot").symlink_to(outside / "snapshot", target_is_directory=True)
+    with pytest.raises(m.o.EvidenceError, match="snapshot must be a directory"):
+        m.verified_snapshot(reference, SOURCE)
+    assert attested == []
+
+
+def test_a_special_file_refuses_before_it_is_read(tmp_path, monkeypatch):
+    reference, attested = _reference(tmp_path, monkeypatch, SOURCE, DEPENDENCY)
+    os.mkfifo(reference / "snapshot/pipe")
+    with pytest.raises(m.o.EvidenceError, match="not a regular file"):
+        m.verified_snapshot(reference, SOURCE)
+    assert attested == []
 
 
 @pytest.mark.parametrize("kind", ["file", "directory", "dangling"])
 def test_a_link_out_of_the_snapshot_refuses(tmp_path, monkeypatch, kind):
     """A symlink whose target is outside the snapshot (or missing) is
     refused, also a directory link whose files no walk would list."""
-    reference = _reference(tmp_path / "ref", monkeypatch, SOURCE, DEPENDENCY)
+    reference, attested = _reference(tmp_path / "ref", monkeypatch, SOURCE, DEPENDENCY)
     outside = tmp_path / "outside"
     outside.mkdir()
     (outside / "code.js").write_text("")
@@ -139,17 +203,41 @@ def test_a_link_out_of_the_snapshot_refuses(tmp_path, monkeypatch, kind):
     link.symlink_to(target, target_is_directory=kind == "directory")
     with pytest.raises(m.o.EvidenceError, match="Reference link escapes"):
         m.verified_snapshot(reference, SOURCE)
+    assert attested == []
 
 
-def test_a_link_inside_the_snapshot_is_listed_under_its_target(tmp_path, monkeypatch):
+def test_a_verified_reference_checks_every_file_and_the_pinned_sources(
+    tmp_path, monkeypatch
+):
+    """After the attestation: the manifest's pinned sources (its lockfile
+    included), then every inventoried file at its digest; a symlinked
+    directory inside the snapshot is listed under its target."""
     checked = []
-    reference = _reference(tmp_path, monkeypatch, SOURCE, DEPENDENCY)
+    reference, attested = _reference(tmp_path, monkeypatch, SOURCE, DEPENDENCY)
     (reference / "snapshot/node_modules/linked").symlink_to(
         reference / "snapshot/node_modules/vitest", target_is_directory=True
     )
     monkeypatch.setattr(m.o, "verify_sources", lambda _, listed: checked.append(listed))
     assert m.verified_snapshot(reference, SOURCE) == reference.resolve() / "snapshot"
-    assert checked == [SOURCE, DEPENDENCY, ADAPTERS]
+    assert len(attested) == 1
+    assert "package-lock.json" in PINNED
+    assert checked == [PINNED, SOURCE, DEPENDENCY, ADAPTERS]
+
+
+def test_a_changed_inventory_refuses(tmp_path, monkeypatch):
+    reference, _ = _reference(
+        tmp_path,
+        monkeypatch,
+        SOURCE,
+        DEPENDENCY,
+        receipt={
+            "schema_version": 2,
+            "source_inventory_sha256": "0" * 64,
+            "dependency_inventory_sha256": "0" * 64,
+        },
+    )
+    with pytest.raises(m.o.EvidenceError, match="Reference inventory changed"):
+        m.verified_snapshot(reference, SOURCE)
 
 
 # -- a synthetic Vitest run --------------------------------------------------------

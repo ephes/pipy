@@ -935,13 +935,22 @@ delivered revision's gates.
   (`storage-memory-v1`, `storage-sqlite-v1`). The acceptance's scenario
   bullet and decision 12 are revised accordingly (review 2): Pi's SQLite
   telemetry is not captured.
-- **A complete reference** (reviews 2 and 3): the parent's own
-  `attest_reference` verifies the reference run (identity, every case's
-  result and evidence, archive, sources, adapters, installed dependencies
-  and their workspace links); the source, dependency and adapter
-  inventories must list exactly the snapshot's files, each verified, and
-  every symlink must resolve inside the snapshot, so nothing Vitest
-  imports is unverified. Vitest's
+- **A complete reference** (reviews 2 to 4): before any snapshot file is
+  read, the snapshot must be a directory (not a link), every symlink in
+  it must resolve inside it, every file must be a regular file, and the
+  source, dependency and adapter inventories must list exactly those
+  files. Then the parent's own `attest_reference` verifies the run
+  (identity, every case's result and evidence, archive, adapters,
+  installed dependencies and their workspace links), the receipt must be
+  schema 2, the parent manifest's pinned sources (`package-lock.json`
+  included) and every inventoried file must match their digests.
+  Limit, named on purpose: the installed dependencies' files are bound to
+  the run that installed them (`npm ci` from the pinned lockfile, which
+  checks each package's integrity; the inventory's digest in the
+  receipt), not to digests pinned in this repository, since the
+  installation is platform-specific (darwin-arm64 binaries); the
+  reference directory is trusted as the operator's own output of the
+  pinned runner, as for every other phase. Vitest's
   results must name the three files under the snapshot's
   `packages/durable`.
 - **Native runs each case's steps** (`telemetry_comparison_native.py`),
