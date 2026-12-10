@@ -524,7 +524,9 @@ def test_continuing_applies_this_invocations_thinking_level(
 ):
     """As an ordinary ``-c --thinking``: the store binds provider, model and
     API; the thinking level is the invocation's. The real profile builder
-    resolves ``--thinking``; only its transport is replaced."""
+    resolves ``--thinking`` for the selected catalog model; the test copies
+    that level into the offline fixture profile (another model and
+    transport) and checks the continued session sends it."""
     reasoning = NativeModelSpec(
         "openai", "gpt-test", "Test", "openai-completions", reasoning=True
     )
