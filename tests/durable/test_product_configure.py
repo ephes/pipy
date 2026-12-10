@@ -511,8 +511,35 @@ def test_configuration_during_a_model_change_reads_one_revision(tmp_path):
 
 def test_a_refused_model_change_leaves_the_bound_profile(tmp_path):
     """Two model changes queued while the first model is bound: the first
-    commits, a submission makes the second refuse ``busy``, and the
-    configuration and the next request keep the first change's profile."""
+    commits, a submission makes the second (to a third model) refuse
+    ``busy``, and the configuration and the next request keep the first
+    change's profile."""
+    higher = replace(REASONING, model_id="gpt-other")
+    third = replace(REASONING, model_id="gpt-third")
+
+    async def run():
+        wire = Script()
+        async with await create(tmp_path, wire, REASONING, thinking="low") as product:
+            high = make_profile(tmp_path, wire, higher, thinking="high")
+            low = make_profile(tmp_path, wire, third, thinking="low")
+            await product.configure(profile=high)
+            await product.submit("first")
+            # The second change passed its own idle check before the first
+            # committed; under the control it finds the run live.
+            with pytest.raises(DurableProductError, match="busy"):
+                await product._owned(lambda: product._rebind_model(low, {}))
+            configured = await product.configuration()
+            assert (configured.model, configured.thinking) == ("gpt-other", "high")
+            await product.resume()
+            assert wire.bodies[0]["reasoning_effort"] == "high"
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+
+
+def test_a_queued_change_to_the_bound_model_only_stores_its_fields(tmp_path):
+    """Two model changes to the same model queued while the first model is
+    bound: the second finds it bound under the control, stores only its
+    settings and keeps the first change's profile and header."""
     higher = replace(REASONING, model_id="gpt-other")
 
     async def run():
@@ -521,12 +548,14 @@ def test_a_refused_model_change_leaves_the_bound_profile(tmp_path):
             high = make_profile(tmp_path, wire, higher, thinking="high")
             low = make_profile(tmp_path, wire, higher, thinking="low")
             await product.configure(profile=high)
+            header = await product._read(product._header)
+            await product._owned(
+                lambda: product._rebind_model(low, {"followUpMode": "all"})
+            )
+            assert await product._read(product._header) == header
+            configured = await product.configuration()
+            assert (configured.thinking, configured.follow_up_mode) == ("high", "all")
             await product.submit("first")
-            # The second change passed its own idle check before the first
-            # committed; under the control it finds the run live.
-            with pytest.raises(DurableProductError, match="busy"):
-                await product._owned(lambda: product._rebind_model(low, {}))
-            assert (await product.configuration()).thinking == "high"
             await product.resume()
             assert wire.bodies[0]["reasoning_effort"] == "high"
 

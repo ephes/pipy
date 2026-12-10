@@ -2575,7 +2575,9 @@ class DurableProductSession:
     ) -> None:
         """Under the control: one commit rebinds the header's selection (the
         previous one kept in ``bindings`` for the runs it seeded) and stores
-        ``fields``; then the built-in definitions follow the new profile."""
+        ``fields``; then the built-in definitions follow the new profile. A
+        selection already bound (an earlier queued change) only stores
+        ``fields``, like the same profile again."""
         storage = self._session._owner.storage
 
         def template(value: Tree) -> AgentProviderRequestSnapshot:
@@ -2596,8 +2598,12 @@ class DurableProductSession:
             except DurableProductError:
                 raise DurableProductError("incompatible") from None
 
-        async def rebind(tx: AsyncTx) -> None:
+        async def rebind(tx: AsyncTx) -> bool:
             value = self._header()
+            if value["selection"] == list(profile._selection):
+                if fields:
+                    await self._write_settings(tx, fields)
+                return False
             rows = tasks(storage)
             if self._live_tasks():
                 raise DurableProductError("busy")
@@ -2618,13 +2624,21 @@ class DurableProductSession:
             if fields:
                 await self._write_settings(tx, fields)
             self._rebinding = profile
+            return True
 
         try:
-            await self._paused_commit(rebind)
+            rebound = await self._paused_commit(rebind)
         finally:
             self._rebinding = None
+        if rebound:
+            await self._follow_profile(profile)
+
+    async def _follow_profile(self, profile: DurableProviderProfile) -> None:
+        """After a committed model change: the compaction and the open
+        scheduler's built-in definitions follow ``profile``."""
         value = await self._read(self._header)
-        self._profile = profile
+        # The header listener took the profile when the binding published.
+        assert self._profile is profile
         self._compaction = profile._compaction_definition(self._settings)
         if self._scheduler is not None:
             from .native.durable.definition_publication import rebind_builtins

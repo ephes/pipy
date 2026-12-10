@@ -530,7 +530,9 @@ Decided in the slice:
    rebinds the three built-in
    definitions (generation, tool, compaction) with the new recovery catalog
    (`definition_publication.rebind_builtins`, refused while the scheduler
-   runs anything). The same profile again writes nothing. Openers that
+   runs anything). A profile for the selection already bound writes no
+   binding, also when a queued change finds it bound under the control: it
+   stores only the requested settings and keeps the bound profile. Openers that
    predate `bindings` refuse such a store `incompatible` (they would check
    old runs against the new template). A reopen names a profile for the
    current selection, as before (`incompatible` otherwise).

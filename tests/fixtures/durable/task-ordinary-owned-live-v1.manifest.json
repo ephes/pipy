@@ -3,7 +3,7 @@
   "phase": "task-ordinary-owned-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_migration": "ed288d47eaf2b52961c4b2fe7dd6f9cd53ce68f5ab4d6a34aa0c3e2b8c2da83c"
+    "orphan_missing_migration": "32e887af6af3a5c3347fca4ed3b782c4252c28384d83675cef3aeb467073a990"
   },
   "closure": {
     "CHANGELOG.md": "8c446367a27a9badc1a93cc0dca06553f897105fc856c8c2e5999d8174657ab4",
@@ -139,7 +139,7 @@
     "src/pipy_harness/capture.py": "b7dad7389afa4b791cb5114f08f8718e7865e0647c48be01ef831380a674dc78",
     "src/pipy_harness/cli.py": "e7a60cbb81a79963a0001e90a14cd858e626ee783f30c35a05b59715111d66e7",
     "src/pipy_harness/durable_cli.py": "eadaf4f891f0a24460f1ef5f3c517531ccbb4d7bea423ef0b94dfc67ac3757c1",
-    "src/pipy_harness/durable_product_api.py": "2524c60ac587bd451b7f87da13ea3c8b41e0c97721d5af926414c5b407204362",
+    "src/pipy_harness/durable_product_api.py": "cc2ac54c6e3574a85facf3fe93e2286a218ce04bc2350afe289ab9cc1cedb3a1",
     "src/pipy_harness/exit_signals.py": "608a9c7f2cbb0f3e7439d1c3de58ae6a0dbf7005f29d70e0575ec5fd566f89c8",
     "src/pipy_harness/extensions.py": "24695c5d4c50704330badf3111616134f707a9c93cdcd036fdd7215d1d3594c3",
     "src/pipy_harness/models.py": "bf55b18a0f105b871eeada3a14fc9b84d7b059a3a014dd395434315989156ef3",
