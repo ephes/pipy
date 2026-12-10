@@ -50,6 +50,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
   live. The interim errors "cannot resume: resuming a script is not
   supported yet" and "cannot resume past its journal yet" are gone. See
   `docs/durable-tools.md`.
+- Durable telemetry records each phase's `pi.durable.phase.duration` and
+  counts live tasks in `pi.durable.tasks.active` (DE39e): a task counts in
+  when it is created or loaded at open and out when it ends, close counts
+  every live task out, and a reopen counts the live ones in again, under
+  the label each was counted in with. A throwing telemetry adapter is
+  reported as `host_error` with callback `telemetry` at every call site and
+  never changes what is stored. See `docs/durable-telemetry.md`.
 - Durable task phases record content-free `pi.durable.phase` spans under
   their task's stored trace when the Session has a telemetry adapter: a
   phase after a reopen or crash joins its original trace and is marked

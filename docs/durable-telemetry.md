@@ -144,6 +144,48 @@ spelling (`tool.call_id`), and no number other than a record ID, schema
 value, count or duration, comes from stored or caller data. Propagation
 carriers stored in tasks reach the adapter only as `extract`'s argument.
 
+## Metrics and their lifetime
+
+Each phase span records one `pi.durable.phase.duration` measurement (DE39e),
+in milliseconds from `time.perf_counter()`, before the span ends, with the
+span as its exemplar context. Its labels are the span's `task.name`
+(`task`), `phase` and `outcome`. A duration is never stored or compared.
+
+`pi.durable.tasks.active` counts the scheduler's live tasks, labelled
+`task` with the name of the definition registered for the task's kind (the
+scheduler's definitions, or with an agent source its registry's current
+snapshot), else `unresolved`. A task counts in once, when a publication
+first shows it live in this scheduler (it was created) or when the
+scheduler loads it at open, and counts out when a publication ends it. A
+close listener counts every remaining live task out, and nothing counts
+after it, so the sum per label is 0 after `close`, also after a Session
+failure. A reopened store counts its live tasks in again, also after a
+crash. A task counts out under the label it counted in with, so a definition
+unregistered while its task is live does not split the series. Metric labels
+never hold an ID. With the default NOOP adapter nothing is counted or kept.
+
+## Containment
+
+Telemetry cannot change what durable does or stores (DE39e). Every adapter
+call durable makes (`start_span`, span attributes, events, links, status,
+`end`, `inject`, `extract`, the counter, the gauge and the histogram) is
+contained: a raise is reported once as `host_error` with callback
+`telemetry`, and the work goes on. A raising `start_span` gives a NOOP span,
+a raising `extract` the Session's root, and a raising `inject` no carrier.
+A publication's events and gauge updates happen after the commit stored, so
+the commit resolves, views and host observers advance, and the stored state
+is the same as with NOOP except for the carriers a working `inject`
+returned. A report's own counter or event that raises is dropped without
+another report, after `on_report` got the report, so a failing adapter
+cannot loop. An `inject` result that is not a string-to-string
+object (a number value, a list, keys that are distinct in Python but equal
+in UTF-16) is a telemetry failure: the record is stored without the carrier
+or link. `None` and `{}` mean no carrier and report nothing.
+
+An own commit observer that throws after a commit stored fails the Session,
+but the commit's entry and submission events were already recorded on its
+caller's span, and host observers still receive the publication.
+
 ## Adapter contract
 
 Implement `TelemetryContext.start_span(options)` and the recording methods

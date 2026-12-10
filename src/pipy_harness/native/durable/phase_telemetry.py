@@ -25,7 +25,8 @@ literal, never the fault's text or an orphan reason.
 from __future__ import annotations
 
 import threading
-from collections.abc import Awaitable, Callable, Mapping
+import time
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from ..telemetry import (
@@ -41,12 +42,15 @@ from .scheduler_reports import when_stored
 from .task_values import identity
 
 if TYPE_CHECKING:
+    from .records import TaskRecord
     from .scheduler import TaskScheduler, _Invocation
     from .telemetry import DurableTelemetry
 
 T = TypeVar("T")
 Tree = dict[str, Any]
 UNRESOLVED = "unresolved"
+ACTIVE = "pi.durable.tasks.active"
+DURATION = "pi.durable.phase.duration"
 # The fixed status of a phase whose task ended this way (decision 10).
 _ERRORS = {
     "faulted": SpanStatus("error", "task_faulted", "Task faulted"),
@@ -67,6 +71,27 @@ def phase_label(names: Mapping[bytes, str], checkpoint: object) -> str:
     return names.get(identity(phase), UNRESOLVED)
 
 
+def task_label(scheduler: TaskScheduler, kind: object) -> str:
+    """A stored task kind as the name of the definition registered for it
+    (the scheduler's definitions, or with an agent source its registry's
+    current snapshot), else ``unresolved`` (decision 10)."""
+    if type(kind) is not str:
+        return UNRESOLVED
+    key = identity(kind)
+    with scheduler._guard:
+        generation = scheduler._definition_generation
+    found = generation.definitions.get(key)
+    if found is not None:
+        return found.name
+    agent = scheduler._agent
+    if agent is not None:
+        published = agent.registry.snapshot().extension_tasks()
+        for _task, declaration, _extension in published:
+            if identity(declaration.name) == key:
+                return declaration.name
+    return UNRESOLVED
+
+
 def first_links(row: Tree) -> tuple[dict[str, str], ...]:
     """Pi ``createInvocation``: the run links of a task that never ran
     (no ``startedAt``) go to its first invocation's phases. The record
@@ -85,8 +110,9 @@ def first_links(row: Tree) -> tuple[dict[str, str], ...]:
 
 
 class PhaseTracer:
-    """One scheduler's phase spans: the tasks loaded at open that have not
-    run yet in this process (``resumed``) and its own attempt counts."""
+    """One scheduler's phase spans and metrics: the tasks loaded at open
+    that have not run yet in this process (``resumed``), its own attempt
+    counts, and the live tasks ``pi.durable.tasks.active`` counted in."""
 
     def __init__(self, telemetry: DurableTelemetry) -> None:
         self._telemetry = telemetry
@@ -95,19 +121,73 @@ class PhaseTracer:
         self._attempts: dict[int, dict[tuple[str, str], int]] = {}
         # The registered tool each tool task's call last resolved to here.
         self._tools: dict[int, str] = {}
+        # Pi ``#live`` as far as the gauge goes: each live task counted in,
+        # with the label it was counted under (decision 10), until it is
+        # counted out at its terminal publication or at close (``seal``).
+        self._active: dict[int, str] = {}
+        self._sealed = False
 
     @property
     def enabled(self) -> bool:
         return self._telemetry.root is not NOOP_TELEMETRY_CONTEXT
 
-    def loaded(self, rows: list[Tree]) -> None:
-        """Pi ``#resumed``: every live task loaded at open."""
+    def loaded(self, scheduler: TaskScheduler, rows: list[Tree]) -> None:
+        """Pi ``#resumed`` and ``#track``: every live task loaded at open is
+        resumed and counted in."""
+        if not self.enabled:
+            return
+        live = [row for row in rows if row["state"]["status"] in _LIVE]
+        with self._lock:
+            self._resumed.update(row["id"] for row in live)
+        self._count_in(scheduler, [(row["id"], row) for row in live])
+
+    def _count_in(
+        self, scheduler: TaskScheduler, tasks: Iterable[tuple[int, Tree | TaskRecord]]
+    ) -> None:
+        counted = []
+        for task_id, row in tasks:
+            with self._lock:
+                if self._sealed or task_id in self._active:
+                    continue
+            # A record is read only for a task not counted yet.
+            kind = (row if isinstance(row, dict) else row.to_tree())["kind"]
+            label = task_label(scheduler, kind)
+            with self._lock:
+                if self._sealed or task_id in self._active:
+                    continue
+                self._active[task_id] = label
+            counted.append(label)
+        for label in counted:
+            self._telemetry.measure(ACTIVE, 1, {"task": label})
+
+    def _count_out(self, labels: list[str]) -> None:
+        for label in labels:
+            self._telemetry.measure(ACTIVE, -1, {"task": label})
+
+    def published(
+        self, scheduler: TaskScheduler, updates: list[TaskRecord], terminal: set[int]
+    ) -> None:
+        """A publication's task records (``terminal``: those it ended). A
+        task new here and live is counted in (Pi ``#track``: created, or
+        first seen); one published terminal is counted out under its
+        recorded label, and its bookkeeping ends."""
+        self.settled(terminal)
         if not self.enabled:
             return
         with self._lock:
-            self._resumed.update(
-                row["id"] for row in rows if row["state"]["status"] in _LIVE
-            )
+            ended = [self._active.pop(i) for i in terminal if i in self._active]
+        self._count_out(ended)
+        fresh = [(r.id, r) for r in updates if r.id not in terminal]
+        self._count_in(scheduler, fresh)
+
+    def seal(self) -> None:
+        """Close listener (Pi ``#seal``): every live task is counted out,
+        and nothing counts after it, so the sum is 0 after close."""
+        with self._lock:
+            self._sealed = True
+            ended = list(self._active.values())
+            self._active.clear()
+        self._count_out(ended)
 
     def _count(self, task_id: int, kind: str, phase: str) -> tuple[int, bool]:
         with self._lock:
@@ -169,6 +249,7 @@ class PhaseTracer:
             telemetry.link_run(span, link)
         previous, invocation.telemetry = invocation.telemetry, span
         result: list[T] = []
+        started = time.perf_counter()
         try:
             result.append(await work())
             return result[0]
@@ -179,9 +260,16 @@ class PhaseTracer:
             ended: dict[str, str] = {"outcome": outcome}
             if tool:
                 ended.update(_tool_attributes(invocation))
-            telemetry.guard(lambda: span.set_attributes(ended), None)
             try:
+                telemetry.guard(lambda: span.set_attributes(ended), None)
                 telemetry.guard(lambda: span.set_status(status), None)
+                # Pi records the phase's duration on its span, before it ends
+                # (decision 14: never stored, never compared).
+                elapsed = (time.perf_counter() - started) * 1000
+                labels = {"task": execution.definition.name, "phase": phase}
+                telemetry.measure(
+                    DURATION, elapsed, {**labels, "outcome": outcome}, span
+                )
             finally:
                 telemetry.guard(lambda: span.end(), None)
 

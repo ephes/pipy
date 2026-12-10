@@ -765,6 +765,7 @@ class TaskScheduler(TaskGraphViewing):
                 session._close_change = self._rewrite_stopped
                 session._phase_loop = self._loop
                 session._internal_listeners.add(self._observe)
+                session._close_listeners.add(self._phases.seal)
         if refused:
             self._loop.close()
             raise RuntimeError("Session already has an invocation owner or is closing")
@@ -885,7 +886,7 @@ class TaskScheduler(TaskGraphViewing):
                     and row["state"]["status"] != "terminal"
                 )
             del old
-            self._phases.loaded(rows)
+            self._phases.loaded(self, rows)
             for row in rows:
                 if row["state"]["status"] == "running":
                     pending = _state(
@@ -1348,7 +1349,7 @@ class TaskScheduler(TaskGraphViewing):
         # A failure or a new wait can publish while any phase holds the slot.
         # Reconcile marks independently of that phase's physical retirement.
         derive = run_slots.derive(watching, updates, old, _cancellation_changed)
-        self._phases.settled(terminal)
+        self._phases.published(self, updates, terminal)
         del old
         del retired
         return lambda: self._wake_after_publication(signal, derive)

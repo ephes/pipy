@@ -148,7 +148,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 | DE39b | Tagged reports and one sink: `durable/reports.py` (`Report`, `ReportTask`, the kinds, reasons and callbacks of item 5, `ReportFrom`), the Session's `on_report` replacing `reporter` and `SessionReport`, every report site of decision 7 routed through it (`AgentSource.report` removed), `TaskRuntime.report(error, from_=...)`, `safe_report` and `safe_now` containment; Pi `harness-reports.test.ts` and a kind-by-kind matrix on Memory and SQLite, `task_interrupted` with `restarts` after real SIGKILLs. | main | Done |
 | DE39c | Submit spans and stored traces: the `telemetry` keyword of the public entry points (decision 3), `pi.durable.submit` for input, continue and write admissions with root/child/link relations, the carrier written to the submission and the run's task, queued, steer and in-turn links, entry and submission events after storage only, the report event and counter wired to DE39b's sink. | DE39a, DE39b | Implemented |
 | DE39d | Phase spans: `pi.durable.phase` under the task's stored trace, `resumed` after reopen, attempt, outcome and status, tool name and call ID, checkpoint and replay events, compaction and subagent parenting, the phase span carried to nested calls and providers' call sites (decision 3); the sentinel test (decision 10). | DE39c | Implemented |
-| DE39e | Metrics, lifetime and containment: phase duration, `tasks.active` counted at creation, load, terminal settlement, close and reopen; a throwing adapter at every call site reported as `host_error`/`telemetry` with the commit standing; a chaos adapter run that gives the same stored state as NOOP (decision 11); SIGKILL and reopen with the gauge and the resumed parents. | DE39d | Open |
+| DE39e | Metrics, lifetime and containment: phase duration, `tasks.active` counted at creation, load, terminal settlement, close and reopen; a throwing adapter at every call site reported as `host_error`/`telemetry` with the commit standing; a chaos adapter run that gives the same stored state as NOOP (decision 11); SIGKILL and reopen with the gauge and the resumed parents. | DE39d | Implemented |
 | DE39f | The pinned comparison, product wiring and docs: reference phase `telemetry-v1` (Pi's three test files as scenarios on Pi and native over the faux provider, normalized traces, events, metrics and reports compared, decision 12), the product hosts' report line (decision 8), `docs/durable-telemetry.md`; closes P40, U03, U34–U36. | DE39e | Open |
 
 Order: a and b in parallel (b needs no spans: the report event and
@@ -806,6 +806,60 @@ An admission that fails records `error` without a message.
   work: a phase that faulted with a sentinel exception and a submission
   refused with one leave no sentinel in its records.
 
+### DE39e decisions (worker, 2026-12-10)
+
+- **The gauge keeps what it counted.** The phase tracer keeps, per
+  scheduler, each task it counted into `pi.durable.tasks.active` with the
+  label it counted it under (Pi's `#live`, as far as the gauge goes). A
+  publication counts a task in when it first shows it live (created, or
+  first seen) and out when it shows it terminal; the recovery commit's
+  callback counts in every live task loaded at open (Pi `#track` runs
+  there too); a close listener (Pi `#seal`) counts every kept task out and
+  stops all counting, also when the Session fails. Keyed by task ID, a
+  task is counted in at most once, whichever path sees it first, so the
+  sum per label is exactly the live count and 0 after close. With the NOOP
+  adapter nothing is kept.
+- **Gauge labels resolve against the registry as well** (decision 10):
+  the definition registered for the stored kind in the scheduler's
+  definitions, or with an agent source in its registry's current snapshot,
+  else `unresolved`. Reason: a registry change reaches the scheduler's
+  definitions through a sync posted to its loop, so a task created right
+  after an install, or loaded at open before the first sync, would
+  otherwise count as `unresolved`; reading the snapshot runs no extension
+  code. Pi labels with the stored kind; DE39f declares the difference.
+- **Phase duration** is measured around the phase and its decision
+  (decision 14) and recorded before the span ends, with the span as the
+  histogram's context, labelled with the span's `task.name`, `phase` and
+  `outcome` (Pi uses the stored kind and checkpoint phase; native's labels
+  follow decision 10).
+- **One report per raise at sites Pi does not contain.** Pi contains the
+  publication events, the gauge and a report's own counter and event; it
+  relies on a conforming adapter for `start_span`, attributes, links,
+  status, `end`, `inject`, `extract` and the histogram. Native contains
+  every one of them: each raise is one `host_error`/`telemetry` report
+  (DE39f declares it). A report's own counter or event stays dropped
+  without a report, as Pi. Instruments are created inside the guard per
+  measurement, so a throwing instrument factory is a report, not a failed
+  open (Pi creates them unguarded at construction).
+- **The chaos adapter is test tooling** (`tests/durable/telemetry_faults.py`,
+  not the package): a wrapper over the in-memory recorder that raises from
+  any adapter method on a plan (one method, or seeded at a 30% rate for
+  seeds 1–3) and logs the carriers `inject` returned or refused and the
+  carriers `extract` refused. The shared scenario is an input with its
+  generation run, a write, a refused write, a public `reset` (native's
+  synchronous submission), a refused commit and a two-phase task, with a
+  view and a host observer. Its stored state is compared with decision
+  11's fields removed; random settlement nonces and receipts' wall-clock
+  stamps, which differ between any two NOOP runs, compare as placeholders.
+- **"`end` called again later"** is tested as: durable calls `end` once
+  per span it started, and a later `end` on those spans changes no
+  recording and reports nothing.
+- **Observer failure, telemetry half.** The commit's events are recorded
+  at publication before the own observers run (as Pi's `#publish`); when
+  one throws, the Session fails with `storage_failed`, the commit's caller
+  span holds its entry event, host observers get the publication and the
+  stored entry reads back. No runtime change was needed.
+
 ## DE39f acceptance
 
 Phase `telemetry-v1`: the manifest
@@ -877,6 +931,9 @@ delivered revision's gates.
   `custom` (decision 10).
 - Malformed `inject` results are dropped with a report instead of
   reaching the record validator (decision 11).
+- Every adapter call is contained, one `host_error`/`telemetry` report per
+  raise, also at sites Pi leaves to a conforming adapter; the gauge's
+  `task` label resolves against the registry (DE39e decisions).
 - The adapter protocol has explicit `start_span`/`end`; Pi's callback
   form is the package helper `run_span` (decision 2).
 - A faulted phase's error status carries a fixed message, not the fault's
