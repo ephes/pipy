@@ -877,6 +877,12 @@ tool diagnostic matching the Harness reason was dropped; the reply-limit
 case was not replayed), round 2 ISSUES (the replay fixture's fingerprint
 divergence rows depended on timing), round 3 CLEAN.
 
+DE37b on DE37c (the rebase, decisions 42–43; the host-Python matrix above
+ran before it, and the rebase does not change the prelude) review (Codex
+`gpt-6.2-sol`, high, cumulative over the rebased slice): round 1 ISSUES (a
+call refused by its arguments alone had no `structured_output`, decision
+43), round 2 ISSUES (the release note did not say so), round 3 CLEAN.
+
 ## DE37c acceptance
 
 `tests/durable/test_durable_codemode_output.py`, Memory and SQLite, with a
