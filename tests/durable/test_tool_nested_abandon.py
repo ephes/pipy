@@ -240,10 +240,15 @@ def test_a_caller_marked_during_a_nested_call_ends_it_with_an_aborted_result(
     ended = result_of(documents, caller["id"])
     assert ended.is_error is True
     assert "[error (aborted)] Tool keyed was aborted" in ended.content
-    # The marked model-issued caller is held, as any marked model call is
-    # until its generation's abort closes the round; nothing is left running.
+    # The plain mark gives the model-issued caller its cleanup authority
+    # (DE43c4): its abort ends it without a result, and the unmarked
+    # generation keeps waiting until its own abort closes the round;
+    # nothing is left running.
     assert caller["abortRequested"] is True
-    assert caller["state"]["status"] == "pending"
+    assert caller["state"]["status"] == "terminal"
+    assert caller["state"]["outcome"] == {"status": "aborted", "reason": "interrupted"}
+    (generation_row,) = [r for r in rows if r["kind"] == "pi.generation"]
+    assert generation_row["state"]["status"] == "waiting"
     assert not [r for r in rows if r["state"]["status"] == "running"]
     assert counts(tmp_path)["calls"] == 1
 

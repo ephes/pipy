@@ -1,5 +1,6 @@
 """Real operator retries: new authority, preserved uncertainty and atomic slots."""
 
+import asyncio
 import json
 import threading
 from dataclasses import replace
@@ -327,6 +328,9 @@ def test_actual_failed_settle_receipt_is_held_never_retried(
     )
     try:
         if abort_requested:
+            # A plain mark grants cleanup authority in any conversation
+            # (DE43c4): dispatch stays off so the held receipt is examined.
+            asyncio.run(scheduler.apause())
             session.commit(lambda tx: tx.set_task({**old, "abortRequested": True}))
             old = session.commit(lambda tx: tx.task(old["id"])).to_tree()
         if frame_version != 1:

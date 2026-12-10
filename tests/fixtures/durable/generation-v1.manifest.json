@@ -3,7 +3,7 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "7d5c017a40373ddadb4cf24491f4096a821847e56733f91dc07ccc573b23b1fa"
+    "canonical-checkpoint": "1d73380bc8bb229cf3030ec88ad8c300a5e1fa5f672f155c5767459d221840af"
   },
   "closure": {
     "CHANGELOG.md": "42703a4c4cbe8e81556fbf91b3600a337208efa9da8f38b67f34406be1a662f9",
@@ -202,7 +202,7 @@
     "src/pipy_harness/native/durable/task_values.py": "a2d464280af7377cfae6e33158b4d99fd332ae73ba3c5e4c836a8152ca0f25fb",
     "src/pipy_harness/native/durable/tasks.py": "a74e2c57b1de7ba41ad8be03435b4657cf62f1d9e1348697179fb9b9faf5b941",
     "src/pipy_harness/native/durable/tool_execution.py": "86480bafd8bb4f9689da7d905487a2de4e6c3c03a537f43c545b971c82122d13",
-    "src/pipy_harness/native/durable/tool_graph.py": "5c01ffdc95b9e9c164c968ba3c188a2112e7b717f6bf06e683b3a943375c4d3c",
+    "src/pipy_harness/native/durable/tool_graph.py": "21a8246436dbcca7f34d9e5afe9f5c3b8d4fa126d0f7818b24ec26bff1339251",
     "src/pipy_harness/native/durable/tool_history.py": "577c1f0e1aa0738798cb0708aa902f5e495c136efa9055024bff742fef229fbd",
     "src/pipy_harness/native/durable/tool_output_values.py": "b1145d4fcde3a93bd59b47acd8c3e1a11abf1d75b5c44ab5b458e1b0744c22b9",
     "src/pipy_harness/native/durable/tool_progress.py": "dca80ff746f669c6a97a531853c4a05694efa3c2c93a4e4e34ef7607e53907bf",

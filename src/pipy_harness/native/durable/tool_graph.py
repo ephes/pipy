@@ -319,14 +319,12 @@ def aborted_round_slot(
     from .tool_rounds import ended_result, unstarted_result
 
     flagged = not offered
-    expected = model_input(assistant_id, call.provider_correlation_id, flagged)
-    child = next(
-        (
-            r
-            for r in rows
-            if r.get("owner") == parent["id"] and tool_row(r) and r["input"] == expected
-        ),
-        None,
+    tree = cast(Tree, found.to_tree())
+    child = _round_child(
+        parent,
+        model_input(assistant_id, call.provider_correlation_id, flagged),
+        tree,
+        rows,
     )
     slot: Tree = {"callId": call.provider_correlation_id}
     if flagged:
@@ -334,7 +332,6 @@ def aborted_round_slot(
     if child is not None:
         slot["taskId"] = child["id"]
         owned_child(parent, assistant_id, call, slot, [child])
-    tree = cast(Tree, found.to_tree())
     if child is not None and tree.get("byTaskId") == child["id"]:
         by_id = {found.id: found}
         if aborted_result_id(
@@ -361,6 +358,21 @@ def aborted_round_slot(
     if child is not None or not flagged:
         refuse()
     return _inline_slot(found, tree, parent, assistant_id, call)
+
+
+def _round_child(
+    parent: Tree, expected: Tree, tree: Tree, rows: list[Tree]
+) -> Tree | None:
+    """The call's task: the one that wrote the result, else the newest (an
+    operator's tool retry replaces the call's task with a new one of the
+    same owner and input, ``resolution._replace``)."""
+    children = [
+        r
+        for r in rows
+        if r.get("owner") == parent["id"] and tool_row(r) and r["input"] == expected
+    ]
+    writer = next((r for r in children if r["id"] == tree.get("byTaskId")), None)
+    return writer or max(children, key=lambda r: r["id"], default=None)
 
 
 def _inline_slot(

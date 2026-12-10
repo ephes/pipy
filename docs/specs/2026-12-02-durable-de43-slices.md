@@ -338,7 +338,11 @@ Decided in the slice:
    `mark_conversation` drops its reserved-root refusal (DE31h decision 44 is
    superseded), and `scheduler._ordinary_capture` reads ownership whenever a
    row is marked (one line, `scheduler.py` stays at 2420 lines;
-   `session_core.py` is unchanged). Reason: the generation's abort handler
+   `session_core.py` is unchanged). Three older tests that set a plain mark
+   on a reserved task directly see it cleaned now: `test_resolution.py` and
+   `test_resolution_races.py` pause dispatch before the mark (they examine
+   the marked row), and `test_tool_nested_abandon.py` expects the marked
+   model-issued caller `aborted` instead of held (round 4). Reason: the generation's abort handler
    already closes every phase (request, tools, finish/drain); only the
    authority was missing.
 2. **A phase's handle keeps its refusal.** `TaskConversationTx`'s handle
@@ -393,7 +397,9 @@ Decided in the slice:
    persisted field); a pre-DE25 inline result of an unoffered call, which
    the handler keeps, must be the message that writer wrote. Every round of
    an aborted generation is read this way (round 3), so no generation-written
-   result passes as a legacy inline one.
+   result passes as a legacy inline one. A call's task is the one that wrote
+   its result, else the newest of its owner and input: an operator's tool
+   retry leaves the replaced task beside its replacement (round 4).
    The tool-details ABI is unchanged.
 7. **`abort_retry`.** Refused `incompatible` in RPC and both SDKs: no
    operation cancels one retry attempt (DE17 backoff, DE19c operator
@@ -434,7 +440,7 @@ starts no resume for unmarked work, and
 result kept); each fails on the round-1 repair. Round 3: a resume before
 its preflight does not skip the checks, every persisted field and the
 `_closed_links` routing of an aborted generation's rounds; each fails on
-the round-2 repair. Core:
+the round-2 repair; round 4: the replacement of a retried call. Core:
 `test_compaction_blocking.py::test_a_conversation_abort_aborts_the_waiting_generation`
 (Pi "is aborted with its generation by Esc": compaction and generation
 both `aborted`), `test_conversation_abort.py` (a reserved root is marked

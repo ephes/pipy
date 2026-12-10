@@ -152,3 +152,36 @@ def test_a_round_of_an_aborted_generation_is_read_by_the_abort_reader(monkeypatc
     )
     with pytest.raises(DurableToolError):
         links(tampered)
+
+
+def test_the_replacement_of_a_retried_call_is_the_calls_task():
+    """An operator's tool retry leaves the original task (``aborted``/
+    ``operator_retry``) beside its replacement with the same owner and input;
+    the round's result belongs to the replacement (review round 4)."""
+    from pipy_harness.native.durable.generation_tasks import (
+        TOOL_NAME,
+        TOOL_VERSION,
+        model_input,
+    )
+    from pipy_harness.native.durable.tool_rounds import ended_result
+
+    def tool(id, outcome):
+        return {
+            "id": id,
+            "kind": TOOL_NAME,
+            "version": TOOL_VERSION,
+            "owner": PARENT["id"],
+            "conversationId": 1,
+            "input": model_input(3, "call-1", False),
+            "abortRequested": True,
+            "state": {"status": "terminal", "outcome": outcome},
+        }
+
+    replaced = tool(20, {"status": "aborted", "reason": "operator_retry"})
+    ending = {"status": "aborted", "reason": "interrupted"}
+    replacement = tool(21, ending)
+    written = ended_result(CALL, ending)
+    slot = aborted_round_slot(
+        stored(written), PARENT, 3, CALL, True, [replaced, replacement]
+    )
+    assert slot == {"callId": "call-1", "taskId": 21}

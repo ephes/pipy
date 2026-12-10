@@ -86,6 +86,9 @@ def test_abort_before_resolution_stales_then_current_abort_refuses(tmp_path):
     session, scheduler, cid, parent, old, _ = setup(tmp_path, "memory")
     try:
         target = scheduler.resolution_target(old["id"])
+        # A plain mark grants cleanup authority in any conversation (DE43c4):
+        # dispatch stays off so the marked row itself meets the resolution.
+        asyncio.run(scheduler.apause())
         session.commit(lambda tx: tx.set_task({**old, "abortRequested": True}))
         assert inspect_task(session, old["id"]).reason == "abort_requested"
         before = counts(tmp_path)

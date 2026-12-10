@@ -495,10 +495,10 @@ key (bridge U06 counts them below); any other caller never runs again.
 - **A caller marked while a nested call runs.** A tool task with an abort
   mark never resumes the nested calls it awaited in memory: they are marked
   with it, stop before their next phase, and end deepest first with an
-  `aborted` result before their caller. A model-issued caller with a mark
-  stays held as any marked model-issued call does until its generation's
-  abort closes the round; a call it tries to make after the mark is
-  refused, and nothing is left `running`.
+  `aborted` result before their caller. A model-issued caller with a plain
+  mark has its cleanup authority from it (DE43c4) and ends `aborted`
+  without a result; its generation's abort closes the round. A call it
+  tries to make after the mark is refused, and nothing is left `running`.
 - **The per-call signal.** `execute(..., signal=event)` stops only the
   caller's wait when the event is set: it raises `NestedWaitCancelled`, the
   call runs on, and the same key later returns its result. A signal set

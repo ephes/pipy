@@ -3,7 +3,7 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "a2ae9b5c35b2538894a79b893d763a4f6c7c164e473852578fa9333371a8e7e0"
+    "normal_details": "a9904d94081be76b51bc4cbb15dc6e8e8dd71889e49231c4f54a747144813f7b"
   },
   "closure": {
     "CHANGELOG.md": "42703a4c4cbe8e81556fbf91b3600a337208efa9da8f38b67f34406be1a662f9",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "f6af7979c6d1d5d621dac510a7399c4338da1e590baadcd89c84714ce10ae590",
-    "docs/durable-tools.md": "800633f8c41ef56dd82145f028661e9782515d78830c861b76b5127d1a229c3b",
+    "docs/durable-tools.md": "f0e582b6dab85e52c1a45c5bf24696f831864d27985e13beacb5f1b509849b2b",
     "docs/harness-spec.md": "57b75a6c4b9a11ca25a918722cdd6f28cbbccb91910dc0371c34210aaa6f84ac",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "6ab97b868ef1043015f7a251cc8a7525a2f25ca6f192af38bb262fe1e55de18d",
@@ -240,7 +240,7 @@
     "src/pipy_harness/native/durable/task_values.py": "a2d464280af7377cfae6e33158b4d99fd332ae73ba3c5e4c836a8152ca0f25fb",
     "src/pipy_harness/native/durable/tasks.py": "a74e2c57b1de7ba41ad8be03435b4657cf62f1d9e1348697179fb9b9faf5b941",
     "src/pipy_harness/native/durable/tool_execution.py": "86480bafd8bb4f9689da7d905487a2de4e6c3c03a537f43c545b971c82122d13",
-    "src/pipy_harness/native/durable/tool_graph.py": "5c01ffdc95b9e9c164c968ba3c188a2112e7b717f6bf06e683b3a943375c4d3c",
+    "src/pipy_harness/native/durable/tool_graph.py": "21a8246436dbcca7f34d9e5afe9f5c3b8d4fa126d0f7818b24ec26bff1339251",
     "src/pipy_harness/native/durable/tool_history.py": "577c1f0e1aa0738798cb0708aa902f5e495c136efa9055024bff742fef229fbd",
     "src/pipy_harness/native/durable/tool_output_values.py": "b1145d4fcde3a93bd59b47acd8c3e1a11abf1d75b5c44ab5b458e1b0744c22b9",
     "src/pipy_harness/native/durable/tool_progress.py": "dca80ff746f669c6a97a531853c4a05694efa3c2c93a4e4e34ef7607e53907bf",
@@ -579,10 +579,10 @@
     "tests/durable/test_provider_checkpoint.py": "2035b2abc94c716f36421a0a52fafef06d630d5fe760b06e949a6d5b59b29623",
     "tests/durable/test_records.py": "0bd8d39c1f97cf7287ea8a2b648d402efaf1e746fd8066d2d6292f4f8f2c7735",
     "tests/durable/test_reporting_comparison.py": "c20c2142295e0ac18c885bb186be7e80c9f19dd4d1e2a7072f7b549f52bfdfec",
-    "tests/durable/test_resolution.py": "0bc480f647049d9a185a9d78a63d6917cb554979411b98b7b5dbe373c374cc41",
+    "tests/durable/test_resolution.py": "0c374d7cdd8491ca6320676a9b880d7c0d9af80c109674d55639f97c77fcb2d3",
     "tests/durable/test_resolution_faults.py": "e0de0dccc8d8f0afce85f30dee16b087b0417549d29faecc35275d48cd035b96",
     "tests/durable/test_resolution_process.py": "a96fda8c07f5376cbe839afd9e4337b6fd911ecd1f84385c8e6b977de5035283",
-    "tests/durable/test_resolution_races.py": "88ccac325e9351016f05175baf2a060ba79550aa347129215cf06fdb8d6b8186",
+    "tests/durable/test_resolution_races.py": "26c223fe8b092462e4f7ca70c9a52eb888d45de548aa526853d40067b7da19a5",
     "tests/durable/test_restart_policy_runtime.py": "063d7e5a157d779f60ae76f1f835f654fead8c22a3f698cdd098e71178c4532a",
     "tests/durable/test_restart_receipt_authority.py": "37f687db936fafdb732841f5f308a7ae9e357cc253fb5457f99abaf9754c7abe",
     "tests/durable/test_restart_retained_progress.py": "72a5f2c82b1639e64f0509a09de1dbb51a58e18aa1e4abdf228007bd3d2c9773",
@@ -651,7 +651,7 @@
     "tests/fixtures/durable/storage-sqlite-v1.expected.json": "a3aca4ae346e6e5a6dc2fef61d872cc44fb80f214c40ca032d1cfda5cbe66eba",
     "tests/fixtures/durable/storage-sqlite-v1.input.json": "03aad7d636e276b3a6dd67f105c22cb81d0f51919202b53c43f0f93bce4803bf",
     "tests/fixtures/durable/storage-sqlite-workload-v1.input.json": "79d43012e682e94f15ad6ff6adef292a5bf63835d6522db7391c19842ace6111",
-    "tests/fixtures/durable/tool-details-abi-inventory.json": "bd5f3f08358364127b420a307f988cfa2e2556f5311374c41dc1481b65ba0068",
+    "tests/fixtures/durable/tool-details-abi-inventory.json": "4ec909118fb9a41b66acf664ff275ef9b0bf602fbb8a935b1d13eb485e1f476e",
     "tests/fixtures/durable/tool-details-legacy-deep-v1.json": "6ee23533f78d0f58cad27cc318c07ea00b13a8a1843900d6bc112436de22b5e0",
     "tests/fixtures/durable/tool-details-legacy-strings-v1.json": "8a66bfed257e2574c8962ec91a54331c3e8f81fafaeecec4dc68755d989a2501",
     "tests/fixtures/durable/tool-details-legacy-v1.json": "41073915b0d2416a177ac755246490e81d714e1382cbd4a0ea3e1a8224a6060e",
