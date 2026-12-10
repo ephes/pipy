@@ -1146,32 +1146,40 @@ Without the change the fixture and its manifest do not exist.
     and a global may differ between runs.
   - *Seeded kill points.* The kill points are the `_observe` events
     `journal` (result and count commits), `delivered`, `admission` and
-    `result`. Seed `n`'s first attempt dies at the `(n mod E) + 1`-th of
-    the `E` points the uninterrupted run passes, so 30 seeds cover every
-    point of each script (each has fewer than 30); each later attempt dies
-    again with probability one in three at a point the seed's generator
-    picks, and the fourth never, so some seeds are killed two or three
-    times. An attempt whose chosen point lies beyond what it reaches
-    finishes.
+    `result`, each named by its kind and occurrence (the second
+    `admission`), read from the uninterrupted run's trace. Seed `n`'s first
+    attempt dies at the `(n mod E)`-th of the `E` points (from 0), so 30
+    seeds cover every point of each script (each has at most 30); each
+    later attempt dies again with probability one in three at a point the
+    seed's generator picks, and the fourth never, so some seeds are killed
+    two or three times. How a run batches its journal commits can vary
+    (review round 1), so a point an attempt does not reach is cut at the
+    outcome's commit: every chosen kill happens, and the first attempt must
+    die at its point (or, for a `journal` point, at the outcome's commit).
   - *"Running at the kill"* is a nested child whose row is not terminal
-    after the kill and whose tool run started; each such kill allows that
-    value one more run (`echo` is replay-safe). Every other value runs
-    exactly once over all attempts.
+    after the kill and whose tool run started in the killed attempt; each
+    such kill allows that value one more run (`echo` is replay-safe). Every
+    other value runs exactly once over all attempts.
   - *The barrier from the trace.* Each attempt writes its `_observe`
     events to a file before an event can be its kill point; a rerun (a
     stored start without `result`) must show no `launch` or `admission`
     before an `idle` whose `seq` reaches the number of journal entries it
     found, and the tool log must show no run, during that attempt, of a
     call the found journal answered.
-  - *Memory.* Six seeded in-process cuts per script (any point but the
-    outcome's commit, after which an attempt returns its stored outcome),
-    on DE36a's in-process rerun harness; the host closing ends no child
-    there, so every tool runs exactly once.
+  - *Memory.* Six seeded in-process cuts per script at a delivery or an
+    admission (their occurrences do not depend on journal batching, so
+    every seed cuts; in-process journal cuts are DE36a's and DE36b's
+    `entries_after` cases, and after the outcome's commit an attempt
+    returns its stored outcome), on DE36a's in-process rerun harness; the
+    host closing ends no child there, so every tool runs exactly once.
   - *The fixture's scenarios* use the in-process harness on both backends
     (one value each). "Target" is the journaled-entry case (a global where
     the journal has a tool call: "..., but was a tool call"), "first run"
     an edited `firstIssued`, "ended too early" the within-journal case,
-    "admitted key" DE36b's release case; a rerun's `fingerprint` event
+    "admitted key" DE36b's release case, and "rerun without journal" one
+    admitted, running `gate` call followed by a live `echo` (two submitted
+    calls may pass their admissions in either order, review round 1); a
+    rerun's `fingerprint` event
     exists only when the check passed, so the fingerprint scenario's
     expected text names the first attempt's fingerprint. A cut that counts
     what it saw (`admitted_both`) is built per run.

@@ -1919,21 +1919,17 @@
               "stderr_bytes": 65536,
               "cpu_margin_seconds": 5.0
             },
-            "store": {
-              "v": 1,
-              "two": true
-            },
+            "store": {},
             "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
           }
         },
         "journal": {
           "entries": [],
-          "firstIssued": 2
+          "firstIssued": 1
         }
       },
       "foundKeys": [
-        "c1",
-        "c2"
+        "c1"
       ],
       "calls": [
         [
@@ -1947,7 +1943,7 @@
         [
           2,
           "tool",
-          "gate",
+          "echo",
           {
             "v": 2
           }
@@ -1956,7 +1952,7 @@
       "idles": [
         [
           0,
-          2
+          1
         ],
         [
           1,
@@ -1993,13 +1989,13 @@
             "at": 1768471203000
           }
         ],
-        "firstIssued": 2
+        "firstIssued": 1
       },
       "result": {
         "output": [
           {
             "type": "text",
-            "text": "Script completed\nWall time <seconds> seconds\nOutput:\ngate 1 gate 2"
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\ngate 1 echo 2"
           }
         ],
         "isError": false
@@ -2008,10 +2004,11 @@
         "c1",
         "c2"
       ],
-      "runs": [],
-      "gateRuns": [
-        "1",
+      "runs": [
         "2"
+      ],
+      "gateRuns": [
+        "1"
       ]
     }
   }

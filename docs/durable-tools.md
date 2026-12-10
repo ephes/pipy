@@ -1249,11 +1249,11 @@ from the pinned start and handing it the results it got before. In short:
 
 - **What a rerun does.** It starts the worker from the stored start (clock,
   seed, tools, limits, deadline), checks the sandbox's fingerprint, answers
-  every journaled call from the journal in the order the first attempt
-  delivered them, checks every count the first attempt recorded, then
-  checks the calls it holds against the keys an earlier attempt admitted
-  and goes on live. The script sees the same results, clock values and
-  random numbers as before, so it makes the same calls.
+  every journaled call from the journal, in journal order with its recorded
+  clock value, checks every count an earlier attempt recorded, then checks
+  the calls it holds against the keys an earlier attempt admitted and goes
+  on live. The script sees the same results, clock values and random
+  numbers as before, so it makes the same calls.
 - **What is never rerun.** A tool call whose result was journaled, or whose
   nested call `c<id>` finished, is never run again: a replay reads the
   stored result, and a held call reattaches to its key. Only a tool that
@@ -1267,8 +1267,11 @@ from the pinned start and handing it the results it got before. In short:
   call before any new effect. The model gets an error result: "The script
   took a different path when resumed after a restart: <what differed>",
   "The script cannot resume: the sandbox changed since it started (<old>
-  -> <new>)." or "The script cannot resume: it was started by an earlier
-  code mode.". Nothing the rerun would have done after that point runs,
+  -> <new>).", or for another code mode version "The script cannot
+  resume: it started under code mode version <old>, this is <new>." (a
+  start written before DE36a, without pinned limits: "The script cannot
+  resume: it was started by an earlier code mode."). Nothing the rerun
+  would have done after that point runs,
   and the nested calls an earlier attempt left running are ended in the
   same commit.
 - **The limits of determinism.** A script is deterministic for its start
@@ -1276,8 +1279,11 @@ from the pinned start and handing it the results it got before. In short:
   metadata and directory order under `/lib` come from the host's copy of
   the pinned runtime, and `time.sleep` sleeps in real time. A script that
   depends on them, or on anything outside its start and results, is not
-  supported; the barrier ends its rerun with a divergence before any new
-  effect instead of letting it do something else.
+  supported. Where such an input changes what the rerun checks (the calls
+  and their arguments, the counts, where the script ends, the calls an
+  earlier attempt admitted), the rerun diverges before any new effect;
+  past the point the earlier attempts reached, the script runs live and
+  nothing compares it with them.
 - **What to do after a divergence.** Run the script again: a new
   `codemode` call has a new start and runs live. The tool calls the
   diverged call already made are not undone, so a script whose calls have

@@ -44,7 +44,6 @@ from test_codemode_journal_fixture import fingerprint
 from test_durable_codemode_divergence import EARLY as ENDS_EARLY
 from test_durable_codemode_divergence import ENDED_EARLY
 from test_durable_codemode_release import (  # noqa: F401 - fixtures
-    PAIR,
     admitted_both,
     backend_fixture,
     gate_fixture,
@@ -170,6 +169,11 @@ def _another_fingerprint(run: dict[str, Any], _journal: dict[str, Any]) -> None:
     run["start"]["fingerprint"] = "another sandbox"
 
 
+HELD_THEN_LIVE = """\
+a = tools.gate({"v": 1})
+b = tools.echo({"v": 2})
+text(f"{a} {b}")
+"""
 ADMITTED_KEY = 'tools.echo({"v": load("k") or "a"})\ntools.gate({"v": 1})\n'
 
 
@@ -193,9 +197,11 @@ SCENARIOS: dict[str, Scenario] = {
     "replay-arrival-order": Scenario(ARRIVAL, lambda: entries_after(2)),
     # Globals from the journal, also with the start edited; None stays None.
     "replay-globals": Scenario(GLOBALS, lambda: entries_after(3), _edited_descriptions),
-    # Both calls admitted, nothing journaled: released at seq 0, reattached.
+    # The gate admitted and running, nothing journaled: released at seq 0,
+    # reattached to its key, then live for the echo. One admitted call, so
+    # the trace has one order (two submitted calls may admit in either).
     "rerun-without-journal": Scenario(
-        PAIR, lambda: admitted_both(1, 2), store={"v": 1, "two": True}, opens_gate=True
+        HELD_THEN_LIVE, lambda: admitted_both(1), opens_gate=True
     ),
     # The count after result 1 is recorded once the replay acknowledges it.
     "count-recorded-on-replay": Scenario(
