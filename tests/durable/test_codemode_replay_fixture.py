@@ -552,7 +552,8 @@ def test_the_rerun_traces(rig, tmp_path, monkeypatch, gate, name):
     port = Attempts(tmp_path, cut, between, after=after)
     port.rerun_hook = rerun_hook
     result = rig.run(scenario.code, port)
-    (stored,) = port.of("rerun", "result")
+    # The stored outcome as stored, its ``details`` included (DE37b).
+    (stored,) = [v for p, e, v in port.events if p == "rerun" and e == "result"]
     assert result_text(stored) == result.content.value
     assert result.is_error is (scenario.diverges is not None), result.content.value
     if scenario.diverges is not None:

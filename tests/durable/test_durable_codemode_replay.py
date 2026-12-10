@@ -696,6 +696,12 @@ def test_a_rerun_that_times_out_before_its_fingerprint_is_checked_is_refused(
     )
     assert port.of("rerun", "fingerprint") == []
     assert_admitted_nothing(rig, tmp_path, ["c1"], ["1"])
+    # The call the run accepted but never dispatched is listed (DE37b
+    # review round 1).
+    ((details),) = port.details("rerun")
+    assert [(row["id"], row["name"], row["status"]) for row in details["calls"]] == [
+        (1, "echo", "cancelled")
+    ]
 
 
 @needs_runtime

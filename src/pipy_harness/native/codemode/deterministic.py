@@ -240,6 +240,13 @@ class ScriptRun:
             if call.target == "tool":
                 self._records[call.id] = ToolCallRecord(call.name, CallStatus.CANCELLED)
 
+    def unanswered(self) -> tuple[HostCall, ...]:
+        """Every call the run accepted that has no answer yet, by id: also
+        those whose events were never dispatched (DE37b's call rows)."""
+
+        with self._lock:
+            return tuple(self._waiting[key] for key in sorted(self._waiting))
+
     def _calls(self) -> tuple[ToolCallRecord, ...]:
         with self._lock:
             return tuple(self._records[key] for key in sorted(self._records))

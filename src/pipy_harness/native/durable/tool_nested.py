@@ -122,8 +122,9 @@ def _script_error(
     """What a calling script learns of a stored result (DE37 decision 6):
     an error the Harness wrote (a call-phase rejection or argument refusal
     that stayed an error, a call it ended without a receipt, or an ending
-    other than ``completed``) with its reason first, else an ordinary
-    error with its error diagnostics' messages."""
+    other than ``completed``) with its reason first, then its error
+    diagnostics' messages (a rejection's own diagnostic among them), else
+    an ordinary error with its error diagnostics' messages."""
     if not is_error:
         return "ok", ()
     errors = [
@@ -134,8 +135,6 @@ def _script_error(
     cause = tree.get("rejection") or tree.get("ended")
     if cause is not None:
         reason = cause["message"]
-        if reason in errors:
-            errors.remove(reason)
     elif tree.get("ending", "completed") != "completed":
         reason = ending_text(tree)
     else:

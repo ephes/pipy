@@ -588,7 +588,7 @@ class CodemodeCall:
         # Every stored outcome lists the calls made so far (decision 8);
         # the script's own outcome brings its own (``_complete``).
         if "details" not in decided:
-            decided = {**decided, "details": self._details()}
+            decided = {**decided, "details": self._final_details()}
 
         async def close(tx: Any) -> Tree:
             run = await tx.doc(RUN_DOC)
@@ -632,11 +632,8 @@ class CodemodeCall:
         once and are both the failure's call summary and the stored
         ``details``, with ``fullOutputPath`` when the output was cut."""
 
-        # Calls the run accepted but never dispatched are listed too.
-        for call in outcome.issued:
-            self._row(call)
         await self._quiesce()
-        details = self._details()
+        details = self._final_details()
         setup, start = self._setup, self._start
         formatted = await _in_thread(
             format_result,
@@ -1134,6 +1131,16 @@ class CodemodeCall:
 
     def _elapsed(self, call_id: int) -> int:
         return max(0, round((time.monotonic() - self._row_clock[call_id]) * 1000))
+
+    def _final_details(self) -> Tree:
+        """The rows of a stored outcome (decision 8): also those of the
+        calls the run accepted but never dispatched, whichever way the
+        attempt ends."""
+
+        if self._run is not None:
+            for call in self._run.unanswered():
+                self._row(call)
+        return self._details()
 
     def _details(self) -> Tree:
         """Pi ``details``: the rows by id, a running one ``cancelled``."""

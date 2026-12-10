@@ -518,9 +518,9 @@ def test_the_tool_hooks_run_on_nested_calls(session, tmp_path):
         f"{call_id}/1:True:<harness>\\n[error (blocked)] Tool call blocked: "
         "no nesting\\n</harness>"
     )
-    assert "mapped " + json.dumps(
-        ["harness", "Tool call blocked: no nesting"]
-    ) in caller_lines(tmp_path)
+    # The reason, then the stored diagnostics (its own among them).
+    reason = "Tool call blocked: no nesting"
+    assert "mapped " + json.dumps(["harness", reason, reason]) in caller_lines(tmp_path)
     assert keyed_args(tmp_path) == []
 
 

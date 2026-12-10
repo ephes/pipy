@@ -794,14 +794,19 @@ Implementation choices, recorded without an owner question:
     version-2 stored output, checked by `read_native_tool_output` (the
     codes of each field, never both); the projection does not read them.
 37. **`NestedToolResult`** gains `disposition`, `error_messages` (the
-    Harness's reason first, then the error diagnostics without the
-    rejection's own) and `script_text` (`bound_text` of the stored text
+    Harness's reason first, then every error diagnostic as stored, a
+    Harness diagnostic of the same reason included: the port-raised
+    argument refusal stores none, so dropping a matching one could drop
+    the tool's own, review round 1) and `script_text` (`bound_text` of the stored text
     under the stored limits: a result with blocks stores their text
     joined, which is `textOf`). `None` defaults keep every other producer
     as it was (`is_error` decides).
-38. **Rows.** A row starts in `_on_call` before any guard, and at
-    `_complete` for each call the run accepted but never dispatched
-    (`ScriptOutcome.issued`); only tool calls have rows. `durationMs` is
+38. **Rows.** A row starts in `_on_call` before any guard, and, when
+    `_decide` stores any outcome, for each call the run accepted and never
+    answered (`ScriptRun.unanswered()`, the run's own record), so an
+    outcome decided before those calls were dispatched (a fingerprint
+    refusal, an unexpected error) lists them too (review round 1); only
+    tool calls have rows. `durationMs` is
     whole ms from the keyed call's start (its launch, or the replay's
     read), and a cancelled row's runs until the outcome is decided. A
     returned error's `error` is the mapping's message, also when the
@@ -833,8 +838,8 @@ Implementation choices, recorded without an owner question:
     rehashed.
 42. **On DE37c.** DE37b and DE37c ran in parallel; DE37b was rebased onto
     DE37c, and its decisions are numbered 34–42, after DE37c's 24–33. As Pi's
-    `complete`, `_complete` lists the calls the run never dispatched,
-    waits as `_decide` does, then takes the rows once: they are the
+    `complete`, `_complete` waits as `_decide` does, then takes the rows
+    (with the run's unanswered calls, decision 38) once: they are the
     failure's call summary of `format_result` (replacing
     `ScriptOutcome.calls`, DE37c decision 29) and the stored `details`,
     with `fullOutputPath` beside `calls` when the output was cut;

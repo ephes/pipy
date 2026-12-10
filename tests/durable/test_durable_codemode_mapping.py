@@ -165,7 +165,9 @@ def test_returned_tells_the_harness_reason_from_an_ordinary_error():
     )
     assert (rejected.disposition, rejected.error_messages) == (
         "harness",
-        ("Tool call blocked: x", "tool said no"),
+        # The reason first, then every error diagnostic as stored (review
+        # round 1: a tool's own diagnostic is never dropped).
+        ("Tool call blocked: x", "tool said no", "Tool call blocked: x"),
     )
     # A result a hook made a success is ``ok`` whatever was recorded.
     assert stored("ok").disposition == "ok"
@@ -661,6 +663,7 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 sys.path.insert(0, str(Path(sys.argv[1]).parent))
 root, code = Path(sys.argv[2]), sys.argv[3]
+reply_bytes = int(sys.argv[4]) if sys.argv[4] else None
 from test_durable_codemode_mapping import mapping_host
 from pipy_harness.native.durable import codemode_journal
 from pipy_harness.native.durable.session_core import Session
@@ -679,15 +682,23 @@ async def complete(self, outcome):
 
 codemode_journal.CodemodeCall._complete = complete
 session = Session(open_sqlite_storage(str(root / "session.sqlite"), mode="create"))
-host = mapping_host(session, root, code)
+host = mapping_host(session, root, code, reply_bytes)
 host.submit(host.create())
 raise AssertionError("the cut was not reached")
 """
 
 
-def run_child(root: Path, code: str) -> None:
+def run_child(root: Path, code: str, reply_bytes: int | None = None) -> None:
     child = subprocess.run(
-        [sys.executable, "-c", CHILD, str(TESTS_DIR), str(root), code],
+        [
+            sys.executable,
+            "-c",
+            CHILD,
+            str(TESTS_DIR),
+            str(root),
+            code,
+            "" if reply_bytes is None else str(reply_bytes),
+        ],
         timeout=180,
         env={**os.environ},
         capture_output=True,
@@ -699,10 +710,10 @@ def run_child(root: Path, code: str) -> None:
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
 
 
-def resume(root: Path, code: str) -> Any:
+def resume(root: Path, code: str, reply_bytes: int | None = None) -> Any:
     session = Session(open_sqlite_storage(str(root / "session.sqlite"), mode="open"))
     try:
-        host = mapping_host(session, root, code)
+        host = mapping_host(session, root, code, reply_bytes)
         scheduler = host.open()
         generation = next(
             r for r in scheduler.inspect() if r.to_tree()["kind"] == "pi.generation"
@@ -715,12 +726,16 @@ def resume(root: Path, code: str) -> Any:
         session.close(timeout=10)
 
 
+HUGE = SHOW + 'show("huge", lambda: tools.plain({"mode": "huge"}))\n'
+REPLAYED = {"mapping": (MAPPING, None), "rows": (ROWS, None), "huge": (HUGE, 4096)}
+
+
 @needs_runtime
-@pytest.mark.parametrize("script", ["mapping", "rows"])
+@pytest.mark.parametrize("script", sorted(REPLAYED))
 def test_a_replay_hands_the_script_the_same_values(tmp_path, monkeypatch, script):
     isolated(monkeypatch, tmp_path)
-    code = MAPPING if script == "mapping" else ROWS
-    run_child(tmp_path, code)
+    code, reply_bytes = REPLAYED[script]
+    run_child(tmp_path, code, reply_bytes)
     replayed: list[Any] = []
     monkeypatch.setattr(
         codemode_journal,
@@ -729,12 +744,17 @@ def test_a_replay_hands_the_script_the_same_values(tmp_path, monkeypatch, script
             replayed.append((event, value)) if event in ("result", "launch") else None
         ),
     )
+    # The reply limit is the one the start pinned, whatever is configured now.
     result = resume(tmp_path, code)
     assert not result.is_error, result.content.value
     # Nothing ran again: every call was replayed from its stored output.
     assert [value for event, value in replayed if event == "launch"] == []
     if script == "mapping":
         check_mapping(shown(result))
+    elif script == "huge":
+        ((kind, message, output),) = shown(result)["huge"]
+        assert kind == "error" and output == "<absent>"
+        assert message.startswith('Tool "plain" returned a result of ')
     else:
         (outcome,) = [value for event, value in replayed if event == "result"]
         check_rows(outcome["details"])
