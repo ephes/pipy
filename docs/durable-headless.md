@@ -288,7 +288,9 @@ reference (`file_references`), `--system-prompt`, `--append-system-prompt`
 and `--no-context-files` when continuing a store (it keeps the system prompt
 it was created with), and JSON for a store whose history the event
 projection cannot show (`json_events`, a fork's inherited history; print
-works). Under `0` and unset nothing changes for a
+works). The `json_events` check runs in the writer's open, after the
+open-time repairs every writer open applies (they may persist) and before
+the activity marker, any admission or provider call. Under `0` and unset nothing changes for a
 new session.
 
 After a crash the session is continued like any other: the next `-c` run

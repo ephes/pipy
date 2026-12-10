@@ -654,7 +654,9 @@ in another process; the lost output printed again by a credential-free
   like DE44c's `_require_bound_tools`: under the writer lease, after the
   open-time repairs (validation, the pre-DE19c retry relink) and before the
   activity marker, so a refusal (`HistoryNotProjectable`) ranks nothing.
-  The repairs are the ones every writer open applies.)* The ordinary
+  The repairs are the ones every writer open applies and may persist
+  before the refusal; a capture failure keeps its status-1 store error
+  (round 4).)* The ordinary
   resolved retry policy (`retry_policy_from_settings`: attempts, base
   delay, cap, `retry.provider.maxRetries` over `retry.maxRetries`) becomes
   the generation's `GenerationRetry`; the durable transport makes one

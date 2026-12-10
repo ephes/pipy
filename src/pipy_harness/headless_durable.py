@@ -24,8 +24,11 @@ What the binding cannot keep is refused by name before any session write
 or provider call (:class:`DurableOrdinaryUnsupported`, status 2): model
 tools (``--no-tools`` is required), extensions (``-ne`` is required),
 ``--api-key``, ``--name``, the TTY picker of ``-r``, forks, a foreign
-session copy, and commands or file references in the prompt. Limits are
-listed in the DE44 work order.
+session copy, commands or file references in the prompt, and prompt flags
+when continuing a store. JSON for a store whose history the event
+projection cannot show refuses ``json_events`` once the writer has applied
+its open-time repairs, before the activity marker, any admission or
+provider call. Limits are listed in the DE44 work order.
 """
 
 from __future__ import annotations

@@ -352,6 +352,49 @@ def test_the_projection_check_reads_the_repaired_view_before_the_marker(
     assert order[:3] == ["link_legacy_retries", "_projectable", "mark_writer"]
 
 
+def test_json_continues_a_store_whose_retry_link_the_open_repairs(
+    tmp_path, workspace, monkeypatch, wire
+):
+    """A failed run answered by an authorized retry whose run link is
+    missing (a store from before DE19c): the committed view is projectable
+    only once the writer's open relinks the retry, so JSON continues it."""
+    import asyncio
+
+    from test_run_ownership import NONCE
+    from test_submission_settlement import Failing
+
+    from pipy_harness import durable_product_api as api
+    from pipy_harness.native.durable.submissions import RETRY_RUN
+
+    path = workspace / "product.sqlite"
+
+    async def legacy():
+        failing = Failing(fail_at=(0,))
+        async with await api.create_durable_product_session(
+            path, workspace=workspace, profile=profile(tmp_path, failing), tools={}
+        ) as product:
+            first = await product.submit("first")
+            assert (await product.resume()).inspection.outcome == "failed"
+            retry = await product.authorize_retry(first.generation_task_id, nonce=NONCE)
+            selected = api.DurableRunSelection(retry.new_task_id, NONCE)
+            assert (await product.resume(selected)).inspection.outcome == "completed"
+            cid, key = product._conversation_id, str(retry.new_task_id)
+
+            def unlink(tx):
+                tx.retire_doc(RETRY_RUN, conversation_id=cid, key=key)
+
+            await asyncio.to_thread(product._session.commit, unlink)
+
+    asyncio.run(asyncio.wait_for(legacy(), 30))
+    monkeypatch.setenv(ENV, "1")
+    code, streams = run(
+        monkeypatch, workspace, "--mode", "json", *BASE, "--session", str(path), "x"
+    )
+    assert code == 0, streams.stderr
+    lines = streams.lines()
+    assert lines[-1]["type"] == "agent_settled" and len(wire.calls) == 1
+
+
 @pytest.mark.parametrize(
     ("retry", "expected"),
     [

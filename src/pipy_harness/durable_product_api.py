@@ -3157,10 +3157,11 @@ def _projectable(storage: Storage, conversation_id: int, required: bool) -> None
         def emit(self, event: object) -> None:
             return None
 
+    # A capture failure keeps its own error; only a readable snapshot the
+    # projection rejects is ``HistoryNotProjectable``.
+    snapshot = capture(storage, conversation_id)
     try:
-        CommittedEventProjection(conversation_id, _Drop()).apply(
-            capture(storage, conversation_id)
-        )
+        CommittedEventProjection(conversation_id, _Drop()).apply(snapshot)
     except ValueError:
         raise HistoryNotProjectable from None
 
