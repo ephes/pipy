@@ -66,10 +66,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   recovery on reconnect) and reports each durable report as one
   `pipy: Durable report: …` line on stderr. The route requires `--no-tools`
   and an explicit `--native-provider`/`--native-model`; `--api-key`, system
-  prompt, resource and extension flags, `--name`, `--models`, an invalid
-  `--thinking` and durable forks refuse by name before any store write, and
-  inputs needing commands or file references answer `unsupported:
-  <capability>`. A JSONL session, or unset/`0` without a durable store,
+  prompt, resource and extension flags, `--approve`/`--no-approve`,
+  `--no-context-files` on an existing store, `--name`, `--models`, an
+  invalid `--thinking` and durable forks refuse by name before any store
+  write, and new inputs needing commands or file references answer
+  `unsupported: <capability>`. A JSONL session, or unset/`0` without a durable store,
   keeps the ordinary server. See `docs/durable-rpc.md`.
 
 - The ordinary SDK under the durable session policy (DE44c):

@@ -2277,6 +2277,15 @@ class DurableProductSession:
         storage = self._session._owner.storage
         return await self._read(lambda: compacting(storage, self._conversation_id))
 
+    async def _request_known(self, request_id: str) -> bool:
+        """A committed submission of this conversation holds ``request_id``
+        (private for the ordinary RPC's input check, DE44e: a resend of a
+        known key is answered with its submission, never checked again)."""
+        self._check("durable_request_known")
+        key = request_key(request_id)
+        assert key is not None
+        return await self._lookup("input", key) is not None
+
     async def _compaction_result(self, task_id: int) -> DurableCompaction:
         """Wait for a compaction admitted during a ``resume()``; once that
         resume returns with the compaction still live, drive it. The drive

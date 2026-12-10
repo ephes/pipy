@@ -483,7 +483,11 @@ class DurableRpcServer:
             self._respond_error(cid, command, reason)
         elif fields.get("images"):
             self._respond_error(cid, command, UNSUPPORTED)
-        elif self._admit is not None and (refused := self._admit(message)):
+        elif (
+            self._admit is not None
+            and (refused := self._admit(message))
+            and not self._request_known(cid)
+        ):
             self._respond_error(cid, command, refused)
         elif command == "prompt":
             self._call(
@@ -493,6 +497,19 @@ class DurableRpcServer:
             )
         else:
             self._call(lambda: self._busy_input(cid, command, message))
+
+    def _request_known(self, cid: Any) -> bool:
+        """A string ``id`` a committed submission already holds: its resend
+        is answered with that submission, so the input check (``admit``)
+        does not apply to it."""
+        if not isinstance(cid, str):
+            return False
+
+        async def known() -> bool:
+            assert self._product is not None
+            return await self._product._request_known(cid)
+
+        return self._call(known)
 
     def _compact_command(self, cid: Any, instructions: object) -> None:
         if instructions is not None and not isinstance(instructions, str):

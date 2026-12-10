@@ -14,10 +14,12 @@ What the durable route cannot bind yet is refused by name before any store
 write (:class:`DurableOrdinaryUnsupported`, as the DE44c SDK refuses):
 model tools (``--no-tools`` is required), a provider other than an explicit
 catalog ``--native-provider``/``--native-model``, ``--api-key``, system
-prompt flags, explicit resources and extension flags, ``--name``,
+prompt flags, ``--no-context-files`` on an existing store, ``--approve`` and
+``--no-approve``, explicit resources and extension flags, ``--name``,
 ``--models``, an invalid ``--thinking`` and forks (the DE44a2 child
 builder). Inputs whose text needs commands or file references answer
-``unsupported: <capability>``. Limits are listed in the DE44 work order.
+``unsupported: <capability>``, unless their request ID is already
+committed (a resend is answered with its submission). Limits are listed in the DE44 work order.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, BinaryIO, Never, TextIO
 
@@ -100,65 +103,92 @@ def _refuse(capability: str, action: str, suffix: str) -> Never:
     raise DurableOrdinaryUnsupported(capability, f"{action}, {suffix}")
 
 
+# The ordinary flags the durable route cannot honour yet: capability, test,
+# next action. Checked in this order before any store write.
+_UNBOUND: tuple[tuple[str, Callable[[Any, Selection], object], str], ...] = (
+    (
+        "fork",
+        lambda _a, s: s.action == "fork",
+        "open the source with --session (a durable fork from the command line "
+        "waits for the DE44a2 child builder)",
+    ),
+    (
+        "provider",
+        lambda a, _s: (
+            a.native_provider is None
+            or a.native_model is None
+            or a.native_provider == "fake"
+        ),
+        "pass --native-provider and --native-model of a catalog model "
+        "(settings defaults and the fake provider are not bound)",
+    ),
+    (
+        "api_key",
+        lambda a, _s: a.api_key is not None,
+        "configure the provider's auth instead (a runtime key cannot be "
+        "reconstructed for recovery)",
+    ),
+    (
+        "tools",
+        lambda a, _s: not a.no_tools or a.tools is not None,
+        "pass --no-tools (the durable loop has no tool budget or malformed-call "
+        "stop yet; pipy durable rpc runs tools)",
+    ),
+    (
+        "system_prompt",
+        lambda a, _s: a.system_prompt is not None or a.append_system_prompt,
+        "omit the system prompt flags",
+    ),
+    (
+        "context_files",
+        lambda a, s: a.no_context_files and s.action == "open",
+        "omit --no-context-files (an existing store keeps the request template "
+        "it was created with)",
+    ),
+    (
+        "trust",
+        lambda a, _s: a.trust_override is not None,
+        "omit --approve/--no-approve (the provider profile reads project "
+        "settings under the saved or default trust)",
+    ),
+    (
+        "resources",
+        lambda a, _s: (
+            a.extensions
+            or a.skills
+            or a.prompt_templates
+            or a.themes
+            or a.extension_flag_tokens
+        ),
+        "omit resource and extension flags (extensions, skills and prompt "
+        "templates wait for DE36-DE38)",
+    ),
+    (
+        "name",
+        lambda a, _s: a.session_name is not None,
+        "omit --name (durable sessions have no name yet)",
+    ),
+    ("models", lambda a, _s: a.scoped_models is not None, "omit --models"),
+    (
+        "thinking",
+        lambda a, _s: a.thinking is not None and a.thinking not in THINKING_LEVELS,
+        "pass a valid --thinking level",
+    ),
+)
+
+
 def _check_flags(args: Any, selection: Selection) -> DurableCommand:
     """The profile's command, or a refusal by capability name."""
     suffix = _OPEN if selection.action == "open" else _CREATE
-    if selection.action == "fork":
-        _refuse(
-            "fork",
-            "open the source with --session (a durable fork from the command "
-            "line waits for the DE44a2 child builder)",
-            suffix,
-        )
-    provider, model = args.native_provider, args.native_model
-    if provider is None or model is None or provider == "fake":
-        _refuse(
-            "provider",
-            "pass --native-provider and --native-model of a catalog model "
-            "(settings defaults and the fake provider are not bound)",
-            suffix,
-        )
-    if args.api_key is not None:
-        _refuse(
-            "api_key",
-            "configure the provider's auth instead (a runtime key cannot be "
-            "reconstructed for recovery)",
-            suffix,
-        )
-    if not args.no_tools or args.tools is not None:
-        _refuse(
-            "tools",
-            "pass --no-tools (the durable loop has no tool budget or "
-            "malformed-call stop yet; pipy durable rpc runs tools)",
-            suffix,
-        )
-    if args.system_prompt is not None or args.append_system_prompt:
-        _refuse("system_prompt", "omit the system prompt flags", suffix)
-    if (
-        args.extensions
-        or args.skills
-        or args.prompt_templates
-        or args.themes
-        or args.extension_flag_tokens
-    ):
-        _refuse(
-            "resources",
-            "omit resource and extension flags (extensions, skills and prompt "
-            "templates wait for DE36-DE38)",
-            suffix,
-        )
-    if args.session_name is not None:
-        _refuse("name", "omit --name (durable sessions have no name yet)", suffix)
-    if args.scoped_models is not None:
-        _refuse("models", "omit --models", suffix)
-    if args.thinking is not None and args.thinking not in THINKING_LEVELS:
-        _refuse("thinking", "pass a valid --thinking level", suffix)
+    for capability, unbound, action in _UNBOUND:
+        if unbound(args, selection):
+            _refuse(capability, action, suffix)
     return DurableCommand(
         action="rpc",
         store=selection.path or Path(os.devnull),
         workspace=selection.workspace,
-        provider=provider,
-        model=model,
+        provider=args.native_provider,
+        model=args.native_model,
         thinking=args.thinking,
         no_tools=True,
         format="text",
@@ -188,12 +218,13 @@ def run_if_durable(
     selection = select_durable_rpc(args, sessions_root)
     if selection is None:
         return None
+    # Named refusals first: an extension flag's value parses as the prompt.
+    command = _check_flags(args, selection)
     if args.prompt is not None:
         raise ValueError(
             "--mode rpc does not accept a positional prompt; send a "
             '{"type":"prompt","message":"..."} command on stdin'
         )
-    command = _check_flags(args, selection)
     errors = sys.stderr if error_stream is None else error_stream
     load_context_files = not args.no_context_files
 

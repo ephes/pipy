@@ -769,14 +769,22 @@ reconnected under `0` with `-c` and a keyed resend). Worker decisions
   `provider` (explicit `--native-provider`/`--native-model` of a catalog
   model; settings defaults and the fake provider are not read, because the
   route builds no settings), `api_key` (a runtime key is not part of the
-  recovery profile), `system_prompt`, `resources` (explicit resource and
-  extension flags), `name`, `models`, `thinking` (an invalid level) and
-  `fork`. A refusal is simpler and safer than ignoring a flag whose
-  ordinary meaning cannot be kept.
+  recovery profile), `system_prompt`, `context_files` (`--no-context-files`
+  on an existing store, whose template is fixed; review round 1), `trust`
+  (`--approve`/`--no-approve`: the profile reads project settings, such as
+  `images.blockImages`, under the saved or default trust like
+  `pipy durable rpc`; review round 1), `resources` (explicit resource and
+  extension flags; checked before the positional prompt, because an
+  extension flag's value parses as one, review round 1), `name`, `models`,
+  `thinking` (an invalid level) and `fork`. A refusal is simpler and safer
+  than ignoring a flag whose ordinary meaning cannot be kept.
 - *Inputs.* `prompt`, `steer` and `follow_up` text that needs commands
   (leading `/`) or file references answers `unsupported: <capability>`
   (DE44c's check, shared as `product_durable.unbound_input`); images keep
-  the DE43 `unsupported`.
+  the DE43 `unsupported`. A string `id` a committed submission already
+  holds skips the check (private `_request_known` read), so a client
+  reconnecting to a store another surface wrote gets its acknowledgement
+  back (review round 1).
 - *Forks.* The selector is asked with a confirming callback so that a
   `--session` match in another workspace resolves to the fork the
   ordinary prompt would offer: a JSONL child stays with the ordinary server
@@ -816,6 +824,11 @@ reconnected under `0` with `-c` and a keyed resend). Worker decisions
   5. The differences of `pipy durable rpc` from `--mode rpc` apply (no
      `message_update`, no system message events, images refused).
   6. `sessionName` stays `null`; `--name` refuses.
+  7. An existing store keeps the request template its creator bound
+     (system prompt and context files read then), as DE44c limit 3; a
+     changed `AGENTS.md` reaches new sessions only.
+  8. A Memory session writes no session file; the profile's auth store
+     keeps the request material at the first request (DE44c limit 7).
 
 **DE44f — TUI.** Use the ordinary controller/reducer and DE42 committed
 baseline plus updates. Verify interactive selection and name, prompt/queue,

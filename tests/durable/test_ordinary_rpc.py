@@ -53,18 +53,26 @@ BASE = (
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
-    isolate(tmp_path)
+    for name, value in isolation(tmp_path).items():
+        monkeypatch.setenv(name, value)
     monkeypatch.delenv(ENV, raising=False)
     # ``use_wire`` replaces the profile builder; restore it after each test.
     monkeypatch.setattr(durable_cli, "build_profile", durable_cli.build_profile)
 
 
+def isolation(root: Path) -> dict[str, str]:
+    values = {
+        name: str(root / name)
+        for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME")
+    }
+    values["PIPY_NATIVE_WRITER_LOCK_DIR"] = str(root / "locks")
+    values["PIPY_NATIVE_SESSIONS_ROOT"] = str(root / "state")
+    return values
+
+
 def isolate(root: Path) -> None:
-    """The same isolation in the test process and in a child (no fixture)."""
-    for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME"):
-        os.environ[name] = str(root / name)
-    os.environ["PIPY_NATIVE_WRITER_LOCK_DIR"] = str(root / "locks")
-    os.environ["PIPY_NATIVE_SESSIONS_ROOT"] = str(root / "state")
+    """The fixture's isolation in a child process (which ends with the test)."""
+    os.environ.update(isolation(root))
 
 
 def work(root: Path) -> Path:
@@ -370,6 +378,10 @@ def test_a_new_store_reopens_durably_under_the_legacy_policy(
         ((*BASE, "--name", "n"), "name"),
         ((*BASE, "--models", "gpt*"), "models"),
         ((*BASE, "--thinking", "bogus"), "thinking"),
+        ((*BASE, "-a"), "trust"),
+        ((*BASE, "--no-approve"), "trust"),
+        # An extension flag's value parses as the positional prompt.
+        ((*BASE, "--ext-flag", "value"), "resources"),
     ],
 )
 @pytest.mark.parametrize("flags", [(), ("--no-session",)])
@@ -428,6 +440,25 @@ def test_a_fork_of_a_tree_under_the_durable_policy_refuses_by_name(
         rpc_durable.run_if_durable(parse(tmp_path, *BASE, "--fork", "legacy-one"), None)
     assert refused.value.capability == "fork"
     assert state_files(tmp_path) == before
+
+
+def test_no_context_files_refuses_for_an_existing_store(tmp_path, monkeypatch):
+    """An existing store keeps the request template it was created with, so
+    the flag cannot be honoured on reopen."""
+    store = create_session_store(
+        bucket(tmp_path),
+        "store-one",
+        workspace=work(tmp_path),
+        profile=profile(tmp_path, TextWire()),
+        tools={},
+    )
+    before = store.read_bytes()
+    use_wire(TextWire(), tmp_path)
+    args = parse(tmp_path, *BASE, "--session", "store-one", "--no-context-files")
+    with pytest.raises(DurableOrdinaryUnsupported) as refused:
+        rpc_durable.run_if_durable(args, None)
+    assert refused.value.capability == "context_files"
+    assert store.read_bytes() == before
 
 
 def test_a_store_bound_with_tools_refuses_before_any_write(tmp_path, monkeypatch):
@@ -511,6 +542,40 @@ def test_each_report_is_one_content_free_line_on_stderr(tmp_path, monkeypatch, f
     assert err == "pipy: Durable report: host_error callback=now\n"
     out = json.dumps(rpc.seen)
     assert SECRET not in err + out and SECRET_CLASS not in err + out
+
+
+def test_a_resent_committed_request_skips_the_input_check(tmp_path, monkeypatch):
+    """A keyed input another surface committed with a file reference is
+    answered with its submission on resend; a new key with the same text is
+    refused before admission."""
+    from pipy_harness.sdk import open_durable_sync_session
+
+    wire = TextWire()
+    store = create_session_store(
+        bucket(tmp_path),
+        "store-one",
+        workspace=work(tmp_path),
+        profile=profile(tmp_path, wire),
+        tools={},
+    )
+    with open_durable_sync_session(
+        store, workspace=work(tmp_path), profile=profile(tmp_path, wire), tools={}
+    ) as session:
+        session.submit("read @notes.txt", request_id="k")
+        session.resume()
+    use_wire(wire, tmp_path)
+    rpc = Ordinary(tmp_path, *BASE, "--session", "store-one")
+    try:
+        rpc.until(lambda r: r.get("type") == "agent_end")
+        resent = ask(rpc, {"id": "k", "type": "prompt", "message": "read @notes.txt"})
+        assert resent["data"] == {"disposition": "started"}
+        fresh = ask(rpc, {"id": "n", "type": "prompt", "message": "read @notes.txt"})
+        assert fresh["error"] == "unsupported: file_references"
+        state = ask(rpc, {"id": "s", "type": "get_state"})["data"]
+        assert state["messageCount"] == 2
+    finally:
+        assert rpc.close() == 0
+    assert len(wire.calls) == 1
 
 
 # -- the DE43 commands through the ordinary route --------------------------------

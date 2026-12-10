@@ -31,7 +31,7 @@ otherwise the ordinary server runs unchanged:
 | Selection | Server |
 | --- | --- |
 | A new session under `1` (plain start, `-c`/`-r` with no session yet, a new `--session-id`) | A born-durable SQLite store `<timestamp>_<id>.sqlite` in the workspace's session bucket |
-| `--no-session` under `1` | Memory: nothing is written, `sessionFile` is `null` |
+| `--no-session` under `1` | Memory: no session file, `sessionFile` is `null` (the provider profile's auth store keeps its request material at the first request, `<auth_path>.request-material`, as for every durable session) |
 | An existing durable store or a migrated session (`-c`, `-r`, ID, prefix or path), under either value | That store, opened with its selected binding |
 | A JSONL tree, a new session under `0` or unset, `--no-session` under `0` | The ordinary server |
 
@@ -60,13 +60,17 @@ write, with the supported next action:
 | `provider` | `--native-provider`/`--native-model` are missing or name the fake provider (settings defaults are not read) |
 | `api_key` | `--api-key` (a runtime key cannot be reconstructed for recovery) |
 | `system_prompt` | `--system-prompt` or `--append-system-prompt` |
+| `context_files` | `--no-context-files` for an existing store (it keeps the request template it was created with) |
+| `trust` | `--approve` or `--no-approve` (the provider profile reads project settings under the saved or default trust) |
 | `resources` | `-e`, `--skill`, `--prompt-template`, `--theme` or an extension flag |
 | `name`, `models`, `thinking` | `--name`, `--models`, an invalid `--thinking` level |
 | `fork` | `--fork`, or a `--session` match in another workspace, that would create a durable child (the child builder is DE44a2) |
 
 A `prompt`, `steer` or `follow_up` whose text starts with `/` answers
 `unsupported: commands`, one with an `@path` or `@image:` reference
-`unsupported: file_references`, before anything is admitted. The request
+`unsupported: file_references`, before anything is admitted, unless its
+string `id` is already committed: that resend is answered with its
+submission, as for any other input. The request
 carries the ordinary system prompt with no tools (workspace context files
 unless `--no-context-files`), as the
 [ordinary SDK](sdk.md#ordinary-sdk-under-the-durable-policy-de44c) builds
