@@ -767,8 +767,9 @@ reconnected under `0` with `-c` and a keyed resend). Worker decisions
   DE44c binds `tools={}` only; a store created with tools refuses
   `Durable command unavailable: tools` before any session write),
   `provider` (explicit `--native-provider`/`--native-model` of a catalog
-  model; settings defaults and the fake provider are not read, because the
-  route builds no settings), `api_key` (a runtime key is not part of the
+  model; the `defaultProvider`/`defaultModel` settings and the fake
+  provider are not used: the route selects no model from settings),
+  `api_key` (a runtime key is not part of the
   recovery profile), `system_prompt`, `context_files` (`--no-context-files`
   on an existing store, whose template is fixed; review round 1), `trust`
   (`--approve`/`--no-approve`: the profile reads project settings, such as
@@ -804,12 +805,14 @@ reconnected under `0` with `-c` and a keyed resend). Worker decisions
   `--no-context-files`) as its request template; the writer then opens it
   with `expected_binding=(id, None)`.
 - *Limits (documented, not handled).*
-  1. Model tools, settings, workspace extensions, skills, prompt
-     templates, MCP and extension commands are not bound (`get_commands` is
-     empty); workspace extensions are not loaded even without flags, and
-     project trust is not consulted because nothing of the project but its
-     context files is read. Each blocks DE44h for an ordinary workflow that
-     uses it.
+  1. Model tools, workspace extensions, skills, prompt templates, MCP and
+     extension commands are not bound (`get_commands` is empty); workspace
+     extensions are not loaded even without flags. Settings are read only
+     where `pipy durable rpc` reads them: the provider profile reads the
+     workspace's layered settings (`images.blockImages`) under the saved or
+     default project trust, as `durable_cli.build_profile` does; no model,
+     theme, queue or compaction setting is taken from them. Each blocks
+     DE44h for an ordinary workflow that uses it.
   2. *Pending acceptance.* The SIGKILL during an active tool is not
      reachable through the ordinary route while it binds no tools (as
      DE44c limit 9); `pipy durable rpc`'s process tests

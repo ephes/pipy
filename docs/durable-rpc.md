@@ -57,7 +57,7 @@ write, with the supported next action:
 | Capability | Refused when |
 | --- | --- |
 | `tools` | `--no-tools` is missing or `--tools` is given (the durable loop has no tool budget or malformed-call stop yet; `pipy durable rpc` runs tools), or the store was created with model tools (`Durable command unavailable: tools`) |
-| `provider` | `--native-provider`/`--native-model` are missing or name the fake provider (settings defaults are not read) |
+| `provider` | `--native-provider`/`--native-model` are missing or name the fake provider (the `defaultProvider`/`defaultModel` settings are not used) |
 | `api_key` | `--api-key` (a runtime key cannot be reconstructed for recovery) |
 | `system_prompt` | `--system-prompt` or `--append-system-prompt` |
 | `context_files` | `--no-context-files` for an existing store (it keeps the request template it was created with) |
