@@ -258,6 +258,11 @@ SCHEMAS_V4 = {
 SCHEMAS_V5 = {
     **SCHEMAS_V4,
     AgentUsageCost: {**SCHEMAS_V4[AgentUsageCost], "total_from_provider": bool},
+    # Pi ``ToolResultMessage.usage``, stored only when set.
+    AgentToolResultMessage: {
+        **SCHEMAS_V4[AgentToolResultMessage],
+        "usage": AgentMessageUsage,
+    },
 }
 
 
@@ -375,32 +380,6 @@ def _constructor_schema(
     optional = _OPTIONAL_SCHEMAS.get(cls)
     if optional is not None:
         return optional(schema, values, codec_version)
-    if (
-        cls is AgentToolResultMessage
-        and codec_version >= 2
-        and "nested_call_evidence" in values
-        and values["nested_call_evidence"] is None
-    ):
-        _fail()
-    if (
-        cls is AgentToolResultMessage
-        and codec_version >= 2
-        and "nested_call_evidence" not in values
-    ):
-        schema = {
-            key: spec for key, spec in schema.items() if key != "nested_call_evidence"
-        }
-    if cls is AgentToolResultMessage and codec_version >= 2:
-        # DE25b2 controls are stored only when set, in their canonical form.
-        if values.get("add_tools", None) in ((), []) or (
-            "handoff" in values and values["handoff"] is None
-        ):
-            _fail()
-        schema = {
-            key: spec
-            for key, spec in schema.items()
-            if key not in ("add_tools", "handoff") or key in values
-        }
     # Only these three V3 carriers have optional keys. Every other DTO stays
     # closed and exact; omission restores only its private singleton default.
     if cls is ClientIdentity:
@@ -498,7 +477,38 @@ def _versioned_values(
     optional = _OPTIONAL_VALUES.get(cls)
     if optional is not None:
         return optional(value, values, codec_version)
-    if cls is AgentToolResultMessage and codec_version == 1:
+    return values
+
+
+def _result_schema(
+    schema: dict[str, Any], values: dict[str, Any], codec_version: int
+) -> dict[str, Any]:
+    """V2 stores nested evidence and the DE25b2 controls only when set, in
+    their canonical form; V5 stores the result's usage only when set."""
+    if codec_version < 2:
+        return schema
+    if (
+        values.get("nested_call_evidence", 0) is None
+        or values.get("add_tools", None) in ((), [])
+        or ("handoff" in values and values["handoff"] is None)
+        or ("usage" in values and values["usage"] is None)
+    ):
+        _fail()
+    optional = ("nested_call_evidence", "add_tools", "handoff", "usage")
+    return {
+        key: spec
+        for key, spec in schema.items()
+        if key not in optional or key in values
+    }
+
+
+def _result_values(
+    value: AgentToolResultMessage, values: dict[str, object], codec_version: int
+) -> dict[str, object]:
+    """A result's optional fields as its codec version stores them."""
+    if value.usage is not None and codec_version < 5:
+        raise _NeedsV5
+    if codec_version == 1:
         if (
             value.nested_call_evidence is not None
             or value.add_tools
@@ -510,17 +520,15 @@ def _versioned_values(
             values["details"] = None
         elif type(details) is not dict:
             raise _NeedsV2
-    if (
-        cls is AgentToolResultMessage
-        and codec_version >= 2
-        and values["nested_call_evidence"] is None
+        return values
+    for key, unset in (
+        ("nested_call_evidence", None),
+        ("add_tools", ()),
+        ("handoff", None),
+        ("usage", None),
     ):
-        values.pop("nested_call_evidence")
-    if cls is AgentToolResultMessage and codec_version >= 2:
-        if not values["add_tools"]:
-            values.pop("add_tools")
-        if values["handoff"] is None:
-            values.pop("handoff")
+        if key in values and values[key] == unset:
+            values.pop(key)
     return values
 
 
@@ -566,12 +574,14 @@ _OPTIONAL_SCHEMAS: dict[
     type[Any], Callable[[dict[str, Any], dict[str, Any], int], dict[str, Any]]
 ] = {
     AgentAssistantMessage: _assistant_schema,
+    AgentToolResultMessage: _result_schema,
     AgentUsageCost: _cost_schema,
 }
 _OPTIONAL_VALUES: dict[
     type[Any], Callable[[Any, dict[str, object], int], dict[str, object]]
 ] = {
     AgentAssistantMessage: _assistant_values,
+    AgentToolResultMessage: _result_values,
     AgentUsageCost: _cost_values,
 }
 

@@ -872,6 +872,7 @@ class ToolExecutor:
                 terminate=execution_result.terminate,
                 add_tools=execution_result.add_tools,
                 handoff=execution_result.handoff,
+                usage=execution_result.usage,
             ),
             execution_seconds=ran,
         )

@@ -71,6 +71,8 @@ def test_completed_output_field_inventory_requires_explicit_future_alignment():
         # DE25b2 round controls; like terminate, CLI output does not print them.
         "add_tools",
         "handoff",
+        # DE45c-R2 tool usage: settled into pi.usage.tools, not printed.
+        "usage",
     }
     assert {f.name for f in fields(CompletedMessage)} == {
         "conversation_id",

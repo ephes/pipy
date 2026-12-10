@@ -95,6 +95,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Tool usage settlement (Pi `AgentToolResult.usage`, DE45c-R2): a tool may
+  report the spend of its own execution as `ToolExecutionResult.usage`, and
+  an `afterTool` hook may replace it (`AgentToolResultTransform.usage`;
+  none keeps the tool's). The result message carries it (session JSON,
+  automation events and canonical codec version 5, only when set), and the
+  durable tool task adds it to the conversation's `pi.usage.tools` under
+  the tool's name in the commit that appends the result. Extension tools
+  cannot report usage yet. See `docs/durable-tools.md`.
 - Provider-reported cost totals (Pi `Usage.cost.totalFromProvider`, U61,
   DE45c-R2): an OpenRouter answer with complete usage accounting (on
   OpenRouter, an OpenAI-compatible or an Anthropic Messages model whose

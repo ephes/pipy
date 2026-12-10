@@ -335,3 +335,9 @@ value holding one, requires V5, and forcing V1–V4 refuses rather than
 dropping the flag. Every estimate keeps its oldest lossless bytes, and
 stored V1–V4 costs decode as estimates; no old arena is rewritten. V5
 inherits every V4 field.
+
+V5 also adds `AgentToolResultMessage.usage`, Pi `ToolResultMessage.usage`
+(DE45c-R2, P19): the spend a tool reported for its own execution, an
+`AgentMessageUsage` key present only when set (a stored `null` is refused).
+A result that carries one requires V5; every other result keeps its oldest
+lossless version.

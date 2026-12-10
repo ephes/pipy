@@ -171,6 +171,7 @@ def transform_tool_result(
     blocks: tuple[ToolResultBlock, ...] | None = None
     is_error: bool | None = None
     details: Any = UNCHANGED_TOOL_DETAILS
+    usage = result.usage
     if isinstance(transformed, AgentToolResultTransform):
         content = transformed.content
         validate_product_content(content, "AgentToolPolicy.transform_result result")
@@ -180,6 +181,9 @@ def transform_tool_result(
             transformed.is_error,
             transformed.details,
         )
+        # Pi ``afterResult.usage ?? result.usage``.
+        if transformed.usage is not None:
+            usage = transformed.usage
     else:
         content = transformed
         validate_product_content(content, "AgentToolPolicy.transform_result result")
@@ -206,6 +210,7 @@ def transform_tool_result(
         and blocks == result.blocks
         and new_is_error == result.is_error
         and new_details is result.details
+        and usage is result.usage
     ):
         return result
     new_details, evidence = retarget_nested_evidence(
@@ -219,4 +224,5 @@ def transform_tool_result(
         is_error=new_is_error,
         details=new_details,
         nested_call_evidence=evidence,
+        usage=usage,
     )

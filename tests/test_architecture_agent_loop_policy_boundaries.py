@@ -41,6 +41,7 @@ _CANONICAL_ALLOWED_DIRECT_IMPORTS = frozenset(
         "pipy_harness.native.agent.content.ProductContent",
         "pipy_harness.native.agent.content.ToolResultBlock",
         "pipy_harness.native.agent.messages",
+        "pipy_harness.native.agent.messages.AgentMessageUsage",
         "pipy_harness.native.agent.messages.AgentToolCall",
         "pipy_harness.native.agent.messages.AgentToolResultMessage",
         "pipy_harness.native.agent.messages.AgentUserMessage",
@@ -345,6 +346,7 @@ def test_canonical_loop_policy_has_only_narrow_typed_surfaces() -> None:
             "blocks",
             "is_error",
             "details",
+            "usage",
         ),
         "AgentToolPolicyState": (
             "tool_budget",

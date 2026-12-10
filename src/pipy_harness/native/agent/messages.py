@@ -346,6 +346,10 @@ class AgentToolResultMessage:
     # ``terminate`` they stay on the tool result: never sent to a provider.
     add_tools: tuple[str, ...] = field(default=(), compare=False)
     handoff: str | None = field(default=None, compare=False)
+    # Pi ``ToolResultMessage.usage``: the spend of the execution itself.
+    # Stored with the result and in the session file, never sent to a
+    # provider and not counted as context (DE45c-R2, P19).
+    usage: AgentMessageUsage | None = field(default=None, compare=False)
     CONTENT_MAX_LENGTH: ClassVar[int] = 64 * 1024
 
     def __post_init__(self) -> None:
@@ -365,6 +369,8 @@ class AgentToolResultMessage:
         require_bool(self.is_error, "AgentToolResultMessage.is_error")
         require_bool(self.terminate, "AgentToolResultMessage.terminate")
         validate_controls(self.add_tools, self.handoff, "AgentToolResultMessage")
+        if self.usage is not None and not isinstance(self.usage, AgentMessageUsage):
+            raise TypeError("AgentToolResultMessage.usage must be AgentMessageUsage")
         require_non_empty_string(
             self.provider_correlation_id,
             "AgentToolResultMessage.provider_correlation_id",

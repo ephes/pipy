@@ -55,11 +55,12 @@ def project(value):
 
 
 def _unset_control(value, name):
-    """DE25b2 tool result controls exist only when set (as the codec stores
-    them), so the frozen recipes keep their shape."""
+    """DE25b2 tool result controls and the result's usage (DE45c-R2) exist
+    only when set (as the codec stores them), so the frozen recipes keep
+    their shape."""
     return (
         type(value).__name__ == "AgentToolResultMessage"
-        and name in ("add_tools", "handoff")
+        and name in ("add_tools", "handoff", "usage")
         and getattr(value, name) in ((), None)
     )
 

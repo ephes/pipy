@@ -388,6 +388,10 @@ def _tool_result_to_json(
     # Pi ``ToolResultMessage.content`` of a result that has an image.
     if message.blocks:
         body["blocks"] = tool_result_blocks_to_json(message.blocks)
+    # Pi ``ToolResultMessage.usage``: the execution's own spend, when reported.
+    usage = getattr(message, "usage", None)
+    if usage is not None:
+        body["usage"] = usage_to_json(usage)
     return body
 
 
@@ -524,6 +528,9 @@ def _message_from_json(
                 details=raw_details,
                 nested_call_evidence=evidence,
                 blocks=blocks,
+                usage=None
+                if body.get("usage") is None
+                else usage_from_json(body["usage"]),
             )
         return _UnresolvedToolResultMessage(
             tool_request_id=tool_request_id,
