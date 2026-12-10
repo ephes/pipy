@@ -25,8 +25,9 @@ literal, never the fault's text or an orphan reason.
 from __future__ import annotations
 
 import threading
-import time
+from collections import deque
 from collections.abc import Awaitable, Callable, Iterable, Mapping
+from time import perf_counter
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from ..telemetry import (
@@ -109,6 +110,85 @@ def first_links(row: Tree) -> tuple[dict[str, str], ...]:
     return tuple(found)
 
 
+class _Gauge:
+    """``pi.durable.tasks.active`` (Pi ``#countActive``): each live task
+    counted in, with the label it was counted under (decision 10), until it
+    is counted out at its terminal publication or at close (``seal``), after
+    which nothing counts.
+
+    Measurements leave in the order the bookkeeping decided them, through
+    one drainer at a time and never under the lock, so a close that counts a
+    task out cannot overtake the publication that counted it in. A decrement
+    is sent only for an increment that reached the adapter, so a throwing
+    adapter cannot drive the sum below 0."""
+
+    def __init__(self, telemetry: DurableTelemetry) -> None:
+        self._telemetry = telemetry
+        self._lock = threading.Lock()
+        self._active: dict[int, str] = {}
+        self._sealed = False
+        self._queue: deque[tuple[int, int, str]] = deque()
+        self._draining = False
+        self._reached: set[int] = set()  # the drainer's own
+
+    def count_in(
+        self, scheduler: TaskScheduler, tasks: Iterable[tuple[int, Tree | TaskRecord]]
+    ) -> None:
+        for task_id, row in tasks:
+            with self._lock:
+                if self._sealed or task_id in self._active:
+                    continue
+            # A record is read only for a task not counted yet.
+            kind = (row if isinstance(row, dict) else row.to_tree())["kind"]
+            label = task_label(scheduler, kind)
+            with self._lock:
+                if self._sealed or task_id in self._active:
+                    continue
+                self._active[task_id] = label
+                self._queue.append((task_id, 1, label))
+        self._drain()
+
+    def count_out(self, ids: Iterable[int]) -> None:
+        with self._lock:
+            for task_id in ids:
+                label = self._active.pop(task_id, None)
+                if label is not None:
+                    self._queue.append((task_id, -1, label))
+        self._drain()
+
+    def seal(self) -> None:
+        with self._lock:
+            self._sealed = True
+            for task_id, label in self._active.items():
+                self._queue.append((task_id, -1, label))
+            self._active.clear()
+        self._drain()
+
+    def _drain(self) -> None:
+        with self._lock:
+            if self._draining:
+                return  # the running drainer sends what was queued
+            self._draining = True
+        try:
+            while True:
+                with self._lock:
+                    if not self._queue:
+                        self._draining = False
+                        return
+                    task_id, delta, label = self._queue.popleft()
+                if delta < 0 and task_id not in self._reached:
+                    continue
+                reached = self._telemetry.measure(ACTIVE, delta, {"task": label})
+                if delta > 0 and reached:
+                    self._reached.add(task_id)
+                elif delta < 0:
+                    self._reached.discard(task_id)
+        except BaseException:
+            with self._lock:
+                self._draining = False
+            raise
+
+
 class PhaseTracer:
     """One scheduler's phase spans and metrics: the tasks loaded at open
     that have not run yet in this process (``resumed``), its own attempt
@@ -121,11 +201,7 @@ class PhaseTracer:
         self._attempts: dict[int, dict[tuple[str, str], int]] = {}
         # The registered tool each tool task's call last resolved to here.
         self._tools: dict[int, str] = {}
-        # Pi ``#live`` as far as the gauge goes: each live task counted in,
-        # with the label it was counted under (decision 10), until it is
-        # counted out at its terminal publication or at close (``seal``).
-        self._active: dict[int, str] = {}
-        self._sealed = False
+        self._gauge = _Gauge(telemetry)
 
     @property
     def enabled(self) -> bool:
@@ -139,55 +215,25 @@ class PhaseTracer:
         live = [row for row in rows if row["state"]["status"] in _LIVE]
         with self._lock:
             self._resumed.update(row["id"] for row in live)
-        self._count_in(scheduler, [(row["id"], row) for row in live])
-
-    def _count_in(
-        self, scheduler: TaskScheduler, tasks: Iterable[tuple[int, Tree | TaskRecord]]
-    ) -> None:
-        counted = []
-        for task_id, row in tasks:
-            with self._lock:
-                if self._sealed or task_id in self._active:
-                    continue
-            # A record is read only for a task not counted yet.
-            kind = (row if isinstance(row, dict) else row.to_tree())["kind"]
-            label = task_label(scheduler, kind)
-            with self._lock:
-                if self._sealed or task_id in self._active:
-                    continue
-                self._active[task_id] = label
-            counted.append(label)
-        for label in counted:
-            self._telemetry.measure(ACTIVE, 1, {"task": label})
-
-    def _count_out(self, labels: list[str]) -> None:
-        for label in labels:
-            self._telemetry.measure(ACTIVE, -1, {"task": label})
+        self._gauge.count_in(scheduler, [(row["id"], row) for row in live])
 
     def published(
         self, scheduler: TaskScheduler, updates: list[TaskRecord], terminal: set[int]
     ) -> None:
         """A publication's task records (``terminal``: those it ended). A
         task new here and live is counted in (Pi ``#track``: created, or
-        first seen); one published terminal is counted out under its
-        recorded label, and its bookkeeping ends."""
+        first seen); one published terminal is counted out, and its
+        bookkeeping ends."""
         self.settled(terminal)
-        if not self.enabled:
-            return
-        with self._lock:
-            ended = [self._active.pop(i) for i in terminal if i in self._active]
-        self._count_out(ended)
-        fresh = [(r.id, r) for r in updates if r.id not in terminal]
-        self._count_in(scheduler, fresh)
+        if self.enabled:
+            self._gauge.count_out(terminal)
+            fresh = [(r.id, r) for r in updates if r.id not in terminal]
+            self._gauge.count_in(scheduler, fresh)
 
     def seal(self) -> None:
         """Close listener (Pi ``#seal``): every live task is counted out,
         and nothing counts after it, so the sum is 0 after close."""
-        with self._lock:
-            self._sealed = True
-            ended = list(self._active.values())
-            self._active.clear()
-        self._count_out(ended)
+        self._gauge.seal()
 
     def _count(self, task_id: int, kind: str, phase: str) -> tuple[int, bool]:
         with self._lock:
@@ -249,11 +295,12 @@ class PhaseTracer:
             telemetry.link_run(span, link)
         previous, invocation.telemetry = invocation.telemetry, span
         result: list[T] = []
-        started = time.perf_counter()
+        started = perf_counter()
         try:
             result.append(await work())
             return result[0]
         finally:
+            elapsed = (perf_counter() - started) * 1000
             invocation.telemetry = previous
             stepped = result[0] if result else None
             outcome, status = self._outcome(scheduler, invocation, stepped)
@@ -265,7 +312,6 @@ class PhaseTracer:
                 telemetry.guard(lambda: span.set_status(status), None)
                 # Pi records the phase's duration on its span, before it ends
                 # (decision 14: never stored, never compared).
-                elapsed = (time.perf_counter() - started) * 1000
                 labels = {"task": execution.definition.name, "phase": phase}
                 telemetry.measure(
                     DURATION, elapsed, {**labels, "outcome": outcome}, span

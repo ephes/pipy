@@ -3,7 +3,7 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "5bbb62559bc88507ee6e316ed2541c1bd2ff04ad17fc978d16eed26127dcdeea"
+    "task-runtime": "9f3b40f89302292304e3c2142a77215f782150430ee58e494b237829e1a14381"
   },
   "closure": {
     "CHANGELOG.md": "cacc3a95b4ca98db0ff76fb3c279fa451145c6fdfcbd5fca7f70bc4523305184",
@@ -691,8 +691,8 @@
     "src/pipy_harness/native/durable/reports.py": "a5840cd9c8fe8f8386a109429b05722d567409cc7576d0f3818269f63518a176",
     "src/pipy_harness/native/durable/scheduler_reports.py": "5e1b149eddeb9c4ad3d8b32cd8c5f9af5bcbefa3d8f3f7ff510d9828587aa6cb",
     "src/pipy_harness/native/durable/session_persistence.py": "a63d40a141439a2d1cb64718c38db6c467fed5008feb469ede1a1980e83dbe67",
-    "src/pipy_harness/native/durable/telemetry.py": "2bfb46e4b35e2dfcde158b3a7bd260324b74ba967406341afd00df2dbb82cb24",
-    "src/pipy_harness/native/durable/phase_telemetry.py": "b35ed87e5b82c211334f628d586932c1a47ef89994ba5d1a64ca2c7cfb09bef1",
+    "src/pipy_harness/native/durable/telemetry.py": "15708f1c79adaf2ce7c443db0a056210e4aa202b5be2f0019aaeac1f7f0912a1",
+    "src/pipy_harness/native/durable/phase_telemetry.py": "41d1a3aa0ea39f005f51faa2e5c363d93385f7281412e0d451526f0e864dd06d",
     "src/pipy_harness/native/durable/scheduler_states.py": "0b9a15a605dcb53ef940fea9ec2bd9fccb15011cb19a517e7a8180d654fa16b4",
     "src/pipy_harness/native/session_activity.py": "30d1092da913a33e8ee491fbed42f5e199109bcbe12e0f9bb37bb983cc1e37e1",
     "src/pipy_harness/native/session_policy.py": "c2dcc557a522bfc22d02db3520db2909399068585da000534fd41844c4f93826",

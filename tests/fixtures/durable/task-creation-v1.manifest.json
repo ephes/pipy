@@ -3,7 +3,7 @@
   "phase": "task-creation-a-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "documents": "683047293df147377650187d4a4f48c45a22ad2c3723ccc732520ca810a7d590"
+    "documents": "e6b2c5aaa7e8bc6082811d7226b280b22a680c0ffa2f2313d5fb323f99c1578b"
   },
   "closure": {
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
@@ -82,7 +82,7 @@
     "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204",
     "src/pipy_harness/native/durable/reports.py": "a5840cd9c8fe8f8386a109429b05722d567409cc7576d0f3818269f63518a176",
     "src/pipy_harness/native/durable/session_persistence.py": "a63d40a141439a2d1cb64718c38db6c467fed5008feb469ede1a1980e83dbe67",
-    "src/pipy_harness/native/durable/telemetry.py": "2bfb46e4b35e2dfcde158b3a7bd260324b74ba967406341afd00df2dbb82cb24",
+    "src/pipy_harness/native/durable/telemetry.py": "15708f1c79adaf2ce7c443db0a056210e4aa202b5be2f0019aaeac1f7f0912a1",
     "src/pipy_harness/native/durable/telemetry_schema.py": "e435aab2986b0a697a23e27fa6ea5950392668ae2571e5a8d22f445d152a3165",
     "src/pipy_harness/native/telemetry/__init__.py": "7397526181bb958c653ef766d289f961ad9b0cbee1a7be76b319ec671bf068c3",
     "src/pipy_harness/native/telemetry/memory.py": "234f4263d3328b3d7c3593cf53b2d76a28188523f4f8e9c88bf207ca0da8c374",

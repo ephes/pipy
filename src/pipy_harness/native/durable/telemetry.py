@@ -136,21 +136,23 @@ class DurableTelemetry:
         value: float,
         attributes: SpanAttributes,
         context: TelemetryContext | None = None,
-    ) -> None:
+    ) -> bool:
         """One measurement of durable's schema (``pi.durable.tasks.active``
-        or ``pi.durable.phase.duration``); a throwing adapter is reported."""
+        or ``pi.durable.phase.duration``); a throwing adapter is reported
+        and gives ``False``."""
 
-        def record() -> None:
+        def record() -> bool:
             metrics = self.root.metrics
             if metrics is None:
-                return
+                return True
             typed = create_typed_metrics(metrics, [DURABLE_TELEMETRY_SCHEMA])
             if name == "pi.durable.phase.duration":
                 typed.histogram(name).record(value, attributes, context)
             else:
                 typed.up_down_counter(name).add(value, attributes)
+            return True
 
-        self.guard(record, None)
+        return self.guard(record, False)
 
     def guard(self, call: Callable[[], T], fallback: T) -> T:
         try:

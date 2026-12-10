@@ -307,6 +307,117 @@ def test_gauge_and_resumed_parent_after_sigkill(tmp_path, monkeypatch):
     check(recorder)
 
 
+class _GaugeAdapter(InMemoryTelemetryContext):
+    """An in-memory adapter whose ``tasks.active`` instrument can raise on
+    its first increment or hold it until released."""
+
+    def __init__(self, *, fail_first=False, hold_first=False):
+        super().__init__()
+        self.fail_first, self.hold_first = fail_first, hold_first
+        self.entered, self.release = threading.Event(), threading.Event()
+        self.calls = 0
+
+    def up_down_counter(self, name, options=None):
+        inner = super().up_down_counter(name, options)
+        adapter = self
+
+        class Instrument:
+            def add(self, value, attributes=None):
+                adapter.calls += 1
+                if adapter.calls == 1 and adapter.fail_first:
+                    raise RuntimeError("metrics down")
+                if adapter.calls == 1 and adapter.hold_first:
+                    adapter.entered.set()
+                    assert adapter.release.wait(WAIT)
+                inner.add(value, attributes)
+
+        return Instrument()
+
+
+def active(recorder):
+    return [
+        (m.attributes["task"], m.value)
+        for m in recorder.get_metrics()
+        if m.name == ACTIVE
+    ]
+
+
+def test_a_failed_increment_is_never_counted_out(backend, tmp_path, monkeypatch):
+    """Review 1: only an increment that reached the adapter is matched by a
+    decrement, so a throwing gauge cannot leave the sum below 0."""
+    isolated(monkeypatch, tmp_path)
+    adapter = _GaugeAdapter(fail_first=True)
+    reports: list = []
+    session = Session(
+        open_store(backend, tmp_path / "failed.sqlite"),
+        telemetry=adapter,
+        on_report=reports.append,
+    )
+    conv = Conversations(session).create_conversation({"kind": "ownerless"})
+    (held, _reached), ran = blocking(), quick()
+    TaskScheduler(session, [held, ran]).open()
+    create(session, conv, held)
+    create(session, conv, ran)
+    session.close(timeout=10)
+    assert kinds(reports) == [TELEMETRY]
+    assert active(adapter) == [("test.quick", 1), ("test.quick", -1)]
+    assert gauge(adapter) == {"test.quick": 0}
+
+
+def test_close_never_counts_out_before_the_count_in(tmp_path, monkeypatch):
+    """Review 1: a close that runs while a publication is still sending a
+    task's increment sends the decrement after it, never before."""
+    isolated(monkeypatch, tmp_path)
+    adapter = _GaugeAdapter(hold_first=True)
+    session = Session(MemoryStorage(), telemetry=adapter)
+    conv = Conversations(session).create_conversation({"kind": "ownerless"})
+    (held, _reached) = blocking()
+    TaskScheduler(session, [held]).open()
+    creating = threading.Thread(target=create, args=(session, conv, held))
+    creating.start()
+    assert adapter.entered.wait(WAIT)
+    closing = threading.Thread(target=session.request_close)
+    closing.start()
+    closing.join(WAIT)
+    assert active(adapter) == []
+    adapter.release.set()
+    creating.join(WAIT)
+    session.close(timeout=10)
+    assert active(adapter) == [("test.hold", 1), ("test.hold", -1)]
+
+
+def test_the_duration_ends_with_the_phase_not_its_span(monkeypatch, tmp_path):
+    """Review 1: closing the span (attributes, status, their reports) is
+    not part of the phase's duration."""
+    from pipy_harness.native.durable import phase_telemetry
+
+    isolated(monkeypatch, tmp_path)
+    now = [0.0]
+    monkeypatch.setattr(phase_telemetry, "perf_counter", lambda: now[0])
+
+    class Slow(InMemoryTelemetryContext):
+        def start_span(self, options):
+            span = super().start_span(options)
+            inner_set = span.set_attributes
+
+            def set_attributes(attributes):
+                now[0] += 3.0  # three seconds spent closing the span
+                inner_set(attributes)
+
+            span.set_attributes = set_attributes
+            return span
+
+    recorder = Slow()
+    session = Session(MemoryStorage(), telemetry=recorder)
+    conv = Conversations(session).create_conversation({"kind": "ownerless"})
+    ran = quick()
+    scheduler = TaskScheduler(session, [ran])
+    scheduler.open()
+    assert wait(scheduler, create(session, conv, ran))["state"] == DONE
+    session.close(timeout=10)
+    assert [m.value for m in durations(recorder)] == [0.0]
+
+
 # -- containment (U35) ------------------------------------------------------------
 
 

@@ -818,7 +818,13 @@ An admission that fails records `error` without a message.
   stops all counting, also when the Session fails. Keyed by task ID, a
   task is counted in at most once, whichever path sees it first, so the
   sum per label is exactly the live count and 0 after close. With the NOOP
-  adapter nothing is kept.
+  adapter nothing is kept. Measurements leave in the order this
+  bookkeeping decided them, through one drainer at a time and never under
+  its lock, so a close cannot send a task's decrement before the
+  publication that counted it in sent the increment (review 1). A
+  decrement is sent only for an increment that reached the adapter (Pi
+  sends it regardless), so an adapter that raised on the increment and
+  recovered cannot leave the sum below 0 (review 1).
 - **Gauge labels resolve against the registry as well** (decision 10):
   the definition registered for the stored kind in the scheduler's
   definitions, or with an agent source in its registry's current snapshot,
@@ -828,7 +834,8 @@ An admission that fails records `error` without a message.
   otherwise count as `unresolved`; reading the snapshot runs no extension
   code. Pi labels with the stored kind; DE39f declares the difference.
 - **Phase duration** is measured around the phase and its decision
-  (decision 14) and recorded before the span ends, with the span as the
+  (decision 14), stopped when they finish, before the span's attributes
+  and status are set (review 1), and recorded before the span ends, with the span as the
   histogram's context, labelled with the span's `task.name`, `phase` and
   `outcome` (Pi uses the stored kind and checkpoint phase; native's labels
   follow decision 10).

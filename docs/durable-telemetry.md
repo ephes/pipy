@@ -146,8 +146,9 @@ carriers stored in tasks reach the adapter only as `extract`'s argument.
 
 ## Metrics and their lifetime
 
-Each phase span records one `pi.durable.phase.duration` measurement (DE39e),
-in milliseconds from `time.perf_counter()`, before the span ends, with the
+Each phase span records one `pi.durable.phase.duration` measurement (DE39e):
+the milliseconds (`time.perf_counter()`) the phase and its decision took,
+recorded before the span ends, with the
 span as its exemplar context. Its labels are the span's `task.name`
 (`task`), `phase` and `outcome`. A duration is never stored or compared.
 
@@ -161,8 +162,10 @@ close listener counts every remaining live task out, and nothing counts
 after it, so the sum per label is 0 after `close`, also after a Session
 failure. A reopened store counts its live tasks in again, also after a
 crash. A task counts out under the label it counted in with, so a definition
-unregistered while its task is live does not split the series. Metric labels
-never hold an ID. With the default NOOP adapter nothing is counted or kept.
+unregistered while its task is live does not split the series. Gauge
+measurements reach the adapter in the order they were decided, and a task
+whose increment the adapter refused is never counted out, so the sum never
+drops below 0. Metric labels never hold an ID. With the default NOOP adapter nothing is counted or kept.
 
 ## Containment
 
