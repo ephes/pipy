@@ -386,7 +386,8 @@ def work(profile: DurableProviderProfile) -> None:
 
 The session keeps the ordinary contract: `submit` returns a
 `CodingSessionResultSnapshot` after the submission settles, snapshots are
-immutable tuples whose message objects may be shared between results (as
+frozen dataclasses whose `messages` tuple may share message objects with
+other results (as
 the ordinary facade shares its history; a migrated session's imported
 prefix is the same objects in every result, so treat tool `details` as
 read-only), `cancel` works from any thread, the observer receives each
