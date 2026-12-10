@@ -617,9 +617,8 @@ def test_a_home_relative_store_path_expands_before_the_selector(tmp_path, monkey
         assert texts(opened.snapshot().messages)[0] == "home store"
 
 
-def test_cancel_before_the_admission_commits_aborts_that_submission(
-    tmp_path, workspace, monkeypatch
-):
+def test_cancel_before_the_admission_commits_is_inert(tmp_path, workspace, monkeypatch):
+    """As an ordinary cancel before the operation is accepted."""
     monkeypatch.setenv(ENV, "1")
     wire = Wire()
     with sdk.create_product_session(
@@ -632,12 +631,79 @@ def test_cancel_before_the_admission_commits_aborts_that_submission(
             return admit(*args, **kwargs)
 
         session._sync.submit = cancelled_first  # type: ignore[method-assign]
-        result = session.submit("withdrawn")
-        assert "done" not in texts(result.messages)
+        result = session.submit("answered")
+        assert texts(result.messages) == ["answered", "done"]
+        assert session._abort_pending is None
+
+
+def test_cancel_after_admission_aborts_before_any_provider_call(
+    tmp_path, workspace, monkeypatch
+):
+    monkeypatch.setenv(ENV, "1")
+    wire = Wire()
+    with sdk.create_product_session(
+        workspace=workspace, provider=profile(tmp_path, wire), tools={}
+    ) as session:
+        drive = session._sync.resume
+
+        def cancelled_first(*args, **kwargs):
+            session.cancel()
+            pending = session._abort_pending
+            assert pending is not None
+            pending.result(10)
+            return drive(*args, **kwargs)
+
+        session._sync.resume = cancelled_first  # type: ignore[method-assign]
+        result = session.submit("aborted")
+        session._sync.resume = drive  # type: ignore[method-assign]
+        assert texts(result.messages) == ["aborted"]
         assert result.provider_failure is None and wire.calls == []
-        session._sync.submit = admit  # type: ignore[method-assign]
-        assert texts(session.submit("next").messages)[-2:] == ["next", "done"]
+        # As in Pi, the aborted input stays in the conversation.
+        assert texts(session.submit("next").messages) == ["aborted", "next", "done"]
     assert len(wire.calls) == 1
+
+
+def test_a_cancel_after_a_failed_run_keeps_its_provider_failure(
+    tmp_path, workspace, monkeypatch
+):
+    monkeypatch.setenv(ENV, "1")
+    with sdk.create_product_session(
+        workspace=workspace, provider=profile(tmp_path, Wire(failure=True)), tools={}
+    ) as session:
+        drive = session._sync.resume
+
+        def cancelled_after(*args, **kwargs):
+            result = drive(*args, **kwargs)
+            session.cancel()
+            return result
+
+        session._sync.resume = cancelled_after  # type: ignore[method-assign]
+        result = session.submit("fails")
+    assert result.provider_failure is not None
+    assert result.provider_failure.error_type == "DurableRunFailed"
+
+
+def test_a_store_bound_with_tools_refuses_before_any_admission(tmp_path, workspace):
+    wire = Wire()
+    path = workspace / "product.sqlite"
+    registry = _registry(tmp_path)
+    sdk.create_durable_sync_session(
+        path, workspace=workspace, profile=profile(tmp_path, wire), tools=registry
+    ).close()
+    with pytest.raises(sdk.DurableOrdinaryUnsupported) as refused:
+        sdk.open_product_session(
+            workspace=workspace,
+            session_path=path,
+            provider=profile(tmp_path, wire),
+            tools={},
+        )
+    assert refused.value.capability == "tools"
+    # Nothing was admitted and the store was released.
+    with sdk.open_durable_sync_session(
+        path, workspace=workspace, profile=profile(tmp_path, wire), tools=registry
+    ) as session:
+        assert session.completed().messages == ()
+    assert wire.calls == []
 
 
 def test_an_error_the_observer_raises_propagates_and_closes(

@@ -2359,6 +2359,16 @@ class DurableProductSession:
         _options(unsupported)
         await self._abort_reached()
 
+    async def _tools_bound(self) -> bool:
+        """Whether this lifetime's tools are the catalog the store bound
+        (the ordinary SDK's open check, DE44c); reads only."""
+        self._check("durable_inspect")
+        value = await self._read(self._header)
+        try:
+            return RecoveryCatalog.capture(value, _tool_tree(self._tool)).unchanged
+        except (ValueError, TypeError, KeyError):
+            return False
+
     async def _abort_reached(self) -> tuple[int, ...]:
         """``abort()`` returning the marked task IDs (private for the RPC
         ``abort``)."""

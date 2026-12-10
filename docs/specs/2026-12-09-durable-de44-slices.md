@@ -499,6 +499,10 @@ owner and reopened again by the ordinary SDK). Worker decisions
   absent as in the ordinary session without settings); the test compares
   system prompt, cwd, provider/model, tools and messages with the
   ordinary session's request.
+- *Stores with tools (review round 3).* `open_product_session` refuses
+  `tools` for a store whose bound tool catalog differs from `{}`, under the
+  lease and before any admission, and releases it; the durable SDK opens
+  it with its registrations.
 - *No model tools yet (review round 2).* The ordinary loop stops after 50
   tool invocations per submission and fails on the third malformed call;
   the durable product's loop (Pi's) has neither. Rather than run tools
@@ -517,15 +521,19 @@ owner and reopened again by the ordinary SDK). Worker decisions
   that ended `failed`/`faulted`, sets `provider_failure`
   (`DurableRunFailed`, the fixed reason code only); the lifetime stays
   open, as for an ordinary provider failure (review round 1).
-- *Cancel (review rounds 1–2).* Acts only while this facade drives a
-  submission: it schedules `abort()` without waiting (any thread), and the
-  next submission first waits for that abort to settle, so it can never
-  reach a later input. A cancel before the admission commits is
-  remembered and requested right after it, so the input is withdrawn
-  before any run. Like Pi's abort it acts on the conversation's live work:
+- *Cancel (review rounds 1–3).* Acts only on the admitted input this
+  facade drives, as the ordinary facade signals only an accepted operation
+  (`_ExternalAbortSignalView.cancel` with no active slot is inert): it
+  schedules `abort()` without waiting (any thread), and the next
+  submission first waits for that abort to settle, so it can never reach a
+  later input. Before the admission commits, or idle, it is inert (round 2
+  asked to remember an early cancel; round 3 showed that withdrawing a
+  placed input keeps it in history, so the ordinary rule is the simpler
+  sound one). Like Pi's abort it acts on the conversation's live work:
   while `submit` first settles a recovered earlier run, that run ends
-  aborted and the queued input is withdrawn. A cancelled submission
-  reports no `provider_failure`. Idle it is inert.
+  aborted and the input with it; an aborted input stays in the
+  conversation, as in Pi. Whether a submission failed is read from the
+  committed outcome and reason only (`aborted` is no failure).
 - *Observer.* After each submission the committed facts project through
   `CommittedEventProjection` once; history committed before the lifetime is
   not replayed, as an ordinary reopen emits nothing for restored history.
@@ -561,17 +569,23 @@ owner and reopened again by the ordinary SDK). Worker decisions
   7. The private request material of the profile lives in its auth store
      (`<auth_path>.request-material`) at first prepare, as for every
      durable session, and outlives the Memory session; the Memory session
-     writes no session file (review rounds 1–2, disputed: the auth store
-     is the caller's credential store named by the profile, not session
-     state; "disk-free" is kept for the default call with a
-     `ProviderPort`, which stays legacy; a material lifecycle for
-     ephemeral sessions belongs with DE38).
+     writes no session file (review rounds 1–3, disputed: the auth store
+     is the caller's credential store named by the profile, which an
+     ordinary OAuth session also writes; "disk-free" means no session
+     file. A live `ProviderPort` under `1` refuses with the next action
+     `PIPY_DURABLE_DEFAULT=0`, which keeps that call disk-free. An
+     in-memory material store would have to reach the generation's prepare
+     and reconstruction; it belongs with a material lifecycle for
+     ephemeral sessions, not in this adapter).
   8. Model tools wait for durable counterparts of the ordinary tool
      budget and malformed-call stop (see *No model tools yet*); an
      ordinary workflow with tools blocks DE44h until then.
-  9. The SIGKILL cut after an unsafe tool effect is not reachable through
-     the ordinary SDK while it binds no tools; the explicit SDK's process
-     tests (`tests/durable/test_product_process.py`) cover it.
+  9. *Pending acceptance (review round 3).* The SIGKILL cut after an
+     unsafe tool effect before its receipt, recovered across SDK styles,
+     is not reachable through the ordinary SDK while it binds no tools; it
+     stays an open DE44c acceptance item until the ordinary SDK binds
+     tools. The explicit SDK's process tests
+     (`tests/durable/test_product_process.py`) cover the cut itself.
 
 **DE44d — headless.** Use the ordinary print/stdin parser and JSON event
 writer on the shared product. Check UTF-8/multiline and image inputs,

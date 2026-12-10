@@ -214,11 +214,13 @@ def _run_failure(
     a run that ended ``failed``/``faulted``, as the ordinary
     ``provider_failure``; only the fixed reason code, never provider or tool
     content."""
-    if outcome == "aborted" or (
-        state != "unanswered" and outcome not in ("failed", "faulted")
+    reason = record.get("reason")
+    if (
+        outcome == "aborted"
+        or reason == "aborted"
+        or (state != "unanswered" and outcome not in ("failed", "faulted"))
     ):
         return None
-    reason = record.get("reason")
     code = reason if isinstance(reason, str) and reason else outcome or "unanswered"
     return AgentFailure(
         "DurableRunFailed",
@@ -249,13 +251,11 @@ class DurableBackedProductSession(ProductSession):
         self._diagnostic = diagnostic_sink
         self._selection = profile._selection[0], profile._selection[1]
         self._failure: AgentFailure | None = None
-        # ``cancel`` acts only while this facade drives a submission: before
-        # the admission commits it is remembered and requested right after
-        # it; an abort it requested settles before the next admission.
+        # ``cancel`` acts only on the admitted input this facade drives, as
+        # the ordinary one signals only an accepted operation; an abort it
+        # requested settles before the next admission.
         self._cancel_lock = threading.Lock()
-        self._running = False
         self._admitted = False
-        self._cancelled = False
         self._guard: _Guarded | None = None
         self._abort_pending: concurrent.futures.Future[None] | None = None
         self._projection: CommittedEventProjection | None = None
@@ -339,14 +339,10 @@ class DurableBackedProductSession(ProductSession):
 
     def _drive(self, content: str) -> CompletedSnapshot:
         self._failure = None
-        with self._cancel_lock:
-            self._running, self._admitted, self._cancelled = True, False, False
         try:
             admission = self._sync.submit(content, request_id=uuid.uuid4().hex)
             with self._cancel_lock:
                 self._admitted = True
-                if self._cancelled and self._abort_pending is None:
-                    self._abort_pending = self._sync.request_abort()
             previous: tuple[int, str] | None = None
             while True:
                 result = self._sync.resume()
@@ -361,12 +357,7 @@ class DurableBackedProductSession(ProductSession):
                 if state in ("done", "unanswered"):
                     # The run that answered (or ended without answering) the
                     # submission is the last one ``resume`` executed.
-                    with self._cancel_lock:
-                        cancelled = self._cancelled
-                    if not cancelled:
-                        self._failure = _run_failure(
-                            state, tree, result.inspection.outcome
-                        )
+                    self._failure = _run_failure(state, tree, result.inspection.outcome)
                     return result.completed
                 # A recovered earlier run settled first; the input runs next.
                 if previous == (result.task_id, state):
@@ -374,7 +365,7 @@ class DurableBackedProductSession(ProductSession):
                 previous = (result.task_id, state)
         finally:
             with self._cancel_lock:
-                self._running = False
+                self._admitted = False
 
     def _settle_abort(self) -> None:
         """Wait for an abort a ``cancel`` requested, so it cannot reach the
@@ -385,15 +376,14 @@ class DurableBackedProductSession(ProductSession):
             concurrent.futures.wait([pending])
 
     def cancel(self) -> None:
-        """Abort the submission this facade drives, from any thread, without
-        waiting for its cleanup; idle it is inert. Like Pi's abort it acts on
-        the conversation's live work: while ``submit`` first settles a
-        recovered earlier run, that run ends aborted and the queued input is
-        withdrawn. A cancelled submission reports no ``provider_failure``."""
+        """Abort the admitted submission this facade drives, from any
+        thread, without waiting for its cleanup. Before the admission
+        commits, or idle, it is inert, as an ordinary cancel before the
+        operation is accepted. Like Pi's abort it acts on the conversation's
+        live work: while ``submit`` first settles a recovered earlier run,
+        that run ends aborted and the input with it. An aborted submission
+        reports no ``provider_failure``."""
         with self._cancel_lock:
-            if not self._running:
-                return
-            self._cancelled = True
             if self._admitted and self._abort_pending is None:
                 self._abort_pending = self._sync.request_abort()
 
@@ -528,6 +518,20 @@ def open_store(
         tools={},
         expected_binding=selection.binding,
     )
+    try:
+        bound = sync._tools_bound()
+    except BaseException:
+        sync.close()
+        raise
+    if not bound:
+        # Before any admission: a store bound with model tools would admit
+        # an input its next run then refuses as a changed catalog.
+        sync.close()
+        _refuse(
+            "tools",
+            "open this store with the durable SDK and the tools it was created with",
+            _OPEN,
+        )
     return DurableBackedProductSession(sync, profile, observer, diagnostic_sink)
 
 

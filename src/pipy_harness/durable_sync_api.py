@@ -421,6 +421,11 @@ class DurableSyncSession:
         (async ``abort``, DE43c4)."""
         self._call(lambda: self._product.abort(**unsupported))
 
+    def _tools_bound(self) -> bool:
+        """Whether this lifetime's tools are the catalog the store bound
+        (the ordinary SDK's open check, DE44c); reads only."""
+        return self._call(lambda: self._product._tools_bound())
+
     def request_abort(self) -> concurrent.futures.Future[None] | None:
         """Schedule ``abort`` without waiting for its cleanup (the ordinary
         ``cancel``, DE44c) and return its future: callable from any thread
