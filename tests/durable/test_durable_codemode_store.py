@@ -659,15 +659,23 @@ def die():
     threading.Event().wait(30)
     raise AssertionError("SIGKILL was not delivered")
 
+point = cut.removeprefix("de36-")
+
 def observe(event, value):
-    if cut == "result" and event == "result":
+    if point == "result" and event == "result":
         die()
-    if cut == "start" and event == "start":
+    if point == "start" and event == "start":
         die()
-    if cut == "admission" and event == "fingerprint":
+    if point == "admission" and event == "fingerprint":
         die()
 
 codemode_journal._observe = observe
+if cut.startswith("de36-"):
+    # A start as DE36 pinned it: an empty store, whatever the conversation has.
+    real_start_of = codemode_journal._start_of
+    def start_of(*args):
+        return real_start_of(*args[:-1], {})
+    codemode_journal._start_of = start_of
 if cut == "complete":
     async def complete(self, outcome):
         die()
@@ -693,6 +701,7 @@ raise AssertionError("the cut was not reached")
 """
 
 KILLED = 'store("gone")\nstore("k", [1, "two"])\ntext("stored")\n'
+UPGRADED = 'text(repr(load("gone")))\nstore("k", 1)\n'
 
 
 def run_child(tmp_path: Path, cut: str, code: str, hook: str | None = None) -> None:
@@ -840,9 +849,9 @@ def test_a_start_from_before_the_store_reruns_by_its_fingerprint(
     """Decision 5: a start whose fingerprint was recorded under another
     sandbox (DE36's prelude) is refused once, nothing runs and no value
     changes; one without a recorded fingerprint records the new one and
-    replays with its empty store."""
+    replays with its empty store, whatever the conversation's store holds."""
     isolated(monkeypatch, tmp_path)
-    run_child(tmp_path, "admission" if recorded else "start", KILLED)
+    run_child(tmp_path, "de36-admission" if recorded else "de36-start", UPGRADED)
     observed = Observed()
     monkeypatch.setattr(codemode_journal, "_observe", observed)
     if recorded:
@@ -856,7 +865,7 @@ def test_a_start_from_before_the_store_reruns_by_its_fingerprint(
             )
 
         monkeypatch.setattr(codemode_journal, "start_script", start_script)
-    result, after, before = resume(tmp_path, KILLED)
+    result, after, before = resume(tmp_path, UPGRADED)
     assert before == SEEDED
     assert len(observed.of("result")) == 1
     if recorded:
@@ -866,4 +875,5 @@ def test_a_start_from_before_the_store_reruns_by_its_fingerprint(
     else:
         assert not result.is_error, result.content.value
         assert observed.of("fingerprint")
-        assert after[0] == {"values": {"k": '[1,"two"]'}}
+        assert printed(result) == "None"
+        assert after[0] == {"values": {**SEED, "k": "1"}}
