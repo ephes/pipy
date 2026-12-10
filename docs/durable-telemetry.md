@@ -165,13 +165,14 @@ unregistered while its task is live does not split the series. Metric
 labels never hold an ID. With the default NOOP adapter nothing is counted
 or kept.
 
-Each measurement is sent once and never retried; an adapter call that
-raises is one `host_error` report. Gauge measurements reach the adapter in
-the order they were decided, and a decrement is sent only for a task whose
-increment reached the adapter. When every gauge call records exactly what
-it was given, the sum per label is the live task count and 0 after
-`close`, also after a Session failure; otherwise it is off by what went
-unrecorded.
+Each measurement is attempted at most once; an adapter call that raises
+is one `host_error` report. Gauge updates reach the adapter in the order
+they were decided, and a decrement is attempted only for a task whose
+increment returned normally. The sum per label is the live task count, and
+0 after `close` (also after a Session failure), when every increment and
+decrement is recorded and returns normally. An update that raises (even
+after recording) or is not sent (the root has no `metrics` at that time)
+can leave the sum off.
 
 ## Containment
 

@@ -823,11 +823,12 @@ An admission that fails records `error` without a message.
   publication that counted it in sent the increment (review 1). A
   decrement is sent only for an increment that reached the adapter (Pi
   sends it regardless; review 1, and review 2 for a root without
-  `metrics`). A measurement is sent once and never retried, so the sum per
-  label is the live count and 0 after close when every gauge call records
-  exactly what it was given, and off by what went unrecorded otherwise;
-  the counter protocol leaves an adapter's failure atomicity open, and the
-  docs state this one condition instead of cases (reviews 2–4).
+  `metrics`). Each update is attempted at most once, so the sum per label
+  is the live count and 0 after close when every increment and decrement
+  is recorded and returns normally; an update that raises (even after
+  recording) or is not sent can leave it off. The counter protocol leaves
+  an adapter's failure atomicity open, and the docs state this condition
+  (reviews 2–5).
 - **Gauge labels resolve against the registry as well** (decision 10):
   the definition registered for the stored kind in the scheduler's
   definitions, or with an agent source in its registry's current snapshot,
