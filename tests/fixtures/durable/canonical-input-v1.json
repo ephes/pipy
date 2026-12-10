@@ -90,6 +90,7 @@
                       "provider": "fixture",
                       "model": "model",
                       "provider_thinking_level": "high",
+                      "thinking_level": null,
                       "blocks": {
                         "$tuple": [
                           {

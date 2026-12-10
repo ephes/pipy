@@ -3,7 +3,7 @@
   "phase": "headless-cli-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "product": "e590744ec7ba4a9b78fdf225a8dc73117fdabc12c76935e7a4d2a9c3a59cd4a9"
+    "product": "fb422223704e855a001fabd23cc0f91cd8ed429fc9a2e03b92e8a4c8acbd9f34"
   },
   "closure": {
     "CHANGELOG.md": "97cbcc1b80daca6e0bf4e1ca885ead5b737a2f2c6feff4749b38b1a7e0329dd3",
@@ -607,7 +607,7 @@
     "tests/durable/test_tool_recovery_historical_holds.py": "0ff65faaf53a17cb9fb49277c04882e826c9e62247836971e72ddffcaaab7ed2",
     "tests/durable/test_tool_sqlite.py": "7fd757d500569ff7af582cef718993bd2fdae31c6cdba32999151e7391aff7ce",
     "tests/durable/tool_support.py": "8b170f8924a5dea5c436945abb193d8a32eb0823aee77d6fa41535675de1a5bc",
-    "tests/fixtures/durable/canonical-input-v1.json": "306bef766b4ed827d0ed27d39f1a55df8da2fbcde6baa52c12e7998d044fa3b9",
+    "tests/fixtures/durable/canonical-input-v1.json": "0030cca1bfd438d2c5af85d4e43fb576279f700dbb74dba6d856866318ac41ab",
     "tests/fixtures/durable/completed-input-v1.json": "ced0e555a376a00b46be304bd831ec5ef91006eee4d21baadd0461c5af24fc6e",
     "tests/fixtures/durable/coverage.json": "584ab94bdcaddb76c78a9fca6c47568a702dbc5acb102effa5f353bbd94c10aa",
     "tests/fixtures/durable/generation-input-v1.json": "d2572b791e3a7fb0baaa32c586d9ebc5c8cfced91735cad748206c93c13378bc",
