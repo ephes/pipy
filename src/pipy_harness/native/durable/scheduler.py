@@ -140,7 +140,7 @@ class _Execution:
     phases: Mapping[bytes, Callable[..., Awaitable[None]]]
     mode: Literal["run", "abort"]
     # The registered spelling of each phase, for telemetry labels (DE39d).
-    names: Mapping[bytes, str] = MappingProxyType({})
+    names: Mapping[bytes, str] = field(default_factory=lambda: MappingProxyType({}))
 
 
 _UNREPORTED = object()

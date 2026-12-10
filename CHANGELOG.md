@@ -2560,6 +2560,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- pipy imports again under Python 3.11: the durable scheduler's phase-name
+  map (DE39d) had a `MappingProxyType` dataclass default, which Python
+  3.11 refuses as mutable; it now has a default factory.
 - `retained-tool-reporting-v1.manifest.json` declared the two raw
   differences DE33f had removed from the reporting comparison, so the
   reference runner refused it and its nine descendant phases with

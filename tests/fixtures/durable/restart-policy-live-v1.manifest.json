@@ -3,10 +3,10 @@
   "phase": "restart-policy-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "migration": "4ac4f3ed60f0156a47f3d29b090554ba5eae093a44a844bf54e6ec86655b91bd"
+    "migration": "925520c52e7f2370296f8f66cc9b82711d46072bdaa5f794da4bbd3fdcd71285"
   },
   "closure": {
-    "CHANGELOG.md": "a66d99843e43be153e4ba9737c91143173caa74d239b9d8a3e357b9963247117",
+    "CHANGELOG.md": "0be3d1a541754648ff0a860b12ac250ef13a82896f14189c3f9af256b54dcb0f",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -245,7 +245,7 @@
     "src/pipy_harness/native/durable/resolution_read.py": "089c247ff4752f112db2fee52748855b58a01fb33df77ec71f895fc93eee2339",
     "src/pipy_harness/native/durable/resolution_values.py": "f1a704e21e5b2b31e8963e4ab2621fe3c32041ba3c30d3a39372644f1b181b52",
     "src/pipy_harness/native/durable/restart_policy.py": "e4adba80b28d265a4477a743c7ff06d3157f7fee4154dba6023f0798a9fa2138",
-    "src/pipy_harness/native/durable/scheduler.py": "82906a1fa0c9f69b88937c20db0d5a6348550fd574664c2a82e7e87b4e41ed19",
+    "src/pipy_harness/native/durable/scheduler.py": "e4c38d3ec1a968ef001366dcd99f67932bba1d53ec87de59e9c71f91a5efcd48",
     "src/pipy_harness/native/durable/session.py": "6960e877f3b8055df2c8eb74ea6686ecbbe8fce1c7aaa3960a79dec670930ae2",
     "src/pipy_harness/native/durable/session_core.py": "83fbb72438ad746d4de52c228700dc81682e45a6f89b1bd43448f6f287ee2560",
     "src/pipy_harness/native/durable/sqlite.py": "dc1749d6c6ff1531fd3fb1d35fda96e1f941cb692c12ecc2363d4ffae4e1fc84",
