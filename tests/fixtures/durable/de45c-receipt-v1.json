@@ -61,6 +61,7 @@
         "retained-tool-reporting-v1"
       ],
       "kind": "invalid evidence",
+      "status": "open",
       "summary": "The three phases exit 2 ('fresh pure import scope differs'): the native headless run imports about 160 modules lazily (durable_cli opens the host agent with extensions, MCP and the TUI tool rows) that the comparing process's pure import scope lacks. It also fails on 17ce117e and e82e7970^ on this host, so it is not a regression of the audited range; no behaviour difference was observed.",
       "repair": "open (DE45c-R1): the producer and its attester must accept the run's lazy imports inside the closure, as DE45b-F1 did for the task-runtime phase, and the three phases must be rerun",
       "rerun": "pending"

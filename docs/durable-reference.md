@@ -1751,6 +1751,11 @@ parity or paid exactly-once claim follows. All source, actual imported modules,
 child argv/inputs/streams/process lifecycles, immutable recipes and mutant bodies
 are bound by fresh pure API attesters; effects never run during attest. Each
 attester requires its own fresh process and explicit pure lazy dependency roots.
+Since DE45c-R1 the headless, details and reporting phases share one module
+check at run and attest: the recorded native module map holds every module
+of the attester's pure scope and may add the run's lazy imports (host agent,
+extensions, MCP, tool rows), each inside the phase closure with its current
+bytes.
 
 ## Normal details and next local history (DE13a)
 
@@ -2537,7 +2542,8 @@ uv run python scripts/durable_parity_inventory.py check --pi-source "$pi"
 ```
 
 On the audited base the details, headless and reporting phases exit 2
-(finding DE45c-F1, open); every other command exits 0. The native side is
+(finding DE45c-F1); DE45c-R1 repaired their harnesses, and on the repaired
+revision every command exits 0. The native side is
 ordinary pytest over the receipt's modules; the new tests are
 
 ```sh

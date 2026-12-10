@@ -8,6 +8,18 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- DE45c-R1 repairs finding DE45c-F1: the `headless-cli-v1`,
+  `normal-details-v1` and `retained-tool-reporting-v1` comparison phases
+  no longer exit 2 with "pure import scope differs". The native headless
+  run imports closure modules lazily (host agent, extensions, MCP, tool
+  rows) that the comparing process never loads. The three phases now share
+  one check at run and in the fresh-process `attest()`: the recorded module
+  map holds every module the comparing process loaded and may add the run's
+  lazy imports, each inside the phase closure with its current bytes; a
+  module outside the closure, with changed bytes or missing from the record
+  still fails. The three phases pass on the pinned Node 26.13.0, the DE45c
+  receipt records the rerun, and P15 holds. No runtime change. See
+  `docs/durable-reference.md#de45c-audit-receipt`.
 - DE45c audit receipt for P14–P26 and P30–P32:
   `tests/fixtures/durable/de45c-receipt-v1.json` records the Pi provider,
   tool, agent and environment phases rerun on the pinned Node 26.13.0 (the

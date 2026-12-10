@@ -224,11 +224,11 @@ DE45 workloads, cuts and budgets before any sample is taken.
 DE45b audited P01–P13 and P29 against the pin: every Pi phase passes after
 a repair of the task-runtime harness, and the admission cuts recover the
 same state on SQLite and portable JSONL.
-DE45c audited P14–P26 and P30–P32: five rows hold, eleven stay open with
-owned gaps (three Pi phases invalid on this host, U61, U49, afterTool on
-abort results, overlapping parallel tools, the pending live path), and the
-effect cuts after the intent and after the receipt recover on SQLite and
-JSONL.
+DE45c audited P14–P26 and P30–P32: after DE45c-R1 repaired the headless,
+details and reporting harnesses (their three Pi phases pass), six rows hold
+and ten stay open with owned gaps (U61, U49, afterTool on abort results,
+overlapping parallel tools, the pending live path), and the effect cuts
+after the intent and after the receipt recover on SQLite and JSONL.
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md)
 DE42 has started: `pipy durable tui` drives one store from the ordinary
 terminal UI, painting committed facts through the existing reducer and

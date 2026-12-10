@@ -82,6 +82,44 @@ def test_loaded_native_unlisted_and_module_hash_fail_closed(tmp_path, monkeypatc
         m.native_modules(tmp_path)
 
 
+def _closure_sources(module, count):
+    return sorted(
+        path
+        for path in module.CLOSURE
+        if path.startswith("src/") and path.endswith(".py")
+    )[:count]
+
+
+def test_recorded_native_scope_may_add_the_runs_lazy_imports(tmp_path, monkeypatch):
+    # DE45c-R1: the native headless run lazily imports closure modules (host
+    # agent, extensions, MCP, tool rows) that the comparing process never
+    # loads. The record must hold every module this process loaded and may
+    # add the run's lazy imports, each in the closure with its current bytes.
+    # The loaded set is fixed here: other tests in this worker import more.
+    sources = _closure_sources(m, 4)
+    loaded = {path: m.o.sha(ROOT / path) for path in sources[:3]}
+    lazy = {sources[3]: m.o.sha(ROOT / sources[3])}
+    monkeypatch.setattr(m.parent, "native_modules", lambda: dict(loaded))
+    monkeypatch.setattr(m.profiles, "IDS", ())
+    m.d.dump(tmp_path / "native-common-modules.json", {**loaded, **lazy})
+    assert m.native_modules(tmp_path) == {**loaded, **lazy}
+    m.check_native_modules({**loaded, **lazy}, m.CLOSURE, "Headless")
+    missing = {k: v for k, v in loaded.items() if k != sources[0]}
+    for broken, reason in (
+        ({**missing, **lazy}, "pure import scope differs"),
+        ({**loaded, sources[3]: "0" * 64}, "drifted"),
+        ({**loaded, "src/outside.py": "0" * 64}, "unlisted"),
+        ({**loaded, "scripts/durable_tool_comparison.py": "0" * 64}, "unlisted"),
+        ({}, "module map absent"),
+        ([], "module map absent"),
+    ):
+        with pytest.raises(m.o.EvidenceError, match=reason):
+            m.check_native_modules(broken, m.CLOSURE, "Headless")
+    m.d.dump(tmp_path / "native-common-modules.json", {**missing, **lazy})
+    with pytest.raises(m.o.EvidenceError, match="pure import scope differs"):
+        m.native_modules(tmp_path)
+
+
 def test_retained_raw_projection_change_is_rejected(native_run):
     _, root = native_run
     path = root / "native.json"

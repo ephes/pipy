@@ -51,6 +51,7 @@ BACKEND_MARKERS = {
     "fake-remote-env": re.compile(r"remote", re.IGNORECASE),
 }
 HEX64 = re.compile(r"[0-9a-f]{64}")
+HEX40 = re.compile(r"[0-9a-f]{40}")
 SCRIPT = re.compile(r"test_([a-z0-9_]+_comparison)")
 
 
@@ -62,6 +63,7 @@ RECEIPT_VALUE = _load(RECEIPT)
 INVENTORY_VALUE = _load(INVENTORY)
 ROWS = {row["id"]: row for row in RECEIPT_VALUE["rows"]}
 REPAIRS = {repair["id"]: repair for repair in RECEIPT_VALUE["repairs"]}
+REPAIR_STATUS = {"open", "landed"}
 
 
 @cache
@@ -98,6 +100,17 @@ def _blob_sha(revision: str, path: str) -> str:
         timeout=30,
     ).stdout
     return hashlib.sha256(blob).hexdigest()
+
+
+def _is_ancestor(older: str, newer: str) -> bool:
+    found = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", older, newer],
+        cwd=ROOT,
+        capture_output=True,
+        timeout=30,
+    )
+    assert found.returncode in {0, 1}, found.stderr
+    return found.returncode == 0
 
 
 def test_rows_are_exactly_the_de45c_rows_of_the_inventory():
@@ -143,9 +156,12 @@ def test_verdict_is_open_exactly_when_a_gap_is_listed(pid):
 
 
 def test_every_repair_belongs_to_its_rows():
+    # An open repair owns a gap on each of its rows; a landed one owns none.
     for repair in REPAIRS.values():
+        assert repair.get("status", "open") in REPAIR_STATUS, repair
         for pid in repair["rows"]:
-            assert any(gap["owner"] == repair["id"] for gap in ROWS[pid]["gaps"]), (
+            owned = any(gap["owner"] == repair["id"] for gap in ROWS[pid]["gaps"])
+            assert owned == (repair.get("status", "open") == "open"), (
                 repair["id"],
                 pid,
             )
@@ -179,15 +195,26 @@ def test_pinned_cases_and_phases_are_bound(pid):
         assert phase["phase"] in chain["phases"]
         manifest = _load(ROOT / phase["manifest"])
         assert manifest.get("phase", phase["phase"]) == phase["phase"]
-        # Every phase, also one that exited 2, ran on the clean base revision.
-        assert phase["tree"] == "base"
         assert HEX64.fullmatch(phase["manifest_sha256"]), phase
-        assert (
-            _blob_sha(RECEIPT_VALUE["base_revision"], phase["manifest"])
-            == phase["manifest_sha256"]
-        )
+        # Every phase, also one that exited 2, ran on the clean base revision.
+        # A phase rerun after its finding's repair (DE45c-R1) attested the
+        # manifest of the clean revision it ran on, an ancestor of this
+        # receipt; a later re-pin leaves that record intact.
+        assert phase["tree"] in {"base", "change"}
+        if phase["tree"] == "base":
+            revision = RECEIPT_VALUE["base_revision"]
+            assert phase["phase"] not in chain["repaired_phases"]
+        else:
+            assert phase["status"] == "PASS"
+            assert phase["phase"] in chain["repaired_phases"]
+            revision = phase["tested_revision"]
+            assert HEX40.fullmatch(revision), phase
+            assert _is_ancestor(RECEIPT_VALUE["base_revision"], revision)
+            assert _is_ancestor(revision, "HEAD")
+        assert _blob_sha(revision, phase["manifest"]) == phase["manifest_sha256"]
         if phase["status"] == "PASS":
             assert phase["phase"] not in chain["invalid_phases"]
+            assert not any(phase["phase"] in g["item"] for g in invalid_gaps), phase
         else:
             # A phase that gave no valid evidence keeps the row open through
             # a gap owned by the finding's repair.
@@ -213,8 +240,10 @@ def test_every_chain_phase_belongs_to_a_row():
     assert set(chain["invalid_phases"]) <= used
     traces = {t["case"] for row in ROWS.values() for t in row["reference_traces"]}
     assert traces == set(chain["reference_traces"])
+    assert set(chain["repaired_phases"]) <= used
+    assert not set(chain["invalid_phases"]) & set(chain["repaired_phases"])
     found = {p for f in RECEIPT_VALUE["findings"] for p in f["phases"]}
-    assert found == set(chain["invalid_phases"])
+    assert found == set(chain["invalid_phases"]) | set(chain["repaired_phases"])
 
 
 @pytest.mark.parametrize("pid", list(ROWS))
@@ -303,8 +332,20 @@ def test_live_path_is_pending_with_its_owner_on_every_row_that_needs_it():
 
 
 def test_findings_name_their_rows_and_repair():
+    # An open finding keeps its rows open and its phases invalid; a repaired
+    # one names its landed repair, and each of its phases passed on rerun.
+    chain = RECEIPT_VALUE["pi_chain"]
     for finding in RECEIPT_VALUE["findings"]:
         assert set(finding["rows"]) <= set(ROWS)
         assert finding["repair"] and finding["rerun"]
-        for pid in finding["rows"]:
-            assert ROWS[pid]["verdict"] == "open"
+        assert finding["status"] in {"open", "repaired"}, finding
+        if finding["status"] == "open":
+            assert finding["rerun"] == "pending"
+            assert set(finding["phases"]) <= set(chain["invalid_phases"])
+            for pid in finding["rows"]:
+                assert ROWS[pid]["verdict"] == "open"
+        else:
+            assert finding["rerun"] != "pending"
+            assert set(finding["phases"]) <= set(chain["repaired_phases"])
+            assert REPAIRS[finding["repaired_by"]]["status"] == "landed"
+            assert set(finding["rows"]) == set(REPAIRS[finding["repaired_by"]]["rows"])

@@ -359,6 +359,35 @@ def reference_modules(acceptance, output, config):
     return modules
 
 
+def check_native_modules(recorded, closure, label):
+    """A recorded native inventory names each module the run used (DE45c-R1).
+
+    Shared by the headless, details and reporting phases, at run and in the
+    fresh-process attest(). Each recorded module is in the phase closure with
+    its current bytes. The record holds every module this process has loaded
+    and may add the modules the native run imported lazily (host agent,
+    extensions, MCP, tool rows), which a pure comparing process never loads.
+    """
+    d.require(
+        type(recorded) is dict and bool(recorded), label + " native module map absent"
+    )
+    for name, digest in recorded.items():
+        d.require(
+            type(name) is str
+            and name in closure
+            and type(digest) is str
+            and o.sha(ROOT / name) == digest,
+            label + " loaded unlisted/drifted native module",
+        )
+    d.require(
+        all(
+            recorded.get(name) == digest
+            for name, digest in parent.native_modules().items()
+        ),
+        label + " fresh pure import scope differs",
+    )
+
+
 def native_modules(output):
     paths = [output / "native-common-modules.json"]
     paths += [
@@ -374,18 +403,11 @@ def native_modules(output):
         )
         for name, digest in modules.items():
             d.require(
-                name in CLOSURE and o.sha(ROOT / name) == digest,
-                "Headless loaded unlisted/drifted native module",
-            )
-            d.require(
                 name not in actual or actual[name] == digest,
                 "Headless conflicting loaded source",
             )
             actual[name] = digest
-    d.require(
-        d.same(actual, parent.native_modules()),
-        "Headless fresh pure import scope differs",
-    )
+    check_native_modules(actual, CLOSURE, "Headless")
     return actual
 
 

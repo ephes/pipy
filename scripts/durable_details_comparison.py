@@ -16,8 +16,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+# Importing the native producer keeps its static imports in the pure scope
+# that its recorded module map must hold (DE45c-R1).
 import durable_headless_comparison as parent  # noqa: E402
-from durable_reference import details_native  # noqa: E402
+from durable_reference import details_native  # noqa: E402, F401
 from durable_reference import details_values as values  # noqa: E402
 
 from pipy_harness.native.durable import canonical_codec as codec  # noqa: E402
@@ -271,16 +273,7 @@ def reference_modules(acceptance, output, config):
 
 def native_modules(output):
     actual = d.load(output / "native-modules.json")
-    d.require(type(actual) is dict and actual, "Details module map")
-    for name, digest in actual.items():
-        d.require(
-            name in CLOSURE and o.sha(ROOT / name) == digest,
-            "Details actual unlisted/drifted import",
-        )
-    d.require(
-        d.same(actual, details_native.base.parent.native_modules()),
-        "Details pure import scope differs",
-    )
+    parent.check_native_modules(actual, CLOSURE, "Details")
     return actual
 
 

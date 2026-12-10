@@ -102,3 +102,28 @@ def test_root_relative_artifact_exclusions(tmp_path):
     for path in (root / "result.json", root / "nested/result.json", root / "stores/db"):
         path.write_text("{}")
     assert set(m.artifacts(root)) == {"nested/result.json"}
+
+
+def test_recorded_native_scope_may_add_the_runs_lazy_imports(tmp_path, monkeypatch):
+    # DE45c-R1: the native reporting run lazily imports closure modules the
+    # comparing process never loads; run and attest() share the headless
+    # check, which accepts them and still refuses a missing loaded module.
+    sources = sorted(
+        path for path in m.CLOSURE if path.startswith("src/") and path.endswith(".py")
+    )[:4]
+    loaded = {path: m.o.sha(ROOT / path) for path in sources[:3]}
+    lazy = {sources[3]: m.o.sha(ROOT / sources[3])}
+    monkeypatch.setattr(
+        m.reporting_native.base.parent, "native_modules", lambda: dict(loaded)
+    )
+    m.d.dump(tmp_path / "native-modules.json", {**loaded, **lazy})
+    assert m.native_modules(tmp_path) == {**loaded, **lazy}
+    del loaded[sources[0]]
+    m.d.dump(tmp_path / "native-modules.json", {**loaded, **lazy})
+    monkeypatch.setattr(
+        m.reporting_native.base.parent,
+        "native_modules",
+        lambda: {**loaded, sources[0]: m.o.sha(ROOT / sources[0])},
+    )
+    with pytest.raises(m.o.EvidenceError, match="pure import scope differs"):
+        m.native_modules(tmp_path)
