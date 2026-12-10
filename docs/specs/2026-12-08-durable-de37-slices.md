@@ -892,6 +892,11 @@ DE37c tests: `tests/durable/test_durable_codemode_output.py`, 45 cases
 (23 of `format_result` with a recording writer, 22 of the tool on Memory
 and SQLite with a local environment and two SIGKILL cuts).
 
+DE37c review (Codex `gpt-6.2-sol`, high): round 1 ISSUES (lone surrogates
+in the body could make the native result check refuse a stored result; a
+zero line budget kept every tail line; the expiry criterion still asked
+for DE37b's `details`), round 2 CLEAN.
+
 ## DE37d acceptance
 
 - `scripts/durable_reference/` capture of `codemode-output-v1` (Pi's
