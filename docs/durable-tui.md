@@ -234,11 +234,13 @@ foreign-workspace copy (`fork`), `--system-prompt`,
 `--append-system-prompt` and `--no-context-files` when continuing a store,
 and a positional prompt that is a command or `!` line (after leading
 spaces, as a typed line) or holds a file reference. A picker scan that
-cannot list completely refuses as `-c` does (`busy`, `unreadable`). A
-session migrated or reversed between the picker's two scans (this
-workspace's and all workspaces') stops the start before the picker
-appears, and a row that changed while the picker was open refuses once
-chosen; both refuse `stale`, and running `-r` again lists afresh. A
+cannot list completely refuses as `-c` does (`busy`, `unreadable`). When
+the picker's two scans (this workspace's and all workspaces') list one
+path bound two ways (a session of this workspace migrated or reversed
+between them), the start stops with `stale` before the picker appears.
+A chosen row is opened only as it was listed: a different kind or route
+generation refuses `stale`, a session that is gone `not_found` and one
+replaced by another identity `replaced`. Running `-r` again lists afresh. A
 store created with model tools refuses `tools` when it opens
 (`pipy: durable session unavailable: tools`, exit code 1). A typed prompt
 with a file reference shows a notice and is not sent; `/fork` and
