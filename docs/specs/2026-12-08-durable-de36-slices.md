@@ -1147,15 +1147,21 @@ Without the change the fixture and its manifest do not exist.
   - *Seeded kill points.* The kill points are the `_observe` events
     `journal` (result and count commits), `delivered`, `admission` and
     `result`, each named by its kind and occurrence (the second
-    `admission`), read from the uninterrupted run's trace. Seed `n`'s first
-    attempt dies at the `(n mod E)`-th of the `E` points (from 0), so 30
-    seeds cover every point of each script (each has at most 30); each
-    later attempt dies again with probability one in three at a point the
-    seed's generator picks, and the fourth never, so some seeds are killed
-    two or three times. How a run batches its journal commits can vary
-    (review round 1), so a point an attempt does not reach is cut at the
-    outcome's commit: every chosen kill happens, and the first attempt must
-    die at its point (or, for a `journal` point, at the outcome's commit).
+    `admission`). Each script has a fixed schedule (`POINTS`: how many of
+    each kind its uninterrupted run passes, listed kind by kind; the test
+    checks the admissions, deliveries and outcome against the reference
+    run), so a seed names the same point on every run (review round 2).
+    Seed `n`'s first attempt dies at the `(n mod E)`-th of the `E` points
+    (from 0), so 30 seeds cover every point of each script (each has at
+    most 30); each later attempt dies again with probability one in three
+    at a point the seed's generator picks, the fourth never, and none once
+    the outcome is stored (the reopen returns it and passes no point;
+    review round 2), so some seeds are killed two or three times. How a run
+    batches its journal commits can vary, and a rerun passes fewer
+    admissions and more deliveries (review round 1), so a point an attempt
+    does not reach is cut at the outcome's commit: every scheduled kill
+    happens, and the first attempt dies at its point (or, for a `journal`
+    point, at the outcome's commit).
   - *"Running at the kill"* is a nested child whose row is not terminal
     after the kill and whose tool run started in the killed attempt; each
     such kill allows that value one more run (`echo` is replay-safe). Every
