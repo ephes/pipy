@@ -58,6 +58,7 @@ from pipy_harness.native.tools.foreign_schema import (
     _json_equal,
     _number,
     _schema_types,
+    _subschemas,
     _Validator,
 )
 from pipy_harness.native.tools.json_formats import format_matches
@@ -188,16 +189,35 @@ class _PiValidator(_Validator):
             self._anchors = _anchors_of(self._root, self._scoped)
         return self._anchors
 
-    def _skips_a_keyword(self, schema: Mapping[str, Any]) -> bool:
-        """A local `$ref` that names nothing is decided (it refuses every
-        value), not skipped; the schema's other keywords still count."""
+    def enforced(self, schema: object) -> bool:
+        """`_Validator.enforced`, where a local `$ref` that names nothing
+        decides its schema whatever its siblings hold: pi-schema resolves it
+        to ``false``, which refuses every value, so nothing under it counts."""
 
-        if not self.unresolved(schema):
-            return super()._skips_a_keyword(schema)
-        drop = {"$ref", "$id"} if schema is self._root else {"$ref"}
-        return super()._skips_a_keyword(
-            {key: item for key, item in schema.items() if key not in drop}
-        )
+        if not isinstance(schema, Mapping):
+            return True
+        known = self._enforced_cache.get(id(schema))
+        if known is not None:
+            return known
+        seen: set[int] = set()
+        pending: list[object] = [schema]
+        result = True
+        while pending and result:
+            node = pending.pop()
+            if not isinstance(node, Mapping) or id(node) in seen:
+                continue
+            seen.add(id(node))
+            if self.unresolved(node):
+                continue
+            if self._skips_a_keyword(node):
+                result = False
+                break
+            target = self._ref_target(node)
+            if target is not _MISSING:
+                pending.append(target)
+            pending.extend(_subschemas(node))
+        self._enforced_cache[id(schema)] = result
+        return result
 
 
 # pi-schema's resolver indexes anchors through these keywords only.

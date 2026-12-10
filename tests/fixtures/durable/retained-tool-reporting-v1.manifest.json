@@ -3,7 +3,7 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "5ddb2486e91fb4e052aeb6ce68248c477f9c91f4cbc61e45aef5acaef662049c"
+    "normal_details": "af9edf1ade7f2b33377c5a46f850c6c3752f69fc1e6f09f095fcf4a7463847ad"
   },
   "closure": {
     "CHANGELOG.md": "8e08c15a42fbcb7d5d150abbfc5d5e3a01b6e329ea9f8fab3a479f3baf503b5b",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "51fa86fe7e74878e62e5d5c43c60907d58608d458ae07c6a6d458beaa2967629",
-    "docs/durable-tools.md": "23edd75037320bee5d9b60843536d70ae55db3593be1e7c39aad27fd403f2e61",
+    "docs/durable-tools.md": "f46375fcb42580d1109d92e12ad3cb066f07e7a26cfe11821d60a43ea367883c",
     "docs/harness-spec.md": "5e7754a5e86d8f98c2b281aea8fb16194f3ef15d6c07d6f1cb533961e3093bd6",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "87a1941a38b19627e91b7c9ad6dcf1620a869654c3a521621afb31b5adee99d4",
@@ -444,7 +444,7 @@
     "src/pipy_harness/native/tools/file_mutation_queue.py": "5f0041f61d634f4f5f07393fc367c43b04bc3154bd418fca8950f40347137ffc",
     "src/pipy_harness/native/tools/find.py": "24d6276df9ac595ef0a2a3b2568b74d4cb8de9da75c8aba5de6d581f6325a14d",
     "src/pipy_harness/native/tools/foreign_schema.py": "3cd1a0280d730bff2db48020df4d1ce4e724d7d371977698d1405a58705d04aa",
-    "src/pipy_harness/native/tools/pi_schema.py": "dd61084d7f4b8a5a7bd31cd3c1aea190af3f883e56b71ad2bdd4180512834747",
+    "src/pipy_harness/native/tools/pi_schema.py": "a970bb6cf8392013d639095d3e60b0465a504768f056d7f1e0808a8fc6b3406c",
     "src/pipy_harness/native/tools/fs_errors.py": "cec5c1670b9de33839b3294afa8daeaaa64ad4e076c9bfde135d681cddd53e8a",
     "src/pipy_harness/native/tools/glob_match.py": "a72c1f51a946dd475ca893f44c666db2efd3722f8b088b77ead080f22d9b803b",
     "src/pipy_harness/native/tools/grep.py": "763c1f0938a9f7449f9b18d3bdf50ec3261b3d80218d2b8cf8ba6169ba468c6c",

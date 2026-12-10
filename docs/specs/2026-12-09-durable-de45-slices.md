@@ -439,7 +439,7 @@ durable `call` phase validates arguments as Pi's `validateToolArguments`
 The expected values come from the pin: `pi_schema_arguments_capture.mts`
 runs the pinned `validateToolArguments` and `structuredOutputError` source
 (their types stripped, pi-schema imported from `packages/schema/src`) over
-136 cases (`pi_schema_arguments_cases.py`: the pinned harness-tools,
+137 cases (`pi_schema_arguments_cases.py`: the pinned harness-tools,
 tool-args-typebox and structured-output arguments, then every coercion rule
 and every message of the keywords the native validator enforces), captured
 on Node 26.15.0 (pi-schema is plain JavaScript; the reference chain's pinned

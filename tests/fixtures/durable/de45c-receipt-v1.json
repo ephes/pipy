@@ -90,7 +90,7 @@
       ],
       "scope": "U49: pi-schema coercion and validation wording",
       "status": "landed",
-      "evidence": "test_de45c_tool_arguments (136 cases captured from the pin; durable tool tasks on Memory and SQLite)"
+      "evidence": "test_de45c_tool_arguments (137 cases captured from the pin; durable tool tasks on Memory and SQLite)"
     },
     {
       "id": "DE45c-R4",

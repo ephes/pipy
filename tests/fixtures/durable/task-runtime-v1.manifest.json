@@ -406,7 +406,7 @@
     "src/pipy_harness/native/tools/file_mutation_queue.py": "5f0041f61d634f4f5f07393fc367c43b04bc3154bd418fca8950f40347137ffc",
     "src/pipy_harness/native/tools/find.py": "24d6276df9ac595ef0a2a3b2568b74d4cb8de9da75c8aba5de6d581f6325a14d",
     "src/pipy_harness/native/tools/foreign_schema.py": "3cd1a0280d730bff2db48020df4d1ce4e724d7d371977698d1405a58705d04aa",
-    "src/pipy_harness/native/tools/pi_schema.py": "dd61084d7f4b8a5a7bd31cd3c1aea190af3f883e56b71ad2bdd4180512834747",
+    "src/pipy_harness/native/tools/pi_schema.py": "a970bb6cf8392013d639095d3e60b0465a504768f056d7f1e0808a8fc6b3406c",
     "src/pipy_harness/native/tools/fs_errors.py": "cec5c1670b9de33839b3294afa8daeaaa64ad4e076c9bfde135d681cddd53e8a",
     "src/pipy_harness/native/tools/glob_match.py": "a72c1f51a946dd475ca893f44c666db2efd3722f8b088b77ead080f22d9b803b",
     "src/pipy_harness/native/tools/grep.py": "763c1f0938a9f7449f9b18d3bdf50ec3261b3d80218d2b8cf8ba6169ba468c6c",

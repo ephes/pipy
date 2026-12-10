@@ -460,7 +460,7 @@ U49), before and after `beforeTool`, for model-issued and nested calls
   and on a replay alike: nothing checks or coerces them again (Pi's `run`
   executes what `validate` returned; `CommittedExecutor`).
 
-`tests/durable/test_de45c_tool_arguments.py` compares 136 cases captured
+`tests/durable/test_de45c_tool_arguments.py` compares 137 cases captured
 from the pinned source (`scripts/durable_reference/pi_schema_arguments_capture.mts`)
 and runs coerced, re-coerced and refused calls through real tool tasks on
 Memory and SQLite. Limits: the keyword set is `foreign_schema`'s

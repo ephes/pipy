@@ -223,6 +223,12 @@ DANGLING_IF = {
         "x": {"if": {"$ref": "#/$defs/missing"}, "else": {"type": "number"}}
     },
 }
+DANGLING_FORMAT = {
+    "type": "object",
+    "properties": {
+        "x": {"if": {"$ref": "#missing", "format": "hostname"}, "else": False}
+    },
+}
 BIG = {
     "type": "object",
     "properties": {"x": {"type": "integer"}},
@@ -509,6 +515,12 @@ cases = [
     arguments("ref: anchor refused", "refs", ANCHORED, {"x": [1]}),
     arguments("ref: dangling if takes else", "refs", DANGLING_IF, {"x": "a"}),
     arguments("ref: dangling if, else holds", "refs", DANGLING_IF, {"x": 2}),
+    arguments(
+        "ref: dangling if beside an unchecked format",
+        "refs",
+        DANGLING_FORMAT,
+        {"x": "example.com"},
+    ),
     structured("structured: anchor", ANCHORED, {"x": "hi"}),
     structured("structured: dangling if", DANGLING_IF, {"x": "a"}),
     # Decimal text beyond any safe integer: no coercion, one error.

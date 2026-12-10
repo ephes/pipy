@@ -5874,6 +5874,29 @@
    }
   },
   {
+   "name": "ref: dangling if beside an unchecked format",
+   "kind": "arguments",
+   "tool": "refs",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "x": {
+      "if": {
+       "$ref": "#missing",
+       "format": "hostname"
+      },
+      "else": false
+     }
+    }
+   },
+   "value": {
+    "x": "example.com"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"refs\":\n  - x: no value is allowed here\n\nReceived arguments:\n{\n  \"x\": \"example.com\"\n}"
+   }
+  },
+  {
    "name": "structured: anchor",
    "kind": "structured",
    "tool": "wrong",
