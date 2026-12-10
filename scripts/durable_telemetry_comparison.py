@@ -20,6 +20,8 @@ script attests the Pi side only.
 from __future__ import annotations
 
 import argparse
+import copy
+import hashlib
 import importlib.util
 import json
 import os
@@ -195,10 +197,50 @@ AUXILIARY = {
 }
 
 
-def _auxiliary(reference: Path) -> None:
+# The evidence files read once and held fixed for the parent's attestation.
+HELD = ("run.json", "source-sha256.json", "dependency-sha256.json")
+
+
+def _read(path: Path) -> tuple[Any, str]:
+    """A JSON evidence file read once: its value (as the parent's ``load``
+    parses it) and the digest of the bytes read."""
+    if not path.is_file():
+        raise o.EvidenceError("Verified pinned reference required")
+    data = path.read_bytes()
+    value = json.loads(
+        data.decode("utf-8"), object_pairs_hook=o._pairs, parse_constant=o._constant
+    )
+    o.finite(value)
+    return value, hashlib.sha256(data).hexdigest()
+
+
+class _Held:
+    """The parent's module as the attestation sees it, except that the
+    evidence already read and checked here is held fixed: ``load`` and
+    ``sha`` of those paths return what was checked, whatever the files hold
+    by then (so a receipt or inventory replaced after the checks is never
+    what the parent uses)."""
+
+    def __init__(self, held: dict[Path, tuple[Any, str]]) -> None:
+        self._held = held
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(o, name)
+
+    def load(self, path: Path) -> Any:
+        if path in self._held:
+            return copy.deepcopy(self._held[path][0])
+        return o.load(path)
+
+    def sha(self, path: Path) -> str:
+        if path in self._held:
+            return self._held[path][1]
+        return str(o.sha(path))
+
+
+def _auxiliary(receipt: Any) -> None:
     """Each case's auxiliary files in the receipt are exactly the runner's
     names, so the parent hashes no path outside the walked evidence."""
-    receipt = o.load(reference / "run.json")
     cases = receipt.get("cases") if type(receipt) is dict else None
     if type(cases) is not list or any(
         type(case) is not dict
@@ -209,50 +251,49 @@ def _auxiliary(reference: Path) -> None:
         raise o.EvidenceError("Verified pinned reference required")
 
 
-def _inventory(reference: Path, name: str) -> dict[str, str]:
-    path = reference / name
-    if not path.is_file():
-        raise o.EvidenceError("Reference inventory incomplete")
-    inventory = o.load(path)
-    if type(inventory) is not dict or not all(
-        type(item) is str and type(digest) is str for item, digest in inventory.items()
+def _inventory(value: Any) -> dict[str, str]:
+    if type(value) is not dict or not all(
+        type(item) is str and type(digest) is str for item, digest in value.items()
     ):
         raise o.EvidenceError("Reference inventory incomplete")
-    return inventory
+    return value
 
 
 def verified_snapshot(reference: Path, sources: dict[str, str]) -> Path:
-    """The snapshot of a pinned reference run, checked in three steps.
+    """The snapshot of a pinned reference run, checked in this order.
 
-    Its shape, before any of its files is read: the snapshot is not a link,
-    the evidence outside it holds only regular files and directories (no
-    links), the snapshot is a directory
-    the walk can list whole, every symlink in it stays inside, every file
-    is a regular file the source, dependency or adapter inventory lists,
-    and the inventories list nothing else. Its content, before the parent
-    reads it: the parent manifest's pinned sources (``package-lock.json``
-    included), the pinned Pi sources and the Vitest runner listed, every
-    listed file at its digest. Its run: the parent's own attestation (the
+    The evidence outside the snapshot is walked: regular files and
+    directories only, no links, every directory listable. The snapshot is a
+    directory, not a link. The receipt and the two inventories are read
+    once and held fixed for everything after. The snapshot is walked: every
+    directory listable, every symlink inside it, every file regular, and the
+    source, dependency and adapter inventories list exactly those files.
+    Then the content, before the parent reads it: the parent manifest's
+    pinned sources (``package-lock.json`` included), the pinned Pi sources
+    and the Vitest runner listed, every listed file at its digest. Then the
+    run: each case's auxiliary files exactly the runner's names, the
+    parent's own attestation over the held receipt and inventories (the
     run's identity, every case's result and evidence, the archive,
-    adapters, installed dependencies; each case's auxiliary files first
-    required to be exactly the runner's names), the receipt's schema (the
-    integer 2) and the inventories' digests in the receipt.
+    adapters, installed dependencies), the receipt's schema (the integer
+    2) and the held inventories' digests in the receipt.
 
-    The installed dependencies' files are bound to the run that installed
-    them (``npm ci`` from the pinned lockfile, its inventory's digest in the
-    receipt), not to a digest pinned here: the installation is
-    platform-specific, and the reference directory is the operator's own
-    output of the pinned runner."""
+    Limits: the installed dependencies' files are bound to the run that
+    installed them (``npm ci`` from the pinned lockfile, its inventory's
+    digest in the receipt), not to a digest pinned here, since the
+    installation is platform-specific; and the reference directory is the
+    operator's own output of the pinned runner, not changed while the
+    phase runs (files other than the held ones are read again by the
+    parent)."""
 
     reference = reference.resolve()
     snapshot = reference / "snapshot"
     if snapshot.is_symlink() or not snapshot.is_dir():
         raise o.EvidenceError("Reference snapshot must be a directory")
     _evidence(reference)
-    if not (reference / "run.json").is_file():
-        raise o.EvidenceError("Verified pinned reference required")
-    source = _inventory(reference, "source-sha256.json")
-    dependency = _inventory(reference, "dependency-sha256.json")
+    held = {reference / name: _read(reference / name) for name in HELD}
+    receipt = held[reference / "run.json"][0]
+    source = _inventory(held[reference / "source-sha256.json"][0])
+    dependency = _inventory(held[reference / "dependency-sha256.json"][0])
     parent = o.manifest()
     pinned = parent["reference"]["source_sha256"]
     adapters = {
@@ -267,8 +308,8 @@ def verified_snapshot(reference: Path, sources: dict[str, str]) -> Path:
         raise o.EvidenceError("Reference inventory incomplete")
     for inventory in (source, dependency, adapters):
         o.verify_sources(snapshot, inventory)
-    _auxiliary(reference)
-    receipt = o.acceptance.attest_reference(o, reference, parent, o.FIXTURES)
+    _auxiliary(receipt)
+    o.acceptance.attest_reference(_Held(held), reference, parent, o.FIXTURES)
     version = receipt.get("schema_version")
     if type(version) is not int or version != 2:
         raise o.EvidenceError("Verified pinned reference required")
@@ -276,7 +317,7 @@ def verified_snapshot(reference: Path, sources: dict[str, str]) -> Path:
         ("source-sha256.json", "source_inventory_sha256"),
         ("dependency-sha256.json", "dependency_inventory_sha256"),
     ]:
-        if o.sha(reference / name) != receipt.get(field):
+        if held[reference / name][1] != receipt.get(field):
             raise o.EvidenceError("Reference inventory changed")
     return snapshot
 

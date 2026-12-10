@@ -935,12 +935,14 @@ delivered revision's gates.
   (`storage-memory-v1`, `storage-sqlite-v1`). The acceptance's scenario
   bullet and decision 12 are revised accordingly (review 2): Pi's SQLite
   telemetry is not captured.
-- **A complete reference** (reviews 2 to 7), checked in this order.
+- **A complete reference** (reviews 2 to 8), checked in this order.
   The evidence outside the snapshot (receipt, inventories, archive,
   per-case files) is walked first: only regular files and directories, no
   links, every directory listable. The snapshot must be a directory, not a
-  link. The two inventories are read (regular files by then), then the
-  snapshot is walked: every directory listable, every symlink inside it,
+  link. The receipt and the two inventories are read once and held fixed:
+  every later check and the parent's attestation use those values and
+  their digests, whatever the files hold by then. Then the snapshot is
+  walked: every directory listable, every symlink inside it,
   every file regular, and the source, dependency and adapter inventories
   list exactly those files. Content, before the parent reads
   any of it: the parent manifest's pinned sources (`package-lock.json`
@@ -957,7 +959,9 @@ delivered revision's gates.
   receipt), not to digests pinned in this repository, since the
   installation is platform-specific (darwin-arm64 binaries); the
   reference directory is trusted as the operator's own output of the
-  pinned runner, as for every other phase. Vitest's
+  pinned runner, as for every other phase, and as not changed while the
+  phase runs: files other than the held receipt and inventories are
+  read again by the parent. Vitest's
   results must name the three files under the snapshot's
   `packages/durable`.
 - **Native runs each case's steps** (`telemetry_comparison_native.py`),

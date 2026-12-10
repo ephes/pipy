@@ -65,10 +65,11 @@ WANTED = {"a.ts": "1" * 64}
 
 class Reference:
     """A reference whose snapshot holds the inventories' files, the adapters
-    and ``extra``. Digest checks are recorded (``checked``) unless
-    ``digests`` is true; unless ``receipt`` is False the parent's
-    attestation is replaced: recorded (``attested``), returning the receipt
-    (default: version 2 with the inventories' digests)."""
+    and ``extra``, and whose receipt (``run.json``) lists the runner's
+    auxiliary names and ``receipt`` (default: version 2 with the
+    inventories' digests). Digest checks are recorded (``checked``) unless
+    ``digests`` is true; unless ``attest`` is False the parent's
+    attestation is replaced and recorded (``attested``)."""
 
     def __init__(
         self,
@@ -79,6 +80,7 @@ class Reference:
         *,
         extra=(),
         receipt=None,
+        attest=True,
         digests=False,
     ):
         self.path = tmp_path
@@ -92,25 +94,9 @@ class Reference:
         for name, value in (
             ("source-sha256.json", source),
             ("dependency-sha256.json", dependency),
-            (
-                "run.json",
-                {
-                    "status": "failed",
-                    "cases": [
-                        {"id": case, "auxiliary_sha256": dict.fromkeys(names, "")}
-                        for case, names in m.AUXILIARY.items()
-                    ],
-                },
-            ),
         ):
             (tmp_path / name).write_text(json.dumps(value))
-        if not digests:
-            monkeypatch.setattr(
-                m.o, "verify_sources", lambda _, listed: self.checked.append(listed)
-            )
-        if receipt is False:
-            return
-        value = (
+        fields = (
             receipt
             if receipt is not None
             else {
@@ -121,12 +107,24 @@ class Reference:
                 ),
             }
         )
+        cases = [
+            {"id": case, "auxiliary_sha256": dict.fromkeys(names, "")}
+            for case, names in m.AUXILIARY.items()
+        ]
+        (tmp_path / "run.json").write_text(
+            json.dumps({"status": "failed", "cases": cases, **fields})
+        )
+        if not digests:
+            monkeypatch.setattr(
+                m.o, "verify_sources", lambda _, listed: self.checked.append(listed)
+            )
+        if not attest:
+            return
 
-        def attest(o, folder, config, fixtures):
+        def attested(o, folder, config, fixtures):
             self.attested.append((folder, config, fixtures))
-            return value
 
-        monkeypatch.setattr(m.o.acceptance, "attest_reference", attest)
+        monkeypatch.setattr(m.o.acceptance, "attest_reference", attested)
 
     def refuses(self, message):
         with pytest.raises(m.o.EvidenceError, match=message):
@@ -134,9 +132,7 @@ class Reference:
 
 
 def test_an_unverified_reference_refuses(tmp_path, monkeypatch):
-    Reference(tmp_path, monkeypatch, receipt=False).refuses(
-        "Incomplete fresh reference"
-    )
+    Reference(tmp_path, monkeypatch, attest=False).refuses("Incomplete fresh reference")
 
 
 def test_the_parent_attests_the_reference_run(tmp_path, monkeypatch):
@@ -270,6 +266,35 @@ def test_the_runners_auxiliary_names_are_the_parents():
     source = Path(m.o.__file__).read_text()
     for case, names in m.AUXILIARY.items():
         assert f'"{case}": {names!r}'.replace("'", '"') in source
+
+
+def test_the_parent_attests_the_receipt_and_inventories_that_were_checked(
+    tmp_path, monkeypatch
+):
+    """A receipt or inventory replaced after the checks (an escaping
+    auxiliary name, another inventory) is not what the parent reads: it
+    sees the checked values and their digests."""
+    reference = Reference(tmp_path, monkeypatch)
+    checked = {
+        name: (json.loads((tmp_path / name).read_text()), m.o.sha(tmp_path / name))
+        for name in m.HELD
+    }
+    seen = {}
+
+    def attest(o, folder, config, fixtures):
+        run = json.loads((folder / "run.json").read_text())
+        run["cases"][-1]["auxiliary_sha256"] = {"/etc/hosts": ""}
+        (folder / "run.json").write_text(json.dumps(run))
+        (folder / "source-sha256.json").write_text(json.dumps({"../x": ""}))
+        for name in m.HELD:
+            seen[name] = (o.load(folder / name), o.sha(folder / name))
+        assert o.load(folder / "run.json") is not o.load(folder / "run.json")
+        assert o.EvidenceError is m.o.EvidenceError
+
+    monkeypatch.setattr(m.o.acceptance, "attest_reference", attest)
+    assert m.verified_snapshot(tmp_path, WANTED) == tmp_path.resolve() / "snapshot"
+    assert seen == checked
+    assert reference.checked
 
 
 def test_a_linked_evidence_directory_refuses(tmp_path, monkeypatch):
