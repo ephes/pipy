@@ -230,6 +230,11 @@ and ten stay open with owned gaps (U61, U49, afterTool on abort results,
 overlapping parallel tools, the pending live path), and the effect cuts
 after the intent and after the receipt recover on SQLite and JSONL.
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md)
+DE45a2 recorded same-host baselines on the pre-switch build for the budget
+cells without an absolute ceiling (DE27f write tail, DE28f publication,
+fanout reopen); cells without five quiet samples stay pending-quiet, and
+the WASI journal cells, DE38 and DE44h are pending with their owners.
+[Baselines](durable-reference.md#same-host-budget-baselines-de45a2)
 DE42 has started: `pipy durable tui` drives one store from the ordinary
 terminal UI, painting committed facts through the existing reducer and
 renderer. Killing it during a tool call and reopening shows one result on

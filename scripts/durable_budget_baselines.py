@@ -1,0 +1,926 @@
+"""DE45a2: same-host baselines for the relative time/RSS cells of DE45g.
+
+DE45g fails a time/RSS cell without an absolute ceiling when the median of
+five warm p95 latency or peak-RSS samples exceeds 1.25x a baseline recorded on
+the same host with the owning native workload on the last reviewed pre-switch
+build (``docs/specs/2026-12-09-durable-de45-slices.md``, "DE45g"). This driver
+owns those workloads and records the baselines:
+
+* ``sample --cell ID`` runs one sample of one cell in this process and prints
+  its metrics as JSON (one fresh process per sample, so peak RSS is the
+  cell's own).
+* ``measure --cell ID --build REF --samples FILE`` records the host load
+  (``uptime`` and ``vm_stat`` free pages) right before and after one
+  ``sample`` child, takes the child's peak RSS from ``wait4`` and appends one
+  raw line to ``FILE``. Run every call inside ``heavy-slot --exclusive --
+  timeout N``. A sample is noisy when the 1-minute load was above 2 at either
+  point.
+* ``aggregate --samples FILE --out FILE`` writes the baseline per cell: the
+  median of the first five quiet samples' p95 latency and peak RSS, or
+  ``pending-quiet`` while fewer than five quiet samples exist.
+* ``check --samples FILE --baselines FILE`` recomputes the aggregate and the
+  workload digest and exits 1 on any difference.
+
+The workloads use only public native storage, Session, scheduler and watch
+APIs, so the same driver can run against an older checkout of ``src``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import hashlib
+import json
+import os
+import platform
+import re
+import resource
+import shutil
+import signal
+import sqlite3
+import statistics
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from collections.abc import Callable, Iterable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+SCHEMA = 1
+NOISY_LOAD = 2.0
+SAMPLES_PER_CELL = 5
+MAX_RATIO = 1.25
+
+# Frozen workload counts (their digest is recorded with the baselines).
+WRITE_TAIL_TIMED_COMMITS = 32
+WRITE_TAIL_WARMUP_DELTAS = 16
+PUBLICATION_WATCHERS = 16
+PUBLICATION_ENTRY_BYTES = 65_536
+PUBLICATION_WARMUP = 1
+PUBLICATION_TIMED = 8
+PUBLICATION_SMALL_ITEMS = 16
+REOPEN_WARMUP = 1
+REOPEN_TIMED = 10
+WAIT_S = 120.0
+
+WORKLOADS: dict[str, dict[str, Any]] = {
+    "de27f-write-tail": {
+        "g_row": "DE27f history/cache",
+        "measures": "write-side tail and checkpoint cost (DE27f: measured separately)",
+        "procedure": (
+            "One rewindable conversation document seeded with T single-delta "
+            "commits since its base (one commit call), then "
+            f"{WRITE_TAIL_TIMED_COMMITS} single-delta commits timed one by "
+            "one, then one base (checkpoint) commit timed; a warm-up document "
+            f"takes {WRITE_TAIL_WARMUP_DELTAS} deltas and a base first."
+        ),
+        "timed_commits": WRITE_TAIL_TIMED_COMMITS,
+        "warmup_deltas": WRITE_TAIL_WARMUP_DELTAS,
+        "p95_of": "the timed delta commits",
+        "also": ["checkpoint_s", "seed_s"],
+    },
+    "de28f-publication": {
+        "g_row": "DE28f watch publication and cold history",
+        "measures": "baseline acquisition, delivery to consumers, p95 publish latency, peak RSS",
+        "procedure": (
+            "One watched conversation holding M MiB of committed transcript "
+            f"({PUBLICATION_ENTRY_BYTES}-byte note entries) and a conversation "
+            f"document; {PUBLICATION_WATCHERS} completed projections, document "
+            "observers and windowed view observers plus one task graph "
+            "observer are mounted (acquire_s); then "
+            f"{PUBLICATION_WARMUP} warm-up and {PUBLICATION_TIMED} timed "
+            "publications on the watched conversation, each one small entry "
+            "and one document change: commit plus the publication on the line "
+            "(p95_s), and until every view observer was advanced (deliver_p95_s)."
+        ),
+        "watchers": PUBLICATION_WATCHERS,
+        "entry_bytes": PUBLICATION_ENTRY_BYTES,
+        "warmup_publications": PUBLICATION_WARMUP,
+        "timed_publications": PUBLICATION_TIMED,
+        "p95_of": "the timed publications (commit and read_on_line)",
+        "also": ["acquire_s", "deliver_p95_s", "seed_s"],
+    },
+    "fanout-reopen": {
+        "g_row": "Fanout, reopen and WASI",
+        "measures": "p95 reopen-to-first-runnable, catch-up time and peak RSS after SIGKILL",
+        "procedure": (
+            "A child process commits N pending conversation-owned tasks and is "
+            "SIGKILLed after the commit (it blocks after the signal). Each "
+            f"reopen ({REOPEN_WARMUP} warm-up, {REOPEN_TIMED} timed) opens a "
+            "fresh copy of the killed SQLite file and WAL: open, scheduler open "
+            "and resume until the first phase starts (p95_s) and until every "
+            "task is terminal (catchup_s)."
+        ),
+        "warmup_reopens": REOPEN_WARMUP,
+        "timed_reopens": REOPEN_TIMED,
+        "p95_of": "the timed reopen-to-first-runnable intervals",
+        "also": ["catchup_s"],
+    },
+}
+
+
+# Items of DE45g and the DE45 checklist this build cannot baseline or read.
+PENDING: dict[str, dict[str, str]] = {
+    "fanout-reopen-wasi/journal-deliveries": {
+        "owner": "DE45g",
+        "reason": (
+            "No native workload drives the durable codemode tool through a "
+            "killed real guest at 100/1,000 journal deliveries on this build; "
+            "DE45g adds it to this driver and takes its baseline on the "
+            "pre-switch src before any candidate sample."
+        ),
+    },
+    "DE38": {
+        "owner": "DE38",
+        "reason": (
+            "Not delivered (P39, DE45d dependency): the work order is a "
+            "specification without an implementation; nothing measured."
+        ),
+    },
+    "DE44h": {
+        "owner": "DE44h",
+        "reason": (
+            "Default switch blocked by DE44g limit 8 (P41, P42, DE45e "
+            "dependency); nothing measured."
+        ),
+    },
+}
+
+
+def _cells() -> list[dict[str, Any]]:
+    cells: list[dict[str, Any]] = []
+    for backend, tails in (
+        ("memory", (0, 16, 128, 1024)),
+        ("sqlite", (0, 16, 128, 512)),
+    ):
+        for tail in tails:
+            cells.append(
+                {
+                    "id": f"de27f-write-tail/{backend}/{tail}",
+                    "workload": "de27f-write-tail",
+                    "backend": backend,
+                    "size": {"tail_deltas": tail},
+                }
+            )
+    for backend in ("memory", "sqlite"):
+        for mib in (1, 4, 16):
+            cells.append(
+                {
+                    "id": f"de28f-publication/{backend}/{mib}mib",
+                    "workload": "de28f-publication",
+                    "backend": backend,
+                    "size": {"transcript_mib": mib, "watchers": PUBLICATION_WATCHERS},
+                }
+            )
+    for tasks in (32, 128):
+        cells.append(
+            {
+                "id": f"fanout-reopen/sqlite/{tasks}",
+                "workload": "fanout-reopen",
+                "backend": "sqlite",
+                "size": {"tasks": tasks},
+            }
+        )
+    return cells
+
+
+CELLS = _cells()
+CELL_IDS = {cell["id"]: cell for cell in CELLS}
+
+
+def canonical(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def workload_digest() -> str:
+    """The frozen workload counts and cells (not their prose); DE45g samples
+    must match it."""
+    prose = {"g_row", "measures", "procedure"}
+    frozen = {
+        "schema": SCHEMA,
+        "workloads": {
+            name: {key: value for key, value in workload.items() if key not in prose}
+            for name, workload in WORKLOADS.items()
+        },
+        "cells": CELLS,
+        "statistic": {
+            "samples": SAMPLES_PER_CELL,
+            "noisy_load_1m_above": NOISY_LOAD,
+            "max_ratio": MAX_RATIO,
+        },
+    }
+    return "sha256:" + hashlib.sha256(canonical(frozen).encode()).hexdigest()
+
+
+def p95(values: list[float]) -> float:
+    """Nearest-rank 95th percentile."""
+    if not values:
+        raise ValueError("p95 of no values")
+    ordered = sorted(values)
+    rank = max(1, -(-95 * len(ordered) // 100))
+    return ordered[rank - 1]
+
+
+def _maxrss_bytes(value: int) -> int:
+    """``ru_maxrss`` is bytes on macOS and KiB on Linux."""
+    return value if sys.platform == "darwin" else value * 1024
+
+
+# -- workloads ----------------------------------------------------------------
+
+
+def _storage(backend: str, root: Path) -> Any:
+    from pipy_harness.native.durable.memory import MemoryStorage
+    from pipy_harness.native.durable.sqlite import open_sqlite_storage
+
+    if backend == "memory":
+        return MemoryStorage()
+    return open_sqlite_storage(str(root / "store.sqlite"), mode="create")
+
+
+def _close(store: Any) -> None:
+    close = getattr(store, "close", None)
+    if close is not None:
+        close()
+
+
+def write_tail(backend: str, tail: int, root: Path) -> dict[str, Any]:  # noqa: C901
+    from pipy_harness.native.durable.storage import StorageWrite, commit_writes
+
+    def commit(store: Any, *writes: dict[str, Any]) -> int:
+        return int(commit_writes(store, tuple(StorageWrite(w) for w in writes)))
+
+    def record(id: int, kind: str) -> dict[str, Any]:
+        return {
+            "id": id,
+            "kind": kind,
+            "scope": {"kind": "conversation", "conversationId": 1},
+            "history": "rewindable",
+            "fork": "asOf",
+        }
+
+    def delta(id: int, value: int) -> dict[str, Any]:
+        ops = [["s", ["count"], value]]
+        return {
+            "type": "document.change",
+            "id": id,
+            "content": {"kind": "delta", "version": 1, "ops": ops},
+        }
+
+    def base(id: int, value: int) -> dict[str, Any]:
+        return {
+            "type": "document.change",
+            "id": id,
+            "content": {"kind": "base", "version": 1, "value": {"count": value}},
+        }
+
+    def seed(store: Any, id: int, values: Iterable[int]) -> None:
+        batches = tuple((StorageWrite(delta(id, v)),) for v in values)
+        if batches:
+            result = store.commit(batches, lambda _index, _seq: None)
+            if result.refused is not None or result.stored != len(batches):
+                raise RuntimeError(f"seeding stored {result.stored} of {len(batches)}")
+
+    def create(store: Any, kind: str) -> int:
+        id = int(store.mint_id())
+        commit(
+            store,
+            {
+                "type": "document.create",
+                "record": record(id, kind),
+                "content": {"kind": "base", "version": 1, "value": {"count": 0}},
+            },
+        )
+        return id
+
+    store = _storage(backend, root)
+    try:
+        commit(store, {"type": "conversation", "value": {"id": 1}})
+        warm = create(store, "warm-up")
+        seed(store, warm, range(1, WRITE_TAIL_WARMUP_DELTAS + 1))
+        commit(store, base(warm, WRITE_TAIL_WARMUP_DELTAS))
+        id = create(store, "tail")
+        started = time.perf_counter()
+        seed(store, id, range(1, tail + 1))
+        seed_s = time.perf_counter() - started
+        latencies = []
+        for value in range(tail + 1, tail + WRITE_TAIL_TIMED_COMMITS + 1):
+            started = time.perf_counter()
+            commit(store, delta(id, value))
+            latencies.append(time.perf_counter() - started)
+        last = tail + WRITE_TAIL_TIMED_COMMITS
+        before = store.document(id, "current").to_tree()
+        started = time.perf_counter()
+        commit(store, base(id, last))
+        checkpoint_s = time.perf_counter() - started
+        after = store.document(id, "current").to_tree()
+    finally:
+        _close(store)
+    counts = {
+        "deltas_before_checkpoint": before["deltasSinceBase"],
+        "value_before_checkpoint": before["value"]["count"],
+        "deltas_after_checkpoint": after["deltasSinceBase"],
+        "value_after_checkpoint": after["value"]["count"],
+    }
+    expected = {
+        "deltas_before_checkpoint": last,
+        "value_before_checkpoint": last,
+        "deltas_after_checkpoint": 0,
+        "value_after_checkpoint": last,
+    }
+    if counts != expected:
+        raise RuntimeError(f"write-tail readback {counts} != {expected}")
+    return {
+        "p95_s": p95(latencies),
+        "latencies_s": latencies,
+        "checkpoint_s": checkpoint_s,
+        "seed_s": seed_s,
+        "counts": counts,
+    }
+
+
+def publication(  # noqa: C901
+    backend: str, transcript_bytes: int, root: Path
+) -> dict[str, Any]:
+    from pipy_harness.native.durable.completed_projection import observe_completed
+    from pipy_harness.native.durable.conversation_views import ConversationWindow
+    from pipy_harness.native.durable.documents import define_doc
+    from pipy_harness.native.durable.scheduler import TaskScheduler
+    from pipy_harness.native.durable.session_core import Session
+
+    note: Any = define_doc(
+        "baseline.publication.note",
+        1,
+        "conversation",
+        lambda: {"items": []},
+        "latest",
+        "initial",
+        checkpoint_when=lambda *_: False,
+    )
+    advanced = [0]
+    advanced_lock = threading.Condition()
+
+    class Counting:
+        def advance(self, call: Any, context: Any) -> None:
+            with advanced_lock:
+                advanced[0] += 1
+                advanced_lock.notify_all()
+
+        def end(self, end: Any) -> None:
+            pass
+
+    class Quiet:
+        def advance(self, call: Any, context: Any) -> None:
+            pass
+
+        def end(self, end: Any) -> None:
+            pass
+
+    item_bytes = len(canonical({"n": 0, "pad": "x" * 54}))
+    per_entry = max(1, PUBLICATION_ENTRY_BYTES // item_bytes)
+    entries = transcript_bytes // PUBLICATION_ENTRY_BYTES
+
+    def payload(tag: int) -> list[dict[str, Any]]:
+        return [{"n": n, "pad": f"{tag:0>54}"[:54]} for n in range(per_entry)]
+
+    session = Session(_storage(backend, root))
+    scheduler = TaskScheduler(session, [])
+
+    async def run() -> dict[str, Any]:  # noqa: C901
+        await scheduler.aopen()
+
+        async def create(tx: Any) -> int:
+            watched = int((await tx.create_conversation({"kind": "ownerless"})).id)
+            await tx.doc(note, conversation_id=watched)
+            return watched
+
+        watched = await session.acommit(create)
+        started = time.perf_counter()
+        for start in range(0, entries, 4):
+
+            def seed(tx: Any, start: int = start) -> None:
+                for index in range(start, min(entries, start + 4)):
+                    tx.append_entry(watched, {"kind": "note", "data": payload(index)})
+
+            await asyncio.to_thread(session.commit, seed)
+        seed_s = time.perf_counter() - started
+        held: list[Any] = []
+        started = time.perf_counter()
+        for _ in range(PUBLICATION_WATCHERS):
+            watch = await observe_completed(session, watched)
+
+            async def consume(_snapshot: Any) -> None:
+                pass
+
+            watch.start(consume)
+            held.append(watch)
+            await session.aobserve_doc(note, Quiet(), conversation_id=watched)
+            await session.aobserve_conversation(
+                watched, Counting(), window=ConversationWindow(min=2, max=4)
+            )
+        await scheduler.aobserve_task_graph(Quiet())
+        acquire_s = time.perf_counter() - started
+
+        def publish(n: int) -> tuple[float, float]:
+            with advanced_lock:
+                target = advanced[0] + PUBLICATION_WATCHERS
+
+            def write(tx: Any) -> None:
+                small = [{"n": i, "tag": n} for i in range(PUBLICATION_SMALL_ITEMS)]
+                tx.append_entry(watched, {"kind": "note", "data": small})
+                tx.doc(note, conversation_id=watched)["items"].append(n)
+
+            began = time.perf_counter()
+            session.commit(write)
+            session.read_on_line(lambda: None)
+            published = time.perf_counter() - began
+            with advanced_lock:
+                if not advanced_lock.wait_for(lambda: advanced[0] >= target, WAIT_S):
+                    raise RuntimeError("view observers were not advanced")
+            return published, time.perf_counter() - began
+
+        for n in range(PUBLICATION_WARMUP):
+            await asyncio.to_thread(publish, n)
+        published: list[float] = []
+        delivered: list[float] = []
+        for n in range(PUBLICATION_WARMUP, PUBLICATION_WARMUP + PUBLICATION_TIMED):
+            one, all_ = await asyncio.to_thread(publish, n)
+            published.append(one)
+            delivered.append(all_)
+
+        committed = await asyncio.to_thread(
+            lambda: session.snapshot(note, conversation_id=watched)
+        )
+        items = len(committed.value.thaw()["items"]) if committed is not None else -1
+        for watch in held:
+            watch.stop()
+        return {
+            "p95_s": p95(published),
+            "latencies_s": published,
+            "deliver_p95_s": p95(delivered),
+            "deliver_latencies_s": delivered,
+            "acquire_s": acquire_s,
+            "seed_s": seed_s,
+            "counts": {
+                "transcript_entries": entries,
+                "items_per_entry": per_entry,
+                "document_items": items,
+            },
+        }
+
+    try:
+        result = asyncio.run(run())
+    finally:
+        session.close(timeout=WAIT_S)
+    expected = PUBLICATION_WARMUP + PUBLICATION_TIMED
+    if result["counts"]["document_items"] != expected:
+        raise RuntimeError(f"document readback {result['counts']} != {expected} items")
+    return result
+
+
+FANOUT_CHILD = r"""
+import os, signal, sys, threading
+from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.sqlite import open_sqlite_storage
+sys.path.insert(0, sys.argv[3])
+from durable_budget_baselines import fanout_definition
+path, tasks = sys.argv[1], int(sys.argv[2])
+session = Session(open_sqlite_storage(path, mode="create"))
+task = fanout_definition()
+
+def create(tx):
+    cid = tx.create_conversation({"kind": "ownerless"}).id
+    for index in range(tasks):
+        tx.create_task(task, {"index": index}, ownership={"kind": "conversation"},
+                       conversation_id=cid)
+
+session.commit(create)
+os.kill(os.getpid(), signal.SIGKILL)
+# Remain here until the kernel delivers the signal.
+threading.Event().wait(30)
+raise SystemExit("SIGKILL was not delivered")
+"""
+
+_FANOUT_HOOK: list[Callable[[], None]] = []
+
+
+async def _fanout_run(task: Any, runtime: Any, _context: Any) -> None:
+    for hook in list(_FANOUT_HOOK):
+        hook()
+    await runtime.commit(
+        lambda _tx, _row: {
+            "status": "terminal",
+            "outcome": {"status": "completed", "result": None},
+        }
+    )
+
+
+async def _fanout_abort(_task: Any, runtime: Any, _context: Any) -> None:
+    await runtime.commit(
+        lambda _tx, _row: {"status": "terminal", "outcome": {"status": "aborted"}}
+    )
+
+
+def fanout_definition() -> Any:
+    from pipy_harness.native.durable.tasks import define_task
+
+    return define_task(
+        "baseline.fanout.task",
+        1,
+        lambda _: {"phase": "run"},
+        {"run": _fanout_run},
+        _fanout_abort,
+    )
+
+
+def fanout_reopen(tasks: int, root: Path) -> dict[str, Any]:
+    from pipy_harness.native.durable.scheduler import TaskScheduler
+    from pipy_harness.native.durable.session_core import Session
+    from pipy_harness.native.durable.sqlite import open_sqlite_storage
+
+    killed = root / "killed.sqlite"
+    child = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            FANOUT_CHILD,
+            str(killed),
+            str(tasks),
+            str(Path(__file__).resolve().parent),
+        ],
+        capture_output=True,
+        timeout=WAIT_S,
+        env={**os.environ, "PYTHONPATH": str(_src())},
+    )
+    if child.returncode != -signal.SIGKILL:
+        raise RuntimeError(
+            f"fanout child: {child.returncode} {child.stderr.decode()[-2000:]}"
+        )
+    definition = fanout_definition()
+    first: list[float] = []
+    catchup: list[float] = []
+    statuses: list[dict[str, int]] = []
+    for attempt in range(REOPEN_WARMUP + REOPEN_TIMED):
+        copy = root / f"reopen-{attempt}.sqlite"
+        for suffix in ("", "-wal"):
+            source = Path(f"{killed}{suffix}")
+            if source.exists():
+                shutil.copyfile(source, f"{copy}{suffix}")
+        entered = threading.Event()
+        _FANOUT_HOOK[:] = [entered.set]
+        began = time.perf_counter()
+        session = Session(open_sqlite_storage(str(copy), mode="open"))
+        try:
+            scheduler = TaskScheduler(session, [definition], restart_limit=1000)
+            scheduler.open()
+            scheduler.resume()
+            if not entered.wait(WAIT_S):
+                raise RuntimeError("no task became runnable")
+            runnable = time.perf_counter() - began
+            asyncio.run(scheduler.await_idle())
+            done = time.perf_counter() - began
+        finally:
+            _FANOUT_HOOK.clear()
+            session.close(timeout=WAIT_S)
+        statuses.append(_task_statuses(copy))
+        if attempt >= REOPEN_WARMUP:
+            first.append(runnable)
+            catchup.append(done)
+    expected = {"terminal/completed": tasks}
+    if any(found != expected for found in statuses):
+        raise RuntimeError(f"fanout readback {statuses} != {expected}")
+    return {
+        "p95_s": p95(first),
+        "latencies_s": first,
+        "catchup_s": statistics.median(catchup),
+        "catchup_latencies_s": catchup,
+        "counts": {"tasks": tasks, "reopens": len(statuses), "completed": tasks},
+    }
+
+
+def _task_statuses(path: Path) -> dict[str, int]:
+    """Count the stored task outcomes of a closed SQLite store."""
+    from pipy_harness.native.durable.sqlite import open_sqlite_storage
+    from pipy_harness.native.durable.storage import TaskQuery
+
+    store = open_sqlite_storage(str(path), mode="open")
+    try:
+        found: dict[str, int] = {}
+        cursor = None
+        while True:
+            page = store.scan_tasks(TaskQuery({}), 100, cursor)
+            for record in page.items:
+                state = record.to_tree()["state"]
+                key = state["status"]
+                if key == "terminal":
+                    key = f"terminal/{state['outcome']['status']}"
+                found[key] = found.get(key, 0) + 1
+            cursor = page.next
+            if cursor is None:
+                return found
+    finally:
+        store.close()
+
+
+def _src() -> Path:
+    return Path(__file__).resolve().parents[1] / "src"
+
+
+def run_sample(cell_id: str) -> dict[str, Any]:
+    cell = CELL_IDS[cell_id]
+    with tempfile.TemporaryDirectory(prefix="pipy-de45a2-") as tmp:
+        root = Path(tmp)
+        os.chmod(root, 0o700)
+        size = cell["size"]
+        if cell["workload"] == "de27f-write-tail":
+            metrics = write_tail(cell["backend"], size["tail_deltas"], root)
+        elif cell["workload"] == "de28f-publication":
+            metrics = publication(cell["backend"], size["transcript_mib"] << 20, root)
+        else:
+            metrics = fanout_reopen(size["tasks"], root)
+    metrics["self_maxrss_bytes"] = _maxrss_bytes(
+        resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    )
+    return {"cell": cell_id, "metrics": metrics}
+
+
+# -- host load and identity ---------------------------------------------------
+
+_LOAD = re.compile(r"load averages?:\s*([\d.]+),?\s+([\d.]+),?\s+([\d.]+)")
+_FREE = re.compile(r"Pages free:\s+(\d+)")
+_PAGE = re.compile(r"page size of (\d+) bytes")
+
+
+def parse_load(uptime: str, vm_stat: str | None) -> dict[str, Any]:
+    match = _LOAD.search(uptime)
+    if match is None:
+        raise ValueError(f"no load averages in uptime output: {uptime!r}")
+    load = {
+        "uptime": uptime.strip(),
+        "load_1m": float(match.group(1)),
+        "load_5m": float(match.group(2)),
+        "load_15m": float(match.group(3)),
+        "free_pages": None,
+        "page_bytes": None,
+    }
+    if vm_stat is not None:
+        free = _FREE.search(vm_stat)
+        page = _PAGE.search(vm_stat)
+        load["free_pages"] = int(free.group(1)) if free else None
+        load["page_bytes"] = int(page.group(1)) if page else None
+    return load
+
+
+def host_load() -> dict[str, Any]:
+    uptime = subprocess.run(
+        ["uptime"], capture_output=True, text=True, check=True
+    ).stdout
+    vm_stat = None
+    if shutil.which("vm_stat"):
+        vm_stat = subprocess.run(
+            ["vm_stat"], capture_output=True, text=True, check=True
+        ).stdout
+    return {"at": _now(), **parse_load(uptime, vm_stat)}
+
+
+def noisy(before: dict[str, Any], after: dict[str, Any]) -> bool:
+    return before["load_1m"] > NOISY_LOAD or after["load_1m"] > NOISY_LOAD
+
+
+def _now() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _git(*args: str) -> str:
+    return subprocess.run(
+        ["git", *args],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=Path(__file__).resolve().parents[1],
+    ).stdout.strip()
+
+
+def build_identity(ref: str) -> dict[str, str]:
+    """The measured product: ``ref``'s ``src`` tree, which must equal this
+    checkout's committed and unmodified ``src``."""
+    commit = _git("rev-parse", "--verify", f"{ref}^{{commit}}")
+    tree = _git("rev-parse", f"{commit}:src")
+    if _git("rev-parse", "HEAD:src") != tree:
+        raise SystemExit(f"src differs from {ref}; the baseline measures {ref}'s src")
+    if _git("status", "--porcelain", "--", "src"):
+        raise SystemExit("src has uncommitted changes")
+    return {"commit": commit, "src_tree": tree}
+
+
+def machine() -> dict[str, Any]:
+    info: dict[str, Any] = {
+        "platform": platform.platform(),
+        "machine": platform.machine(),
+        "cpus": os.cpu_count(),
+        "python": platform.python_version(),
+        "sqlite": sqlite3.sqlite_version,
+        "timer": "time.perf_counter",
+    }
+    if sys.platform == "darwin":
+        for key in ("hw.model", "hw.memsize", "machdep.cpu.brand_string"):
+            info[key] = subprocess.run(
+                ["sysctl", "-n", key], capture_output=True, text=True
+            ).stdout.strip()
+    return info
+
+
+def measure(cell_id: str, ref: str, samples: Path, timeout: float) -> dict[str, Any]:
+    if cell_id not in CELL_IDS:
+        raise SystemExit(f"unknown cell {cell_id}")
+    build = build_identity(ref)
+    before = host_load()
+    # stderr goes to a file, so a chatty child cannot block on a full pipe.
+    with tempfile.TemporaryFile() as errors:
+        child = subprocess.Popen(
+            [
+                sys.executable,
+                "-I",
+                str(Path(__file__).resolve()),
+                "sample",
+                "--cell",
+                cell_id,
+            ],
+            stdout=subprocess.PIPE,
+            stderr=errors,
+            env={**os.environ, "PYTHONPATH": str(_src())},
+        )
+        timer = threading.Timer(timeout, child.kill)
+        timer.start()
+        try:
+            out = child.stdout.read() if child.stdout else b""
+            _pid, status, usage = os.wait4(child.pid, 0)
+        finally:
+            timer.cancel()
+        errors.seek(0)
+        err = errors.read()
+    child.returncode = os.waitstatus_to_exitcode(status)
+    after = host_load()
+    record: dict[str, Any] = {
+        "schema": SCHEMA,
+        "cell": cell_id,
+        "build": build,
+        "workload_digest": workload_digest(),
+        "machine": machine(),
+        "load_before": before,
+        "load_after": after,
+        "noisy": noisy(before, after),
+        "exit": child.returncode,
+        "peak_rss_bytes": _maxrss_bytes(usage.ru_maxrss),
+        "cpu_s": round(usage.ru_utime + usage.ru_stime, 6),
+    }
+    if child.returncode == 0:
+        record["metrics"] = json.loads(out)["metrics"]
+    else:
+        record["error"] = err.decode(errors="replace")[-2000:]
+    with samples.open("a", encoding="utf-8") as handle:
+        handle.write(canonical(record) + "\n")
+    return record
+
+
+# -- aggregate and check ------------------------------------------------------
+
+
+def load_samples(path: Path) -> list[dict[str, Any]]:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines if line.strip()]
+
+
+def aggregate(samples: list[dict[str, Any]]) -> dict[str, Any]:
+    """Per cell: the median of the first five quiet, successful samples."""
+    digest = workload_digest()
+    builds = {canonical(s["build"]) for s in samples}
+    if len(builds) > 1:
+        raise ValueError("samples from more than one build")
+    machines = {canonical(s["machine"]) for s in samples}
+    if len(machines) > 1:
+        raise ValueError("samples from more than one machine")
+    cells: dict[str, Any] = {}
+    for cell in CELLS:
+        mine = [s for s in samples if s["cell"] == cell["id"]]
+        for s in mine:
+            if s["workload_digest"] != digest:
+                raise ValueError(f"{cell['id']}: sample of another workload digest")
+        failed = [s for s in mine if s["exit"] != 0]
+        quiet = [s for s in mine if s["exit"] == 0 and not s["noisy"]]
+        noisy_count = sum(1 for s in mine if s["exit"] == 0 and s["noisy"])
+        used = quiet[:SAMPLES_PER_CELL]
+        entry: dict[str, Any] = {
+            "workload": cell["workload"],
+            "backend": cell["backend"],
+            "size": cell["size"],
+            "samples": len(mine),
+            "quiet": len(quiet),
+            "noisy": noisy_count,
+            "failed": len(failed),
+        }
+        if len(used) < SAMPLES_PER_CELL:
+            entry["status"] = "pending-quiet"
+            entry["baseline"] = None
+        else:
+            entry["status"] = "baseline"
+            baseline: dict[str, Any] = {
+                "p95_s": statistics.median(s["metrics"]["p95_s"] for s in used),
+                "peak_rss_bytes": statistics.median(s["peak_rss_bytes"] for s in used),
+            }
+            for extra in WORKLOADS[cell["workload"]]["also"]:
+                baseline[f"median_{extra}"] = statistics.median(
+                    s["metrics"][extra] for s in used
+                )
+            entry["baseline"] = baseline
+            entry["limits"] = {
+                "p95_s": baseline["p95_s"] * MAX_RATIO,
+                "peak_rss_bytes": baseline["peak_rss_bytes"] * MAX_RATIO,
+            }
+        cells[cell["id"]] = entry
+    first = samples[0] if samples else {}
+    return {
+        "schema": SCHEMA,
+        "slice": "DE45a2",
+        "workload_digest": digest,
+        "build": first.get("build"),
+        "machine": first.get("machine"),
+        "statistic": (
+            f"median of the first {SAMPLES_PER_CELL} quiet samples (1-minute load "
+            f"at most {NOISY_LOAD} before and after) of p95 latency and peak RSS; "
+            f"DE45g fails above {MAX_RATIO}x"
+        ),
+        "cells": cells,
+        "pending": PENDING,
+    }
+
+
+def check(samples_path: Path, baselines_path: Path) -> list[str]:
+    recorded = json.loads(baselines_path.read_text(encoding="utf-8"))
+    problems = []
+    if recorded.get("workload_digest") != workload_digest():
+        problems.append("workload digest differs from the driver's workloads")
+    expected = aggregate(load_samples(samples_path))
+    for key in sorted(set(expected) | set(recorded)):
+        if canonical(expected.get(key)) != canonical(recorded.get(key)):
+            problems.append(f"{key} differs from the aggregate of the samples")
+    return problems
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    one = sub.add_parser("sample")
+    one.add_argument("--cell", required=True, choices=sorted(CELL_IDS))
+    rec = sub.add_parser("measure")
+    rec.add_argument("--cell", required=True, choices=sorted(CELL_IDS))
+    rec.add_argument("--build", required=True)
+    rec.add_argument("--samples", required=True, type=Path)
+    rec.add_argument("--timeout", type=float, default=300.0)
+    agg = sub.add_parser("aggregate")
+    agg.add_argument("--samples", required=True, type=Path)
+    agg.add_argument("--out", required=True, type=Path)
+    chk = sub.add_parser("check")
+    chk.add_argument("--samples", required=True, type=Path)
+    chk.add_argument("--baselines", required=True, type=Path)
+    sub.add_parser("cells")
+    args = parser.parse_args(argv)
+    if args.command == "sample":
+        print(canonical(run_sample(args.cell)))
+        return 0
+    if args.command == "measure":
+        record = measure(args.cell, args.build, args.samples, args.timeout)
+        summary = {
+            k: record.get(k) for k in ("cell", "exit", "noisy", "peak_rss_bytes")
+        }
+        summary["load_1m"] = [
+            record["load_before"]["load_1m"],
+            record["load_after"]["load_1m"],
+        ]
+        if "metrics" in record:
+            summary["p95_s"] = record["metrics"]["p95_s"]
+        print(canonical(summary))
+        return 0 if record["exit"] == 0 else 1
+    if args.command == "aggregate":
+        result = aggregate(load_samples(args.samples))
+        args.out.write_text(json.dumps(result, indent=1, sort_keys=True) + "\n")
+        return 0
+    if args.command == "check":
+        problems = check(args.samples, args.baselines)
+        for problem in problems:
+            print(problem)
+        print(
+            "baselines: OK" if not problems else f"baselines: {len(problems)} problems"
+        )
+        return 1 if problems else 0
+    for cell in CELLS:
+        print(cell["id"])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

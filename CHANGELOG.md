@@ -48,6 +48,18 @@ entries oldest-first, and a version bump shows the new entries at startup.
   reopen. The Pi-attested `task-runtime-b-v1` phase no longer refuses the
   modules its native run imports lazily (`native import drift`). No runtime
   change. See `docs/durable-reference.md#de45b-audit-receipt`.
+- Same-host budget baselines for the final durable audit (DE45a2):
+  `scripts/durable_budget_baselines.py` runs the DE45g cells without an
+  absolute ceiling (DE27f write tail and checkpoint, DE28f publication with
+  16 watchers at 1/4/16 MiB, fanout reopen after SIGKILL) one sample per
+  exclusive slot, records the host load before and after each sample and
+  aggregates the median of five quiet samples of p95 latency and peak RSS
+  into `tests/fixtures/durable/budget-baselines-v1.json` (raw samples in
+  `budget-baselines-v1.samples.jsonl`). Cells without five quiet samples,
+  the WASI journal cells, DE38 and DE44h are recorded as pending with their
+  owners. The parity inventory check passes on the pre-switch build with
+  and without the pinned Pi source. No runtime change. See
+  `docs/durable-reference.md`.
 - Phase `codemode-output-v1` (DE37d):
   `scripts/durable_codemode_output_comparison.py` runs Pi durable 1.5.0's
   code mode result layout (`formatResult`) over 31 cases

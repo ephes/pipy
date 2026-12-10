@@ -2457,6 +2457,44 @@ its portable P ID where one exists) or `provenance`. The classification
 decisions are in the
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45a-frozen-inventory-and-preregistration).
 
+## Same-host budget baselines (DE45a2)
+
+DE45g compares the time/RSS cells that have no absolute ceiling with a
+baseline taken on the same host from the pre-switch build.
+`scripts/durable_budget_baselines.py` owns those workloads (DE27f write
+tail and checkpoint, DE28f publication with 16 watchers at 1/4/16 MiB,
+fanout reopen after SIGKILL with 32/128 tasks) and records one sample per
+call. Run every sample alone in an exclusive slot; `measure` records the
+host load before and after the sample and appends one line to the samples
+file:
+
+```sh
+uv run python scripts/durable_budget_baselines.py cells
+heavy-slot --exclusive -- timeout 600 \
+  .venv/bin/python -I scripts/durable_budget_baselines.py measure \
+  --cell de27f-write-tail/sqlite/512 --build ae866625 \
+  --samples tests/fixtures/durable/budget-baselines-v1.samples.jsonl \
+  --timeout 540
+uv run python scripts/durable_budget_baselines.py aggregate \
+  --samples tests/fixtures/durable/budget-baselines-v1.samples.jsonl \
+  --out tests/fixtures/durable/budget-baselines-v1.json
+uv run python scripts/durable_budget_baselines.py check \
+  --samples tests/fixtures/durable/budget-baselines-v1.samples.jsonl \
+  --baselines tests/fixtures/durable/budget-baselines-v1.json
+uv run pytest -q tests/durable/test_budget_baselines.py
+```
+
+`--build` names the measured commit; `measure` refuses when this
+checkout's `src` is not that commit's `src` tree or has local changes.
+Give the 16 MiB publication cells `timeout 2400`. A sample is noisy when
+the 1-minute load was above 2 before or after it; the baseline of a cell
+is the median of its first five quiet samples (p95 latency and peak RSS),
+and a cell with fewer is `pending-quiet`. The aggregate also lists the
+items this build cannot baseline (the WASI journal cells, DE38, DE44h) with
+their owners and reasons (`PENDING` in the driver); `check` exits 1 when the aggregate or the workload digest
+differs from the samples. Decisions and the pending items are in the
+[DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45a2-same-host-baselines-and-candidate-re-read).
+
 ## DE45b audit receipt
 
 `tests/fixtures/durable/de45b-receipt-v1.json` is the DE45b receipt for

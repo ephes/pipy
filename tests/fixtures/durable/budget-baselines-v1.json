@@ -1,0 +1,251 @@
+{
+ "build": {
+  "commit": "ae8666255b9bf815f013a39174bdfe5b11f19f58",
+  "src_tree": "63800f239968e3b2476c7673402733b3376fc6a7"
+ },
+ "cells": {
+  "de27f-write-tail/memory/0": {
+   "backend": "memory",
+   "baseline": null,
+   "failed": 0,
+   "noisy": 5,
+   "quiet": 0,
+   "samples": 5,
+   "size": {
+    "tail_deltas": 0
+   },
+   "status": "pending-quiet",
+   "workload": "de27f-write-tail"
+  },
+  "de27f-write-tail/memory/1024": {
+   "backend": "memory",
+   "baseline": null,
+   "failed": 0,
+   "noisy": 5,
+   "quiet": 0,
+   "samples": 5,
+   "size": {
+    "tail_deltas": 1024
+   },
+   "status": "pending-quiet",
+   "workload": "de27f-write-tail"
+  },
+  "de27f-write-tail/memory/128": {
+   "backend": "memory",
+   "baseline": null,
+   "failed": 0,
+   "noisy": 5,
+   "quiet": 0,
+   "samples": 5,
+   "size": {
+    "tail_deltas": 128
+   },
+   "status": "pending-quiet",
+   "workload": "de27f-write-tail"
+  },
+  "de27f-write-tail/memory/16": {
+   "backend": "memory",
+   "baseline": null,
+   "failed": 0,
+   "noisy": 5,
+   "quiet": 0,
+   "samples": 5,
+   "size": {
+    "tail_deltas": 16
+   },
+   "status": "pending-quiet",
+   "workload": "de27f-write-tail"
+  },
+  "de27f-write-tail/sqlite/0": {
+   "backend": "sqlite",
+   "baseline": null,
+   "failed": 0,
+   "noisy": 5,
+   "quiet": 0,
+   "samples": 5,
+   "size": {
+    "tail_deltas": 0
+   },
+   "status": "pending-quiet",
+   "workload": "de27f-write-tail"
+  },
+  "de27f-write-tail/sqlite/128": {
+   "backend": "sqlite",
+   "baseline": null,
+   "failed": 0,
+   "noisy": 5,
+   "quiet": 0,
+   "samples": 5,
+   "size": {
+    "tail_deltas": 128
+   },
+   "status": "pending-quiet",
+   "workload": "de27f-write-tail"
+  },
+  "de27f-write-tail/sqlite/16": {
+   "backend": "sqlite",
+   "baseline": null,
+   "failed": 0,
+   "noisy": 5,
+   "quiet": 0,
+   "samples": 5,
+   "size": {
+    "tail_deltas": 16
+   },
+   "status": "pending-quiet",
+   "workload": "de27f-write-tail"
+  },
+  "de27f-write-tail/sqlite/512": {
+   "backend": "sqlite",
+   "baseline": null,
+   "failed": 0,
+   "noisy": 5,
+   "quiet": 0,
+   "samples": 5,
+   "size": {
+    "tail_deltas": 512
+   },
+   "status": "pending-quiet",
+   "workload": "de27f-write-tail"
+  },
+  "de28f-publication/memory/16mib": {
+   "backend": "memory",
+   "baseline": null,
+   "failed": 0,
+   "noisy": 0,
+   "quiet": 0,
+   "samples": 0,
+   "size": {
+    "transcript_mib": 16,
+    "watchers": 16
+   },
+   "status": "pending-quiet",
+   "workload": "de28f-publication"
+  },
+  "de28f-publication/memory/1mib": {
+   "backend": "memory",
+   "baseline": null,
+   "failed": 0,
+   "noisy": 4,
+   "quiet": 1,
+   "samples": 5,
+   "size": {
+    "transcript_mib": 1,
+    "watchers": 16
+   },
+   "status": "pending-quiet",
+   "workload": "de28f-publication"
+  },
+  "de28f-publication/memory/4mib": {
+   "backend": "memory",
+   "baseline": null,
+   "failed": 0,
+   "noisy": 5,
+   "quiet": 0,
+   "samples": 5,
+   "size": {
+    "transcript_mib": 4,
+    "watchers": 16
+   },
+   "status": "pending-quiet",
+   "workload": "de28f-publication"
+  },
+  "de28f-publication/sqlite/16mib": {
+   "backend": "sqlite",
+   "baseline": null,
+   "failed": 0,
+   "noisy": 0,
+   "quiet": 0,
+   "samples": 0,
+   "size": {
+    "transcript_mib": 16,
+    "watchers": 16
+   },
+   "status": "pending-quiet",
+   "workload": "de28f-publication"
+  },
+  "de28f-publication/sqlite/1mib": {
+   "backend": "sqlite",
+   "baseline": null,
+   "failed": 0,
+   "noisy": 5,
+   "quiet": 0,
+   "samples": 5,
+   "size": {
+    "transcript_mib": 1,
+    "watchers": 16
+   },
+   "status": "pending-quiet",
+   "workload": "de28f-publication"
+  },
+  "de28f-publication/sqlite/4mib": {
+   "backend": "sqlite",
+   "baseline": null,
+   "failed": 0,
+   "noisy": 5,
+   "quiet": 0,
+   "samples": 5,
+   "size": {
+    "transcript_mib": 4,
+    "watchers": 16
+   },
+   "status": "pending-quiet",
+   "workload": "de28f-publication"
+  },
+  "fanout-reopen/sqlite/128": {
+   "backend": "sqlite",
+   "baseline": null,
+   "failed": 0,
+   "noisy": 5,
+   "quiet": 0,
+   "samples": 5,
+   "size": {
+    "tasks": 128
+   },
+   "status": "pending-quiet",
+   "workload": "fanout-reopen"
+  },
+  "fanout-reopen/sqlite/32": {
+   "backend": "sqlite",
+   "baseline": null,
+   "failed": 0,
+   "noisy": 5,
+   "quiet": 0,
+   "samples": 5,
+   "size": {
+    "tasks": 32
+   },
+   "status": "pending-quiet",
+   "workload": "fanout-reopen"
+  }
+ },
+ "machine": {
+  "cpus": 18,
+  "hw.memsize": "68719476736",
+  "hw.model": "Mac17,7",
+  "machdep.cpu.brand_string": "Apple M5 Max",
+  "machine": "arm64",
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "python": "3.15.2",
+  "sqlite": "3.53.1",
+  "timer": "time.perf_counter"
+ },
+ "pending": {
+  "DE38": {
+   "owner": "DE38",
+   "reason": "Not delivered (P39, DE45d dependency): the work order is a specification without an implementation; nothing measured."
+  },
+  "DE44h": {
+   "owner": "DE44h",
+   "reason": "Default switch blocked by DE44g limit 8 (P41, P42, DE45e dependency); nothing measured."
+  },
+  "fanout-reopen-wasi/journal-deliveries": {
+   "owner": "DE45g",
+   "reason": "No native workload drives the durable codemode tool through a killed real guest at 100/1,000 journal deliveries on this build; DE45g adds it to this driver and takes its baseline on the pre-switch src before any candidate sample."
+  }
+ },
+ "schema": 1,
+ "slice": "DE45a2",
+ "statistic": "median of the first 5 quiet samples (1-minute load at most 2.0 before and after) of p95 latency and peak RSS; DE45g fails above 1.25x",
+ "workload_digest": "sha256:1c29187a2a01bedf5488bc4401cb3b7915ef3279ac054007d1354075a5986d05"
+}

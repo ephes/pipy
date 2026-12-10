@@ -62,7 +62,7 @@ the actual DE44 candidate. Earlier green opt-in runs are baselines.
 | Slice | Work and acceptance | Dependencies |
 | --- | --- | --- |
 | DE45a | Freeze the inventory and preregister workloads, cuts, projections and budgets below. Diff the pinned package exports, test registrars, plan P IDs and bridge U IDs against the worksheet. Fail on missing, duplicate or unclassified items. **Landed** ([status](#de45a-frozen-inventory-and-preregistration)). | Pin and DE01 registry now. Final inventory reads DE36–44 deliveries. |
-| DE45a2 | Same-host baselines for the time/RSS cells of g without an absolute ceiling (below), on the last reviewed pre-switch build. Re-run `check --pi-source` and re-read the checklist evidence on the DE44 candidate after DE36–44. | a, DE36–44 deliveries, an exclusive host. |
+| DE45a2 | Same-host baselines for the time/RSS cells of g without an absolute ceiling (below), on the last reviewed pre-switch build. Re-run `check --pi-source` and re-read the checklist evidence on the DE44 candidate after DE36–44. **Landed**, quiet samples partly pending ([status](#de45a2-same-host-baselines-and-candidate-re-read)). | a, DE36–44 deliveries, an exclusive host. |
 | DE45b | P01–P13, P29. Run the existing storage, document, task, abort and submission comparisons on Memory, SQLite and reopened SQLite. Add DE40 portable JSONL storage cases, including sidecars/markers, power-loss limits and reclamation. Check reduced retention and negative controls. **Landed** ([receipt](#de45b-storage-document-task-abort-and-submission-receipt)). | a, DE27–28, DE31, DE40; final product receipts after DE44. |
 | DE45c | P14–P26, P30–P32. Compare provider/tool/agent behavior, rich request/response wires, ownership, forks and compaction through the pinned faux cases. Verify one supported live path from adoption on the audited build. Index actual wire attempts and possible charges. **Landed with open rows** ([receipt](#de45c-provider-tool-agent-wire-ownership-fork-and-compaction-receipt)). | a, DE13–31 and DE44 integration. |
 | DE45d | P33–P40 plus P27–P28. Compare env/tool/search results, real WASI replay, views and content-free telemetry. Audit hidden inputs and privacy by planted synthetic sentinels. | a, DE32–35, DE36 catch-up, DE37 store/output, DE38 models/installation, DE39 reports. |
@@ -196,6 +196,91 @@ Decisions taken in DE45a:
    identified last pre-switch build. The current shared-host CPU limit forbids
    load runs. Workload counts, thresholds and the baseline rule are frozen
    here.
+
+## DE45a2 — same-host baselines and candidate re-read
+
+**Status: landed; cells without five quiet samples are `pending-quiet`.**
+`scripts/durable_budget_baselines.py` owns the workloads of g's relative
+time/RSS cells and records their baselines
+([procedure](../durable-reference.md#same-host-budget-baselines-de45a2)).
+Build: pipy `ae866625` (origin/main, the pre-switch build: DE36, DE37,
+DE39–DE44 except DE44h), measured as its `src` tree on atlas (macOS,
+arm64). Raw samples:
+`tests/fixtures/durable/budget-baselines-v1.samples.jsonl`; aggregate,
+limits and pending items: `tests/fixtures/durable/budget-baselines-v1.json`.
+`tests/durable/test_budget_baselines.py` checks that the aggregate is
+exactly the aggregate of the samples under the driver's workload digest.
+
+Decisions taken in DE45a2:
+
+1. **Which cells are relative.** Every g quantity with a stated bound keeps
+   it and gets no baseline: DE03d1 (seconds, MiB), DE27f reads (5 s), DE28f
+   thawed tokens (64) and history reads (zero), U18/U19 (counts) and
+   progress/output (2.5x for 2x chunks, a ratio within one run). The
+   relative cells are the ones g names without a bound: DE27f's write-side
+   tail and checkpoint cost (Memory 0/16/128/1,024 and SQLite
+   0/16/128/512 deltas since the base), DE28f's baseline acquisition,
+   delivery, p95 publish latency and peak RSS (Memory and SQLite at 1, 4
+   and 16 MiB with the supported 16 watchers), and the fanout row's p95
+   reopen-to-first-runnable, catch-up time and peak RSS (SQLite after
+   SIGKILL with 32 and 128 tasks).
+2. **Files.** The preregistration names no file, so the samples and the
+   aggregate sit beside the worksheet. One JSON line per sample holds the
+   cell, the build (commit and `src` tree), the workload digest, the
+   machine (OS, CPU, Python, SQLite, timer), the host load right before and
+   after (`uptime` and `vm_stat` free pages), the noisy flag, the exit,
+   peak RSS (`wait4` of the sample process), CPU time and every raw latency
+   with the workload's read-back counts.
+3. **Statistic.** A sample is noisy when the 1-minute load was above 2
+   before or after it. A cell's baseline is the median of the first five
+   quiet, successful samples in recorded order (no choice among quiet
+   samples) of p95 latency and of peak RSS, plus the median of the
+   workload's other times; DE45g's limit is 1.25x each. Noisy and failed
+   samples stay in the raw file. A cell with fewer than five quiet samples
+   is `pending-quiet`: rerun `measure` for it on a quiet host (after 20:00
+   local time on atlas) and re-aggregate. The baseline is never raised
+   after DE45g has taken a candidate sample.
+4. **One process and one exclusive slot per sample.** Each sample runs in
+   a fresh process (peak RSS is the cell's own) under
+   `heavy-slot --exclusive -- timeout N`. A warm-up precedes the timed
+   operations in every sample (a warm-up document, publication or reopen).
+5. **Frozen counts.** The digest covers the cells and the numeric workload
+   counts, not their prose: 32 timed delta commits after a 16-delta warm-up
+   document; 16 watchers of each kind, 64 KiB transcript entries, one
+   warm-up and eight timed publications; one warm-up and ten timed reopens
+   of a fresh copy of the killed file. DE45g samples the same cells with the
+   same digest, on the candidate's `src`.
+6. **Eight timed publications.** On this build a completed projection
+   rescans the watched conversation's whole transcript for every
+   publication (the DE09 cost debt that DE28f bounded in thawed tokens on
+   the publishing thread, not in time), so one publication with 16 watchers
+   took about 4 s at 1 MiB and 14 s at 4 MiB in trial runs. Eight timed
+   publications keep a 16 MiB sample within its 40-minute slot; their p95
+   is the slowest of the eight. This is the recorded behaviour of the
+   pre-switch build, not a verdict: DE45g decides it against the supported
+   load.
+7. **The driver uses public native APIs only** (Storage, Session,
+   scheduler, watches), so DE45g can add a missing workload and take its
+   baseline on `ae866625`'s `src` before any candidate sample, which is the
+   preregistration's "first qualifying build".
+
+Pending, with owners (also in the aggregate's `pending`):
+
+| Item | Owner | Reason |
+| --- | --- | --- |
+| WASI journal deliveries 100/1,000 after a killed real guest (fanout row) | DE45g | No native workload drives the durable codemode tool through a killed guest at those sizes on this build (DE36d's stress uses three short scripts). DE45g adds it to the driver and takes its baseline on `ae866625` first. |
+| DE38 models and installation (P39; DE45d dependency) | DE38 | Not delivered: the work order is a specification without an implementation. Nothing measured. |
+| DE44h default switch (P41, P42; DE45e dependency) | DE44h | Blocked by DE44g's limit 8. Nothing measured; DE45 audits h on the integrated revision. |
+
+**Re-read on the candidate.** On `ae866625` `check` and
+`check --pi-source` (pin `f9a26365`) both pass: the worksheet, plan, bridge,
+checklist, worker order, coverage registry and preregistration digest
+agree, and every evidence module of P01–P43 exists. Of the DE36–44
+deliveries the checklist reads, DE36a1–d, DE37a–d, DE39a–f, DE40a–e, the
+DE41 staging, activation and reverse migration, DE42 with its PTY kill test
+and u1–u2, DE43a–g, and DE44a–g, i, j and k are on main; DE38 and DE44h
+are pending as above. DE42u3–u7 are open follow-ups the checklist does not
+name.
 
 ## DE45b — storage, document, task, abort and submission receipt
 
