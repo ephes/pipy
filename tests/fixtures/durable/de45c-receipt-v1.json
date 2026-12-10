@@ -86,7 +86,8 @@
       "commits": [
         "4d889ecaebef44b9911aefa70901c92cb660623e",
         "6bb406ad49d84b74e1ead5af6874ada416b0ea55",
-        "62970533ccabfc1db04bace723233e1e932879f8"
+        "62970533ccabfc1db04bace723233e1e932879f8",
+        "61baa346f7865cb6e0bde2f9065a01f936589345"
       ]
     },
     {
@@ -1055,7 +1056,8 @@
             "test_de45c_r2_classifiers::test_retry_text_matches_the_pinned_cases",
             "test_de45c_r2_classifiers::test_the_adapter_keeps_the_label_and_not_the_prose",
             "test_de45c_r2_classifiers::test_a_durable_generation_takes_no_retry",
-            "test_de45c_r2_classifiers::test_a_litellm_overflow_compacts_and_retries"
+            "test_de45c_r2_classifiers::test_a_litellm_overflow_compacts_and_retries",
+            "test_de45c_r2_classifiers::test_a_structured_413_is_an_overflow"
           ]
         },
         {
@@ -1220,7 +1222,8 @@
             "test_de45c_r2_provider_totals::test_openrouter_accounting_matches_the_pinned_cases",
             "test_de45c_r2_provider_totals::test_canonical_version_5_carries_the_flag_and_estimates_keep_older_bytes",
             "test_de45c_r2_provider_totals::test_pi_usage_keeps_the_flag_of_a_keys_first_record",
-            "test_de45c_r2_provider_totals::test_a_durable_answer_stores_the_billed_total"
+            "test_de45c_r2_provider_totals::test_a_durable_answer_stores_the_billed_total",
+            "test_de45c_r2_provider_totals::test_the_ordinary_run_total_adds_the_billed_amount"
           ]
         },
         {
@@ -1229,7 +1232,8 @@
             "test_de45c_r2_tool_usage::test_tool_usage_is_stored_on_the_result_and_in_the_tools_bucket",
             "test_de45c_r2_tool_usage::test_two_results_of_one_tool_add_up",
             "test_de45c_r2_tool_usage::test_after_tool_replaces_the_usage",
-            "test_de45c_r2_tool_usage::test_the_session_file_saves_and_reloads_the_usage"
+            "test_de45c_r2_tool_usage::test_the_session_file_saves_and_reloads_the_usage",
+            "test_de45c_r2_tool_usage::test_an_unresolved_stored_result_keeps_its_usage"
           ]
         }
       ],
