@@ -24,7 +24,7 @@ from __future__ import annotations
 import os
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 
@@ -287,24 +287,13 @@ def select_legacy_session(
         if candidate.recovery is not None:
             raise _recovery(candidate)
         found = _legacy(candidate, workspace)
-    if not same_file(found.tree.parent, str(bucket)):
-        # Only a tree in its own workspace's bucket is migrated: a link or
-        # copy elsewhere, or a tree of another workspace given by path.
-        raise _foreign()
-    return found
+    return _in_bucket(found, bucket)
 
 
 def _legacy(candidate: SessionCandidate, workspace: Path) -> LegacySession:
+    """The session's tree as its route records it, and its routed store."""
     sid = candidate.session_id
-    routed = candidate.kind == "sqlite" and candidate.generation is not None
-    if candidate.kind == "sqlite" and not (
-        routed and candidate.listed != candidate.path
-    ):
-        if routed:
-            # An exact path to a migrated session's store.
-            raise SessionSelectionRefused(
-                "invalid", "give the migrated session's id or its native tree"
-            )
+    if candidate.kind == "sqlite" and candidate.generation is None:
         raise SessionSelectionRefused(
             "not_legacy", "a durable session store has no native tree to migrate"
         )
@@ -312,19 +301,53 @@ def _legacy(candidate: SessionCandidate, workspace: Path) -> LegacySession:
     if route == "recovery_required":
         raise _route_recovery(sid)
     if not isinstance(route, Route):
-        if routed:
+        if candidate.kind == "sqlite":
             raise _route_recovery(sid)
         return LegacySession(sid, candidate.path, workspace)
     if route.store == "jsonl":
+        if candidate.kind == "sqlite":
+            raise _route_moved()
         # Reversed: the tree the route selects, whichever link named it.
         return LegacySession(sid, Path(route.path), workspace)
-    if not routed or route.generation != candidate.generation:
-        # The route moved since discovery listed the session: retry.
-        raise SessionSelectionRefused(
-            "busy", "the session's migration route changed; retry"
+    if candidate.kind == "sqlite" and same_file(candidate.listed, route.source):
+        if route.generation != candidate.generation:
+            raise _route_moved()
+        # Listed by its frozen tree: the tree the route recorded.
+        return LegacySession(
+            sid, Path(route.source), workspace, Path(route.path), route.generation
         )
-    return LegacySession(
-        sid, Path(route.source), workspace, candidate.path, route.generation
+    if candidate.kind == "sqlite":
+        # An exact path to a migrated session's store.
+        raise SessionSelectionRefused(
+            "invalid", "give the migrated session's id or its native tree"
+        )
+    raise _route_moved()
+
+
+def _in_bucket(found: LegacySession, bucket: Path) -> LegacySession:
+    """The tree, resolved, must lie in this workspace's bucket; an
+    unmigrated tree must have no other hard link, so the source a stage
+    records and activation publishes is that file in the bucket."""
+    real = Path(os.path.realpath(found.tree))
+    if not same_file(real.parent, str(bucket)):
+        # A tree of another workspace, or a link or copy elsewhere.
+        raise _foreign()
+    if found.store is None:
+        try:
+            links = os.stat(real).st_nlink
+        except OSError:
+            raise _unreadable(found.session_id) from None
+        if links != 1:
+            raise SessionSelectionRefused(
+                "invalid",
+                "the native tree has other hard links; remove them to migrate it",
+            )
+    return replace(found, tree=real)
+
+
+def _route_moved() -> SessionSelectionRefused:
+    return SessionSelectionRefused(
+        "busy", "the session's migration route changed; retry"
     )
 
 

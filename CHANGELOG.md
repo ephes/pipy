@@ -45,7 +45,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   the store defaults to the tree's name with the `.sqlite` suffix beside
   it. `stage` takes the execution profile `pipy durable start` takes. The
   output names the session, the selected store kind, the route generation
-  and the store path; a refusal prints a fixed code and DE41's reason.
+  and the store path (none for a `reverse` repeated after the tree is
+  selected again, unless `--store` is given); a refusal prints a fixed
+  code and DE41's reason. Only a tree in its workspace's bucket is
+  migrated.
   Stop older pipy binaries before migrating. See
   `docs/durable-legacy-migration.md`.
 - A durable `codemode` call resumes after a restart (DE36b): once the

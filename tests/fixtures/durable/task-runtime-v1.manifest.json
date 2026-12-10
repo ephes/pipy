@@ -362,7 +362,7 @@
     "src/pipy_harness/native/session.py": "8c334d37f56dbe8065a53b666db75bae29f111b09cd91e11b58c1af4f9f9a663",
     "src/pipy_harness/native/session_builtins.py": "54c1dae072c7e444ede89ecad45292bc0d207591169ee7c10426e3faa55a3962",
     "src/pipy_harness/native/session_generation.py": "19f38b772619a1af67015f6762b88fd6dc43479fdd88c5b9bace24685f4a78e9",
-    "src/pipy_harness/native/session_migration.py": "ad08eaa70b37c4ec7afb9019dbd758140930aa68c8b790a047c94169edb47a89",
+    "src/pipy_harness/native/session_migration.py": "2e10a9d6cd5633bc7376bb9803307d9b9995290324d7da1df7398e9a46468e85",
     "src/pipy_harness/native/session_resume.py": "208a5c8b7ae2af3db83d1ed5d30a527f6869d1e756d32f7d193d7e73533c2efb",
     "src/pipy_harness/native/session_routes.py": "7fbe05ac09229ce8ec8afffaeda144efff1370ccd4f17521d9ea19c67392becb",
     "src/pipy_harness/native/session_search.py": "6498a8c91d56b0fea8e068642188a63dbe244ad61cc98490729dcdc7c35fa7ed",
@@ -664,7 +664,7 @@
     "src/pipy_harness/native/session_policy.py": "c2dcc557a522bfc22d02db3520db2909399068585da000534fd41844c4f93826",
     "src/pipy_harness/native/session_discovery.py": "0c9ca8c1067f8897614f72d06807313619534b94baeb52913398dbb3342aea32",
     "src/pipy_harness/native/durable/product_activity.py": "e2e04b0a9ffe98fa7c6f330c4e63280a6be6011520277592cfadee8610bf2862",
-    "src/pipy_harness/native/session_selection.py": "8823d1513b752d2f5a9c451b3334c5e84c46974089b841f7673c03c17f27d8f2",
+    "src/pipy_harness/native/session_selection.py": "edee02ad74b6d8ae6a4dcc30504f7fdcabbf3c5df609aa08955df3dcbc52928c",
     "src/pipy_harness/durable_migrate.py": "fbf2d8d0eb7d2764e0b83639b4cebf213dd386d03444d2474ec90433198c5a75"
   },
   "reference_sources": {

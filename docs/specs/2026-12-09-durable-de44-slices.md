@@ -389,7 +389,9 @@ Worker decisions (DE44b):
 - *Identity under the fence (review round 1).* The selected ID is passed
   to the DE41 call (new optional `expected_identity`), which refuses when
   the tree read before taking the fence holds another session; DE41
-  already checks the tree's identity again under the fence.
+  already checks the tree's identity again under the fence, and its
+  repeated activation and repeated reverse (which read no snapshot) now
+  re-read it there too (review round 2).
 - *Fixed output.* Output names the session ID, the selected kind, the
   route generation, the store path and, for `validate`, the entry count.
   A refusal prints a code (`busy`, `recovery_required`, `refused`,
@@ -418,10 +420,15 @@ Worker decisions (DE44b):
      and an unmigrated tree outside the bucket (a link or copy) refuse
      `foreign_workspace`, and an exact store path refuses (`invalid` for a
      migrated session's store, `not_legacy` for a born-durable or
-     path-bound store). A tree a user moved out of its bucket is not
-     migrated. *(Review round 1: a link outside the bucket made reverse
-     export to the link; the routed tree is now the route's recorded
-     source.)*
+     path-bound store). A tree a user moved out of its bucket, or reached
+     through a symbolic link in it, is not migrated, and an unmigrated
+     tree with another hard link refuses `invalid` until the link is
+     removed. *(Review rounds 1–2: a link made reverse export to the link,
+     or activation publish a source outside the bucket; the routed tree is
+     now the route's recorded source, checked resolved, and a stage's
+     source is the bucket's only link.)* Whether a reference names the
+     tree or the store of a migrated session is decided by the route
+     (`same_file` with its recorded source), not by path spelling.
   4. Discovery is DE44a's snapshot: a session changed during the lookup
      may resolve to a tree DE41 then refuses (`source changed`, `not
      migrated`, `selects another store`), and nothing is written then.

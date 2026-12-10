@@ -725,9 +725,12 @@ def test_links_and_paths_outside_the_bucket_are_not_the_session(tmp_path, capsys
     source, workspace = rich_in_bucket(tmp_path)
     link = tmp_path / "elsewhere.jsonl"
     os.link(source, link)
-    # An unmigrated tree is migrated only from its bucket.
+    # An unmigrated tree is migrated only from its bucket, as its only link.
     refused = migrate(capsys, "stage", str(link), workspace, expect=1)
     assert refused["error"] == "Durable migration refused: foreign_workspace\n"
+    refused = migrate(capsys, "stage", IDENTITY, workspace, expect=1)
+    assert refused["error"] == "Durable migration refused: invalid\n"
+    link.unlink()
     for action in ("stage", "validate", "activate"):
         migrate(capsys, action, IDENTITY, workspace)
     chosen = selected(workspace, IDENTITY)
@@ -738,6 +741,7 @@ def test_links_and_paths_outside_the_bucket_are_not_the_session(tmp_path, capsys
         )
     )
     frozen = source.read_bytes()
+    os.link(source, link)
     # A link to the frozen tree names the session: the export replaces the
     # recorded tree, and the route selects it, not the link.
     back = migrate(capsys, "reverse", str(link), workspace)
@@ -752,6 +756,66 @@ def test_links_and_paths_outside_the_bucket_are_not_the_session(tmp_path, capsys
     for action in ("stage", "activate", "reverse"):
         refused = migrate(capsys, action, str(source), other, expect=1)
         assert refused["error"] == "Durable migration refused: foreign_workspace\n"
+    assert read_route(IDENTITY) == route
+
+
+def test_symlink_in_the_bucket_to_a_tree_elsewhere_is_refused(tmp_path, capsys):
+    source, workspace = rich_tree(tmp_path)
+    bucket = bucket_of(workspace)
+    bucket.mkdir(parents=True)
+    alias = bucket / source.name
+    alias.symlink_to(source)
+    for ref in (IDENTITY, str(alias)):
+        refused = migrate(capsys, "stage", ref, workspace, expect=1)
+        assert refused["error"] == "Durable migration refused: foreign_workspace\n"
+    assert read_route(IDENTITY) is None
+    assert not alias.with_suffix(".sqlite").exists()
+
+
+def test_store_path_through_a_directory_alias_is_not_the_session(tmp_path, capsys):
+    source, workspace = rich_in_bucket(tmp_path)
+    destination = tmp_path / "stores" / "elsewhere.sqlite"
+    for action in ("stage", "validate", "activate"):
+        migrate(capsys, action, IDENTITY, workspace, "--store", str(destination))
+    alias = tmp_path / "alias"
+    alias.symlink_to(tmp_path / "stores")
+    for ref in (str(destination), str(alias / destination.name)):
+        refused = migrate(capsys, "reverse", ref, workspace, expect=1)
+        assert refused["error"] == "Durable migration refused: invalid\n"
+    route = read_route(IDENTITY)
+    assert route is not None and (route.store, route.generation) == ("sqlite", 1)
+
+
+@pytest.mark.parametrize("action", ["activate", "reverse"])
+def test_repeat_refuses_a_tree_replaced_before_the_fence(
+    tmp_path, capsys, monkeypatch, action
+):
+    """A repeated activation or reverse reads no snapshot; it still checks,
+    under the fence, that the tree at the recorded path is this session."""
+    import pipy_harness.native.session_migration as migration
+
+    source, workspace = rich_in_bucket(tmp_path)
+    for step in ("stage", "validate", "activate"):
+        migrate(capsys, step, IDENTITY, workspace)
+    if action == "reverse":
+        migrate(capsys, "reverse", IDENTITY, workspace)
+    route = read_route(IDENTITY)
+    other = NativeSessionTree.create(
+        workspace, session_dir=tmp_path / "other", session_id="other-session"
+    )
+    other.close_writer()
+    assert other.path is not None
+    real = migration.claim_identity
+
+    def swapped(identity, **kwargs):
+        os.replace(other.path, source)
+        return real(identity, **kwargs)
+
+    monkeypatch.setattr(migration, "claim_identity", swapped)
+    refused = migrate(capsys, action, IDENTITY, workspace, expect=1)
+    assert refused["error"] == (
+        "Durable migration refused: refused: native session identity changed\n"
+    )
     assert read_route(IDENTITY) == route
 
 

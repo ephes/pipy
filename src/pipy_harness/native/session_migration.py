@@ -185,6 +185,17 @@ def _identity_of(source: Path, expected: str | None) -> str:
     return identity
 
 
+def _require_identity(source: Path, identity: str) -> None:
+    """Under the fence: the tree at ``source`` still names ``identity``.
+
+    A path string can stay equal while the file behind it is replaced, so a
+    repeated operation that reads no snapshot checks this before it
+    acknowledges the route.
+    """
+    if source_identity(source) != identity:
+        raise LegacyMigrationError("native session identity changed")
+
+
 def _destination(destination: Path) -> Path:
     if not isinstance(destination, Path):
         raise LegacyMigrationError("destination must be a path")
@@ -600,7 +611,8 @@ def activate_staged_session(
                     "session is already migrated to another store"
                 )
             # A repeated activation acknowledges only a durable record that
-            # still selects this intact stage.
+            # still selects this intact stage, for the tree of this session.
+            _require_identity(source, identity)
             _check_selected(current, destination, workspace.resolve())
             return current
         _require_routed_tree(current, source)
@@ -669,6 +681,8 @@ def reverse_migration(
             raise LegacyMigrationError("session is not migrated")
         if current.store == "jsonl":
             if same_file(source, current.path):
+                # Still this session's tree, read under the fence.
+                _require_identity(source, identity)
                 return current
             raise LegacyMigrationError("session route selects another tree")
         if current.path != str(destination) or not same_file(source, current.source):

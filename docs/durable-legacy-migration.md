@@ -36,10 +36,12 @@ pipy durable migrate reverse --session 0b7c --workspace . --format json
   bucket under the default sessions root or `--session-dir`. A migrated
   session is found by its frozen tree and resolves to the store its route
   selects. The tree acted on is the one the route records (a link to it
-  names the same session), and it must lie in this workspace's bucket: a
-  match only in another workspace, a tree given by path from another
-  workspace and an unmigrated tree outside the bucket refuse
-  `foreign_workspace`. The session ID found here is passed to the DE41
+  names the same session), and, with symbolic links resolved, it must lie
+  in this workspace's bucket: a match only in another workspace, a tree
+  given by path from another workspace and a tree outside the bucket
+  (also through a symbolic link in it) refuse `foreign_workspace`. A tree
+  not migrated yet must have no other hard link (`invalid`), so the source
+  a stage records and activation publishes is that file in the bucket. The session ID found here is passed to the DE41
   call, which refuses `native session identity changed` when the tree at
   that path holds another session by the time it takes the fence. A
   born-durable store refuses `not_legacy` (it has
@@ -255,6 +257,7 @@ validation does, syncs the stage's directory (staging may have died before
 its own sync) and then publishes generation 1 (or the next generation)
 selecting the stage. Publishing the record is the cut. Repeating the same
 activation returns the record unchanged, but only after checking that the
+tree at the source path still names the session and that the
 selected store still holds this copy (same source path and SHA-256); a
 missing or replaced store reports that the route needs recovery, and an
 open one that it is in use. The record names the source path the stage
@@ -372,7 +375,8 @@ native tree again. It is synchronous and guarded:
 
 - the session's record must select exactly this store, copied from this
   source; without a record it refuses with "not migrated". A record that
-  already selects this tree is returned unchanged, after it is made durable;
+  already selects this tree is returned unchanged, after it is made durable
+  and the tree read under the fence still names the session;
 - under the exclusive writer fence the tree must still strictly read with
   the SHA-256 the record names ("frozen native session changed" otherwise:
   only a writer outside the fence, such as an older binary, can change it);
