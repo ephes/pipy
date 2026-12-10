@@ -816,8 +816,11 @@ An admission that fails records `error` without a message.
   callback counts in every live task loaded at open (Pi `#track` runs
   there too); a close listener (Pi `#seal`) counts every kept task out and
   stops all counting, also when the Session fails. Keyed by task ID, a
-  task is counted in at most once, whichever path sees it first, so the
-  sum per label is exactly the live count and 0 after close. With the NOOP
+  task is counted in at most once, whichever path sees it first, so, when
+  every measurement reaches the adapter, the sum per label is exactly the
+  live count and 0 after close. A measurement is sent once and never
+  retried: a decrement that raises or finds no `metrics` leaves its task
+  counted (one report), and the docs say so (review 3). With the NOOP
   adapter nothing is kept. Measurements leave in the order this
   bookkeeping decided them, through one drainer at a time and never under
   its lock, so a close cannot send a task's decrement before the

@@ -159,16 +159,22 @@ snapshot), else `unresolved`. A task counts in once, when a publication
 first shows it live in this scheduler (it was created) or when the
 scheduler loads it at open, and counts out when a publication ends it. A
 close listener counts every remaining live task out, and nothing counts
-after it, so the sum per label is 0 after `close`, also after a Session
-failure. A reopened store counts its live tasks in again, also after a
+after it. A reopened store counts its live tasks in again, also after a
 crash. A task counts out under the label it counted in with, so a definition
-unregistered while its task is live does not split the series. Gauge
-measurements reach the adapter in the order they were decided, and a task
-whose increment did not reach the adapter (the instrument raised, or the
-root had no `metrics` then) is never counted out, so the sum never drops
-below 0. This assumes an instrument that raises recorded nothing; an
-adapter that records the increment and then raises is left one higher for
-that task after close. Metric labels never hold an ID. With the default NOOP adapter nothing is counted or kept.
+unregistered while its task is live does not split the series. Metric
+labels never hold an ID. With the default NOOP adapter nothing is counted
+or kept.
+
+Each measurement is sent once and never retried. Gauge measurements reach
+the adapter in the order they were decided, and a task whose increment did
+not reach it (the instrument raised, or the root had no `metrics` then) is
+never counted out, so the sum never drops below 0. When every measurement
+reaches the adapter, the sum per label is the live task count and 0 after
+`close`, also after a Session failure. A decrement that does not reach it
+(the instrument raises, or `metrics` is gone) leaves that task counted,
+one higher for its label after close; so does an adapter that records an
+increment and then raises, since durable assumes an instrument that
+raises recorded nothing. Each failure is one `host_error` report.
 
 ## Containment
 
