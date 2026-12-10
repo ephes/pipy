@@ -2493,7 +2493,12 @@ the 1-minute load was above 2 before or after it. `--exclusive` does not
 empty the pool (it takes the exclusive lock and one slot), so `measure`
 also records the other holders of its pool (`heavy-slot --status`) right
 before the sample and every admission in the pool's log while it ran; a
-sample with any of them, or run outside a slot, is overlapped. The
+sample with any of them, or run outside a slot, is overlapped. So is a
+sample without proof of its own slot (its `unproven` list): the status
+does not show that slot held, or the pool log has no admission of it at
+or before the sample whose pid is the sample's process or a parent.
+Samples recorded before that check (2026-12-10) carry no `unproven` list
+and are judged on the lists they carry. The
 baseline of a cell is the median of its first five quiet samples
 (successful, not noisy, not overlapped; p95 latency and peak RSS), and a
 cell with fewer is `pending-quiet`. A raw line with a `superseded` reason

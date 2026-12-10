@@ -52,8 +52,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `scripts/durable_budget_baselines.py` runs the DE45g cells without an
   absolute ceiling (DE27f write tail and checkpoint, DE28f publication with
   16 watchers at 1/4/16 MiB, fanout reopen after SIGKILL) one sample per
-  exclusive slot, records the host load before and after each sample and
-  the heavy-slot commands that ran beside it, and aggregates the median of
+  exclusive slot, records the host load before and after each sample,
+  the heavy-slot commands that ran beside it and proof that it held its
+  own slot, and aggregates the median of
   five quiet samples (load at most 2, nothing beside it) of p95 latency and
   peak RSS
   into `tests/fixtures/durable/budget-baselines-v1.json` (raw samples in

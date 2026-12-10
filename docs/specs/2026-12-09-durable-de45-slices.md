@@ -264,16 +264,36 @@ Decisions taken in DE45a2:
    and four evening samples of 18:05–18:21 UTC on 2026-12-10) carries a
    `superseded` reason in the raw file; the aggregate counts it per cell
    and never uses it, and it is exempt from the digest check (several
-   were taken under an earlier digest). Every cell was measured again.
-   **Evening procedure.** An attempt starts only while the pool has no
-   holder or waiter and the 1-minute load is at most 1.5 (write tail),
-   1.2 (32-task fanout, 1 MiB), 1.0 (128-task fanout, 4 MiB) or 0.9
-   (16 MiB): a longer sample raises the load by itself (a 32-task fanout
-   sample took it from 1.42 to 2.28, a 128-task one from 1.10 to 2.13).
-   Each cell runs
+   were taken under an earlier digest). The evening run measured twelve
+   of the 16 cells again; the four 4 and 16 MiB publication cells have no
+   sample since ([pending cells](#de45a2-pending-quiet-cells)).
+   **Evening procedure.** The recorded run started an attempt only while
+   the pool had no holder or waiter. Its first longer samples showed that
+   such a sample raises the load by itself: the first 32-task fanout
+   sample started at 1.42 and ended at 2.28, the one 128-task sample went
+   from 1.10 to 2.13 (both noisy, kept in the raw file). The load
+   thresholds come from these samples: a later attempt also waits for a
+   1-minute load of at most 1.5 (write tail), 1.2 (32-task fanout, 1 MiB),
+   1.0 (128-task fanout, 4 MiB) or 0.9 (16 MiB). Every recorded write-tail,
+   1 MiB and later 32-task sample started within its threshold; the one
+   128-task sample (21:38 UTC) predates its threshold. Each cell runs
    until it has five quiet samples or three samples that do not count
    (noisy, overlapped or failed), and then stays `pending-quiet` until a
    later quiet window.
+   **Proof of the slot (re-review, 2026-12-11).** Empty overlap lists
+   only show that nobody was seen. Since this repair `measure` opens the
+   log window before it reads the pool status, starts it at the whole
+   second before (the log cuts its times to seconds), treats
+   `HEAVY_SLOT_HELD=none` as no slot, and adds an `unproven` list: the
+   sample's slot not held in the status, or no `start` line of that slot
+   in the pool log at or before the window whose pid is the sample's
+   process or one of its parents (heavy-slot logs the pid of the command
+   it runs). A sample with anything in `unproven` is overlapped. The
+   evening samples were recorded before this check and carry no
+   `unproven` list; they stay as recorded (decision: they were taken in
+   exclusive slots on atlas under the procedure above, and re-measuring
+   is DE45a2's next quiet window, not this repair), and `overlapped`
+   judges them on the lists they carry. Every later sample needs the proof.
 4. **One process and one exclusive slot per sample.** Each sample runs in
    a fresh process (peak RSS is the cell's own) under
    `heavy-slot --exclusive -- timeout N`. The sample process (and the

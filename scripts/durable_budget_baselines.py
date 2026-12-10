@@ -16,7 +16,8 @@ owns those workloads and records the baselines:
   timeout N``. A sample is noisy when the 1-minute load was above 2 at either
   point. It also records every other heavy-slot holder of the pool when the
   sample starts and every admission while it runs; a sample with any such
-  overlap (or outside a slot) is overlapped and does not count.
+  overlap, outside a slot or without proof of its own slot (``unproven``)
+  is overlapped and does not count.
 * ``aggregate --samples FILE --out FILE`` writes the baseline per cell: the
   median of the first five quiet samples' p95 latency and peak RSS, or
   ``pending-quiet`` while fewer than five quiet samples exist. Quiet means
@@ -35,6 +36,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import math
 import os
 import platform
 import re
@@ -761,6 +763,9 @@ def noisy(before: dict[str, Any], after: dict[str, Any]) -> bool:
     return before["load_1m"] > NOISY_LOAD or after["load_1m"] > NOISY_LOAD
 
 
+LOG_SETTLE_S = 1.0
+
+
 def local_stamp(text: str) -> float:
     """Seconds since the epoch of a heavy-slot log time (local, with offset)."""
     return datetime.strptime(text, "%Y-%m-%dT%H:%M:%S%z").timestamp()
@@ -772,21 +777,37 @@ def heavy_slot_overlap(
     own_slot: str,
     since: float,
     until: float,
+    ancestors: frozenset[int],
 ) -> dict[str, Any]:
     """Who shared the pool with the sample in ``own_slot``.
 
-    ``held_at_start``: every other held slot of ``status`` (``heavy-slot
-    --status --json`` read just before the sample). ``started_during``: every
-    admission (``start`` line of the pool's log) in another slot from one
-    second before ``since`` to ``until``. Together they cover every command
+    ``since`` is taken before ``status`` (``heavy-slot --status --json``) is
+    read. ``held_at_start``: every other held slot of ``status``.
+    ``started_during``: every admission (``start`` line of the pool's log) in
+    another slot from the whole second before ``since`` to ``until`` (the
+    log cuts its times to whole seconds); a command admitted before
+    ``since`` and still running is in the status. Together they cover every command
     that ran beside the sample: one already running shows in the status, one
     admitted later in the log, ended or not.
+
+    ``unproven`` names the evidence that is missing: ``own_slot`` not held in
+    ``status``, or no ``start`` line of ``own_slot`` at or before ``since``
+    whose process is one of ``ancestors`` (this process and its parents; the
+    log records the pid of the command heavy-slot ran). Empty lists without
+    that evidence would only show that nobody was seen, not that nobody ran.
     """
     held = [
         f"{slot['slot']}: {slot.get('holder', '')}".rstrip()
         for slot in status.get("slot_states", [])
         if slot.get("state") == "held" and slot.get("slot") != own_slot
     ]
+    unproven = []
+    if not any(
+        slot.get("state") == "held" and slot.get("slot") == own_slot
+        for slot in status.get("slot_states", [])
+    ):
+        unproven.append("own slot not held in the pool status")
+    admitted = False
     during = []
     for line in log_lines:
         try:
@@ -794,25 +815,52 @@ def heavy_slot_overlap(
             at = local_stamp(record["t"])
         except (ValueError, KeyError, TypeError):
             continue
-        if record.get("event") != "start" or record.get("slot") == own_slot:
+        if record.get("event") != "start":
             continue
-        if since - 1 <= at <= until:
+        if record.get("slot") == own_slot:
+            if at <= since and record.get("pid") in ancestors:
+                admitted = True
+            continue
+        if math.floor(since) - 1 <= at <= until:
             during.append(
                 {
                     key: record.get(key)
                     for key in ("t", "slot", "label", "run", "cmd", "exclusive")
                 }
             )
-    return {"held_at_start": held, "started_during": during}
+    if not admitted:
+        unproven.append("no admission of this command in the pool log")
+    return {"held_at_start": held, "started_during": during, "unproven": unproven}
 
 
 def overlapped(heavy_slot: dict[str, Any]) -> bool:
-    """A sample shared the host unless it ran in a slot with nobody beside it."""
+    """A sample shared the host unless it ran in a slot with nobody beside it.
+
+    Samples recorded before the evidence check (2026-12-10) have no
+    ``unproven`` list; they are judged on the lists they carry.
+    """
     return (
         not heavy_slot.get("slot")
         or bool(heavy_slot["held_at_start"])
         or bool(heavy_slot["started_during"])
+        or bool(heavy_slot.get("unproven"))
     )
+
+
+def ancestor_pids() -> frozenset[int]:
+    """This process and every parent up to pid 1."""
+    pids = {os.getpid()}
+    pid = os.getppid()
+    while pid > 1 and pid not in pids:
+        pids.add(pid)
+        out = subprocess.run(
+            ["ps", "-o", "ppid=", "-p", str(pid)],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout.strip()
+        pid = int(out) if out.isdigit() else 0
+    return frozenset(pids)
 
 
 def _pool_status(pool: str | None) -> dict[str, Any] | None:
@@ -830,8 +878,12 @@ def _pool_status(pool: str | None) -> dict[str, Any] | None:
 
 
 def _pool_log(pool: str, since: float, until: float) -> list[str]:
+    # The command's own admission precedes ``since``, possibly by a day line.
     days = sorted(
-        {datetime.fromtimestamp(at).strftime("%Y-%m-%d") for at in (since - 1, until)}
+        {
+            datetime.fromtimestamp(at).strftime("%Y-%m-%d")
+            for at in (since - 3600, since - 1, until)
+        }
     )
     lines: list[str] = []
     for day in days:
@@ -889,11 +941,16 @@ def measure(cell_id: str, ref: str, samples: Path, timeout: float) -> dict[str, 
     if cell_id not in CELL_IDS:
         raise SystemExit(f"unknown cell {cell_id}")
     build = build_identity(ref)
-    # heavy-slot names the slot and pool it admitted this command in.
+    # heavy-slot names the slot and pool it admitted this command in; "none"
+    # means it ran the command without a slot.
     own_slot = os.environ.get("HEAVY_SLOT_HELD") or None
+    if own_slot == "none":
+        own_slot = None
     pool = os.environ.get("HEAVY_SLOT_HELD_DIR") or None
-    pool_status = _pool_status(pool) if own_slot else None
+    # The log window opens before the status is read, so an admission
+    # between the two is in the log.
     since = time.time()
+    pool_status = _pool_status(pool) if own_slot else None
     before = host_load()
     # stderr goes to a file, so a chatty child cannot block on a full pipe.
     with tempfile.TemporaryFile() as errors:
@@ -922,12 +979,27 @@ def measure(cell_id: str, ref: str, samples: Path, timeout: float) -> dict[str, 
     after = host_load()
     until = time.time()
     heavy: dict[str, Any] = {"pool": pool, "slot": own_slot}
-    if pool_status is None or pool is None or own_slot is None:
-        heavy.update(slot=None, held_at_start=[], started_during=[])
+    if pool is None or own_slot is None:
+        heavy.update(
+            slot=None,
+            held_at_start=[],
+            started_during=[],
+            unproven=["not run in a heavy-slot slot"],
+        )
+    elif pool_status is None:
+        heavy.update(held_at_start=[], started_during=[], unproven=["no pool status"])
     else:
+        # heavy-slot appends log lines from a detached writer; give a line
+        # stamped before ``until`` a moment to arrive.
+        time.sleep(LOG_SETTLE_S)
         heavy.update(
             heavy_slot_overlap(
-                pool_status, _pool_log(pool, since, until), own_slot, since, until
+                pool_status,
+                _pool_log(pool, since, until),
+                own_slot,
+                since,
+                until,
+                ancestor_pids(),
             )
         )
     record: dict[str, Any] = {

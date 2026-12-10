@@ -15,7 +15,10 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import sys
+import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -134,18 +137,22 @@ STATUS: dict[str, Any] = {
 }
 
 
-def log_line(event: str, at: str, slot: str, label: str = "sh") -> str:
+def log_line(event: str, at: str, slot: str, label: str = "sh", pid: int = 7) -> str:
     return json.dumps(
         {
             "event": event,
-            "t": f"2026-12-10T{at}+0100",
+            "t": at if "T" in at else f"2026-12-10T{at}+0100",
             "slot": slot,
             "label": label,
+            "pid": pid,
             "run": "r",
             "cmd": "c",
             "exclusive": False,
         }
     )
+
+
+ME = frozenset({1, 7})
 
 
 def test_overlap_is_every_other_holder_at_the_start_and_every_admission_during() -> (
@@ -161,7 +168,7 @@ def test_overlap_is_every_other_holder_at_the_start_and_every_admission_during()
         log_line("start", "20:00:41", "slot-1.lock", "after"),
         "not json",
     ]
-    found = drv.heavy_slot_overlap(STATUS, log, "slot-0.lock", since, until)
+    found = drv.heavy_slot_overlap(STATUS, log, "slot-0.lock", since, until, ME)
     assert found["held_at_start"] == ["slot-2.lock: pid 2 since: gate"]
     assert [s["label"] for s in found["started_during"]] == ["during"]
     assert drv.overlapped({"slot": "slot-0.lock", **found})
@@ -171,11 +178,48 @@ def test_overlap_is_every_other_holder_at_the_start_and_every_admission_during()
         "slot-0.lock",
         since,
         until,
+        ME,
     )
-    assert quiet == {"held_at_start": [], "started_during": []}
+    assert quiet == {"held_at_start": [], "started_during": [], "unproven": []}
     assert not drv.overlapped({"slot": "slot-0.lock", **quiet})
     # A sample outside any slot is never proven alone.
     assert drv.overlapped({"slot": None, **quiet})
+
+
+def test_a_sample_without_proof_of_its_own_slot_is_overlapped() -> None:
+    since = drv.local_stamp("2026-12-10T20:00:10+0100")
+    until = drv.local_stamp("2026-12-10T20:00:40+0100")
+    alone = {"slot_states": STATUS["slot_states"][:2]}
+    mine = log_line("start", "20:00:09", "slot-0.lock", "me")
+    cases = {
+        # The status does not show the claimed slot held.
+        "status": ({"slot_states": [STATUS["slot_states"][1]]}, [mine]),
+        # The pool log is missing or has no admission of this command.
+        "no log": (alone, []),
+        "other pid": (alone, [log_line("start", "20:00:09", "slot-0.lock", pid=9)]),
+        "later": (alone, [log_line("start", "20:00:11", "slot-0.lock", "me")]),
+    }
+    for name, (status, log) in cases.items():
+        found = drv.heavy_slot_overlap(status, log, "slot-0.lock", since, until, ME)
+        assert (found["held_at_start"], found["started_during"]) == ([], []), name
+        assert found["unproven"], name
+        assert drv.overlapped({"slot": "slot-0.lock", **found}), name
+
+
+def test_an_admission_in_the_second_before_the_window_is_beside_the_sample() -> None:
+    # The log cuts its times to whole seconds: an admission at 20:00:09.9
+    # reads 20:00:09 and still overlaps a sample whose window opened at 10.5.
+    since = drv.local_stamp("2026-12-10T20:00:10+0100") + 0.5
+    until = since + 30
+    log = [
+        log_line("start", "20:00:01", "slot-0.lock", "me"),
+        log_line("start", "20:00:09", "slot-1.lock", "edge"),
+        log_line("start", "20:00:08", "slot-2.lock", "ended-before"),
+    ]
+    found = drv.heavy_slot_overlap(
+        {"slot_states": STATUS["slot_states"][:2]}, log, "slot-0.lock", since, until, ME
+    )
+    assert [s["label"] for s in found["started_during"]] == ["edge"]
 
 
 def test_overlapped_and_unchecked_samples_do_not_count() -> None:
@@ -456,3 +500,50 @@ def test_measure_records_the_pool_beside_the_sample(
     assert crowded["overlap"] is True
     lines = drv.load_samples(out)
     assert [line["overlap"] for line in lines] == [True, True]
+
+
+def stamp(at: float) -> str:
+    return datetime.fromtimestamp(at).astimezone().strftime("%Y-%m-%dT%H:%M:%S%z")
+
+
+def pool_log(pool: Path, *lines: str) -> None:
+    day = pool / "log" / f"{datetime.now().strftime('%Y-%m-%d')}.jsonl"
+    day.parent.mkdir(exist_ok=True)
+    with day.open("a", encoding="utf-8") as handle:
+        handle.writelines(line + "\n" for line in lines)
+
+
+def test_measure_counts_a_sample_only_with_proof_of_its_own_slot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "samples.jsonl"
+    monkeypatch.setattr(drv, "LOG_SETTLE_S", 0.0)
+    monkeypatch.setenv("HEAVY_SLOT_HELD_DIR", str(tmp_path))
+    # heavy-slot ran the command without a slot.
+    monkeypatch.setenv("HEAVY_SLOT_HELD", "none")
+    unslotted = drv.measure("de27f-write-tail/memory/0", "HEAD", out, 60.0)
+    assert unslotted["heavy_slot"]["slot"] is None and unslotted["overlap"]
+    # A slot alone in the pool, admitted for this process: quiet.
+    monkeypatch.setenv("HEAVY_SLOT_HELD", "slot-0.lock")
+    alone = {"slot_states": STATUS["slot_states"][:2]}
+    monkeypatch.setattr(drv, "_pool_status", lambda pool: alone)
+    pool_log(
+        tmp_path,
+        log_line("start", stamp(time.time() - 5), "slot-0.lock", "me", os.getpid()),
+    )
+    quiet = drv.measure("de27f-write-tail/memory/0", "HEAD", out, 60.0)
+    assert quiet["heavy_slot"]["unproven"] == []
+    assert quiet["overlap"] is False
+
+    # Another command admitted while a slow status call runs.
+    def slow_status(pool: str | None) -> dict[str, Any]:
+        pool_log(
+            tmp_path, log_line("start", stamp(time.time()), "slot-1.lock", "racer")
+        )
+        time.sleep(1.5)
+        return alone
+
+    monkeypatch.setattr(drv, "_pool_status", slow_status)
+    raced = drv.measure("de27f-write-tail/memory/0", "HEAD", out, 60.0)
+    assert [s["label"] for s in raced["heavy_slot"]["started_during"]] == ["racer"]
+    assert raced["overlap"] is True
