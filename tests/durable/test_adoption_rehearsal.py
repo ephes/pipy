@@ -431,6 +431,14 @@ def viewer_keys(root: Path, store: Path, workspace: Path) -> list[str]:
     ]
 
 
+def assert_live_sidecars(store: Path) -> None:
+    """While a writer holds the store, its log (and index) are private."""
+    wal = store.with_name(store.name + "-wal")
+    for path in (wal, store.with_name(store.name + "-shm")):
+        if path == wal or path.exists():
+            assert stat.S_IMODE(path.stat().st_mode) == 0o600, path
+
+
 def assert_private(root: Path, store: Path, *streams: str) -> None:
     """The store is private, and the sentinel (which the store holds, as
     the viewer reads it) reaches no other channel."""
@@ -547,11 +555,7 @@ def test_fresh_store_handed_forward_through_every_ordinary_mode(rehearsal):
         assert state["isStreaming"] is True and state["pendingMessageCount"] == 1
         listed = writer.ask({"id": "m", "type": "get_messages"})["data"]["messages"]
         keys = [r["durableKey"] for r in writer.records if "durableKey" in r]
-        # While the writer holds the store, its log and index are private.
-        wal = store.with_name(store.name + "-wal")
-        for path in (wal, store.with_name(store.name + "-shm")):
-            if path == wal or path.exists():
-                assert stat.S_IMODE(path.stat().st_mode) == 0o600, path
+        assert_live_sidecars(store)
 
         # Competing writers refuse before any admission.
         code, out, err = run(root, workspace, ["-p", "-c", *BASE, "prompt X"])
@@ -763,6 +767,7 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
         prompt = writer.ask({"id": "B", "type": "prompt", "message": "prompt B"})
         assert prompt["data"] == {"disposition": "started"}
         assert writer.event()["word"] == "B"
+        assert_live_sidecars(store)
         writer.kill()
         assert writer.process.stderr is not None
         diagnostics.append(writer.process.stderr.read().decode())
