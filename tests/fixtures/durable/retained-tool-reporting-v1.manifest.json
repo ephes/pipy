@@ -3,7 +3,7 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "aeb466cc3a9fa05a841ed82726c232978cc70d171496fd4c8956565f50537717"
+    "normal_details": "90d943d44504208125f5607d0476c529037e4f9c4f13100bd2be6f170a3ca1e5"
   },
   "closure": {
     "CHANGELOG.md": "e7e7754905bc42efe165b2caf8fb5cd32794f6ac0de2476d9dbc74ca1e0b1675",
@@ -727,7 +727,7 @@
     "src/pipy_harness/native/durable/tool_hooks.py": "f26939c8c74ef25a27be6d3d4c5ae914f2dccbf7a9a8b29c919a71c6f8b522ac",
     "src/pipy_harness/native/durable/generation_hooks.py": "3adb943f9fa8fa031e1ba9eec4753a1de833025b241e0d16b9531d622fe16b7b",
     "src/pipy_harness/native/durable/legacy_import.py": "cea3a845e5d73d2a8afc87f077c17f3aacee11b66099b35d03a895472f950000",
-    "src/pipy_harness/native/session_migration.py": "7f52ff034471747b7640465f38cee38a6b30b94eb6554e387706d2db3052ced3",
+    "src/pipy_harness/native/session_migration.py": "3774a8472558e509f16bec29edf88617a31b1630fbc9682b63c0f15bc5e3d1bf",
     "src/pipy_harness/native/session_routes.py": "7fbe05ac09229ce8ec8afffaeda144efff1370ccd4f17521d9ea19c67392becb",
     "src/pipy_harness/native/ui/durable_transcript.py": "1bf48348b106009169d6568b79e749128d9daf01e532d9bafc5b18c2e572000e",
     "src/pipy_harness/durable_tui.py": "3034b18b9ecd9e4ccd1be15a911860f09c2c8cff1e900a1fd0f05b0929ae6f69",

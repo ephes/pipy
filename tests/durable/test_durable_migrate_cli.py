@@ -985,3 +985,32 @@ def test_link_seen_only_when_the_call_resolves_the_path_is_refused(
         "native session path is not the selected tree\n"
     )
     assert read_route(IDENTITY) is None
+
+
+@pytest.mark.parametrize("operation", ["validate", "activate"])
+def test_exact_source_refuses_a_link_before_reading_through_it(tmp_path, operation):
+    """With ``exact_source`` a link at the given path refuses before the
+    file it points to is read (its identity is never consulted)."""
+    from pipy_harness.native.session_migration import (
+        LegacyMigrationError,
+        activate_staged_session,
+        validate_staged_session,
+    )
+
+    source, workspace = rich_in_bucket(tmp_path)
+    other = NativeSessionTree.create(
+        workspace, session_dir=tmp_path / "other", session_id="other-session"
+    )
+    other.close_writer()
+    assert other.path is not None
+    link = source.with_name("link.jsonl")
+    link.symlink_to(other.path)
+    call = {"validate": validate_staged_session, "activate": activate_staged_session}
+    with pytest.raises(LegacyMigrationError, match="not the selected tree"):
+        call[operation](
+            link,
+            source.with_suffix(".sqlite"),
+            workspace=workspace,
+            expected_identity=IDENTITY,
+            exact_source=True,
+        )

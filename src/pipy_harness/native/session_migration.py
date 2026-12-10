@@ -507,16 +507,6 @@ def _staged_source(storage: Storage) -> str:
     return str(record["source"])
 
 
-def _paths_of(
-    source: Path, destination: Path, workspace: Path, expected: str | None
-) -> tuple[Path, Path, str]:
-    source = _source_path(source)
-    destination = _destination(destination)
-    if not isinstance(workspace, Path):
-        raise LegacyMigrationError("workspace must be a path")
-    return source, destination, _identity_of(source, expected)
-
-
 def validate_staged_session(
     source: Path,
     destination: Path,
@@ -534,11 +524,14 @@ def validate_staged_session(
     either side; an open writer raises ``LegacyWriterBusy``.
     """
     given = source
-    source, destination, identity = _paths_of(
-        source, destination, workspace, expected_identity
-    )
+    source = _source_path(source)
+    destination = _destination(destination)
+    if not isinstance(workspace, Path):
+        raise LegacyMigrationError("workspace must be a path")
     if exact_source:
+        # Before anything reads the file the path resolved to.
         _require_exact(given, source)
+    identity = _identity_of(source, expected_identity)
     with claim_identity(identity, exclusive=True):
         if exact_source:
             _require_exact(given, _source_path(given))
