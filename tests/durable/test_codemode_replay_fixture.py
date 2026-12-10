@@ -28,6 +28,7 @@ without the variable, and rehash the manifests.
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import os
@@ -95,14 +96,22 @@ CLOSURE = {
     "src/pipy_harness/native/durable/codemode_journal.py",
     "src/pipy_harness/native/durable/codemode_tool.py",
     "src/pipy_harness/native/durable/tool_nested.py",
-    "tests/durable/test_codemode_replay_fixture.py",
+    # The fixture and stress tests and every test module they import,
+    # directly or through another (``test_the_closure_pins_every_test_input``).
+    "tests/codemode_driver.py",
+    "tests/durable/generation_support.py",
     "tests/durable/test_codemode_journal_fixture.py",
+    "tests/durable/test_codemode_replay_fixture.py",
     "tests/durable/test_codemode_replay_stress.py",
+    "tests/durable/test_durable_codemode_closing.py",
     "tests/durable/test_durable_codemode_divergence.py",
     "tests/durable/test_durable_codemode_release.py",
     "tests/durable/test_durable_codemode_replay.py",
     "tests/durable/test_durable_codemode_tool.py",
     "tests/durable/test_durable_tool_search.py",
+    "tests/durable/test_tool_boundaries.py",
+    "tests/durable/test_tool_execution.py",
+    "tests/durable/tool_support.py",
     "tests/fixtures/durable/codemode-replay-v1.expected.json",
 }
 # ``codemode-journal-v1``'s differences, as DE36a and DE36b left them
@@ -413,17 +422,50 @@ def test_the_manifest_is_closed_and_current():
 
 def test_the_journal_fixtures_differences_carry_over_unchanged():
     """``codemode-journal-v1``'s declared differences are this fixture's
-    too, word for word, except where a replay shows more: arrival order,
-    and what the barrier catches of the declared limits."""
+    too, word for word, except where a replay shows more (arrival order)."""
     ours = {d["id"]: d for d in _load(MANIFEST)["declared_differences"]}
     theirs = {d["id"]: d for d in _load(JOURNAL_MANIFEST)["declared_differences"]}
     assert set(theirs) == JOURNAL_DIFFERENCES
     for key, difference in theirs.items():
-        if key in ("nested-calls-in-turn", "declared-limits"):
+        if key == "nested-calls-in-turn":
             assert ours[key]["pi"] == difference["pi"]
             assert ours[key]["owner"] == difference["owner"]
             continue
         assert ours[key] == difference, key
+
+
+def _test_inputs() -> set[str]:
+    """The fixture and stress tests and every module under ``tests`` they
+    import, directly or through another."""
+    found: set[Path] = set()
+    todo = [Path(__file__), Path(__file__).with_name("test_codemode_replay_stress.py")]
+    while todo:
+        path = todo.pop()
+        if path in found:
+            continue
+        found.add(path)
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            names: list[str] = []
+            if isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+                names = [node.module]
+            elif isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            for name in names:
+                for base in (ROOT / "tests/durable", ROOT / "tests"):
+                    module = base / (name.split(".")[0] + ".py")
+                    if module.exists():
+                        todo.append(module)
+                        break
+    return {str(path.relative_to(ROOT)) for path in found}
+
+
+def test_the_closure_pins_every_test_input():
+    """A test module the fixture's values come from changes them, so the
+    closure holds every one."""
+    tests = {
+        path for path in CLOSURE if path.startswith("tests/") and path.endswith(".py")
+    }
+    assert tests == _test_inputs()
 
 
 @pytest.mark.skipif(

@@ -1196,12 +1196,12 @@ Without the change the fixture and its manifest do not exist.
     exists only when the check passed, so the fingerprint scenario's
     expected text names the first attempt's fingerprint. A cut that counts
     what it saw (`admitted_both`) is built per run.
-  - *The closure* pins every test file the fixture's values come from:
-    the fixture and stress tests, the in-process harness
-    (`test_durable_codemode_replay.py`, `..._release.py`), the hosts and
-    tools (`test_durable_codemode_tool.py`, `test_durable_tool_search.py`),
-    the early-end script (`test_durable_codemode_divergence.py`) and the
-    masking (`test_codemode_journal_fixture.py`) (review round 7).
+  - *The closure* pins every test module the fixture's values come from:
+    the fixture and stress tests and every module under `tests` they
+    import, directly or through another (the in-process harness, the
+    hosts and tools, the early-end script, the masking, the generation
+    support); a test computes that set from the imports and compares it
+    with the closure (review rounds 7 and 8).
   - *The pinned comparison.* The guest is Python, so no Pi run is
     compared (DE35 decision 30); the manifest pins the four Pi sources at
     the reference commit, each scenario names its Pi case, and with
@@ -1209,10 +1209,12 @@ Without the change the fixture and its manifest do not exist.
     named case is in the pinned `codemode.test.ts`. The durable tool's
     pinned comparison stays DE38c's.
   - *Declared differences.* `codemode-journal-v1`'s twelve carry over word
-    for word (a test pins it), except two native texts:
-    `nested-calls-in-turn` points at the arrival-order scenario, and
-    `declared-limits` says the barrier ends a rerun only where an
-    unsupported input changes what it checks (review round 7); added are the
+    for word (a test pins it), except `nested-calls-in-turn`'s native
+    text, which points at the arrival-order scenario. `declared-limits`
+    now says, in both manifests and in [Python codemode](../codemode.md),
+    that the barrier ends a rerun only where an unsupported input changes
+    what it checks; otherwise the rerun goes on and its output may differ
+    (review rounds 7 and 8); added are the
     four the acceptance lists (globals without effects, a sandbox ended
     from outside, one read for `earlier` as DE36b left it, JSON equality)
     and the other five of "Expected declared differences to Pi" (the

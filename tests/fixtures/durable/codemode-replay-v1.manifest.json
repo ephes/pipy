@@ -20,7 +20,7 @@
     "src/pipy_harness/native/durable/codemode_journal.py": "c1846ba742b63706e7019ee47e1721a13da98ef3bcac5f9a77442e4f4782b1cb",
     "src/pipy_harness/native/durable/codemode_tool.py": "1dd3f73335c90a78cdfec34080d14161449afbd5a22b29f014c0f008b52ad91a",
     "src/pipy_harness/native/durable/tool_nested.py": "de72d5a8d5547baed3a43138527146efc75d452d274bcbc52b7f49d71f95671f",
-    "tests/durable/test_codemode_replay_fixture.py": "23171d0cdb57b0f79f2470e7996c4c898ee6b9dcbdd6cbaa6535441153cf6eaf",
+    "tests/durable/test_codemode_replay_fixture.py": "63998a5aa594f4c136d6c782cb4b3f92ab89c144e945a387150d2c43b864a951",
     "tests/durable/test_codemode_replay_stress.py": "99fba03efdad794b0ff618de8be1fc7533a9193e2cf663216b798722671a3fbe",
     "tests/durable/test_durable_codemode_release.py": "36545357c91c5487d59959c9d64f0cb27d8792e6e3b1b1bc0a3daf34df49d79d",
     "tests/durable/test_durable_codemode_replay.py": "977220232996fd6b70484c37d369b4f1be5a192651f3afaadf0273efc52d3eb5",
@@ -28,7 +28,13 @@
     "tests/durable/test_codemode_journal_fixture.py": "a9c27a715ea9cf568506854617fbbeb03d77220079d8af81d4f2c42e0c52d225",
     "tests/durable/test_durable_codemode_divergence.py": "2983181e52bcbda965c0d93dee460d765adbae018659a313e7f5c794753f6e43",
     "tests/durable/test_durable_codemode_tool.py": "f9f41826f87c68cb8c7ec94b81affbec65f49c60b47ba58af7ecd4d6266fedfc",
-    "tests/durable/test_durable_tool_search.py": "4533a5cebb126828d67ece47000719c096a67be39124b314e1422a71995a8c38"
+    "tests/durable/test_durable_tool_search.py": "4533a5cebb126828d67ece47000719c096a67be39124b314e1422a71995a8c38",
+    "tests/codemode_driver.py": "c3ac7a2c419a452714144db4b231fb6c4005efa278cb45584f5f34bf484f95a0",
+    "tests/durable/generation_support.py": "30bf61c1ce35c0179ef8d6f2b57d5e58e5e7c2e3c0735f4c4b04ba9359beb872",
+    "tests/durable/test_durable_codemode_closing.py": "d2ec419eae52f13efecc0a52c9be9cdf2dbffe9bfa72b80fdda7232d1c2e0bfd",
+    "tests/durable/test_tool_boundaries.py": "ccd43b9921d6c8f0fd77d73a868148c595818f4f549735e4f4d912613eeaff62",
+    "tests/durable/test_tool_execution.py": "c00df98c4606e7704e18862487e265fe750a2752559f2e1433e4e37b43307068",
+    "tests/durable/tool_support.py": "8b170f8924a5dea5c436945abb193d8a32eb0823aee77d6fa41535675de1a5bc"
   },
   "declared_differences": [
     {

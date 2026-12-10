@@ -79,7 +79,7 @@
         "source": "packages/codemode/src/runtime/vm.ts",
         "text": "Only virtual time and the seeded PRNG reach the script."
       },
-      "native": "File metadata and directory order under `/lib` come from the host's copy of the pinned runtime, and `time.sleep` sleeps in real time; a script that depends on them is unsupported and DE36's barrier ends its rerun before any new effect.",
+      "native": "File metadata and directory order under `/lib` come from the host's copy of the pinned runtime, and `time.sleep` sleeps in real time; a script that depends on them is unsupported. Where they change what a rerun checks (its calls and arguments, the counts, where it ends, the calls an earlier attempt admitted), DE36's barrier ends the rerun before any new effect; otherwise the rerun goes on and its output may differ.",
       "owner": "DE35 decision 8"
     },
     {

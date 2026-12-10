@@ -634,8 +634,10 @@ session's codemode tool above does not.
   of it: the guest is pinned.
 - **Not covered.** File metadata and directory order under `/lib` come
   from the host's copy of the runtime; a script that depends on them, or
-  on real time passing, is not supported and a rerun of it ends with an
-  error before it does anything new (DE36).
+  on real time passing, is not supported. Where that changes what a rerun
+  checks (its calls and arguments, the counts, where it ends), the rerun
+  ends with an error before it does anything new (DE36); otherwise it goes
+  on and its output may differ.
 - **A worker ended from outside.** A worker that dies by a signal the run
   did not send, before it reports its exit, is reported on the run's
   outcome (`killed_by`) with the sandbox error "the worker ended by signal
