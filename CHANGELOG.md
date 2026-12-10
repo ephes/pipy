@@ -6,6 +6,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ## [Unreleased]
 
+### Changed
+
+- Durable tool calls validate their arguments as Pi 1.5.0 does
+  (DE45c-R3, U49): pi-schema's coercion (`"42"` to 42, `1` to `"1"`,
+  `"TRUE"` to `true`, a single value to a one-item array, an optional
+  `null` dropped) before and after `beforeTool`, and an `invalid_arguments`
+  result with Pi's `Validation failed for tool "<name>":` text, one line
+  per failing keyword and the received arguments. A broken structured
+  output is reported with pi-schema's first error. The ordinary loop is
+  unchanged. See `docs/durable-tools.md#argument-validation-as-pi-de45c-r3`.
+
 ### Tests
 
 - DE45c audit receipt for P14–P26 and P30–P32:

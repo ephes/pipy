@@ -185,7 +185,9 @@ class _Validator:
         self._root = root
         dialect = root.get("$schema")
         # Draft 7 and older: a `$ref` replaces the schema it appears in.
-        self._ref_only = isinstance(dialect, str) and "/draft-0" in dialect
+        self._ref_only = self._reads_dialect and (
+            isinstance(dialect, str) and "/draft-0" in dialect
+        )
         # (schema, value) pairs under evaluation. A pair that comes up again
         # before the value was descended into is a `$ref` cycle.
         self._active: set[tuple[int, int]] = set()
@@ -194,6 +196,14 @@ class _Validator:
         # Schemas under a nested `$id`, where a `$ref` means something other
         # than a pointer into the root; pipy does not follow those.
         self._scoped = _under_nested_ids(root)
+
+    # Whether ``$schema`` selects draft 7's `$ref` rule, and the
+    # ``multipleOf`` rule (`_PiValidator` reads neither as this one does).
+    _reads_dialect = True
+
+    @staticmethod
+    def _multiple(value: float, divisor: float) -> bool:
+        return _is_multiple(value, divisor)
 
     def _fail(self, message: str, path: tuple[str, ...]) -> ToolArgumentError:
         return ToolArgumentError(self._tool_name, message, field_path=path)
@@ -372,7 +382,7 @@ class _Validator:
         if upper is not None and value >= upper:
             raise self._fail(f"number not below exclusiveMaximum {upper}", path)
         divisor = _number(schema.get("multipleOf"))
-        if divisor is not None and divisor > 0 and not _is_multiple(value, divisor):
+        if divisor is not None and divisor > 0 and not self._multiple(value, divisor):
             raise self._fail(f"number not a multiple of {divisor}", path)
 
     def _check_string(

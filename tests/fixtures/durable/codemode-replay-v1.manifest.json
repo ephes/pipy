@@ -33,7 +33,7 @@
     "tests/codemode_driver.py": "c3ac7a2c419a452714144db4b231fb6c4005efa278cb45584f5f34bf484f95a0",
     "tests/durable/generation_support.py": "30bf61c1ce35c0179ef8d6f2b57d5e58e5e7c2e3c0735f4c4b04ba9359beb872",
     "tests/durable/test_durable_codemode_closing.py": "7a6d62bfaba4764fceb92435cb9392cabee7fefd6e67e06d26e10373d95570b9",
-    "tests/durable/test_tool_boundaries.py": "ccd43b9921d6c8f0fd77d73a868148c595818f4f549735e4f4d912613eeaff62",
+    "tests/durable/test_tool_boundaries.py": "884e3be48dedaef130f5d06b341332f7d1ea3743a030aa4b074f176ba552e527",
     "tests/durable/test_tool_execution.py": "c00df98c4606e7704e18862487e265fe750a2752559f2e1433e4e37b43307068",
     "tests/durable/tool_support.py": "8b170f8924a5dea5c436945abb193d8a32eb0823aee77d6fa41535675de1a5bc"
   },

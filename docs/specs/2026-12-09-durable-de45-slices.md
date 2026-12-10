@@ -342,7 +342,7 @@ the 68 modules the receipt names once.
 | **P17** | open | generation; headless invalid | phase (DE45c-R1); live path (owner, live evidence) |
 | **P18** | open | generation | U61 classifiers, counted SDK retries (DE45c-R2) |
 | **P19** | open | generation | `totalFromProvider`, tool usage settlement (DE45c-R2) |
-| **P20** | open | tool | U49 coercion and wording (DE45c-R3) |
+| **P20** | holds, declared projection | tool | — (U49 closed by DE45c-R3) |
 | **P21** | holds | interrupted, `tool-recovery-v1` | — |
 | **P22** | open | `harness-round-v1` | overlapping parallel execution (owner decision DE25e) |
 | **P23** | open | — (ported Pi cases) | usage of nested calls (DE38b4) |
@@ -429,6 +429,51 @@ Decisions taken in DE45c:
    (`test_cli_process.py`) are named in the same cells as further evidence.
 4. **The live path is recorded, not run.** No credentials were looked for.
 5. **`coverage.json` is unchanged.** P rows stay `OPEN` until DE45h.
+
+### DE45c-R3 and R4 decisions
+
+**DE45c-R3 (P20, U49): landed on branch evidence (2026-12-10).** The
+durable `call` phase validates arguments as Pi's `validateToolArguments`
+(`tools/pi_schema.py`, used by `HarnessExecutor`; see
+[argument validation](../durable-tools.md#argument-validation-as-pi-de45c-r3)).
+The expected values come from the pin: `pi_schema_arguments_capture.mts`
+runs the pinned `validateToolArguments` and `structuredOutputError` source
+(their types stripped, pi-schema imported from `packages/schema/src`) over
+125 cases (`pi_schema_arguments_cases.py`: the pinned harness-tools,
+tool-args-typebox and structured-output arguments, then every coercion rule
+and every message of the keywords the native validator enforces), captured
+on Node 26.15.0 (pi-schema is plain JavaScript; the reference chain's pinned
+26.13.0 is not needed for it); the fixture records the digests of the eight
+source files. `test_de45c_tool_arguments.py` compares them all and runs
+coerced, re-coerced (after `beforeTool`) and refused calls through tool
+tasks on Memory and SQLite with a reread after reopen. The
+`test_tool_callers_structured.py` difference for the structured-output
+wording is gone; P20 keeps the DE24e2d `[error (<code>)]` projection.
+Decided by the worker:
+
+1. **The durable Harness only.** The ordinary (non-durable) loop keeps
+   `validate_foreign_arguments` and the strict validator: P20 is the
+   durable Harness's contract, the product runs tools through it since
+   DE44, and changing the ordinary loop's wording would touch its own
+   tests without a Pi comparison that needs it.
+2. **One validator for both schema modes.** Pi validates every tool's
+   arguments with pi-schema, built-in tools too, so strict schemas are
+   coerced as well; they stay closed where they leave out
+   `additionalProperties` (pipy's strict rule, also pi-schema `obj()`'s
+   default). Three existing tests used a number for a string or `true` for
+   an integer as malformed arguments; Pi accepts those, so they now use
+   values Pi refuses too.
+3. **Draft 2020-12 always.** pi-ai compiles tool schemas without a draft
+   option, so a `$schema` naming draft 7 does not make a `$ref`'s siblings
+   inert (the captured draft-7 case shows it).
+4. **A new module, not `foreign_schema.py`.** The port is 1,300 lines;
+   added to the foreign validator it would reach the god-file limit. It
+   reuses `_Validator`'s keyword checks through `_PiValidator` (draft,
+   `multipleOf`, unresolved local references), so the check and the
+   explanation cannot disagree about a keyword pipy enforces.
+5. **Limits stay the native keyword set's** (`unevaluated*`,
+   `$dynamicRef`, nested-`$id` and remote references, unchecked formats,
+   Python `re`, code-point lengths); none occurs in a pinned tool case.
 
 ## Process, wire and privacy evidence (b–e)
 

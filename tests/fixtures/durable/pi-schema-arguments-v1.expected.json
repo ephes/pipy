@@ -1,0 +1,5771 @@
+{
+ "pin": "f9a26365568127461c47a07a37dcb42c140a3ac5",
+ "node": "v26.15.0",
+ "sources": {
+  "packages/ai/src/utils/validation.ts": "78675918c09c649aba19b6d268cc07aacb25629351ae2950d18d5b3d282867ad",
+  "packages/durable/src/harness/tool.ts": "4f9e3f815cc02ff377fdfff3bc1192d7563a0ccf79bada390cd8b20d2b757852",
+  "packages/schema/src/coerce.ts": "e7949b8e3fa3268b0a0fc8f57f177c644ac0f36a32c78f94aee2789d349f5f26",
+  "packages/schema/src/compiler.ts": "cb05465b48f72f6d8c8c4eb7926c54ae970e8bf147ebdbb90a8920382dc9a74e",
+  "packages/schema/src/explain.ts": "48e3cc21b452384a6018ea001e4b7f5522b0cd5b395935d00f019389b987bb31",
+  "packages/schema/src/validator.ts": "b92f177753d9d872a79fc54727e946c81660ebdc8a91143e8df01febe45ba3a4",
+  "packages/schema/src/checks.ts": "3190cb5d2d2228fc699c2c4442bc019676948c7acff17ef99359580a587bd849",
+  "packages/schema/src/resolver.ts": "15f19933cba1c9f25e34f58ab0554015a9ae5a18c0d88d468eaa188d8b3dd668"
+ },
+ "cases": [
+  {
+   "name": "pinned: a number for a string is coerced",
+   "kind": "arguments",
+   "tool": "echo",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "text": 1
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "text": "1"
+    }
+   }
+  },
+  {
+   "name": "pinned: an object for a string is invalid",
+   "kind": "arguments",
+   "tool": "echo",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "text": {
+     "not": "a string"
+    }
+   },
+   "expected": {
+    "error": "Validation failed for tool \"echo\":\n  - text: expected string, got object\n\nReceived arguments:\n{\n  \"text\": {\n    \"not\": \"a string\"\n  }\n}"
+   }
+  },
+  {
+   "name": "pinned: the hook's replacement",
+   "kind": "arguments",
+   "tool": "echo",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "text": "x!"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "text": "x!"
+    }
+   }
+  },
+  {
+   "name": "typebox: valid",
+   "kind": "arguments",
+   "tool": "read",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "offset": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "path",
+     "tags"
+    ]
+   },
+   "value": {
+    "path": "a",
+    "offset": 2,
+    "tags": [
+     "t"
+    ]
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "path": "a",
+     "offset": 2,
+     "tags": [
+      "t"
+     ]
+    }
+   }
+  },
+  {
+   "name": "typebox: missing tags",
+   "kind": "arguments",
+   "tool": "read",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "offset": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "path",
+     "tags"
+    ]
+   },
+   "value": {
+    "path": "a"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"read\":\n  - tags: missing\n\nReceived arguments:\n{\n  \"path\": \"a\"\n}"
+   }
+  },
+  {
+   "name": "typebox: a single tag is wrapped",
+   "kind": "arguments",
+   "tool": "read",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "offset": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "path",
+     "tags"
+    ]
+   },
+   "value": {
+    "path": "a",
+    "tags": "x"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "path": "a",
+     "tags": [
+      "x"
+     ]
+    }
+   }
+  },
+  {
+   "name": "typebox: numeric tags",
+   "kind": "arguments",
+   "tool": "read",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "offset": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "path",
+     "tags"
+    ]
+   },
+   "value": {
+    "path": "a",
+    "tags": [
+     1,
+     2.5,
+     true
+    ]
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "path": "a",
+     "tags": [
+      "1",
+      "2.5",
+      "true"
+     ]
+    }
+   }
+  },
+  {
+   "name": "typebox: a numeric string offset",
+   "kind": "arguments",
+   "tool": "read",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "offset": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "path",
+     "tags"
+    ]
+   },
+   "value": {
+    "path": "a",
+    "offset": "3",
+    "tags": []
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "path": "a",
+     "offset": 3,
+     "tags": []
+    }
+   }
+  },
+  {
+   "name": "typebox: a fractional offset is truncated",
+   "kind": "arguments",
+   "tool": "read",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "offset": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "path",
+     "tags"
+    ]
+   },
+   "value": {
+    "path": "a",
+    "offset": "3.7",
+    "tags": []
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "path": "a",
+     "offset": 3,
+     "tags": []
+    }
+   }
+  },
+  {
+   "name": "typebox: a null optional is dropped",
+   "kind": "arguments",
+   "tool": "read",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "offset": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "path",
+     "tags"
+    ]
+   },
+   "value": {
+    "path": "a",
+    "offset": null,
+    "tags": []
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "path": "a",
+     "tags": []
+    }
+   }
+  },
+  {
+   "name": "typebox: a null required array",
+   "kind": "arguments",
+   "tool": "read",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "offset": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "path",
+     "tags"
+    ]
+   },
+   "value": {
+    "path": "a",
+    "tags": null
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "path": "a",
+     "tags": [
+      "null"
+     ]
+    }
+   }
+  },
+  {
+   "name": "typebox: a word offset",
+   "kind": "arguments",
+   "tool": "read",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "offset": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "path",
+     "tags"
+    ]
+   },
+   "value": {
+    "path": "a",
+    "offset": "x",
+    "tags": []
+   },
+   "expected": {
+    "error": "Validation failed for tool \"read\":\n  - offset: expected integer, got string\n\nReceived arguments:\n{\n  \"path\": \"a\",\n  \"offset\": \"x\",\n  \"tags\": []\n}"
+   }
+  },
+  {
+   "name": "typebox: nothing",
+   "kind": "arguments",
+   "tool": "read",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "offset": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "path",
+     "tags"
+    ]
+   },
+   "value": {},
+   "expected": {
+    "error": "Validation failed for tool \"read\":\n  - path: missing\n  - tags: missing\n\nReceived arguments:\n{}"
+   }
+  },
+  {
+   "name": "typebox: undeclared properties stay",
+   "kind": "arguments",
+   "tool": "read",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "offset": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "path",
+     "tags"
+    ]
+   },
+   "value": {
+    "path": "a",
+    "tags": [],
+    "extra": 1
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "path": "a",
+     "tags": [],
+     "extra": 1
+    }
+   }
+  },
+  {
+   "name": "echo: nothing",
+   "kind": "arguments",
+   "tool": "echo",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "value": {},
+   "expected": {
+    "error": "Validation failed for tool \"echo\":\n  - text: missing\n\nReceived arguments:\n{}"
+   }
+  },
+  {
+   "name": "echo: an unknown field",
+   "kind": "arguments",
+   "tool": "echo",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "text": "x",
+    "extra": 1
+   },
+   "expected": {
+    "error": "Validation failed for tool \"echo\":\n  - extra: unknown field\n\nReceived arguments:\n{\n  \"text\": \"x\",\n  \"extra\": 1\n}"
+   }
+  },
+  {
+   "name": "echo: null for a required string",
+   "kind": "arguments",
+   "tool": "echo",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "text": null
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "text": "null"
+    }
+   }
+  },
+  {
+   "name": "echo: true",
+   "kind": "arguments",
+   "tool": "echo",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "text": true
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "text": "true"
+    }
+   }
+  },
+  {
+   "name": "echo: a fraction",
+   "kind": "arguments",
+   "tool": "echo",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "text": 1.5
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "text": "1.5"
+    }
+   }
+  },
+  {
+   "name": "echo: a whole float",
+   "kind": "arguments",
+   "tool": "echo",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "text": 12
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "text": "12"
+    }
+   }
+  },
+  {
+   "name": "echo: a large number",
+   "kind": "arguments",
+   "tool": "echo",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "text": 1e+21
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "text": "1e+21"
+    }
+   }
+  },
+  {
+   "name": "echo: a small number",
+   "kind": "arguments",
+   "tool": "echo",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "text": 1e-7
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "text": "1e-7"
+    }
+   }
+  },
+  {
+   "name": "echo: an array",
+   "kind": "arguments",
+   "tool": "echo",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "text": [
+     1
+    ]
+   },
+   "expected": {
+    "error": "Validation failed for tool \"echo\":\n  - text: expected string, got array\n\nReceived arguments:\n{\n  \"text\": [\n    1\n  ]\n}"
+   }
+  },
+  {
+   "name": "echo: JavaScript key order",
+   "kind": "arguments",
+   "tool": "echo",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "2": 2,
+    "10": 1,
+    "text": 5,
+    "b": 3
+   },
+   "expected": {
+    "error": "Validation failed for tool \"echo\":\n  - 2: unknown field\n  - 10: unknown field\n  - b: unknown field\n\nReceived arguments:\n{\n  \"2\": 2,\n  \"10\": 1,\n  \"text\": 5,\n  \"b\": 3\n}"
+   }
+  },
+  {
+   "name": "echo: unicode in the received arguments",
+   "kind": "arguments",
+   "tool": "echo",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "text": {
+     "ü": " \u0001\"\\/"
+    }
+   },
+   "expected": {
+    "error": "Validation failed for tool \"echo\":\n  - text: expected string, got object\n\nReceived arguments:\n{\n  \"text\": {\n    \"ü\": \" \\u0001\\\"\\\\/\"\n  }\n}"
+   }
+  },
+  {
+   "name": "echo: nested received arguments",
+   "kind": "arguments",
+   "tool": "echo",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "text": [
+     [],
+     {},
+     [
+      1,
+      {
+       "a": [
+        null
+       ]
+      }
+     ]
+    ]
+   },
+   "expected": {
+    "error": "Validation failed for tool \"echo\":\n  - text: expected string, got array\n\nReceived arguments:\n{\n  \"text\": [\n    [],\n    {},\n    [\n      1,\n      {\n        \"a\": [\n          null\n        ]\n      }\n    ]\n  ]\n}"
+   }
+  },
+  {
+   "name": "number: numeric string",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "n": "42"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "n": 42
+    }
+   }
+  },
+  {
+   "name": "number: exponent",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "n": "4.2e1"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "n": 42
+    }
+   }
+  },
+  {
+   "name": "number: spaces",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "n": " 7 "
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "n": 7
+    }
+   }
+  },
+  {
+   "name": "number: empty string",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "n": ""
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "n": 0
+    }
+   }
+  },
+  {
+   "name": "number: hex",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "n": "0x10"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "n": 16
+    }
+   }
+  },
+  {
+   "name": "number: TRUE",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "n": "TRUE"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "n": 1
+    }
+   }
+  },
+  {
+   "name": "number: bigint spelling",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "n": "12n"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "n": 12
+    }
+   }
+  },
+  {
+   "name": "number: word",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "n": "abc"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"prim\":\n  - n: expected number, got string\n\nReceived arguments:\n{\n  \"n\": \"abc\"\n}"
+   }
+  },
+  {
+   "name": "number: boolean",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "n": true
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "n": 1
+    }
+   }
+  },
+  {
+   "name": "number: null",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "n": null
+   },
+   "expected": {
+    "ok": true,
+    "value": {}
+   }
+  },
+  {
+   "name": "number: Infinity",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "n": "Infinity"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"prim\":\n  - n: expected number, got string\n\nReceived arguments:\n{\n  \"n\": \"Infinity\"\n}"
+   }
+  },
+  {
+   "name": "integer: fraction string",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "i": "3.5"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "i": 3
+    }
+   }
+  },
+  {
+   "name": "integer: fraction",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "i": 3.5
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "i": 3
+    }
+   }
+  },
+  {
+   "name": "integer: bigint spelling",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "i": "12n"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "i": 12
+    }
+   }
+  },
+  {
+   "name": "integer: exponent",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "i": "1e3"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "i": 1000
+    }
+   }
+  },
+  {
+   "name": "integer: negative fraction",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "i": "-2.9"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "i": -2
+    }
+   }
+  },
+  {
+   "name": "boolean: TRUE",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "b": "TRUE"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "b": true
+    }
+   }
+  },
+  {
+   "name": "boolean: one",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "b": "1"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "b": true
+    }
+   }
+  },
+  {
+   "name": "boolean: zero",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "b": 0
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "b": false
+    }
+   }
+  },
+  {
+   "name": "boolean: yes",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "b": "yes"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"prim\":\n  - b: expected boolean, got string\n\nReceived arguments:\n{\n  \"b\": \"yes\"\n}"
+   }
+  },
+  {
+   "name": "boolean: two",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "b": 2
+   },
+   "expected": {
+    "error": "Validation failed for tool \"prim\":\n  - b: expected boolean, got integer\n\nReceived arguments:\n{\n  \"b\": 2\n}"
+   }
+  },
+  {
+   "name": "null: empty",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "z": ""
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "z": null
+    }
+   }
+  },
+  {
+   "name": "null: NULL",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "z": "NULL"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "z": null
+    }
+   }
+  },
+  {
+   "name": "null: zero",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "z": 0
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "z": null
+    }
+   }
+  },
+  {
+   "name": "null: false",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "z": false
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "z": null
+    }
+   }
+  },
+  {
+   "name": "null: word",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "z": "x"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"prim\":\n  - z: expected null, got string\n\nReceived arguments:\n{\n  \"z\": \"x\"\n}"
+   }
+  },
+  {
+   "name": "string: false",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "s": false
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "s": "false"
+    }
+   }
+  },
+  {
+   "name": "string: object",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "s": {}
+   },
+   "expected": {
+    "error": "Validation failed for tool \"prim\":\n  - s: expected string, got object\n\nReceived arguments:\n{\n  \"s\": {}\n}"
+   }
+  },
+  {
+   "name": "several at once",
+   "kind": "arguments",
+   "tool": "prim",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "n": "x",
+    "i": "y",
+    "b": "z",
+    "s": [],
+    "q": 1
+   },
+   "expected": {
+    "error": "Validation failed for tool \"prim\":\n  - n: expected number, got string\n  - i: expected integer, got string\n  - b: expected boolean, got string\n  - s: expected string, got array\n  - q: unknown field\n\nReceived arguments:\n{\n  \"n\": \"x\",\n  \"i\": \"y\",\n  \"b\": \"z\",\n  \"s\": [],\n  \"q\": 1\n}"
+   }
+  },
+  {
+   "name": "type list: null stays",
+   "kind": "arguments",
+   "tool": "lit",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "limit": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "mode": {
+      "enum": [
+       "fast",
+       "slow"
+      ]
+     },
+     "flag": {
+      "const": true
+     },
+     "level": {
+      "enum": [
+       1,
+       2,
+       3
+      ]
+     },
+     "note": {
+      "type": "string"
+     }
+    }
+   },
+   "value": {
+    "limit": null
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "limit": null
+    }
+   }
+  },
+  {
+   "name": "type list: numeric string",
+   "kind": "arguments",
+   "tool": "lit",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "limit": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "mode": {
+      "enum": [
+       "fast",
+       "slow"
+      ]
+     },
+     "flag": {
+      "const": true
+     },
+     "level": {
+      "enum": [
+       1,
+       2,
+       3
+      ]
+     },
+     "note": {
+      "type": "string"
+     }
+    }
+   },
+   "value": {
+    "limit": "5"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "limit": 5
+    }
+   }
+  },
+  {
+   "name": "type list: empty string",
+   "kind": "arguments",
+   "tool": "lit",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "limit": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "mode": {
+      "enum": [
+       "fast",
+       "slow"
+      ]
+     },
+     "flag": {
+      "const": true
+     },
+     "level": {
+      "enum": [
+       1,
+       2,
+       3
+      ]
+     },
+     "note": {
+      "type": "string"
+     }
+    }
+   },
+   "value": {
+    "limit": ""
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "limit": null
+    }
+   }
+  },
+  {
+   "name": "type list: word",
+   "kind": "arguments",
+   "tool": "lit",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "limit": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "mode": {
+      "enum": [
+       "fast",
+       "slow"
+      ]
+     },
+     "flag": {
+      "const": true
+     },
+     "level": {
+      "enum": [
+       1,
+       2,
+       3
+      ]
+     },
+     "note": {
+      "type": "string"
+     }
+    }
+   },
+   "value": {
+    "limit": "many"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"lit\":\n  - limit: expected integer or null, got string\n\nReceived arguments:\n{\n  \"limit\": \"many\"\n}"
+   }
+  },
+  {
+   "name": "enum: other case",
+   "kind": "arguments",
+   "tool": "lit",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "limit": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "mode": {
+      "enum": [
+       "fast",
+       "slow"
+      ]
+     },
+     "flag": {
+      "const": true
+     },
+     "level": {
+      "enum": [
+       1,
+       2,
+       3
+      ]
+     },
+     "note": {
+      "type": "string"
+     }
+    }
+   },
+   "value": {
+    "mode": "FAST"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"lit\":\n  - mode: expected one of [\"fast\",\"slow\"]\n\nReceived arguments:\n{\n  \"mode\": \"FAST\"\n}"
+   }
+  },
+  {
+   "name": "enum: numeric string",
+   "kind": "arguments",
+   "tool": "lit",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "limit": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "mode": {
+      "enum": [
+       "fast",
+       "slow"
+      ]
+     },
+     "flag": {
+      "const": true
+     },
+     "level": {
+      "enum": [
+       1,
+       2,
+       3
+      ]
+     },
+     "note": {
+      "type": "string"
+     }
+    }
+   },
+   "value": {
+    "level": "2"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "level": 2
+    }
+   }
+  },
+  {
+   "name": "enum: outside",
+   "kind": "arguments",
+   "tool": "lit",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "limit": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "mode": {
+      "enum": [
+       "fast",
+       "slow"
+      ]
+     },
+     "flag": {
+      "const": true
+     },
+     "level": {
+      "enum": [
+       1,
+       2,
+       3
+      ]
+     },
+     "note": {
+      "type": "string"
+     }
+    }
+   },
+   "value": {
+    "level": 7
+   },
+   "expected": {
+    "error": "Validation failed for tool \"lit\":\n  - level: expected one of [1,2,3]\n\nReceived arguments:\n{\n  \"level\": 7\n}"
+   }
+  },
+  {
+   "name": "const: string true",
+   "kind": "arguments",
+   "tool": "lit",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "limit": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "mode": {
+      "enum": [
+       "fast",
+       "slow"
+      ]
+     },
+     "flag": {
+      "const": true
+     },
+     "level": {
+      "enum": [
+       1,
+       2,
+       3
+      ]
+     },
+     "note": {
+      "type": "string"
+     }
+    }
+   },
+   "value": {
+    "flag": "true"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "flag": true
+    }
+   }
+  },
+  {
+   "name": "const: yes",
+   "kind": "arguments",
+   "tool": "lit",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "limit": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "mode": {
+      "enum": [
+       "fast",
+       "slow"
+      ]
+     },
+     "flag": {
+      "const": true
+     },
+     "level": {
+      "enum": [
+       1,
+       2,
+       3
+      ]
+     },
+     "note": {
+      "type": "string"
+     }
+    }
+   },
+   "value": {
+    "flag": "yes"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"lit\":\n  - flag: expected true\n\nReceived arguments:\n{\n  \"flag\": \"yes\"\n}"
+   }
+  },
+  {
+   "name": "optional null string is dropped",
+   "kind": "arguments",
+   "tool": "lit",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "limit": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "mode": {
+      "enum": [
+       "fast",
+       "slow"
+      ]
+     },
+     "flag": {
+      "const": true
+     },
+     "level": {
+      "enum": [
+       1,
+       2,
+       3
+      ]
+     },
+     "note": {
+      "type": "string"
+     }
+    }
+   },
+   "value": {
+    "note": null,
+    "mode": "fast"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "mode": "fast"
+    }
+   }
+  },
+  {
+   "name": "anyOf: numeric string",
+   "kind": "arguments",
+   "tool": "union",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "v": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      ]
+     },
+     "w": {
+      "oneOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "boolean"
+       }
+      ]
+     },
+     "u": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "v": "5"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "v": 5
+    }
+   }
+  },
+  {
+   "name": "anyOf: word wraps",
+   "kind": "arguments",
+   "tool": "union",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "v": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      ]
+     },
+     "w": {
+      "oneOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "boolean"
+       }
+      ]
+     },
+     "u": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "v": "a"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "v": [
+      "a"
+     ]
+    }
+   }
+  },
+  {
+   "name": "oneOf: numeric string",
+   "kind": "arguments",
+   "tool": "union",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "v": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      ]
+     },
+     "w": {
+      "oneOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "boolean"
+       }
+      ]
+     },
+     "u": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "w": "1"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "w": 1
+    }
+   }
+  },
+  {
+   "name": "oneOf: true",
+   "kind": "arguments",
+   "tool": "union",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "v": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      ]
+     },
+     "w": {
+      "oneOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "boolean"
+       }
+      ]
+     },
+     "u": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "w": "true"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "w": 1
+    }
+   }
+  },
+  {
+   "name": "oneOf: word",
+   "kind": "arguments",
+   "tool": "union",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "v": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      ]
+     },
+     "w": {
+      "oneOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "boolean"
+       }
+      ]
+     },
+     "u": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "w": "x"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"union\":\n  - w: expected integer, got string\n\nReceived arguments:\n{\n  \"w\": \"x\"\n}"
+   }
+  },
+  {
+   "name": "oneOf: both match",
+   "kind": "arguments",
+   "tool": "tagged",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "shape": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "const": "circle"
+         },
+         "r": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "kind",
+         "r"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "const": "square"
+         },
+         "side": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "kind",
+         "side"
+        ]
+       }
+      ]
+     },
+     "either": {
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "a": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "a"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "b": {
+          "type": "string"
+         },
+         "c": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "b",
+         "c"
+        ]
+       }
+      ]
+     },
+     "both": {
+      "oneOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "integer"
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "both": 3
+   },
+   "expected": {
+    "error": "Validation failed for tool \"tagged\":\n  - both: matches more than one alternative\n\nReceived arguments:\n{\n  \"both\": 3\n}"
+   }
+  },
+  {
+   "name": "anyOf: overlapping branches",
+   "kind": "arguments",
+   "tool": "union",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "v": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      ]
+     },
+     "w": {
+      "oneOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "boolean"
+       }
+      ]
+     },
+     "u": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "u": "-1"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "u": -1
+    }
+   }
+  },
+  {
+   "name": "ref: coerced members",
+   "kind": "arguments",
+   "tool": "ref",
+   "schema": {
+    "$defs": {
+     "pt": {
+      "type": "object",
+      "properties": {
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "x",
+       "y"
+      ]
+     }
+    },
+    "type": "object",
+    "properties": {
+     "p": {
+      "$ref": "#/$defs/pt"
+     },
+     "ps": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/pt"
+      }
+     }
+    }
+   },
+   "value": {
+    "p": {
+     "x": "1",
+     "y": "2"
+    }
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "p": {
+      "x": 1,
+      "y": 2
+     }
+    }
+   }
+  },
+  {
+   "name": "ref: a single item is wrapped",
+   "kind": "arguments",
+   "tool": "ref",
+   "schema": {
+    "$defs": {
+     "pt": {
+      "type": "object",
+      "properties": {
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "x",
+       "y"
+      ]
+     }
+    },
+    "type": "object",
+    "properties": {
+     "p": {
+      "$ref": "#/$defs/pt"
+     },
+     "ps": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/pt"
+      }
+     }
+    }
+   },
+   "value": {
+    "ps": {
+     "x": 1,
+     "y": 2
+    }
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "ps": [
+      {
+       "x": 1,
+       "y": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "ref: missing member",
+   "kind": "arguments",
+   "tool": "ref",
+   "schema": {
+    "$defs": {
+     "pt": {
+      "type": "object",
+      "properties": {
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "x",
+       "y"
+      ]
+     }
+    },
+    "type": "object",
+    "properties": {
+     "p": {
+      "$ref": "#/$defs/pt"
+     },
+     "ps": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/pt"
+      }
+     }
+    }
+   },
+   "value": {
+    "p": {
+     "x": 1
+    }
+   },
+   "expected": {
+    "error": "Validation failed for tool \"ref\":\n  - p.y: missing\n\nReceived arguments:\n{\n  \"p\": {\n    \"x\": 1\n  }\n}"
+   }
+  },
+  {
+   "name": "ref: wrong item",
+   "kind": "arguments",
+   "tool": "ref",
+   "schema": {
+    "$defs": {
+     "pt": {
+      "type": "object",
+      "properties": {
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "x",
+       "y"
+      ]
+     }
+    },
+    "type": "object",
+    "properties": {
+     "p": {
+      "$ref": "#/$defs/pt"
+     },
+     "ps": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/pt"
+      }
+     }
+    }
+   },
+   "value": {
+    "ps": [
+     {
+      "x": 1,
+      "y": 2
+     },
+     {
+      "x": "a",
+      "y": 2
+     }
+    ]
+   },
+   "expected": {
+    "error": "Validation failed for tool \"ref\":\n  - ps.1.x: expected number, got string\n\nReceived arguments:\n{\n  \"ps\": [\n    {\n      \"x\": 1,\n      \"y\": 2\n    },\n    {\n      \"x\": \"a\",\n      \"y\": 2\n    }\n  ]\n}"
+   }
+  },
+  {
+   "name": "draft 7: a $ref replaces its siblings",
+   "kind": "arguments",
+   "tool": "d7",
+   "schema": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "definitions": {
+     "n": {
+      "type": "integer"
+     }
+    },
+    "type": "object",
+    "properties": {
+     "a": {
+      "$ref": "#/definitions/n",
+      "type": "string"
+     }
+    }
+   },
+   "value": {
+    "a": "3"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"d7\":\n  - a: expected integer, got string\n\nReceived arguments:\n{\n  \"a\": \"3\"\n}"
+   }
+  },
+  {
+   "name": "draft 7: an invalid reference value",
+   "kind": "arguments",
+   "tool": "d7",
+   "schema": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "definitions": {
+     "n": {
+      "type": "integer"
+     }
+    },
+    "type": "object",
+    "properties": {
+     "a": {
+      "$ref": "#/definitions/n",
+      "type": "string"
+     }
+    }
+   },
+   "value": {
+    "a": "x"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"d7\":\n  - a: expected integer, got string\n\nReceived arguments:\n{\n  \"a\": \"x\"\n}"
+   }
+  },
+  {
+   "name": "edits: missing newText",
+   "kind": "arguments",
+   "tool": "edit",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "edits": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "oldText": {
+         "type": "string"
+        },
+        "newText": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "oldText",
+        "newText"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "path",
+     "edits"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "path": "f",
+    "edits": [
+     {
+      "oldText": "a"
+     }
+    ]
+   },
+   "expected": {
+    "error": "Validation failed for tool \"edit\":\n  - edits.0.newText: missing\n\nReceived arguments:\n{\n  \"path\": \"f\",\n  \"edits\": [\n    {\n      \"oldText\": \"a\"\n    }\n  ]\n}"
+   }
+  },
+  {
+   "name": "edits: one edit is wrapped",
+   "kind": "arguments",
+   "tool": "edit",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "edits": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "oldText": {
+         "type": "string"
+        },
+        "newText": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "oldText",
+        "newText"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "path",
+     "edits"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "path": "f",
+    "edits": {
+     "oldText": "a",
+     "newText": "b"
+    }
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "path": "f",
+     "edits": [
+      {
+       "oldText": "a",
+       "newText": "b"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "edits: numbers",
+   "kind": "arguments",
+   "tool": "edit",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "edits": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "oldText": {
+         "type": "string"
+        },
+        "newText": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "oldText",
+        "newText"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "path",
+     "edits"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "path": "f",
+    "edits": [
+     {
+      "oldText": 1,
+      "newText": 2
+     }
+    ]
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "path": "f",
+     "edits": [
+      {
+       "oldText": "1",
+       "newText": "2"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "edits: unknown field",
+   "kind": "arguments",
+   "tool": "edit",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "edits": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "oldText": {
+         "type": "string"
+        },
+        "newText": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "oldText",
+        "newText"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "path",
+     "edits"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "path": "f",
+    "edits": [
+     {
+      "oldText": "a",
+      "newText": "b",
+      "x/y~": 1
+     }
+    ]
+   },
+   "expected": {
+    "error": "Validation failed for tool \"edit\":\n  - edits.0.x/y~: unknown field\n\nReceived arguments:\n{\n  \"path\": \"f\",\n  \"edits\": [\n    {\n      \"oldText\": \"a\",\n      \"newText\": \"b\",\n      \"x/y~\": 1\n    }\n  ]\n}"
+   }
+  },
+  {
+   "name": "edits: no edits",
+   "kind": "arguments",
+   "tool": "edit",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "edits": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "oldText": {
+         "type": "string"
+        },
+        "newText": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "oldText",
+        "newText"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "path",
+     "edits"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "path": "f"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"edit\":\n  - edits: missing\n\nReceived arguments:\n{\n  \"path\": \"f\"\n}"
+   }
+  },
+  {
+   "name": "bounds: short and not lowercase",
+   "kind": "arguments",
+   "tool": "bounds",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 5,
+      "pattern": "^[a-z]+$"
+     },
+     "n": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10,
+      "multipleOf": 0.5
+     },
+     "ex": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 5
+     },
+     "list": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true
+     },
+     "has": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      }
+     },
+     "few": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      },
+      "minContains": 2,
+      "maxContains": 3
+     },
+     "big": {
+      "enum": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24
+      ]
+     },
+     "c": {
+      "const": {
+       "a": 1
+      }
+     }
+    },
+    "additionalProperties": false,
+    "minProperties": 1
+   },
+   "value": {
+    "name": "A"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"bounds\":\n  - name: expected at least 2 characters\n  - name: expected to match ^[a-z]+$\n\nReceived arguments:\n{\n  \"name\": \"A\"\n}"
+   }
+  },
+  {
+   "name": "bounds: long",
+   "kind": "arguments",
+   "tool": "bounds",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 5,
+      "pattern": "^[a-z]+$"
+     },
+     "n": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10,
+      "multipleOf": 0.5
+     },
+     "ex": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 5
+     },
+     "list": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true
+     },
+     "has": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      }
+     },
+     "few": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      },
+      "minContains": 2,
+      "maxContains": 3
+     },
+     "big": {
+      "enum": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24
+      ]
+     },
+     "c": {
+      "const": {
+       "a": 1
+      }
+     }
+    },
+    "additionalProperties": false,
+    "minProperties": 1
+   },
+   "value": {
+    "name": "abcdefg"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"bounds\":\n  - name: expected at most 5 characters\n\nReceived arguments:\n{\n  \"name\": \"abcdefg\"\n}"
+   }
+  },
+  {
+   "name": "bounds: below minimum",
+   "kind": "arguments",
+   "tool": "bounds",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 5,
+      "pattern": "^[a-z]+$"
+     },
+     "n": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10,
+      "multipleOf": 0.5
+     },
+     "ex": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 5
+     },
+     "list": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true
+     },
+     "has": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      }
+     },
+     "few": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      },
+      "minContains": 2,
+      "maxContains": 3
+     },
+     "big": {
+      "enum": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24
+      ]
+     },
+     "c": {
+      "const": {
+       "a": 1
+      }
+     }
+    },
+    "additionalProperties": false,
+    "minProperties": 1
+   },
+   "value": {
+    "n": "0"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"bounds\":\n  - n: expected >= 1\n\nReceived arguments:\n{\n  \"n\": \"0\"\n}"
+   }
+  },
+  {
+   "name": "bounds: above maximum and not a multiple",
+   "kind": "arguments",
+   "tool": "bounds",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 5,
+      "pattern": "^[a-z]+$"
+     },
+     "n": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10,
+      "multipleOf": 0.5
+     },
+     "ex": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 5
+     },
+     "list": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true
+     },
+     "has": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      }
+     },
+     "few": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      },
+      "minContains": 2,
+      "maxContains": 3
+     },
+     "big": {
+      "enum": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24
+      ]
+     },
+     "c": {
+      "const": {
+       "a": 1
+      }
+     }
+    },
+    "additionalProperties": false,
+    "minProperties": 1
+   },
+   "value": {
+    "n": 10.3
+   },
+   "expected": {
+    "error": "Validation failed for tool \"bounds\":\n  - n: expected <= 10\n  - n: expected a multiple of 0.5\n\nReceived arguments:\n{\n  \"n\": 10.3\n}"
+   }
+  },
+  {
+   "name": "bounds: exclusive minimum",
+   "kind": "arguments",
+   "tool": "bounds",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 5,
+      "pattern": "^[a-z]+$"
+     },
+     "n": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10,
+      "multipleOf": 0.5
+     },
+     "ex": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 5
+     },
+     "list": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true
+     },
+     "has": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      }
+     },
+     "few": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      },
+      "minContains": 2,
+      "maxContains": 3
+     },
+     "big": {
+      "enum": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24
+      ]
+     },
+     "c": {
+      "const": {
+       "a": 1
+      }
+     }
+    },
+    "additionalProperties": false,
+    "minProperties": 1
+   },
+   "value": {
+    "ex": 0
+   },
+   "expected": {
+    "error": "Validation failed for tool \"bounds\":\n  - ex: expected > 0\n\nReceived arguments:\n{\n  \"ex\": 0\n}"
+   }
+  },
+  {
+   "name": "bounds: exclusive maximum",
+   "kind": "arguments",
+   "tool": "bounds",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 5,
+      "pattern": "^[a-z]+$"
+     },
+     "n": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10,
+      "multipleOf": 0.5
+     },
+     "ex": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 5
+     },
+     "list": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true
+     },
+     "has": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      }
+     },
+     "few": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      },
+      "minContains": 2,
+      "maxContains": 3
+     },
+     "big": {
+      "enum": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24
+      ]
+     },
+     "c": {
+      "const": {
+       "a": 1
+      }
+     }
+    },
+    "additionalProperties": false,
+    "minProperties": 1
+   },
+   "value": {
+    "ex": 5
+   },
+   "expected": {
+    "error": "Validation failed for tool \"bounds\":\n  - ex: expected < 5\n\nReceived arguments:\n{\n  \"ex\": 5\n}"
+   }
+  },
+  {
+   "name": "bounds: too few items",
+   "kind": "arguments",
+   "tool": "bounds",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 5,
+      "pattern": "^[a-z]+$"
+     },
+     "n": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10,
+      "multipleOf": 0.5
+     },
+     "ex": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 5
+     },
+     "list": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true
+     },
+     "has": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      }
+     },
+     "few": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      },
+      "minContains": 2,
+      "maxContains": 3
+     },
+     "big": {
+      "enum": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24
+      ]
+     },
+     "c": {
+      "const": {
+       "a": 1
+      }
+     }
+    },
+    "additionalProperties": false,
+    "minProperties": 1
+   },
+   "value": {
+    "list": []
+   },
+   "expected": {
+    "error": "Validation failed for tool \"bounds\":\n  - list: expected at least 1 items\n\nReceived arguments:\n{\n  \"list\": []\n}"
+   }
+  },
+  {
+   "name": "bounds: too many and repeated items",
+   "kind": "arguments",
+   "tool": "bounds",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 5,
+      "pattern": "^[a-z]+$"
+     },
+     "n": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10,
+      "multipleOf": 0.5
+     },
+     "ex": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 5
+     },
+     "list": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true
+     },
+     "has": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      }
+     },
+     "few": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      },
+      "minContains": 2,
+      "maxContains": 3
+     },
+     "big": {
+      "enum": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24
+      ]
+     },
+     "c": {
+      "const": {
+       "a": 1
+      }
+     }
+    },
+    "additionalProperties": false,
+    "minProperties": 1
+   },
+   "value": {
+    "list": [
+     1,
+     1,
+     1
+    ]
+   },
+   "expected": {
+    "error": "Validation failed for tool \"bounds\":\n  - list: expected at most 2 items\n  - list: expected unique items\n\nReceived arguments:\n{\n  \"list\": [\n    1,\n    1,\n    1\n  ]\n}"
+   }
+  },
+  {
+   "name": "bounds: contains",
+   "kind": "arguments",
+   "tool": "bounds",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 5,
+      "pattern": "^[a-z]+$"
+     },
+     "n": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10,
+      "multipleOf": 0.5
+     },
+     "ex": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 5
+     },
+     "list": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true
+     },
+     "has": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      }
+     },
+     "few": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      },
+      "minContains": 2,
+      "maxContains": 3
+     },
+     "big": {
+      "enum": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24
+      ]
+     },
+     "c": {
+      "const": {
+       "a": 1
+      }
+     }
+    },
+    "additionalProperties": false,
+    "minProperties": 1
+   },
+   "value": {
+    "has": [
+     1
+    ]
+   },
+   "expected": {
+    "error": "Validation failed for tool \"bounds\":\n  - has: expected at least 1 matching item\n\nReceived arguments:\n{\n  \"has\": [\n    1\n  ]\n}"
+   }
+  },
+  {
+   "name": "bounds: minContains",
+   "kind": "arguments",
+   "tool": "bounds",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 5,
+      "pattern": "^[a-z]+$"
+     },
+     "n": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10,
+      "multipleOf": 0.5
+     },
+     "ex": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 5
+     },
+     "list": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true
+     },
+     "has": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      }
+     },
+     "few": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      },
+      "minContains": 2,
+      "maxContains": 3
+     },
+     "big": {
+      "enum": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24
+      ]
+     },
+     "c": {
+      "const": {
+       "a": 1
+      }
+     }
+    },
+    "additionalProperties": false,
+    "minProperties": 1
+   },
+   "value": {
+    "few": [
+     "a",
+     1
+    ]
+   },
+   "expected": {
+    "error": "Validation failed for tool \"bounds\":\n  - few: expected between 2 and 3 matching items\n\nReceived arguments:\n{\n  \"few\": [\n    \"a\",\n    1\n  ]\n}"
+   }
+  },
+  {
+   "name": "bounds: maxContains",
+   "kind": "arguments",
+   "tool": "bounds",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 5,
+      "pattern": "^[a-z]+$"
+     },
+     "n": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10,
+      "multipleOf": 0.5
+     },
+     "ex": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 5
+     },
+     "list": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true
+     },
+     "has": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      }
+     },
+     "few": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      },
+      "minContains": 2,
+      "maxContains": 3
+     },
+     "big": {
+      "enum": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24
+      ]
+     },
+     "c": {
+      "const": {
+       "a": 1
+      }
+     }
+    },
+    "additionalProperties": false,
+    "minProperties": 1
+   },
+   "value": {
+    "few": [
+     "a",
+     "b",
+     "c",
+     "d"
+    ]
+   },
+   "expected": {
+    "error": "Validation failed for tool \"bounds\":\n  - few: expected between 2 and 3 matching items\n\nReceived arguments:\n{\n  \"few\": [\n    \"a\",\n    \"b\",\n    \"c\",\n    \"d\"\n  ]\n}"
+   }
+  },
+  {
+   "name": "bounds: a long enum",
+   "kind": "arguments",
+   "tool": "bounds",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 5,
+      "pattern": "^[a-z]+$"
+     },
+     "n": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10,
+      "multipleOf": 0.5
+     },
+     "ex": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 5
+     },
+     "list": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true
+     },
+     "has": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      }
+     },
+     "few": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      },
+      "minContains": 2,
+      "maxContains": 3
+     },
+     "big": {
+      "enum": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24
+      ]
+     },
+     "c": {
+      "const": {
+       "a": 1
+      }
+     }
+    },
+    "additionalProperties": false,
+    "minProperties": 1
+   },
+   "value": {
+    "big": 30
+   },
+   "expected": {
+    "error": "Validation failed for tool \"bounds\":\n  - big: expected one of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19, ... and 5 more]\n\nReceived arguments:\n{\n  \"big\": 30\n}"
+   }
+  },
+  {
+   "name": "bounds: const object",
+   "kind": "arguments",
+   "tool": "bounds",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 5,
+      "pattern": "^[a-z]+$"
+     },
+     "n": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10,
+      "multipleOf": 0.5
+     },
+     "ex": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 5
+     },
+     "list": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true
+     },
+     "has": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      }
+     },
+     "few": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      },
+      "minContains": 2,
+      "maxContains": 3
+     },
+     "big": {
+      "enum": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24
+      ]
+     },
+     "c": {
+      "const": {
+       "a": 1
+      }
+     }
+    },
+    "additionalProperties": false,
+    "minProperties": 1
+   },
+   "value": {
+    "c": {
+     "a": 2
+    }
+   },
+   "expected": {
+    "error": "Validation failed for tool \"bounds\":\n  - c: expected {\"a\":1}\n\nReceived arguments:\n{\n  \"c\": {\n    \"a\": 2\n  }\n}"
+   }
+  },
+  {
+   "name": "bounds: no properties",
+   "kind": "arguments",
+   "tool": "bounds",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 5,
+      "pattern": "^[a-z]+$"
+     },
+     "n": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10,
+      "multipleOf": 0.5
+     },
+     "ex": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 5
+     },
+     "list": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true
+     },
+     "has": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      }
+     },
+     "few": {
+      "type": "array",
+      "contains": {
+       "type": "string"
+      },
+      "minContains": 2,
+      "maxContains": 3
+     },
+     "big": {
+      "enum": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24
+      ]
+     },
+     "c": {
+      "const": {
+       "a": 1
+      }
+     }
+    },
+    "additionalProperties": false,
+    "minProperties": 1
+   },
+   "value": {},
+   "expected": {
+    "error": "Validation failed for tool \"bounds\":\n  - root: expected at least 1 properties\n\nReceived arguments:\n{}"
+   }
+  },
+  {
+   "name": "objects: dependent required",
+   "kind": "arguments",
+   "tool": "obj",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "type": "integer"
+     }
+    },
+    "patternProperties": {
+     "^x_": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": {
+     "type": "boolean"
+    },
+    "propertyNames": {
+     "maxLength": 6
+    },
+    "maxProperties": 3,
+    "dependentRequired": {
+     "a": [
+      "b"
+     ]
+    }
+   },
+   "value": {
+    "a": "x"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"obj\":\n  - b: required when a is present\n\nReceived arguments:\n{\n  \"a\": \"x\"\n}"
+   }
+  },
+  {
+   "name": "objects: pattern property coerced",
+   "kind": "arguments",
+   "tool": "obj",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "type": "integer"
+     }
+    },
+    "patternProperties": {
+     "^x_": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": {
+     "type": "boolean"
+    },
+    "propertyNames": {
+     "maxLength": 6
+    },
+    "maxProperties": 3,
+    "dependentRequired": {
+     "a": [
+      "b"
+     ]
+    }
+   },
+   "value": {
+    "x_1": "5"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "x_1": 5
+    }
+   }
+  },
+  {
+   "name": "objects: additional property coerced",
+   "kind": "arguments",
+   "tool": "obj",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "type": "integer"
+     }
+    },
+    "patternProperties": {
+     "^x_": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": {
+     "type": "boolean"
+    },
+    "propertyNames": {
+     "maxLength": 6
+    },
+    "maxProperties": 3,
+    "dependentRequired": {
+     "a": [
+      "b"
+     ]
+    }
+   },
+   "value": {
+    "zz": "true"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "zz": true
+    }
+   }
+  },
+  {
+   "name": "objects: property name",
+   "kind": "arguments",
+   "tool": "obj",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "type": "integer"
+     }
+    },
+    "patternProperties": {
+     "^x_": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": {
+     "type": "boolean"
+    },
+    "propertyNames": {
+     "maxLength": 6
+    },
+    "maxProperties": 3,
+    "dependentRequired": {
+     "a": [
+      "b"
+     ]
+    }
+   },
+   "value": {
+    "longname": true
+   },
+   "expected": {
+    "error": "Validation failed for tool \"obj\":\n  - longname: invalid property name\n\nReceived arguments:\n{\n  \"longname\": true\n}"
+   }
+  },
+  {
+   "name": "objects: too many",
+   "kind": "arguments",
+   "tool": "obj",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "type": "integer"
+     }
+    },
+    "patternProperties": {
+     "^x_": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": {
+     "type": "boolean"
+    },
+    "propertyNames": {
+     "maxLength": 6
+    },
+    "maxProperties": 3,
+    "dependentRequired": {
+     "a": [
+      "b"
+     ]
+    }
+   },
+   "value": {
+    "a": "x",
+    "b": 1,
+    "c": true,
+    "d": false
+   },
+   "expected": {
+    "error": "Validation failed for tool \"obj\":\n  - root: expected at most 3 properties\n\nReceived arguments:\n{\n  \"a\": \"x\",\n  \"b\": 1,\n  \"c\": true,\n  \"d\": false\n}"
+   }
+  },
+  {
+   "name": "objects: pattern property invalid",
+   "kind": "arguments",
+   "tool": "obj",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "type": "integer"
+     }
+    },
+    "patternProperties": {
+     "^x_": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": {
+     "type": "boolean"
+    },
+    "propertyNames": {
+     "maxLength": 6
+    },
+    "maxProperties": 3,
+    "dependentRequired": {
+     "a": [
+      "b"
+     ]
+    }
+   },
+   "value": {
+    "x_2": "five"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"obj\":\n  - x_2: expected integer, got string\n\nReceived arguments:\n{\n  \"x_2\": \"five\"\n}"
+   }
+  },
+  {
+   "name": "tagged: missing member",
+   "kind": "arguments",
+   "tool": "tagged",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "shape": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "const": "circle"
+         },
+         "r": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "kind",
+         "r"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "const": "square"
+         },
+         "side": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "kind",
+         "side"
+        ]
+       }
+      ]
+     },
+     "either": {
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "a": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "a"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "b": {
+          "type": "string"
+         },
+         "c": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "b",
+         "c"
+        ]
+       }
+      ]
+     },
+     "both": {
+      "oneOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "integer"
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "shape": {
+     "kind": "circle"
+    }
+   },
+   "expected": {
+    "error": "Validation failed for tool \"tagged\":\n  - shape.r: missing\n\nReceived arguments:\n{\n  \"shape\": {\n    \"kind\": \"circle\"\n  }\n}"
+   }
+  },
+  {
+   "name": "tagged: unknown tag",
+   "kind": "arguments",
+   "tool": "tagged",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "shape": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "const": "circle"
+         },
+         "r": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "kind",
+         "r"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "const": "square"
+         },
+         "side": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "kind",
+         "side"
+        ]
+       }
+      ]
+     },
+     "either": {
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "a": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "a"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "b": {
+          "type": "string"
+         },
+         "c": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "b",
+         "c"
+        ]
+       }
+      ]
+     },
+     "both": {
+      "oneOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "integer"
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "shape": {
+     "kind": "tri"
+    }
+   },
+   "expected": {
+    "error": "Validation failed for tool \"tagged\":\n  - shape.kind: expected one of [\"circle\",\"square\"]\n\nReceived arguments:\n{\n  \"shape\": {\n    \"kind\": \"tri\"\n  }\n}"
+   }
+  },
+  {
+   "name": "tagged: coerced member",
+   "kind": "arguments",
+   "tool": "tagged",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "shape": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "const": "circle"
+         },
+         "r": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "kind",
+         "r"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "const": "square"
+         },
+         "side": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "kind",
+         "side"
+        ]
+       }
+      ]
+     },
+     "either": {
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "a": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "a"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "b": {
+          "type": "string"
+         },
+         "c": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "b",
+         "c"
+        ]
+       }
+      ]
+     },
+     "both": {
+      "oneOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "integer"
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "shape": {
+     "kind": "square",
+     "side": "2"
+    }
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "shape": {
+      "kind": "square",
+      "side": 2
+     }
+    }
+   }
+  },
+  {
+   "name": "blame: the branch declaring most keys",
+   "kind": "arguments",
+   "tool": "tagged",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "shape": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "const": "circle"
+         },
+         "r": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "kind",
+         "r"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "const": "square"
+         },
+         "side": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "kind",
+         "side"
+        ]
+       }
+      ]
+     },
+     "either": {
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "a": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "a"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "b": {
+          "type": "string"
+         },
+         "c": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "b",
+         "c"
+        ]
+       }
+      ]
+     },
+     "both": {
+      "oneOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "integer"
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "either": {
+     "b": "x"
+    }
+   },
+   "expected": {
+    "error": "Validation failed for tool \"tagged\":\n  - either.c: missing\n\nReceived arguments:\n{\n  \"either\": {\n    \"b\": \"x\"\n  }\n}"
+   }
+  },
+  {
+   "name": "blame: no branch fits a string",
+   "kind": "arguments",
+   "tool": "tagged",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "shape": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "const": "circle"
+         },
+         "r": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "kind",
+         "r"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "const": "square"
+         },
+         "side": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "kind",
+         "side"
+        ]
+       }
+      ]
+     },
+     "either": {
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "a": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "a"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "b": {
+          "type": "string"
+         },
+         "c": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "b",
+         "c"
+        ]
+       }
+      ]
+     },
+     "both": {
+      "oneOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "integer"
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "either": "s"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"tagged\":\n  - either: expected object, got string\n\nReceived arguments:\n{\n  \"either\": \"s\"\n}"
+   }
+  },
+  {
+   "name": "not",
+   "kind": "arguments",
+   "tool": "logic",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "not": {
+       "type": "string"
+      }
+     },
+     "cond": {
+      "if": {
+       "type": "number"
+      },
+      "then": {
+       "minimum": 0
+      },
+      "else": {
+       "type": "string"
+      }
+     },
+     "all": {
+      "allOf": [
+       {
+        "type": "string"
+       },
+       {
+        "minLength": 3
+       }
+      ]
+     },
+     "never": false,
+     "tuple": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "items": false
+     }
+    }
+   },
+   "value": {
+    "n": "s"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"logic\":\n  - n: must not match the schema in not\n\nReceived arguments:\n{\n  \"n\": \"s\"\n}"
+   }
+  },
+  {
+   "name": "if then",
+   "kind": "arguments",
+   "tool": "logic",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "not": {
+       "type": "string"
+      }
+     },
+     "cond": {
+      "if": {
+       "type": "number"
+      },
+      "then": {
+       "minimum": 0
+      },
+      "else": {
+       "type": "string"
+      }
+     },
+     "all": {
+      "allOf": [
+       {
+        "type": "string"
+       },
+       {
+        "minLength": 3
+       }
+      ]
+     },
+     "never": false,
+     "tuple": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "items": false
+     }
+    }
+   },
+   "value": {
+    "cond": -1
+   },
+   "expected": {
+    "error": "Validation failed for tool \"logic\":\n  - cond: expected >= 0\n\nReceived arguments:\n{\n  \"cond\": -1\n}"
+   }
+  },
+  {
+   "name": "if else",
+   "kind": "arguments",
+   "tool": "logic",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "not": {
+       "type": "string"
+      }
+     },
+     "cond": {
+      "if": {
+       "type": "number"
+      },
+      "then": {
+       "minimum": 0
+      },
+      "else": {
+       "type": "string"
+      }
+     },
+     "all": {
+      "allOf": [
+       {
+        "type": "string"
+       },
+       {
+        "minLength": 3
+       }
+      ]
+     },
+     "never": false,
+     "tuple": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "items": false
+     }
+    }
+   },
+   "value": {
+    "cond": true
+   },
+   "expected": {
+    "error": "Validation failed for tool \"logic\":\n  - cond: expected string, got boolean\n\nReceived arguments:\n{\n  \"cond\": true\n}"
+   }
+  },
+  {
+   "name": "allOf",
+   "kind": "arguments",
+   "tool": "logic",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "not": {
+       "type": "string"
+      }
+     },
+     "cond": {
+      "if": {
+       "type": "number"
+      },
+      "then": {
+       "minimum": 0
+      },
+      "else": {
+       "type": "string"
+      }
+     },
+     "all": {
+      "allOf": [
+       {
+        "type": "string"
+       },
+       {
+        "minLength": 3
+       }
+      ]
+     },
+     "never": false,
+     "tuple": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "items": false
+     }
+    }
+   },
+   "value": {
+    "all": "ab"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"logic\":\n  - all: expected at least 3 characters\n\nReceived arguments:\n{\n  \"all\": \"ab\"\n}"
+   }
+  },
+  {
+   "name": "false schema",
+   "kind": "arguments",
+   "tool": "logic",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "not": {
+       "type": "string"
+      }
+     },
+     "cond": {
+      "if": {
+       "type": "number"
+      },
+      "then": {
+       "minimum": 0
+      },
+      "else": {
+       "type": "string"
+      }
+     },
+     "all": {
+      "allOf": [
+       {
+        "type": "string"
+       },
+       {
+        "minLength": 3
+       }
+      ]
+     },
+     "never": false,
+     "tuple": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "items": false
+     }
+    }
+   },
+   "value": {
+    "never": 1
+   },
+   "expected": {
+    "error": "Validation failed for tool \"logic\":\n  - never: no value is allowed here\n\nReceived arguments:\n{\n  \"never\": 1\n}"
+   }
+  },
+  {
+   "name": "tuple: coerced and extra item",
+   "kind": "arguments",
+   "tool": "logic",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "not": {
+       "type": "string"
+      }
+     },
+     "cond": {
+      "if": {
+       "type": "number"
+      },
+      "then": {
+       "minimum": 0
+      },
+      "else": {
+       "type": "string"
+      }
+     },
+     "all": {
+      "allOf": [
+       {
+        "type": "string"
+       },
+       {
+        "minLength": 3
+       }
+      ]
+     },
+     "never": false,
+     "tuple": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "items": false
+     }
+    }
+   },
+   "value": {
+    "tuple": [
+     "1",
+     2,
+     3
+    ]
+   },
+   "expected": {
+    "error": "Validation failed for tool \"logic\":\n  - tuple.2: no value is allowed here\n\nReceived arguments:\n{\n  \"tuple\": [\n    \"1\",\n    2,\n    3\n  ]\n}"
+   }
+  },
+  {
+   "name": "format: email",
+   "kind": "arguments",
+   "tool": "fmt",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "email": {
+      "type": "string",
+      "format": "email"
+     },
+     "date": {
+      "type": "string",
+      "format": "date"
+     },
+     "uuid": {
+      "type": "string",
+      "format": "uuid"
+     }
+    }
+   },
+   "value": {
+    "email": "nope"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"fmt\":\n  - email: expected format email\n\nReceived arguments:\n{\n  \"email\": \"nope\"\n}"
+   }
+  },
+  {
+   "name": "format: date",
+   "kind": "arguments",
+   "tool": "fmt",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "email": {
+      "type": "string",
+      "format": "email"
+     },
+     "date": {
+      "type": "string",
+      "format": "date"
+     },
+     "uuid": {
+      "type": "string",
+      "format": "uuid"
+     }
+    }
+   },
+   "value": {
+    "date": "2020-13-01"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"fmt\":\n  - date: expected format date\n\nReceived arguments:\n{\n  \"date\": \"2020-13-01\"\n}"
+   }
+  },
+  {
+   "name": "format: uuid",
+   "kind": "arguments",
+   "tool": "fmt",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "email": {
+      "type": "string",
+      "format": "email"
+     },
+     "date": {
+      "type": "string",
+      "format": "date"
+     },
+     "uuid": {
+      "type": "string",
+      "format": "uuid"
+     }
+    }
+   },
+   "value": {
+    "uuid": "123"
+   },
+   "expected": {
+    "error": "Validation failed for tool \"fmt\":\n  - uuid: expected format uuid\n\nReceived arguments:\n{\n  \"uuid\": \"123\"\n}"
+   }
+  },
+  {
+   "name": "format: valid",
+   "kind": "arguments",
+   "tool": "fmt",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "email": {
+      "type": "string",
+      "format": "email"
+     },
+     "date": {
+      "type": "string",
+      "format": "date"
+     },
+     "uuid": {
+      "type": "string",
+      "format": "uuid"
+     }
+    }
+   },
+   "value": {
+    "email": "a@b.co",
+    "date": "2020-02-29"
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "email": "a@b.co",
+     "date": "2020-02-29"
+    }
+   }
+  },
+  {
+   "name": "structured: wrong type",
+   "kind": "structured",
+   "tool": "wrong",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "count": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "count"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "count": "3"
+   },
+   "expected": {
+    "error": "Tool wrong returned structuredOutput that does not match its schema: count: expected number, got string"
+   }
+  },
+  {
+   "name": "structured: missing",
+   "kind": "structured",
+   "tool": "wrong",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "count": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "count"
+    ],
+    "additionalProperties": false
+   },
+   "value": {},
+   "expected": {
+    "error": "Tool wrong returned structuredOutput that does not match its schema: count: missing"
+   }
+  },
+  {
+   "name": "structured: not an object",
+   "kind": "structured",
+   "tool": "wrong",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "count": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "count"
+    ],
+    "additionalProperties": false
+   },
+   "value": "x",
+   "expected": {
+    "error": "Tool wrong returned structuredOutput that does not match its schema: root: expected object, got string"
+   }
+  },
+  {
+   "name": "structured: unknown field",
+   "kind": "structured",
+   "tool": "wrong",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "count": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "count"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "count": 1,
+    "more": 2
+   },
+   "expected": {
+    "error": "Tool wrong returned structuredOutput that does not match its schema: more: unknown field"
+   }
+  },
+  {
+   "name": "structured: valid",
+   "kind": "structured",
+   "tool": "wrong",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "count": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "count"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "count": 1
+   },
+   "expected": {
+    "ok": true
+   }
+  },
+  {
+   "name": "structured: nested path",
+   "kind": "structured",
+   "tool": "wrong",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "edits": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "oldText": {
+         "type": "string"
+        },
+        "newText": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "oldText",
+        "newText"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "path",
+     "edits"
+    ],
+    "additionalProperties": false
+   },
+   "value": {
+    "path": "f",
+    "edits": [
+     {
+      "oldText": "a",
+      "newText": 1
+     }
+    ]
+   },
+   "expected": {
+    "error": "Tool wrong returned structuredOutput that does not match its schema: edits.0.newText: expected string, got integer"
+   }
+  },
+  {
+   "name": "structured: not coerced",
+   "kind": "structured",
+   "tool": "wrong",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "n": {
+      "type": "number"
+     },
+     "i": {
+      "type": "integer"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "null"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "value": {
+    "n": "42"
+   },
+   "expected": {
+    "error": "Tool wrong returned structuredOutput that does not match its schema: n: expected number, got string"
+   }
+  }
+ ]
+}

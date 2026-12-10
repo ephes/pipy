@@ -215,8 +215,8 @@ Nested calls are DE24b, DE24c and DE25d, structured output DE24d, and
 execute-time resolution and executable registry tools DE24e1, the MCP and
 extension mappings and output limits DE24e2a, product catalogs and the
 Pi comparison case DE24e2b, host wiring of MCP servers and extensions
-DE24e2c, Harness results as diagnostics DE24e2d; pi-schema coercion
-(U49) is open.
+DE24e2c, Harness results as diagnostics DE24e2d, pi-schema coercion and
+wording DE45c-R3 ([argument validation](#argument-validation-as-pi-de45c-r3)).
 With an agent source, step 4 compares the stored intent with the
 registration the call resolves to now (see
 [resolution](#execute-time-resolution-and-registry-tools-de24e1)); a tool
@@ -375,7 +375,7 @@ diagnostic with the result's code.
 | Code | When | Message |
 | --- | --- | --- |
 | `tool_unavailable` | an unoffered model-issued call, or a call that does not resolve | `Tool <name> is not available` |
-| `invalid_arguments` | arguments refused before or after `beforeTool`, or that the intent cannot store | the validator's message (native wording, U49) |
+| `invalid_arguments` | arguments refused before or after `beforeTool`, or that the intent cannot store | Pi's `Validation failed for tool "<name>":` text ([argument validation](#argument-validation-as-pi-de45c-r3)) |
 | `blocked` | a `beforeTool` block or throw | `Tool call blocked: <reason>` |
 | `aborted` | a call an abort ended before it started, or a started call aborted without a result that cannot have run | `Tool <name> was aborted` |
 | `budget_exhausted` | pipy only: a call past the [ordinary tool budget](#ordinary-tool-stops-de44i) of a store that stores it | `tool budget exhausted (limit <n>)` |
@@ -425,6 +425,46 @@ call's `faulted`/`orphaned` fallback keep their DE13b/DE25d texts; Pi's
 before). Tests: `tests/durable/test_tool_harness_results.py`,
 `tests/durable/test_tool_callers_structured.py`.
 [Work orders](specs/2026-12-02-durable-de24-slices.md#de24e2d-decisions)
+
+## Argument validation as Pi (DE45c-R3)
+
+The `call` phase checks a call's arguments as Pi's `validateToolArguments`
+does (pi-ai `utils/validation.ts` over pi-schema, pin `f9a26365`; bridge
+U49), before and after `beforeTool`, for model-issued and nested calls
+(`tools/pi_schema.py`, `HarnessExecutor`):
+
+- **Coercion** in pi-schema's three passes, copy-on-write so the call as
+  the model made it is never changed (hooks still see it): an optional
+  property sent as `null` that its schema refuses is dropped; TypeBox's
+  conversions follow `$ref`, `const`, `enum`, the unions, `allOf`, `type`,
+  items and properties (`"42"` to 42, `"3.7"` to 3 for an integer, `1` to
+  `"1"` and `null` to `"null"` for a string, `"TRUE"` or `"1"` to `true`, a
+  single value wrapped into a one-item array, the first union branch the
+  value converts to); then primitives are coerced by `type`, also type
+  lists (`""` to `null` for `["integer", "null"]`). The stored final
+  arguments are the coerced ones.
+- **The check** is draft 2020-12 whatever `$schema` names (Pi passes no
+  draft), with pi-schema's exact `multipleOf`, and a local `$ref` that
+  names nothing refuses the value at its place. A schema pipy wrote itself
+  (`schema_mode="strict"`) stays closed where it leaves out
+  `additionalProperties`, as pi-schema's `obj()` is; a foreign schema is
+  plain JSON Schema.
+- **The refusal** is `invalid_arguments` with Pi's text: `Validation failed
+  for tool "<name>":`, a `  - <path>: <message>` line per failing keyword
+  (`missing`, `unknown field`, `expected integer, got string`,
+  `expected one of [...]`, ...), then `Received arguments:` and the
+  arguments as JavaScript's `JSON.stringify(arguments, null, 2)` prints
+  them (keys in JavaScript's order).
+
+`tests/durable/test_de45c_tool_arguments.py` compares 125 cases captured
+from the pinned source (`scripts/durable_reference/pi_schema_arguments_capture.mts`)
+and runs coerced, re-coerced and refused calls through real tool tasks on
+Memory and SQLite. Limits: the keyword set is `foreign_schema`'s
+(`unevaluated*`, `$dynamicRef`, references under a nested `$id` or into
+another document and the formats it does not check pass), patterns are
+Python's `re`, and string lengths count code points. The ordinary
+(non-durable) loop keeps `validate_foreign_arguments` and the strict
+validator. [Work order](specs/2026-12-09-durable-de45-slices.md#de45c-r3-and-r4-decisions)
 
 ## Nested keyed calls (DE24b)
 
@@ -551,9 +591,9 @@ tool's own and any earlier Harness diagnostic (at most its 256-character
 reserve). A result with image or signed text blocks gets them unbounded as
 the value.
 
-The schema check uses the stdlib keyword set of the foreign argument
-validator (`tools/foreign_schema.py`), so its error wording is pipy's, not
-pi-schema's (U49, a later slice for both loops). **Deviation from the ordinary loop:** the non-durable
+The schema check is pi-schema's as `tools/pi_schema.py` ports it
+(DE45c-R3): the message names its first error, `<path>: <message>` (for
+example `count: expected number, got string`). **Deviation from the ordinary loop:** the non-durable
 agent loop does not check structured content against `output_schema`; the
 check is durable-only, as in Pi, where only the durable Harness has it.
 

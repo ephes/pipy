@@ -143,12 +143,19 @@ def test_verdict_is_open_exactly_when_a_gap_is_listed(pid):
 
 
 def test_every_repair_belongs_to_its_rows():
+    """An open repair owns a gap in each of its rows; a landed one owns none
+    any more and each of its rows names a check of it."""
     for repair in REPAIRS.values():
+        assert repair.get("status", "open") in {"open", "landed"}, repair
+        landed = repair.get("status") == "landed"
         for pid in repair["rows"]:
-            assert any(gap["owner"] == repair["id"] for gap in ROWS[pid]["gaps"]), (
-                repair["id"],
-                pid,
-            )
+            owns = any(gap["owner"] == repair["id"] for gap in ROWS[pid]["gaps"])
+            assert owns != landed, (repair["id"], pid)
+            if landed:
+                assert repair["evidence"], repair
+                assert any(
+                    repair["id"] in check["item"] for check in ROWS[pid]["checks"]
+                ), (repair["id"], pid)
 
 
 @pytest.mark.parametrize("pid", list(ROWS))

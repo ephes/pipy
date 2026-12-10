@@ -88,7 +88,9 @@
       "rows": [
         "P20"
       ],
-      "scope": "U49: pi-schema coercion and validation wording"
+      "scope": "U49: pi-schema coercion and validation wording",
+      "status": "landed",
+      "evidence": "test_de45c_tool_arguments (125 cases captured from the pin; durable tool tasks on Memory and SQLite)"
     },
     {
       "id": "DE45c-R4",
@@ -1251,6 +1253,14 @@
             "sqlite",
             "sqlite-reopen"
           ]
+        },
+        {
+          "module": "test_de45c_tool_arguments",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
         }
       ],
       "checks": [
@@ -1292,23 +1302,26 @@
           "tests": [
             "test_tool_callers_structured::test_native_registry_tools_match_pi_callers_and_structured_output"
           ]
+        },
+        {
+          "item": "pi-schema coercion and validation wording against the pinned capture (U49, DE45c-R3)",
+          "tests": [
+            "test_de45c_tool_arguments::test_arguments_are_coerced_and_refused_like_pi",
+            "test_de45c_tool_arguments::test_a_broken_structured_output_is_reported_like_pi",
+            "test_de45c_tool_arguments::test_a_model_call_runs_with_its_arguments_coerced",
+            "test_de45c_tool_arguments::test_a_hooks_replacement_is_coerced_again",
+            "test_de45c_tool_arguments::test_invalid_arguments_carry_pis_message"
+          ]
         }
       ],
       "differences": [
         {
           "source": "tests/durable/test_tool_callers_structured.py#DIFFERENCES",
-          "reason": "Native renders a Harness error as [error (<code>)] where Pi renders [error]; schema error wording is pipy's validator's",
+          "reason": "Native renders a Harness error as [error (<code>)] where Pi renders [error]",
           "owner": "DE24e2d (declared projection)"
         }
       ],
-      "gaps": [
-        {
-          "item": "pi-schema coercion and validation error wording (U49)",
-          "kind": "behavior",
-          "owner": "DE45c-R3",
-          "detail": "docs/durable-tools.md records U49 as open: arguments are checked by pipy's own validator, so coercion and the error text differ from pi-schema"
-        }
-      ],
+      "gaps": [],
       "bridge": [
         "U45",
         "U46",
@@ -1316,7 +1329,7 @@
         "U60",
         "U61"
       ],
-      "verdict": "open",
+      "verdict": "holds-with-declared-differences",
       "deferred": []
     },
     {
