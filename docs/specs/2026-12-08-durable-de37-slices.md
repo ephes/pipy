@@ -686,16 +686,23 @@ Implementation choices, recorded without an owner question:
     task abort refuses a generation root, and the conversation abort is
     the path a host takes.
 
-Host-Python matrix (DE35 decision 33, rerun for the prelude change): the
-DE35a, DE35b and DE35c test files and `test_durable_codemode_store.py`
-pass under CPython 3.11.15, 3.12.15, 3.13.12, 3.14.10 and 3.15.2
-(`uv run --python 3.1x`, each in its own environment, wasmtime 49.0.0):
-110 passed and the two Pi-source checks skipped in each (2026-12-10).
-Under 3.11 the package did not import on main (DE39d's `_Execution.names`
-had a `MappingProxyType` default, which 3.11's dataclasses refuse as
-mutable); a separate commit gives it a `default_factory`, and the matrix
-ran with it. One 3.12 run had one failure that three reruns did not
-reproduce.
+Host-Python matrix (DE35 decision 33, rerun after the last prelude
+change, review round 1): the DE35a, DE35b and DE35c test files and
+`test_durable_codemode_store.py` pass under CPython 3.11.15, 3.12.15,
+3.13.12, 3.14.10 and 3.15.2 (`uv run --python 3.1x`, each in its own
+environment, wasmtime 49.0.0), 2026-12-10: 112 passed and the Pi-source
+check skipped under 3.13–3.15; under 3.11 and 3.12 111 passed and also
+the `os.waitid` case skipped (it needs Python 3.13 on macOS). Under 3.11
+the package did not import on main (DE39d's `_Execution.names` had a
+`MappingProxyType` default, which 3.11's dataclasses refuse as mutable);
+a separate commit gives it a `default_factory`, and the matrix ran with
+it. In the first matrix run (before review round 1) one 3.12 run had one
+failure that three reruns did not reproduce.
+
+DE37a review (Codex `gpt-6.2-sol`, high): round 1 ISSUES (a `str`
+subclass could bypass the surrogate check; the receipt cases never
+deleted a stored key), round 2 ISSUES (the upgrade case pinned the
+seeded store instead of DE36's empty one), round 3 CLEAN.
 
 ## DE37b acceptance
 
