@@ -64,7 +64,7 @@
       "kind": "invalid evidence",
       "status": "repaired",
       "summary": "The three phases exited 2 ('pure import scope differs'): the native headless run imports closure modules lazily (durable_cli opens the host agent with extensions, MCP and the TUI tool rows) that the comparing process's pure import scope lacks; on the base revision the recorded map held 433 modules against 370 in the pure scope, all inside the closure with their current bytes. It also failed on 17ce117e and e82e7970^ on this host, so it is not a regression of the audited range; no behaviour difference was observed.",
-      "repair": "DE45c-R1: the headless, details and reporting phases share check_native_modules in durable_headless_comparison.py at run and in attest(); the recorded map must hold every module the comparing process loaded and may add the run's lazy imports, each inside the phase closure with its current bytes; a module outside the closure, with changed bytes or missing from the record fails; regression tests in test_headless_comparison.py, test_details_comparison.py and test_reporting_comparison.py",
+      "repair": "DE45c-R1: the headless, details and reporting phases share check_native_modules in durable_headless_comparison.py at run and in attest(); the recorded map must hold every module the comparing process loaded and may add the run's lazy imports, each a pipy_harness or pipy_session source module inside the phase closure with its current bytes; any other file, a module outside the closure, with changed bytes or missing from the record fails; regression tests in test_headless_comparison.py, test_details_comparison.py and test_reporting_comparison.py",
       "repaired_by": "DE45c-R1",
       "rerun": "headless, details and reporting PASS on one fresh acceptance on the clean repaired revision, and attest() of each run passes in its own fresh process; the interrupted phase, whose closure includes the three scripts, also passes there"
     }
@@ -607,18 +607,18 @@
           "phase": "normal-details-v1",
           "status": "PASS",
           "manifest": "tests/fixtures/durable/normal-details-v1.manifest.json",
-          "manifest_sha256": "ac640852c979c0041d059de1a99c9044e0dd982938f1d947711a3209aac4d9dc",
+          "manifest_sha256": "94506d1479c783f4c076fe7e90f524613a129c27b5c6b738f6270862a8f9906a",
           "tree": "change",
-          "tested_revision": "c44d8abd659bf7f6b048aaa44adf40468db2986b"
+          "tested_revision": "2179779850b76e8c49e8ed7b21fb4926e0e5ced6"
         },
         {
           "script": "scripts/durable_reporting_comparison.py",
           "phase": "retained-tool-reporting-v1",
           "status": "PASS",
           "manifest": "tests/fixtures/durable/retained-tool-reporting-v1.manifest.json",
-          "manifest_sha256": "0501cbe98982d2ac6fa7bb77e0af885042b8a8b1221fc5103f40d9194ae2c32f",
+          "manifest_sha256": "67920bee96788df294f9521f8e17bd2036f52cc85f631d7b9579642ea3b4b198",
           "tree": "change",
-          "tested_revision": "c44d8abd659bf7f6b048aaa44adf40468db2986b"
+          "tested_revision": "2179779850b76e8c49e8ed7b21fb4926e0e5ced6"
         }
       ],
       "reference_traces": [],
@@ -847,9 +847,9 @@
           "phase": "headless-cli-v1",
           "status": "PASS",
           "manifest": "tests/fixtures/durable/headless-cli-v1.manifest.json",
-          "manifest_sha256": "c2f9f61776f2285565cfed9092711f14ac12aae0e8c1519160f43f63e8dd901e",
+          "manifest_sha256": "076ccab569086fa29e62be5d392e9289973bd13b087a4d213cf110172dbea266",
           "tree": "change",
-          "tested_revision": "c44d8abd659bf7f6b048aaa44adf40468db2986b"
+          "tested_revision": "2179779850b76e8c49e8ed7b21fb4926e0e5ced6"
         }
       ],
       "reference_traces": [],
