@@ -494,7 +494,8 @@ def test_without_an_environment_the_labels_say_so_and_the_result_is_kept(
     isolated(monkeypatch, tmp_path)
     result = run_once(backend, tmp_path, IMAGES, env=None)
     (stored,) = observed.of("result")
-    assert "details" not in stored
+    # No file was saved: the rows (DE37b) without ``fullOutputPath``.
+    assert stored["details"] == {"calls": []}
     text = text_of(stored["output"])
     assert f"[Could not save the full output: {NO_ENV}]" in text
     assert text.count(f"could not be saved: {NO_ENV}]") == 5
@@ -539,7 +540,8 @@ def test_an_unusable_output_directory_is_neither_recorded_nor_used(
     text = text_of(stored["output"])
     assert f"[Could not save the full output: {UNUSABLE_DIR}]" in text
     assert text.count(f"could not be saved: {UNUSABLE_DIR}]") == 5
-    assert "details" not in stored
+    # No file was saved: the rows (DE37b) without ``fullOutputPath``.
+    assert stored["details"] == {"calls": []}
     text.encode("utf-8")
     assert not result.is_error
 
@@ -631,11 +633,20 @@ def test_a_deadline_that_passed_while_interrupted_writes_no_output(
         'tools.echo({"v": 1})\ntools.echo({"v": 2})\ntext("x" * 60_000)\n', port
     )
     (stored,) = port.of("rerun", "result")
+    (details,) = port.details("rerun")
     if kind == "completed":
         (directory,) = temp.iterdir()
         assert found == [str(directory)]
-        assert stored["details"] == {"fullOutputPath": f"{directory}/output.txt"}
+        # Pi's ``{...details, fullOutputPath}``: the rows (DE37b) beside it.
+        assert list(details) == ["calls", "fullOutputPath"]
+        assert details["fullOutputPath"] == f"{directory}/output.txt"
+        assert [(row["name"], row["status"]) for row in details["calls"]] == [
+            ("echo", "ok"),
+            ("echo", "ok"),
+        ]
         return
+    # Decided before the rerun's worker: no rows, no output file.
+    assert details == {"calls": []}
     assert stored == {
         "output": [
             {
@@ -749,7 +760,10 @@ def test_a_rerun_after_a_crash_writes_to_the_same_paths(tmp_path, monkeypatch, c
     if cut == "spill":
         assert (directory / "output.txt").read_text() == "x" * 60_000
     stored = resume(tmp_path, CUT, monkeypatch)
-    assert stored["details"] == {"fullOutputPath": f"{directory}/output.txt"}
+    assert stored["details"] == {
+        "calls": [],
+        "fullOutputPath": f"{directory}/output.txt",
+    }
     assert [p.name for p in temp.iterdir()] == [directory.name]
     assert sorted(p.name for p in directory.iterdir()) == ["output.txt"]
     assert (directory / "output.txt").read_text() == "x" * 60_000

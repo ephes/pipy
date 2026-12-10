@@ -142,7 +142,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   restart limit, a tool that raised) that reason as the `ToolError`
   message. A schema-less tool's `ToolError` carries its text as
   `structured_output`. Every stored outcome lists the script's tool calls
-  in `details.calls`. The code mode version is now 2, so a call
+  in `details.calls` (beside `fullOutputPath` when the output was cut),
+  and a failed script's "calls already made" are those rows, as in Pi.
+  The code mode version is now 2, so a call
   interrupted under the previous version is refused on its rerun. See
   `docs/durable-tools.md`.
 - The ordinary SDK under the durable session policy (DE44c):

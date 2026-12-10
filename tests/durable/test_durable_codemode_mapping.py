@@ -655,6 +655,40 @@ def test_a_timed_out_script_lists_its_queued_call_cancelled(
     assert nested_keys(session) == []
 
 
+@needs_runtime
+def test_a_failed_scripts_call_summary_is_its_rows(session, tmp_path, monkeypatch):
+    """Pi ``complete``: ``formatResult`` lists ``details.calls``, so a
+    structured tool's error result that resolved with its value is an
+    ``error`` row in the summary too, and a call the run never answered
+    is ``cancelled``; the stored ``details`` are those rows."""
+    stored_results: list[Any] = []
+    monkeypatch.setattr(
+        codemode_journal,
+        "_observe",
+        lambda event, value: (
+            stored_results.append(value) if event == "result" else None
+        ),
+    )
+    code = (
+        'assert tools.typed({"mode": "error-value"}) == {"n": 2}\n'
+        'tools.echo.submit({"v": "late"})\n'
+        'raise ValueError("stop")\n'
+    )
+    result = run_live(session, tmp_path, code)
+    assert result.is_error
+    (outcome,) = stored_results
+    rows = outcome["details"]["calls"]
+    assert [(row["name"], row["status"]) for row in rows] == [
+        ("typed", "error"),
+        ("echo", "cancelled"),
+    ]
+    assert outcome["details"] == {"calls": rows}
+    assert result.content.value.endswith(
+        "ValueError: stop\n\nTool calls made before the failure (they are not "
+        "undone): typed (error), echo (cancelled)"
+    ), result.content.value
+
+
 # -- replayed after a SIGKILL ---------------------------------------------------------------
 
 CHILD = r"""
