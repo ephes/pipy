@@ -880,8 +880,8 @@ decisions (DE44f):
   ordinary TUI seeds it as the first user message); a command or file
   reference in it refuses before any store is created.
 - *Picker.* `-r` on a terminal under `1` lists discovery candidates
-  (`discover_sessions` for this bucket, `discover_all_sessions` for the
-  all scope; candidates that only refuse are left out) in the ordinary
+  (one `discover_all_sessions` scan; this bucket's rows are the project
+  tab; candidates that only refuse are left out) in the ordinary
   picker component, by their listed path. A chosen store is selected as an
   exact `--session` with the displayed identity (`expected_id`, so a stale
   row refuses `stale`/`replaced` at the selector or the writer); a chosen
@@ -915,12 +915,13 @@ decisions (DE44f):
   picker scan refuses with the selector's reason. The system prompt is
   composed only for a new store or Memory: an existing store keeps its
   template, so today's prompt sources cannot block its reopen.
-- *Review round 2.* The project and all-sessions scans must agree on each
-  listed path's identity, kind and route generation, else the picker
-  refuses `stale` before it is shown (a migration activated or reversed
-  between the scans); discovery is called without its own directory
-  checks, so a missing directory lists nothing and an unreadable one
-  refuses `unreadable` as for `-c`.
+- *Review rounds 2–3, simplified in round 3.* Two scans (project and all
+  sessions) could list one session bound two ways (a migration between
+  them, a bucket alias). Both picker tabs now come from one
+  `discover_all_sessions` scan with this workspace's bucket first; its
+  rows (`here`) are the project tab. Discovery is called without its own
+  directory checks, so a missing directory lists nothing and an
+  unreadable one refuses `unreadable` as for `-c`.
 - *Limits (documented, not handled).*
   1. Model tools, extensions, skills, prompt templates, MCP, commands
      other than `/compact`, `/tree`, `/quit` and `/exit`, `!` lines and

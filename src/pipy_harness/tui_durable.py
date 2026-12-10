@@ -231,7 +231,6 @@ def _pick(cwd: Path, sessions_root: Path | None) -> SessionCandidate | None:
     from pipy_harness.native.session_discovery import (
         DiscoveryBusy,
         discover_all_sessions,
-        discover_sessions,
     )
     from pipy_harness.native.session_tree import (
         default_native_session_dir,
@@ -242,38 +241,24 @@ def _pick(cwd: Path, sessions_root: Path | None) -> SessionCandidate | None:
     bucket = default_native_session_dir(cwd, sessions_root=sessions_root)
     root = native_sessions_root(session_dir=sessions_root)
     try:
+        # One scan for both tabs: this workspace's bucket is listed first
+        # and its rows are marked ``here``, so the tabs cannot disagree.
         # Discovery tells a missing directory from an unreadable one.
-        here = discover_sessions(bucket)
-        everywhere = discover_all_sessions(root, first=bucket)
+        listed = discover_all_sessions(root, first=bucket)
     except DiscoveryBusy as busy:
         # The refusal ``-c`` gives for the same condition.
         raise SessionSelectionRefused(busy.reason, str(busy)) from None
     # A candidate that only refuses (a damaged route) is not offered.
-    here = [c for c in here if c.recovery is None]
-    everywhere = [c for c in everywhere if c.recovery is None]
-    if not here and not everywhere:
+    listed = [c for c in listed if c.recovery is None]
+    if not listed:
         return None
-    rows: dict[Path, SessionCandidate] = {}
-    for candidate in here + everywhere:
-        shown = rows.setdefault(candidate.listed, candidate)
-        if _binding_of(shown) != _binding_of(candidate):
-            # The two scans saw one path bound differently (another
-            # session, or a migration activated or reversed between them):
-            # never guess which one a row means.
-            raise SessionSelectionRefused(
-                "stale",
-                f"session changed while listing: {candidate.listed}; run -r again",
-            )
+    rows = {c.listed: c for c in reversed(listed)}
     chosen = pick_session(
-        [_row(c) for c in here], [_row(c) for c in everywhere], str(cwd)
+        [_row(c) for c in listed if c.here], [_row(c) for c in listed], str(cwd)
     )
     if chosen is None:
         raise StartupSessionAborted("")
     return rows[chosen]
-
-
-def _binding_of(candidate: SessionCandidate) -> tuple[object, ...]:
-    return candidate.session_id, candidate.kind, candidate.generation
 
 
 def _row(candidate: SessionCandidate) -> SessionListEntry:

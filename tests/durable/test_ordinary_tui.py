@@ -341,7 +341,7 @@ def test_a_busy_scan_refuses_the_picker_by_reason(
     def busy(*_args, **_kwargs):
         raise session_discovery.DiscoveryBusy("a store is locked; retry")
 
-    monkeypatch.setattr(session_discovery, "discover_sessions", busy)
+    monkeypatch.setattr(session_discovery, "discover_all_sessions", busy)
     picking(monkeypatch, lambda rows: rows[0].path)
     code, err = run(monkeypatch, workspace, "-r", *BASE)
     assert code == 2 and "a store is locked; retry" in err
@@ -371,26 +371,30 @@ def test_a_session_reversed_while_the_picker_is_open_refuses(
     assert terminal == []
 
 
-def test_scans_that_disagree_on_a_binding_refuse_before_the_picker(
+def test_both_picker_tabs_come_from_one_scan(
     workspace, monkeypatch, terminal, both_kinds
 ):
-    """A migration activated or reversed between the project and the
-    all-sessions scan: one path, two bindings; nothing is shown or opened."""
-    import dataclasses
-
+    """The project tab is the global scan's rows of this bucket, so the two
+    tabs cannot show one session bound two ways (a migration between two
+    scans, or a bucket alias)."""
     from pipy_harness.native import session_discovery
 
-    real = session_discovery.discover_all_sessions
+    def second_scan(*_args, **_kwargs):
+        raise AssertionError("a second scan")
 
-    def moved(*args, **kwargs):
-        found = real(*args, **kwargs)
-        return [dataclasses.replace(found[0], generation=7), *found[1:]]
+    monkeypatch.setattr(session_discovery, "discover_sessions", second_scan)
+    store, tree = both_kinds
+    shown = []
 
-    monkeypatch.setattr(session_discovery, "discover_all_sessions", moved)
-    seen = picking(monkeypatch, lambda rows: rows[0].path)
+    def pick(project, everything, cwd):
+        shown.append(([r.path for r in project], [r.path for r in everything]))
+        return project[0].path
+
+    monkeypatch.setattr(tui_durable, "pick_session", pick)
     code, err = run(monkeypatch, workspace, "-r", *BASE)
-    assert code == 2 and "session changed while listing" in err
-    assert seen == [] and terminal == []
+    assert code == 0, err
+    assert shown == [([store, tree], [store, tree])]
+    assert terminal[-1][0].store == store
 
 
 def test_the_picker_with_nothing_to_pick_starts_a_new_store(
