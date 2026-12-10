@@ -1332,6 +1332,14 @@ stops stored; a PTY kill after an unsafe bash effect, continued with
   `budget_exhausted`, else malformed by the flag. Test: an ordinary store
   reopened by the explicit SDK with such a hook (a result over the inline
   limit).
+- *Review round 4 (simplified).* One order for every call: an interrupted
+  ending resets (also an unoffered call cut off at the restart limit
+  before it was refused), an unoffered call is neutral whatever a hook made
+  of its result (a short hook result has no receipt), a call-phase result
+  with one neutral error diagnostic is neutral, otherwise the stored flag
+  decides. Tests: the hook case with a short and a long result and with an
+  unoffered call between malformed ones; an unoffered call killed in its
+  call phase and ended at the restart limit.
 - *Rehearsal.* The fixture wire answers a request that offers tools with
   one `ls` call first and the prompt after its result; a held prompt is
   held at that second request, so the TUI and RPC kills happen after

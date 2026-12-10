@@ -162,18 +162,17 @@ def malformed_detail(limit: int) -> str:
 
 
 async def _kind(tx: TaskTx, row: Tree) -> str:
-    """``malformed``, ``neutral`` or ``reset`` for a settled call.
-
-    A call the tool ran has an intent in its receipt: it is malformed when
-    its stored outcome says so (the tool's ``ToolArgumentError``, as the
-    ordinary loop counts it), else it resets the streak, whatever
-    diagnostics it reported. A result the Harness decided in the call
-    phase has none: an unoffered call, or one whose one error diagnostic
-    says it was unresolved, blocked or over the budget, is neutral (the
-    ordinary loop's unauthorized and blocked calls); otherwise its stored
-    ``malformed_arguments`` decides (``invalid_arguments``, also after a
-    hook turned it into a success), and anything else (a restart-limit
-    cut-off) resets it."""
+    """``malformed``, ``neutral`` or ``reset`` for a settled call, in this
+    order: an interrupted ending (a call cut off or killed, also at the
+    restart limit before an unoffered call was refused) resets the streak;
+    an unoffered call is neutral (the ordinary loop's unauthorized call); a
+    result the Harness decided in the call phase (its receipt has no
+    intent) whose one error diagnostic is ``tool_unavailable``, ``blocked``
+    or ``budget_exhausted`` is neutral; otherwise the stored
+    ``malformed_arguments`` decides: the Harness's ``invalid_arguments`` or
+    the tool's own ``ToolArgumentError``, also after an ``afterTool`` hook
+    turned the result into a success (which drops the diagnostic, and a
+    short one also the receipt)."""
     outcome = row["state"].get("outcome", {})
     result = outcome.get("result") if type(outcome) is dict else None
     if type(result) is not dict or type(result.get("entryId")) is not int:
@@ -185,16 +184,21 @@ async def _kind(tx: TaskTx, row: Tree) -> str:
     if entry_failure(data) is not None:
         return "reset"
     full, stored, _call, _key = entry_tool_output(data)
+    if full.get("ending") == "interrupted":
+        return "reset"
+    if unoffered(row["input"]):
+        return "neutral"
     receipt = data.get("nativeToolReceipt") if type(data) is dict else None
-    if type(receipt) is not dict or receipt.get("intent") is not None:
-        return "malformed" if stored.malformed_arguments else "reset"
     errors = [
         d.get("code")
         for d in full.get("diagnostics") or ()
         if type(d) is dict and d.get("severity") == "error"
     ]
-    if (len(errors) == 1 and errors[0] in _NEUTRAL) or unoffered(row["input"]):
+    if (
+        type(receipt) is dict
+        and receipt.get("intent") is None
+        and len(errors) == 1
+        and errors[0] in _NEUTRAL
+    ):
         return "neutral"
-    # The flag, not the diagnostic: an afterTool hook may turn the refusal
-    # into a success, which drops the diagnostic but keeps the flag.
     return "malformed" if stored.malformed_arguments else "reset"

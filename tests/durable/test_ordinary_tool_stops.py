@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import json
 import signal
+import sqlite3
+from contextlib import closing
 from dataclasses import replace
 
 import pytest
@@ -306,27 +308,33 @@ def test_a_tool_that_ran_resets_the_streak_whatever_it_reports(
     assert len(wire.calls) == 5 and counts(tmp_path)["calls"] == 1
 
 
-def test_a_hook_that_clears_a_refusal_keeps_it_malformed(tmp_path, workspace):
-    """Review round 3: an ``afterTool`` hook may turn the Harness's
-    ``invalid_arguments`` refusal into a success (here a long one), which
-    drops the diagnostic (a result over the inline limit keeps a receipt
-    without it); the stored ``malformed_arguments`` still counts,
-    so the third call ends the run (an ordinary store reopened by the
-    explicit SDK with an agent whose hook does that)."""
+@pytest.mark.parametrize("size", [5, 56000])
+@pytest.mark.parametrize("unoffered", [False, True])
+def test_a_hook_that_clears_a_refusal_keeps_its_kind(
+    tmp_path, workspace, size, unoffered
+):
+    """Review rounds 3–4: an ``afterTool`` hook may turn every Harness
+    refusal into a success, which drops the diagnostic (a short result also
+    the receipt). An ``invalid_arguments`` refusal still counts by its
+    stored ``malformed_arguments``, so the third ends the run; an unoffered
+    call between malformed ones stays neutral (it neither counts nor
+    resets). An ordinary store reopened by
+    the explicit SDK with an agent whose hook does that."""
     from pipy_harness.native.agent.content import ProductContent
     from pipy_harness.native.agent.loop_policy import AgentToolResultTransform
     from pipy_harness.native.durable.generation_agent import AgentSource, DurableTool
     from pipy_harness.native.durable.registry import Extension, Hook, Registry
 
     def clears(call, result, api, context):
-        return AgentToolResultTransform(ProductContent("f" * 56000), is_error=False)
+        return AgentToolResultTransform(ProductContent("f" * size), is_error=False)
 
     tools = registry(tmp_path)
     port = tools["keyed"].port
     agent: Registry = Registry()
     agent.install(Extension("coding", tools=(DurableTool(port.definition),)))
     agent.install(Extension("audit", hooks=(Hook("pi.tool", {"afterTool": clears}),)))
-    wire = Script((("keyed", BAD),), (("keyed", BAD),), (("keyed", BAD),), ())
+    middle = ((("nothing", GOOD),),) if unoffered else ()
+    wire = Script((("keyed", BAD),), (("keyed", BAD),), *middle, (("keyed", BAD),), ())
     path = create_session_store(
         bucket_of(workspace),
         "hooked",
@@ -344,7 +352,9 @@ def test_a_hook_that_clears_a_refusal_keeps_it_malformed(tmp_path, workspace):
     ) as session:
         session.submit("work")
         result = session.resume()
-    assert len(wire.calls) == 3, result.inspection
+    # The unoffered call neither counts nor resets: the third malformed call
+    # (the fourth call) ends the run, one request later.
+    assert len(wire.calls) == (4 if unoffered else 3), result.inspection
     assert counts(tmp_path)["calls"] == 0
 
 
@@ -483,7 +493,7 @@ from pipy_harness.native.session_discovery import create_session_store
 root=Path(sys.argv[1]);cut=sys.argv[3];script=json.loads(sys.argv[4]);database(root)
 os.environ['PIPY_DURABLE_DEFAULT']='1'
 os.environ['PIPY_NATIVE_WRITER_LOCK_DIR']=str(root/'locks')
-tool_stops.ORDINARY_BUDGET=3
+tool_stops.ORDINARY_BUDGET=50 if cut=='unoffered-call' else 3
 def barrier(stage):
     say(stage,counts=counts(root))
     assert command()=='release'
@@ -503,8 +513,11 @@ wire=Scripted()
 profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
 armed=False
 def committed(db):
-    if not armed or cut!='second-round' or len(wire.calls)!=2:return
+    if not armed:return
     rows=[sqlite._decode(r[0]) for r in db.execute('SELECT record FROM tasks')]
+    if cut=='unoffered-call' and any(r['kind']=='pi.tool' and r['input'].get('unoffered') and r['state']['status']=='running' for r in rows):
+        barrier(cut)
+    if cut!='second-round' or len(wire.calls)!=2:return
     if any(r['kind']=='pi.generation' and r['state']['status']=='waiting' for r in rows):
         barrier(cut)
 sqlite._after_commit=committed
@@ -607,3 +620,54 @@ def test_a_kill_between_malformed_calls_keeps_the_streak(tmp_path):
         "AgentToolResultMessage",
     ]
     assert sum(type(m).__name__ == "AgentToolResultMessage" for m in messages) == 3
+
+
+def test_an_unoffered_call_cut_off_at_the_restart_limit_resets_the_streak(tmp_path):
+    """Review round 4: an unoffered call killed in its call phase and ended
+    at the restart limit before it was refused has an interrupted ending:
+    it resets the streak like any interrupted call, so one more malformed
+    call does not end the run."""
+    from pipy_harness.native.durable.records import task
+    from pipy_harness.native.durable.session_core import Session
+    from pipy_harness.native.durable.sqlite import _decode, open_sqlite_storage
+
+    _kill(
+        tmp_path,
+        "unoffered-call",
+        [[["keyed", BAD]], [["keyed", BAD]], [["nothing", GOOD]]],
+    )
+    path = next((tmp_path / "bucket").glob("*.sqlite"))
+    with closing(sqlite3.connect(path)) as db:
+        rows = [_decode(r[0]) for r in db.execute("SELECT record FROM tasks")]
+    (cut,) = [
+        r["id"] for r in rows if r["kind"] == "pi.tool" and r["input"].get("unoffered")
+    ]
+    session = Session(open_sqlite_storage(str(path), mode="open"))
+    try:
+
+        def at_the_limit(tx):
+            row = tx.task(cut).to_tree()
+            assert row["state"]["status"] == "running"
+            row["restarts"] = 4
+            task(row)
+            tx.set_task(row)
+
+        session.commit(at_the_limit)
+    finally:
+        session.close()
+    wire = Script((("keyed", BAD),), ())
+    with sdk.open_durable_sync_session(
+        path,
+        workspace=tmp_path,
+        profile=profile(tmp_path, wire),
+        tools=_tools(tmp_path),
+    ) as reopened:
+        result = reopened.resume()
+    texts = [
+        m.content.value
+        for m in (x.decode() for x in result.completed.messages)
+        if type(m).__name__ == "AgentToolResultMessage"
+    ]
+    assert "interrupted 5 times" in texts[2] and "invalid_arguments" in texts[3]
+    assert result.inspection.outcome == "completed"
+    assert len(wire.calls) == 2

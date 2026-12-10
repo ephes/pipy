@@ -695,7 +695,8 @@ behaviour.
 - **Malformed calls.** When a round settles, its run's model-issued calls
   are read in call order: a call whose stored outcome has
   `malformed_arguments` (arguments the Harness refused, `invalid_arguments`,
-  or the tool's own `ToolArgumentError`, as in the ordinary loop) adds one
+  or the tool's own `ToolArgumentError`, as in the ordinary loop) adds one,
+  unless the call ended interrupted (reset) or was unoffered (neutral)
   to the streak; a Harness result `tool_unavailable`, `blocked` or
   `budget_exhausted` leaves it; every other result resets it. A Harness
   result is one decided in the call phase, whose receipt has no intent, so
