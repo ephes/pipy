@@ -514,6 +514,8 @@ def test_sigkills_at_seeded_points_end_with_the_uninterrupted_output(
             assert tuple(marker) == kill or (
                 attempt > 0 and tuple(marker) == ("result", 1) and kill not in passed
             ), f"{where}: killed at {marker}, passed {passed}"
+        # An attempt without a scheduled kill must finish.
+        assert killed == (kill is not None), f"{where}: the host died unscheduled"
         if not killed:
             break
         kills.append(kill)

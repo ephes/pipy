@@ -1378,7 +1378,7 @@
         [
           1,
           "tool",
-          "slow",
+          "gate",
           {
             "v": 1
           }
@@ -1451,7 +1451,7 @@
         "output": [
           {
             "type": "text",
-            "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho echo 1"
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho gate 1"
           }
         ],
         "isError": false
@@ -1459,10 +1459,10 @@
       "nestedKeys": [
         "c1"
       ],
-      "runs": [
+      "runs": [],
+      "gateRuns": [
         "1"
-      ],
-      "gateRuns": []
+      ]
     },
     "replay-globals": {
       "found": {

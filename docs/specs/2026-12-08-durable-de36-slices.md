@@ -1188,11 +1188,20 @@ Without the change the fixture and its manifest do not exist.
     an edited `firstIssued`, "ended too early" the within-journal case,
     "admitted key" DE36b's release case, and "rerun without journal" one
     admitted, running `gate` call followed by a live `echo` (two submitted
-    calls may pass their admissions in either order, review round 1); a
-    rerun's `fingerprint` event
+    calls may pass their admissions in either order, review round 1);
+    "arrival order" submits a `gate` call, calls `search_tools` and opens
+    the gate once the count after the global's result is committed, so the
+    journal holds the global with its count, then the gate, on every run
+    (a fixed delay left that to timing, review round 7); a rerun's `fingerprint` event
     exists only when the check passed, so the fingerprint scenario's
     expected text names the first attempt's fingerprint. A cut that counts
     what it saw (`admitted_both`) is built per run.
+  - *The closure* pins every test file the fixture's values come from:
+    the fixture and stress tests, the in-process harness
+    (`test_durable_codemode_replay.py`, `..._release.py`), the hosts and
+    tools (`test_durable_codemode_tool.py`, `test_durable_tool_search.py`),
+    the early-end script (`test_durable_codemode_divergence.py`) and the
+    masking (`test_codemode_journal_fixture.py`) (review round 7).
   - *The pinned comparison.* The guest is Python, so no Pi run is
     compared (DE35 decision 30); the manifest pins the four Pi sources at
     the reference commit, each scenario names its Pi case, and with
@@ -1200,8 +1209,10 @@ Without the change the fixture and its manifest do not exist.
     named case is in the pinned `codemode.test.ts`. The durable tool's
     pinned comparison stays DE38c's.
   - *Declared differences.* `codemode-journal-v1`'s twelve carry over word
-    for word (a test pins it), except `nested-calls-in-turn`'s native
-    text, which now points at the arrival-order scenario; added are the
+    for word (a test pins it), except two native texts:
+    `nested-calls-in-turn` points at the arrival-order scenario, and
+    `declared-limits` says the barrier ends a rerun only where an
+    unsupported input changes what it checks (review round 7); added are the
     four the acceptance lists (globals without effects, a sandbox ended
     from outside, one read for `earlier` as DE36b left it, JSON equality)
     and the other five of "Expected declared differences to Pi" (the

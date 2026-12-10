@@ -51,7 +51,6 @@ from test_durable_codemode_release import (  # noqa: F401 - fixtures
     rig_fixture,
 )
 from test_durable_codemode_replay import (
-    ARRIVAL,
     CLOCKED,
     DIVERGED,
     GLOBALS,
@@ -97,9 +96,13 @@ CLOSURE = {
     "src/pipy_harness/native/durable/codemode_tool.py",
     "src/pipy_harness/native/durable/tool_nested.py",
     "tests/durable/test_codemode_replay_fixture.py",
+    "tests/durable/test_codemode_journal_fixture.py",
     "tests/durable/test_codemode_replay_stress.py",
+    "tests/durable/test_durable_codemode_divergence.py",
     "tests/durable/test_durable_codemode_release.py",
     "tests/durable/test_durable_codemode_replay.py",
+    "tests/durable/test_durable_codemode_tool.py",
+    "tests/durable/test_durable_tool_search.py",
     "tests/fixtures/durable/codemode-replay-v1.expected.json",
 }
 # ``codemode-journal-v1``'s differences, as DE36a and DE36b left them
@@ -174,6 +177,18 @@ a = tools.gate({"v": 1})
 b = tools.echo({"v": 2})
 text(f"{a} {b}")
 """
+ARRIVAL_GATED = """\
+held = tools.gate.submit({"v": 1})
+found = search_tools("echo", limit=1)
+text(f"{found[0]['name']} {held.result()}")
+"""
+
+
+def _first_count_committed(event: str, value: Any) -> bool:
+    entries = value["entries"] if event == "journal" else []
+    return bool(entries) and entries[0].get("issuedAfter") is not None
+
+
 ADMITTED_KEY = 'tools.echo({"v": load("k") or "a"})\ntools.gate({"v": 1})\n'
 
 
@@ -186,6 +201,8 @@ class Scenario:
     store: dict[str, Any] = field(default_factory=dict)
     # Open the gate once the rerun launches a call.
     opens_gate: bool = False
+    # Open the gate at this event of the first attempt.
+    first_opens_gate: Callable[[str, Any], bool] | None = None
     # The stored text a divergence ends with.
     diverges: str | None = None
 
@@ -193,8 +210,12 @@ class Scenario:
 SCENARIOS: dict[str, Scenario] = {
     # One result journaled: the rerun replays it, releases and goes on live.
     "replay-sequential": Scenario(CLOCKED, lambda: entries_after(1)),
-    # Decision 12: the global issued after the slow call arrived first.
-    "replay-arrival-order": Scenario(ARRIVAL, lambda: entries_after(2)),
+    # Decision 12: the global issued after the gate call arrives first; the
+    # gate opens once the count after it is committed, so the journal holds
+    # the global (with its count), then the gate, on every run.
+    "replay-arrival-order": Scenario(
+        ARRIVAL_GATED, lambda: entries_after(2), first_opens_gate=_first_count_committed
+    ),
     # Globals from the journal, also with the start edited; None stays None.
     "replay-globals": Scenario(GLOBALS, lambda: entries_after(3), _edited_descriptions),
     # The gate admitted and running, nothing journaled: released at seq 0,
@@ -392,12 +413,13 @@ def test_the_manifest_is_closed_and_current():
 
 def test_the_journal_fixtures_differences_carry_over_unchanged():
     """``codemode-journal-v1``'s declared differences are this fixture's
-    too, word for word, except where a replay shows more (arrival order)."""
+    too, word for word, except where a replay shows more: arrival order,
+    and what the barrier catches of the declared limits."""
     ours = {d["id"]: d for d in _load(MANIFEST)["declared_differences"]}
     theirs = {d["id"]: d for d in _load(JOURNAL_MANIFEST)["declared_differences"]}
     assert set(theirs) == JOURNAL_DIFFERENCES
     for key, difference in theirs.items():
-        if key == "nested-calls-in-turn":
+        if key in ("nested-calls-in-turn", "declared-limits"):
             assert ours[key]["pi"] == difference["pi"]
             assert ours[key]["owner"] == difference["owner"]
             continue
@@ -448,7 +470,16 @@ def test_the_rerun_traces(rig, tmp_path, monkeypatch, gate, name):
         if event == "launch" and scenario.opens_gate:
             gate.opened.set()
 
-    port = Attempts(tmp_path, scenario.cut(), between, after=after)
+    inner = scenario.cut()
+
+    def cut(event: str, value: Any) -> bool:
+        if scenario.first_opens_gate is not None and scenario.first_opens_gate(
+            event, value
+        ):
+            gate.opened.set()
+        return inner(event, value)
+
+    port = Attempts(tmp_path, cut, between, after=after)
     port.rerun_hook = rerun_hook
     result = rig.run(scenario.code, port)
     (stored,) = port.of("rerun", "result")
