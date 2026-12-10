@@ -1210,9 +1210,11 @@ in its `pi.tool` task, which retire with it (`durable.codemode_docs`):
   `timeout_ms` when set, else plus the configured `wall_seconds`, else
   `null` for no time limit, DE36a), the DE34c discovery record's `tools`
   and `namespaces`, the globals, `maxOutputTokens`, the script `limits`
-  (every `ScriptLimits` field but `wall_seconds`, DE36a) and `store`. The worker starts from exactly that
+  (every `ScriptLimits` field but `wall_seconds`, DE36a) and `store` (the
+  durable store's values as that commit read them, DE37a, below). The worker starts from exactly that
   record, and the sandbox's fingerprint is committed into it before any
-  call is launched. `result` is the outcome the call decided, stored once.
+  call is launched. `result` is the outcome the call decided, stored once,
+  with a successful script's store writes as `pendingWrites` (DE37a).
 - **`pi.codemode.journal`.** One entry per delivered result, in delivery
   order: the call `id`, the clock value `at`, `issuedAfter` (the calls the
   script had made after processing it, once acknowledged) and, for a
@@ -1235,12 +1237,55 @@ checks the calls it holds against those an earlier attempt admitted and
 goes on live (DE36b). Every outcome an
 attempt stores ends the call's live nested calls in the same commit
 (DE36a2, [the attempt's end](#codemode-recovery-guide-de36d)).
-Result details, images, output files and the durable store are DE37's.
+Result details, images and output files are DE37b–d's.
 Tests: `tests/durable/test_durable_codemode_tool.py` (Memory, SQLite,
 reopen, SIGKILL before the first admission, after an admission before its
 result's journal commit, after a journal commit before its delivery, after
 a delivery before the next count commit, after the outcome). See the
 [work order](specs/2026-12-08-durable-de35-slices.md#de35b-decisions-2026-12-08).
+
+## The durable codemode store (DE37a)
+
+What scripts `store()` and `load()` lives in `pi.codemode.store` (Pi
+`CodemodeStoreDoc`), a document of the conversation: `{"values": {...}}`,
+rewindable, forked as of the fork's entry and checkpointed after 64
+deltas (historical reads and forks are unchanged by checkpoints).
+
+- **Pinned at the start.** A call's first commit copies the store's
+  values into `start.store`; the script's `load()` reads that copy, on the
+  first run and on every rerun, whatever another call wrote since.
+- **Written with the receipt.** A successful script's writes (deletes,
+  then sets) are stored with its result as `pendingWrites` and applied to
+  the store in the commit that saves the call's receipt, after `afterTool`
+  (the registration's `on_receipt` hook, which `_Tool.run` calls with
+  `completed` true only when the port returned a valid result that was not
+  an argument refusal). So an abort, a restart limit, a port that failed
+  or a receipt that rolled back before that commit leave the store
+  unchanged, as the model is told the call did not complete; a rerun
+  returns the stored result and its receipt applies the writes once. A
+  result `afterTool` rewrites to an error still applies them (the script
+  succeeded). A failed script, a divergence and every refusal change no
+  value. Pi applies the writes with the result; native with the receipt
+  (a declared difference).
+- **Values are JSON texts.** Each key maps to the JSON text `store()`
+  wrote, normalized by the host, so `1` and `1.0`, `0.0` and `-0.0` and
+  integers beyond 2^53 load as written. `store()` refuses a key or a
+  value holding a surrogate code point (`ValueError`), which the wire
+  could not carry unchanged; the ordinary codemode tool shares the
+  prelude and the refusal.
+- **Separate from the ordinary store.** The durable tool never reads or
+  writes `codemode-store` custom entries, and the ordinary loop never
+  reads `pi.codemode.store`; legacy import does not carry custom entries
+  over, so a session moved to the durable host starts with an empty store.
+
+Upgrade: the prelude changed, so a call interrupted under DE36 whose start
+recorded its fingerprint is refused on its rerun ("the sandbox changed
+since it started"); run the script again. One without a recorded
+fingerprint replays with its start's empty store.
+Tests: `tests/durable/test_durable_codemode_store.py` (Memory, SQLite
+reopened between steps, SIGKILL before the receipt, inside it, after it
+and before the result's commit). See the
+[work order](specs/2026-12-08-durable-de37-slices.md#de37a-decisions-2026-12-10).
 
 ## Codemode recovery guide (DE36d)
 

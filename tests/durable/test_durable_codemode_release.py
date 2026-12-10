@@ -44,6 +44,7 @@ from test_durable_codemode_replay import (
     edit,
     entries_after,
     output_of,
+    store_texts,
     stored_docs,
 )
 from test_durable_codemode_tool import (
@@ -124,7 +125,7 @@ def rig_fixture(
 
     def start_of(*args: Any, **kwargs: Any) -> dict[str, Any]:
         start = real_start_of(*args, **kwargs)
-        start["store"] = dict(rig.store)
+        start["store"] = store_texts(rig.store)
         return start
 
     monkeypatch.setattr(codemode_journal, "_start_of", start_of)
@@ -266,9 +267,9 @@ def test_a_rerun_without_entries_releases_at_its_first_acknowledgement(
     def change(run: dict[str, Any], journal: dict[str, Any]) -> None:
         assert journal["firstIssued"] == 2 and journal["entries"] == []
         if variant == "fewer":
-            run["start"]["store"] = {"v": 1, "two": False}
+            run["start"]["store"] = store_texts({"v": 1, "two": False})
         elif variant == "other":
-            run["start"]["store"] = {"v": 5, "two": True}
+            run["start"]["store"] = store_texts({"v": 5, "two": True})
 
     def between(api: Any) -> None:
         edit(change)(api)
@@ -314,7 +315,7 @@ a.result()
 """
 
     def change(run: dict[str, Any], journal: dict[str, Any]) -> None:
-        run["start"]["store"] = {"k": "x"}
+        run["start"]["store"] = store_texts({"k": "x"})
         journal["entries"] = []
 
     port = Attempts(tmp_path, entries_after(1), edit(change))
@@ -336,7 +337,7 @@ def test_a_rerun_making_a_call_admitted_with_other_arguments_diverges(rig, tmp_p
     rig.store["k"] = None
 
     def change(run: dict[str, Any], journal: dict[str, Any]) -> None:
-        run["start"]["store"] = {"k": "other"}
+        run["start"]["store"] = store_texts({"k": "other"})
         journal["entries"] = []
 
     port = Attempts(tmp_path, entries_after(1), edit(change))
@@ -424,7 +425,7 @@ def test_a_held_call_differing_only_in_json_spelling_diverges(
     seen: dict[str, Any] = {}
 
     def change(run: dict[str, Any], _journal: dict[str, Any]) -> None:
-        run["start"]["store"] = {"a": "same", "b": "same", which: how}
+        run["start"]["store"] = store_texts({"a": "same", "b": "same", which: how})
 
     def between(api: Any) -> None:
         edit(change)(api)

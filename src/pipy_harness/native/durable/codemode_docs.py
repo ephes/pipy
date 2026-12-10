@@ -1,25 +1,34 @@
 """The documents of a durable codemode call (DE35b; Pi durable 1.5.0
 ``codemode/codemode.ts``: ``CODEMODE_MODULE_VERSION``, ``Start``,
-``CodemodeRunDoc``, ``CodemodeJournalDoc``).
+``CodemodeRunDoc``, ``CodemodeJournalDoc``, ``CodemodeStoreDoc``).
 
-Both are scoped to the codemode call's tool task and retire with it when it
-settles (``checkpoint_when`` never checkpoints; terminal tasks retire their
-documents):
+The run and the journal are scoped to the codemode call's tool task and
+retire with it when it settles (``checkpoint_when`` never checkpoints;
+terminal tasks retire their documents):
 
 - ``pi.codemode.run``: ``start``, written once in the call's first commit
   (the module version, ``startedAt``, ``seed``, ``deadline``, the tools and
   namespaces of the DE34c discovery record, the globals,
-  ``maxOutputTokens``, the pinned script ``limits`` and the store's values;
+  ``maxOutputTokens``, the pinned script ``limits`` and the store's values
+  as the first commit read them from ``pi.codemode.store``;
   ``fingerprint`` once the sandbox reported it, before any call is
-  admitted), and ``result``, the
+  admitted), ``result``, the
   outcome the call decided, written once, so a rerun returns it without a
-  worker.
+  worker, and with a successful script's result its store writes,
+  ``pendingWrites`` (``deleted`` keys and ``set`` texts, DE37a).
 - ``pi.codemode.journal``: ``entries``, one per delivered result in
   delivery order (``id``, ``at``, ``issuedAfter`` once acknowledged, a
   global's ``global``: name, arguments and outcome, and a tool call the
   attempt refused by its arguments alone, ``refusal``: the tool's name and
   the refusal's text), and ``firstIssued``, the count after the script's
   first run.
+
+``pi.codemode.store`` (DE37a) belongs to the conversation: ``values``
+maps each key a script stored to the JSON text ``store()`` wrote, as the
+host normalized it (DE37 decision 4). It is rewindable, so a fork at an
+entry starts from the values as of that entry, and it is checkpointed
+after 64 deltas. Only the receipt of a call whose port completed applies a
+call's ``pendingWrites`` (:func:`apply_store_writes`, decision 3).
 
 ``deadline`` is the effective deadline, always present: ``startedAt`` plus
 ``timeout_ms`` when the script set it, else plus the configured
@@ -29,8 +38,9 @@ and the time left until ``deadline``, whatever is configured now (DE36
 decision 9). A start without either field was written before DE36a and is
 refused on a rerun.
 
-See ``docs/specs/2026-12-08-durable-de35-slices.md`` (DE35b) and
-``docs/specs/2026-12-08-durable-de36-slices.md`` (DE36a).
+See ``docs/specs/2026-12-08-durable-de35-slices.md`` (DE35b),
+``docs/specs/2026-12-08-durable-de36-slices.md`` (DE36a) and
+``docs/specs/2026-12-08-durable-de37-slices.md`` (DE37a).
 """
 
 from __future__ import annotations
@@ -40,7 +50,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import fields, replace
 from typing import Any
 
-from pipy_harness.native.codemode.outcome import ScriptLimits
+from pipy_harness.native.codemode.outcome import ScriptLimits, StoreWrites
 from pipy_harness.native.codemode.prelude import DISCOVERY_NAMES
 
 from .documents import Doc, define_doc
@@ -67,6 +77,17 @@ JOURNAL_DOC: Doc[Tree] = define_doc(
     lambda: {"entries": []},
     # The document retires with its task.
     checkpoint_when=lambda _value, _ops, _info: False,
+)
+
+# Pi ``CodemodeStoreDoc``: what scripts ``store()``, per conversation.
+STORE_DOC: Doc[Tree] = define_doc(
+    "pi.codemode.store",
+    1,
+    "conversation",
+    lambda: {"values": {}},
+    history="rewindable",
+    fork="asOf",
+    checkpoint_when=lambda _value, _ops, info: info.deltas_since_base >= 64,
 )
 
 # The run's globals: the discovery helpers, keyword arguments kept
@@ -151,6 +172,34 @@ def stored_result(text: str, is_error: bool) -> Tree:
     return {"output": [{"type": "text", "text": text}], "isError": is_error}
 
 
+def pending_writes(writes: StoreWrites) -> Tree | None:
+    """A successful script's store writes as ``pendingWrites`` holds them,
+    or ``None`` when it changed nothing."""
+
+    if not writes:
+        return None
+    return {"deleted": list(writes.deleted), "set": dict(writes.texts)}
+
+
+async def apply_store_writes(tx: Any, completed: bool) -> None:
+    """The codemode registration's receipt hook (DE37 decision 3): in the
+    commit that saves the call's receipt, apply the call's
+    ``pendingWrites`` to ``pi.codemode.store``, deletes then sets, only
+    when the port completed. A receipt is saved once, so they apply once."""
+
+    if not completed:
+        return
+    run = await tx.peek_doc(RUN_DOC)
+    pending = None if run is None else run.thaw().get("pendingWrites")
+    if not pending:
+        return
+    values = (await tx.doc(STORE_DOC))["values"]
+    for key in pending["deleted"]:
+        values.pop(key, None)
+    for key, text in pending["set"].items():
+        values[key] = text
+
+
 def result_text(stored: Mapping[str, Any]) -> str:
     """The text of a stored outcome."""
 
@@ -166,6 +215,9 @@ __all__ = [
     "JOURNAL_DOC",
     "LIMIT_FIELDS",
     "RUN_DOC",
+    "STORE_DOC",
+    "apply_store_writes",
+    "pending_writes",
     "pinned_limits",
     "result_text",
     "start_value",

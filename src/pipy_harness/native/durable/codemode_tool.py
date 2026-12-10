@@ -46,7 +46,7 @@ from .codemode_discovery import (
     discovery_record,
     section_tools,
 )
-from .codemode_docs import result_text
+from .codemode_docs import apply_store_writes, result_text
 from .codemode_journal import CodemodeCall, CodemodeCallSetup
 from .prompt import PromptInput, PromptSection
 from .registry import Extension
@@ -164,11 +164,16 @@ class DurableCodemodeTool:
 def codemode_registration(
     options: CodemodeToolOptions | None = None,
 ) -> ToolRegistration:
-    """The tool's replay-safe registration."""
+    """The tool's replay-safe registration; its receipt applies a
+    successful script's store writes (DE37a)."""
     from .tool_execution import ToolRegistration
 
     return ToolRegistration(
-        DurableCodemodeTool(options), IMPLEMENTATION, REVISION, "safe"
+        DurableCodemodeTool(options),
+        IMPLEMENTATION,
+        REVISION,
+        "safe",
+        on_receipt=apply_store_writes,
     )
 
 

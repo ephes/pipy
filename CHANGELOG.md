@@ -101,6 +101,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
   the compaction (`Compaction cancelled`). A refused abort shows the
   product's code and the run continues; Ctrl+C still disconnects without
   aborting. See `docs/durable-tui.md`.
+- The durable `codemode` tool keeps what scripts `store()` (DE37a): a
+  per-conversation store (`pi.codemode.store`) that a fork sees as of its
+  entry. A script loads the values as they were when its call started,
+  also after a restart, and keeps each value as written (`1` and `1.0`,
+  `-0.0`, integers beyond 2^53). A successful script's writes are applied
+  with the call's receipt, so an abort or a restart limit before it
+  keeps the store unchanged. Tool registrations gain an `on_receipt`
+  hook. `store()` now refuses keys and values holding surrogate code
+  points (`ValueError`), also in the ordinary codemode tool; a durable
+  call interrupted under the previous sandbox whose fingerprint was
+  recorded is refused on its rerun. See `docs/durable-tools.md`.
 - The ordinary SDK under the durable session policy (DE44c):
   `create_product_session` and `open_product_session` read
   `PIPY_DURABLE_DEFAULT` once and select through the DE44a selector. With

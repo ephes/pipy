@@ -202,10 +202,13 @@ class ToolCallRecord:
 class StoreWrites:
     """What a successful script changed with ``store()`` (Pi
     ``CodemodeStoreWrites``): the new value of each key it set, as a JSON
-    value, and the keys it deleted."""
+    value, the keys it deleted, and beside each value its normalized JSON
+    text (the guest's text parsed and written again with ``store_json``),
+    which the durable store keeps (DE37 decision 4)."""
 
     values: Mapping[str, Any] = field(default_factory=dict)
     deleted: tuple[str, ...] = ()
+    texts: Mapping[str, str] = field(default_factory=dict)
 
     def __bool__(self) -> bool:
         return bool(self.values or self.deleted)

@@ -1471,6 +1471,7 @@ def _store_writes(writes: object, snapshot: Mapping[str, str]) -> StoreWrites:
     changes = dict(_store_change(entry) for entry in writes)
     stored = dict(snapshot)
     values: dict[str, Any] = {}
+    texts: dict[str, str] = {}
     removed: list[str] = []
     for key, change in changes.items():
         if change is None:
@@ -1480,12 +1481,13 @@ def _store_writes(writes: object, snapshot: Mapping[str, str]) -> StoreWrites:
                 stored.pop(key, None)
                 removed.append(key)
         else:
-            values[key], stored[key] = change
+            values[key], texts[key] = change
+            stored[key] = texts[key]
     if values and sum(len(k) + len(t) for k, t in stored.items()) > (
         MAX_STORE_TOTAL_CHARS
     ):
         raise _violation("the guest's store writes exceed the store's limit")
-    return StoreWrites(values, tuple(removed))
+    return StoreWrites(values, tuple(removed), texts)
 
 
 def _store_change(entry: object) -> tuple[str, tuple[Any, str] | None]:

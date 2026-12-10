@@ -215,6 +215,11 @@ class ToolRegistration:
     # The tool's own output limits (Pi ``outputLimits``, DE24e2); not part
     # of the descriptor recovery compares.
     output_limits: OutputLimits | None = None
+    # ``on_receipt(tx, completed)``, awaited in the commit that saves a
+    # receipt ``_Tool.run`` built (DE37a); ``completed`` is true only when
+    # the port returned normally with a valid result that was no argument
+    # refusal, as seen before ``afterTool``. Not part of the descriptor.
+    on_receipt: Callable[[TaskTx, bool], Awaitable[None]] | None = None
 
 
 def builtin_registrations() -> Mapping[str, ToolRegistration]:
@@ -276,6 +281,7 @@ class _Registration:
     supported: bool
     # Stored output limits, ``None`` for the native bound.
     limits: Tree | None = None
+    on_receipt: Callable[[TaskTx, bool], Awaitable[None]] | None = None
 
 
 def _capture(name: str, raw: ToolRegistration) -> _Registration:
@@ -315,6 +321,8 @@ def _capture(name: str, raw: ToolRegistration) -> _Registration:
     limits = raw.output_limits
     if limits is not None and type(limits) is not OutputLimits:
         refuse()
+    if raw.on_receipt is not None and not callable(raw.on_receipt):
+        refuse()
     return _Registration(
         _PinnedPort(definition, raw.port.invoke, prepare),
         OwnedJson(descriptor),
@@ -322,6 +330,7 @@ def _capture(name: str, raw: ToolRegistration) -> _Registration:
         and source.reaches_tools is None
         and source.prepare_loadout is None,
         None if limits is None else limits.tree(),
+        raw.on_receipt,
     )
 
 
@@ -959,6 +968,8 @@ class _Tool:
     ) -> None:
         final = previous["intent"]
         admitted: list[OwnedJson] = []
+        # The port returned a valid result, not an argument refusal (DE37a).
+        completed = False
 
         async def attempt(tx: TaskTx, current: Tree) -> None:
             _same(current, previous)
@@ -1027,6 +1038,7 @@ class _Tool:
                 raise _ToolDomainFailure(
                     "invalid_result", retained, outcome.execution_seconds
                 ) from None
+            completed = not outcome.malformed_arguments
             outcome, output = await after_tool(
                 hooks,
                 call,
@@ -1101,6 +1113,8 @@ class _Tool:
             final["key"],
             outcome,
             output=output,
+            on_receipt=registration.on_receipt,
+            completed=completed,
         )
 
     async def receive(
@@ -1113,6 +1127,8 @@ class _Tool:
         outcome: ToolExecutionOutcome,
         *,
         output: Tree | None = None,
+        on_receipt: Callable[[TaskTx, bool], Awaitable[None]] | None = None,
+        completed: bool = False,
     ) -> None:
         saved = {
             "version": 1 if output is None else output["version"],
@@ -1131,6 +1147,8 @@ class _Tool:
             if output.snapshot().thaw():
                 refuse()  # A committed receipt is the first winner, never overwritten.
             output.update(saved)
+            if on_receipt is not None:
+                await on_receipt(tx, completed)
             return {
                 "status": "running",
                 "checkpoint": {"phase": "settle", "version": 1, "key": key},

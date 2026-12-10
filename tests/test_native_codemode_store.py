@@ -224,7 +224,9 @@ def test_the_run_line_carries_the_store_and_a_done_its_writes(
     assert outcome.ok, outcome.error
     assert outcome.output == ('{"b": "true", "n": "{\\"x\\":[1.5]}"}',)
     # A key written twice keeps its last value.
-    assert outcome.store_writes == StoreWrites({"a": 3, "c": {"d": None}}, ("b",))
+    assert outcome.store_writes == StoreWrites(
+        {"a": 3, "c": {"d": None}}, ("b",), {"a": "3", "c": '{"d":null}'}
+    )
 
 
 @pytest.mark.usefixtures("_spawned")
@@ -363,7 +365,9 @@ def test_a_real_script_loads_and_stores(paths: CodemodePaths) -> None:
     assert outcome.output == ("[41, 42, null, null]",)
     # 100k astral characters take 1.2 MB on the wire, over the line limit.
     assert outcome.store_writes == StoreWrites(
-        {"count": 42, "emoji": "\U0001f600" * 100_000}, ("gone",)
+        {"count": 42, "emoji": "\U0001f600" * 100_000},
+        ("gone",),
+        {"count": "42", "emoji": '"' + "\U0001f600" * 100_000 + '"'},
     )
 
 
@@ -384,7 +388,7 @@ def test_a_real_script_keeps_its_writes_on_an_early_exit(
     outcome = _run_real(paths, code)
     assert outcome.ok, (outcome.error, outcome.diagnostics)
     assert outcome.output == ("before",)
-    assert outcome.store_writes == StoreWrites({"k": 1})
+    assert outcome.store_writes == StoreWrites({"k": 1}, (), {"k": "1"})
 
 
 @pytest.mark.parametrize("end", ["raise ValueError('boom')", "import sys; sys.exit(1)"])
@@ -408,7 +412,7 @@ def test_a_real_script_without_a_store_starts_empty(
     outcome = _run_real(paths, "text(load('count') is None)\nstore('count', 1)\n")
     assert outcome.ok, (outcome.error, outcome.diagnostics)
     assert outcome.output == ("true",)
-    assert outcome.store_writes == StoreWrites({"count": 1})
+    assert outcome.store_writes == StoreWrites({"count": 1}, (), {"count": "1"})
 
 
 # --- the session's store -------------------------------------------------------------

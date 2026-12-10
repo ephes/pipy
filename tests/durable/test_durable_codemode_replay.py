@@ -44,6 +44,7 @@ from test_tool_boundaries import isolated
 
 from pipy_harness.native.codemode import deterministic
 from pipy_harness.native.codemode.outcome import ScriptLimits
+from pipy_harness.native.codemode.prelude import store_json
 from pipy_harness.native.codemode.source import parse_codemode_source
 from pipy_harness.native.durable import codemode_journal, tool_nested
 from pipy_harness.native.durable.codemode_discovery import discovery_record
@@ -267,13 +268,18 @@ def rig_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend: str):
 
     def start_of(*args: Any, **kwargs: Any) -> dict[str, Any]:
         start = real_start_of(*args, **kwargs)
-        start["store"] = dict(rig.store)
+        start["store"] = store_texts(rig.store)
         return start
 
     monkeypatch.setattr(codemode_journal, "_start_of", start_of)
     yield rig
     for session in rig.sessions:
         session.close(timeout=10)
+
+
+def store_texts(values: dict[str, Any]) -> dict[str, str]:
+    """A start's ``store``: each value's JSON text (DE37 decision 4)."""
+    return {key: store_json(value) for key, value in values.items()}
 
 
 def counter_clock(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -592,7 +598,7 @@ def test_a_journaled_call_answered_by_another_call_diverges(
     rig.store.update(first)
 
     def change(run: dict[str, Any], _journal: dict[str, Any]) -> None:
-        run["start"]["store"] = rerun
+        run["start"]["store"] = store_texts(rerun)
 
     port = Attempts(tmp_path, entries_after(1), edit(change))
     result = rig.run(SWITCH, port)
@@ -627,7 +633,7 @@ def test_another_fingerprint_ends_the_rerun_before_any_delivery(
     def change(run: dict[str, Any], journal: dict[str, Any]) -> None:
         changed_fingerprint(run, journal)
         if returns_at_once:
-            run["start"]["store"] = {"calls": False}
+            run["start"]["store"] = store_texts({"calls": False})
 
     seen: dict[str, Any] = {}
     port = Attempts(tmp_path, entries_after(1), edit(change))
@@ -847,7 +853,7 @@ text(f"{a} {b}")
 @needs_runtime
 def test_a_rerun_whose_time_runs_out_during_the_replay_times_out(rig, tmp_path):
     def change(run: dict[str, Any], _journal: dict[str, Any]) -> None:
-        run["start"]["store"] = {"spin": True}
+        run["start"]["store"] = store_texts({"spin": True})
         run["start"]["deadline"] = codemode_journal._now() + 5000
 
     port = Attempts(tmp_path, entries_after(1), edit(change))
@@ -961,7 +967,7 @@ def test_a_recorded_refusal_answered_otherwise_diverges(rig, tmp_path, rerun, ex
     rig.store.update({"echo": True, "bad": 1})
 
     def change(run: dict[str, Any], _journal: dict[str, Any]) -> None:
-        run["start"]["store"] = rerun
+        run["start"]["store"] = store_texts(rerun)
 
     port = Attempts(tmp_path, entries_after(2), edit(change))
     result = rig.run(REFUSED_SWITCH, port)
@@ -1003,7 +1009,7 @@ def test_an_admitted_key_replayed_with_refused_arguments_diverges(rig, tmp_path)
     rig.store["n"] = 0
 
     def change(run: dict[str, Any], _journal: dict[str, Any]) -> None:
-        run["start"]["store"] = {"n": 1}
+        run["start"]["store"] = store_texts({"n": 1})
 
     port = Attempts(tmp_path, entries_after(2), edit(change))
     result = rig.run(BEYOND, port)
@@ -1019,7 +1025,7 @@ def test_an_admitted_key_with_other_arguments_diverges(rig, tmp_path):
     rig.store["n"] = 0
 
     def change(run: dict[str, Any], _journal: dict[str, Any]) -> None:
-        run["start"]["store"] = {"n": 0.5}
+        run["start"]["store"] = store_texts({"n": 0.5})
 
     port = Attempts(tmp_path, entries_after(2), edit(change))
     result = rig.run(BEYOND.replace("(2**60 + 1)", "2"), port)
@@ -1264,7 +1270,7 @@ def test_idles_a_timed_out_run_never_dispatched_are_checked(rig, tmp_path, monke
 
     def change(run: dict[str, Any], journal: dict[str, Any]) -> None:
         journal["entries"][0]["issuedAfter"] = 5
-        run["start"]["store"] = {"spin": True}
+        run["start"]["store"] = store_texts({"spin": True})
         run["start"]["deadline"] = codemode_journal._now() + 5000
 
     port = Attempts(tmp_path, entries_after(2), edit(change))
@@ -1371,7 +1377,7 @@ def test_a_journaled_call_is_checked_also_when_the_run_ended_first(rig, tmp_path
 
     def change(run: dict[str, Any], journal: dict[str, Any]) -> None:
         assert [e["id"] for e in journal["entries"]] == [2, 1]
-        run["start"]["store"] = {"v": 2, "wait": False}
+        run["start"]["store"] = store_texts({"v": 2, "wait": False})
 
     port = Attempts(tmp_path, entries_after(2), edit(change))
 

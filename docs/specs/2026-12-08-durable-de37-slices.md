@@ -111,7 +111,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
-| DE37a | The durable store: `STORE_DOC` (`pi.codemode.store`, decision 1) in `durable/codemode_docs.py`; the first commit copies its values into `start.store` (decision 2); `_complete` commits the result with a successful script's writes as pending, and the receipt's commit applies them (`on_receipt`, decision 3); values stored as their JSON text and `store()` refusing surrogate code points in the prelude, with the host-Python matrix rerun (decision 4); no other outcome writes. Pi's store, fork and checkpoint cases. | DE36d | Open |
+| DE37a | The durable store: `STORE_DOC` (`pi.codemode.store`, decision 1) in `durable/codemode_docs.py`; the first commit copies its values into `start.store` (decision 2); `_complete` commits the result with a successful script's writes as pending, and the receipt's commit applies them (`on_receipt`, decision 3); values stored as their JSON text and `store()` refusing surrogate code points in the prelude, with the host-Python matrix rerun (decision 4); no other outcome writes. Pi's store, fork and checkpoint cases. | DE36d | Implemented (branch `durable-de37a-1210`, [decisions](#de37a-decisions-2026-12-10)) |
 | DE37b | The result mapping: Pi's `outcomeOf` complete from the stored nested output's diagnostics and bounded text (decision 6), `ToolError.structured_output` in the prelude and the outcome's `properties` on the wire (decision 7), `details.calls` on every stored outcome, rebuilt on a rerun (decision 8), `CODEMODE_MODULE_VERSION = 2` (decision 5); call-phase rejections keep their reason (decision 6); both fixtures rewritten and the host-Python matrix rerun (decisions 7, 15). | DE37a | Open |
 | DE37c | Pi's output: `durable/codemode_output.py` (`format_result`, decision 9), the registration's output limits, the recorded output directory and fixed file names (decision 10), images saved and labelled (decision 11), `details.fullOutputPath`, the stored result's image blocks; timeout and expiry outcomes in Pi's form (decision 12). | DE37b | Open |
 | DE37d | Evidence and docs: the pinned comparison `codemode-output-v1` of `formatResult` (decision 13), the native fixture rewritten, the declared differences, the store, result and output sections of the docs; P38 passes at branch level. | DE37c | Open |
@@ -634,6 +634,66 @@ Memory and SQLite (SQLite with a reopen between steps):
   is written; the ordinary session store test stays green.
 - **Fixtures.** Both codemode fixtures rewritten and rehashed (decision
   15).
+
+## DE37a decisions (2026-12-10)
+
+Implementation choices, recorded without an owner question:
+
+16. **The hook runs only from `_Tool.run`'s receipt.** `ToolRegistration`
+    gains `on_receipt(tx, completed)` (not part of the descriptor).
+    `_Tool.run` sets `completed` after the port returned and its result
+    passed `match_result` and `native_tool_output`, as
+    `not outcome.malformed_arguments`, before `afterTool`, and passes the
+    hook and `completed` to `_Tool.receive`, which awaits the hook after
+    `output.update(saved)` in the receipt's commit. Every other receipt
+    (recovery's interrupted or restart-limit receipt, a blocked or
+    rejected call) is written without the hook, so it is never a
+    completion. Reason: the provenance is known only on that path, and one
+    explicit parameter keeps the other paths unchanged.
+17. **`pendingWrites` is `{"deleted": [...], "set": {key: text}}`** in
+    `pi.codemode.run`, which retires with the call. The hook
+    (`codemode_docs.apply_store_writes`) reads it with `peek_doc` and
+    applies it to `tx.doc(STORE_DOC)`'s `values`, deletes then sets. A
+    receipt is saved once (a committed receipt refuses a second), so the
+    writes apply once; a receipt commit that rolls back takes them with it.
+18. **The pin reads the store without creating it.** The first commit
+    reads `STORE_DOC` with `peek_doc` and builds the start inside that
+    commit (`_start_of(..., store)`); a conversation without the document
+    pins `{}`. The clock reading and the seed stay outside the commit.
+19. **The texts reach the guest unchanged** through
+    `start_script(store_texts=...)`; `store=` keeps taking JSON values for
+    the ordinary tool. `StoreWrites.texts` holds the normalized text of
+    each set key beside its value.
+20. **The surrogate check is a strict UTF-8 encode** of the key and of the
+    value's JSON text (a deletion's key included), so the prelude imports
+    nothing new and the probes' module list stays as it was.
+21. **The checkpoint count.** `checkpoint_when` is
+    `info.deltas_since_base >= 64`: the first write is the base, the next
+    64 are deltas and the 66th write is a new base; as-of reads and forks
+    at an earlier entry return the same values after it (tested).
+22. **Fixtures.** Both codemode fixtures were rewritten (the prelude hash
+    in every fingerprint; the identity-ordered set probe of
+    `codemode-journal-v1` moves with the prelude's allocations; the
+    replay fixture's start stores are texts) and every manifest pinning a
+    changed file was rehashed. The declared difference `result-and-store`
+    is narrowed to what DE37b–c still own (owner `DE37c`); the
+    receipt-time writes and the text form are DE37d's declared
+    differences to add (table above).
+23. **The abort case** uses `TaskScheduler.aabort_conversation` from a
+    thread while the codemode port holds its stored result: the public
+    task abort refuses a generation root, and the conversation abort is
+    the path a host takes.
+
+Host-Python matrix (DE35 decision 33, rerun for the prelude change): the
+DE35a, DE35b and DE35c test files and `test_durable_codemode_store.py`
+pass under CPython 3.11.15, 3.12.15, 3.13.12, 3.14.10 and 3.15.2
+(`uv run --python 3.1x`, each in its own environment, wasmtime 49.0.0):
+110 passed and the two Pi-source checks skipped in each (2026-12-10).
+Under 3.11 the package did not import on main (DE39d's `_Execution.names`
+had a `MappingProxyType` default, which 3.11's dataclasses refuse as
+mutable); a separate commit gives it a `default_factory`, and the matrix
+ran with it. One 3.12 run had one failure that three reruns did not
+reproduce.
 
 ## DE37b acceptance
 

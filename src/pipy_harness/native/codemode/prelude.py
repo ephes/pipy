@@ -554,12 +554,15 @@ class ScriptStore:
     """``store(key, value)`` and ``load(key)`` (Pi's prelude).
 
     Both are synchronous and work on a snapshot of JSON text: what the host
-    read from the session branch when the script started. ``writes()``
+    read from the session branch (the durable tool: its pinned start) when
+    the script started. ``writes()``
     reports what the script changed, for the host to keep when the script
     succeeds. ``store(key, None)`` (or ``store(key)``) deletes a key, which
     is Pi's ``store(key, undefined)``; so ``None`` is never stored at the
     top level, and ``load`` returns ``None`` for a key that is not there.
-    Deleting a key the snapshot does not have is no write.
+    Deleting a key the snapshot does not have is no write. A key or a
+    value's JSON text holding a surrogate code point is refused with
+    ``ValueError`` before anything is recorded (DE37 decision 4).
     """
 
     __slots__ = ("_chars", "_initial", "_stored", "_writes")
@@ -576,6 +579,7 @@ class ScriptStore:
         this branch; ``None`` deletes the key."""
 
         key = _store_key("store", key)
+        _no_surrogates(key)
         previous = len(key) + len(self._stored[key]) if key in self._stored else 0
         if value is None:
             if self._stored.pop(key, None) is not None:
@@ -591,6 +595,7 @@ class ScriptStore:
             raise TypeError(
                 f"store({_quoted(key)}) value is not JSON-serializable: {exc}"
             ) from None
+        _no_surrogates(text)
         if len(text) > MAX_STORE_VALUE_CHARS:
             raise ValueError(
                 f"store({_quoted(key)}) value has {len(text)} characters of JSON, "
@@ -625,6 +630,20 @@ def _store_key(name: str, key: object) -> str:
     if not isinstance(key, str):
         raise TypeError(f"{name}() key must be a string")
     return key
+
+
+def _no_surrogates(text: str) -> None:
+    """Refuse a key or a value's JSON text holding a code point in
+    U+D800-U+DFFF: none survives the wire to the host as written (DE37
+    decision 4)."""
+
+    try:
+        # Strict UTF-8 encodes every code point but these.
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError(
+            "store() keys and values cannot hold surrogate code points"
+        ) from None
 
 
 def _quoted(key: str) -> str:

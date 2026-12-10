@@ -61,6 +61,7 @@ from test_durable_codemode_replay import (
     counter_clock,
     edit,
     entries_after,
+    store_texts,
     stored_docs,
 )
 from test_durable_codemode_tool import needs_runtime, nested_keys, runs
@@ -170,7 +171,7 @@ def _edited_descriptions(run: dict[str, Any], _journal: dict[str, Any]) -> None:
 
 def _store(value: dict[str, Any], *, entries: bool = True) -> Callable[..., None]:
     def change(run: dict[str, Any], journal: dict[str, Any]) -> None:
-        run["start"]["store"] = value
+        run["start"]["store"] = store_texts(value)
         if not entries:
             journal["entries"] = []
 

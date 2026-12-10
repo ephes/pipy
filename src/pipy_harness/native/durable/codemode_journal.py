@@ -11,8 +11,12 @@ Pi durable 1.5.0 (pin ``f9a26365``) ``codemode/codemode.ts``
 (``codemode/deterministic.py``).
 
 - **The start is pinned.** The call's first commit writes ``start`` into
-  ``pi.codemode.run`` (``codemode_docs.start_value``) unless it is there;
-  the worker starts from exactly that record.
+  ``pi.codemode.run`` (``codemode_docs.start_value``) unless it is there,
+  with the conversation's ``pi.codemode.store`` values as that commit
+  reads them (DE37a); the worker starts from exactly that record.
+- **The store follows the receipt (DE37a).** A successful script's writes
+  are stored with its result as ``pendingWrites``; the registration's
+  receipt hook applies them (``codemode_docs.apply_store_writes``).
 - **The fingerprint gates everything.** The sandbox reports its
   fingerprint before the script runs; it is committed into ``start`` before
   any call is launched or result delivered.
@@ -98,6 +102,8 @@ from .codemode_docs import (
     GLOBALS,
     JOURNAL_DOC,
     RUN_DOC,
+    STORE_DOC,
+    pending_writes,
     pinned_limits,
     stored_result,
 )
@@ -245,10 +251,7 @@ class CodemodeCall:
         """Run the call's attempt; its stored outcome."""
 
         self._loop = asyncio.get_running_loop()
-        now = _now()
-        fresh_start = _start_of(
-            now, secrets.randbits(32), self._setup, timeout_ms, max_output_tokens
-        )
+        now, seed = _now(), secrets.randbits(32)
 
         async def pin(tx: Any) -> Tree:
             run = await tx.doc(RUN_DOC)
@@ -257,7 +260,16 @@ class CodemodeCall:
                 return {"done": state["result"]}
             rerun = "start" in state
             if not rerun:
-                run["start"] = fresh_start
+                # The store as this commit reads it is the start's (DE37a).
+                store = await tx.peek_doc(STORE_DOC)
+                run["start"] = _start_of(
+                    now,
+                    seed,
+                    self._setup,
+                    timeout_ms,
+                    max_output_tokens,
+                    {} if store is None else store.thaw()["values"],
+                )
             journal = await tx.doc(JOURNAL_DOC)
             return {
                 "start": run.snapshot().thaw()["start"],
@@ -326,7 +338,7 @@ class CodemodeCall:
             started_at=start["startedAt"],
             seed=start["seed"],
             tools=_declared(start),
-            store=start["store"],
+            store_texts=start["store"],
             limits=limits,
             paths=setup.paths,
             on_started=lambda fingerprint: soon(self._on_started, fingerprint),
@@ -544,11 +556,13 @@ class CodemodeCall:
     def _diverge(self, message: str) -> None:
         self._end(DIVERGED + message, message)
 
-    async def _decide(self, decided: Tree) -> Tree:
+    async def _decide(self, decided: Tree, pending: Tree | None = None) -> Tree:
         """Store an outcome the call decided, once (Pi ``decide``), in the
         attempt's closing commit (decision 4 (c), (d)): after every launched
         call passed its admission and the pump's commit in flight landed,
         and together with the end of every live nested child of the call.
+        ``pending`` is a successful script's store writes, stored with it as
+        ``pendingWrites`` for the receipt to apply (DE37 decision 3).
         A cancellation of that commit, or a host that is closing, stores
         nothing (``CodemodeCallCancelled``); any other failure fails the
         session, so nothing waits on a live child."""
@@ -561,6 +575,8 @@ class CodemodeCall:
             run = await tx.doc(RUN_DOC)
             if "result" not in run:
                 run["result"] = decided
+                if pending is not None:
+                    run["pendingWrites"] = pending
             caller = await tx._tx.task(tx._task_id)
             await tool_nested.end_nested(tx, caller.to_tree(), restart=False)
             return cast(Tree, run.snapshot().thaw()["result"])
@@ -590,13 +606,17 @@ class CodemodeCall:
             await asyncio.wait(waits)
 
     async def _complete(self, outcome: ScriptOutcome) -> Tree:
-        """The script's own outcome, stored once (Pi ``complete``). DE37
-        stores the store writes with it and formats Pi's output."""
+        """The script's own outcome, stored once (Pi ``complete``) with a
+        successful script's store writes as pending (DE37a); DE37c formats
+        Pi's output."""
 
         formatted = format_result(
             outcome, max_output_tokens=self._start["maxOutputTokens"]
         )
-        return await self._decide(stored_result(formatted.text, formatted.is_error))
+        return await self._decide(
+            stored_result(formatted.text, formatted.is_error),
+            pending_writes(outcome.store_writes) if outcome.ok else None,
+        )
 
     # -- the run's callbacks, on the loop ---------------------------------------------
 
@@ -1212,6 +1232,7 @@ def _start_of(
     setup: CodemodeCallSetup,
     timeout_ms: int | None,
     max_output_tokens: int,
+    store: Mapping[str, str],
 ) -> Tree:
     from .codemode_docs import start_value
 
@@ -1221,8 +1242,7 @@ def _start_of(
         record=setup.record,
         timeout_ms=timeout_ms,
         max_output_tokens=max_output_tokens,
-        # DE37 brings the durable store (``pi.codemode.store``).
-        store={},
+        store=store,
         limits=setup.limits,
     )
 

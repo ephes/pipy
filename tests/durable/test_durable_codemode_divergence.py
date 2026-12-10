@@ -69,6 +69,7 @@ from test_durable_codemode_replay import (
     edit,
     entries_after,
     output_of,
+    store_texts,
     stored_docs,
 )
 from test_durable_codemode_tool import (
@@ -117,7 +118,7 @@ def rig_fixture(
 
     def start_of(*args: Any, **kwargs: Any) -> dict[str, Any]:
         start = real_start_of(*args, **kwargs)
-        start["store"] = dict(rig.store)
+        start["store"] = store_texts(rig.store)
         return start
 
     monkeypatch.setattr(codemode_journal, "_start_of", start_of)
@@ -204,7 +205,7 @@ def test_a_diverging_replay_admits_no_call_even_one_never_made_before(rig, tmp_p
 
     def change(run: dict[str, Any], journal: dict[str, Any]) -> None:
         assert journal["firstIssued"] == 2
-        run["start"]["store"] = {"more": True}
+        run["start"]["store"] = store_texts({"more": True})
 
     def between(api: Any) -> None:
         edit(change)(api)
@@ -241,7 +242,7 @@ def test_a_global_where_an_earlier_attempt_admitted_a_tool_call_diverges(rig, tm
 
     def change(run: dict[str, Any], journal: dict[str, Any]) -> None:
         assert journal["firstIssued"] == 1 and journal["entries"] == []
-        run["start"]["store"] = {"g": True}
+        run["start"]["store"] = store_texts({"g": True})
 
     def between(api: Any) -> None:
         edit(change)(api)
@@ -290,7 +291,7 @@ def test_every_held_call_is_checked_before_any_of_them_launches(rig, tmp_path):
     seen: dict[str, Any] = {}
 
     def change(run: dict[str, Any], _journal: dict[str, Any]) -> None:
-        run["start"]["store"] = {"c": 4}
+        run["start"]["store"] = store_texts({"c": 4})
 
     def between(api: Any) -> None:
         edit(change)(api)
@@ -319,7 +320,7 @@ def test_a_divergence_at_large_arguments_stores_the_cut_text(rig, tmp_path):
     code = 'text(tools.echo({"v": load("v")}))\n'
 
     def change(run: dict[str, Any], _journal: dict[str, Any]) -> None:
-        run["start"]["store"] = {"v": "x" * 99_992}
+        run["start"]["store"] = store_texts({"v": "x" * 99_992})
 
     port = Attempts(tmp_path, entries_after(1), edit(change))
     result = rig.run(code, port)
@@ -362,7 +363,7 @@ def test_a_rerun_ending_where_it_went_on_before_diverges(rig, tmp_path, count):
         assert journal["entries"][0]["issuedAfter"] == 2
         if count == "removed":
             del journal["entries"][0]["issuedAfter"]
-        run["start"]["store"] = {"stop": True}
+        run["start"]["store"] = store_texts({"stop": True})
 
     port = Attempts(tmp_path, entries_after(2), edit(change))
     result = rig.run(EARLY, port)
@@ -402,7 +403,7 @@ def test_a_rerun_without_entries_ending_in_its_first_run_diverges(rig, tmp_path)
 
     def change(run: dict[str, Any], journal: dict[str, Any]) -> None:
         assert journal["firstIssued"] == 1 and journal["entries"] == []
-        run["start"]["store"] = {"stop": True}
+        run["start"]["store"] = store_texts({"stop": True})
 
     port = Attempts(tmp_path, admitted_both(1), edit(change))
     result = rig.run(FIRST_RUN, port)
@@ -419,7 +420,7 @@ def test_a_rerun_ending_early_with_another_fingerprint_is_the_fingerprint_refusa
     rig.store["stop"] = False
 
     def change(run: dict[str, Any], _journal: dict[str, Any]) -> None:
-        run["start"]["store"] = {"stop": True}
+        run["start"]["store"] = store_texts({"stop": True})
         run["start"]["fingerprint"] = "another sandbox"
 
     port = Attempts(tmp_path, entries_after(2), edit(change))

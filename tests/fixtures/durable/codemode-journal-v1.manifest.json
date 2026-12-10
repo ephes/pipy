@@ -11,21 +11,21 @@
     "packages/durable/test/codemode.test.ts": "5b176b07a22cb794b15dd5ea17cd59cc5fd7d68521a5fbbc85da0835bff1d417"
   },
   "closure": {
-    "src/pipy_harness/native/codemode/deterministic.py": "9a96ad53cc4763030d0bc3f74eb1385b4821ea53ec2f3dc0d36d52321f2c6136",
-    "src/pipy_harness/native/codemode/host.py": "0983b0a7435ad75951ea7b03f631e311ed003e578d6c80885005b5c039c95b36",
-    "src/pipy_harness/native/codemode/outcome.py": "679dbef64dcf8eafc39afd8170853eaca5eb07971e7643b292b6662b2e193daf",
-    "src/pipy_harness/native/codemode/prelude.py": "7177ae0337e21c944cab78e2a1a96ba3bcdb631fae99131fca5f4fd58d3f6a43",
+    "src/pipy_harness/native/codemode/deterministic.py": "d24fe5543a9ddc6abed9c09c883f0f59599fb6dee6218fed863cbe133e5a99fd",
+    "src/pipy_harness/native/codemode/host.py": "b38c4e3fba56c23fd5a37e2df56a0e7adce7d3dc6ed091465eef0718c6ef11c7",
+    "src/pipy_harness/native/codemode/outcome.py": "4187360fd3f518e6b89db6f451688400bfb8488b2a4a4a16dd48d334cd9bf200",
+    "src/pipy_harness/native/codemode/prelude.py": "b00722193507b01ca22db7ba0907a58f87d2d0025ef9945e131b84f5e724ea4c",
     "src/pipy_harness/native/codemode/result.py": "5562b918ef431107441615b026bcd00f7eab242639db8f81b1f4018ef598aa38",
     "src/pipy_harness/native/codemode/runtime.py": "c1d32b808d4243c2b532f83df2ef8fc4c4ef78e2ece28704cb3d6036c48748bd",
     "src/pipy_harness/native/codemode/worker.py": "9866d8517f7f5501ab2db656b261adfe6773186ce3e5bf06cfe41d308d916288",
     "src/pipy_harness/native/durable/codemode_discovery.py": "07bcc0a40ea0163580c97c5187f50511fb49a9f1b65f37cb97477a66784d8df1",
-    "src/pipy_harness/native/durable/codemode_docs.py": "b5971b42766cb35c53460054218215e4beff0d215df6c6ae530a51596dd02121",
-    "src/pipy_harness/native/durable/codemode_journal.py": "c1846ba742b63706e7019ee47e1721a13da98ef3bcac5f9a77442e4f4782b1cb",
-    "src/pipy_harness/native/durable/codemode_tool.py": "1dd3f73335c90a78cdfec34080d14161449afbd5a22b29f014c0f008b52ad91a",
+    "src/pipy_harness/native/durable/codemode_docs.py": "c5791cf9ea48f1a3342787b43356b07ce90582839e67e90b3b9b5d78bf9f148b",
+    "src/pipy_harness/native/durable/codemode_journal.py": "0bfbbd3c5e24e80912bb68c0ca650bd05ed27c6e2f0cd259bb863066883db48d",
+    "src/pipy_harness/native/durable/codemode_tool.py": "5fbebd3f57c68a412f87e985eeab6fda67b7be1221e5cf7dc7fb3173bbcc59d4",
     "src/pipy_harness/native/durable/tool_nested.py": "de72d5a8d5547baed3a43138527146efc75d452d274bcbc52b7f49d71f95671f",
     "tests/durable/test_codemode_journal_fixture.py": "a9c27a715ea9cf568506854617fbbeb03d77220079d8af81d4f2c42e0c52d225",
     "tests/durable/test_durable_codemode_tool.py": "f9f41826f87c68cb8c7ec94b81affbec65f49c60b47ba58af7ecd4d6266fedfc",
-    "tests/fixtures/durable/codemode-journal-v1.expected.json": "0feeca063e9769c46e43056e19c0354366c58d066a4b7f408b6d22b3684a4791"
+    "tests/fixtures/durable/codemode-journal-v1.expected.json": "69a16c089dbbcc1c16b11c07a8ca77ab278811cd9293bd6ce0ab309421c86bce"
   },
   "declared_differences": [
     {
@@ -106,8 +106,8 @@
         "source": "packages/durable/src/codemode/codemode.ts",
         "text": "The outcome carries `details.calls`, output files and images (`output.ts`), and the store writes commit with it."
       },
-      "native": "The stored outcome is the text of the ordinary result layout (with the real wall time) and `isError`; `start.store` is `{}` and `store()` writes are not kept.",
-      "owner": "DE37"
+      "native": "The stored outcome is the text of the ordinary result layout (with the real wall time) and `isError`, without `details`, output files or images; `start.store` holds the conversation's `pi.codemode.store` values as the call's first commit read them, each as its JSON text, and a successful script's writes are stored with the outcome as `pendingWrites` and applied to `pi.codemode.store` in the commit that saves the call's receipt (DE37a).",
+      "owner": "DE37c"
     },
     {
       "id": "error-properties",

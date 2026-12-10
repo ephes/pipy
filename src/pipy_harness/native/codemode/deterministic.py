@@ -253,6 +253,7 @@ def start_script(
     on_finished: Callable[[], None] | None = None,
     tools: Iterable[ScriptTool | DeclaredTool] = (),
     store: Mapping[str, Any] | None = None,
+    store_texts: Mapping[str, str] | None = None,
     limits: ScriptLimits | None = None,
     cancel: threading.Event | None = None,
     paths: CodemodePaths | None = None,
@@ -272,6 +273,10 @@ def start_script(
     error, the worker's exit, a cancel), before the worker is killed and
     before ``finished`` turns true; a run that ends before its worker
     starts calls it before its outcome is set. It must not block.
+
+    ``store`` is the store's JSON values; ``store_texts``, when given, is
+    the store as the JSON text of each value, handed to the guest unchanged
+    (the durable store's pinned texts, DE37a).
     """
 
     if (
@@ -296,7 +301,13 @@ def start_script(
         run._finishing()
         run.outcome.set_result(ScriptOutcome(early))
         return run
-    snapshot = host._store_snapshot(store or {})
+    # The durable tool passes its pinned texts, taken unchanged (DE37
+    # decision 4); ``store`` holds JSON values, written as ``store()`` would.
+    snapshot = (
+        dict(store_texts)
+        if store_texts is not None
+        else host._store_snapshot(store or {})
+    )
     body = host._encode(
         {"type": "run", "code": code, "tools": records, "store": snapshot}
     ).rstrip(b"\n")

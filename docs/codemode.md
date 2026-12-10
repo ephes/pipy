@@ -294,13 +294,23 @@ text([issue["title"] for issue in page["issues"]])
   without escaping non-ASCII characters) and all keys and values together
   1,048,576. A value over the limit, or a write that would fill the store
   over it, raises `ValueError`; a key that is not a `str` and a value that is
-  not JSON (`NaN` included) raise `TypeError`. The store is for small state
-  such as ids and cursors, not for data.
+  not JSON (`NaN` included) raise `TypeError`. A key or a value holding a
+  surrogate code point (U+D800–U+DFFF, such as a lone `"\ud800"`) raises
+  `ValueError` before anything is kept: it would not reach the session
+  unchanged. The store is for small state such as ids and cursors, not for
+  data.
+- The durable `codemode` tool keeps its own store, per conversation
+  (`pi.codemode.store`): a script loads the values as they were when its
+  call started, also after a restart, and a successful script's writes are
+  kept when its result is (see
+  [durable tools](durable-tools.md#the-durable-codemode-store-de37a)). It
+  does not read or write `codemode-store` entries.
 
 Different from Pi: `None` deletes a key, where Pi deletes with `undefined`
 and can store `null`; deleting a key the session's store does not have
-writes no entry; sizes count Python characters, not UTF-16 units; and `NaN`
-is refused, where Pi stores `null`.
+writes no entry; sizes count Python characters, not UTF-16 units; `NaN`
+is refused, where Pi stores `null`; and strings with surrogate code points
+are refused.
 
 ### Images
 
