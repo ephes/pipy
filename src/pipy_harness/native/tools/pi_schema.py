@@ -42,6 +42,7 @@ import operator
 import re
 from collections.abc import Callable, Mapping
 from typing import Any, TypeGuard
+from urllib.parse import unquote
 
 from pipy_harness.native.tools.base import ToolArgumentError
 from pipy_harness.native.tools.foreign_schema import (
@@ -137,8 +138,12 @@ class _PiValidator(_Validator):
     2020-12, pi-schema's exact ``multipleOf``, and a local `$ref` that names
     nothing refuses the value at its place (``unresolvedRefs: "reject"``)."""
 
-    __slots__ = ()
+    __slots__ = ("_anchors",)
     _reads_dialect = False
+
+    def __init__(self, tool_name: str, root: Mapping[str, Any]) -> None:
+        super().__init__(tool_name, root)
+        self._anchors: dict[str, Mapping[str, Any]] | None = None
 
     @staticmethod
     def _multiple(value: float, divisor: float) -> bool:
@@ -166,6 +171,90 @@ class _PiValidator(_Validator):
 
     def target(self, schema: Mapping[str, Any]) -> object:
         return self._ref_target(schema)
+
+    def _resolve_ref(self, ref: object) -> object:
+        """A JSON Pointer as `_Validator` resolves it, or a named anchor
+        (``$anchor``, ``$dynamicAnchor``) of the root resource, as
+        pi-schema's resolver indexes them."""
+
+        if isinstance(ref, str) and ref.startswith("#"):
+            fragment = unquote(ref[1:])
+            if fragment and not fragment.startswith("/"):
+                return self._anchor_index().get(fragment, _MISSING)
+        return super()._resolve_ref(ref)
+
+    def _anchor_index(self) -> dict[str, Mapping[str, Any]]:
+        if self._anchors is None:
+            self._anchors = _anchors_of(self._root, self._scoped)
+        return self._anchors
+
+    def _skips_a_keyword(self, schema: Mapping[str, Any]) -> bool:
+        """A local `$ref` that names nothing is decided (it refuses every
+        value), not skipped; the schema's other keywords still count."""
+
+        if not self.unresolved(schema):
+            return super()._skips_a_keyword(schema)
+        drop = {"$ref", "$id"} if schema is self._root else {"$ref"}
+        return super()._skips_a_keyword(
+            {key: item for key, item in schema.items() if key not in drop}
+        )
+
+
+# pi-schema's resolver indexes anchors through these keywords only.
+_INDEXED_SCHEMA_KEYWORDS = (
+    "additionalProperties",
+    "propertyNames",
+    "contains",
+    "not",
+    "if",
+    "then",
+    "else",
+    "unevaluatedProperties",
+    "unevaluatedItems",
+    "additionalItems",
+    "contentSchema",
+    "items",
+)
+_INDEXED_MAP_KEYWORDS = (
+    "properties",
+    "patternProperties",
+    "$defs",
+    "definitions",
+    "dependentSchemas",
+    "dependencies",
+)
+_INDEXED_LIST_KEYWORDS = ("allOf", "anyOf", "oneOf", "prefixItems", "items")
+
+
+def _anchors_of(
+    root: Mapping[str, Any], scoped: set[int]
+) -> dict[str, Mapping[str, Any]]:
+    """The named anchors of the root resource (none under a nested `$id`,
+    whose anchors belong to that resource), each schema visited once."""
+
+    anchors: dict[str, Mapping[str, Any]] = {}
+    seen: set[int] = set()
+    pending: list[object] = [root]
+    while pending:
+        node = pending.pop()
+        if not _is_schema_object(node) or id(node) in seen or id(node) in scoped:
+            continue
+        seen.add(id(node))
+        for keyword in ("$anchor", "$dynamicAnchor"):
+            name = node.get(keyword)
+            if isinstance(name, str):
+                anchors.setdefault(name, node)
+        children: list[object] = [node.get(key) for key in _INDEXED_SCHEMA_KEYWORDS]
+        for key in _INDEXED_MAP_KEYWORDS:
+            mapping = node.get(key)
+            if _is_schema_object(mapping):
+                children.extend(mapping.values())
+        for key in _INDEXED_LIST_KEYWORDS:
+            listed = node.get(key)
+            if isinstance(listed, list):
+                children.extend(listed)
+        pending.extend(reversed(children))
+    return anchors
 
 
 def _pi_is_multiple(value: float, divisor: float) -> bool:
@@ -225,6 +314,7 @@ def _is_array_index(key: str) -> bool:
         key.isascii()
         and key.isdigit()
         and (key == "0" or not key.startswith("0"))
+        and len(key) <= 10
         and int(key) < 2**32 - 1
     )
 
@@ -240,7 +330,7 @@ def _pattern_entries(schema: Mapping[str, Any]) -> list[tuple[str, object]]:
     patterns = schema.get("patternProperties")
     if not _is_schema_object(patterns):
         return []
-    return [(str(pattern), item) for pattern, item in patterns.items()]
+    return [(str(pattern), patterns[pattern]) for pattern in _js_keys(patterns)]
 
 
 def _js_is_number(value: object) -> bool:
@@ -380,7 +470,8 @@ class _PiCoercer:
         value = out.original
         required = schema.get("required")
         required_names = set(required) if isinstance(required, list) else set()
-        for key, property_schema in properties.items():
+        for key in _js_keys(properties):
+            property_schema = properties[key]
             if key not in value:
                 continue
             is_ref = _is_schema_object(property_schema) and isinstance(
@@ -599,9 +690,9 @@ class _PiCoercer:
         patterns = _pattern_entries(schema)
         additional = schema.get("additionalProperties")
         out = _CopyOnWrite(value)
-        for key, property_schema in properties.items():
+        for key in _js_keys(properties):
             if key in value:
-                out.put(key, self._coerce_types(value[key], property_schema))
+                out.put(key, self._coerce_types(value[key], properties[key]))
         for key in _js_keys(value):
             matched = key in properties
             for pattern, item_schema in patterns:
@@ -735,6 +826,8 @@ def _try_number(value: object) -> tuple[object] | None:
     return None
 
 
+# Digits of the largest safe integer (9007199254740991).
+_SAFE_DIGITS = 16
 _BIGINT_SUFFIXED = re.compile(r"-?(?:0|[1-9][0-9]*)n")
 _BIGINT_FRACTION = re.compile(r"-?(?:0|[1-9][0-9]*)\.[0-9]+")
 _BIGINT_WHOLE = re.compile(r"-?(?:0|[1-9][0-9]*)")
@@ -742,8 +835,11 @@ _BIGINT_WHOLE = re.compile(r"-?(?:0|[1-9][0-9]*)")
 
 def _big_int_of_string(value: str) -> int | None:
     """TypeBox's ``TryBigInt`` of a string: ``12n``, ``12.5`` (truncated)
-    or ``12``."""
+    or ``12``. Text of more digits than any safe integer has is out of
+    range; it is not converted (Python bounds ``int`` of long text)."""
 
+    if len(value.lstrip("-").split(".")[0].rstrip("n")) > _SAFE_DIGITS:
+        return None
     if _BIGINT_SUFFIXED.fullmatch(value):
         return int(value[:-1])
     if _BIGINT_FRACTION.fullmatch(value):
@@ -1044,7 +1140,7 @@ class _PiExplainer:
         for name in required if isinstance(required, list) else ():
             if isinstance(name, str) and name not in value:
                 out.append((_pointer(path, name), "missing"))
-        for name in properties:
+        for name in _js_keys(properties):
             if name in value:
                 self._walk(properties[name], value[name], _pointer(path, name), out)
         for name in _js_keys(value):
@@ -1094,7 +1190,8 @@ class _PiExplainer:
         for keyword in ("dependentRequired", "dependencies"):
             if _is_schema_object(node.get(keyword)):
                 dependencies.update(node[keyword])
-        for name, rule in dependencies.items():
+        for name in _js_keys(dependencies):
+            rule = dependencies[name]
             if name not in value:
                 continue
             if not isinstance(rule, list):
@@ -1108,7 +1205,8 @@ class _PiExplainer:
             )
         schemas = node.get("dependentSchemas")
         if _is_schema_object(schemas):
-            for name, rule in schemas.items():
+            for name in _js_keys(schemas):
+                rule = schemas[name]
                 if name in value:
                     self._walk(rule, value, path, out)
 
@@ -1226,7 +1324,7 @@ class _PiExplainer:
             first.get("properties")
         ):
             return None
-        for key in first["properties"]:
+        for key in _js_keys(first["properties"]):
             values = []
             for node in resolved:
                 properties = (

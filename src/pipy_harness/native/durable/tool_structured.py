@@ -23,6 +23,7 @@ The schema check is pi-schema's as ``tools.foreign_schema`` ports it
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
@@ -150,6 +151,21 @@ class HarnessExecutor(ToolExecutor):
             return ToolExecutionOutcome(
                 self.error_result(call, str(error)), malformed_arguments=True
             )
+
+
+class CommittedExecutor(ToolExecutor):
+    """The ``execute`` phase's executor: the tool runs with the arguments
+    its intent committed, as Pi's ``run`` executes what ``validate``
+    returned, without checking or coercing them again (DE45c-R3). A check
+    by other rules could refuse, or change, what the ``call`` phase
+    accepted, on a fresh run and on a replay alike."""
+
+    def _checked_arguments(
+        self, call: AgentToolCall, tool: ToolPort, arguments: object
+    ) -> dict[str, Any] | ToolExecutionOutcome:
+        if type(arguments) is dict:
+            return copy.deepcopy(arguments)
+        return super()._checked_arguments(call, tool, arguments)
 
 
 def _closed(schema: Any) -> Any:

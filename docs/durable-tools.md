@@ -444,8 +444,9 @@ U49), before and after `beforeTool`, for model-issued and nested calls
   lists (`""` to `null` for `["integer", "null"]`). The stored final
   arguments are the coerced ones.
 - **The check** is draft 2020-12 whatever `$schema` names (Pi passes no
-  draft), with pi-schema's exact `multipleOf`, and a local `$ref` that
-  names nothing refuses the value at its place. A schema pipy wrote itself
+  draft), with pi-schema's exact `multipleOf`; a local `$ref` resolves a
+  JSON Pointer or a named `$anchor`, and one that names nothing refuses
+  the value at its place (also under `if`, `not` and the unions). A schema pipy wrote itself
   (`schema_mode="strict"`) stays closed where it leaves out
   `additionalProperties`, as pi-schema's `obj()` is; a foreign schema is
   plain JSON Schema.
@@ -455,8 +456,11 @@ U49), before and after `beforeTool`, for model-issued and nested calls
   `expected one of [...]`, ...), then `Received arguments:` and the
   arguments as JavaScript's `JSON.stringify(arguments, null, 2)` prints
   them (keys in JavaScript's order).
+- **Execution** runs the arguments the intent committed, on a fresh run
+  and on a replay alike: nothing checks or coerces them again (Pi's `run`
+  executes what `validate` returned; `CommittedExecutor`).
 
-`tests/durable/test_de45c_tool_arguments.py` compares 125 cases captured
+`tests/durable/test_de45c_tool_arguments.py` compares 136 cases captured
 from the pinned source (`scripts/durable_reference/pi_schema_arguments_capture.mts`)
 and runs coerced, re-coerced and refused calls through real tool tasks on
 Memory and SQLite. Limits: the keyword set is `foreign_schema`'s

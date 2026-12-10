@@ -439,7 +439,7 @@ durable `call` phase validates arguments as Pi's `validateToolArguments`
 The expected values come from the pin: `pi_schema_arguments_capture.mts`
 runs the pinned `validateToolArguments` and `structuredOutputError` source
 (their types stripped, pi-schema imported from `packages/schema/src`) over
-125 cases (`pi_schema_arguments_cases.py`: the pinned harness-tools,
+136 cases (`pi_schema_arguments_cases.py`: the pinned harness-tools,
 tool-args-typebox and structured-output arguments, then every coercion rule
 and every message of the keywords the native validator enforces), captured
 on Node 26.15.0 (pi-schema is plain JavaScript; the reference chain's pinned
@@ -474,6 +474,11 @@ Decided by the worker:
 5. **Limits stay the native keyword set's** (`unevaluated*`,
    `$dynamicRef`, nested-`$id` and remote references, unchecked formats,
    Python `re`, code-point lengths); none occurs in a pinned tool case.
+6. **Execution does not validate again.** The `execute` phase runs the
+   committed intent arguments through `CommittedExecutor`, which skips the
+   ordinary executor's check: Pi's `run` executes what `validate` returned,
+   and a second check by other rules refused or changed values the `call`
+   phase had accepted (review round 1).
 
 ## Process, wire and privacy evidence (b–e)
 

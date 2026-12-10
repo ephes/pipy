@@ -130,6 +130,28 @@ def test_a_value_nested_too_deeply_is_refused_with_pis_heading():
     assert str(raised.value).startswith('Validation failed for tool "deep":\n')
 
 
+def test_declared_properties_are_walked_in_object_keys_order():
+    """Pi walks a schema's ``properties`` in ``Object.keys`` order: array
+    index names first, ascending. The capture's schemas went through
+    ``JSON.stringify`` and so are already in that order; here ``"10"`` is
+    declared before ``"2"``."""
+    (case,) = [c for c in CASES if c["name"] == "keys: index order"]
+    schema = {
+        "type": "object",
+        "properties": {
+            "b": {"type": "integer"},
+            "10": {"type": "integer"},
+            "2": {"type": "integer"},
+        },
+    }
+    with pytest.raises(ToolArgumentError) as raised:
+        pi_tool_arguments(tool_name="order", schema=schema, arguments=case["value"])
+    assert {"error": str(raised.value)} == case["expected"]
+    (case,) = [c for c in CASES if c["name"] == "structured: index order"]
+    result = SimpleNamespace(structured_content=case["value"], is_error=False)
+    assert {"error": contract_error("wrong", schema, result)} == case["expected"]
+
+
 def test_no_structured_output_keeps_its_contract_rules():
     result = SimpleNamespace(structured_content=NO_STRUCTURED_CONTENT, is_error=False)
     assert contract_error("t", None, result) is None
@@ -171,6 +193,27 @@ def test_a_model_call_runs_with_its_arguments_coerced(session, tmp_path):
     if is_sqlite(tmp_path):
         ((again, _),) = reread(session, tmp_path, conversation)
         assert again.content.value == model(entry).content.value
+
+
+def test_the_tool_runs_with_the_arguments_its_call_committed(session, tmp_path):
+    """Pi's ``run`` executes the arguments ``validate`` returned; nothing
+    checks them again. ``3.0`` is an integer to pi-schema, so an integer
+    array holding it runs as committed."""
+    schema = {
+        "type": "object",
+        "properties": {
+            "x": {"type": "array", "items": {"type": "integer"}},
+            "prepared": {"type": "boolean"},
+        },
+    }
+    conversation, record = _run(session, tmp_path, '{"x": [3.0]}', schema=schema)
+    assert record["state"]["outcome"]["status"] == "completed", record
+    assert _calls(tmp_path) == [{"prepared": True, "x": [3.0]}]
+    (entry,) = results(session, conversation)
+    assert model(entry).is_error is False
+    if is_sqlite(tmp_path):
+        ((again, _),) = reread(session, tmp_path, conversation)
+        assert again.is_error is False
 
 
 def test_a_hooks_replacement_is_coerced_again(session, tmp_path):

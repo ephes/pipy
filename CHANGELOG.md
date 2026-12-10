@@ -14,8 +14,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `null` dropped) before and after `beforeTool`, and an `invalid_arguments`
   result with Pi's `Validation failed for tool "<name>":` text, one line
   per failing keyword and the received arguments. A broken structured
-  output is reported with pi-schema's first error. The ordinary loop is
-  unchanged. See `docs/durable-tools.md#argument-validation-as-pi-de45c-r3`.
+  output is reported with pi-schema's first error. The tool runs with the
+  arguments the call committed, without a second check. The ordinary loop
+  is unchanged. See `docs/durable-tools.md#argument-validation-as-pi-de45c-r3`.
 
 ### Tests
 

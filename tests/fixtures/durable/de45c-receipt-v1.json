@@ -90,7 +90,7 @@
       ],
       "scope": "U49: pi-schema coercion and validation wording",
       "status": "landed",
-      "evidence": "test_de45c_tool_arguments (125 cases captured from the pin; durable tool tasks on Memory and SQLite)"
+      "evidence": "test_de45c_tool_arguments (136 cases captured from the pin; durable tool tasks on Memory and SQLite)"
     },
     {
       "id": "DE45c-R4",
@@ -1309,6 +1309,7 @@
             "test_de45c_tool_arguments::test_arguments_are_coerced_and_refused_like_pi",
             "test_de45c_tool_arguments::test_a_broken_structured_output_is_reported_like_pi",
             "test_de45c_tool_arguments::test_a_model_call_runs_with_its_arguments_coerced",
+            "test_de45c_tool_arguments::test_the_tool_runs_with_the_arguments_its_call_committed",
             "test_de45c_tool_arguments::test_a_hooks_replacement_is_coerced_again",
             "test_de45c_tool_arguments::test_invalid_arguments_carry_pis_message"
           ]

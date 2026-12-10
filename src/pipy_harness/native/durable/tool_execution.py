@@ -85,6 +85,7 @@ from .tool_progress_values import (
 from .tool_resolution import Unavailable, callable_infos, current_support, resolve
 from .tool_stops import BUDGET_CODE, budget_text, over_budget
 from .tool_structured import (
+    CommittedExecutor,
     HarnessExecutor,
     StructuredOutputBroken,
     final,
@@ -1022,7 +1023,7 @@ class _Tool:
             abandon=final["definition"]["replay"] != "safe",
         )
         try:
-            executor = ToolExecutor(
+            executor = CommittedExecutor(
                 MappingProxyType({call.tool_name: registration.port})
             )
             try:

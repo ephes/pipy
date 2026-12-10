@@ -212,6 +212,30 @@ COUNT = {
     "required": ["count"],
     "additionalProperties": False,
 }
+ANCHORED = {
+    "type": "object",
+    "properties": {"x": {"$ref": "#text"}},
+    "$defs": {"t": {"$anchor": "text", "type": "string"}},
+}
+DANGLING_IF = {
+    "type": "object",
+    "properties": {
+        "x": {"if": {"$ref": "#/$defs/missing"}, "else": {"type": "number"}}
+    },
+}
+BIG = {
+    "type": "object",
+    "properties": {"x": {"type": "integer"}},
+    "additionalProperties": False,
+}
+INDEXED = {
+    "type": "object",
+    "properties": {
+        "10": {"type": "integer"},
+        "2": {"type": "integer"},
+        "b": {"type": "integer"},
+    },
+}
 
 
 def arguments(name, tool, schema, value):
@@ -480,6 +504,20 @@ cases = [
         {"path": "f", "edits": [{"oldText": "a", "newText": 1}]},
     ),
     structured("structured: not coerced", PRIMITIVES, {"n": "42"}),
+    # References: a named anchor, and a dangling `$ref` under `if`.
+    arguments("ref: anchor accepted", "refs", ANCHORED, {"x": "hi"}),
+    arguments("ref: anchor refused", "refs", ANCHORED, {"x": [1]}),
+    arguments("ref: dangling if takes else", "refs", DANGLING_IF, {"x": "a"}),
+    arguments("ref: dangling if, else holds", "refs", DANGLING_IF, {"x": 2}),
+    structured("structured: anchor", ANCHORED, {"x": "hi"}),
+    structured("structured: dangling if", DANGLING_IF, {"x": "a"}),
+    # Decimal text beyond any safe integer: no coercion, one error.
+    arguments("bigint text: long", "big", BIG, {"x": "1" * 4400 + "n"}),
+    arguments("bigint text: long decimal", "big", BIG, {"x": "1" * 4400}),
+    arguments("key: long decimal", "big", BIG, {"1" * 4400: 1, "x": 1}),
+    # Array-index property names in Object.keys order.
+    arguments("keys: index order", "order", INDEXED, {"10": "a", "2": "b", "b": "c"}),
+    structured("structured: index order", INDEXED, {"10": "a", "2": "b"}),
 ]
 
 json.dump(cases, sys.stdout, indent=1, ensure_ascii=False)
