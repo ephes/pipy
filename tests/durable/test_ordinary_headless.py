@@ -219,6 +219,11 @@ def test_empty_input_refuses_before_any_file(
         (["-p", "--no-tools", "hello"], "extensions"),
         (["-p", "-ne", "--tools", "read", "hello"], "tools"),
         (["-p", "-ne", "--exclude-tools", "bash", "hello"], "tools"),
+        # Review round 1: the flags refuse even where their options normalize
+        # to a plain selection.
+        (["-p", "-ne", "--tools", "", "hello"], "tools"),
+        (["-p", "-ne", "--exclude-tools", "", "hello"], "tools"),
+        (["-p", "-ne", "--no-tools", "--no-builtin-tools", "hello"], "tools"),
         (["-p", "-ne", "--tool-budget", "10", "hello"], "tool_budget"),
         (["-p", *BASE, "-e", "ext.py", "hello"], "extensions"),
         (["-p", *BASE, "--api-key", "k", "hello"], "api_key"),
@@ -845,6 +850,37 @@ def test_print_and_json_run_the_builtin_tools(tmp_path, workspace, monkeypatch):
     code, streams = run(monkeypatch, workspace, "-p", "-c", *BASE, "more")
     assert code == 2 and "tools is not supported" in streams.stderr
     assert len(wire.calls) == 4
+
+
+@pytest.mark.parametrize("no_skills", [False, True])
+def test_no_skills_keeps_global_skills_out_of_the_stored_prompt(
+    tmp_path, workspace, monkeypatch, no_skills
+):
+    """Review round 1: with tools the prompt lists the skills the read
+    tool can load; ``--no-skills`` keeps the default ones out, as in the
+    ordinary run, and refuses when continuing a store (its template is
+    fixed)."""
+    monkeypatch.setenv(ENV, "1")
+    skills = tmp_path / "PIPY_CONFIG_HOME" / "skills"
+    skills.mkdir(parents=True)
+    (skills / "lint.md").write_text(
+        "---\nname: lint\ndescription: Lint the code\n---\nbody\n"
+    )
+    wire = _script_profile(tmp_path, monkeypatch)
+    flags = ["--no-skills"] if no_skills else []
+    code, streams = run(monkeypatch, workspace, "-p", "-ne", *flags, "hello")
+    assert code == 0, streams.stderr
+    body = wire.calls[0][1]["body"]
+    system = "".join(
+        m["content"] if isinstance(m["content"], str) else json.dumps(m["content"])
+        for m in body["messages"]
+        if m["role"] in ("system", "developer")
+    )
+    assert ("Lint the code" in system) is not no_skills
+    if no_skills:
+        code, streams = run(monkeypatch, workspace, "-p", "-c", "-ne", *flags, "more")
+        assert code == 2 and "no_skills is not supported" in streams.stderr
+        assert len(wire.calls) == 1
 
 
 def test_a_default_tools_setting_other_than_the_builtins_refuses(

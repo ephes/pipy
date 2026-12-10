@@ -210,6 +210,7 @@ def ordinary_system_prompt(
     settings: SettingsManager | None = None,
     system_prompt_source: str | None = None,
     append_sources: list[str] | None = None,
+    no_skills: bool = False,
 ) -> str:
     """The system prompt the ordinary session composes with the same tools
     (``None``: the built-in tools), so a durable request carries the same
@@ -217,7 +218,10 @@ def ordinary_system_prompt(
     ``--append-system-prompt`` sources, workspace instructions). Without
     ``settings`` project sources fail closed, as in the ordinary session
     without settings; the CLI passes the settings its trust decision
-    built (DE44d)."""
+    built (DE44d). ``no_skills`` is the CLI's ``--no-skills``: with tools,
+    the prompt lists no skills found by default (DE44i review round 1)."""
+    from pipy_harness.native.resource_loading import RuntimeResourceOptions
+
     adapter = CodingSessionAdapter(
         provider=_PromptOnly(profile),
         tool_registry=(
@@ -233,6 +237,7 @@ def ordinary_system_prompt(
         settings_manager=settings,
         system_prompt_source=system_prompt_source,
         append_system_prompt_sources=append_sources,
+        resource_options=RuntimeResourceOptions(no_skills=no_skills),
     )
     return adapter.prepare_session_context(workspace).system_prompt
 

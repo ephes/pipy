@@ -599,8 +599,9 @@ owner and reopened again by the ordinary SDK). Worker decisions
      stays an open DE44c acceptance item until the ordinary SDK binds
      tools. The explicit SDK's process tests
      (`tests/durable/test_product_process.py`) cover the cut itself.
-     *Resolved by DE44i:* `test_ordinary_tool_stops.py` kills inside a
-     tool through the ordinary SDK and reopens it there.
+     *Resolved by DE44i:* `test_ordinary_tool_stops.py` kills the ordinary
+     SDK after an unsafe tool effect before its receipt and recovers it
+     with either SDK style (one invocation, one uncertain result).
 
 **DE44d — headless.** Use the ordinary print/stdin parser and JSON event
 writer on the shared product. Check UTF-8/multiline and image inputs,
@@ -1258,9 +1259,11 @@ stops stored; a PTY kill after an unsafe bash effect, continued with
   stop ends first.
 - *Malformed stop at round settlement.* The streak is computed from the
   generation's model-issued tool tasks in call order when a round
-  settles: `invalid_arguments` adds one, a result the tool returned resets
-  it, `tool_unavailable`, `blocked` and `budget_exhausted` are neutral (as
-  an unauthorized or blocked call in the ordinary loop). At the limit the
+  settles: a stored outcome with `malformed_arguments` adds one (the
+  Harness's validation or the tool's own `ToolArgumentError`, as the
+  ordinary loop counts), the Harness results `tool_unavailable`, `blocked`
+  and `budget_exhausted` are neutral (as an unauthorized or blocked call
+  in the ordinary loop), every other result resets it. At the limit the
   run ends like `turn_limit` (DE25b1): inputs `unanswered` with reason
   `tool_malformed` (new in `POLICY_REASONS`) and detail `3 consecutive
   malformed tool calls`, under `afterFailedRun`. Terminate takes
@@ -1296,6 +1299,22 @@ stops stored; a PTY kill after an unsafe bash effect, continued with
   unoffered call. `inspection_support.py` now treats an unoffered call as
   executable when the snapshot does not authorize its tool (the call
   phase settles it `tool_unavailable`).
+- *Review round 1.* The stop applies when the streak reaches the limit
+  at any call of the round, not only at its end (a valid call after the
+  third malformed one in the same round ran, cleared the streak and let
+  the model get another request). Malformed is read from the stored
+  outcome's `malformed_arguments`, not from a diagnostic code, which a
+  successful tool may report itself; a neutral Harness result is
+  recognised by its shape (no output, its one coded diagnostic).
+  `--no-skills` reaches the composed prompt (it was dropped, so a global
+  skill's description and path reached the provider) and refuses
+  `no_skills` on an existing store, like `--no-context-files`. The tool
+  flags refuse as given (`--tools ''`, `--exclude-tools ''`, `--no-tools
+  --no-builtin-tools` normalized to a plain selection before). Tests: a
+  valid call after the third malformed one, a tool's `ToolArgumentError`
+  versus a reported `invalid_arguments` diagnostic, the explicit SDK with
+  a valid call past the budget, the unsafe-effect kill recovered by both
+  SDK styles, `--no-skills` with a global skill.
 - *Rehearsal.* The fixture wire answers a request that offers tools with
   one `ls` call first and the prompt after its result; a held prompt is
   held at that second request, so the TUI and RPC kills happen after

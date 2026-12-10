@@ -92,7 +92,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   see `docs/durable-tools.md`). `--no-tools` is no longer required; `-ne`
   still is (extensions and MCP stay refused), and `--tools`,
   `--exclude-tools`, `--no-builtin-tools`, another `defaultTools` setting
-  and a `--tool-budget` other than 50 refuse by name.
+  and a `--tool-budget` other than 50 refuse by name. The stored system
+  prompt lists the skills the read tool can load unless `--no-skills`,
+  which refuses on an existing store.
 - Ordinary print, stdin and `--mode json` under the durable session
   policy (DE44d): they read `PIPY_DURABLE_DEFAULT` once and select through
   the DE44a selector. With `1`, a new session is a born-durable SQLite store

@@ -3,17 +3,17 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "bfa21ad3037fd4d7539e22406aae66893b1377a4e82ed5eca336b7676b3f8bcf"
+    "normal_details": "a0ad84dfdd43df35184009dd0753bcecaa6110ddbb0ba9eb550a80713e88a58b"
   },
   "closure": {
-    "CHANGELOG.md": "c8ba1cda6f61205f9228a81891b98b18e5bb9104499ebf48d819daa63cd69c72",
+    "CHANGELOG.md": "4f29e983cef77759e505369273c0cc4e3d77a4c60050a7c031f8998cfd3b2f1c",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
     "docs/durable-canonical-codec.md": "5a2056be22ae9b780f79b67bb8c68dd7befac759867af3965340d51a7c9628b6",
     "docs/durable-completed-projection.md": "2bc1e77ec2aa197a28596aa22771983e85e38512c873ec98394e1c4db4d1eb85",
     "docs/durable-generation.md": "d68ac2bf2b07b6c98986af5a1bcc55572dd479117784720801ca95cfc99d7ad6",
-    "docs/durable-headless.md": "cdfc7612af0b03924dabca06a0c96f1b2f97072ad1252521adb1a03f5671aa46",
+    "docs/durable-headless.md": "900b88fd52a2e1394b5cf9307d22a5ec4c9a3b71293b06cb9ff0359d78c60a07",
     "docs/durable-inspection.md": "8326e239f64c7708ca323c7314b789f820a48ce9b8d91d6d72b894c1f868bd77",
     "docs/durable-product-session.md": "26b447519a7585586b7f960f1f6f8345f9651791d9b07d0f5dea4c4953083297",
     "docs/durable-reference.md": "1312bbcddeb1c72eb2f24cdab6adc5585d248b5892e9d936999ad382954c04b6",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "51fa86fe7e74878e62e5d5c43c60907d58608d458ae07c6a6d458beaa2967629",
-    "docs/durable-tools.md": "714a7023fac1e79cc2fc4d9ee6f95c1d8ba1e84755176d85356a45d397b2f990",
+    "docs/durable-tools.md": "04f47bc1c49545eee0e4e6ecf23e7af7c16288103b54d2e3b0f23b066209a5b4",
     "docs/harness-spec.md": "5e7754a5e86d8f98c2b281aea8fb16194f3ef15d6c07d6f1cb533961e3093bd6",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "de3907c8399a45bb17ca8c33af648778494b09758393a398c3ca9e7aac4c9bf4",
@@ -851,15 +851,15 @@
     "src/pipy_harness/native/durable/product_activity.py": "e2e04b0a9ffe98fa7c6f330c4e63280a6be6011520277592cfadee8610bf2862",
     "src/pipy_harness/native/session_selection.py": "f2af4a32fd6af7ff22cc2758281f84808a806dd8205941c2507695c603c383b8",
     "src/pipy_harness/durable_migrate.py": "ba726a09635ef0067d8c130158fc5b7657ecc5c7080ce01dc9c661e8fa004ca2",
-    "src/pipy_harness/product_durable.py": "e45dd6c736ce51b81f417b3eaa1c328e217752cf5432c83321bdcdaf961db459",
+    "src/pipy_harness/product_durable.py": "3650166d7115d222ab5841072491466230a3a243ad324ecf0fceb1790d081c1c",
     "src/pipy_harness/durable_rpc_settings.py": "fc6bdd31307044c596ffbc8b07e7a72ed0ecc4e9f30d8a7bbcc1f6116b0fac06",
     "src/pipy_harness/native/durable/product_settings.py": "ba56668c7f0e39951e2c7521ed4a5864c291027e866aadf5cf6bde921bf9cbfd",
     "src/pipy_harness/native/durable/report_lines.py": "a3fb7c803ac12fb75d84c0751741dbfe12ec12c10c6e12b31658216727750b56",
-    "src/pipy_harness/headless_durable.py": "879618a803a01ef09e1c366a1ec9b6784d2212aba4fbb96efc3f2c7dec1b776e",
-    "src/pipy_harness/rpc_durable.py": "cfd42c78ca1549f172bad365a1e0d421d4bddbda6050505c08376e173c8bf48c",
+    "src/pipy_harness/headless_durable.py": "b14d0d848ee3a2065c0de767fd6ec72c9b653bd5d958772cdc18cd995a6d9017",
+    "src/pipy_harness/rpc_durable.py": "711bf3ab8bc33d0101a3f64c02416b3da683701d38041c1b7bac67cf2f48847f",
     "src/pipy_harness/tui_durable.py": "134d492089e1e3e50dd62333a353bdac3c2cff82137f82a92c839d61189b3fc8",
     "src/pipy_harness/native/durable/codemode_output.py": "2c87096bbb80d28fb83849cf899a0deb2ec7b8aab288651e7b7877a224feadd8",
-    "src/pipy_harness/native/durable/tool_stops.py": "c27ff0222fdb98ff59f6a0b7ab7ad3b9974d755e6968098975eb6362b9b87f72"
+    "src/pipy_harness/native/durable/tool_stops.py": "2cd8261066c73b198dc38e8fd3914eb6186b7073c4d85e3a918632c8f208be34"
   },
   "reference_sources": {
     "packages/ai/src/api/bedrock-converse-stream.ts": "1319582e8075d2a6c03fda68d595689188c8d105db92aa2ff118b0f699d3c9b0",

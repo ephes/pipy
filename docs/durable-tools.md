@@ -693,9 +693,14 @@ behaviour.
   unoffered one too. The count is read in the call's first commit, so a
   call cut by a kill keeps its place.
 - **Malformed calls.** When a round settles, its run's model-issued calls
-  are read in call order: an `invalid_arguments` result adds one to the
-  streak, a result the tool returned resets it, and `tool_unavailable`,
-  `blocked` and `budget_exhausted` leave it. At `malformed` the run ends
+  are read in call order: a call whose stored outcome has
+  `malformed_arguments` (arguments the Harness refused, `invalid_arguments`,
+  or the tool's own `ToolArgumentError`, as in the ordinary loop) adds one
+  to the streak; a Harness result `tool_unavailable`, `blocked` or
+  `budget_exhausted` leaves it; every other result resets it (a diagnostic
+  a successful tool reports changes nothing). When the streak reaches
+  `malformed` at any call, also before a valid call later in the same
+  round, the run ends
   like a failure: a product run's inputs settle `unanswered` with reason
   `tool_malformed` and detail `3 consecutive malformed tool calls`, under
   `afterFailedRun`, without another request. Terminate takes precedence;

@@ -178,9 +178,16 @@ def bound_tools(
     )
 
     options = _tool_filter_options_from_args(args)
-    if options == ToolFilterOptions(no_tools=True):
+    # The flags themselves, not only their normalized options: ``--tools ''``
+    # or ``--no-tools --no-builtin-tools`` normalize to a plain selection.
+    filtered = (
+        getattr(args, "tools", None) is not None
+        or getattr(args, "exclude_tools", None) is not None
+        or bool(getattr(args, "no_builtin_tools", False))
+    )
+    if not filtered and options == ToolFilterOptions(no_tools=True):
         return {}
-    if options != ToolFilterOptions():
+    if filtered or options != ToolFilterOptions():
         raise _refuse(
             "tools",
             "omit --tools, --exclude-tools and --no-builtin-tools (pass "
@@ -225,6 +232,7 @@ def _refuse_prompt_flags(args: Any) -> None:
         ("system_prompt", getattr(args, "system_prompt", None) is not None),
         ("append_system_prompt", bool(getattr(args, "append_system_prompt", None))),
         ("no_context_files", bool(getattr(args, "no_context_files", False))),
+        ("no_skills", bool(getattr(args, "no_skills", False))),
     ):
         if given:
             raise _refuse(
@@ -370,6 +378,7 @@ def _system_prompt(
         settings=settings,
         system_prompt_source=getattr(args, "system_prompt", None),
         append_sources=getattr(args, "append_system_prompt", None),
+        no_skills=bool(getattr(args, "no_skills", False)),
     )
 
 

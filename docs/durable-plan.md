@@ -273,7 +273,7 @@ refusal codes and no session content in its output.
 [Migration command](durable-legacy-migration.md#command)
 DE44c: the ordinary SDK factories select through it; under `1` a session
 without a tree is an ephemeral durable product on Memory (a
-`DurableProviderProfile` as `provider`, no model tools yet), and an exact store path opens
+`DurableProviderProfile` as `provider`; model tools since DE44i), and an exact store path opens
 durably under either value; unbound capabilities refuse by name
 (`DurableOrdinaryUnsupported`). [Ordinary SDK](sdk.md#ordinary-sdk-under-the-durable-policy-de44c)
 DE44d: ordinary `-p`, stdin and `--mode json` select through it too; under
@@ -282,13 +282,14 @@ DE44d: ordinary `-p`, stdin and `--mode json` select through it too; under
 [Headless](durable-headless.md#ordinary-print-and-json-under-the-durable-policy-de44d)
 DE44e: ordinary `--mode rpc` selects the same way and serves a durable
 selection (a new store under `1`, Memory for `--no-session`, any existing
-store) with the DE43 RPC server; `--no-tools` and an explicit catalog
-model are required, other unbound flags refuse by name.
+store) with the DE43 RPC server; an explicit catalog model is required
+(`--no-tools` too until DE44i), other unbound flags refuse by name.
 [Ordinary `--mode rpc`](durable-rpc.md#ordinary-mode-rpc-under-the-durable-policy-de44e)
 DE44f: interactive `pipy` selects the same way and drives a durable
 selection with the DE42 terminal session; `-r` under `1` opens one picker
 over both kinds, a migrated session paints its imported branch once, and
-`--no-tools -ne` are required (forks and other unbound flags refuse by name).
+`-ne` is required (`--no-tools` too until DE44i; forks and other unbound
+flags refuse by name).
 [Plain `pipy`](durable-tui.md#plain-pipy-under-the-durable-policy-de44f)
 DE44g: a cross-mode rehearsal hands a fresh store and a migrated session
 between `pipy`, `-p`, `--mode json`, `--mode rpc` and the ordinary SDK as

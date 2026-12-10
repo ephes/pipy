@@ -21,11 +21,15 @@ The counts come from the store itself, never from process memory:
   call takes a place too). The tool task settles it in its ``call`` phase
   without running it: a Harness result with the code ``budget_exhausted``.
 - *Malformed calls.* When a tool round closes, the run's streak is read
-  from its generation's tool tasks in call order: an ``invalid_arguments``
-  result adds one, a result the tool returned resets it, and a result the
-  Harness wrote for another reason (``tool_unavailable``, ``blocked``,
-  ``budget_exhausted``) leaves it. A streak of ``malformed`` ends the run
-  like a failure (reason ``tool_malformed``) without another request.
+  from its generation's tool tasks in call order: a call whose stored
+  outcome has ``malformed_arguments`` (the Harness's validation or the
+  tool's own ``ToolArgumentError``, as in the ordinary loop) adds one, a
+  Harness result for an unoffered, unresolved, blocked or over-budget call
+  (``tool_unavailable``, ``blocked``, ``budget_exhausted``) leaves it, and
+  every other result resets it. When the streak reaches ``malformed`` at
+  any call (a later valid call in the same round does not undo it), the
+  run ends like a failure (reason ``tool_malformed``) without another
+  request.
 
 Both count per generation, as Pi's ``maxTurns`` does: a run a linked retry
 generation continues counts again from that generation's first call.
@@ -132,18 +136,22 @@ def budget_text(budget: int) -> str:
 
 
 async def malformed_stop(tx: TaskTx, generation: int) -> int | None:
-    """The malformed limit when the run's streak reached it."""
+    """The malformed limit when the run's streak reached it at any call:
+    a valid call later in the same round does not undo the stop (a round
+    settles whole, but the ordinary loop stops at the limit)."""
     stops = await _stops(tx)
     if stops is None:
         return None
     streak = 0
     for row in await _model_calls(tx, generation):
-        code = await _code(tx, row)
-        if code == "invalid_arguments":
+        kind = await _kind(tx, row)
+        if kind == "malformed":
             streak += 1
-        elif code not in _NEUTRAL:
+            if streak >= stops["malformed"]:
+                return cast(int, stops["malformed"])
+        elif kind == "reset":
             streak = 0
-    return stops["malformed"] if streak >= stops["malformed"] else None
+    return None
 
 
 def malformed_detail(limit: int) -> str:
@@ -151,23 +159,28 @@ def malformed_detail(limit: int) -> str:
     return f"{limit} consecutive malformed tool calls"
 
 
-async def _code(tx: TaskTx, row: Tree) -> str | None:
-    """The Harness code of a settled call's result, ``None`` for a result
-    the tool returned (or a call without a stored output)."""
+async def _kind(tx: TaskTx, row: Tree) -> str:
+    """``malformed`` for a call whose stored outcome says its arguments were
+    malformed (the Harness's validation or the tool's ``ToolArgumentError``),
+    ``neutral`` for a Harness result of an unoffered, unresolved, blocked or
+    over-budget call (no output, its one coded diagnostic), ``reset`` for
+    every other settled result."""
     outcome = row["state"].get("outcome", {})
     result = outcome.get("result") if type(outcome) is dict else None
     if type(result) is not dict or type(result.get("entryId")) is not int:
-        return None
+        return "reset"
     found = await tx.entry(result["entryId"])
     if found is None:
-        return None
+        return "reset"
     data = found.to_tree().get("data")
     if entry_failure(data) is not None:
-        return None
-    full, _outcome, _call, _key = entry_tool_output(data)
-    codes = [
+        return "reset"
+    full, stored, _call, _key = entry_tool_output(data)
+    errors = [
         d.get("code")
         for d in full.get("diagnostics") or ()
         if type(d) is dict and d.get("severity") == "error"
     ]
-    return codes[0] if len(codes) == 1 and type(codes[0]) is str else None
+    if not stored.result.content.value and len(errors) == 1 and errors[0] in _NEUTRAL:
+        return "neutral"
+    return "malformed" if stored.malformed_arguments else "reset"

@@ -214,6 +214,8 @@ def test_no_session_runs_on_memory_without_session_files(
         ([], "extensions"),
         (["--no-tools"], "extensions"),
         (["-ne", "--tools", "read"], "tools"),
+        (["-ne", "--exclude-tools", ""], "tools"),
+        (["-ne", "--no-tools", "--no-builtin-tools"], "tools"),
         (["-ne", "--no-builtin-tools"], "tools"),
         (["-ne", "--tool-budget", "10"], "tool_budget"),
         ([*BASE, "--api-key", "k"], "api_key"),

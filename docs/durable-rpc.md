@@ -80,8 +80,9 @@ A `prompt`, `steer` or `follow_up` whose text starts with `/` answers
 `unsupported: file_references`, before anything is admitted, unless its
 string `id` is already committed: that resend is answered with its
 submission, as for any other input. The request
-carries the ordinary system prompt with no tools (workspace context files
-unless `--no-context-files`), as the
+carries the ordinary system prompt with the bound tools (workspace context
+files unless `--no-context-files`; the skills the read tool can load unless
+`--no-skills`, which refuses `no_skills` on an existing store), as the
 [ordinary SDK](sdk.md#ordinary-sdk-under-the-durable-policy-de44c) builds
 it. Each durable report is one content-free `pipy: Durable report: …` line
 on stderr; stdout carries the protocol only. Limits are listed in the

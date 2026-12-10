@@ -27,6 +27,7 @@ from pipy_harness import sdk
 from pipy_harness.native.durable import tool_stops
 from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.native.session_discovery import create_session_store
+from pipy_harness.native.tools.base import ToolArgumentError
 
 ENV = "PIPY_DURABLE_DEFAULT"
 BAD = '{"x": "two"}'
@@ -220,12 +221,67 @@ def test_a_call_that_runs_resets_the_malformed_streak(tmp_path, workspace, kind)
     assert len(wire.calls) == 5 and counts(tmp_path)["calls"] == 1
 
 
+@pytest.mark.parametrize("kind", ["memory", "sqlite"])
+def test_a_valid_call_after_the_third_malformed_one_does_not_undo_the_stop(
+    tmp_path, workspace, kind
+):
+    """Review round 1: the round settles whole (the valid call runs), but
+    the streak reached three inside it, so the run ends there."""
+    wire = Script((("keyed", BAD), ("keyed", BAD), ("keyed", BAD), ("keyed", GOOD)), ())
+    with ordinary(kind, tmp_path, workspace, wire, registry(tmp_path)) as session:
+        result = session.submit("work")
+    assert result.provider_failure is not None
+    assert "(tool_malformed)" in result.provider_failure.message.value
+    assert len(wire.calls) == 1 and counts(tmp_path)["calls"] == 1
+
+
+class Strict(Keyed):
+    """``argument_error``: the tool rejects its arguments itself
+    (``ToolArgumentError``); ``reports``: it succeeds and reports an error
+    diagnostic coded ``invalid_arguments``."""
+
+    def __init__(self, root, mode):
+        super().__init__(root)
+        self.mode = mode
+
+    def invoke(self, request, context):
+        if self.mode == "argument_error":
+            raise ToolArgumentError("keyed", "x is out of range", field_path=("x",))
+        context.report_diagnostic(
+            severity="error", message="looked odd", code="invalid_arguments"
+        )
+        return super().invoke(request, context)
+
+
+@pytest.mark.parametrize("kind", ["memory", "sqlite"])
+@pytest.mark.parametrize("mode", ["argument_error", "reports"])
+def test_the_stored_outcome_decides_what_is_malformed(tmp_path, workspace, kind, mode):
+    """Review round 1: a tool's own argument error counts as malformed (the
+    ordinary loop's ``malformed_arguments``); a diagnostic a successful
+    tool reports does not, whatever its code."""
+    tools = {"keyed": ToolRegistration(Strict(tmp_path, mode), "fixture.strict", "1")}
+    wire = Script((("keyed", GOOD),), (("keyed", GOOD),), (("keyed", GOOD),), ())
+    with ordinary(kind, tmp_path, workspace, wire, tools) as session:
+        result = session.submit("work")
+    if mode == "argument_error":
+        assert result.provider_failure is not None
+        assert "(tool_malformed)" in result.provider_failure.message.value
+        assert len(wire.calls) == 3
+    else:
+        assert result.provider_failure is None
+        assert len(wire.calls) == 4 and counts(tmp_path)["calls"] == 3
+
+
 def test_the_explicit_sdk_keeps_pi_behaviour(tmp_path, workspace, budget):
+    """Neither stop applies to a store the explicit SDK created: three
+    malformed calls in a row do not end the run, and a valid call past the
+    ordinary budget runs (review round 1)."""
     wire = Script(
         (("keyed", GOOD), ("keyed", GOOD), ("keyed", GOOD)),
         (("keyed", BAD),),
         (("keyed", BAD),),
         (("keyed", BAD),),
+        (("keyed", GOOD),),
         (),
     )
     with sdk.create_durable_sync_session(
@@ -237,7 +293,10 @@ def test_the_explicit_sdk_keeps_pi_behaviour(tmp_path, workspace, budget):
         session.submit("work")
         result = session.resume()
     assert result.inspection.outcome == "completed"
-    assert counts(tmp_path)["calls"] == 3 and len(wire.calls) == 5
+    assert counts(tmp_path)["calls"] == 4 and len(wire.calls) == 6
+    malformed = [sent_tools(wire, i)[-1] for i in (2, 3, 4)]
+    assert all("invalid_arguments" in text for text in malformed), malformed
+    assert sent_tools(wire, 5)[-1] == "actual fixture output"
 
 
 def test_an_explicit_store_with_tools_refuses_the_ordinary_open(tmp_path, workspace):
@@ -409,20 +468,43 @@ def _reopen(tmp_path, wire):
     )
 
 
-def test_a_kill_in_a_tool_keeps_its_place_in_the_budget(tmp_path):
-    """SIGKILL after the first call's effect, before its receipt. The
-    reopened run settles that call without running it again and counts
-    it: of the next round's three calls two run (budget 3)."""
+@pytest.mark.parametrize("style", ["ordinary", "explicit"])
+def test_a_kill_in_a_tool_keeps_its_place_in_the_budget(tmp_path, style):
+    """SIGKILL in the ordinary SDK after the first call's unsafe effect,
+    before its receipt. Reopened by either SDK style (DE44c acceptance:
+    recovery across styles), the run settles that call once without
+    running it again and counts it: of the next round's three calls two
+    run (budget 3)."""
     before = _kill(tmp_path, "effect", [[["keyed", GOOD]]])
     assert before["counts"]["applications"] == 1
-    wire = Script((("later", GOOD),) * 3, (), ())
-    with _reopen(tmp_path, wire) as session:
-        result = session.submit("next")
-    assert result.provider_failure is None
-    assert results(result)[1:] == ["actual fixture output"] * 2 + [exhausted(3)]
+    if style == "ordinary":
+        wire = Script((("later", GOOD),) * 3, (), ())
+        with _reopen(tmp_path, wire) as session:
+            result = session.submit("next")
+        assert result.provider_failure is None
+        settled = results(result)
+        assert len(wire.calls) == 3
+    else:
+        wire = Script((("later", GOOD),) * 3, ())
+        path = next((tmp_path / "bucket").glob("*.sqlite"))
+        with sdk.open_durable_sync_session(
+            path,
+            workspace=tmp_path,
+            profile=profile(tmp_path, wire),
+            tools=_tools(tmp_path),
+        ) as reopened:
+            resumed = reopened.resume()
+        assert resumed.inspection.outcome == "completed"
+        settled = [
+            m.content.value
+            for m in (m.decode() for m in resumed.completed.messages)
+            if type(m).__name__ == "AgentToolResultMessage"
+        ]
+        assert len(wire.calls) == 2
+    assert "uncertain" in settled[0]
+    assert settled[1:] == ["actual fixture output"] * 2 + [exhausted(3)]
     # The killed call ran once; two of the three later calls ran.
     assert counts(tmp_path)["applications"] == 3
-    assert len(wire.calls) == 3
 
 
 def test_a_kill_between_malformed_calls_keeps_the_streak(tmp_path):

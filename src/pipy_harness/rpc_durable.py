@@ -144,6 +144,12 @@ _UNBOUND: tuple[tuple[str, Callable[[Any, Selection], object], str], ...] = (
         "it was created with)",
     ),
     (
+        "no_skills",
+        lambda a, s: bool(getattr(a, "no_skills", False)) and s.action == "open",
+        "omit --no-skills (an existing store keeps the request template it "
+        "was created with)",
+    ),
+    (
         "trust",
         lambda a, _s: a.trust_override is not None,
         "omit --approve/--no-approve (the provider profile reads project "
@@ -236,6 +242,7 @@ def run_if_durable(
         )
     errors = sys.stderr if error_stream is None else error_stream
     load_context_files = not args.no_context_files
+    no_skills = bool(getattr(args, "no_skills", False))
 
     def notice(line: str) -> None:
         errors.write(f"pipy: {line}\n")
@@ -256,7 +263,11 @@ def run_if_durable(
                 profile=profile,
                 tools=tools,
                 system_prompt=ordinary_system_prompt(
-                    workspace, profile, load_context_files, tools=tools
+                    workspace,
+                    profile,
+                    load_context_files,
+                    tools=tools,
+                    no_skills=no_skills,
                 ),
                 on_report=on_report,
                 tool_stops=True,
@@ -266,7 +277,7 @@ def run_if_durable(
         if selection.action == "new":
             assert selection.session_id is not None
             prompt = ordinary_system_prompt(
-                workspace, profile, load_context_files, tools=tools
+                workspace, profile, load_context_files, tools=tools, no_skills=no_skills
             )
             await asyncio.to_thread(
                 create_session_store,
