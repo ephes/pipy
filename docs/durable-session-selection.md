@@ -7,6 +7,10 @@ workspace bucket. The ordinary SDK factories use them since DE44c
 ordinary print and JSON modes since DE44d
 ([headless](durable-headless.md#ordinary-print-and-json-under-the-durable-policy-de44d));
 the RPC and TUI adapters (DE44e–f) follow, and the released default
+([ordinary SDK](sdk.md#ordinary-sdk-under-the-durable-policy-de44c)) and
+`--mode rpc` since DE44e
+([ordinary RPC](durable-rpc.md#ordinary-mode-rpc-under-the-durable-policy-de44e)); the
+TUI and headless adapters (DE44d, DE44f) follow, and the released default
 stays the legacy policy until DE44h. Explicit
 `pipy durable …` commands are unchanged.
 [DE44 work orders](specs/2026-12-09-durable-de44-slices.md)

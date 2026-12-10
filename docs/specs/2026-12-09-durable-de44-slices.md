@@ -739,6 +739,84 @@ and resend a keyed prompt; the same submission settles once, observed keys
 deduplicate, and state reflects exactly the stored control. A transport ID
 without a durable dedupe contract cannot imply exactly-once execution.
 
+*Status (2026-12-10): DE44e implemented for what DE36–DE38 and DE44a2 do
+not block; the rest refuses by name.* [Ordinary `--mode rpc` under the durable policy](../durable-rpc.md#ordinary-mode-rpc-under-the-durable-policy-de44e)
+Prerequisites checked on main (`c0867c04`): DE43b–g are implemented
+(DE43c4 keeps `abort_retry` refused `incompatible`, DE43c5 changes a model
+only while idle) and DE39f's report line exists. `rpc_durable.py`
+reads the switch once, maps the ordinary session flags to
+`session_request` and asks `select_session` before any host, settings or
+resources are built (the hook in `cli.py` runs right after the ordinary
+flag validation). A durable selection (SQLite: new under `1`, or an
+existing durable identity under either value; Memory: `--no-session`
+under `1`) is served by the DE43 `DurableRpcServer`; a JSONL tree or no
+session returns to the ordinary server unchanged. Tests:
+`tests/durable/test_ordinary_rpc.py` (Memory and SQLite; SIGKILL in a child
+on both sides of a prompt's admission commit and of a steer's commit,
+reconnected under `0` with `-c` and a keyed resend). Worker decisions
+(DE44e):
+
+- *Reuse, not a second server.* The ordinary route constructs the DE43
+  server with its own opener; the server gained only an optional outer
+  `session_id` (for `get_state`/`get_session_stats`), an optional store
+  (`None` for Memory: `sessionFile` is `null`) and an optional input check
+  (`admit`). Every DE43 command, refusal, event key and recovery rule is
+  therefore the explicit command's, and no adapter keeps its own queue.
+- *Same refusals as DE44c.* `DurableOrdinaryUnsupported` names the
+  capability before any store write: `tools` (`--no-tools` required, as
+  DE44c binds `tools={}` only; a store created with tools refuses
+  `Durable command unavailable: tools` before any session write),
+  `provider` (explicit `--native-provider`/`--native-model` of a catalog
+  model; settings defaults and the fake provider are not read, because the
+  route builds no settings), `api_key` (a runtime key is not part of the
+  recovery profile), `system_prompt`, `resources` (explicit resource and
+  extension flags), `name`, `models`, `thinking` (an invalid level) and
+  `fork`. A refusal is simpler and safer than ignoring a flag whose
+  ordinary meaning cannot be kept.
+- *Inputs.* `prompt`, `steer` and `follow_up` text that needs commands
+  (leading `/`) or file references answers `unsupported: <capability>`
+  (DE44c's check, shared as `product_durable.unbound_input`); images keep
+  the DE43 `unsupported`.
+- *Forks.* The selector is asked with a confirming callback so that a
+  `--session` match in another workspace resolves to the fork the
+  ordinary prompt would offer: a JSONL child stays with the ordinary server
+  (which still asks on stdin), a durable child is refused `fork` (DE44a2).
+- *`-r`* is the selector's non-interactive latest (RPC's stdin is the
+  protocol); a JSONL latest under `0` returns to the ordinary resolver.
+- *`--session` without a match* returns to the ordinary resolver, as
+  DE44c's exact open does: its behaviour is kept.
+- *Reports (DE39f).* The route passes `report_sink` to the SQLite open and
+  to the Memory create (new optional `on_report` of the internal
+  `create_memory_product_session`): one content-free `pipy: Durable
+  report: …` line on stderr, which is the ordinary RPC's diagnostic
+  stream; stdout stays protocol only. `pipy durable rpc` keeps passing no
+  sink (pinned by `test_report_lines.py`).
+- *New stores.* `create_session_store` publishes the born-durable store
+  with the ordinary system prompt (no tools, workspace context files unless
+  `--no-context-files`) as its request template; the writer then opens it
+  with `expected_binding=(id, None)`.
+- *Limits (documented, not handled).*
+  1. Model tools, settings, workspace extensions, skills, prompt
+     templates, MCP and extension commands are not bound (`get_commands` is
+     empty); workspace extensions are not loaded even without flags, and
+     project trust is not consulted because nothing of the project but its
+     context files is read. Each blocks DE44h for an ordinary workflow that
+     uses it.
+  2. *Pending acceptance.* The SIGKILL during an active tool is not
+     reachable through the ordinary route while it binds no tools (as
+     DE44c limit 9); `pipy durable rpc`'s process tests
+     (`test_durable_rpc.py`) cover that cut on the same server.
+  3. RPC `fork`, `clone`, `new_session`, `switch_session`, `get_tree`,
+     `get_fork_messages`, `get_entries`, `set_session_name`,
+     `get_available_models` and `export_html` answer `unsupported` (the DE43 server's table); session
+     transitions wait for the DE44a2 child builder and DE44f.
+  4. A model change (`set_model`/`cycle_model`) rebinds the store's
+     profile; the next start must name the new model with
+     `--native-provider`/`--native-model` (DE43c5).
+  5. The differences of `pipy durable rpc` from `--mode rpc` apply (no
+     `message_update`, no system message events, images refused).
+  6. `sessionName` stays `null`; `--name` refuses.
+
 **DE44f — TUI.** Use the ordinary controller/reducer and DE42 committed
 baseline plus updates. Verify interactive selection and name, prompt/queue,
 Esc versus disconnect, config hotkeys, compact, fork/tree, reload, child

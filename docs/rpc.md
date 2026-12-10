@@ -13,7 +13,10 @@ prompting, aborting, queueing follow-up input, inspecting state, running bash,
 or naming the current session without driving the terminal UI.
 
 `pipy durable rpc` serves the same framing over a durable SQLite store
-(opt-in); see [durable JSON/RPC](durable-rpc.md).
+(opt-in); see [durable JSON/RPC](durable-rpc.md). With
+`PIPY_DURABLE_DEFAULT=1`, or for a session that is already a durable
+store, `--mode rpc` itself serves that framing over the store (DE44e); see
+[ordinary `--mode rpc` under the durable policy](durable-rpc.md#ordinary-mode-rpc-under-the-durable-policy-de44e).
 
 ## Framing
 

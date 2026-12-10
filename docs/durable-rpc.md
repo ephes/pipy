@@ -18,6 +18,62 @@ that refuses to open (for example a second writer, or a missing profile)
 ends the command with `Durable command unavailable: <code>` on stderr and
 exit code 1 before any line is read.
 
+## Ordinary `--mode rpc` under the durable policy (DE44e)
+
+`pipy --mode rpc` reads `PIPY_DURABLE_DEFAULT` once and resolves its
+session flags (`-c`, `-r`, `--session`, `--session-id`, `--fork`,
+`--no-session`, `--session-dir`) through the
+[ordinary selector](durable-session-selection.md) before it builds a host.
+When the selection is durable, the command is served by the same server as
+`pipy durable rpc` (everything on this page applies, `durableKey` included);
+otherwise the ordinary server runs unchanged:
+
+| Selection | Server |
+| --- | --- |
+| A new session under `1` (plain start, `-c`/`-r` with no session yet, a new `--session-id`) | A born-durable SQLite store `<timestamp>_<id>.sqlite` in the workspace's session bucket |
+| `--no-session` under `1` | Memory: nothing is written, `sessionFile` is `null` |
+| An existing durable store or a migrated session (`-c`, `-r`, ID, prefix or path), under either value | That store, opened with its selected binding |
+| A JSONL tree, a new session under `0` or unset, `--no-session` under `0` | The ordinary server |
+
+```bash
+PIPY_DURABLE_DEFAULT=1 pipy --mode rpc --no-tools \
+  --native-provider openai-codex --native-model gpt-6.1-sol
+# later, under either value: reopen the same store
+pipy --mode rpc -c --no-tools --native-provider openai-codex --native-model gpt-6.1-sol
+```
+
+`get_state` and `get_session_stats` name the store as `sessionFile` and
+its outer session ID as `sessionId`. An invalid `PIPY_DURABLE_DEFAULT`, a
+selector refusal (`legacy_choice_required` when `-c` under `1` finds a
+JSONL session latest: reopen it with `--session` or migrate it) and the
+refusals below end the command before a line is read (`pipy: <reason>`,
+exit code 2); a store that does not open answers as `pipy durable rpc`
+(`Durable command unavailable: <code>`, exit code 1). A `--session` that
+matches nothing keeps the ordinary behaviour.
+
+What the durable route cannot bind yet is refused by name before any store
+write, with the supported next action:
+
+| Capability | Refused when |
+| --- | --- |
+| `tools` | `--no-tools` is missing or `--tools` is given (the durable loop has no tool budget or malformed-call stop yet; `pipy durable rpc` runs tools), or the store was created with model tools (`Durable command unavailable: tools`) |
+| `provider` | `--native-provider`/`--native-model` are missing or name the fake provider (settings defaults are not read) |
+| `api_key` | `--api-key` (a runtime key cannot be reconstructed for recovery) |
+| `system_prompt` | `--system-prompt` or `--append-system-prompt` |
+| `resources` | `-e`, `--skill`, `--prompt-template`, `--theme` or an extension flag |
+| `name`, `models`, `thinking` | `--name`, `--models`, an invalid `--thinking` level |
+| `fork` | `--fork`, or a `--session` match in another workspace, that would create a durable child (the child builder is DE44a2) |
+
+A `prompt`, `steer` or `follow_up` whose text starts with `/` answers
+`unsupported: commands`, one with an `@path` or `@image:` reference
+`unsupported: file_references`, before anything is admitted. The request
+carries the ordinary system prompt with no tools (workspace context files
+unless `--no-context-files`), as the
+[ordinary SDK](sdk.md#ordinary-sdk-under-the-durable-policy-de44c) builds
+it. Each durable report is one content-free `pipy: Durable report: …` line
+on stderr; stdout carries the protocol only. Limits are listed in the
+[DE44 work order](specs/2026-12-09-durable-de44-slices.md).
+
 ## Protocol
 
 One JSON command per LF-delimited line on stdin; responses (with the

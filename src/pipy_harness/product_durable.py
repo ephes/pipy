@@ -141,6 +141,17 @@ def durable_arguments(
     return provider
 
 
+def unbound_input(content: str) -> str | None:
+    """The capability an input text needs that no durable ordinary session
+    binds yet: ``commands`` (a leading ``/``) or ``file_references`` (an
+    ``@path`` or ``@image:`` reference the ordinary parser finds)."""
+    if content.startswith("/"):
+        return "commands"
+    if parse_file_references(content) or parse_image_references(content):
+        return "file_references"
+    return None
+
+
 def refuse_unbound_text(content: str, suffix: str) -> None:
     """Refuse a prompt the durable binding would not read as the ordinary
     session does: a command (a leading ``/``) or an ``@path``/``@image:``
@@ -605,4 +616,5 @@ __all__ = [
     "open_store",
     "ordinary_system_prompt",
     "refuse_unbound_text",
+    "unbound_input",
 ]

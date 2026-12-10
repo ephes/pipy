@@ -2960,6 +2960,7 @@ async def create_memory_product_session(
     tools: Mapping[str, ToolRegistration] | None = None,
     system_prompt: str = "",
     restart_limit: object = 5,
+    on_report: OnReport | None = None,
 ) -> DurableProductSession:
     """An ephemeral product session on Memory (DE44c).
 
@@ -2967,12 +2968,15 @@ async def create_memory_product_session(
     ``MemoryStorage``: no store file, no lease, no route and no activity
     marker; its state lives as long as this process. The header binds
     :data:`MEMORY_PATH`. ``system_prompt`` seeds the request template, as
-    the ordinary session composes it.
+    the ordinary session composes it. ``on_report`` is the host's report
+    sink (DE39f; the ordinary RPC route passes its report line, DE44e).
     """
     from .native.durable.memory import MemoryStorage
 
     if type(system_prompt) is not str:
         raise DurableProductError("invalid_request")
+    if on_report is not None:
+        _report_option(on_report)
     path, workspace, tool, definition, template = _binding_inputs(
         MEMORY_PATH, workspace, profile, None, tools, None, system_prompt
     )
@@ -2984,7 +2988,7 @@ async def create_memory_product_session(
             )
         )
 
-    session, conversation_id = await _acquire(MemoryStorage, setup)
+    session, conversation_id = await _acquire(MemoryStorage, setup, on_report)
     return DurableProductSession(
         session,
         path,

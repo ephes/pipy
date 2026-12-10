@@ -294,15 +294,22 @@ class DurableRpcServer:
         self,
         open_product: Callable[[], Awaitable[DurableProductSession]],
         *,
-        store: Path,
+        store: Path | None,
         workspace: Path,
         stdin: TextIO,
         stdout_buffer: BinaryIO,
         error_stream: TextIO,
         drain_timeout: float = DRAIN_TIMEOUT,
         models: ModelSource | None = None,
+        session_id: str | None = None,
+        admit: Callable[[str], str | None] | None = None,
     ) -> None:
         self._open_product = open_product
+        # DE44e: the ordinary route's outer session ID (``get_state``,
+        # ``get_session_stats``; else the conversation ID) and its check of
+        # an input's text (an error string refuses it before admission).
+        self._session_id = session_id
+        self._admit = admit
         # Where ``set_model``/``cycle_model`` find models (DE43c5).
         self._models = models
         self.store = store
@@ -476,6 +483,8 @@ class DurableRpcServer:
             self._respond_error(cid, command, reason)
         elif fields.get("images"):
             self._respond_error(cid, command, UNSUPPORTED)
+        elif self._admit is not None and (refused := self._admit(message)):
+            self._respond_error(cid, command, refused)
         elif command == "prompt":
             self._call(
                 lambda: self._prompt(
@@ -982,8 +991,8 @@ class DurableRpcServer:
             "isCompacting": await self._product_compacting(),
             "steeringMode": configured.steering_mode,
             "followUpMode": configured.follow_up_mode,
-            "sessionFile": str(self.store),
-            "sessionId": str(snapshot.conversation_id),
+            "sessionFile": None if self.store is None else str(self.store),
+            "sessionId": self._session_id or str(snapshot.conversation_id),
             "sessionName": None,
             "autoCompactionEnabled": configured.auto_compaction,
             "messageCount": len(committed_messages(snapshot)),
@@ -1002,7 +1011,7 @@ class DurableRpcServer:
         return last_assistant_text(await self._view())
 
     async def _get_session_stats(self) -> dict[str, Any]:
-        return session_stats(await self._view(), self.store)
+        return session_stats(await self._view(), self.store, self._session_id)
 
     async def _get_commands(self) -> dict[str, Any]:
         # No extensions or prompt templates on the durable path yet.
@@ -1047,8 +1056,11 @@ def last_assistant_text(snapshot: CompletedSnapshot) -> dict[str, Any]:
     return {"text": None}
 
 
-def session_stats(snapshot: CompletedSnapshot, store: Path) -> dict[str, Any]:
-    """``get_session_stats`` from one committed view."""
+def session_stats(
+    snapshot: CompletedSnapshot, store: Path | None, session_id: str | None = None
+) -> dict[str, Any]:
+    """``get_session_stats`` from one committed view (``store`` ``None``:
+    Memory; ``session_id`` the outer ID when one names the session)."""
     user = assistant = tool_results = tool_calls = 0
     for message in snapshot.messages:
         value = message.decode()
@@ -1070,8 +1082,8 @@ def session_stats(snapshot: CompletedSnapshot, store: Path) -> dict[str, Any]:
         tokens["cacheWrite"] += usage["cacheWrite"]
         cost += usage["cost"]["total"]
     return {
-        "sessionFile": str(store),
-        "sessionId": str(snapshot.conversation_id),
+        "sessionFile": None if store is None else str(store),
+        "sessionId": session_id or str(snapshot.conversation_id),
         "userMessages": user,
         "assistantMessages": assistant,
         "toolCalls": tool_calls,

@@ -3,10 +3,10 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "cb390ff193a3d2e98c8b7636a589c3e88ca58ab9a5c8555d8392df9de8b85bd0"
+    "canonical-checkpoint": "653cb62c7d1f09bfa90e8740ad7c8e6b28a4352b95d1ae2fb5d670c7b42c82b1"
   },
   "closure": {
-    "CHANGELOG.md": "c491d1bb24fb29726d340b39b656db875835bc09a791d32d1e013ee44379d3f9",
+    "CHANGELOG.md": "08968792b3f7667c11106eadba453ee06c145cb6bee80c3d2a412b87f1a62e2d",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-canonical-codec.md": "5a2056be22ae9b780f79b67bb8c68dd7befac759867af3965340d51a7c9628b6",
@@ -50,9 +50,9 @@
     "src/pipy_harness/adapters/native.py": "19c565eef24d4dd4a10cca227d45e4929a7d9a44a9bb7261c755c69bc785c18d",
     "src/pipy_harness/adapters/subprocess.py": "37a2e204ea73067abb800fca9f44efc3c3fc67b3eee9df291e740838e9f779bb",
     "src/pipy_harness/capture.py": "b7dad7389afa4b791cb5114f08f8718e7865e0647c48be01ef831380a674dc78",
-    "src/pipy_harness/cli.py": "7ceae9a5b9bc915e0f4f975f729fcbd54c6568f5de4efcec7be148bac6b18c03",
+    "src/pipy_harness/cli.py": "ef998a673115e7aad5146b45719412350f4fb42d48b4a44fc3e1dca6abc69363",
     "src/pipy_harness/durable_cli.py": "6328bfc583045ca0adb8a7dcda1b6560eefe3d989953558ab2e6fa4e9e1bbe61",
-    "src/pipy_harness/durable_product_api.py": "33af2e7b9bbd000ee0588cb563b939e6a69cd58ee5c3bc4f37337ccbb75165d5",
+    "src/pipy_harness/durable_product_api.py": "845dc4e096484c560e0b90c93f5b5f023c20b77517f0a23b0343059cbdda7ea2",
     "src/pipy_harness/exit_signals.py": "608a9c7f2cbb0f3e7439d1c3de58ae6a0dbf7005f29d70e0575ec5fd566f89c8",
     "src/pipy_harness/extensions.py": "24695c5d4c50704330badf3111616134f707a9c93cdcd036fdd7215d1d3594c3",
     "src/pipy_harness/models.py": "bf55b18a0f105b871eeada3a14fc9b84d7b059a3a014dd395434315989156ef3",
@@ -597,7 +597,7 @@
     "src/pipy_harness/native/durable/tool_structured.py": "88114b08d9da86e3f443f728b473c3fec35124d5b6d1e12b570dadc54b0bb680",
     "src/pipy_harness/native/durable/tool_resolution.py": "ee3586f8450a566b2dded8d55bc26161edf27cb47fbee74d1c237f75bb5368b6",
     "src/pipy_harness/native/durable/scheduler_nested.py": "a18c3583e1bf55ef56aad5523cb03b0f41de19e47efdf02d2df729b27fa16a60",
-    "src/pipy_harness/durable_rpc.py": "2ae4b4b1b52886e3456e6268998ae6ab8fb0e4a4aff7075d20245436eb9326d9",
+    "src/pipy_harness/durable_rpc.py": "8762449a6a399016dcfda6efe76e981ff82613b6a5de2fa394fc56e1ce341f6f",
     "src/pipy_harness/durable_viewer.py": "d9c744a85c15ac7a3fbd61c32008737fbfd477329584d240a9364c4a23f63fd8",
     "src/pipy_harness/native/legacy_seed.py": "8a5fd87754ce9cdca33d8e9cdad08d2d3f8da6eb8f94f707790543a962615673",
     "src/pipy_harness/native/durable/tool_rounds.py": "1b255780922e011ef287e4c4a603801fc56577391d5bfe49b37c0eda38a49cf9",
@@ -710,11 +710,12 @@
     "src/pipy_harness/native/durable/product_activity.py": "e2e04b0a9ffe98fa7c6f330c4e63280a6be6011520277592cfadee8610bf2862",
     "src/pipy_harness/native/session_selection.py": "f2af4a32fd6af7ff22cc2758281f84808a806dd8205941c2507695c603c383b8",
     "src/pipy_harness/durable_migrate.py": "ba726a09635ef0067d8c130158fc5b7657ecc5c7080ce01dc9c661e8fa004ca2",
-    "src/pipy_harness/product_durable.py": "0239e98731179b13223f0e9d6c1f37303f1c3e5bda878e2f008b1a002e644499",
+    "src/pipy_harness/product_durable.py": "5952f7d9e815fba2dd4d88f6b8c645d076f2ee9f990ef248fc6b3345a3b7833a",
     "src/pipy_harness/durable_rpc_settings.py": "fc6bdd31307044c596ffbc8b07e7a72ed0ecc4e9f30d8a7bbcc1f6116b0fac06",
     "src/pipy_harness/native/durable/product_settings.py": "ba56668c7f0e39951e2c7521ed4a5864c291027e866aadf5cf6bde921bf9cbfd",
     "src/pipy_harness/native/durable/report_lines.py": "a3fb7c803ac12fb75d84c0751741dbfe12ec12c10c6e12b31658216727750b56",
-    "src/pipy_harness/headless_durable.py": "35e4d42856f374ee4495fd9f4790cc73f71ba52f0a2546cd75b272de0de40b9d"
+    "src/pipy_harness/headless_durable.py": "35e4d42856f374ee4495fd9f4790cc73f71ba52f0a2546cd75b272de0de40b9d",
+    "src/pipy_harness/rpc_durable.py": "643d6a0d050f3a70116cf6b90975de7d24e83bda59b919791ba9ff8ef00afa20"
   },
   "reference_sources": {
     "packages/ai/src/api/anthropic-messages.ts": "f1348f1919aa9c4d2ed69767e4f64727e29df0455e8998a7da55773197fce48b",

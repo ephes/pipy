@@ -1,0 +1,758 @@
+"""DE44e: ordinary ``--mode rpc`` under the durable session policy.
+
+``pipy --mode rpc`` reads ``PIPY_DURABLE_DEFAULT`` once and asks the DE44a
+selector before any host is built. A selection of a SQLite store (new under
+``1``, or an existing durable identity under either value) or of Memory
+(``--no-session`` under ``1``) is served by the DE43 durable RPC server; a
+JSONL tree or no session keeps the ordinary server. What the durable route
+cannot bind yet is refused by name before any store write. SQLite cuts run
+in a child that SIGKILLs itself at the exact commit boundary and blocks.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import queue
+import signal
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+from generation_support import Wire
+from test_busy_inputs import arm_cut
+from test_durable_rpc import Client, TextWire, profile
+
+from pipy_harness import cli, durable_cli, rpc_durable
+from pipy_harness.native.durable import sqlite
+from pipy_harness.native.session_discovery import create_session_store
+from pipy_harness.native.session_policy import DurableDefaultInvalid
+from pipy_harness.native.session_selection import SessionSelectionRefused
+from pipy_harness.native.session_tree import (
+    NativeSessionTree,
+    default_native_session_dir,
+    native_sessions_root,
+)
+from pipy_harness.product_durable import DurableOrdinaryUnsupported
+
+ENV = "PIPY_DURABLE_DEFAULT"
+SUPPORT = str(Path(__file__).parent)
+BASE = (
+    "--mode",
+    "rpc",
+    "--native-provider",
+    "openai",
+    "--native-model",
+    "gpt-test",
+    "--no-tools",
+)
+
+
+@pytest.fixture(autouse=True)
+def isolated(tmp_path, monkeypatch):
+    isolate(tmp_path)
+    monkeypatch.delenv(ENV, raising=False)
+    # ``use_wire`` replaces the profile builder; restore it after each test.
+    monkeypatch.setattr(durable_cli, "build_profile", durable_cli.build_profile)
+
+
+def isolate(root: Path) -> None:
+    """The same isolation in the test process and in a child (no fixture)."""
+    for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME"):
+        os.environ[name] = str(root / name)
+    os.environ["PIPY_NATIVE_WRITER_LOCK_DIR"] = str(root / "locks")
+    os.environ["PIPY_NATIVE_SESSIONS_ROOT"] = str(root / "state")
+
+
+def work(root: Path) -> Path:
+    path = root / "work"
+    path.mkdir(exist_ok=True)
+    return path.resolve()
+
+
+def bucket(root: Path) -> Path:
+    return default_native_session_dir(work(root), sessions_root=native_sessions_root())
+
+
+def stores(root: Path) -> list[Path]:
+    return sorted((root / "state").rglob("*.sqlite"))
+
+
+def state_files(root: Path) -> list[str]:
+    """Session files that hold state (a passive header read may leave
+    SQLite's shared-memory index and an empty log, which hold none)."""
+    return sorted(
+        p.relative_to(root).as_posix()
+        for p in (root / "state").rglob("*")
+        if p.is_file()
+        and not p.name.endswith("-shm")
+        and (p.stat().st_size or not p.name.endswith("-wal"))
+    )
+
+
+def ends(count: int):
+    """A predicate true at the ``count``-th final ``agent_end``."""
+    seen = []
+
+    def done(record) -> bool:
+        if record.get("type") == "agent_end" and not record["willRetry"]:
+            seen.append(record)
+        return len(seen) == count
+
+    return done
+
+
+def parse(root: Path, *argv: str):
+    """The ordinary command line as ``cli._main`` parses it."""
+    raw = cli._bind_tool_modifier_values(
+        cli.route_argv([*argv, "--cwd", str(work(root))], cli.KNOWN_SUBCOMMANDS)
+    )
+    args, unknown = cli.build_parser().parse_known_args(raw)
+    args.extension_flag_tokens = tuple(unknown)
+    return args
+
+
+def use_wire(wire, root: Path) -> list:
+    """Every profile the route builds is the fixture profile on ``wire``."""
+    built = []
+
+    def build(command):
+        built.append(command)
+        return profile(root, wire)
+
+    durable_cli.build_profile = build
+    return built
+
+
+class Ordinary(Client):
+    """One ordinary ``--mode rpc`` lifetime routed by ``run_if_durable`` over
+    real OS pipes (the reading helpers are the durable RPC client's)."""
+
+    def __init__(self, root: Path, *argv: str) -> None:
+        self._args = parse(root, *(BASE if not argv else argv))
+        stdin_r, stdin_w = os.pipe()
+        stdout_r, stdout_w = os.pipe()
+        self._stdin = os.fdopen(stdin_w, "w")
+        self._stdout = os.fdopen(stdout_r, "rb")
+        self._server_in = os.fdopen(stdin_r, "r")
+        self._server_out = os.fdopen(stdout_w, "wb")
+        self.errors = root / "rpc-errors.txt"
+        self._error = self.errors.open("a")
+        self.records: queue.Queue = queue.Queue()
+        self.seen: list = []
+        self.code: int | None = None
+        self.routed: bool | None = None
+        self._reader = threading.Thread(target=self._read, daemon=True)
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._reader.start()
+        self._thread.start()
+
+    def _run(self) -> None:
+        try:
+            code = rpc_durable.run_if_durable(
+                self._args,
+                None,
+                stdin=self._server_in,
+                stdout_buffer=self._server_out,
+                error_stream=self._error,
+            )
+            self.routed = code is not None
+            self.code = code
+        finally:
+            self._server_out.close()
+
+
+def ask(rpc: Ordinary, command: dict) -> dict:
+    rpc.send(command)
+    return rpc.response(command["id"])
+
+
+def roles_and_texts(messages: list[dict]) -> list[tuple[str, object]]:
+    def text(message):
+        content = message.get("content")
+        if isinstance(content, list):
+            return "".join(p.get("text", "") for p in content if p["type"] == "text")
+        return content if content is not None else message.get("command")
+
+    return [(m["role"], text(m)) for m in messages]
+
+
+def legacy_tree(root: Path, sid: str) -> Path:
+    tree = NativeSessionTree.create(
+        work(root), session_dir=bucket(root), session_id=sid
+    )
+    tree.append_session_info(f"name {sid}")
+    tree.close_writer()
+    assert tree.path is not None
+    return tree.path
+
+
+# -- policy and selection -----------------------------------------------------
+
+
+def test_invalid_switch_refuses_the_ordinary_rpc_before_any_file(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.setenv(ENV, "yes")
+    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    code = cli.main([*BASE, "--cwd", str(work(tmp_path))])
+    assert code == 2
+    assert "PIPY_DURABLE_DEFAULT must be 0 or 1" in capsys.readouterr().err
+    assert state_files(tmp_path) == []
+    with pytest.raises(DurableDefaultInvalid):
+        rpc_durable.select_durable_rpc(parse(tmp_path, *BASE), None)
+
+
+@pytest.mark.parametrize("value", [None, "0"])
+@pytest.mark.parametrize(
+    "flags", [(), ("--no-session",), ("-c",), ("-r",), ("--session-id", "abc")]
+)
+def test_legacy_policy_keeps_the_ordinary_server(tmp_path, monkeypatch, value, flags):
+    if value is not None:
+        monkeypatch.setenv(ENV, value)
+    assert rpc_durable.select_durable_rpc(parse(tmp_path, *BASE, *flags), None) is None
+    assert state_files(tmp_path) == []
+
+
+def test_a_legacy_latest_under_the_durable_policy_needs_a_choice(tmp_path, monkeypatch):
+    legacy_tree(tmp_path, "legacy-one")
+    monkeypatch.setenv(ENV, "1")
+    with pytest.raises(SessionSelectionRefused) as refused:
+        rpc_durable.select_durable_rpc(parse(tmp_path, *BASE, "-c"), None)
+    assert refused.value.reason == "legacy_choice_required"
+    # A deliberate selection of the tree keeps the ordinary server.
+    args = parse(tmp_path, *BASE, "--session", "legacy-one")
+    assert rpc_durable.select_durable_rpc(args, None) is None
+
+
+def test_the_cli_routes_a_durable_selection_to_the_durable_server(
+    tmp_path, monkeypatch, capsys
+):
+    """``cli.main`` hands a durable selection to ``run_if_durable`` before any
+    host construction; the ordinary server never starts."""
+    monkeypatch.setenv(ENV, "1")
+    wire = TextWire()
+    monkeypatch.setattr(
+        durable_cli, "build_profile", lambda _c: profile(tmp_path, wire)
+    )
+    lines = json.dumps({"id": "p", "type": "prompt", "message": "ROOT"}) + "\n"
+    monkeypatch.setattr(sys, "stdin", io.StringIO(lines))
+    out = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(out, write_through=True))
+    started = []
+    monkeypatch.setattr(
+        "pipy_harness.native.automation.rpc.run_rpc_mode",
+        lambda **kw: started.append(kw) or 0,
+    )
+    assert cli.main([*BASE, "--no-session", "--cwd", str(work(tmp_path))]) == 0
+    records = [json.loads(x) for x in out.getvalue().decode().splitlines()]
+    assert records[0]["command"] == "prompt" and records[0]["success"]
+    assert [r["type"] for r in records].count("agent_end") == 1
+    assert started == [] and len(wire.calls) == 1
+    assert state_files(tmp_path) == []
+
+
+# -- Memory and SQLite lifetimes ----------------------------------------------
+
+
+def test_no_session_under_the_durable_policy_runs_on_memory(tmp_path, monkeypatch):
+    monkeypatch.setenv(ENV, "1")
+    wire = TextWire()
+    built = use_wire(wire, tmp_path)
+    rpc = Ordinary(tmp_path, *BASE, "--no-session", "--thinking", "low")
+    try:
+        response = ask(rpc, {"id": "p", "type": "prompt", "message": "ROOT words"})
+        assert response["data"] == {"disposition": "started"}
+        events = rpc.until(lambda r: r.get("type") == "agent_end")
+        assert all("durableKey" in r for r in events)
+        state = ask(rpc, {"id": "s", "type": "get_state"})["data"]
+        assert state["sessionFile"] is None and state["messageCount"] == 2
+        stats = ask(rpc, {"id": "t", "type": "get_session_stats"})["data"]
+        assert stats["sessionFile"] is None
+    finally:
+        assert rpc.close() == 0
+    assert rpc.routed is True
+    assert [(c.provider, c.model, c.thinking) for c in built] == [
+        ("openai", "gpt-test", "low")
+    ]
+    assert len(wire.calls) == 1 and state_files(tmp_path) == []
+    # The request carries the ordinary system prompt (the DE44c composition).
+    assert wire.calls[0][1]["body"]["messages"][0]["role"] == "system"
+
+
+@pytest.mark.parametrize(
+    "reopen", ["-c", "-r", "--session-id", "--session", "--session-path"]
+)
+def test_a_new_store_reopens_durably_under_the_legacy_policy(
+    tmp_path, monkeypatch, reopen
+):
+    monkeypatch.setenv(ENV, "1")
+    wire = TextWire()
+    use_wire(wire, tmp_path)
+    rpc = Ordinary(tmp_path)
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "ROOT"})["success"]
+        first = rpc.until(lambda r: r.get("type") == "agent_end")
+        state = ask(rpc, {"id": "s", "type": "get_state"})["data"]
+    finally:
+        assert rpc.close() == 0
+    (store,) = stores(tmp_path)
+    assert store.parent == bucket(tmp_path)
+    sid = store.stem.split("_", 1)[1]
+    assert state["sessionFile"] == str(store) and state["sessionId"] == sid
+
+    monkeypatch.setenv(ENV, "0")
+    flags = {
+        "-c": ("-c",),
+        "-r": ("-r",),
+        "--session-id": ("--session-id", sid),
+        "--session": ("--session", sid[:8]),
+        "--session-path": ("--session", str(store)),
+    }[reopen]
+    again = Ordinary(tmp_path, *BASE, *flags)
+    try:
+        replay = again.until(lambda r: r.get("type") == "agent_end")
+        # A reconnecting client skips the keys it already has.
+        assert replay == first
+        resent = ask(again, {"id": "p", "type": "prompt", "message": "ROOT"})
+        assert resent["data"] == {"disposition": "started"}
+        messages = ask(again, {"id": "m", "type": "get_messages"})["data"]["messages"]
+        assert roles_and_texts(messages) == [
+            ("user", "ROOT"),
+            ("assistant", "SEEN:ROOT"),
+        ]
+    finally:
+        assert again.close() == 0
+    assert again.routed is True and len(wire.calls) == 1
+    assert stores(tmp_path) == [store]
+
+
+# -- refusals by name -----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("argv", "capability"),
+    [
+        (
+            (
+                "--mode",
+                "rpc",
+                "--native-provider",
+                "openai",
+                "--native-model",
+                "gpt-test",
+            ),
+            "tools",
+        ),
+        ((*BASE, "--tools", "read"), "tools"),
+        (("--mode", "rpc", "--no-tools"), "provider"),
+        (
+            (
+                "--mode",
+                "rpc",
+                "--no-tools",
+                "--native-provider",
+                "fake",
+                "--native-model",
+                "x",
+            ),
+            "provider",
+        ),
+        ((*BASE, "--api-key", "k"), "api_key"),
+        ((*BASE, "--system-prompt", "x"), "system_prompt"),
+        ((*BASE, "--append-system-prompt", "x"), "system_prompt"),
+        ((*BASE, "-e", "ext.py"), "resources"),
+        ((*BASE, "--skill", "s"), "resources"),
+        ((*BASE, "--prompt-template", "t"), "resources"),
+        ((*BASE, "--name", "n"), "name"),
+        ((*BASE, "--models", "gpt*"), "models"),
+        ((*BASE, "--thinking", "bogus"), "thinking"),
+    ],
+)
+@pytest.mark.parametrize("flags", [(), ("--no-session",)])
+def test_unbound_capabilities_refuse_by_name_before_any_file(
+    tmp_path, monkeypatch, argv, capability, flags
+):
+    monkeypatch.setenv(ENV, "1")
+    built = use_wire(TextWire(), tmp_path)
+    args = parse(tmp_path, *argv, *flags)
+    with pytest.raises(DurableOrdinaryUnsupported) as refused:
+        rpc_durable.run_if_durable(
+            args,
+            None,
+            stdin=io.StringIO(""),
+            stdout_buffer=io.BytesIO(),
+            error_stream=io.StringIO(),
+        )
+    assert refused.value.capability == capability
+    assert built == [] and state_files(tmp_path) == []
+
+
+def test_a_positional_prompt_refuses_as_the_ordinary_rpc(tmp_path, monkeypatch):
+    monkeypatch.setenv(ENV, "1")
+    args = parse(tmp_path, *BASE, "hello")
+    with pytest.raises(ValueError, match="does not accept a positional prompt"):
+        rpc_durable.run_if_durable(args, None)
+    assert state_files(tmp_path) == []
+
+
+@pytest.mark.parametrize("value", ["0", "1"])
+def test_a_fork_of_a_store_refuses_by_name(tmp_path, monkeypatch, value):
+    store = create_session_store(
+        bucket(tmp_path),
+        "store-one",
+        workspace=work(tmp_path),
+        profile=profile(tmp_path, TextWire()),
+        tools={},
+    )
+    before = state_files(tmp_path)
+    monkeypatch.setenv(ENV, value)
+    use_wire(TextWire(), tmp_path)
+    with pytest.raises(DurableOrdinaryUnsupported) as refused:
+        rpc_durable.run_if_durable(parse(tmp_path, *BASE, "--fork", "store-one"), None)
+    assert refused.value.capability == "fork"
+    assert state_files(tmp_path) == before and store.exists()
+
+
+def test_a_fork_of_a_tree_under_the_durable_policy_refuses_by_name(
+    tmp_path, monkeypatch
+):
+    legacy_tree(tmp_path, "legacy-one")
+    before = state_files(tmp_path)
+    monkeypatch.setenv(ENV, "1")
+    use_wire(TextWire(), tmp_path)
+    with pytest.raises(DurableOrdinaryUnsupported) as refused:
+        rpc_durable.run_if_durable(parse(tmp_path, *BASE, "--fork", "legacy-one"), None)
+    assert refused.value.capability == "fork"
+    assert state_files(tmp_path) == before
+
+
+def test_a_store_bound_with_tools_refuses_before_any_write(tmp_path, monkeypatch):
+    from tool_support import Keyed
+
+    from pipy_harness.native.durable.tool_execution import ToolRegistration
+
+    registry = {"keyed": ToolRegistration(Keyed(tmp_path), "fixture.keyed", "1")}
+    store = create_session_store(
+        bucket(tmp_path),
+        "tooled",
+        workspace=work(tmp_path),
+        profile=profile(tmp_path, TextWire()),
+        tools=registry,
+    )
+    before = store.read_bytes()
+    use_wire(TextWire(), tmp_path)
+    errors = io.StringIO()
+    code = rpc_durable.run_if_durable(
+        parse(tmp_path, *BASE, "--session", "tooled"),
+        None,
+        stdin=io.StringIO(""),
+        stdout_buffer=io.BytesIO(),
+        error_stream=errors,
+    )
+    assert code == 1
+    assert "Durable command unavailable: tools" in errors.getvalue()
+    assert store.read_bytes() == before
+
+
+def test_commands_and_file_references_in_inputs_refuse_by_name(tmp_path, monkeypatch):
+    monkeypatch.setenv(ENV, "1")
+    wire = TextWire()
+    use_wire(wire, tmp_path)
+    (work(tmp_path) / "notes.txt").write_text("x")
+    rpc = Ordinary(tmp_path, *BASE, "--no-session")
+    try:
+        for kind in ("prompt", "steer", "follow_up"):
+            command = ask(rpc, {"id": kind + "c", "type": kind, "message": "/review"})
+            assert command["error"] == "unsupported: commands"
+            reference = ask(
+                rpc, {"id": kind + "f", "type": kind, "message": "read @notes.txt"}
+            )
+            assert reference["error"] == "unsupported: file_references"
+        state = ask(rpc, {"id": "s", "type": "get_state"})["data"]
+        assert state["messageCount"] == 0 and state["pendingMessageCount"] == 0
+    finally:
+        assert rpc.close() == 0
+    assert wire.calls == []
+
+
+@pytest.mark.parametrize("flags", [("--no-session",), ()])
+def test_each_report_is_one_content_free_line_on_stderr(tmp_path, monkeypatch, flags):
+    """DE39f's report line: the route passes ``report_sink`` to the Memory
+    create and the SQLite open; a report reaches stderr as one line without
+    the exception's text, and stdout keeps the protocol only."""
+    from test_report_lines import SECRET, SECRET_CLASS, _error
+
+    from pipy_harness.native.durable.reports import Report
+
+    monkeypatch.setenv(ENV, "1")
+    use_wire(TextWire(), tmp_path)
+    sinks = []
+    for name in ("create_memory_product_session", "open_reporting_product_session"):
+        real = getattr(rpc_durable, name)
+
+        def record(*args, _real=real, **options):
+            sinks.append(options.get("on_report") or args[0])
+            return _real(*args, **options)
+
+        monkeypatch.setattr(rpc_durable, name, record)
+    rpc = Ordinary(tmp_path, *BASE, *flags)
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "ROOT"})["success"]
+        rpc.until(lambda r: r.get("type") == "agent_end")
+        (sink,) = sinks
+        sink(Report("host_error", _error(), callback="now"))
+    finally:
+        assert rpc.close() == 0
+    err = rpc.errors.read_text()
+    assert err == "pipy: Durable report: host_error callback=now\n"
+    out = json.dumps(rpc.seen)
+    assert SECRET not in err + out and SECRET_CLASS not in err + out
+
+
+# -- the DE43 commands through the ordinary route --------------------------------
+
+
+def test_busy_controls_settings_shell_and_refusals_through_the_ordinary_route(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv(ENV, "1")
+    wire = Wire()
+    use_wire(wire, tmp_path)
+    rpc = Ordinary(tmp_path)
+    try:
+        wire.release.clear()
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "first"})["success"]
+        assert wire.entered.wait(10)
+        steer = ask(rpc, {"id": "q", "type": "steer", "message": "second"})
+        assert steer["data"]["disposition"] == "queued"
+        mode = ask(rpc, {"id": "m1", "type": "set_follow_up_mode", "mode": "all"})
+        assert mode["success"] is True
+        thinking = ask(rpc, {"id": "t", "type": "set_thinking_level", "level": "low"})
+        assert thinking["success"] is True
+        busy = ask(rpc, {"id": "s1", "type": "get_state"})["data"]
+        assert busy["isStreaming"] is True and busy["pendingMessageCount"] == 1
+        assert busy["followUpMode"] == "all" and busy["thinkingLevel"] == "low"
+        wire.release.set()
+        # The steer is placed at the final boundary and starts the next run.
+        rpc.until(ends(2))
+        messages = ask(rpc, {"id": "m", "type": "get_messages"})["data"]["messages"]
+        assert roles_and_texts(messages) == [
+            ("user", "first"),
+            ("assistant", "done"),
+            ("user", "second"),
+            ("assistant", "done"),
+        ]
+        shell = ask(rpc, {"id": "b", "type": "bash", "command": "echo hi"})
+        assert shell["success"] is True and shell["data"]["output"] == "hi\n"
+        shown = ask(rpc, {"id": "m2", "type": "get_messages"})["data"]["messages"]
+        assert shown[-1]["role"] == "bashExecution"
+        assert ask(rpc, {"id": "r", "type": "abort_retry"})["error"] == "incompatible"
+        assert ask(rpc, {"id": "a", "type": "abort"})["success"] is True
+        image = {"type": "image", "data": "AAAA", "mimeType": "image/png"}
+        images = ask(
+            rpc, {"id": "i", "type": "prompt", "message": "x", "images": [image]}
+        )
+        assert images["error"] == "unsupported"
+        assert ask(rpc, {"id": "g", "type": "get_commands"})["data"] == {"commands": []}
+        for command in ("fork", "clone", "new_session", "switch_session", "get_tree"):
+            refused = ask(rpc, {"id": command, "type": command})
+            assert refused["error"] == "unsupported"
+    finally:
+        wire.release.set()
+        assert rpc.close() == 0
+    assert len(wire.calls) == 2
+
+
+def test_a_viewer_beside_the_live_ordinary_writer_refuses_writes(tmp_path, monkeypatch):
+    monkeypatch.setenv(ENV, "1")
+    wire = Wire()
+    use_wire(wire, tmp_path)
+    rpc = Ordinary(tmp_path)
+    try:
+        wire.release.clear()
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "first"})["success"]
+        assert wire.entered.wait(10)
+        (store,) = stores(tmp_path)
+        lines = "".join(
+            json.dumps(c) + "\n"
+            for c in (
+                {"id": "v", "type": "prompt", "message": "viewer"},
+                {"id": "s", "type": "get_state"},
+            )
+        )
+        viewer = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import sys;from pipy_harness.cli import main;sys.exit(main(sys.argv[1:]))",
+                "durable",
+                "rpc",
+                "--read-only",
+                "--store",
+                str(store),
+                "--workspace",
+                str(work(tmp_path)),
+            ],
+            input=lines,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env=dict(os.environ),
+            check=False,
+        )
+        assert viewer.returncode == 0, viewer.stderr
+        records = [json.loads(x) for x in viewer.stdout.splitlines()]
+        (refused,) = [r for r in records if r.get("id") == "v"]
+        (state,) = [r for r in records if r.get("id") == "s"]
+        assert refused["error"] == "read_only"
+        assert state["data"]["isStreaming"] is True
+    finally:
+        wire.release.set()
+        assert rpc.close() == 0
+    assert len(wire.calls) == 1
+
+
+# -- SIGKILL cuts and reconnect ---------------------------------------------------
+
+
+def killed_prompt(root: Path, cut: str) -> None:
+    """A child: the ordinary route on a new store, SIGKILLed on ``cut`` side
+    of the prompt's admission commit (before its response is written)."""
+    isolate(root)
+    os.environ[ENV] = "1"
+    use_wire(TextWire(), root)
+
+    def stop(db):
+        if db.execute("SELECT COUNT(*) FROM submissions").fetchone()[0] != 1:
+            return
+        os.kill(os.getpid(), signal.SIGKILL)
+        threading.Event().wait(10)
+        raise AssertionError("SIGKILL was not delivered")
+
+    setattr(sqlite, "_" + cut + "_commit", stop)
+    r, w = os.pipe()
+    os.write(
+        w,
+        (json.dumps({"id": "A", "type": "prompt", "message": "input"}) + "\n").encode(),
+    )
+    with (
+        (root / "killed.jsonl").open("wb") as output,
+        (root / "killed.err").open("w") as errors,
+    ):
+        rpc_durable.run_if_durable(
+            parse(root, *BASE),
+            None,
+            stdin=os.fdopen(r, "r"),
+            stdout_buffer=output,
+            error_stream=errors,
+        )
+    raise AssertionError("required kill barrier absent")
+
+
+def killed_steer(root: Path, cut: str) -> None:
+    """A child: a run blocked in its provider call, then a keyed steer,
+    SIGKILLed on ``cut`` side of the steer's commit."""
+    isolate(root)
+    os.environ[ENV] = "1"
+    wire = Wire()
+    use_wire(wire, root)
+    rpc = Ordinary(root)
+    wire.release.clear()
+    assert ask(rpc, {"id": "p", "type": "prompt", "message": "first"})["success"]
+    arm_cut(wire, cut)
+    rpc.send({"id": "q", "type": "steer", "message": "second"})
+    threading.Event().wait(20)
+    raise AssertionError("required kill barrier absent")
+
+
+def run_child(function: str, root: Path, cut: str) -> None:
+    child = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys;from pathlib import Path;sys.path.insert(0,sys.argv[1]);"
+            f"from test_ordinary_rpc import {function};"
+            f"{function}(Path(sys.argv[2]),sys.argv[3])",
+            SUPPORT,
+            str(root),
+            cut,
+        ],
+        timeout=60,
+        check=False,
+        env=dict(os.environ),
+    )
+    assert child.returncode == -signal.SIGKILL
+
+
+@pytest.mark.parametrize("cut", ["before", "after"])
+def test_a_prompt_killed_at_its_commit_settles_once_after_a_keyed_resend(
+    tmp_path, monkeypatch, cut
+):
+    run_child("killed_prompt", tmp_path, cut)
+    # Killed before the response was written.
+    assert (tmp_path / "killed.jsonl").read_bytes() == b""
+    (store,) = stores(tmp_path)
+    monkeypatch.setenv(ENV, "0")
+    wire = TextWire()
+    use_wire(wire, tmp_path)
+    rpc = Ordinary(tmp_path, *BASE, "-c")
+    try:
+        resent = ask(rpc, {"id": "A", "type": "prompt", "message": "input"})
+        assert resent["data"] == {"disposition": "started"}
+        rpc.until(lambda r: r.get("type") == "agent_end")
+        messages = ask(rpc, {"id": "m", "type": "get_messages"})["data"]["messages"]
+        assert roles_and_texts(messages) == [
+            ("user", "input"),
+            ("assistant", "SEEN:input"),
+        ]
+    finally:
+        assert rpc.close() == 0
+    keyed = [r for r in rpc.seen if "durableKey" in r]
+    # The third process runs nothing and replays the same keys once.
+    again = Ordinary(tmp_path, *BASE, "--session", str(store))
+    try:
+        replay = again.until(lambda r: r.get("type") == "agent_end")
+        resent = ask(again, {"id": "A", "type": "prompt", "message": "input"})
+        assert resent["data"] == {"disposition": "started"}
+    finally:
+        assert again.close() == 0
+    assert replay == keyed
+    assert len(wire.calls) == 1
+
+
+@pytest.mark.parametrize("cut", ["before", "after"])
+def test_a_steer_killed_at_its_commit_is_placed_once_after_a_keyed_resend(
+    tmp_path, monkeypatch, cut
+):
+    run_child("killed_steer", tmp_path, cut)
+    monkeypatch.setenv(ENV, "0")
+    wire = Wire()
+    use_wire(wire, tmp_path)
+    wire.release.clear()
+    rpc = Ordinary(tmp_path, *BASE, "-c")
+    try:
+        # The startup resume runs the interrupted run again.
+        assert wire.entered.wait(10)
+        state = ask(rpc, {"id": "s", "type": "get_state"})["data"]
+        assert state["pendingMessageCount"] == (1 if cut == "after" else 0)
+        steer = ask(rpc, {"id": "q", "type": "steer", "message": "second"})
+        assert steer["data"]["disposition"] == "queued"
+        state = ask(rpc, {"id": "s2", "type": "get_state"})["data"]
+        assert state["pendingMessageCount"] == 1
+        wire.release.set()
+        # The steer is placed at the final boundary and starts the next run.
+        rpc.until(ends(2))
+        messages = ask(rpc, {"id": "m", "type": "get_messages"})["data"]["messages"]
+        assert roles_and_texts(messages) == [
+            ("user", "first"),
+            ("assistant", "done"),
+            ("user", "second"),
+            ("assistant", "done"),
+        ]
+    finally:
+        wire.release.set()
+        assert rpc.close() == 0

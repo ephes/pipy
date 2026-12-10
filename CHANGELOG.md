@@ -55,6 +55,23 @@ entries oldest-first, and a version bump shows the new entries at startup.
   JSON recovery writes balanced lifecycle events. Unset or `0` keeps new sessions unchanged. See
   `docs/durable-headless.md`.
 
+- Ordinary `--mode rpc` under the durable session policy (DE44e): it reads
+  `PIPY_DURABLE_DEFAULT` once and resolves `-c`, `-r`, `--session`,
+  `--session-id`, `--fork` and `--no-session` through the DE44a selector
+  before building a host. With `1` a new session is a born-durable SQLite
+  store in the session bucket and `--no-session` runs on Memory; an
+  existing durable store opens durably under either value. Such a session
+  is served by the `pipy durable rpc` server (committed events with
+  `durableKey`, busy controls, configuration, `compact`, `bash` records,
+  recovery on reconnect) and reports each durable report as one
+  `pipy: Durable report: …` line on stderr. The route requires `--no-tools`
+  and an explicit `--native-provider`/`--native-model`; `--api-key`, system
+  prompt, resource and extension flags, `--name`, `--models`, an invalid
+  `--thinking` and durable forks refuse by name before any store write, and
+  inputs needing commands or file references answer `unsupported:
+  <capability>`. A JSONL session, or unset/`0` without a durable store,
+  keeps the ordinary server. See `docs/durable-rpc.md`.
+
 - The ordinary SDK under the durable session policy (DE44c):
   `create_product_session` and `open_product_session` read
   `PIPY_DURABLE_DEFAULT` once and select through the DE44a selector. With

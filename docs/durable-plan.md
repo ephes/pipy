@@ -273,6 +273,11 @@ DE44d: ordinary `-p`, stdin and `--mode json` select through it too; under
 `1` a new session is a born-durable SQLite store (Memory with
 `--no-session`) on the DE44c binding, and unbound flags refuse by name.
 [Headless](durable-headless.md#ordinary-print-and-json-under-the-durable-policy-de44d)
+DE44e: ordinary `--mode rpc` selects the same way and serves a durable
+selection (a new store under `1`, Memory for `--no-session`, any existing
+store) with the DE43 RPC server; `--no-tools` and an explicit catalog
+model are required, other unbound flags refuse by name.
+[Ordinary `--mode rpc`](durable-rpc.md#ordinary-mode-rpc-under-the-durable-policy-de44e)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

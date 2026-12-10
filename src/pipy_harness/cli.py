@@ -1277,6 +1277,15 @@ def _main(argv: list[str] | None) -> int:
                 )
                 if durable_code is not None:
                     return durable_code
+            if _select_repl_app_mode(args) == "rpc":
+                # DE44e: a durable selection is served before any host exists.
+                from pipy_harness.rpc_durable import run_if_durable
+
+                durable_code = run_if_durable(
+                    args, _native_sessions_root_override(args)
+                )
+                if durable_code is not None:
+                    return durable_code
             repl_adapter: CodingSessionAdapter
             # The native product session tree (Pi-style --session/--fork/-c/-r)
             # is the product session source; the old metadata-only --resume

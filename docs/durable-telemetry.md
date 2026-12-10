@@ -253,8 +253,10 @@ created with any name). The TUI shows the same text as a transcript notice.
 `--format json` writes nothing to stderr on success, as the headless
 contract pins. The hosts open the product through
 `create_reporting_product_session` and `open_reporting_product_session`
-(`durable_product_api`, not re-exported by `pipy_harness.sdk`); RPC and the
-SDKs pass no sink (DE43 decides theirs), and the
+(`durable_product_api`, not re-exported by `pipy_harness.sdk`). Ordinary
+`--mode rpc` under the durable policy (DE44e) writes the same line to
+stderr, also for a Memory session; `pipy durable rpc` and the SDKs pass no
+sink (DE43 decides theirs), and the
 products' telemetry stays NOOP. Code: `durable/report_lines.py`.
 
 ## Differences from Pi
