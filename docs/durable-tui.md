@@ -2,7 +2,9 @@
 
 `pipy durable tui` drives one durable SQLite store from the ordinary
 terminal UI. It is opt-in: plain `pipy` still runs the synchronous loop on a
-JSONL session tree, and the default switch is DE44.
+JSONL session tree unless the durable session policy selects a durable
+session ([plain `pipy` under the durable policy](#plain-pipy-under-the-durable-policy-de44f));
+the default switch is DE44h.
 
 ```bash
 pipy durable tui --store ./run.sqlite --workspace . \
@@ -176,6 +178,66 @@ sent; Ctrl+O expands tool output, and other hotkeys show the notice. EOF,
 terminal. If the view stops (for example a store that can no longer be
 read), an error line says so; disconnect and reopen to continue.
 
+## Plain `pipy` under the durable policy (DE44f)
+
+An interactive `pipy` start reads `PIPY_DURABLE_DEFAULT` once and resolves
+its session flags (`-c`, `-r`, `--session`, `--session-id`, `--fork`,
+`--no-session`, `--session-dir`) through the
+[ordinary selector](durable-session-selection.md) before it builds a host.
+A durable selection runs this terminal session; otherwise the ordinary TUI
+runs unchanged:
+
+| Selection | Terminal |
+| --- | --- |
+| A new session under `1` (plain start, `-c`/`-r` with no session yet, a new `--session-id`) | A born-durable SQLite store `<timestamp>_<id>.sqlite` in the workspace's session bucket |
+| `--no-session` under `1` | Memory: no session file |
+| An existing durable store or a migrated session (`-c`, `-r`, ID, prefix or path), under either value | That store, opened with its selected binding |
+| A JSONL tree, a new session under `0` or unset, `--no-session` under `0` | The ordinary TUI |
+
+```bash
+PIPY_DURABLE_DEFAULT=1 pipy --no-tools -ne \
+  --native-provider openai-codex --native-model gpt-6.1-sol
+# later, under either value: continue the same store
+pipy -c --no-tools -ne --native-provider openai-codex --native-model gpt-6.1-sol
+```
+
+Everything above applies (committed rows, the resumed unfinished run,
+Escape, `/compact`, `/tree`, Ctrl+O). The session uses the ordinary
+SDK's durable binding ([DE44c](sdk.md)): the model, provider and thinking
+level come from `--native-provider`/`--native-model`/`--thinking` or the
+settings' defaults, the retry policy from the settings, and a new store's
+system prompt is the ordinary one without tools. A positional prompt is
+sent as the first input, as in the ordinary TUI.
+
+`-r` on a terminal under `1` opens the ordinary session picker over both
+session kinds (this workspace's sessions and, in the all scope, every
+workspace's), ranked as the selector ranks them; a migrated session is one
+row. Picking a durable store opens it here; picking a legacy JSONL session
+opens it in the ordinary TUI (a deliberate choice). Rename and delete
+refuse in this picker, and cancelling it ends the start (`pipy: aborted.`,
+exit code 0). Under `0` or unset `-r` keeps the ordinary picker.
+
+A migrated session (DE41) shows its imported branch once, as restored
+history above its durable rows, before and after its first prompt seeded
+it; a `/clone` of it in `pipy durable tui` shows the same prefix. The rows
+are read from the seed (`DurableProductSession.imported_history()`), so a
+read never seeds or writes.
+
+What the binding cannot keep refuses by name before any session write
+(`pipy: <capability> is not supported by a durable ordinary session yet;
+<next action>`, exit code 2): no terminal on stdin and stderr (`terminal`;
+pass the prompt with `-p`), model tools (`tools`; pass `--no-tools`),
+extensions (`extensions`; pass `-ne`), `--api-key`, `--name`, `--fork` and
+a foreign-workspace copy (`fork`), `--system-prompt`,
+`--append-system-prompt` and `--no-context-files` when continuing a store,
+and a positional prompt that is a command or holds a file reference. A
+store created with model tools refuses `tools` when it opens
+(`pipy: durable session unavailable: tools`, exit code 1). A typed prompt
+with a file reference shows a notice and is not sent; `/fork` and
+`/clone` show a notice too, since an ordinary fork makes a new session file
+(the DE44a2 child builder). Limits are listed in the
+[DE44f work order](specs/2026-12-09-durable-de44-slices.md).
+
 ## Not yet
 
 Each item names the durable capability it waits for; the
@@ -189,9 +251,9 @@ ones whose capability exists into slices.
   transcript under it.
 - Steering or follow-up input while a run executes (busy admission).
 - Switching to another existing conversation from `/tree` (this needs a
-  product call to bind an existing conversation),
-  the session picker (a durable store is opened
-  by its exact path; there is no catalog of durable stores), slash commands
+  product call to bind an existing conversation), a session picker in
+  `pipy durable tui` (it opens one exact path; plain `pipy -r` has the
+  two-kind picker since DE44f), slash commands
   other than `/compact [instructions]` (DE29h: the product's `compact()`,
   its outcome shown as one notice or error line; the summary is not
   painted), `/fork`, `/clone` and `/tree` (above), and `!` shell lines (DE42u3). Any other line starting with `/` or `!` (other than `/quit` and `/exit`)
@@ -203,17 +265,29 @@ ones whose capability exists into slices.
   (DE28a–b); the conversation view (DE28c) mounts no task document. Tool
   progress is drawn (DE42t, above), without the `Elapsed` time of a running
   `bash` row (the stored progress has no start time).
-- Painting the imported history of a migrated store (DE41). Its first
-  prompt runs on the imported branch, seeded as the model context exactly
-  as the ordinary loop would send it
-  ([seeding](durable-legacy-migration.md#seeding-the-imported-history)),
-  but the transcript shows only rows committed after activation. That
-  first prompt is the first durable write, after which the guarded reverse
-  migration refuses (a reverse export is a later slice). A history that
-  cannot be seeded losslessly opens read-only: every prompt is answered
-  with a notice naming the reason and nothing is committed.
+- The imported history of a migrated store whose history cannot be
+  seeded losslessly: it opens read-only, every prompt is answered with a
+  notice naming the reason, nothing is committed, and the imported branch
+  is not painted. A seedable one is painted since DE44f (above); its
+  first prompt runs on the imported branch, seeded as the model context
+  exactly as the ordinary loop would send it
+  ([seeding](durable-legacy-migration.md#seeding-the-imported-history)).
+  The read-only viewer does not paint the imported branch.
 
 ## Evidence
+
+`tests/durable/test_ordinary_tui.py` (DE44f) runs plain `pipy` in a real
+PTY with a private HOME, config, theme, session root and lock directory:
+under `1` a new store, SIGKILL while prompt A's provider request is in
+flight, `-c` under `0` resumes A once and answers prompt B (`/clone` shows
+its notice, the terminal mode is restored on EOF), then `-r` under `1`
+picks the store in the picker and paints both runs once without a request;
+`--session` with a migrated session's frozen tree paints its imported
+branch once above the first prompt, before and after seeding. In process
+it covers the selection under both values, Memory, every refusal by name
+before any session file, the picker's two kinds, a picked legacy tree
+handed to the ordinary TUI and a cancelled picker, and the imported-history
+read (no write before seeding, the seed entry after it, a clone).
 
 `tests/durable/test_tui_process.py` runs the DE42 process acceptance in a
 real PTY with a private HOME, config, theme, session root, store and effects

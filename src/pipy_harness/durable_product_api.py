@@ -19,7 +19,10 @@ from pathlib import Path
 from typing import Any, TypeVar, cast
 
 from pipy_harness.native.agent.content import ProductContent
-from pipy_harness.native.agent.messages import AgentUserMessage
+from pipy_harness.native.agent.messages import (
+    AgentTranscriptMessage,
+    AgentUserMessage,
+)
 from pipy_harness.native.agent.request import (
     AgentProviderRequestSnapshot,
     snapshot_provider_request,
@@ -133,6 +136,7 @@ from .native.durable.product_wake import ProductWake
 from .native.durable.records import (
     OMITTED,
     ConversationId,
+    EntryId,
     EntryRecord,
     SubmissionRecord,
     TaskId,
@@ -2126,6 +2130,35 @@ class DurableProductSession:
             await self._scheduler.apause()
         result: T = await self._session.acommit(change)
         return result
+
+    async def imported_history(self) -> tuple[AgentTranscriptMessage, ...]:
+        """The imported native branch a migrated store's bound conversation
+        starts with (DE41), for display (DE44f): the messages of its seed
+        entry, or before the first admission the seed that admission would
+        append. Empty for any other store, for an imported history that
+        cannot be seeded, and for a conversation that does not see the
+        seed. Reads only: nothing is seeded or written."""
+        self._check("durable_imported_history")
+
+        def seed() -> Tree | None:
+            value = self._header()
+            if "legacy_import" not in value:
+                return None
+            seeded = value.get("legacy_seed")
+            if seeded is None:
+                return self._legacy_seed
+            found = self._session._owner.storage.entry(
+                EntryId(seeded), conversation_id=ConversationId(value["conversation"])
+            )
+            return None if found is None else cast(Tree, found.entry.to_tree())
+
+        found = await self._read(seed)
+        if found is None or found.get("kind") != SEED_KIND:
+            return ()
+        return tuple(
+            cast(AgentTranscriptMessage, decode_canonical(item))
+            for item in found["model"]
+        )
 
     async def tree(
         self,

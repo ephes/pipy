@@ -292,13 +292,8 @@ def test_tui_shows_each_report_as_a_notice(tmp_path, monkeypatch):
     notices: list[str] = []
     given: dict[str, Any] = {}
 
-    class _Transcript:
-        def add_notice(self, text: str) -> None:
-            notices.append(text)
-
     class _Product:
-        async def observe_completed(self) -> None:
-            return None
+        pass
 
     async def factory(on_report: Any, *_args: Any, **_options: Any) -> _Product:
         given["sink"] = on_report
@@ -308,17 +303,18 @@ def test_tui_shows_each_report_as_a_notice(tmp_path, monkeypatch):
     monkeypatch.setattr(durable_cli, "build_profile", lambda _: None)
     monkeypatch.setattr(durable_cli, "open_agent", lambda *_a, **_k: agent)
     monkeypatch.setattr(durable_tui, "create_reporting_product_session", factory)
-    monkeypatch.setattr(durable_tui, "attach_transcript", lambda *_a: None)
-    session = object.__new__(durable_tui.DurableTerminalSession)
-    session._command = type(  # type: ignore[assignment]
+    command = type(
         "Command",
         (),
-        {"store": tmp_path / "run.sqlite", "no_tools": False, "restart_limit": 5},
+        {
+            "store": tmp_path / "run.sqlite",
+            "workspace": tmp_path,
+            "no_tools": False,
+            "restart_limit": 5,
+        },
     )()
-    session._workspace = tmp_path  # type: ignore[assignment]
-    session._transcript = _Transcript()  # type: ignore[assignment]
-    session._sink = None  # type: ignore[assignment]
-    asyncio.run(session._connect(True))
+    binding = durable_tui.command_binding(command)  # type: ignore[arg-type]
+    asyncio.run(binding.open(notices.append))
     sink = given["sink"]
     sink(Report("extension_error", _error(), extension="sections"))
     sink(Report("extension_error", _error(), extension=SECRET))

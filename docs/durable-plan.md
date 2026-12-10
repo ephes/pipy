@@ -281,6 +281,11 @@ selection (a new store under `1`, Memory for `--no-session`, any existing
 store) with the DE43 RPC server; `--no-tools` and an explicit catalog
 model are required, other unbound flags refuse by name.
 [Ordinary `--mode rpc`](durable-rpc.md#ordinary-mode-rpc-under-the-durable-policy-de44e)
+DE44f: interactive `pipy` selects the same way and drives a durable
+selection with the DE42 terminal session; `-r` under `1` opens one picker
+over both kinds, a migrated session paints its imported branch once, and
+`--no-tools -ne` are required (forks and other unbound flags refuse by name).
+[Plain `pipy`](durable-tui.md#plain-pipy-under-the-durable-policy-de44f)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

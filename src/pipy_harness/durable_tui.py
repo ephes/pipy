@@ -2,8 +2,10 @@
 
 ``pipy durable tui --store PATH --workspace DIR --provider P --model M``
 opens (or, when the path does not exist, creates) a durable SQLite product
-session and drives it from the ordinary terminal UI. The default ``pipy``
-command is unchanged; it keeps the JSONL session tree.
+session and drives it from the ordinary terminal UI. Plain interactive
+``pipy`` drives the same session when the durable session policy selects a
+durable session (DE44f, ``tui_durable``); each route hands in a
+:class:`TerminalBinding`.
 
 Ownership: one asyncio loop on a private thread (the sync SDK's
 ``_LoopOwner``) owns the product session, its ``observe_completed`` watch and
@@ -38,11 +40,14 @@ Escape while a run or ``/compact`` executes calls the product's ``abort()``
 (``Operation aborted``), a refusal as other refused controls. Ctrl+C
 disconnects and aborts nothing.
 
+A migrated store paints its imported branch once as restored history
+above its durable rows (DE44f, ``imported_history()``). Input on it runs
+on that history (DE41 seeding); a history that cannot become a durable
+context is refused with its reason.
+
 Not yet (docs/specs/2026-12-09-durable-de42-followups.md): queued or
-steering input while a run executes (busy admission), tree switching, streamed partials, and painting
-the imported history of a migrated store. Input on a migrated
-store runs on its imported history (DE41 seeding); a history that cannot
-become a durable context is refused with its reason.
+steering input while a run executes (busy admission), tree switching and
+streamed partials.
 Disconnect (EOF, ``/quit``, Ctrl+C) stops the watch, closes the product
 session, which releases the store, and restores the terminal.
 
@@ -56,6 +61,7 @@ import concurrent.futures
 import sys
 import threading
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeVar
 
@@ -97,6 +103,11 @@ FORK_REDRAW_FAILED = (
     "Error: forked into conversation {child}, but its transcript could not be "
     "drawn; reopen the store to continue."
 )
+FORKS_UNAVAILABLE = (
+    "/fork and /clone are not available in this session yet: an ordinary fork "
+    "makes a new session file, which waits for the DE44a2 child builder. "
+    "/tree lists the store's forks."
+)
 ABORT_FAILED = "Error: the abort failed; the run was not aborted."
 # Every editor hotkey sentinel starts with NUL (custom_editor.HOTKEY_*).
 HOTKEY_MARKER = "\x00"
@@ -129,18 +140,95 @@ MIGRATED_READ_ONLY = (
 )
 
 
+Notice = Callable[[str], None]
+Opened = tuple[DurableProductSession, HostAgent | None]
+
+
+@dataclass(frozen=True, slots=True)
+class TerminalBinding:
+    """What one durable TUI lifetime binds (DE44f).
+
+    ``open`` runs on the loop thread with the transcript's notice line and
+    returns the product session and the host agent to close after it.
+    ``store`` is the store path (``None`` on Memory), ``created`` whether
+    this lifetime makes the session, ``admit`` an optional check of a typed
+    prompt that returns the notice a refused one shows. Without ``forks``,
+    ``/fork`` and ``/clone`` show :data:`FORKS_UNAVAILABLE` instead of
+    forking inside the store.
+    """
+
+    name: str
+    created: bool
+    workspace: Path
+    open: Callable[[Notice], Awaitable[Opened]]
+    store: Path | None = None
+    admit: Callable[[str], str | None] | None = None
+    forks: bool = True
+
+
+def command_binding(command: DurableCommand) -> TerminalBinding:
+    """``pipy durable tui --store``: the profile, tools and host agent the
+    explicit command names."""
+    assert command.workspace is not None
+    workspace = command.workspace
+    created = not command.store.exists()
+
+    async def open_product(notice: Notice) -> Opened:
+        # Imported lazily: the provider catalog is only built for a run.
+        from pipy_harness import durable_cli
+
+        profile = durable_cli.build_profile(command)
+        tools: dict[str, ToolRegistration] | None = {} if command.no_tools else None
+        # DE24e2c: the workspace's extension and MCP tools, closed after the
+        # product session. Their diagnostics and notifications are notices:
+        # stderr is the terminal this UI paints on.
+        host = durable_cli.open_agent(command, notice)
+        factory = (
+            create_reporting_product_session
+            if created
+            else open_reporting_product_session
+        )
+        agent = host.agent
+        # DE39f: one content-free notice per report.
+        on_report = report_sink(notice, None if agent is None else agent.registry)
+        try:
+            product = await factory(
+                on_report,
+                command.store,
+                workspace=workspace,
+                profile=profile,
+                tools=tools,
+                restart_limit=command.restart_limit,
+                agent=agent,
+            )
+        except BaseException:
+            host.close()
+            raise
+        return product, host
+
+    return TerminalBinding(
+        command.store.name, created, workspace, open_product, store=command.store
+    )
+
+
 class DurableTerminalSession:
     """One durable product session shown on one terminal UI."""
 
+    # A typed prompt's check and whether forks are taken (DE44f); set from
+    # the binding.
+    _admit: Callable[[str], str | None] | None = None
+    _forks = True
+
     def __init__(
         self,
-        command: DurableCommand,
+        binding: TerminalBinding,
         ui: TerminalUi,
         worker: _LoopOwner,
     ) -> None:
-        assert command.workspace is not None
-        self._command = command
-        self._workspace = command.workspace
+        self._binding = binding
+        self._admit = binding.admit
+        self._forks = binding.forks
+        self._workspace = binding.workspace
         self._ui = ui
         self._worker = worker
         components = ui.components
@@ -162,38 +250,22 @@ class DurableTerminalSession:
 
     # -- loop-thread bodies ---------------------------------------------------
 
-    async def _connect(self, created: bool) -> None:
-        # Imported lazily: the provider catalog is only built for a run.
-        from pipy_harness import durable_cli
+    async def _connect(self) -> None:
+        self._product, self._host = await self._binding.open(
+            self._transcript.add_notice
+        )
+        await self._attach()
 
-        command = self._command
-        profile = durable_cli.build_profile(command)
-        tools: dict[str, ToolRegistration] | None = {} if command.no_tools else None
-        # DE24e2c: the workspace's extension and MCP tools; closed by
-        # ``_disconnect`` after the product session.
-        # Their diagnostics and notifications are notices: stderr is the
-        # terminal this UI paints on.
-        self._host = durable_cli.open_agent(command, self._transcript.add_notice)
-        factory = (
-            create_reporting_product_session
-            if created
-            else open_reporting_product_session
-        )
-        agent = self._host.agent
-        # DE39f: one content-free notice per report.
-        on_report = report_sink(
-            self._transcript.add_notice, None if agent is None else agent.registry
-        )
-        self._product = await factory(
-            on_report,
-            command.store,
-            workspace=self._workspace,
-            profile=profile,
-            tools=tools,
-            restart_limit=command.restart_limit,
-            agent=agent,
-        )
-        watch = await self._product.observe_completed()
+    async def _attach(self) -> None:
+        """Paint the bound conversation: a migrated session's imported
+        branch once (DE41, as restored history), then the committed rows
+        through a new watch."""
+        product = self._product
+        assert product is not None
+        history = await product.imported_history()
+        if history:
+            self._sink.imported(history)
+        watch = await product.observe_completed()
         self._feed = attach_transcript(watch, self._sink, self._transcript)
 
     async def _live_work(self) -> tuple[int, ...] | None:
@@ -271,8 +343,7 @@ class DurableTerminalSession:
             feed.stop()
         self._transcript.replace_conversation(())
         self._sink = DurableTranscriptSink(self._renderer, self._transcript)
-        watch = await product.observe_completed()
-        self._feed = attach_transcript(watch, self._sink, self._transcript)
+        await self._attach()
 
     async def _abort(self) -> None:
         product = self._product
@@ -294,12 +365,12 @@ class DurableTerminalSession:
     # -- main-thread driver ---------------------------------------------------
 
     def connect(self) -> None:
-        created = not self._command.store.exists()
-        name = self._command.store.name
+        created = self._binding.created
         self._transcript.add_notice(
-            f"Durable session {name} ({'new store' if created else 'reopened'})."
+            f"Durable session {self._binding.name} "
+            f"({'new store' if created else 'reopened'})."
         )
-        self._worker.schedule(lambda: self._connect(created)).result()
+        self._worker.schedule(self._connect).result()
         # Resume only what the store left unfinished: an ended run needs no
         # dispatch, and the editor is ready at once.
         if self._view_refused():
@@ -390,7 +461,7 @@ class DurableTerminalSession:
             # selection; any prompt would be refused behind it.
             self.read_only = True
             self._read_only_reason = RETRY_WAITING.format(
-                store=self._command.store,
+                store=self._binding.store,
                 workspace=self._workspace,
                 task=" or ".join(str(task) for task in self._live) or "<task>",
             )
@@ -418,6 +489,11 @@ class DurableTerminalSession:
         self._view_refused()
         if self.read_only:
             self._transcript.add_notice(self._read_only_reason)
+            return
+        refused = None if self._admit is None else self._admit(text)
+        if refused is not None:
+            # Never sent: the binding cannot read it as the ordinary TUI does.
+            self._transcript.add_notice(refused)
             return
         self._run(lambda: self._turn(text))
 
@@ -454,6 +530,9 @@ class DurableTerminalSession:
             self.notice(line)
 
     def select_fork(self) -> None:
+        if not self._forks:
+            self.notice(FORKS_UNAVAILABLE)
+            return
         if self._view_refused():
             self.notice(self._read_only_reason)
             return
@@ -491,6 +570,9 @@ class DurableTerminalSession:
 
     def fork(self, entry_id: int | None, *, editor_text: str | None = None) -> None:
         """``/fork [entry-id]`` and ``/clone``: fork, then draw the fork."""
+        if not self._forks:
+            self.notice(FORKS_UNAVAILABLE)
+            return
         self._view_refused()
         if self.read_only:
             self._transcript.add_notice(self._read_only_reason)
@@ -659,40 +741,66 @@ def _release(
     return None
 
 
+UNAVAILABLE = "Durable command unavailable: {}\n"
+
+
 def run_durable_tui(command: DurableCommand) -> int:
     """Drive one durable store from the terminal; 0 after a clean disconnect."""
 
+    return run_terminal(command_binding(command))
+
+
+def run_terminal(
+    binding: TerminalBinding,
+    *,
+    initial: str | None = None,
+    failure: str = UNAVAILABLE,
+) -> int:
+    """Drive one binding from the terminal; 0 after a clean disconnect.
+
+    ``initial`` is dispatched as the first typed line once the session is
+    connected (the ordinary positional prompt); ``failure`` formats the
+    stderr line of a refused or failed lifetime.
+    """
+
     if not TerminalUi.is_supported(sys.stdin, sys.stderr):
-        sys.stderr.write("Durable command unavailable: terminal_required\n")
+        sys.stderr.write(failure.format("terminal_required"))
         return 2
-    assert command.workspace is not None
     ui = TerminalUi(
-        input_stream=sys.stdin, terminal_stream=sys.stderr, cwd=Path(command.workspace)
+        input_stream=sys.stdin, terminal_stream=sys.stderr, cwd=binding.workspace
     )
     worker = _LoopOwner(name=LOOP_THREAD_NAME)
-    session = DurableTerminalSession(command, ui, worker)
+    session = DurableTerminalSession(binding, ui, worker)
     code = 0
-    failure: str | None = None
+    failed: str | None = None
     try:
         ui.start(quiet=True)
         session.connect()
+        if initial is not None:
+            _dispatch(session, initial)
         _prompts(ui, session)
     except KeyboardInterrupt:
         code = 130
     except (DurableProductError, DurableCLIError) as error:
-        failure, code = error.code, 1
+        failed, code = error.code, 1
     except Exception:  # noqa: BLE001 - private provider/backend payloads stay private
-        failure, code = "unavailable", 1
+        failed, code = "unavailable", 1
     finally:
         released = _release(session, worker, ui)
     if released is not None:
-        failure, code = failure or released, 1
-    if failure is not None:
-        sys.stderr.write(f"Durable command unavailable: {failure}\n")
+        failed, code = failed or released, 1
+    if failed is not None:
+        sys.stderr.write(failure.format(failed))
     return code
 
 
-__all__ = ["DurableTerminalSession", "run_durable_tui"]
+__all__ = [
+    "DurableTerminalSession",
+    "TerminalBinding",
+    "command_binding",
+    "run_durable_tui",
+    "run_terminal",
+]
 
 
 async def _settle_view(feed: DurableTranscriptFeed) -> CompletedSnapshot:

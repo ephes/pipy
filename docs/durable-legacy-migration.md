@@ -89,7 +89,9 @@ pipy durable migrate reverse --session 0b7c --workspace . --format json
 
 After `activate`, the session opens as its store wherever the ordinary
 selection runs, and its first input seeds the imported history
-([Seeding](#seeding-the-imported-history)). If the seed proof fails, the
+([Seeding](#seeding-the-imported-history)). The terminal (plain `pipy` and
+`pipy durable tui`) shows the imported branch once as restored history
+above the durable rows, read from the seed without writing (DE44f). If the seed proof fails, the
 store takes no input but `pipy durable inspect --store` reads it and
 `reverse` selects the unchanged tree. Recovering a damaged route, deleting
 a stage and removing a reversed store are manual (see the limits in the

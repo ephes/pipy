@@ -16,6 +16,10 @@ The ordinary loop echoes a prompt when it is typed; here the committed input
 entry draws it, so a prompt that was never admitted is never shown as sent,
 and a reopened prompt appears once, above its run.
 
+A migrated session's imported branch (DE41) is drawn the same way above
+its durable rows (DE44f): the product reads it from the seed, never from
+the committed rows, which project nothing for it.
+
 A fork's view (DE30f) starts with its ancestors' messages through the fork
 entry; their runs and outcomes are not the fork's. The feed draws them once
 as restored history, as Pi draws a forked session (``renderSessionItems``),
@@ -201,6 +205,18 @@ class DurableTranscriptSink:
             self.render_failed = True
             raise
         before(len(messages))
+
+    def imported(self, messages: Sequence[object]) -> None:
+        """Draw a migrated session's imported branch (DE41) as restored
+        history, as the ordinary TUI draws the reopened tree: a recorded
+        ``!`` run there is a user message holding its shell record."""
+        try:
+            render_restored_messages(
+                messages, self._renderer, self._transcript, shell_records=True
+            )
+        except BaseException:
+            self.render_failed = True
+            raise
 
     def _emit(self, event: AgentEvent) -> None:
         if isinstance(event, (MessageStarted, MessageCompleted)) and (

@@ -195,6 +195,7 @@ def render_restored_messages(
     transcript: TranscriptComponent,
     *,
     before: Callable[[int], None] | None = None,
+    shell_records: bool = False,
 ) -> None:
     """Draw plain messages as a restored branch (Pi ``renderSessionItems``).
 
@@ -202,8 +203,10 @@ def render_restored_messages(
     prompts, answers with their thinking, tool calls with their results and
     a stopped turn's error, as :meth:`SessionHistoryRenderer.render_entries`
     draws message entries. ``before(i)`` runs before message ``i`` is drawn.
-    A user message is always a prompt: a durable store records ``!`` runs
-    as typed display entries, never as shell-record prompt text.
+    A user message is a prompt: a durable store records ``!`` runs as typed
+    display entries, never as shell-record prompt text. ``shell_records``
+    draws a native shell record as its ``!`` rows instead, for imported
+    native history (DE44f).
     """
 
     results = _results_by_message(messages)
@@ -211,7 +214,11 @@ def render_restored_messages(
         if before is not None:
             before(index)
         _render_message(
-            message, renderer, transcript, results.get(index, {}), shell_records=False
+            message,
+            renderer,
+            transcript,
+            results.get(index, {}),
+            shell_records=shell_records,
         )
 
 

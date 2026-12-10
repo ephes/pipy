@@ -1277,6 +1277,17 @@ def _main(argv: list[str] | None) -> int:
                 )
                 if durable_code is not None:
                     return durable_code
+            if _select_repl_app_mode(args) == "interactive":
+                # DE44f: a durable selection runs the durable terminal session.
+                from pipy_harness.tui_durable import run_if_durable as run_tui
+
+                durable_code = run_tui(
+                    args,
+                    _native_sessions_root_override(args),
+                    stdin_is_tty=_startup_stdin_is_tty,
+                )
+                if durable_code is not None:
+                    return durable_code
             if _select_repl_app_mode(args) == "rpc":
                 # DE44e: a durable selection is served before any host exists.
                 from pipy_harness.rpc_durable import run_if_durable

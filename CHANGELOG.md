@@ -73,6 +73,25 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `unsupported: <capability>`. A JSONL session, or unset/`0` without a durable store,
   keeps the ordinary server. See `docs/durable-rpc.md`.
 
+- Interactive `pipy` under the durable session policy (DE44f): it reads
+  `PIPY_DURABLE_DEFAULT` once and selects through the DE44a selector before
+  any host exists. With `1` a new session is a born-durable SQLite store in
+  the workspace bucket (Memory with `--no-session`); an existing durable
+  store opens durably under either value. Such a session runs in the
+  durable terminal session of `pipy durable tui` (committed rows, resume,
+  Escape, `/compact`, `/tree`) on the DE44c binding, a positional prompt is
+  its first input, and `-r` on a terminal opens one picker over both
+  session kinds (a picked legacy session opens in the ordinary TUI). A
+  migrated session paints its imported branch once above its durable rows,
+  also in `pipy durable tui`, read through the new
+  `DurableProductSession.imported_history()`. A terminal, `--no-tools` and
+  `-ne` are required; `--api-key`, `--name`, forks, prompt flags when
+  continuing a store and a command or file reference in the positional
+  prompt refuse by name before any session write, and `/fork`/`/clone`
+  show a notice (an ordinary fork makes a new session file, DE44a2). A JSONL
+  session, or unset/`0` without a durable store, keeps the ordinary TUI. See
+  `docs/durable-tui.md`.
+
 - Escape in `pipy durable tui` aborts the executing run through the
   product's `abort()` (DE43c4), as Escape aborts a streaming run in Pi: the
   provider request is cancelled or the running tool gets its cancel

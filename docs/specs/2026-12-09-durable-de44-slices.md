@@ -844,6 +844,91 @@ the surviving partial, child ownership, one result under its call and a usable
 next prompt. Test terminal restoration on graceful exit or interrupt and
 a fresh terminal on restart. Isolate HOME, theme, config and store.
 
+*Status (2026-12-10): DE44f implemented for what DE36–DE38, DE42u and
+DE44a2 do not block; the rest refuses by name.* [Plain `pipy` under the durable policy](../durable-tui.md#plain-pipy-under-the-durable-policy-de44f)
+`tui_durable.run_if_durable` runs for the interactive app mode right after
+the ordinary flag validation and before `_resolve_native_startup_session`:
+it reads the switch once, maps the session flags to `session_request` and
+calls `select_session`. A SQLite or Memory selection is driven by the DE42
+`DurableTerminalSession` (`durable_tui.run_terminal`) on DE44c's binding;
+every other selection returns to the ordinary TUI untouched. Tests:
+`tests/durable/test_ordinary_tui.py` (in process on Memory and SQLite; a
+PTY run of `pipy` SIGKILLed with a provider request in flight, continued
+with `-c` under `0` in a fresh PTY, then picked with `-r` under `1`; a
+migrated session's imported branch painted once in a PTY). Worker
+decisions (DE44f):
+
+- *One terminal session, two bindings.* `durable_tui` gained a
+  `TerminalBinding` (name, workspace, store, an async opener, an optional
+  prompt check and whether forks are taken); `pipy durable tui` builds one
+  from its command (`command_binding`, unchanged behaviour), the ordinary
+  route from the selection. No second TUI, queue or projection exists, so
+  every DE42 behaviour (committed rows, resume, Escape, `/compact`,
+  `/tree`, recovery notices, terminal restore) is the explicit command's.
+- *Same binding and refusals as DE44d.* The profile is
+  `headless_durable.headless_profile` (CLI provider/model, else the
+  settings' defaults; thinking and retry from the ordinary startup
+  inputs), the system prompt the ordinary one without tools, and the flag
+  checks are DE44d's (`tools`, `extensions`, `api_key`, `name`, `fork`,
+  prompt flags on an existing store, the tool budget, `--input-runtime`).
+  Shared code keeps the two routes from drifting; the refusals are the
+  same because the binding is the same.
+- *Terminal required.* The durable session has no line-mode REPL, so a
+  non-terminal interactive start refuses `terminal` (pass `-p`) instead
+  of reading piped prompts differently from the ordinary REPL.
+- *Positional prompt.* Sent as the first typed line after the connect (the
+  ordinary TUI seeds it as the first user message); a command or file
+  reference in it refuses before any store is created.
+- *Picker.* `-r` on a terminal under `1` lists discovery candidates
+  (`discover_sessions` for this bucket, `discover_all_sessions` for the
+  all scope; candidates that only refuse are left out) in the ordinary
+  picker component, by their listed path. A chosen store is selected as an
+  exact `--session` with the displayed identity (`expected_id`, so a stale
+  row refuses `stale`/`replaced` at the selector or the writer); a chosen
+  JSONL tree is handed to the ordinary resolver as `--session` with
+  `picked_native_session_id`, exactly as the ordinary picker hands it on.
+  Rename and delete refuse in this picker: DE44a2 owns them for both
+  kinds and their races. Under `0` the ordinary picker stays (released
+  behaviour); a durable store is then reached by `-c`, `--session` or ID.
+- *Forks refuse.* DE44a requires ordinary children to be new session files
+  (the DE44a2 child builder); the DE30 in-store `fork`/`clone` would rebind
+  the source store instead. `/fork` and `/clone` therefore show a notice in
+  the ordinary route (as RPC answers `unsupported`); `/tree` stays (read
+  only). `pipy durable tui` keeps its in-store forks.
+- *Imported history (DE42u5's scope).* `DurableProductSession.imported_history()`
+  reads the seed: the proven draft before the first admission, the seed
+  entry (`legacy_seed`) after it, looked up as an entry visible from the
+  bound conversation, so a clone made after seeding sees it too. It
+  writes nothing and never seeds. The terminal session paints it once as
+  restored history (with native `!` records as `!` rows) before the
+  committed rows, at connect and after a fork's rebind.
+- *Limits (documented, not handled).*
+  1. Model tools, extensions, skills, prompt templates, MCP, commands
+     other than `/compact`, `/tree`, `/quit` and `/exit`, `!` lines and
+     file references are not bound (DE44c/d limits); plain `pipy` without
+     `--no-tools -ne` refuses under `1`, which blocks DE44h. The PTY kills
+     after an unsafe tool effect and with a subagent active are therefore
+     not reachable through this route; `test_tui_process.py` and
+     `test_tui_running_tools.py` cover them on the same terminal session
+     through `pipy durable tui`.
+  2. `/fork`, `/clone`, `/new`, `/resume`, `/name`, `--name`, `--fork` and
+     the picker's rename/delete wait for DE44a2.
+  3. No busy input: the editor reads no prompt while a run executes
+     (steer/follow-up, DE42u); model and thinking hotkeys and `/model`,
+     `/settings`, `/reload` show a notice (a durable configuration document).
+  4. Answers appear when committed (no streamed partials, DE42u7); the
+     kill at a stored partial is covered by `test_tui_step5.py` on the same
+     session, not through this route.
+  5. Trust is resolved as for a headless start: the saved decision or the
+     default, without the ordinary startup question; the settings' theme is
+     not applied.
+  6. A non-terminal interactive start refuses `terminal` under `1` (the
+     ordinary piped REPL is not offered for durable sessions).
+  7. A migrated store whose history cannot be seeded paints no imported
+     branch; the read-only viewer paints none either.
+  8. An existing store keeps the request template its creator bound
+     (DE44c limit 3) and its provider, model and API (DE44d limit 3).
+
 **DE44g — rehearsal.** With the ordinary policy explicitly set to 1, run
 the DE43g handover both ways, adding print/JSON as a producer and consumer.
 Start with a legacy migration and repeat with a fresh store. Include a
