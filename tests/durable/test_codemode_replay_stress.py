@@ -424,8 +424,8 @@ _references_lock = threading.Lock()
 
 
 def output_text(text: str) -> str:
-    assert "Output:\n" in text, text
-    return text.split("Output:\n", 1)[1]
+    assert "Output:\n\n" in text, text
+    return text.split("Output:\n\n", 1)[1]
 
 
 def reference(name: str, base: Path) -> Reference:

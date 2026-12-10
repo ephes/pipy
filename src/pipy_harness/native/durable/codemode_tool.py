@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from pipy_harness.native.agent.system_messages import tool_declaration
+from pipy_harness.native.agent.tool_details import NO_TOOL_DETAILS
 from pipy_harness.native.codemode.outcome import ScriptLimits
 from pipy_harness.native.codemode.result import DEFAULT_MAX_OUTPUT_TOKENS
 from pipy_harness.native.codemode.runtime import CodemodePaths
@@ -46,7 +47,7 @@ from .codemode_discovery import (
     discovery_record,
     section_tools,
 )
-from .codemode_docs import apply_store_writes, result_text
+from .codemode_docs import apply_store_writes, result_blocks, result_text
 from .codemode_journal import CodemodeCall, CodemodeCallSetup
 from .prompt import PromptInput, PromptSection
 from .registry import Extension
@@ -143,6 +144,7 @@ class DurableCodemodeTool:
             call_id=nested.call_id,
             stop=nested.stop,
             fail=api.runtime._scheduler._session.fail,
+            env=getattr(context, "env", None),
         )
         stored = asyncio.run(
             CodemodeCall(setup).execute(
@@ -158,6 +160,8 @@ class DurableCodemodeTool:
             result_text(stored),
             is_error=stored["isError"] is True,
             provider_correlation_id=request.provider_correlation_id,
+            details=stored.get("details", NO_TOOL_DETAILS),
+            blocks=result_blocks(stored),
         )
 
 

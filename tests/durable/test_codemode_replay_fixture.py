@@ -66,6 +66,8 @@ from test_durable_codemode_replay import (
 )
 from test_durable_codemode_tool import needs_runtime, nested_keys, runs
 
+from pipy_harness.native.durable.codemode_docs import result_text
+
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests/fixtures/durable"
 EXPECTED = FIXTURES / "codemode-replay-v1.expected.json"
@@ -95,6 +97,7 @@ CLOSURE = {
     "src/pipy_harness/native/durable/codemode_discovery.py",
     "src/pipy_harness/native/durable/codemode_docs.py",
     "src/pipy_harness/native/durable/codemode_journal.py",
+    "src/pipy_harness/native/durable/codemode_output.py",
     "src/pipy_harness/native/durable/codemode_tool.py",
     "src/pipy_harness/native/durable/tool_nested.py",
     # The fixture and stress tests and every test module they import,
@@ -545,7 +548,7 @@ def test_the_rerun_traces(rig, tmp_path, monkeypatch, gate, name):
     port.rerun_hook = rerun_hook
     result = rig.run(scenario.code, port)
     (stored,) = port.of("rerun", "result")
-    assert stored["output"][0]["text"] == result.content.value
+    assert result_text(stored) == result.content.value
     assert result.is_error is (scenario.diverges is not None), result.content.value
     if scenario.diverges is not None:
         # The rerun's guest is the first attempt's.

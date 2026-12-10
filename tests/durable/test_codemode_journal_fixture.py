@@ -65,6 +65,7 @@ from pipy_harness.native.codemode.deterministic import HostCall, Outcome, start_
 from pipy_harness.native.codemode.outcome import ScriptLimits, ScriptTool
 from pipy_harness.native.codemode.runtime import RUNTIME_PIN, CodemodePaths
 from pipy_harness.native.durable import codemode_journal
+from pipy_harness.native.durable.codemode_docs import result_text
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
@@ -102,6 +103,7 @@ CLOSURE = {
     "src/pipy_harness/native/durable/codemode_discovery.py",
     "src/pipy_harness/native/durable/codemode_docs.py",
     "src/pipy_harness/native/durable/codemode_journal.py",
+    "src/pipy_harness/native/durable/codemode_output.py",
     "src/pipy_harness/native/durable/codemode_tool.py",
     "src/pipy_harness/native/durable/tool_nested.py",
     "tests/durable/test_codemode_journal_fixture.py",
@@ -258,7 +260,7 @@ def test_the_manifest_is_closed_and_current():
         assert difference["pi"]["source"] in SOURCES, difference
         assert difference["pi"]["text"] and difference["native"]
         assert re.fullmatch(
-            r"(DE35 decisions? [0-9, –]+|DE3[678][a-c]?|DE25e)", difference["owner"]
+            r"(DE35 decisions? [0-9, –]+|DE3[678][a-d]?|DE25e)", difference["owner"]
         )
 
 
@@ -462,7 +464,7 @@ def test_the_durable_traces(tmp_path, monkeypatch, backend, scenario):
     fingerprints = seen.of("fingerprint")
     journals = seen.of("journal")
     (stored,) = seen.of("result")
-    assert stored["output"][0]["text"] == result.content.value
+    assert result_text(stored) == result.content.value
     assert stored["isError"] is result.is_error
     check(
         f"durable/{scenario}",

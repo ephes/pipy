@@ -343,8 +343,8 @@ def stored_docs(api: Any) -> dict[str, Any]:
 
 def output_of(result: Any) -> str:
     text = result.content.value
-    assert "Output:\n" in text, text
-    return text.split("Output:\n", 1)[1]
+    assert "Output:\n\n" in text, text
+    return text.split("Output:\n\n", 1)[1]
 
 
 def diverged(message: str) -> str:

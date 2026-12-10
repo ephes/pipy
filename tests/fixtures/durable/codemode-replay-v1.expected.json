@@ -170,7 +170,11 @@
         "output": [
           {
             "type": "text",
-            "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1 echo 2 echo 3"
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\n"
+          },
+          {
+            "type": "text",
+            "text": "echo 1 echo 2 echo 3"
           }
         ],
         "isError": false
@@ -1451,7 +1455,11 @@
         "output": [
           {
             "type": "text",
-            "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho gate 1"
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\n"
+          },
+          {
+            "type": "text",
+            "text": "echo gate 1"
           }
         ],
         "isError": false
@@ -1688,7 +1696,11 @@
         "output": [
           {
             "type": "text",
-            "text": "Script completed\nWall time <seconds> seconds\nOutput:\nEcho True echo 1"
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\n"
+          },
+          {
+            "type": "text",
+            "text": "Echo True echo 1"
           }
         ],
         "isError": false
@@ -1842,7 +1854,11 @@
         "output": [
           {
             "type": "text",
-            "text": "Script completed\nWall time <seconds> seconds\nOutput:\n1768471200.0 0.9969009425605475 1768471201.0 0.9236890487612223 1768471203.0 0.4369863211509053 echo 1 echo 2"
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\n"
+          },
+          {
+            "type": "text",
+            "text": "1768471200.0 0.9969009425605475 1768471201.0 0.9236890487612223 1768471203.0 0.4369863211509053 echo 1 echo 2"
           }
         ],
         "isError": false
@@ -1995,7 +2011,11 @@
         "output": [
           {
             "type": "text",
-            "text": "Script completed\nWall time <seconds> seconds\nOutput:\ngate 1 echo 2"
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\n"
+          },
+          {
+            "type": "text",
+            "text": "gate 1 echo 2"
           }
         ],
         "isError": false

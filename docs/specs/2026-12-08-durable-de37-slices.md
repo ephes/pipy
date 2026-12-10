@@ -113,7 +113,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 | --- | --- | --- | --- |
 | DE37a | The durable store: `STORE_DOC` (`pi.codemode.store`, decision 1) in `durable/codemode_docs.py`; the first commit copies its values into `start.store` (decision 2); `_complete` commits the result with a successful script's writes as pending, and the receipt's commit applies them (`on_receipt`, decision 3); values stored as their JSON text and `store()` refusing surrogate code points in the prelude, with the host-Python matrix rerun (decision 4); no other outcome writes. Pi's store, fork and checkpoint cases. | DE36d | Implemented (branch `durable-de37a-1210`, [decisions](#de37a-decisions-2026-12-10)) |
 | DE37b | The result mapping: Pi's `outcomeOf` complete from the stored nested output's diagnostics and bounded text (decision 6), `ToolError.structured_output` in the prelude and the outcome's `properties` on the wire (decision 7), `details.calls` on every stored outcome, rebuilt on a rerun (decision 8), `CODEMODE_MODULE_VERSION = 2` (decision 5); call-phase rejections keep their reason (decision 6); both fixtures rewritten and the host-Python matrix rerun (decisions 7, 15). | DE37a | Open |
-| DE37c | Pi's output: `durable/codemode_output.py` (`format_result`, decision 9), the registration's output limits, the recorded output directory and fixed file names (decision 10), images saved and labelled (decision 11), `details.fullOutputPath`, the stored result's image blocks; timeout and expiry outcomes in Pi's form (decision 12). | DE37b | Open |
+| DE37c | Pi's output: `durable/codemode_output.py` (`format_result`, decision 9), the registration's output limits, the recorded output directory and fixed file names (decision 10), images saved and labelled (decision 11), `details.fullOutputPath`, the stored result's image blocks; timeout and expiry outcomes in Pi's form (decision 12). | DE37b | Implemented before DE37b (branch `durable-de37c-1210`, [decisions](#de37c-decisions-2026-12-10)); DE37b adds `details.calls` |
 | DE37d | Evidence and docs: the pinned comparison `codemode-output-v1` of `formatResult` (decision 13), the native fixture rewritten, the declared differences, the store, result and output sections of the docs; P38 passes at branch level. | DE37c | Open |
 
 Order: a, b, c, d, each after the one before, each about one worker run.
@@ -814,6 +814,75 @@ local environment in a temp directory:
   with `image()` is saved and labelled (U53's code mode cell).
 - **Expiry.** A deadline passed during the interruption: stored refusal
   with details, no worker, no new admission, no `outputDir`.
+
+## DE37c decisions (2026-12-10)
+
+Implementation choices, recorded without an owner question (DE37c ran in
+parallel with DE37b, so it touches neither the result mapping nor
+`details.calls`):
+
+24. **Images are written before the text is cut.** Their labels are fixed
+    parts the budgets count (decision 9), so `format_result` writes every
+    distinct image first, then decides the cut and writes `output.txt`.
+    Pi writes `output.txt` first; names, numbering (first appearance in
+    output order) and contents are Pi's, and a rerun overwrites the same
+    paths whatever the order. DE37d's comparison compares the writes by
+    name.
+25. **`F` and `L` are upper bounds.** Each fixed part counts its UTF-8
+    bytes and its lines plus two separators; the cut's warning is counted
+    with an empty head and tail and the largest removed-token count. The
+    no-cut check is Pi's (`units <= budget`, `lines <= 2 * lineBudget`)
+    with the budgets of the fixed parts without a cut. With decision 9's
+    caps (16 labels, errors of 200 units, paths of 512 bytes) the bounds
+    stay below 12 800 bytes and 100 lines, so the budgets are 6 400 units
+    and 950 lines at each end; the formula only guards the bound.
+26. **The "more images" line** stands where the 17th image stood (the
+    others past the 16th are dropped) and counts the image occurrences past
+    the 16th by their file's write, so an image shown again counts with
+    its one write. It says `saved to <dir>` only when one was saved, else
+    `0 saved`: without a saved file there is no directory to name.
+27. **No value item.** A Python script is executed, not evaluated, so
+    there is no returned value (Pi's `valueText`); the layout's other
+    items are Pi's. Console output stays a stream (a `print()` ends its own
+    line) and is joined as the coding agent's layout joins it
+    (`codemode/result.py`'s helpers, unchanged); Pi joins `console` lines
+    with newlines, which is the same text for `print()` lines.
+28. **Wall time** is `now - startedAt` of the call's clock (so the
+    fixtures' counter clock makes it deterministic) and is formatted as
+    JavaScript's `toFixed(1)`: the exact binary value rounded half up
+    (1150 ms is `1.1`, 1250 ms `1.3`).
+29. **Until DE37b and DE38b.** The failure's call summary lists the run's
+    own call records (`ScriptOutcome.calls`, name and status) until DE37b's
+    `details.calls` rows replace them; `generated_images` is 0 until DE38b
+    counts `models.generateImages()` images. `details` is stored only with
+    `fullOutputPath`; DE37b stores it on every outcome.
+30. **The stored shape is Pi's blocks.** `result.output` is the header
+    block, then text and image blocks (`{"type": "image", "data",
+    "mimeType"}`); `codemode_docs.result_blocks` turns a stored result with
+    an image into native `TextContent`/`ImageContent` blocks, a text-only
+    one stays text. The model's text is the text blocks joined by newlines,
+    so an empty line follows "Output:". A result stored before DE37c (one
+    text block) is returned as stored.
+31. **The writer** (`codemode_output.output_files`) runs with
+    `format_result` on a thread of its own, since the environment and the
+    call's commits block; the environment is the call's
+    (`DurableToolContext.env`), the cancel event the call's. An exception
+    of a commit or of the environment becomes the write's error text. A
+    directory path is unusable when it is not a string, is over 512 UTF-8
+    bytes, does not encode as strict UTF-8, or holds a C0 or C1 control
+    character, DEL, U+2028 or U+2029; a fixed part's error text has the
+    same characters turned into spaces.
+32. **Fixtures.** Both codemode fixtures were rewritten (the stored
+    outcome's blocks). `durable/codemode_output.py` joined both closures
+    and every manifest whose closure holds the codemode modules, all
+    rehashed. `result-and-store` is narrowed to what is left (no
+    `details.calls`; the store's text form and receipt-time writes), owner
+    DE37d, which turns it into its declared differences; the manifests'
+    owner pattern admits DE37d.
+
+DE37c tests: `tests/durable/test_durable_codemode_output.py`, 41 cases
+(21 of `format_result` with a recording writer, 20 of the tool on Memory
+and SQLite with a local environment and two SIGKILL cuts).
 
 ## DE37d acceptance
 

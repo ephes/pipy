@@ -322,7 +322,7 @@ def test_the_first_attempt_pins_its_start_and_journals_every_result(
     assert not result.is_error, result.content.value
     assert result.content.value.startswith("Script completed\n")
     assert result.content.value.endswith(
-        "Output:\necho 1|echo 2|echo 3|mcp__github__echo"
+        "Output:\n\necho 1|echo 2|echo 3|mcp__github__echo"
     )
     assert sorted(runs(tmp_path)) == ["1", "2", "3"]
     # Each tool call is a nested call keyed by its id; the global is not.
@@ -426,8 +426,12 @@ def test_the_first_attempt_pins_its_start_and_journals_every_result(
             assert value[0] <= seen
     # The outcome is stored once.
     (stored,) = observed.of("result")
+    header, body = result.content.value.split("\n\n", 1)
     assert stored == {
-        "output": [{"type": "text", "text": result.content.value}],
+        "output": [
+            {"type": "text", "text": header + "\n"},
+            {"type": "text", "text": body},
+        ],
         "isError": False,
     }
 
@@ -668,7 +672,7 @@ def test_a_sigkill_before_the_outcome_resumes_on_reopen(tmp_path, monkeypatch, c
     monkeypatch.setattr(codemode_journal, "_observe", observed)
     result, keys_after = resume(tmp_path, SEQUENTIAL)
     assert not result.is_error, result.content.value
-    assert result.content.value.endswith("Output:\necho 1 echo 2")
+    assert result.content.value.endswith("Output:\n\necho 1 echo 2")
     assert keys_after == ["c1", "c2"]
     assert runs(tmp_path) == ["1", "2"]
     (stored,) = observed.of("result")
@@ -701,7 +705,7 @@ def test_a_sigkill_after_the_last_journal_commit_replays_to_the_outcome(
     monkeypatch.setattr(codemode_journal, "_observe", observed)
     result, keys_after = resume(tmp_path, SEQUENTIAL)
     assert not result.is_error, result.content.value
-    assert result.content.value.endswith("Output:\necho 1 echo 2")
+    assert result.content.value.endswith("Output:\n\necho 1 echo 2")
     assert keys_after == ["c1", "c2"]
     assert runs(tmp_path) == ["1", "2"]
     assert observed.of("launch") == [] and observed.of("journal") == []
@@ -717,7 +721,8 @@ def test_a_sigkill_after_the_outcome_returns_it_without_a_worker(tmp_path, monke
     assert status == "running"
     stored = run["result"]
     assert stored["isError"] is False
-    assert stored["output"][0]["text"].endswith("Output:\necho 1 echo 2")
+    assert stored["output"][0]["text"].endswith("Output:\n")
+    assert stored["output"][1]["text"] == "echo 1 echo 2"
     assert [entry["id"] for entry in journal["entries"]] == [1, 2]
     assert keys == ["c1", "c2"]
     monkeypatch.setattr(codemode_journal, "start_script", NoWorker())
@@ -725,7 +730,7 @@ def test_a_sigkill_after_the_outcome_returns_it_without_a_worker(tmp_path, monke
     monkeypatch.setattr(codemode_journal, "_observe", observed)
     result, _keys = resume(tmp_path, SEQUENTIAL)
     assert not result.is_error
-    assert result.content.value == stored["output"][0]["text"]
+    assert result.content.value == "\n".join(b["text"] for b in stored["output"])
     assert observed.of("result") == []
     assert runs(tmp_path) == ["1", "2"]
 
@@ -781,7 +786,7 @@ def test_arguments_that_are_not_durable_json_fail_only_the_scripts_call(
     assert not result.is_error, result.content.value
     assert "tool refused" in result.content.value
     assert "global refused True" in result.content.value
-    assert result.content.value.splitlines()[3] == "echo 1"
+    assert result.content.value.splitlines()[4] == "echo 1"
     # The refused call admitted nothing.
     assert nested_keys(session) == ["c3"]
     assert runs(tmp_path) == ["1"]

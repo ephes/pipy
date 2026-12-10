@@ -1214,7 +1214,9 @@ in its `pi.tool` task, which retire with it (`durable.codemode_docs`):
   durable store's values as that commit read them, DE37a, below). The worker starts from exactly that
   record, and the sandbox's fingerprint is committed into it before any
   call is launched. `result` is the outcome the call decided, stored once,
-  with a successful script's store writes as `pendingWrites` (DE37a).
+  with a successful script's store writes as `pendingWrites` (DE37a);
+  `outputDir` is the directory of the call's output files, recorded before
+  the first one is written (DE37c, [below](#the-durable-codemode-result-de37c)).
 - **`pi.codemode.journal`.** One entry per delivered result, in delivery
   order: the call `id`, the clock value `at`, `issuedAfter` (the calls the
   script had made after processing it, once acknowledged) and, for a
@@ -1237,7 +1239,8 @@ checks the calls it holds against those an earlier attempt admitted and
 goes on live (DE36b). Every outcome an
 attempt stores ends the call's live nested calls in the same commit
 (DE36a2, [the attempt's end](#codemode-recovery-guide-de36d)).
-Result details, images and output files are DE37b–d's.
+The result's layout, output files and images are DE37c's (below); its
+`details.calls` are DE37b's.
 Tests: `tests/durable/test_durable_codemode_tool.py` (Memory, SQLite,
 reopen, SIGKILL before the first admission, after an admission before its
 result's journal commit, after a journal commit before its delivery, after
@@ -1286,6 +1289,52 @@ Tests: `tests/durable/test_durable_codemode_store.py` (Memory, SQLite
 reopened between steps, SIGKILL before the receipt, inside it, after it
 and before the result's commit). See the
 [work order](specs/2026-12-08-durable-de37-slices.md#de37a-decisions-2026-12-10).
+
+## The durable codemode result (DE37c)
+
+A script's own outcome is stored in Pi's layout (`durable.codemode_output`,
+a port of Pi `output.ts`'s `formatResult`) as content blocks: a header
+block ("Script completed" or "Script failed", "Wall time <s.s> seconds",
+"Output:"), then the script's text items (`==> text N/M <==` when there are
+several), its `print()` output in one `<console_output>` block, on failure
+"Script error:" with the error and the calls already made, and its images,
+adjacent texts joined. A Python script returns no value, so there is no
+value item. The model reads the text blocks joined by newlines (an empty
+line after "Output:"); a result with an image carries the image blocks.
+An outcome the call decided itself (a refusal, a divergence, a passed
+deadline) is its text alone, without a header, and writes no file.
+
+- **Within the native bound.** The tool declares no output limits, so its
+  result stays within the native bound of 50 KiB (51 200 UTF-8 bytes) and
+  2000 lines, and the native truncation never cuts it again. Text past
+  `min(max_output_tokens * 4, 12 800)` UTF-16 units or 1900 lines is cut to
+  its start and end (at most 6 400 units and 950 lines each, less when the
+  fixed lines are large), with Pi's warning lines, and never inside a
+  character. Pi's tool allows 4 MiB and 100 000 lines, so a long result is
+  cut sooner than Pi's.
+- **Output files.** The whole text of a cut result is written to
+  `output.txt` and named in its last line (`[Full output: <path> (read
+  with offset/limit)]`) and in the result's `details.fullOutputPath`; read
+  it with `read` and `offset`/`limit`. Each image is written to
+  `image-<n>.<ext>` (an image shown twice is written once) and shown after
+  a one-line label `[Image saved to <path> (<mime>, <n> bytes)]`; at most
+  16 images are shown, the rest are written and counted in one line
+  (`[<n> more images: <s> saved to <dir>, <f> could not be saved]`). The
+  files go to one directory per call, created with the call's environment
+  (`pi-codemode-` in its temp directory) and recorded in
+  `pi.codemode.run`'s `outputDir` before the first file is written, so a
+  rerun after a crash writes the same paths. Directories are never deleted.
+- **Failed writes keep the result.** Without an environment, or when a
+  write fails, the label or the full-output line says why ("no execution
+  environment", the environment's error made one line and cut to 200
+  characters), and the result is kept. A created directory whose path is
+  over 512 UTF-8 bytes or holds a control character is not used.
+
+Tests: `tests/durable/test_durable_codemode_output.py` (`format_result`
+with a recording writer; the tool on Memory and SQLite with a local
+environment, the durable `read`'s image shown with `image()`, SIGKILL after
+`output.txt` and after `outputDir`'s commit). See the
+[work order](specs/2026-12-08-durable-de37-slices.md#de37c-decisions-2026-12-10).
 
 ## Codemode recovery guide (DE36d)
 

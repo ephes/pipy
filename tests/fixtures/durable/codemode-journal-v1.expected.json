@@ -65,14 +65,18 @@
       "status": "running",
       "runs": [],
       "rerun": {
-        "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1 echo 2",
+        "text": "Script completed\nWall time <seconds> seconds\nOutput:\n\necho 1 echo 2",
         "isError": false,
         "stored": [
           {
             "output": [
               {
                 "type": "text",
-                "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1 echo 2"
+                "text": "Script completed\nWall time <seconds> seconds\nOutput:\n"
+              },
+              {
+                "type": "text",
+                "text": "echo 1 echo 2"
               }
             ],
             "isError": false
@@ -160,14 +164,18 @@
         "1"
       ],
       "rerun": {
-        "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1 echo 2",
+        "text": "Script completed\nWall time <seconds> seconds\nOutput:\n\necho 1 echo 2",
         "isError": false,
         "stored": [
           {
             "output": [
               {
                 "type": "text",
-                "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1 echo 2"
+                "text": "Script completed\nWall time <seconds> seconds\nOutput:\n"
+              },
+              {
+                "type": "text",
+                "text": "echo 1 echo 2"
               }
             ],
             "isError": false
@@ -255,14 +263,18 @@
         "1"
       ],
       "rerun": {
-        "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1 echo 2",
+        "text": "Script completed\nWall time <seconds> seconds\nOutput:\n\necho 1 echo 2",
         "isError": false,
         "stored": [
           {
             "output": [
               {
                 "type": "text",
-                "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1 echo 2"
+                "text": "Script completed\nWall time <seconds> seconds\nOutput:\n"
+              },
+              {
+                "type": "text",
+                "text": "echo 1 echo 2"
               }
             ],
             "isError": false
@@ -336,7 +348,11 @@
           "output": [
             {
               "type": "text",
-              "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1 echo 2"
+              "text": "Script completed\nWall time <seconds> seconds\nOutput:\n"
+            },
+            {
+              "type": "text",
+              "text": "echo 1 echo 2"
             }
           ],
           "isError": false
@@ -366,7 +382,7 @@
         "2"
       ],
       "rerun": {
-        "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1 echo 2",
+        "text": "Script completed\nWall time <seconds> seconds\nOutput:\n\necho 1 echo 2",
         "isError": false,
         "stored": [],
         "nestedKeys": [
@@ -500,7 +516,11 @@
         "output": [
           {
             "type": "text",
-            "text": "Script completed\nWall time <seconds> seconds\nOutput:\n[[1768471200.0, 0.0, 0.9969009425605475, \"7ea7523b-a500-457b-aed6-32cc928cf89d\"], [1768471201.0, 1.0, 0.9236890487612223], [1768471202.0, 2.0, 0.4369863211509053]]"
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\n"
+          },
+          {
+            "type": "text",
+            "text": "[[1768471200.0, 0.0, 0.9969009425605475, \"7ea7523b-a500-457b-aed6-32cc928cf89d\"], [1768471201.0, 1.0, 0.9236890487612223], [1768471202.0, 2.0, 0.4369863211509053]]"
           }
         ],
         "isError": false
@@ -627,7 +647,11 @@
         "output": [
           {
             "type": "text",
-            "text": "Script failed\nWall time <seconds> seconds\nOutput:\n<console_output>\ncaught echo refused\n</console_output>\nScript error:\nTraceback (most recent call last):\n  File \"<codemode>\", line 6, in <module>\n    raise RuntimeError(\"the script gives up\")\nRuntimeError: the script gives up\n\nTool calls made before the failure (they are not undone): echo (error), echo (ok)"
+            "text": "Script failed\nWall time <seconds> seconds\nOutput:\n"
+          },
+          {
+            "type": "text",
+            "text": "<console_output>\ncaught echo refused\n</console_output>\nScript error:\nTraceback (most recent call last):\n  File \"<codemode>\", line 6, in <module>\n    raise RuntimeError(\"the script gives up\")\nRuntimeError: the script gives up\n\nTool calls made before the failure (they are not undone): echo (error), echo (ok)"
           }
         ],
         "isError": true
@@ -842,7 +866,11 @@
         "output": [
           {
             "type": "text",
-            "text": "Script completed\nWall time <seconds> seconds\nOutput:\n[[{\"name\": \"mcp__github__echo\", \"description\": \"Echo a value back\\n\\ncodemode tool declaration:\\n```python\\ntools.mcp__github__echo(args: {\\n  # A value to echo\\n  \\\"v\\\"?: Any,\\n}) -> str\\n```\"}], \"echo 3\", true]\n<console_output>\nrefused describe_tool() expects a tool name\n</console_output>"
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\n"
+          },
+          {
+            "type": "text",
+            "text": "[[{\"name\": \"mcp__github__echo\", \"description\": \"Echo a value back\\n\\ncodemode tool declaration:\\n```python\\ntools.mcp__github__echo(args: {\\n  # A value to echo\\n  \\\"v\\\"?: Any,\\n}) -> str\\n```\"}], \"echo 3\", true]\n<console_output>\nrefused describe_tool() expects a tool name\n</console_output>"
           }
         ],
         "isError": false
@@ -912,7 +940,11 @@
         "output": [
           {
             "type": "text",
-            "text": "Script completed\nWall time <seconds> seconds\nOutput:\n0.9969009425605475"
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\n"
+          },
+          {
+            "type": "text",
+            "text": "0.9969009425605475"
           }
         ],
         "isError": false
@@ -1070,7 +1102,11 @@
         "output": [
           {
             "type": "text",
-            "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1\n<console_output>\ntool refused\nglobal refused\n</console_output>"
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\n"
+          },
+          {
+            "type": "text",
+            "text": "echo 1\n<console_output>\ntool refused\nglobal refused\n</console_output>"
           }
         ],
         "isError": false
@@ -1197,7 +1233,11 @@
         "output": [
           {
             "type": "text",
-            "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1 echo 2"
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\n"
+          },
+          {
+            "type": "text",
+            "text": "echo 1 echo 2"
           }
         ],
         "isError": false

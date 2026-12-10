@@ -114,6 +114,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
   the compaction (`Compaction cancelled`). A refused abort shows the
   product's code and the run continues; Ctrl+C still disconnects without
   aborting. See `docs/durable-tui.md`.
+- The durable `codemode` tool lays out a script's result as Pi does
+  (DE37c): a header block, the text items, the console output, the error
+  with the calls already made and the images. Text past the budget (at
+  most 6 400 characters and 950 lines at each end, within the 50 KiB and
+  2000-line tool output bound) is cut to its start and end with the whole
+  text in `output.txt`; each image is saved to `image-<n>.<ext>` and named
+  next to it (16 shown). The files go to one directory per call, recorded
+  before the first is written, so a rerun after a crash writes the same
+  paths; a missing environment or a failed write is said in the result,
+  which is kept. See `docs/durable-tools.md`.
 - The durable `codemode` tool keeps what scripts `store()` (DE37a): a
   per-conversation store (`pi.codemode.store`) that a fork sees as of its
   entry. A script loads the values as they were when its call started,

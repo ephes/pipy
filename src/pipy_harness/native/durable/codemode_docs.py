@@ -50,6 +50,11 @@ from collections.abc import Mapping, Sequence
 from dataclasses import fields, replace
 from typing import Any
 
+from pipy_harness.native.agent.content import (
+    ImageContent,
+    TextContent,
+    ToolResultBlock,
+)
 from pipy_harness.native.codemode.outcome import ScriptLimits, StoreWrites
 from pipy_harness.native.codemode.prelude import DISCOVERY_NAMES
 
@@ -166,8 +171,9 @@ def pinned_limits(start: Mapping[str, Any]) -> ScriptLimits | None:
 
 
 def stored_result(text: str, is_error: bool) -> Tree:
-    """A decided outcome as ``pi.codemode.run`` stores it (Pi's
-    ``ToolExecutionResult`` shape; DE37 adds ``details`` and images)."""
+    """An outcome the call decided as ``pi.codemode.run`` stores it (Pi's
+    ``errorResult``: the text alone, no header); the script's own outcome
+    is stored in Pi's layout (``codemode_output``, DE37c)."""
 
     return {"output": [{"type": "text", "text": text}], "isError": is_error}
 
@@ -200,6 +206,21 @@ async def apply_store_writes(tx: Any, completed: bool) -> None:
         values[key] = text
 
 
+def result_blocks(stored: Mapping[str, Any]) -> tuple[ToolResultBlock, ...]:
+    """A stored outcome's blocks when it has an image (DE37c), else none:
+    a text-only outcome is its text."""
+
+    output: Sequence[Mapping[str, Any]] = stored["output"]
+    if not any(block.get("type") == "image" for block in output):
+        return ()
+    return tuple(
+        ImageContent(str(block["data"]), str(block["mimeType"]))
+        if block.get("type") == "image"
+        else TextContent(str(block["text"]))
+        for block in output
+    )
+
+
 def result_text(stored: Mapping[str, Any]) -> str:
     """The text of a stored outcome."""
 
@@ -219,6 +240,7 @@ __all__ = [
     "apply_store_writes",
     "pending_writes",
     "pinned_limits",
+    "result_blocks",
     "result_text",
     "start_value",
     "stored_result",

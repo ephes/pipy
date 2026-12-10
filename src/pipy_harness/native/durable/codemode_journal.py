@@ -91,7 +91,6 @@ from pipy_harness.native.codemode.outcome import (
     ScriptLimits,
     ScriptOutcome,
 )
-from pipy_harness.native.codemode.result import format_result
 from pipy_harness.native.codemode.runtime import CodemodePaths
 from pipy_harness.native.tools.base import NestedToolResult
 
@@ -107,6 +106,8 @@ from .codemode_docs import (
     pinned_limits,
     stored_result,
 )
+from .codemode_output import format_result, output_files
+from .env.types import ExecutionEnv
 from .tool_nested import NestedCallRefused, NestedWaitCancelled, admitted_call
 
 Tree = dict[str, Any]
@@ -176,6 +177,8 @@ class CodemodeCallSetup:
     stop: Callable[[threading.Event], None] = threading.Event.set
     # Fails the session with an error of the closing commit (decision 4).
     fail: Callable[[BaseException], None] | None = None
+    # The call's environment: the output files are written there (DE37c).
+    env: ExecutionEnv | None = None
 
 
 @dataclass(slots=True)
@@ -606,16 +609,25 @@ class CodemodeCall:
             await asyncio.wait(waits)
 
     async def _complete(self, outcome: ScriptOutcome) -> Tree:
-        """The script's own outcome, stored once (Pi ``complete``) with a
-        successful script's store writes as pending (DE37a); DE37c formats
-        Pi's output."""
+        """The script's own outcome in Pi's layout (DE37c), its files
+        written before it is stored, stored once (Pi ``complete``) with a
+        successful script's store writes as pending (DE37a)."""
 
-        formatted = format_result(
-            outcome, max_output_tokens=self._start["maxOutputTokens"]
+        setup, start = self._setup, self._start
+        formatted = await _in_thread(
+            format_result,
+            outcome,
+            generated_images=0,
+            wall_ms=_now() - start["startedAt"],
+            max_output_tokens=start["maxOutputTokens"],
+            calls=outcome.calls,
+            write=output_files(setup.env, setup.commit, setup.cancel),
         )
+        stored: Tree = {"output": formatted.content, "isError": not outcome.ok}
+        if formatted.full_output_path is not None:
+            stored["details"] = {"fullOutputPath": formatted.full_output_path}
         return await self._decide(
-            stored_result(formatted.text, formatted.is_error),
-            pending_writes(outcome.store_writes) if outcome.ok else None,
+            stored, pending_writes(outcome.store_writes) if outcome.ok else None
         )
 
     # -- the run's callbacks, on the loop ---------------------------------------------
