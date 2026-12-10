@@ -3,7 +3,7 @@
   "phase": "headless-cli-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "product": "4b949a86b76c9007b88cdba774fa23571971d19c8b9c736c68cb7b54dd01b75e"
+    "product": "b741147ad2ce11b206ba9b44e7910a903ee1c9185c21260bedb099ab3b01c87e"
   },
   "closure": {
     "CHANGELOG.md": "207709194c4e2d1f673d94ee94b185bf38c93b11a164be1f848da7d252c2cb91",
@@ -16,7 +16,7 @@
     "docs/durable-headless.md": "a0c6d4287634cb17e414fcff10c721b67adbbc93a1f8c6e2327fdb0e119a8688",
     "docs/durable-inspection.md": "8326e239f64c7708ca323c7314b789f820a48ce9b8d91d6d72b894c1f868bd77",
     "docs/durable-product-session.md": "26b447519a7585586b7f960f1f6f8345f9651791d9b07d0f5dea4c4953083297",
-    "docs/durable-reference.md": "b5420a63139fbeea43e64be48ac8caf139aa04668fb116f0c45f83421d159c19",
+    "docs/durable-reference.md": "1312bbcddeb1c72eb2f24cdab6adc5585d248b5892e9d936999ad382954c04b6",
     "docs/durable-restart-parking.md": "7a18102f2f39b9c5f74c4a66f4d76f59b4e03441525672c01efe5dc051f3a511",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",

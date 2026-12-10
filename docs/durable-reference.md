@@ -2187,11 +2187,12 @@ uv run pytest -q tests/durable/test_codemode_output_comparison.py \
   tests/durable/test_codemode_output_phase.py
 ```
 
-The script attests the reference as the parent phases do (a fresh,
-complete run with every required case equal, its archive, adapters and
-dependencies) and as the sibling phases do (both inventories at the
-receipt's digests, every listed file checked, the parent's and the phase's
-pinned sources listed), then checks the runtime pin, the Pi sources and
+The script refuses a reference whose receipt or inventories are
+malformed (an inventory path outside the snapshot included), attests it as
+the parent phases do (a fresh, complete run with every required case
+equal, its archive, adapters and dependencies), checks every file both
+inventories list and that the parent's and the phase's pinned sources are
+listed, then checks the runtime pin, the Pi sources and
 native closure of
 `tests/fixtures/durable/codemode-output-v1.manifest.json`, then runs
 `scripts/durable_reference/codemode_output_capture.mts` over the cases of

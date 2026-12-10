@@ -83,35 +83,66 @@ def manifest() -> dict[str, Any]:
     return config
 
 
+INVENTORIES = {
+    "source-sha256.json": "source_inventory_sha256",
+    "dependency-sha256.json": "dependency_inventory_sha256",
+}
+_DIGEST = re.compile("[0-9a-f]{64}")
+
+
+def _inventory(snapshot: Path, path: Path) -> dict[str, str]:
+    """A non-empty inventory object of relative paths, each naming a
+    regular file inside ``snapshot`` (links resolved), and SHA-256 digests;
+    anything else refuses."""
+
+    listed = o.load(path)
+    if type(listed) is not dict or not listed:
+        raise o.EvidenceError("Malformed reference inventory")
+    root = snapshot.resolve()
+    for name, digest in listed.items():
+        file = Path(name)
+        if (
+            type(digest) is not str
+            or not _DIGEST.fullmatch(digest)
+            or file.is_absolute()
+            or ".." in file.parts
+            or not (snapshot / file).resolve().is_relative_to(root)
+            or not (snapshot / file).is_file()
+        ):
+            raise o.EvidenceError("Malformed reference inventory")
+    return listed
+
+
 def verified_snapshot(reference: Path, sources: dict[str, str]) -> Path:
-    """The snapshot of a fresh, complete pinned reference run. Both checks
-    apply: the parent phases' attestation (``durable_reference_acceptance.
+    """The snapshot of a fresh, complete pinned reference run, or a refusal.
+
+    Everything the checks read is validated first: a receipt object with
+    the integer schema version 2 and both inventories at its digests, each
+    a non-empty object of paths inside the snapshot and SHA-256 digests.
+    Then the parent phases' attestation (``durable_reference_acceptance.
     attest_reference``: every required case equal, the archive, the
-    adapters, the installed dependencies), and the sibling phases' own (a
-    schema-2 receipt object, both inventories at the receipt's digests with
-    every listed file, dependencies included, at its digest). The source
-    inventory must list the parent manifest's pinned sources and this
-    phase's ``sources`` at their digests."""
+    adapters, the installed dependencies), every listed file of both
+    inventories at its digest, and the parent manifest's pinned sources and
+    this phase's ``sources`` listed at their digests."""
 
     reference = reference.resolve()
+    snapshot = reference / "snapshot"
     receipt = o.load(reference / "run.json")
-    if type(receipt) is not dict or receipt.get("schema_version") != 2:
+    if (
+        type(receipt) is not dict
+        or type(receipt.get("schema_version")) is not int
+        or receipt["schema_version"] != 2
+    ):
         raise o.EvidenceError("Verified pinned reference required")
+    listed: dict[str, dict[str, str]] = {}
+    for filename, field in INVENTORIES.items():
+        if o.sha(reference / filename) != receipt.get(field):
+            raise o.EvidenceError("Reference inventory changed")
+        listed[filename] = _inventory(snapshot, reference / filename)
     parent = o.manifest()
     o.acceptance.attest_reference(o, reference, parent)
-    snapshot = reference / "snapshot"
-    listed: dict[str, Any] = {}
-    for filename, field in [
-        ("source-sha256.json", "source_inventory_sha256"),
-        ("dependency-sha256.json", "dependency_inventory_sha256"),
-    ]:
-        inventory = reference / filename
-        if o.sha(inventory) != receipt.get(field):
-            raise o.EvidenceError("Reference inventory changed")
-        listed[filename] = o.load(inventory)
-        if type(listed[filename]) is not dict or not listed[filename]:
-            raise o.EvidenceError("Reference inventory is empty")
-        o.verify_sources(snapshot, listed[filename])
+    for inventory in listed.values():
+        o.verify_sources(snapshot, inventory)
     pinned = {**parent["reference"]["source_sha256"], **sources}
     source = listed["source-sha256.json"]
     if any(source.get(path) != digest for path, digest in pinned.items()):
@@ -237,7 +268,15 @@ def main() -> int:
     args = parser.parse_args()
     try:
         return run(args.reference, args.output)
-    except (o.EvidenceError, OSError, ValueError, KeyError, TypeError) as error:
+    # Malformed evidence is invalid (2), never a mismatch (1).
+    except (
+        o.EvidenceError,
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+    ) as error:
         print(str(error), file=sys.stderr)
         return 2
 

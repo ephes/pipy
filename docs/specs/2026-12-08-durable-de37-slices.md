@@ -1071,16 +1071,19 @@ Implementation choices, recorded without an owner question:
     native-bound content alone (Pi's cut keeps half a pair there, which JSON
     carries as an escape), so a lone surrogate anywhere else, an image
     block's included, is invalid evidence (exit 2). The shared check is
-    unchanged (review rounds 1 and 2). The reference passes both
-    attestations: the parent phases' (`attest_reference` of
-    `durable_reference_acceptance.py`: a fresh, complete run with every
-    required case equal, its archive, adapters and installed dependencies)
-    and the sibling phases' own (a schema-2 receipt object, both
-    inventories at the receipt's digests with every listed file at its
-    digest); the source inventory must list the parent manifest's pinned
-    sources and the phase's own. Malformed evidence exits 2 (review rounds
-    1–3; round 4's simplification keeps both checks rather than choosing
-    one).
+    unchanged (review rounds 1 and 2). **The reference is refused unless
+    it is well formed, then attested twice** (review rounds 1–4; round 4
+    did not converge, so the design became one strict validator up front
+    instead of more guards): first everything the checks read is validated
+    (a receipt object with the integer schema version 2, both inventories
+    at its digests, each a non-empty object of relative paths naming
+    regular files inside the snapshot, links resolved, and lowercase
+    SHA-256 digests); then the parent phases' attestation
+    (`attest_reference` of `durable_reference_acceptance.py`: a fresh,
+    complete run with every required case equal, its archive, adapters
+    and installed dependencies), every listed file of both inventories at
+    its digest, and the parent manifest's pinned sources and the phase's
+    own listed. Any malformed evidence exits 2, never 1.
 48. **The native fixture.** `codemode-journal-v1` gains the scenario
     `store-image-cut` (`store()` of a value and a deletion, a tool call,
     an image, 200 lines under a budget of 50 tokens) and every
