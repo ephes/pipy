@@ -114,7 +114,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 | DE37a | The durable store: `STORE_DOC` (`pi.codemode.store`, decision 1) in `durable/codemode_docs.py`; the first commit copies its values into `start.store` (decision 2); `_complete` commits the result with a successful script's writes as pending, and the receipt's commit applies them (`on_receipt`, decision 3); values stored as their JSON text and `store()` refusing surrogate code points in the prelude, with the host-Python matrix rerun (decision 4); no other outcome writes. Pi's store, fork and checkpoint cases. | DE36d | Implemented (branch `durable-de37a-1210`, [decisions](#de37a-decisions-2026-12-10)) |
 | DE37b | The result mapping: Pi's `outcomeOf` complete from the stored nested output's diagnostics and bounded text (decision 6), `ToolError.structured_output` in the prelude and the outcome's `properties` on the wire (decision 7), `details.calls` on every stored outcome, rebuilt on a rerun (decision 8), `CODEMODE_MODULE_VERSION = 2` (decision 5); call-phase rejections keep their reason (decision 6); both fixtures rewritten and the host-Python matrix rerun (decisions 7, 15). | DE37a | Implemented on DE37c (branch `durable-de37b2-1210`, [decisions](#de37b-decisions-2026-12-10)) |
 | DE37c | Pi's output: `durable/codemode_output.py` (`format_result`, decision 9), the registration's output limits, the recorded output directory and fixed file names (decision 10), images saved and labelled (decision 11), `details.fullOutputPath`, the stored result's image blocks; timeout and expiry outcomes in Pi's form (decision 12). | DE37b | Implemented before DE37b (branch `durable-de37c-1210`, [decisions](#de37c-decisions-2026-12-10)); DE37b adds `details.calls` |
-| DE37d | Evidence and docs: the pinned comparison `codemode-output-v1` of `formatResult` (decision 13), the native fixture rewritten, the declared differences, the store, result and output sections of the docs; P38 passes at branch level. | DE37c | Open |
+| DE37d | Evidence and docs: the pinned comparison `codemode-output-v1` of `formatResult` (decision 13), the native fixture rewritten, the declared differences, the store, result and output sections of the docs; P38 passes at branch level. | DE37c | Implemented (branch `durable-de37d-1210`, [decisions](#de37d-decisions-2026-12-10)) |
 
 Order: a, b, c, d, each after the one before, each about one worker run.
 DE37a needs all of DE36 (DE36d): "a rerun after a cut writes once" needs a
@@ -1033,6 +1033,69 @@ for DE37b's `details`), round 2 CLEAN.
 - P38: branch evidence with DE34's discovery half; closes with the
   delivered revision's gates.
 
+## DE37d decisions (2026-12-10)
+
+Implementation choices, recorded without an owner question:
+
+44. **The cases are a script, the capture one file.**
+    `scripts/durable_reference/codemode_output_cases.py` prints 30 cases
+    (`CodemodeResult`, `generatedImages`, `wallMs`, `maxOutputTokens`,
+    `calls` and the writer: a directory, failing names or no environment);
+    `codemode_output_capture.mts` runs Pi's `formatResult` over them once
+    with Pi's limits and once with the native bound and records each write
+    as name, kind, SHA-256 and length; the capture keeps the hash of the
+    cases it read, which the native test recomputes. Reason: large inputs
+    (cuts of 33 000 units) stay out of the repository, and the writes are
+    compared by content without committing `output.txt`.
+45. **Pi's own limits as digests.** The run with Pi's limits keeps each
+    content block as its SHA-256 and length: it only shows where the limits
+    differ, and the native test checks that Pi's two runs differ exactly in
+    the seven cases the native bound cuts and Pi's does not
+    (`cut-small-budget`, cut by its token budget, is the same under both).
+    Reason: a 170 KB fixture instead of 400 KB, nothing compared less.
+46. **Inputs mapped, outputs projected.** Native gets each case as a
+    Python script produces it (decision 27 of DE37c): a `console` line is
+    a `print()` write (the line and its newline), a value is a last
+    `text()` item of its compact JSON, a `script` error's message is its
+    stack, else `<name>: <message>`. Pi's capture is projected only by the
+    three declared projections (`error-label`, `cut-boundary`,
+    `images-shown`), each for the cases that declare it and required to
+    change them. Reason: a mapping of the inputs is exact for these cases
+    and leaves the layout itself compared byte for byte.
+47. **The phase accepts Pi's half pair.** The shared strict JSON check
+    refuses lone surrogates; the phase script checks a copy with them as
+    U+FFFD, so the `cut-boundary` case (Pi's cut keeps half a pair, which
+    JSON carries as an escape) is evidence and everything else stays
+    strict. The shared check is unchanged.
+48. **The native fixture.** `codemode-journal-v1` gains the scenario
+    `store-image-cut` (`store()` of a value and a deletion, a tool call,
+    an image, 200 lines under a budget of 50 tokens) and every trace
+    records `store` (the conversation's `pi.codemode.store` values after
+    the receipt) and `outputFiles` (names and sizes), with a local
+    environment and the output directory masked as `<outputDir>`. The
+    replay fixture's traces are unchanged; its manifest was rehashed
+    (its closure holds the journal fixture's test).
+49. **`result-and-store` becomes five declared differences**, the same in
+    both codemode manifests: `store-text-form`, `store-at-receipt` and
+    `ordinary-store` (DE37a), `output-bound` and `output-layout` (DE37c).
+    `output-layout` cites `output.ts`, which joins the journal manifest's
+    sources. Keyword-argument globals (`globals-keyword-arguments`) and
+    the row counting (`call-rows`) stay as they were.
+50. **P38's evidence cell** names DE34's discovery half and DE37a–d; the
+    status stays `OPEN` in the coverage index until the DE45 audit (no
+    pinned row changes).
+
+DE37d tests: `tests/durable/test_codemode_output_comparison.py` (30 cases
+and four checks), `tests/durable/test_codemode_output_phase.py` (the phase
+script without a reference), `tests/durable/test_codemode_journal_fixture.py`
+(the new scenario on Memory and SQLite). Without the projections the
+declaring cases fail (four); without the fixture rewrite every trace fails.
+The phase ran over a verified reference (Node 26.13.0 from the official
+`node-v26.13.0-darwin-arm64.tar.xz`, SHA256
+`6f5b3187d9df9fc007e881167905bc7d69ad26450ddc377c83d63256a2495b6e`, checked
+against the release's `SHASUMS256.txt`, unpacked in the worker's folder):
+`scripts/durable_codemode_output_comparison.py` exited 0.
+
 ## Expected declared differences to Pi
 
 | Difference | Pi | Pipy | Owner |
@@ -1048,6 +1111,8 @@ for DE37b's `details`), round 2 CLEAN.
 | Store values | JSON values in `pi.codemode.store`; any JavaScript string | Each value's JSON text as the guest sent it; `store()` refuses keys and values with surrogate code points (decision 4) | DE37a |
 | Writer error labels | Error text verbatim | One line, lone surrogates repaired, cut to 200 units (decision 9; DE37d projection `error-label`) | DE37c |
 | Cut boundary | `truncate` may keep half a surrogate pair | The cut moves inward to a whole character (decision 9) | DE37c |
+| Returned value and console | A value item from the script's return value; `console` lines joined with newlines | A Python script returns no value; `print()` output is a stream joined as written (DE37c decision 27; the comparison maps Pi's inputs, DE37d decision 46) | DE37c |
+| Write order | `output.txt`, then the images | The images, then `output.txt`; same names and contents (DE37c decision 24) | DE37c |
 | Rejection reason | The harness diagnostic | The same coded diagnostic, stored since DE24e2d; native renders its code in `<harness>` (decision 6, DE24e2d note) | DE24e2d, DE37b |
 | Legacy import of the ordinary store | One store | `codemode-store` custom entries of an ordinary session are not imported into `pi.codemode.store`; a session moved to the durable host starts with an empty store | DE37a (coordinator decision 2026-12-09) |
 

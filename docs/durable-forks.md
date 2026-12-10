@@ -6,6 +6,11 @@ DE30d (reset races), DE30e (the conversation tree) and DE30f (the product
 surface) are implemented ([work orders](specs/2026-12-07-durable-de30-slices.md)). Forks of the
 store itself (document copies, as-of reads) are DE27c:
 [document history](durable-document-history.md#conversation-forks-de27c).
+The durable code mode store `pi.codemode.store` is a conversation document
+with fork policy `asOf`: a fork at an entry starts with the values scripts
+had stored as of that entry, and later writes in the fork and in its
+parent do not reach each other
+([durable tools](durable-tools.md#the-durable-codemode-store-de37a)).
 The opt-in durable product session and its sync SDK reset, hand off, fork,
 clone and read the tree ([product surface](#product-surface-de30f)); the
 ordinary (non-durable) `pipy` loop is unchanged. The durable TUI forks and

@@ -9,8 +9,10 @@ start (Pi's ``STARTED_AT``, seed 1), what a durable codemode call does:
 - ``durable/<scenario>``: the DE35b traces of the durable ``codemode`` tool's
   first attempt on Memory and on SQLite (both must equal the one value): the
   pinned start with its fingerprint, the calls, idles, launches and
-  deliveries, the stored journal, the nested-call keys, the tool runs and the
-  stored outcome;
+  deliveries, the stored journal, the nested-call keys, the tool runs, the
+  stored outcome (DE37: Pi's layout, ``details.calls``, an image and a cut
+  output), the conversation's ``pi.codemode.store`` values after the
+  receipt and the files in the call's output directory (DE37d);
 - ``cut/<cut>``: the SQLite session a SIGKILLed host left (the hook blocks
   after the kill) and the stored result its rerun ends with: since DE36b a
   rerun replays its journal entries, releases the calls it holds and goes
@@ -20,7 +22,8 @@ The call's clock is a counter (``startedAt``, then one second per reading)
 and its seed is fixed, so every value is the same on every run, backend and
 supported host Python (3.11–3.15) with the pinned guest; the fingerprint's
 wasmtime version is kept to its major version and the result layout's wall
-time (real time) is masked. The fixture is native: Pi's
+time (real time) and the output directory (a temp directory of the local
+environment) are masked. The fixture is native: Pi's
 durable code mode runs JavaScript, so its traces are not Pi's; the manifest
 ``codemode-journal-v1.manifest.json`` pins the Pi sources it follows, the
 native closure and the declared differences to Pi (decision 30).
@@ -40,6 +43,7 @@ import signal
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import threading
 from contextlib import closing
 from pathlib import Path
@@ -65,7 +69,8 @@ from pipy_harness.native.codemode.deterministic import HostCall, Outcome, start_
 from pipy_harness.native.codemode.outcome import ScriptLimits, ScriptTool
 from pipy_harness.native.codemode.runtime import RUNTIME_PIN, CodemodePaths
 from pipy_harness.native.durable import codemode_journal
-from pipy_harness.native.durable.codemode_docs import result_text
+from pipy_harness.native.durable.codemode_docs import STORE_DOC, result_text
+from pipy_harness.native.durable.env.local import LocalExecutionEnv
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
@@ -81,6 +86,11 @@ WRITE = os.environ.get("PIPY_CODEMODE_JOURNAL_FIXTURE") == "write"
 STARTED_AT = 1_768_471_200_000
 SEED = 1
 WAIT = 60.0
+# A 2x2 PNG (``coding_images_support.png(2, 2)``) for the image scenario.
+PNG = (
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAE0lEQVR4nGNg+M/w/z8DiGSAMABGy"
+    "wf5vAzRRQAAAABJRU5ErkJggg=="
+)
 
 PIN = "f9a26365568127461c47a07a37dcb42c140a3ac5"
 SOURCES = {
@@ -90,6 +100,7 @@ SOURCES = {
     "packages/codemode/src/types.ts",
     "packages/codemode/test/deterministic.test.ts",
     "packages/durable/src/codemode/codemode.ts",
+    "packages/durable/src/codemode/output.ts",
     "packages/durable/test/codemode.test.ts",
 }
 CLOSURE = {
@@ -119,7 +130,11 @@ DIFFERENCES = {
     "declared-limits",
     "globals-keyword-arguments",
     "module-version",
-    "result-and-store",
+    "store-text-form",
+    "store-at-receipt",
+    "ordinary-store",
+    "output-bound",
+    "output-layout",
     "error-property-spelling",
     "call-rows",
     "nested-calls-in-turn",
@@ -425,6 +440,17 @@ SCENARIOS: dict[str, str] = {
         "import random\n"
         "text(random.random())\n"
     ),
+    # DE37d: a store write applied with the receipt, a call row, an image
+    # saved and labelled, and text past a budget of 50 tokens cut, with the
+    # whole text in ``output.txt``.
+    "store-image-cut": (
+        '// @options: {"max_output_tokens": 50}\n'
+        "store('seen', {'calls': 1, 'ok': True})\n"
+        "store('gone', None)\n"
+        'text(tools.echo({"v": 1}))\n'
+        f"image('data:image/png;base64,{PNG}')\n"
+        "text('\\n'.join(f'line {n}' for n in range(200)))\n"
+    ),
     # Arguments that are not durable JSON fail only the script's call.
     "refused-arguments": (
         "try:\n"
@@ -440,6 +466,27 @@ SCENARIOS: dict[str, str] = {
 }
 
 
+OUTPUT_DIR = "<outputDir>"
+
+
+def without_output_dir(value: Any, root: Path) -> Any:
+    """``value`` with the call's output directory (a temp directory under
+    ``root``) as ``<outputDir>``."""
+
+    text = json.dumps(value)
+    text = re.sub(re.escape(str(root)) + r"/pi-codemode-[^/\"]+", OUTPUT_DIR, text)
+    return json.loads(text)
+
+
+def output_files(root: Path) -> dict[str, int]:
+    """The files of every output directory under ``root``, with their sizes."""
+
+    return {
+        f"{OUTPUT_DIR}/{path.name}": path.stat().st_size
+        for path in sorted(root.glob("pi-codemode-*/*"))
+    }
+
+
 @pytest.fixture(name="backend", params=["memory", "sqlite"])
 def backend_fixture(request: pytest.FixtureRequest) -> str:
     return str(request.param)
@@ -449,6 +496,9 @@ def backend_fixture(request: pytest.FixtureRequest) -> str:
 @pytest.mark.parametrize("scenario", sorted(SCENARIOS))
 def test_the_durable_traces(tmp_path, monkeypatch, backend, scenario):
     isolated(monkeypatch, tmp_path)
+    temp = tmp_path / "tmp"
+    temp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temp))
     pin_clock_and_seed(monkeypatch)
     seen = Observed()
     monkeypatch.setattr(codemode_journal, "_observe", seen)
@@ -459,10 +509,12 @@ def test_the_durable_traces(tmp_path, monkeypatch, backend, scenario):
     )
     try:
         host = codemode_host(session, tmp_path, SCENARIOS[scenario])
+        session._cache.env = lambda _target: LocalExecutionEnv(cwd=str(tmp_path))
         cid = host.create()
         host.submit(cid)
         result = codemode_result(session, cid)
         keys = nested_keys(session)
+        store = session.snapshot(STORE_DOC, conversation_id=cid)
     finally:
         session.close(timeout=10)
     (start,) = seen.of("start")
@@ -473,17 +525,22 @@ def test_the_durable_traces(tmp_path, monkeypatch, backend, scenario):
     assert stored["isError"] is result.is_error
     check(
         f"durable/{scenario}",
-        {
-            "start": started({**start, "fingerprint": fingerprints[0]}),
-            "calls": [[c.id, c.target, c.name, c.args] for c in seen.of("call")],
-            "idles": [list(idle) for idle in seen.of("idle")],
-            "launches": seen.of("launch"),
-            "delivered": [list(d) for d in seen.of("delivered")],
-            "journal": journals[-1] if journals else None,
-            "nestedKeys": keys,
-            "runs": sorted(runs(tmp_path)),
-            "result": stored,
-        },
+        without_output_dir(
+            {
+                "start": started({**start, "fingerprint": fingerprints[0]}),
+                "calls": [[c.id, c.target, c.name, c.args] for c in seen.of("call")],
+                "idles": [list(idle) for idle in seen.of("idle")],
+                "launches": seen.of("launch"),
+                "delivered": [list(d) for d in seen.of("delivered")],
+                "journal": journals[-1] if journals else None,
+                "nestedKeys": keys,
+                "runs": sorted(runs(tmp_path)),
+                "result": stored,
+                "store": None if store is None else store.value.thaw()["values"],
+                "outputFiles": output_files(temp),
+            },
+            temp,
+        ),
     )
 
 

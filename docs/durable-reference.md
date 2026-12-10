@@ -2174,6 +2174,38 @@ The script attests the Pi side; the pytest files of the manifest's closure
 compare native with the same fixtures and mask only the declared
 differences ([work order](specs/2026-12-08-durable-de34-slices.md#de34e-acceptance)).
 
+## Codemode output comparison (DE37d)
+
+Phase `codemode-output-v1` reruns Pi durable 1.5.0's code mode result
+layout (`formatResult` of `packages/durable/src/codemode/output.ts`) over a
+verified reference and compares it with the committed capture:
+
+```sh
+uv run python scripts/durable_codemode_output_comparison.py \
+  --reference "$scratch/reference" --output "$scratch/codemode-output"
+uv run pytest -q tests/durable/test_codemode_output_comparison.py \
+  tests/durable/test_codemode_output_phase.py
+```
+
+The script checks the reference receipt and inventories, the runtime pin,
+the Pi sources and native closure of
+`tests/fixtures/durable/codemode-output-v1.manifest.json`, then runs
+`scripts/durable_reference/codemode_output_capture.mts` over the cases of
+`codemode_output_cases.py` and compares its output with
+`codemode-output-v1.expected.json`. The capture runs each case twice, with
+Pi's limits (4 MiB, 100 000 lines; content kept as block digests) and with
+the native output bound (51 200 bytes, 2000 lines), with a writer that
+records each file's name, SHA-256 and length. Exit 0 means equal, 1 a
+mismatch, 2 invalid evidence; a string of Pi's that holds half a surrogate
+pair (the `cut-boundary` case) is accepted, every other value must pass
+the strict JSON checks. The script attests the Pi side; the comparison
+test runs native `format_result` over the same cases with the native bound
+(console lines as `print()` writes, a value as a last `text()` item, a
+script error's stack as its message) and compares content, `fullOutputPath`
+and the writes by file name under the declared projections `error-label`,
+`cut-boundary` and `images-shown`, each required to change the cases that
+declare it ([work order](specs/2026-12-08-durable-de37-slices.md#de37d-decisions-2026-12-10)).
+
 ## Native codemode journal fixture (DE35c)
 
 `tests/fixtures/durable/codemode-journal-v1.expected.json` is a native

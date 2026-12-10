@@ -1,0 +1,2101 @@
+{
+ "reference": {
+  "commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
+  "sources": [
+   "packages/durable/src/codemode/output.ts"
+  ],
+  "node": "v26.13.0",
+  "capture": "scripts/durable_reference/codemode_output_capture.mts",
+  "cases": "scripts/durable_reference/codemode_output_cases.py",
+  "cases_sha256": "7b53bbc749ee13404c7f7e8bc4c2f215a648882f186e1b27e95c2e666cfa02de"
+ },
+ "limits": {
+  "pi": {
+   "maxBytes": 4194304,
+   "maxLines": 100000
+  },
+  "native": {
+   "maxBytes": 51200,
+   "maxLines": 2000
+  }
+ },
+ "results": {
+  "pi": {
+   "layout": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "96d0475354f584420c524af29f9a0a050ec4812c4f11a61a9299402b7109425c",
+      "length": 47
+     },
+     {
+      "type": "text",
+      "sha256": "e145d1bb460be84a9dce949f6ab7694c26db25457a514017229cadacd9e122a1",
+      "length": 135
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "single-text": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "95e6db655f893b19b10a8499f28091b3c752609b8635186097f8b21fac1ba86f",
+      "length": 47
+     },
+     {
+      "type": "text",
+      "sha256": "27302dbb23bccb581a2f135b26e54c29fce8154be56e30d4b9a93a8bfbb68a85",
+      "length": 9
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "string-value": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "95e6db655f893b19b10a8499f28091b3c752609b8635186097f8b21fac1ba86f",
+      "length": 47
+     },
+     {
+      "type": "text",
+      "sha256": "eb69abcc54d8bcf975aa735ebb61c8ceb27555455d983d1f8881756760db1fcc",
+      "length": 9
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "null-value": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "95e6db655f893b19b10a8499f28091b3c752609b8635186097f8b21fac1ba86f",
+      "length": 47
+     },
+     {
+      "type": "text",
+      "sha256": "fdf327f9518297be8a5ca1056c14c14ca49852f5af1c8e9989f0ef0fed88848d",
+      "length": 45
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "empty": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "b5f7a7aa304b9f47f3043a3ce24ece3433e73e45531c2fde5131b981ec94b9ab",
+      "length": 47
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "text-without-newline-joins": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "95e6db655f893b19b10a8499f28091b3c752609b8635186097f8b21fac1ba86f",
+      "length": 47
+     },
+     {
+      "type": "text",
+      "sha256": "6fa3fa3f434ada82eee30c3cda768f8c3835734682b84ff159420526576cb4e9",
+      "length": 54
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "console-lines": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "95e6db655f893b19b10a8499f28091b3c752609b8635186097f8b21fac1ba86f",
+      "length": 47
+     },
+     {
+      "type": "text",
+      "sha256": "5993d6648978b5bbee4ad7a106065954863b23871b13fb57faa71afb0bfe17c4",
+      "length": 41
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "items-around-an-image": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "95e6db655f893b19b10a8499f28091b3c752609b8635186097f8b21fac1ba86f",
+      "length": 47
+     },
+     {
+      "type": "text",
+      "sha256": "0d732bac660fc65a44f573df23a3dbc84d22bd382a9cac726a1f0fab81397c7b",
+      "length": 89
+     },
+     {
+      "type": "image",
+      "sha256": "fcdb0a0bb6771d632799e01122dcb2cce576062111adb26814bf920242a1b2fa",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "540bf63b2ca55baa02985781ec4a302675e27d23923ed615f2d4557a43b1039d",
+      "length": 55
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": [
+     {
+      "name": "image-1.png",
+      "kind": "bytes",
+      "sha256": "6eaf516068e791781f3c310370193de8fae24a5bd8e44c7b04e5e9eb0ae0a3b2",
+      "length": 8,
+      "ok": true
+     }
+    ]
+   },
+   "script-error": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "93898696c735c94156c7667a287990d4f4872781257e2568dbdadbf2b294f4e4",
+      "length": 44
+     },
+     {
+      "type": "text",
+      "sha256": "3f544fa754c2fbc01607286507ac5e3454c22293b44e22b2eb6b0ddaf30ec427",
+      "length": 157
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "script-error-unnamed": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "93898696c735c94156c7667a287990d4f4872781257e2568dbdadbf2b294f4e4",
+      "length": 44
+     },
+     {
+      "type": "text",
+      "sha256": "5300c256e7425cf2a37695bdaef56b1a78bbbe0a04bddd09f8fe6a88524e7bdf",
+      "length": 54
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "script-error-stack": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "93898696c735c94156c7667a287990d4f4872781257e2568dbdadbf2b294f4e4",
+      "length": 44
+     },
+     {
+      "type": "text",
+      "sha256": "b0a6f82bee5baebdcad0aadc95e2da2bb6b8455b0269dfbe3cc96e8a22c09884",
+      "length": 126
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "timeout": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "93898696c735c94156c7667a287990d4f4872781257e2568dbdadbf2b294f4e4",
+      "length": 44
+     },
+     {
+      "type": "text",
+      "sha256": "0e1fbfe6648a7b8e17b81b1f6b321cabd97e7ddb1835a3a3db187d57ed521d08",
+      "length": 171
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "aborted": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "93898696c735c94156c7667a287990d4f4872781257e2568dbdadbf2b294f4e4",
+      "length": 44
+     },
+     {
+      "type": "text",
+      "sha256": "eb4ea01d89fa94d15d48a3c1c0a05ad2fdd4a6574f10d27f56a1ac8fd33d3794",
+      "length": 126
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "sandbox": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "93898696c735c94156c7667a287990d4f4872781257e2568dbdadbf2b294f4e4",
+      "length": 44
+     },
+     {
+      "type": "text",
+      "sha256": "624426e1ea6b0f00f321fcdd75f0ece4ecaa51657056a12400e009d2e36fdf0b",
+      "length": 91
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "wall-time-1150": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "7e02902764158f57e95f6d4a5116c1cfdcabfb6b17f2999771483c64fc456de0",
+      "length": 47
+     },
+     {
+      "type": "text",
+      "sha256": "e3b98a4da31a127d4bde6e43033f66ba274cab0eb7eb1c70ec41402bf6273dd8",
+      "length": 1
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "wall-time-59999": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "085f86cc5bbc323746e7b8ce7e4aad9eeab21b1b79a345a4a1cb41dad5890132",
+      "length": 48
+     },
+     {
+      "type": "text",
+      "sha256": "e3b98a4da31a127d4bde6e43033f66ba274cab0eb7eb1c70ec41402bf6273dd8",
+      "length": 1
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "wall-time-large": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "eee58439f7b800b97991dbfde1d6073dc3a87ab97afeabeaba410adf13da3bf7",
+      "length": 52
+     },
+     {
+      "type": "text",
+      "sha256": "e3b98a4da31a127d4bde6e43033f66ba274cab0eb7eb1c70ec41402bf6273dd8",
+      "length": 1
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "generated-images-note": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "95e6db655f893b19b10a8499f28091b3c752609b8635186097f8b21fac1ba86f",
+      "length": 47
+     },
+     {
+      "type": "text",
+      "sha256": "992cb9d1d0184d7eabe86c43b2bd86db73dece5bffb3c6680b7ea5a3b01a4795",
+      "length": 144
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "generated-image-note-one": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "95e6db655f893b19b10a8499f28091b3c752609b8635186097f8b21fac1ba86f",
+      "length": 47
+     },
+     {
+      "type": "text",
+      "sha256": "e096f9a04abb5c3de1b72f9d4f73fd9fac47f9bb52bd68482b6bd301414ad063",
+      "length": 134
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "generated-images-shown": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "95e6db655f893b19b10a8499f28091b3c752609b8635186097f8b21fac1ba86f",
+      "length": 47
+     },
+     {
+      "type": "text",
+      "sha256": "c6882e7fe2b677296066f54ceb7370baf4aad58164f397ba67d1cb214ead615e",
+      "length": 70
+     },
+     {
+      "type": "image",
+      "sha256": "fcdb0a0bb6771d632799e01122dcb2cce576062111adb26814bf920242a1b2fa",
+      "mimeType": "image/png"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": [
+     {
+      "name": "image-1.png",
+      "kind": "bytes",
+      "sha256": "6eaf516068e791781f3c310370193de8fae24a5bd8e44c7b04e5e9eb0ae0a3b2",
+      "length": 8,
+      "ok": true
+     }
+    ]
+   },
+   "images": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "95e6db655f893b19b10a8499f28091b3c752609b8635186097f8b21fac1ba86f",
+      "length": 47
+     },
+     {
+      "type": "text",
+      "sha256": "fe67239ed1f13dc2ec08712cda05b058c50ac605bfab5012d5cec87c217035c6",
+      "length": 92
+     },
+     {
+      "type": "image",
+      "sha256": "fcdb0a0bb6771d632799e01122dcb2cce576062111adb26814bf920242a1b2fa",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "c7f77a43407a3b164e6f31ee3e9c8972a5f4c8072d1ae5bfa3f5fc900740c5e0",
+      "length": 71
+     },
+     {
+      "type": "image",
+      "sha256": "13b7f85fe46008e42d5a922c7a5805b2bee2d6e527a83645c7efc643254da571",
+      "mimeType": "image/jpeg"
+     },
+     {
+      "type": "text",
+      "sha256": "c6882e7fe2b677296066f54ceb7370baf4aad58164f397ba67d1cb214ead615e",
+      "length": 70
+     },
+     {
+      "type": "image",
+      "sha256": "fcdb0a0bb6771d632799e01122dcb2cce576062111adb26814bf920242a1b2fa",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "bfe2ad9a2d49d78152cd4a47873b0071d808b50cfce79d04ede39f2a7f5cb99f",
+      "length": 70
+     },
+     {
+      "type": "image",
+      "sha256": "dbcad3c7de478dfef6df42ae7a63bed65ac6e667a475b3a2eeebe674ea574b1e",
+      "mimeType": "image/gif"
+     },
+     {
+      "type": "text",
+      "sha256": "6e05efbecd1edb9510a19274b4167094dbe9eb7fc16e1c273449eac99396b6b2",
+      "length": 72
+     },
+     {
+      "type": "image",
+      "sha256": "5470993619454c47f9dfd27938439084cf1465f3e27d878543fe79d828687e58",
+      "mimeType": "image/webp"
+     },
+     {
+      "type": "text",
+      "sha256": "04b3a075d8596310cd4961c91f2858f5fc24dd854e2c907134b8a5dadc03ab74",
+      "length": 70
+     },
+     {
+      "type": "image",
+      "sha256": "887f7a8cc8df8ceba12d35670fc079022e6d47d2d4f9d94cbf4aa7b5e6b04111",
+      "mimeType": "image/bmp"
+     },
+     {
+      "type": "text",
+      "sha256": "72afd7430461334540170a2c637ebabb4531c61d9eb54616c6442d87502bbb22",
+      "length": 22
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": [
+     {
+      "name": "image-1.png",
+      "kind": "bytes",
+      "sha256": "6eaf516068e791781f3c310370193de8fae24a5bd8e44c7b04e5e9eb0ae0a3b2",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-2.jpg",
+      "kind": "bytes",
+      "sha256": "3d2cdf29d6228d198d238c86abb3b803c2a6b91986e29535667c9ad01d9b6e89",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-3.gif",
+      "kind": "bytes",
+      "sha256": "95db6030a1eeadafdb36c67c69f1de29b0a6e5ba2c06ba365e07f68c10ac1531",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-4.webp",
+      "kind": "bytes",
+      "sha256": "9919f6a27b736d99ce637bd40080ed40192e62305ec1b92c581110187d8fba8d",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-5.bin",
+      "kind": "bytes",
+      "sha256": "92978e86405cd3307da69b1ff528f5c90afcc6841be72ffaec2cd89e7233379c",
+      "length": 8,
+      "ok": true
+     }
+    ]
+   },
+   "image-write-fails": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "95e6db655f893b19b10a8499f28091b3c752609b8635186097f8b21fac1ba86f",
+      "length": 47
+     },
+     {
+      "type": "text",
+      "sha256": "c6882e7fe2b677296066f54ceb7370baf4aad58164f397ba67d1cb214ead615e",
+      "length": 70
+     },
+     {
+      "type": "image",
+      "sha256": "fcdb0a0bb6771d632799e01122dcb2cce576062111adb26814bf920242a1b2fa",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "212269c7f0e9989a59bf8e5c12b7d7473c3a70b8eb859153ff6ba9764dd0a614",
+      "length": 367
+     },
+     {
+      "type": "image",
+      "sha256": "13b7f85fe46008e42d5a922c7a5805b2bee2d6e527a83645c7efc643254da571",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "79f076abdd19a752db7267bfff2f9022161d120dea919fdaca2ffdfc24ca8c96",
+      "length": 4
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": [
+     {
+      "name": "image-1.png",
+      "kind": "bytes",
+      "sha256": "6eaf516068e791781f3c310370193de8fae24a5bd8e44c7b04e5e9eb0ae0a3b2",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-2.png",
+      "kind": "bytes",
+      "sha256": "3d2cdf29d6228d198d238c86abb3b803c2a6b91986e29535667c9ad01d9b6e89",
+      "length": 8,
+      "ok": false
+     }
+    ]
+   },
+   "no-environment": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "95e6db655f893b19b10a8499f28091b3c752609b8635186097f8b21fac1ba86f",
+      "length": 47
+     },
+     {
+      "type": "text",
+      "sha256": "3f5c7a7da2be76854c428f6ad6914acd55b516bec204e686dd16b026679f8889",
+      "length": 34073
+     },
+     {
+      "type": "image",
+      "sha256": "fcdb0a0bb6771d632799e01122dcb2cce576062111adb26814bf920242a1b2fa",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "214e25f927f3a00f9d30c57ace8bbde1ba7a15817d60d87c3517b3cef5517ec1",
+      "length": 73
+     },
+     {
+      "type": "image",
+      "sha256": "13b7f85fe46008e42d5a922c7a5805b2bee2d6e527a83645c7efc643254da571",
+      "mimeType": "image/png"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": [
+     {
+      "name": "image-1.png",
+      "kind": "bytes",
+      "sha256": "6eaf516068e791781f3c310370193de8fae24a5bd8e44c7b04e5e9eb0ae0a3b2",
+      "length": 8,
+      "ok": false
+     },
+     {
+      "name": "image-2.png",
+      "kind": "bytes",
+      "sha256": "3d2cdf29d6228d198d238c86abb3b803c2a6b91986e29535667c9ad01d9b6e89",
+      "length": 8,
+      "ok": false
+     }
+    ]
+   },
+   "cut-by-units": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "95e6db655f893b19b10a8499f28091b3c752609b8635186097f8b21fac1ba86f",
+      "length": 47
+     },
+     {
+      "type": "text",
+      "sha256": "b21476e8d0f9585d968cd317088ec19ae18176c6339e222745303003da931c8b",
+      "length": 34087
+     },
+     {
+      "type": "image",
+      "sha256": "fcdb0a0bb6771d632799e01122dcb2cce576062111adb26814bf920242a1b2fa",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "565a0f91d4332189c2d1c6bacf01e51e913576fa5529f996f6f7db8ae742f539",
+      "length": 25
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": [
+     {
+      "name": "image-1.png",
+      "kind": "bytes",
+      "sha256": "6eaf516068e791781f3c310370193de8fae24a5bd8e44c7b04e5e9eb0ae0a3b2",
+      "length": 8,
+      "ok": true
+     }
+    ]
+   },
+   "cut-small-budget": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "95e6db655f893b19b10a8499f28091b3c752609b8635186097f8b21fac1ba86f",
+      "length": 47
+     },
+     {
+      "type": "text",
+      "sha256": "1a58a526558866a76880cb4c07c9fc84fd0f8eb4cadc250659f1b891a8adb651",
+      "length": 648
+     },
+     {
+      "type": "image",
+      "sha256": "fcdb0a0bb6771d632799e01122dcb2cce576062111adb26814bf920242a1b2fa",
+      "mimeType": "image/png"
+     }
+    ],
+    "fullOutputPath": "/tmp/pi-codemode-out/output.txt",
+    "writes": [
+     {
+      "name": "output.txt",
+      "kind": "text",
+      "sha256": "44ec2b9786098cd2a16b5bebb3f0cc86cabae58eb84e239c0c1bce1ca895a596",
+      "length": 34000,
+      "ok": true
+     },
+     {
+      "name": "image-1.png",
+      "kind": "bytes",
+      "sha256": "6eaf516068e791781f3c310370193de8fae24a5bd8e44c7b04e5e9eb0ae0a3b2",
+      "length": 8,
+      "ok": true
+     }
+    ]
+   },
+   "cut-cjk": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "95e6db655f893b19b10a8499f28091b3c752609b8635186097f8b21fac1ba86f",
+      "length": 47
+     },
+     {
+      "type": "text",
+      "sha256": "e3277cfaeaf87a83fd1f4e8302624e004e7ac8be4acfda37f26b501f25659c0b",
+      "length": 21000
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "cut-by-lines": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "95e6db655f893b19b10a8499f28091b3c752609b8635186097f8b21fac1ba86f",
+      "length": 47
+     },
+     {
+      "type": "text",
+      "sha256": "a7823306255ffc92b4958a7eaabccfb72108ce0de250e306eceb00431c4258ec",
+      "length": 13889
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "cut-spill-fails": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "95e6db655f893b19b10a8499f28091b3c752609b8635186097f8b21fac1ba86f",
+      "length": 47
+     },
+     {
+      "type": "text",
+      "sha256": "44ec2b9786098cd2a16b5bebb3f0cc86cabae58eb84e239c0c1bce1ca895a596",
+      "length": 34000
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "cut-failed-script": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "93898696c735c94156c7667a287990d4f4872781257e2568dbdadbf2b294f4e4",
+      "length": 44
+     },
+     {
+      "type": "text",
+      "sha256": "390c1ceddf6e187f3449013550b5e928c7582b56275c17f5d7ff2e385bcd0bc0",
+      "length": 34140
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "cut-astral-boundary": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "95e6db655f893b19b10a8499f28091b3c752609b8635186097f8b21fac1ba86f",
+      "length": 47
+     },
+     {
+      "type": "text",
+      "sha256": "a5520d20c4a5d7f0efc70a508297a92ccb7780b2729bb0f0e4a5f8998211d38b",
+      "length": 13805
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "many-images": {
+    "content": [
+     {
+      "type": "text",
+      "sha256": "95e6db655f893b19b10a8499f28091b3c752609b8635186097f8b21fac1ba86f",
+      "length": 47
+     },
+     {
+      "type": "text",
+      "sha256": "703768993bd76f0e5e32b59fe409a3d339f253bf6970066a2539d0d269c14467",
+      "length": 76
+     },
+     {
+      "type": "image",
+      "sha256": "fcdb0a0bb6771d632799e01122dcb2cce576062111adb26814bf920242a1b2fa",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "8fb472a9e0a00bc7a774b045a6c66d5386cd7d73e216bbe300d2b440b2b4d5e1",
+      "length": 70
+     },
+     {
+      "type": "image",
+      "sha256": "13b7f85fe46008e42d5a922c7a5805b2bee2d6e527a83645c7efc643254da571",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "622fa4f317b23e661d4d788d7ea1cef5c9ec9e91c238e97c22570c546173edcf",
+      "length": 70
+     },
+     {
+      "type": "image",
+      "sha256": "dbcad3c7de478dfef6df42ae7a63bed65ac6e667a475b3a2eeebe674ea574b1e",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "d53b04a4211893511cab50618d70941dec6bfb2b87ab1d20036f180c6c17125f",
+      "length": 70
+     },
+     {
+      "type": "image",
+      "sha256": "5470993619454c47f9dfd27938439084cf1465f3e27d878543fe79d828687e58",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "633f1ba30a35e65e387d38c57b20cdcfa26bee53cdc5c361908200f8afc5f6b2",
+      "length": 70
+     },
+     {
+      "type": "image",
+      "sha256": "887f7a8cc8df8ceba12d35670fc079022e6d47d2d4f9d94cbf4aa7b5e6b04111",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "d6430101b16a8aef05533db9b3104c30af4813fa6dd28e52411658052bde16c4",
+      "length": 70
+     },
+     {
+      "type": "image",
+      "sha256": "a3540bfae7d2eee8f1ea3f8d7115987efa545791d7d017799db7dbbf6bed2cfc",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "6ca45eb76529858106b3fe3ef2a8a6c6c4641fbdb78b8bdfb4a79924321dcf50",
+      "length": 70
+     },
+     {
+      "type": "image",
+      "sha256": "2a9377635c6c4a0548537bb5c91bcd4b868fc3614b60c6a96a51390f21beb1f5",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "51fa96bfd30c058c093ff2069a0f261d5a092201f106309d11fd61ea94c127f4",
+      "length": 70
+     },
+     {
+      "type": "image",
+      "sha256": "525aee5325ac392f833d8af8e75d38acc2f48051566f0c3537e049d04094826d",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "bcd4a74972c2b843a1511e7393aa44043487c16990cf37c95239379b84570b43",
+      "length": 70
+     },
+     {
+      "type": "image",
+      "sha256": "71a33ae06f22547127cfa566c8d28c169775426ad8b903f6dc3b3407ccbe8d9b",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "3ec830616caa2dac874f78525ed96341eba9380229f01b75d8eb656da646a941",
+      "length": 71
+     },
+     {
+      "type": "image",
+      "sha256": "5b40517e35e617a9af86291c22edbb80a27a9047e046c444f3c087d4096e44c2",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "f416dd0a3be7a2a605bc87cd4211c81d67a4f30b8d6e557fb87b7dcdeb825890",
+      "length": 71
+     },
+     {
+      "type": "image",
+      "sha256": "86ab7f852775449cd0b608d3cf213f0c8e8617bf0ba6ec25fa6bd0a5a6daadda",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "03bc5719e9cfa11772aa6dbe9a2317e8ddbad123035d7ebad8eb853b6cc45ac9",
+      "length": 71
+     },
+     {
+      "type": "image",
+      "sha256": "70182c2d5aa9e0c69ad484825c8e5085a53e823fb57d5461409d329ceed98667",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "56d35e1ed9c6f9fdb64bd0b47e1f5b8c723fe0c9003ef26acf4a25a69752a554",
+      "length": 71
+     },
+     {
+      "type": "image",
+      "sha256": "5d90eac9e57e6797c56bfd207995aac1aa6424377928eda92ee11184d737b2d2",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "6d03295c134086ec7ab18247478466378f1c33da4316c64b5f3f4ba1fc80ce12",
+      "length": 71
+     },
+     {
+      "type": "image",
+      "sha256": "f403491cd3707665dbaad911b13300d1cde8ec92e1eb07ed78983b28221de67c",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "ca8f7ec5d858ea236a9818d008af5ad1380c6455dc9ac84c60b0c3abac8ba54b",
+      "length": 71
+     },
+     {
+      "type": "image",
+      "sha256": "5b4594bbd1aee1b993c11badf1fdfdb54f379da6c49ba85d2a5c78b208e92d85",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "f559ef0e996dc729d5e54375ef9b6d2fbb25a1f550ad799d27134ad0224b0490",
+      "length": 71
+     },
+     {
+      "type": "image",
+      "sha256": "b3175c9c5b3ef9070fd4c8b7278510edade8744f1ab8f1e945c157904635e3cb",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "0e66ad7750aa8174737782247bea5c15d24b7d15d8c6e930ab3f903329191384",
+      "length": 71
+     },
+     {
+      "type": "image",
+      "sha256": "e2f3e6d60e3c939f6dedf74d7fa028d7159adcba3aae74d06918ea9045e7911a",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "abbfb495fbb2cd2efdec3905f6146d9f17d58722575e674f3c44c624f32509a0",
+      "length": 71
+     },
+     {
+      "type": "image",
+      "sha256": "6b3409e6a4c232b40225c383b59f5d641c340d493fdf8110db64e68a95410ba4",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "61b9cb6aa9096a2b3647916dac2d1dc6d4b82badca6418c7b2d3487486123cf3",
+      "length": 58
+     },
+     {
+      "type": "image",
+      "sha256": "e2695bc7230467786927d78bf001c02bc2337ce7864dfcd8dba504d3a9617e5e",
+      "mimeType": "image/png"
+     },
+     {
+      "type": "text",
+      "sha256": "0645d9fe3d98d263bcad985aad2a3e6d653385c8bbbeb2902a15a5a0ecba2254",
+      "length": 71
+     },
+     {
+      "type": "image",
+      "sha256": "08638aa152abed17e64fb65cbf2de419a8c9ce138f704ccce23852c286e01e1e",
+      "mimeType": "image/png"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": [
+     {
+      "name": "image-1.png",
+      "kind": "bytes",
+      "sha256": "6eaf516068e791781f3c310370193de8fae24a5bd8e44c7b04e5e9eb0ae0a3b2",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-2.png",
+      "kind": "bytes",
+      "sha256": "3d2cdf29d6228d198d238c86abb3b803c2a6b91986e29535667c9ad01d9b6e89",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-3.png",
+      "kind": "bytes",
+      "sha256": "95db6030a1eeadafdb36c67c69f1de29b0a6e5ba2c06ba365e07f68c10ac1531",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-4.png",
+      "kind": "bytes",
+      "sha256": "9919f6a27b736d99ce637bd40080ed40192e62305ec1b92c581110187d8fba8d",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-5.png",
+      "kind": "bytes",
+      "sha256": "92978e86405cd3307da69b1ff528f5c90afcc6841be72ffaec2cd89e7233379c",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-6.png",
+      "kind": "bytes",
+      "sha256": "45f051e1aec4067aecec5642f1251e562d7b0a62af58defdd82db477bb8fc1f0",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-7.png",
+      "kind": "bytes",
+      "sha256": "0a3e95f2bb1246222578d898113b612e73cae6a94d166cdebeaa19834574e978",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-8.png",
+      "kind": "bytes",
+      "sha256": "a2e3895d045dc9c4f4d6bbc728809be25bbed63e8edf7616f990bd530c1d4524",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-9.png",
+      "kind": "bytes",
+      "sha256": "555c06dce4aa9914c45463cbb4a82583ad0c02429c05909669e02b3eb182e5f7",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-10.png",
+      "kind": "bytes",
+      "sha256": "3fd115e485263f8c9221b4144e2f75db04b72a0d3c1d1d319fcff0c45ce344a2",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-11.png",
+      "kind": "bytes",
+      "sha256": "f83b5f576d9584591f02a25af10426762c7304bca8e1b566b2c0a881d17e7e08",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-12.png",
+      "kind": "bytes",
+      "sha256": "92b07c80c8afa900ccdb078d1f9720ae4840dd8e9aa1e2bf8bdc241039539241",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-13.png",
+      "kind": "bytes",
+      "sha256": "5f3d7f90f6365bb5b10db874257116ac87498067b6dabc1aedcf30b5e238dede",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-14.png",
+      "kind": "bytes",
+      "sha256": "b111ebe9e4d29cd64b7ce2d26aa1d8f147ee631aeafbfc766bd9aea1b0c4bd0a",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-15.png",
+      "kind": "bytes",
+      "sha256": "4ed0985409eaab537e84519041c97ac7960558267b6094dacbf28618ee2cc603",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-16.png",
+      "kind": "bytes",
+      "sha256": "df6ff5bb48c258ea7914644c36c8ddb31d0a277f86c6759f2e534d9948466fff",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-17.png",
+      "kind": "bytes",
+      "sha256": "d0a49a23c22a964a4357924ed5643ade678c6b59cb651e89c442a574af150548",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-18.png",
+      "kind": "bytes",
+      "sha256": "c50b0b7e09328f83ba56b5cd63253d4f008013b13bc77b8d4ee73b7cb351df07",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-19.png",
+      "kind": "bytes",
+      "sha256": "ad0d9196cbcdee2a47b623aabd9cbbd7033806b13746e9caee7a8e72fb8267a1",
+      "length": 8,
+      "ok": false
+     },
+     {
+      "name": "image-20.png",
+      "kind": "bytes",
+      "sha256": "443f0d1393cad05838cf2bf3a3fe03135d42aab7e184cafbc17afc79af3983f0",
+      "length": 8,
+      "ok": true
+     }
+    ]
+   }
+  },
+  "native": {
+   "layout": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 1.3 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "==> text 1/3 <==\none\n==> text 2/3 <==\ntwo\n==> text 3/3 <==\n{\"answer\":42,\"list\":[1,\"x\"]}\n<console_output>\nprinted\nmore\n</console_output>"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "single-text": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "only this"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "string-value": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "the value"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "null-value": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "==> text 1/2 <==\nbefore\n==> text 2/2 <==\nnull"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "empty": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 0.0 seconds\nOutput:\n"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "text-without-newline-joins": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "==> text 1/3 <==\na\n==> text 2/3 <==\n==> text 3/3 <==\nb"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "console-lines": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "<console_output>\n\nx\ny\nz\n</console_output>"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "items-around-an-image": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "==> text 1/2 <==\na\n[Image saved to /tmp/pi-codemode-out/image-1.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMDE=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "==> text 2/2 <==\nb\n<console_output>\nc\n</console_output>"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": [
+     {
+      "name": "image-1.png",
+      "kind": "bytes",
+      "sha256": "6eaf516068e791781f3c310370193de8fae24a5bd8e44c7b04e5e9eb0ae0a3b2",
+      "length": 8,
+      "ok": true
+     }
+    ]
+   },
+   "script-error": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script failed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "partial\nScript error:\nRuntimeError: the script gives up\n\nTool calls made before the failure (they are not undone): echo (ok), fails (error), hold (cancelled)"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "script-error-unnamed": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script failed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "Script error:\nError: no name\n\nNo tool calls were made."
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "script-error-stack": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script failed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "Script error:\nTypeError: boom\n    at main (script.js:3:9)\n\nTool calls made before the failure (they are not undone): echo (ok)"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "timeout": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script failed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "so far\nScript error:\nScript timed out: the deadline of 1000 ms passed\n\nTool calls made before the failure (they are not undone): echo (ok), fails (error), hold (cancelled)"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "aborted": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script failed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "Script error:\nScript aborted: the call was aborted\n\nTool calls made before the failure (they are not undone): hold (cancelled)"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "sandbox": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script failed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "Script error:\nScript sandbox failed: the worker ended by signal 9\n\nNo tool calls were made."
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "wall-time-1150": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 1.1 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "t"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "wall-time-59999": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 60.0 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "t"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "wall-time-large": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 123456.8 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "t"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "generated-images-note": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "made two\nNote: models.generateImages() returned 2 images that the script did not show. Show each image block of result.output with image(block)."
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "generated-image-note-one": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "Note: models.generateImages() returned 1 image that the script did not show. Show each image block of result.output with image(block)."
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": []
+   },
+   "generated-images-shown": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-1.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMDE=",
+      "mimeType": "image/png",
+      "type": "image"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": [
+     {
+      "name": "image-1.png",
+      "kind": "bytes",
+      "sha256": "6eaf516068e791781f3c310370193de8fae24a5bd8e44c7b04e5e9eb0ae0a3b2",
+      "length": 8,
+      "ok": true
+     }
+    ]
+   },
+   "images": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "==> text 1/2 <==\nlook\n[Image saved to /tmp/pi-codemode-out/image-1.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMDE=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-2.jpg (image/jpeg, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMDI=",
+      "mimeType": "image/jpeg",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-1.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMDE=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-3.gif (image/gif, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMDM=",
+      "mimeType": "image/gif",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-4.webp (image/webp, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMDQ=",
+      "mimeType": "image/webp",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-5.bin (image/bmp, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMDU=",
+      "mimeType": "image/bmp",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "==> text 2/2 <==\nafter"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": [
+     {
+      "name": "image-1.png",
+      "kind": "bytes",
+      "sha256": "6eaf516068e791781f3c310370193de8fae24a5bd8e44c7b04e5e9eb0ae0a3b2",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-2.jpg",
+      "kind": "bytes",
+      "sha256": "3d2cdf29d6228d198d238c86abb3b803c2a6b91986e29535667c9ad01d9b6e89",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-3.gif",
+      "kind": "bytes",
+      "sha256": "95db6030a1eeadafdb36c67c69f1de29b0a6e5ba2c06ba365e07f68c10ac1531",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-4.webp",
+      "kind": "bytes",
+      "sha256": "9919f6a27b736d99ce637bd40080ed40192e62305ec1b92c581110187d8fba8d",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-5.bin",
+      "kind": "bytes",
+      "sha256": "92978e86405cd3307da69b1ff528f5c90afcc6841be72ffaec2cd89e7233379c",
+      "length": 8,
+      "ok": true
+     }
+    ]
+   },
+   "image-write-fails": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-1.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMDE=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image (image/png, 8 bytes) could not be saved: EACCES: permission denied\nwhile writing the file; while writing the file; while writing the file; while writing the file; while writing the file; while writing the file; while writing the file; while writing the file; while writing the file; while writing the file; while writing the file; while writing the file; \ttab]"
+     },
+     {
+      "data": "aW1nMDAwMDI=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "kept"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": [
+     {
+      "name": "image-1.png",
+      "kind": "bytes",
+      "sha256": "6eaf516068e791781f3c310370193de8fae24a5bd8e44c7b04e5e9eb0ae0a3b2",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-2.png",
+      "kind": "bytes",
+      "sha256": "3d2cdf29d6228d198d238c86abb3b803c2a6b91986e29535667c9ad01d9b6e89",
+      "length": 8,
+      "ok": false
+     }
+    ]
+   },
+   "no-environment": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "Warning: truncated output (original token count: 8500)\nTotal output lines: 1001\n\nline 00001 of the script's output\nline 00002 of the script's output\nline 00003 of the script's output\nline 00004 of the script's output\nline 00005 of the script's output\nline 00006 of the script's output\nline 00007 of the script's output\nline 00008 of the script's output\nline 00009 of the script's output\nline 00010 of the script's output\nline 00011 of the script's output\nline 00012 of the script's output\nline 00013 of the script's output\nline 00014 of the script's output\nline 00015 of the script's output\nline 00016 of the script's output\nline 00017 of the script's output\nline 00018 of the script's output\nline 00019 of the script's output\nline 00020 of the script's output\nline 00021 of the script's output\nline 00022 of the script's output\nline 00023 of the script's output\nline 00024 of the script's output\nline 00025 of the script's output\nline 00026 of the script's output\nline 00027 of the script's output\nline 00028 of the script's output\nline 00029 of the script's output\nline 00030 of the script's output\nline 00031 of the script's output\nline 00032 of the script's output\nline 00033 of the script's output\nline 00034 of the script's output\nline 00035 of the script's output\nline 00036 of the script's output\nline 00037 of the script's output\nline 00038 of the script's output\nline 00039 of the script's output\nline 00040 of the script's output\nline 00041 of the script's output\nline 00042 of the script's output\nline 00043 of the script's output\nline 00044 of the script's output\nline 00045 of the script's output\nline 00046 of the script's output\nline 00047 of the script's output\nline 00048 of the script's output\nline 00049 of the script's output\nline 00050 of the script's output\nline 00051 of the script's output\nline 00052 of the script's output\nline 00053 of the script's output\nline 00054 of the script's output\nline 00055 of the script's output\nline 00056 of the script's output\nline 00057 of the script's output\nline 00058 of the script's output\nline 00059 of the script's output\nline 00060 of the script's output\nline 00061 of the script's output\nline 00062 of the script's output\nline 00063 of the script's output\nline 00064 of the script's output\nline 00065 of the script's output\nline 00066 of the script's output\nline 00067 of the script's output\nline 00068 of the script's output\nline 00069 of the script's output\nline 00070 of the script's output\nline 00071 of the script's output\nline 00072 of the script's output\nline 00073 of the script's output\nline 00074 of the script's output\nline 00075 of the script's output\nline 00076 of the script's output\nline 00077 of the script's output\nline 00078 of the script's output\nline 00079 of the script's output\nline 00080 of the script's output\nline 00081 of the script's output\nline 00082 of the script's output\nline 00083 of the script's output\nline 00084 of the script's output\nline 00085 of the script's output\nline 00086 of the script's output\nline 00087 of the script's output\nline 00088 of the script's output\nline 00089 of the script's output\nline 00090 of the script's output\nline 00091 of the script's output\nline 00092 of the script's output\nline 00093 of the script's output\nline 00094 of the script's output\nline 00095 of the script's output\nline 00096 of the script's output\nline 00097 of the script's output\nline 00098 of the script's output\nline 00099 of the script's output\nline 00100 of the script's output\nline 00101 of the script's output\nline 00102 of the script's output\nline 00103 of the script's output\nline 00104 of the script's output\nline 00105 of the script's output\nline 00106 of the script's output\nline 00107 of the script's output\nline 00108 of the script's output\nline 00109 of the script's output\nline 00110 of the script's output\nline 00111 of the script's output\nline 00112 of the script's output\nline 00113 of the script's output\nline 00114 of the script's output\nline 00115 of the script's output\nline 00116 of the script's output\nline 00117 of the script's output\nline 00118 of the script's output\nline 00119 of the script's output\nline 00120 of the script's output\nline 00121 of the script's output\nline 00122 of the script's output\nline 00123 of the script's output\nline 00124 of the script's output\nline 00125 of the script's output\nline 00126 of the script's output\nline 00127 of the script's output\nline 00128 of the script's output\nline 00129 of the script's output\nline 00130 of the script's output\nline 00131 of the script's output\nline 00132 of the script's output\nline 00133 of the script's output\nline 00134 of the script's output\nline 00135 of the script's output\nline 00136 of the script's output\nline 00137 of the script's output\nline 00138 of the script's output\nline 00139 of the script's output\nline 00140 of the script's output\nline 00141 of the script's output\nline 00142 of the script's output\nline 00143 of the script's output\nline 00144 of the script's output\nline 00145 of the script's output\nline 00146 of the script's output\nline 00147 of the script's output\nline 00148 of the script's output\nline 00149 of the script's output\nline 00150 of the script's output\nline 00151 of the script's output\nline 00152 of the script's output\nline 00153 of the script's output\nline 00154 of the script's output\nline 00155 of the script's output\nline 00156 of the script's output\nline 00157 of the script's output\nline 00158 of the script's output\nline 00159 of the script's output\nline 00160 of the script's output\nline 00161 of the script's output\nline 00162 of the script's output\nline 00163 of the script's output\nline 00164 of the script's output\nline 00165 of the script's output\nline 00166 of the script's output\nline 00167 of the script's output\nline 00168 of the script's output\nline 00169 of the script's output\nline 00170 of the script's output\nline 00171 of the script's output\nline 00172 of the script's output\nline 00173 of the script's output\nline 00174 of the script's output\nline 00175 of the script's output\nline 00176 of the script's output\nline 00177 of the script's output\nline 00178 of the script's output\nline 00179 of the script's output\nline 00180 of the script's output\nline 00181 of the script's output\nline 00182 of the script's output\nline 00183 of the script's output\nline 00184 of the script's output\nline 00185 of the script's output\nline 00186 of the script's output\nline 00187 of the script's output\nline 00188 of the script's output\nline 001…5300 tokens truncated… output\nline 00813 of the script's output\nline 00814 of the script's output\nline 00815 of the script's output\nline 00816 of the script's output\nline 00817 of the script's output\nline 00818 of the script's output\nline 00819 of the script's output\nline 00820 of the script's output\nline 00821 of the script's output\nline 00822 of the script's output\nline 00823 of the script's output\nline 00824 of the script's output\nline 00825 of the script's output\nline 00826 of the script's output\nline 00827 of the script's output\nline 00828 of the script's output\nline 00829 of the script's output\nline 00830 of the script's output\nline 00831 of the script's output\nline 00832 of the script's output\nline 00833 of the script's output\nline 00834 of the script's output\nline 00835 of the script's output\nline 00836 of the script's output\nline 00837 of the script's output\nline 00838 of the script's output\nline 00839 of the script's output\nline 00840 of the script's output\nline 00841 of the script's output\nline 00842 of the script's output\nline 00843 of the script's output\nline 00844 of the script's output\nline 00845 of the script's output\nline 00846 of the script's output\nline 00847 of the script's output\nline 00848 of the script's output\nline 00849 of the script's output\nline 00850 of the script's output\nline 00851 of the script's output\nline 00852 of the script's output\nline 00853 of the script's output\nline 00854 of the script's output\nline 00855 of the script's output\nline 00856 of the script's output\nline 00857 of the script's output\nline 00858 of the script's output\nline 00859 of the script's output\nline 00860 of the script's output\nline 00861 of the script's output\nline 00862 of the script's output\nline 00863 of the script's output\nline 00864 of the script's output\nline 00865 of the script's output\nline 00866 of the script's output\nline 00867 of the script's output\nline 00868 of the script's output\nline 00869 of the script's output\nline 00870 of the script's output\nline 00871 of the script's output\nline 00872 of the script's output\nline 00873 of the script's output\nline 00874 of the script's output\nline 00875 of the script's output\nline 00876 of the script's output\nline 00877 of the script's output\nline 00878 of the script's output\nline 00879 of the script's output\nline 00880 of the script's output\nline 00881 of the script's output\nline 00882 of the script's output\nline 00883 of the script's output\nline 00884 of the script's output\nline 00885 of the script's output\nline 00886 of the script's output\nline 00887 of the script's output\nline 00888 of the script's output\nline 00889 of the script's output\nline 00890 of the script's output\nline 00891 of the script's output\nline 00892 of the script's output\nline 00893 of the script's output\nline 00894 of the script's output\nline 00895 of the script's output\nline 00896 of the script's output\nline 00897 of the script's output\nline 00898 of the script's output\nline 00899 of the script's output\nline 00900 of the script's output\nline 00901 of the script's output\nline 00902 of the script's output\nline 00903 of the script's output\nline 00904 of the script's output\nline 00905 of the script's output\nline 00906 of the script's output\nline 00907 of the script's output\nline 00908 of the script's output\nline 00909 of the script's output\nline 00910 of the script's output\nline 00911 of the script's output\nline 00912 of the script's output\nline 00913 of the script's output\nline 00914 of the script's output\nline 00915 of the script's output\nline 00916 of the script's output\nline 00917 of the script's output\nline 00918 of the script's output\nline 00919 of the script's output\nline 00920 of the script's output\nline 00921 of the script's output\nline 00922 of the script's output\nline 00923 of the script's output\nline 00924 of the script's output\nline 00925 of the script's output\nline 00926 of the script's output\nline 00927 of the script's output\nline 00928 of the script's output\nline 00929 of the script's output\nline 00930 of the script's output\nline 00931 of the script's output\nline 00932 of the script's output\nline 00933 of the script's output\nline 00934 of the script's output\nline 00935 of the script's output\nline 00936 of the script's output\nline 00937 of the script's output\nline 00938 of the script's output\nline 00939 of the script's output\nline 00940 of the script's output\nline 00941 of the script's output\nline 00942 of the script's output\nline 00943 of the script's output\nline 00944 of the script's output\nline 00945 of the script's output\nline 00946 of the script's output\nline 00947 of the script's output\nline 00948 of the script's output\nline 00949 of the script's output\nline 00950 of the script's output\nline 00951 of the script's output\nline 00952 of the script's output\nline 00953 of the script's output\nline 00954 of the script's output\nline 00955 of the script's output\nline 00956 of the script's output\nline 00957 of the script's output\nline 00958 of the script's output\nline 00959 of the script's output\nline 00960 of the script's output\nline 00961 of the script's output\nline 00962 of the script's output\nline 00963 of the script's output\nline 00964 of the script's output\nline 00965 of the script's output\nline 00966 of the script's output\nline 00967 of the script's output\nline 00968 of the script's output\nline 00969 of the script's output\nline 00970 of the script's output\nline 00971 of the script's output\nline 00972 of the script's output\nline 00973 of the script's output\nline 00974 of the script's output\nline 00975 of the script's output\nline 00976 of the script's output\nline 00977 of the script's output\nline 00978 of the script's output\nline 00979 of the script's output\nline 00980 of the script's output\nline 00981 of the script's output\nline 00982 of the script's output\nline 00983 of the script's output\nline 00984 of the script's output\nline 00985 of the script's output\nline 00986 of the script's output\nline 00987 of the script's output\nline 00988 of the script's output\nline 00989 of the script's output\nline 00990 of the script's output\nline 00991 of the script's output\nline 00992 of the script's output\nline 00993 of the script's output\nline 00994 of the script's output\nline 00995 of the script's output\nline 00996 of the script's output\nline 00997 of the script's output\nline 00998 of the script's output\nline 00999 of the script's output\nline 01000 of the script's output\n\n\n[Could not save the full output: no execution environment]\n[Image (image/png, 8 bytes) could not be saved: no execution environment]"
+     },
+     {
+      "data": "aW1nMDAwMDE=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image (image/png, 8 bytes) could not be saved: no execution environment]"
+     },
+     {
+      "data": "aW1nMDAwMDI=",
+      "mimeType": "image/png",
+      "type": "image"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": [
+     {
+      "name": "output.txt",
+      "kind": "text",
+      "sha256": "44ec2b9786098cd2a16b5bebb3f0cc86cabae58eb84e239c0c1bce1ca895a596",
+      "length": 34000,
+      "ok": false
+     },
+     {
+      "name": "image-1.png",
+      "kind": "bytes",
+      "sha256": "6eaf516068e791781f3c310370193de8fae24a5bd8e44c7b04e5e9eb0ae0a3b2",
+      "length": 8,
+      "ok": false
+     },
+     {
+      "name": "image-2.png",
+      "kind": "bytes",
+      "sha256": "3d2cdf29d6228d198d238c86abb3b803c2a6b91986e29535667c9ad01d9b6e89",
+      "length": 8,
+      "ok": false
+     }
+    ]
+   },
+   "cut-by-units": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "Warning: truncated output (original token count: 8511)\nTotal output lines: 1004\n\n==> text 1/2 <==\nline 00001 of the script's output\nline 00002 of the script's output\nline 00003 of the script's output\nline 00004 of the script's output\nline 00005 of the script's output\nline 00006 of the script's output\nline 00007 of the script's output\nline 00008 of the script's output\nline 00009 of the script's output\nline 00010 of the script's output\nline 00011 of the script's output\nline 00012 of the script's output\nline 00013 of the script's output\nline 00014 of the script's output\nline 00015 of the script's output\nline 00016 of the script's output\nline 00017 of the script's output\nline 00018 of the script's output\nline 00019 of the script's output\nline 00020 of the script's output\nline 00021 of the script's output\nline 00022 of the script's output\nline 00023 of the script's output\nline 00024 of the script's output\nline 00025 of the script's output\nline 00026 of the script's output\nline 00027 of the script's output\nline 00028 of the script's output\nline 00029 of the script's output\nline 00030 of the script's output\nline 00031 of the script's output\nline 00032 of the script's output\nline 00033 of the script's output\nline 00034 of the script's output\nline 00035 of the script's output\nline 00036 of the script's output\nline 00037 of the script's output\nline 00038 of the script's output\nline 00039 of the script's output\nline 00040 of the script's output\nline 00041 of the script's output\nline 00042 of the script's output\nline 00043 of the script's output\nline 00044 of the script's output\nline 00045 of the script's output\nline 00046 of the script's output\nline 00047 of the script's output\nline 00048 of the script's output\nline 00049 of the script's output\nline 00050 of the script's output\nline 00051 of the script's output\nline 00052 of the script's output\nline 00053 of the script's output\nline 00054 of the script's output\nline 00055 of the script's output\nline 00056 of the script's output\nline 00057 of the script's output\nline 00058 of the script's output\nline 00059 of the script's output\nline 00060 of the script's output\nline 00061 of the script's output\nline 00062 of the script's output\nline 00063 of the script's output\nline 00064 of the script's output\nline 00065 of the script's output\nline 00066 of the script's output\nline 00067 of the script's output\nline 00068 of the script's output\nline 00069 of the script's output\nline 00070 of the script's output\nline 00071 of the script's output\nline 00072 of the script's output\nline 00073 of the script's output\nline 00074 of the script's output\nline 00075 of the script's output\nline 00076 of the script's output\nline 00077 of the script's output\nline 00078 of the script's output\nline 00079 of the script's output\nline 00080 of the script's output\nline 00081 of the script's output\nline 00082 of the script's output\nline 00083 of the script's output\nline 00084 of the script's output\nline 00085 of the script's output\nline 00086 of the script's output\nline 00087 of the script's output\nline 00088 of the script's output\nline 00089 of the script's output\nline 00090 of the script's output\nline 00091 of the script's output\nline 00092 of the script's output\nline 00093 of the script's output\nline 00094 of the script's output\nline 00095 of the script's output\nline 00096 of the script's output\nline 00097 of the script's output\nline 00098 of the script's output\nline 00099 of the script's output\nline 00100 of the script's output\nline 00101 of the script's output\nline 00102 of the script's output\nline 00103 of the script's output\nline 00104 of the script's output\nline 00105 of the script's output\nline 00106 of the script's output\nline 00107 of the script's output\nline 00108 of the script's output\nline 00109 of the script's output\nline 00110 of the script's output\nline 00111 of the script's output\nline 00112 of the script's output\nline 00113 of the script's output\nline 00114 of the script's output\nline 00115 of the script's output\nline 00116 of the script's output\nline 00117 of the script's output\nline 00118 of the script's output\nline 00119 of the script's output\nline 00120 of the script's output\nline 00121 of the script's output\nline 00122 of the script's output\nline 00123 of the script's output\nline 00124 of the script's output\nline 00125 of the script's output\nline 00126 of the script's output\nline 00127 of the script's output\nline 00128 of the script's output\nline 00129 of the script's output\nline 00130 of the script's output\nline 00131 of the script's output\nline 00132 of the script's output\nline 00133 of the script's output\nline 00134 of the script's output\nline 00135 of the script's output\nline 00136 of the script's output\nline 00137 of the script's output\nline 00138 of the script's output\nline 00139 of the script's output\nline 00140 of the script's output\nline 00141 of the script's output\nline 00142 of the script's output\nline 00143 of the script's output\nline 00144 of the script's output\nline 00145 of the script's output\nline 00146 of the script's output\nline 00147 of the script's output\nline 00148 of the script's output\nline 00149 of the script's output\nline 00150 of the script's output\nline 00151 of the script's output\nline 00152 of the script's output\nline 00153 of the script's output\nline 00154 of the script's output\nline 00155 of the script's output\nline 00156 of the script's output\nline 00157 of the script's output\nline 00158 of the script's output\nline 00159 of the script's output\nline 00160 of the script's output\nline 00161 of the script's output\nline 00162 of the script's output\nline 00163 of the script's output\nline 00164 of the script's output\nline 00165 of the script's output\nline 00166 of the script's output\nline 00167 of the script's output\nline 00168 of the script's output\nline 00169 of the script's output\nline 00170 of the script's output\nline 00171 of the script's output\nline 00172 of the script's output\nline 00173 of the script's output\nline 00174 of the script's output\nline 00175 of the script's output\nline 00176 of the script's output\nline 00177 of the script's output\nline 00178 of the script's output\nline 00179 of the script's output\nline 00180 of the script's output\nline 00181 of the script's output\nline 00182 of the script's output\nline 00183 of the script's output\nline 00184 of the script's output\nline 00185 of the script's output\nline 00186 of the script's output\nline 00187 of the script's output\nline 00188 of the script'…5311 tokens truncated…script's output\nline 00814 of the script's output\nline 00815 of the script's output\nline 00816 of the script's output\nline 00817 of the script's output\nline 00818 of the script's output\nline 00819 of the script's output\nline 00820 of the script's output\nline 00821 of the script's output\nline 00822 of the script's output\nline 00823 of the script's output\nline 00824 of the script's output\nline 00825 of the script's output\nline 00826 of the script's output\nline 00827 of the script's output\nline 00828 of the script's output\nline 00829 of the script's output\nline 00830 of the script's output\nline 00831 of the script's output\nline 00832 of the script's output\nline 00833 of the script's output\nline 00834 of the script's output\nline 00835 of the script's output\nline 00836 of the script's output\nline 00837 of the script's output\nline 00838 of the script's output\nline 00839 of the script's output\nline 00840 of the script's output\nline 00841 of the script's output\nline 00842 of the script's output\nline 00843 of the script's output\nline 00844 of the script's output\nline 00845 of the script's output\nline 00846 of the script's output\nline 00847 of the script's output\nline 00848 of the script's output\nline 00849 of the script's output\nline 00850 of the script's output\nline 00851 of the script's output\nline 00852 of the script's output\nline 00853 of the script's output\nline 00854 of the script's output\nline 00855 of the script's output\nline 00856 of the script's output\nline 00857 of the script's output\nline 00858 of the script's output\nline 00859 of the script's output\nline 00860 of the script's output\nline 00861 of the script's output\nline 00862 of the script's output\nline 00863 of the script's output\nline 00864 of the script's output\nline 00865 of the script's output\nline 00866 of the script's output\nline 00867 of the script's output\nline 00868 of the script's output\nline 00869 of the script's output\nline 00870 of the script's output\nline 00871 of the script's output\nline 00872 of the script's output\nline 00873 of the script's output\nline 00874 of the script's output\nline 00875 of the script's output\nline 00876 of the script's output\nline 00877 of the script's output\nline 00878 of the script's output\nline 00879 of the script's output\nline 00880 of the script's output\nline 00881 of the script's output\nline 00882 of the script's output\nline 00883 of the script's output\nline 00884 of the script's output\nline 00885 of the script's output\nline 00886 of the script's output\nline 00887 of the script's output\nline 00888 of the script's output\nline 00889 of the script's output\nline 00890 of the script's output\nline 00891 of the script's output\nline 00892 of the script's output\nline 00893 of the script's output\nline 00894 of the script's output\nline 00895 of the script's output\nline 00896 of the script's output\nline 00897 of the script's output\nline 00898 of the script's output\nline 00899 of the script's output\nline 00900 of the script's output\nline 00901 of the script's output\nline 00902 of the script's output\nline 00903 of the script's output\nline 00904 of the script's output\nline 00905 of the script's output\nline 00906 of the script's output\nline 00907 of the script's output\nline 00908 of the script's output\nline 00909 of the script's output\nline 00910 of the script's output\nline 00911 of the script's output\nline 00912 of the script's output\nline 00913 of the script's output\nline 00914 of the script's output\nline 00915 of the script's output\nline 00916 of the script's output\nline 00917 of the script's output\nline 00918 of the script's output\nline 00919 of the script's output\nline 00920 of the script's output\nline 00921 of the script's output\nline 00922 of the script's output\nline 00923 of the script's output\nline 00924 of the script's output\nline 00925 of the script's output\nline 00926 of the script's output\nline 00927 of the script's output\nline 00928 of the script's output\nline 00929 of the script's output\nline 00930 of the script's output\nline 00931 of the script's output\nline 00932 of the script's output\nline 00933 of the script's output\nline 00934 of the script's output\nline 00935 of the script's output\nline 00936 of the script's output\nline 00937 of the script's output\nline 00938 of the script's output\nline 00939 of the script's output\nline 00940 of the script's output\nline 00941 of the script's output\nline 00942 of the script's output\nline 00943 of the script's output\nline 00944 of the script's output\nline 00945 of the script's output\nline 00946 of the script's output\nline 00947 of the script's output\nline 00948 of the script's output\nline 00949 of the script's output\nline 00950 of the script's output\nline 00951 of the script's output\nline 00952 of the script's output\nline 00953 of the script's output\nline 00954 of the script's output\nline 00955 of the script's output\nline 00956 of the script's output\nline 00957 of the script's output\nline 00958 of the script's output\nline 00959 of the script's output\nline 00960 of the script's output\nline 00961 of the script's output\nline 00962 of the script's output\nline 00963 of the script's output\nline 00964 of the script's output\nline 00965 of the script's output\nline 00966 of the script's output\nline 00967 of the script's output\nline 00968 of the script's output\nline 00969 of the script's output\nline 00970 of the script's output\nline 00971 of the script's output\nline 00972 of the script's output\nline 00973 of the script's output\nline 00974 of the script's output\nline 00975 of the script's output\nline 00976 of the script's output\nline 00977 of the script's output\nline 00978 of the script's output\nline 00979 of the script's output\nline 00980 of the script's output\nline 00981 of the script's output\nline 00982 of the script's output\nline 00983 of the script's output\nline 00984 of the script's output\nline 00985 of the script's output\nline 00986 of the script's output\nline 00987 of the script's output\nline 00988 of the script's output\nline 00989 of the script's output\nline 00990 of the script's output\nline 00991 of the script's output\nline 00992 of the script's output\nline 00993 of the script's output\nline 00994 of the script's output\nline 00995 of the script's output\nline 00996 of the script's output\nline 00997 of the script's output\nline 00998 of the script's output\nline 00999 of the script's output\nline 01000 of the script's output\n\n==> text 2/2 <==\ntail end\n\n[Full output: /tmp/pi-codemode-out/output.txt (read with offset/limit)]\n[Image saved to /tmp/pi-codemode-out/image-1.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMDE=",
+      "mimeType": "image/png",
+      "type": "image"
+     }
+    ],
+    "fullOutputPath": "/tmp/pi-codemode-out/output.txt",
+    "writes": [
+     {
+      "name": "output.txt",
+      "kind": "text",
+      "sha256": "0c99760d7fabfa9d8d6b1cce2999b7e920f80f753b8a00175a62c0bc191d73cc",
+      "length": 34043,
+      "ok": true
+     },
+     {
+      "name": "image-1.png",
+      "kind": "bytes",
+      "sha256": "6eaf516068e791781f3c310370193de8fae24a5bd8e44c7b04e5e9eb0ae0a3b2",
+      "length": 8,
+      "ok": true
+     }
+    ]
+   },
+   "cut-small-budget": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "Warning: truncated output (original token count: 8500)\nTotal output lines: 1001\n\nline 00001 of the script's output\nline 00002 of the script's output\nline 00003 of the script's output\nline 00004 of the script's output\nline 00005 of the script's output\nline 00006 of the script's out…8400 tokens truncated… 00995 of the script's output\nline 00996 of the script's output\nline 00997 of the script's output\nline 00998 of the script's output\nline 00999 of the script's output\nline 01000 of the script's output\n\n\n[Full output: /tmp/pi-codemode-out/output.txt (read with offset/limit)]\n[Image saved to /tmp/pi-codemode-out/image-1.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMDE=",
+      "mimeType": "image/png",
+      "type": "image"
+     }
+    ],
+    "fullOutputPath": "/tmp/pi-codemode-out/output.txt",
+    "writes": [
+     {
+      "name": "output.txt",
+      "kind": "text",
+      "sha256": "44ec2b9786098cd2a16b5bebb3f0cc86cabae58eb84e239c0c1bce1ca895a596",
+      "length": 34000,
+      "ok": true
+     },
+     {
+      "name": "image-1.png",
+      "kind": "bytes",
+      "sha256": "6eaf516068e791781f3c310370193de8fae24a5bd8e44c7b04e5e9eb0ae0a3b2",
+      "length": 8,
+      "ok": true
+     }
+    ]
+   },
+   "cut-cjk": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "Warning: truncated output (original token count: 5250)\nTotal output lines: 1\n\n検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索…2050 tokens truncated…文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書検索結果の文書\n\n[Full output: /tmp/pi-codemode-out/output.txt (read with offset/limit)]"
+     }
+    ],
+    "fullOutputPath": "/tmp/pi-codemode-out/output.txt",
+    "writes": [
+     {
+      "name": "output.txt",
+      "kind": "text",
+      "sha256": "e3277cfaeaf87a83fd1f4e8302624e004e7ac8be4acfda37f26b501f25659c0b",
+      "length": 21000,
+      "ok": true
+     }
+    ]
+   },
+   "cut-by-lines": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "Warning: truncated output (original token count: 3473)\nTotal output lines: 3000\n\n0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60\n61\n62\n63\n64\n65\n66\n67\n68\n69\n70\n71\n72\n73\n74\n75\n76\n77\n78\n79\n80\n81\n82\n83\n84\n85\n86\n87\n88\n89\n90\n91\n92\n93\n94\n95\n96\n97\n98\n99\n100\n101\n102\n103\n104\n105\n106\n107\n108\n109\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n120\n121\n122\n123\n124\n125\n126\n127\n128\n129\n130\n131\n132\n133\n134\n135\n136\n137\n138\n139\n140\n141\n142\n143\n144\n145\n146\n147\n148\n149\n150\n151\n152\n153\n154\n155\n156\n157\n158\n159\n160\n161\n162\n163\n164\n165\n166\n167\n168\n169\n170\n171\n172\n173\n174\n175\n176\n177\n178\n179\n180\n181\n182\n183\n184\n185\n186\n187\n188\n189\n190\n191\n192\n193\n194\n195\n196\n197\n198\n199\n200\n201\n202\n203\n204\n205\n206\n207\n208\n209\n210\n211\n212\n213\n214\n215\n216\n217\n218\n219\n220\n221\n222\n223\n224\n225\n226\n227\n228\n229\n230\n231\n232\n233\n234\n235\n236\n237\n238\n239\n240\n241\n242\n243\n244\n245\n246\n247\n248\n249\n250\n251\n252\n253\n254\n255\n256\n257\n258\n259\n260\n261\n262\n263\n264\n265\n266\n267\n268\n269\n270\n271\n272\n273\n274\n275\n276\n277\n278\n279\n280\n281\n282\n283\n284\n285\n286\n287\n288\n289\n290\n291\n292\n293\n294\n295\n296\n297\n298\n299\n300\n301\n302\n303\n304\n305\n306\n307\n308\n309\n310\n311\n312\n313\n314\n315\n316\n317\n318\n319\n320\n321\n322\n323\n324\n325\n326\n327\n328\n329\n330\n331\n332\n333\n334\n335\n336\n337\n338\n339\n340\n341\n342\n343\n344\n345\n346\n347\n348\n349\n350\n351\n352\n353\n354\n355\n356\n357\n358\n359\n360\n361\n362\n363\n364\n365\n366\n367\n368\n369\n370\n371\n372\n373\n374\n375\n376\n377\n378\n379\n380\n381\n382\n383\n384\n385\n386\n387\n388\n389\n390\n391\n392\n393\n394\n395\n396\n397\n398\n399\n400\n401\n402\n403\n404\n405\n406\n407\n408\n409\n410\n411\n412\n413\n414\n415\n416\n417\n418\n419\n420\n421\n422\n423\n424\n425\n426\n427\n428\n429\n430\n431\n432\n433\n434\n435\n436\n437\n438\n439\n440\n441\n442\n443\n444\n445\n446\n447\n448\n449\n450\n451\n452\n453\n454\n455\n456\n457\n458\n459\n460\n461\n462\n463\n464\n465\n466\n467\n468\n469\n470\n471\n472\n473\n474\n475\n476\n477\n478\n479\n480\n481\n482\n483\n484\n485\n486\n487\n488\n489\n490\n491\n492\n493\n494\n495\n496\n497\n498\n499\n500\n501\n502\n503\n504\n505\n506\n507\n508\n509\n510\n511\n512\n513\n514\n515\n516\n517\n518\n519\n520\n521\n522\n523\n524\n525\n526\n527\n528\n529\n530\n531\n532\n533\n534\n535\n536\n537\n538\n539\n540\n541\n542\n543\n544\n545\n546\n547\n548\n549\n550\n551\n552\n553\n554\n555\n556\n557\n558\n559\n560\n561\n562\n563\n564\n565\n566\n567\n568\n569\n570\n571\n572\n573\n574\n575\n576\n577\n578\n579\n580\n581\n582\n583\n584\n585\n586\n587\n588\n589\n590\n591\n592\n593\n594\n595\n596\n597\n598\n599\n600\n601\n602\n603\n604\n605\n606\n607\n608\n609\n610\n611\n612\n613\n614\n615\n616\n617\n618\n619\n620\n621\n622\n623\n624\n625\n626\n627\n628\n629\n630\n631\n632\n633\n634\n635\n636\n637\n638\n639\n640\n641\n642\n643\n644\n645\n646\n647\n648\n649\n650\n651\n652\n653\n654\n655\n656\n657\n658\n659\n660\n661\n662\n663\n664\n665\n666\n667\n668\n669\n670\n671\n672\n673\n674\n675\n676\n677\n678\n679\n680\n681\n682\n683\n684\n685\n686\n687\n688\n689\n690\n691\n692\n693\n694\n695\n696\n697\n698\n699\n700\n701\n702\n703\n704\n705\n706\n707\n708\n709\n710\n711\n712\n713\n714\n715\n716\n717\n718\n719\n720\n721\n722\n723\n724\n725\n726\n727\n728\n729\n730\n731\n732\n733\n734\n735\n736\n737\n738\n739\n740\n741\n742\n743\n744\n745\n746\n747\n748\n749\n750\n751\n752\n753\n754\n755\n756\n757\n758\n759\n760\n761\n762\n763\n764\n765\n766\n767\n768\n769\n770\n771\n772\n773\n774\n775\n776\n777\n778\n779\n780\n781\n782\n783\n784\n785\n786\n787\n788\n789\n790\n791\n792\n793\n794\n795\n796\n797\n798\n799\n800\n801\n802\n803\n804\n805\n806\n807\n808\n809\n810\n811\n812\n813\n814\n815\n816\n817\n818\n819\n820\n821\n822\n823\n824\n825\n826\n827\n828\n829\n830\n831\n832\n833\n834\n835\n836\n837\n838\n839\n840\n841\n842\n843\n844\n845\n846\n847\n848\n849\n850\n851\n852\n853\n854\n855\n856\n857\n858\n859\n860\n861\n862\n863\n864\n865\n866\n867\n868\n869\n870\n871\n872\n873\n874\n875\n876\n877\n878\n879\n880\n881\n882\n883\n884\n885\n886\n887\n888\n889\n890\n891\n892\n893\n894\n895\n896\n897\n898\n899\n900\n901\n902\n903\n904\n905\n906\n907\n908\n909\n910\n911\n912\n913\n914\n915\n916\n917\n918\n919\n920\n921\n922\n923\n924\n925\n926\n927\n928\n929\n930\n931\n932\n933\n934\n935\n936\n937\n938\n939\n940\n941\n942\n943\n944\n945\n946\n947\n948\n949…1363 tokens truncated…2050\n2051\n2052\n2053\n2054\n2055\n2056\n2057\n2058\n2059\n2060\n2061\n2062\n2063\n2064\n2065\n2066\n2067\n2068\n2069\n2070\n2071\n2072\n2073\n2074\n2075\n2076\n2077\n2078\n2079\n2080\n2081\n2082\n2083\n2084\n2085\n2086\n2087\n2088\n2089\n2090\n2091\n2092\n2093\n2094\n2095\n2096\n2097\n2098\n2099\n2100\n2101\n2102\n2103\n2104\n2105\n2106\n2107\n2108\n2109\n2110\n2111\n2112\n2113\n2114\n2115\n2116\n2117\n2118\n2119\n2120\n2121\n2122\n2123\n2124\n2125\n2126\n2127\n2128\n2129\n2130\n2131\n2132\n2133\n2134\n2135\n2136\n2137\n2138\n2139\n2140\n2141\n2142\n2143\n2144\n2145\n2146\n2147\n2148\n2149\n2150\n2151\n2152\n2153\n2154\n2155\n2156\n2157\n2158\n2159\n2160\n2161\n2162\n2163\n2164\n2165\n2166\n2167\n2168\n2169\n2170\n2171\n2172\n2173\n2174\n2175\n2176\n2177\n2178\n2179\n2180\n2181\n2182\n2183\n2184\n2185\n2186\n2187\n2188\n2189\n2190\n2191\n2192\n2193\n2194\n2195\n2196\n2197\n2198\n2199\n2200\n2201\n2202\n2203\n2204\n2205\n2206\n2207\n2208\n2209\n2210\n2211\n2212\n2213\n2214\n2215\n2216\n2217\n2218\n2219\n2220\n2221\n2222\n2223\n2224\n2225\n2226\n2227\n2228\n2229\n2230\n2231\n2232\n2233\n2234\n2235\n2236\n2237\n2238\n2239\n2240\n2241\n2242\n2243\n2244\n2245\n2246\n2247\n2248\n2249\n2250\n2251\n2252\n2253\n2254\n2255\n2256\n2257\n2258\n2259\n2260\n2261\n2262\n2263\n2264\n2265\n2266\n2267\n2268\n2269\n2270\n2271\n2272\n2273\n2274\n2275\n2276\n2277\n2278\n2279\n2280\n2281\n2282\n2283\n2284\n2285\n2286\n2287\n2288\n2289\n2290\n2291\n2292\n2293\n2294\n2295\n2296\n2297\n2298\n2299\n2300\n2301\n2302\n2303\n2304\n2305\n2306\n2307\n2308\n2309\n2310\n2311\n2312\n2313\n2314\n2315\n2316\n2317\n2318\n2319\n2320\n2321\n2322\n2323\n2324\n2325\n2326\n2327\n2328\n2329\n2330\n2331\n2332\n2333\n2334\n2335\n2336\n2337\n2338\n2339\n2340\n2341\n2342\n2343\n2344\n2345\n2346\n2347\n2348\n2349\n2350\n2351\n2352\n2353\n2354\n2355\n2356\n2357\n2358\n2359\n2360\n2361\n2362\n2363\n2364\n2365\n2366\n2367\n2368\n2369\n2370\n2371\n2372\n2373\n2374\n2375\n2376\n2377\n2378\n2379\n2380\n2381\n2382\n2383\n2384\n2385\n2386\n2387\n2388\n2389\n2390\n2391\n2392\n2393\n2394\n2395\n2396\n2397\n2398\n2399\n2400\n2401\n2402\n2403\n2404\n2405\n2406\n2407\n2408\n2409\n2410\n2411\n2412\n2413\n2414\n2415\n2416\n2417\n2418\n2419\n2420\n2421\n2422\n2423\n2424\n2425\n2426\n2427\n2428\n2429\n2430\n2431\n2432\n2433\n2434\n2435\n2436\n2437\n2438\n2439\n2440\n2441\n2442\n2443\n2444\n2445\n2446\n2447\n2448\n2449\n2450\n2451\n2452\n2453\n2454\n2455\n2456\n2457\n2458\n2459\n2460\n2461\n2462\n2463\n2464\n2465\n2466\n2467\n2468\n2469\n2470\n2471\n2472\n2473\n2474\n2475\n2476\n2477\n2478\n2479\n2480\n2481\n2482\n2483\n2484\n2485\n2486\n2487\n2488\n2489\n2490\n2491\n2492\n2493\n2494\n2495\n2496\n2497\n2498\n2499\n2500\n2501\n2502\n2503\n2504\n2505\n2506\n2507\n2508\n2509\n2510\n2511\n2512\n2513\n2514\n2515\n2516\n2517\n2518\n2519\n2520\n2521\n2522\n2523\n2524\n2525\n2526\n2527\n2528\n2529\n2530\n2531\n2532\n2533\n2534\n2535\n2536\n2537\n2538\n2539\n2540\n2541\n2542\n2543\n2544\n2545\n2546\n2547\n2548\n2549\n2550\n2551\n2552\n2553\n2554\n2555\n2556\n2557\n2558\n2559\n2560\n2561\n2562\n2563\n2564\n2565\n2566\n2567\n2568\n2569\n2570\n2571\n2572\n2573\n2574\n2575\n2576\n2577\n2578\n2579\n2580\n2581\n2582\n2583\n2584\n2585\n2586\n2587\n2588\n2589\n2590\n2591\n2592\n2593\n2594\n2595\n2596\n2597\n2598\n2599\n2600\n2601\n2602\n2603\n2604\n2605\n2606\n2607\n2608\n2609\n2610\n2611\n2612\n2613\n2614\n2615\n2616\n2617\n2618\n2619\n2620\n2621\n2622\n2623\n2624\n2625\n2626\n2627\n2628\n2629\n2630\n2631\n2632\n2633\n2634\n2635\n2636\n2637\n2638\n2639\n2640\n2641\n2642\n2643\n2644\n2645\n2646\n2647\n2648\n2649\n2650\n2651\n2652\n2653\n2654\n2655\n2656\n2657\n2658\n2659\n2660\n2661\n2662\n2663\n2664\n2665\n2666\n2667\n2668\n2669\n2670\n2671\n2672\n2673\n2674\n2675\n2676\n2677\n2678\n2679\n2680\n2681\n2682\n2683\n2684\n2685\n2686\n2687\n2688\n2689\n2690\n2691\n2692\n2693\n2694\n2695\n2696\n2697\n2698\n2699\n2700\n2701\n2702\n2703\n2704\n2705\n2706\n2707\n2708\n2709\n2710\n2711\n2712\n2713\n2714\n2715\n2716\n2717\n2718\n2719\n2720\n2721\n2722\n2723\n2724\n2725\n2726\n2727\n2728\n2729\n2730\n2731\n2732\n2733\n2734\n2735\n2736\n2737\n2738\n2739\n2740\n2741\n2742\n2743\n2744\n2745\n2746\n2747\n2748\n2749\n2750\n2751\n2752\n2753\n2754\n2755\n2756\n2757\n2758\n2759\n2760\n2761\n2762\n2763\n2764\n2765\n2766\n2767\n2768\n2769\n2770\n2771\n2772\n2773\n2774\n2775\n2776\n2777\n2778\n2779\n2780\n2781\n2782\n2783\n2784\n2785\n2786\n2787\n2788\n2789\n2790\n2791\n2792\n2793\n2794\n2795\n2796\n2797\n2798\n2799\n2800\n2801\n2802\n2803\n2804\n2805\n2806\n2807\n2808\n2809\n2810\n2811\n2812\n2813\n2814\n2815\n2816\n2817\n2818\n2819\n2820\n2821\n2822\n2823\n2824\n2825\n2826\n2827\n2828\n2829\n2830\n2831\n2832\n2833\n2834\n2835\n2836\n2837\n2838\n2839\n2840\n2841\n2842\n2843\n2844\n2845\n2846\n2847\n2848\n2849\n2850\n2851\n2852\n2853\n2854\n2855\n2856\n2857\n2858\n2859\n2860\n2861\n2862\n2863\n2864\n2865\n2866\n2867\n2868\n2869\n2870\n2871\n2872\n2873\n2874\n2875\n2876\n2877\n2878\n2879\n2880\n2881\n2882\n2883\n2884\n2885\n2886\n2887\n2888\n2889\n2890\n2891\n2892\n2893\n2894\n2895\n2896\n2897\n2898\n2899\n2900\n2901\n2902\n2903\n2904\n2905\n2906\n2907\n2908\n2909\n2910\n2911\n2912\n2913\n2914\n2915\n2916\n2917\n2918\n2919\n2920\n2921\n2922\n2923\n2924\n2925\n2926\n2927\n2928\n2929\n2930\n2931\n2932\n2933\n2934\n2935\n2936\n2937\n2938\n2939\n2940\n2941\n2942\n2943\n2944\n2945\n2946\n2947\n2948\n2949\n2950\n2951\n2952\n2953\n2954\n2955\n2956\n2957\n2958\n2959\n2960\n2961\n2962\n2963\n2964\n2965\n2966\n2967\n2968\n2969\n2970\n2971\n2972\n2973\n2974\n2975\n2976\n2977\n2978\n2979\n2980\n2981\n2982\n2983\n2984\n2985\n2986\n2987\n2988\n2989\n2990\n2991\n2992\n2993\n2994\n2995\n2996\n2997\n2998\n2999\n\n[Full output: /tmp/pi-codemode-out/output.txt (read with offset/limit)]"
+     }
+    ],
+    "fullOutputPath": "/tmp/pi-codemode-out/output.txt",
+    "writes": [
+     {
+      "name": "output.txt",
+      "kind": "text",
+      "sha256": "a7823306255ffc92b4958a7eaabccfb72108ce0de250e306eceb00431c4258ec",
+      "length": 13889,
+      "ok": true
+     }
+    ]
+   },
+   "cut-spill-fails": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "Warning: truncated output (original token count: 8500)\nTotal output lines: 1001\n\nline 00001 of the script's output\nline 00002 of the script's output\nline 00003 of the script's output\nline 00004 of the script's output\nline 00005 of the script's output\nline 00006 of the script's output\nline 00007 of the script's output\nline 00008 of the script's output\nline 00009 of the script's output\nline 00010 of the script's output\nline 00011 of the script's output\nline 00012 of the script's output\nline 00013 of the script's output\nline 00014 of the script's output\nline 00015 of the script's output\nline 00016 of the script's output\nline 00017 of the script's output\nline 00018 of the script's output\nline 00019 of the script's output\nline 00020 of the script's output\nline 00021 of the script's output\nline 00022 of the script's output\nline 00023 of the script's output\nline 00024 of the script's output\nline 00025 of the script's output\nline 00026 of the script's output\nline 00027 of the script's output\nline 00028 of the script's output\nline 00029 of the script's output\nline 00030 of the script's output\nline 00031 of the script's output\nline 00032 of the script's output\nline 00033 of the script's output\nline 00034 of the script's output\nline 00035 of the script's output\nline 00036 of the script's output\nline 00037 of the script's output\nline 00038 of the script's output\nline 00039 of the script's output\nline 00040 of the script's output\nline 00041 of the script's output\nline 00042 of the script's output\nline 00043 of the script's output\nline 00044 of the script's output\nline 00045 of the script's output\nline 00046 of the script's output\nline 00047 of the script's output\nline 00048 of the script's output\nline 00049 of the script's output\nline 00050 of the script's output\nline 00051 of the script's output\nline 00052 of the script's output\nline 00053 of the script's output\nline 00054 of the script's output\nline 00055 of the script's output\nline 00056 of the script's output\nline 00057 of the script's output\nline 00058 of the script's output\nline 00059 of the script's output\nline 00060 of the script's output\nline 00061 of the script's output\nline 00062 of the script's output\nline 00063 of the script's output\nline 00064 of the script's output\nline 00065 of the script's output\nline 00066 of the script's output\nline 00067 of the script's output\nline 00068 of the script's output\nline 00069 of the script's output\nline 00070 of the script's output\nline 00071 of the script's output\nline 00072 of the script's output\nline 00073 of the script's output\nline 00074 of the script's output\nline 00075 of the script's output\nline 00076 of the script's output\nline 00077 of the script's output\nline 00078 of the script's output\nline 00079 of the script's output\nline 00080 of the script's output\nline 00081 of the script's output\nline 00082 of the script's output\nline 00083 of the script's output\nline 00084 of the script's output\nline 00085 of the script's output\nline 00086 of the script's output\nline 00087 of the script's output\nline 00088 of the script's output\nline 00089 of the script's output\nline 00090 of the script's output\nline 00091 of the script's output\nline 00092 of the script's output\nline 00093 of the script's output\nline 00094 of the script's output\nline 00095 of the script's output\nline 00096 of the script's output\nline 00097 of the script's output\nline 00098 of the script's output\nline 00099 of the script's output\nline 00100 of the script's output\nline 00101 of the script's output\nline 00102 of the script's output\nline 00103 of the script's output\nline 00104 of the script's output\nline 00105 of the script's output\nline 00106 of the script's output\nline 00107 of the script's output\nline 00108 of the script's output\nline 00109 of the script's output\nline 00110 of the script's output\nline 00111 of the script's output\nline 00112 of the script's output\nline 00113 of the script's output\nline 00114 of the script's output\nline 00115 of the script's output\nline 00116 of the script's output\nline 00117 of the script's output\nline 00118 of the script's output\nline 00119 of the script's output\nline 00120 of the script's output\nline 00121 of the script's output\nline 00122 of the script's output\nline 00123 of the script's output\nline 00124 of the script's output\nline 00125 of the script's output\nline 00126 of the script's output\nline 00127 of the script's output\nline 00128 of the script's output\nline 00129 of the script's output\nline 00130 of the script's output\nline 00131 of the script's output\nline 00132 of the script's output\nline 00133 of the script's output\nline 00134 of the script's output\nline 00135 of the script's output\nline 00136 of the script's output\nline 00137 of the script's output\nline 00138 of the script's output\nline 00139 of the script's output\nline 00140 of the script's output\nline 00141 of the script's output\nline 00142 of the script's output\nline 00143 of the script's output\nline 00144 of the script's output\nline 00145 of the script's output\nline 00146 of the script's output\nline 00147 of the script's output\nline 00148 of the script's output\nline 00149 of the script's output\nline 00150 of the script's output\nline 00151 of the script's output\nline 00152 of the script's output\nline 00153 of the script's output\nline 00154 of the script's output\nline 00155 of the script's output\nline 00156 of the script's output\nline 00157 of the script's output\nline 00158 of the script's output\nline 00159 of the script's output\nline 00160 of the script's output\nline 00161 of the script's output\nline 00162 of the script's output\nline 00163 of the script's output\nline 00164 of the script's output\nline 00165 of the script's output\nline 00166 of the script's output\nline 00167 of the script's output\nline 00168 of the script's output\nline 00169 of the script's output\nline 00170 of the script's output\nline 00171 of the script's output\nline 00172 of the script's output\nline 00173 of the script's output\nline 00174 of the script's output\nline 00175 of the script's output\nline 00176 of the script's output\nline 00177 of the script's output\nline 00178 of the script's output\nline 00179 of the script's output\nline 00180 of the script's output\nline 00181 of the script's output\nline 00182 of the script's output\nline 00183 of the script's output\nline 00184 of the script's output\nline 00185 of the script's output\nline 00186 of the script's output\nline 00187 of the script's output\nline 00188 of the script's output\nline 001…5300 tokens truncated… output\nline 00813 of the script's output\nline 00814 of the script's output\nline 00815 of the script's output\nline 00816 of the script's output\nline 00817 of the script's output\nline 00818 of the script's output\nline 00819 of the script's output\nline 00820 of the script's output\nline 00821 of the script's output\nline 00822 of the script's output\nline 00823 of the script's output\nline 00824 of the script's output\nline 00825 of the script's output\nline 00826 of the script's output\nline 00827 of the script's output\nline 00828 of the script's output\nline 00829 of the script's output\nline 00830 of the script's output\nline 00831 of the script's output\nline 00832 of the script's output\nline 00833 of the script's output\nline 00834 of the script's output\nline 00835 of the script's output\nline 00836 of the script's output\nline 00837 of the script's output\nline 00838 of the script's output\nline 00839 of the script's output\nline 00840 of the script's output\nline 00841 of the script's output\nline 00842 of the script's output\nline 00843 of the script's output\nline 00844 of the script's output\nline 00845 of the script's output\nline 00846 of the script's output\nline 00847 of the script's output\nline 00848 of the script's output\nline 00849 of the script's output\nline 00850 of the script's output\nline 00851 of the script's output\nline 00852 of the script's output\nline 00853 of the script's output\nline 00854 of the script's output\nline 00855 of the script's output\nline 00856 of the script's output\nline 00857 of the script's output\nline 00858 of the script's output\nline 00859 of the script's output\nline 00860 of the script's output\nline 00861 of the script's output\nline 00862 of the script's output\nline 00863 of the script's output\nline 00864 of the script's output\nline 00865 of the script's output\nline 00866 of the script's output\nline 00867 of the script's output\nline 00868 of the script's output\nline 00869 of the script's output\nline 00870 of the script's output\nline 00871 of the script's output\nline 00872 of the script's output\nline 00873 of the script's output\nline 00874 of the script's output\nline 00875 of the script's output\nline 00876 of the script's output\nline 00877 of the script's output\nline 00878 of the script's output\nline 00879 of the script's output\nline 00880 of the script's output\nline 00881 of the script's output\nline 00882 of the script's output\nline 00883 of the script's output\nline 00884 of the script's output\nline 00885 of the script's output\nline 00886 of the script's output\nline 00887 of the script's output\nline 00888 of the script's output\nline 00889 of the script's output\nline 00890 of the script's output\nline 00891 of the script's output\nline 00892 of the script's output\nline 00893 of the script's output\nline 00894 of the script's output\nline 00895 of the script's output\nline 00896 of the script's output\nline 00897 of the script's output\nline 00898 of the script's output\nline 00899 of the script's output\nline 00900 of the script's output\nline 00901 of the script's output\nline 00902 of the script's output\nline 00903 of the script's output\nline 00904 of the script's output\nline 00905 of the script's output\nline 00906 of the script's output\nline 00907 of the script's output\nline 00908 of the script's output\nline 00909 of the script's output\nline 00910 of the script's output\nline 00911 of the script's output\nline 00912 of the script's output\nline 00913 of the script's output\nline 00914 of the script's output\nline 00915 of the script's output\nline 00916 of the script's output\nline 00917 of the script's output\nline 00918 of the script's output\nline 00919 of the script's output\nline 00920 of the script's output\nline 00921 of the script's output\nline 00922 of the script's output\nline 00923 of the script's output\nline 00924 of the script's output\nline 00925 of the script's output\nline 00926 of the script's output\nline 00927 of the script's output\nline 00928 of the script's output\nline 00929 of the script's output\nline 00930 of the script's output\nline 00931 of the script's output\nline 00932 of the script's output\nline 00933 of the script's output\nline 00934 of the script's output\nline 00935 of the script's output\nline 00936 of the script's output\nline 00937 of the script's output\nline 00938 of the script's output\nline 00939 of the script's output\nline 00940 of the script's output\nline 00941 of the script's output\nline 00942 of the script's output\nline 00943 of the script's output\nline 00944 of the script's output\nline 00945 of the script's output\nline 00946 of the script's output\nline 00947 of the script's output\nline 00948 of the script's output\nline 00949 of the script's output\nline 00950 of the script's output\nline 00951 of the script's output\nline 00952 of the script's output\nline 00953 of the script's output\nline 00954 of the script's output\nline 00955 of the script's output\nline 00956 of the script's output\nline 00957 of the script's output\nline 00958 of the script's output\nline 00959 of the script's output\nline 00960 of the script's output\nline 00961 of the script's output\nline 00962 of the script's output\nline 00963 of the script's output\nline 00964 of the script's output\nline 00965 of the script's output\nline 00966 of the script's output\nline 00967 of the script's output\nline 00968 of the script's output\nline 00969 of the script's output\nline 00970 of the script's output\nline 00971 of the script's output\nline 00972 of the script's output\nline 00973 of the script's output\nline 00974 of the script's output\nline 00975 of the script's output\nline 00976 of the script's output\nline 00977 of the script's output\nline 00978 of the script's output\nline 00979 of the script's output\nline 00980 of the script's output\nline 00981 of the script's output\nline 00982 of the script's output\nline 00983 of the script's output\nline 00984 of the script's output\nline 00985 of the script's output\nline 00986 of the script's output\nline 00987 of the script's output\nline 00988 of the script's output\nline 00989 of the script's output\nline 00990 of the script's output\nline 00991 of the script's output\nline 00992 of the script's output\nline 00993 of the script's output\nline 00994 of the script's output\nline 00995 of the script's output\nline 00996 of the script's output\nline 00997 of the script's output\nline 00998 of the script's output\nline 00999 of the script's output\nline 01000 of the script's output\n\n\n[Could not save the full output: EACCES: permission denied\nwhile writing the file; while writing the file; while writing the file; while writing the file; while writing the file; while writing the file; while writing the file; while writing the file; while writing the file; while writing the file; while writing the file; while writing the file; \ttab]"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": [
+     {
+      "name": "output.txt",
+      "kind": "text",
+      "sha256": "44ec2b9786098cd2a16b5bebb3f0cc86cabae58eb84e239c0c1bce1ca895a596",
+      "length": 34000,
+      "ok": false
+     }
+    ]
+   },
+   "cut-failed-script": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script failed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "Warning: truncated output (original token count: 8535)\nTotal output lines: 1004\n\nline 00001 of the script's output\nline 00002 of the script's output\nline 00003 of the script's output\nline 00004 of the script's output\nline 00005 of the script's output\nline 00006 of the script's output\nline 00007 of the script's output\nline 00008 of the script's output\nline 00009 of the script's output\nline 00010 of the script's output\nline 00011 of the script's output\nline 00012 of the script's output\nline 00013 of the script's output\nline 00014 of the script's output\nline 00015 of the script's output\nline 00016 of the script's output\nline 00017 of the script's output\nline 00018 of the script's output\nline 00019 of the script's output\nline 00020 of the script's output\nline 00021 of the script's output\nline 00022 of the script's output\nline 00023 of the script's output\nline 00024 of the script's output\nline 00025 of the script's output\nline 00026 of the script's output\nline 00027 of the script's output\nline 00028 of the script's output\nline 00029 of the script's output\nline 00030 of the script's output\nline 00031 of the script's output\nline 00032 of the script's output\nline 00033 of the script's output\nline 00034 of the script's output\nline 00035 of the script's output\nline 00036 of the script's output\nline 00037 of the script's output\nline 00038 of the script's output\nline 00039 of the script's output\nline 00040 of the script's output\nline 00041 of the script's output\nline 00042 of the script's output\nline 00043 of the script's output\nline 00044 of the script's output\nline 00045 of the script's output\nline 00046 of the script's output\nline 00047 of the script's output\nline 00048 of the script's output\nline 00049 of the script's output\nline 00050 of the script's output\nline 00051 of the script's output\nline 00052 of the script's output\nline 00053 of the script's output\nline 00054 of the script's output\nline 00055 of the script's output\nline 00056 of the script's output\nline 00057 of the script's output\nline 00058 of the script's output\nline 00059 of the script's output\nline 00060 of the script's output\nline 00061 of the script's output\nline 00062 of the script's output\nline 00063 of the script's output\nline 00064 of the script's output\nline 00065 of the script's output\nline 00066 of the script's output\nline 00067 of the script's output\nline 00068 of the script's output\nline 00069 of the script's output\nline 00070 of the script's output\nline 00071 of the script's output\nline 00072 of the script's output\nline 00073 of the script's output\nline 00074 of the script's output\nline 00075 of the script's output\nline 00076 of the script's output\nline 00077 of the script's output\nline 00078 of the script's output\nline 00079 of the script's output\nline 00080 of the script's output\nline 00081 of the script's output\nline 00082 of the script's output\nline 00083 of the script's output\nline 00084 of the script's output\nline 00085 of the script's output\nline 00086 of the script's output\nline 00087 of the script's output\nline 00088 of the script's output\nline 00089 of the script's output\nline 00090 of the script's output\nline 00091 of the script's output\nline 00092 of the script's output\nline 00093 of the script's output\nline 00094 of the script's output\nline 00095 of the script's output\nline 00096 of the script's output\nline 00097 of the script's output\nline 00098 of the script's output\nline 00099 of the script's output\nline 00100 of the script's output\nline 00101 of the script's output\nline 00102 of the script's output\nline 00103 of the script's output\nline 00104 of the script's output\nline 00105 of the script's output\nline 00106 of the script's output\nline 00107 of the script's output\nline 00108 of the script's output\nline 00109 of the script's output\nline 00110 of the script's output\nline 00111 of the script's output\nline 00112 of the script's output\nline 00113 of the script's output\nline 00114 of the script's output\nline 00115 of the script's output\nline 00116 of the script's output\nline 00117 of the script's output\nline 00118 of the script's output\nline 00119 of the script's output\nline 00120 of the script's output\nline 00121 of the script's output\nline 00122 of the script's output\nline 00123 of the script's output\nline 00124 of the script's output\nline 00125 of the script's output\nline 00126 of the script's output\nline 00127 of the script's output\nline 00128 of the script's output\nline 00129 of the script's output\nline 00130 of the script's output\nline 00131 of the script's output\nline 00132 of the script's output\nline 00133 of the script's output\nline 00134 of the script's output\nline 00135 of the script's output\nline 00136 of the script's output\nline 00137 of the script's output\nline 00138 of the script's output\nline 00139 of the script's output\nline 00140 of the script's output\nline 00141 of the script's output\nline 00142 of the script's output\nline 00143 of the script's output\nline 00144 of the script's output\nline 00145 of the script's output\nline 00146 of the script's output\nline 00147 of the script's output\nline 00148 of the script's output\nline 00149 of the script's output\nline 00150 of the script's output\nline 00151 of the script's output\nline 00152 of the script's output\nline 00153 of the script's output\nline 00154 of the script's output\nline 00155 of the script's output\nline 00156 of the script's output\nline 00157 of the script's output\nline 00158 of the script's output\nline 00159 of the script's output\nline 00160 of the script's output\nline 00161 of the script's output\nline 00162 of the script's output\nline 00163 of the script's output\nline 00164 of the script's output\nline 00165 of the script's output\nline 00166 of the script's output\nline 00167 of the script's output\nline 00168 of the script's output\nline 00169 of the script's output\nline 00170 of the script's output\nline 00171 of the script's output\nline 00172 of the script's output\nline 00173 of the script's output\nline 00174 of the script's output\nline 00175 of the script's output\nline 00176 of the script's output\nline 00177 of the script's output\nline 00178 of the script's output\nline 00179 of the script's output\nline 00180 of the script's output\nline 00181 of the script's output\nline 00182 of the script's output\nline 00183 of the script's output\nline 00184 of the script's output\nline 00185 of the script's output\nline 00186 of the script's output\nline 00187 of the script's output\nline 00188 of the script's output\nline 001…5335 tokens truncated…put\nline 00817 of the script's output\nline 00818 of the script's output\nline 00819 of the script's output\nline 00820 of the script's output\nline 00821 of the script's output\nline 00822 of the script's output\nline 00823 of the script's output\nline 00824 of the script's output\nline 00825 of the script's output\nline 00826 of the script's output\nline 00827 of the script's output\nline 00828 of the script's output\nline 00829 of the script's output\nline 00830 of the script's output\nline 00831 of the script's output\nline 00832 of the script's output\nline 00833 of the script's output\nline 00834 of the script's output\nline 00835 of the script's output\nline 00836 of the script's output\nline 00837 of the script's output\nline 00838 of the script's output\nline 00839 of the script's output\nline 00840 of the script's output\nline 00841 of the script's output\nline 00842 of the script's output\nline 00843 of the script's output\nline 00844 of the script's output\nline 00845 of the script's output\nline 00846 of the script's output\nline 00847 of the script's output\nline 00848 of the script's output\nline 00849 of the script's output\nline 00850 of the script's output\nline 00851 of the script's output\nline 00852 of the script's output\nline 00853 of the script's output\nline 00854 of the script's output\nline 00855 of the script's output\nline 00856 of the script's output\nline 00857 of the script's output\nline 00858 of the script's output\nline 00859 of the script's output\nline 00860 of the script's output\nline 00861 of the script's output\nline 00862 of the script's output\nline 00863 of the script's output\nline 00864 of the script's output\nline 00865 of the script's output\nline 00866 of the script's output\nline 00867 of the script's output\nline 00868 of the script's output\nline 00869 of the script's output\nline 00870 of the script's output\nline 00871 of the script's output\nline 00872 of the script's output\nline 00873 of the script's output\nline 00874 of the script's output\nline 00875 of the script's output\nline 00876 of the script's output\nline 00877 of the script's output\nline 00878 of the script's output\nline 00879 of the script's output\nline 00880 of the script's output\nline 00881 of the script's output\nline 00882 of the script's output\nline 00883 of the script's output\nline 00884 of the script's output\nline 00885 of the script's output\nline 00886 of the script's output\nline 00887 of the script's output\nline 00888 of the script's output\nline 00889 of the script's output\nline 00890 of the script's output\nline 00891 of the script's output\nline 00892 of the script's output\nline 00893 of the script's output\nline 00894 of the script's output\nline 00895 of the script's output\nline 00896 of the script's output\nline 00897 of the script's output\nline 00898 of the script's output\nline 00899 of the script's output\nline 00900 of the script's output\nline 00901 of the script's output\nline 00902 of the script's output\nline 00903 of the script's output\nline 00904 of the script's output\nline 00905 of the script's output\nline 00906 of the script's output\nline 00907 of the script's output\nline 00908 of the script's output\nline 00909 of the script's output\nline 00910 of the script's output\nline 00911 of the script's output\nline 00912 of the script's output\nline 00913 of the script's output\nline 00914 of the script's output\nline 00915 of the script's output\nline 00916 of the script's output\nline 00917 of the script's output\nline 00918 of the script's output\nline 00919 of the script's output\nline 00920 of the script's output\nline 00921 of the script's output\nline 00922 of the script's output\nline 00923 of the script's output\nline 00924 of the script's output\nline 00925 of the script's output\nline 00926 of the script's output\nline 00927 of the script's output\nline 00928 of the script's output\nline 00929 of the script's output\nline 00930 of the script's output\nline 00931 of the script's output\nline 00932 of the script's output\nline 00933 of the script's output\nline 00934 of the script's output\nline 00935 of the script's output\nline 00936 of the script's output\nline 00937 of the script's output\nline 00938 of the script's output\nline 00939 of the script's output\nline 00940 of the script's output\nline 00941 of the script's output\nline 00942 of the script's output\nline 00943 of the script's output\nline 00944 of the script's output\nline 00945 of the script's output\nline 00946 of the script's output\nline 00947 of the script's output\nline 00948 of the script's output\nline 00949 of the script's output\nline 00950 of the script's output\nline 00951 of the script's output\nline 00952 of the script's output\nline 00953 of the script's output\nline 00954 of the script's output\nline 00955 of the script's output\nline 00956 of the script's output\nline 00957 of the script's output\nline 00958 of the script's output\nline 00959 of the script's output\nline 00960 of the script's output\nline 00961 of the script's output\nline 00962 of the script's output\nline 00963 of the script's output\nline 00964 of the script's output\nline 00965 of the script's output\nline 00966 of the script's output\nline 00967 of the script's output\nline 00968 of the script's output\nline 00969 of the script's output\nline 00970 of the script's output\nline 00971 of the script's output\nline 00972 of the script's output\nline 00973 of the script's output\nline 00974 of the script's output\nline 00975 of the script's output\nline 00976 of the script's output\nline 00977 of the script's output\nline 00978 of the script's output\nline 00979 of the script's output\nline 00980 of the script's output\nline 00981 of the script's output\nline 00982 of the script's output\nline 00983 of the script's output\nline 00984 of the script's output\nline 00985 of the script's output\nline 00986 of the script's output\nline 00987 of the script's output\nline 00988 of the script's output\nline 00989 of the script's output\nline 00990 of the script's output\nline 00991 of the script's output\nline 00992 of the script's output\nline 00993 of the script's output\nline 00994 of the script's output\nline 00995 of the script's output\nline 00996 of the script's output\nline 00997 of the script's output\nline 00998 of the script's output\nline 00999 of the script's output\nline 01000 of the script's output\nScript error:\nValueError: late failure\n\nTool calls made before the failure (they are not undone): echo (ok), fails (error), hold (cancelled)\n\n[Full output: /tmp/pi-codemode-out/output.txt (read with offset/limit)]"
+     }
+    ],
+    "fullOutputPath": "/tmp/pi-codemode-out/output.txt",
+    "writes": [
+     {
+      "name": "output.txt",
+      "kind": "text",
+      "sha256": "390c1ceddf6e187f3449013550b5e928c7582b56275c17f5d7ff2e385bcd0bc0",
+      "length": 34140,
+      "ok": true
+     }
+    ]
+   },
+   "cut-astral-boundary": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "Warning: truncated output (original token count: 3452)\nTotal output lines: 1\n\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ud83d…252 tokens truncated…\ude00bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n\n[Full output: /tmp/pi-codemode-out/output.txt (read with offset/limit)]"
+     }
+    ],
+    "fullOutputPath": "/tmp/pi-codemode-out/output.txt",
+    "writes": [
+     {
+      "name": "output.txt",
+      "kind": "text",
+      "sha256": "a5520d20c4a5d7f0efc70a508297a92ccb7780b2729bb0f0e4a5f8998211d38b",
+      "length": 13805,
+      "ok": true
+     }
+    ]
+   },
+   "many-images": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Script completed\nWall time 1.2 seconds\nOutput:\n"
+     },
+     {
+      "type": "text",
+      "text": "start\n[Image saved to /tmp/pi-codemode-out/image-1.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMDE=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-2.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMDI=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-3.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMDM=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-4.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMDQ=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-5.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMDU=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-6.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMDY=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-7.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMDc=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-8.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMDg=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-9.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMDk=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-10.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMTA=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-11.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMTE=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-12.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMTI=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-13.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMTM=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-14.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMTQ=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-15.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMTU=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-16.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMTY=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-17.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMTc=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-18.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMTg=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image (image/png, 8 bytes) could not be saved: disk full]"
+     },
+     {
+      "data": "aW1nMDAwMTk=",
+      "mimeType": "image/png",
+      "type": "image"
+     },
+     {
+      "type": "text",
+      "text": "[Image saved to /tmp/pi-codemode-out/image-20.png (image/png, 8 bytes)]"
+     },
+     {
+      "data": "aW1nMDAwMjA=",
+      "mimeType": "image/png",
+      "type": "image"
+     }
+    ],
+    "fullOutputPath": null,
+    "writes": [
+     {
+      "name": "image-1.png",
+      "kind": "bytes",
+      "sha256": "6eaf516068e791781f3c310370193de8fae24a5bd8e44c7b04e5e9eb0ae0a3b2",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-2.png",
+      "kind": "bytes",
+      "sha256": "3d2cdf29d6228d198d238c86abb3b803c2a6b91986e29535667c9ad01d9b6e89",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-3.png",
+      "kind": "bytes",
+      "sha256": "95db6030a1eeadafdb36c67c69f1de29b0a6e5ba2c06ba365e07f68c10ac1531",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-4.png",
+      "kind": "bytes",
+      "sha256": "9919f6a27b736d99ce637bd40080ed40192e62305ec1b92c581110187d8fba8d",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-5.png",
+      "kind": "bytes",
+      "sha256": "92978e86405cd3307da69b1ff528f5c90afcc6841be72ffaec2cd89e7233379c",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-6.png",
+      "kind": "bytes",
+      "sha256": "45f051e1aec4067aecec5642f1251e562d7b0a62af58defdd82db477bb8fc1f0",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-7.png",
+      "kind": "bytes",
+      "sha256": "0a3e95f2bb1246222578d898113b612e73cae6a94d166cdebeaa19834574e978",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-8.png",
+      "kind": "bytes",
+      "sha256": "a2e3895d045dc9c4f4d6bbc728809be25bbed63e8edf7616f990bd530c1d4524",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-9.png",
+      "kind": "bytes",
+      "sha256": "555c06dce4aa9914c45463cbb4a82583ad0c02429c05909669e02b3eb182e5f7",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-10.png",
+      "kind": "bytes",
+      "sha256": "3fd115e485263f8c9221b4144e2f75db04b72a0d3c1d1d319fcff0c45ce344a2",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-11.png",
+      "kind": "bytes",
+      "sha256": "f83b5f576d9584591f02a25af10426762c7304bca8e1b566b2c0a881d17e7e08",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-12.png",
+      "kind": "bytes",
+      "sha256": "92b07c80c8afa900ccdb078d1f9720ae4840dd8e9aa1e2bf8bdc241039539241",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-13.png",
+      "kind": "bytes",
+      "sha256": "5f3d7f90f6365bb5b10db874257116ac87498067b6dabc1aedcf30b5e238dede",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-14.png",
+      "kind": "bytes",
+      "sha256": "b111ebe9e4d29cd64b7ce2d26aa1d8f147ee631aeafbfc766bd9aea1b0c4bd0a",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-15.png",
+      "kind": "bytes",
+      "sha256": "4ed0985409eaab537e84519041c97ac7960558267b6094dacbf28618ee2cc603",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-16.png",
+      "kind": "bytes",
+      "sha256": "df6ff5bb48c258ea7914644c36c8ddb31d0a277f86c6759f2e534d9948466fff",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-17.png",
+      "kind": "bytes",
+      "sha256": "d0a49a23c22a964a4357924ed5643ade678c6b59cb651e89c442a574af150548",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-18.png",
+      "kind": "bytes",
+      "sha256": "c50b0b7e09328f83ba56b5cd63253d4f008013b13bc77b8d4ee73b7cb351df07",
+      "length": 8,
+      "ok": true
+     },
+     {
+      "name": "image-19.png",
+      "kind": "bytes",
+      "sha256": "ad0d9196cbcdee2a47b623aabd9cbbd7033806b13746e9caee7a8e72fb8267a1",
+      "length": 8,
+      "ok": false
+     },
+     {
+      "name": "image-20.png",
+      "kind": "bytes",
+      "sha256": "443f0d1393cad05838cf2bf3a3fe03135d42aab7e184cafbc17afc79af3983f0",
+      "length": 8,
+      "ok": true
+     }
+    ]
+   }
+  }
+ }
+}

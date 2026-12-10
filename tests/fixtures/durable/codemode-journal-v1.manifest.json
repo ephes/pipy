@@ -8,6 +8,7 @@
     "packages/codemode/src/types.ts": "4f1656c9ce14b2d566bf4567cee669a223ef21fc3f220fbd04a44503f8936c12",
     "packages/codemode/test/deterministic.test.ts": "7e052391ea766e58e34ae204c8b641f60a0eeaa47137f3247304c47d2847d912",
     "packages/durable/src/codemode/codemode.ts": "f3567c303df555599cb618ed2da46b0494a25d59abdf968f76a1e01d258f2a54",
+    "packages/durable/src/codemode/output.ts": "eab0bcbb9ee871a5c686f6b0e12ff4549d28ee15fa640b0411eb56ff7933423d",
     "packages/durable/test/codemode.test.ts": "5b176b07a22cb794b15dd5ea17cd59cc5fd7d68521a5fbbc85da0835bff1d417"
   },
   "closure": {
@@ -24,9 +25,9 @@
     "src/pipy_harness/native/durable/codemode_output.py": "2c87096bbb80d28fb83849cf899a0deb2ec7b8aab288651e7b7877a224feadd8",
     "src/pipy_harness/native/durable/codemode_tool.py": "d6159647977b2ae5ce3b31d1a01f5bfebc85afa047b00ffd4bac2d9c2d5a8ffa",
     "src/pipy_harness/native/durable/tool_nested.py": "89d3585d01ef48803f37100b3af4d8953767eddcf49800ae5943e5ea236530fb",
-    "tests/durable/test_codemode_journal_fixture.py": "de732a1e56abdbd2bcd3ab5acaa5aa91b0a56c1305dc0cdae5582167ecc5fcac",
+    "tests/durable/test_codemode_journal_fixture.py": "03755d45432f0003c6bdbd91d822114108dec5e7babc37208cd9edcf959e8afd",
     "tests/durable/test_durable_codemode_tool.py": "e9cee6bb30237c8f9aab05344061a5e35cde6b47147aefbf9cd871d0562026b6",
-    "tests/fixtures/durable/codemode-journal-v1.expected.json": "2ff5bfc74225b02f2df7dffc145ebe9dc374192a2e81fba204843164bc064912"
+    "tests/fixtures/durable/codemode-journal-v1.expected.json": "4544ba9badde222e3e3a4eb0bbbc9b5b3ba72359b1e518847a7137228c847354"
   },
   "declared_differences": [
     {
@@ -102,13 +103,49 @@
       "owner": "DE37b"
     },
     {
-      "id": "result-and-store",
+      "id": "store-text-form",
       "pi": {
         "source": "packages/durable/src/codemode/codemode.ts",
-        "text": "The outcome carries `details.calls`, output files and images (`output.ts`), and the store writes commit with it."
+        "text": "`pi.codemode.store` holds JSON values; a key or value may be any JavaScript string."
       },
-      "native": "The stored outcome has Pi's layout (`output.ts`, over the native output bound), its output files, its images and `details.calls` (DE37b); `start.store` holds the conversation's `pi.codemode.store` values as the call's first commit read them, each as its JSON text, and a successful script's writes are stored with the outcome as `pendingWrites` and applied to `pi.codemode.store` in the commit that saves the call's receipt (DE37a).",
-      "owner": "DE37d"
+      "native": "`pi.codemode.store` and `start.store` hold each value as its normalized JSON text (the guest's text parsed and written again), so int against float, the sign of zero and integers of any size survive; `store()` refuses keys and values with surrogate code points before anything is recorded.",
+      "owner": "DE37a"
+    },
+    {
+      "id": "store-at-receipt",
+      "pi": {
+        "source": "packages/durable/src/codemode/codemode.ts",
+        "text": "`complete` stores the result and applies a successful script's store writes in one commit."
+      },
+      "native": "The result is stored with a successful script's writes as `pendingWrites`; the commit that saves the call's receipt, after `afterTool`, applies them (deletes, then sets), so an abort or a restart limit before the receipt changes no value.",
+      "owner": "DE37a"
+    },
+    {
+      "id": "ordinary-store",
+      "pi": {
+        "source": "packages/durable/src/codemode/codemode.ts",
+        "text": "One store per conversation, `pi.codemode.store`."
+      },
+      "native": "The durable tool reads and writes only `pi.codemode.store`; the ordinary loop's codemode tool keeps its `codemode-store` custom entries, and legacy import does not carry them into the durable store.",
+      "owner": "DE37a"
+    },
+    {
+      "id": "output-bound",
+      "pi": {
+        "source": "packages/durable/src/codemode/codemode.ts",
+        "text": "`OUTPUT_LIMITS`: 4 MiB and 100 000 lines; `formatResult` cuts past `min(max_output_tokens * 4, maxBytes / 4)` UTF-16 units or `maxLines - 100` lines."
+      },
+      "native": "The native output bound (51 200 bytes, 2000 lines) with Pi's formula over it: at most 6400 units and 950 lines at each end, the fixed parts (header, labels, warning, full-output line) bounded first.",
+      "owner": "DE37c"
+    },
+    {
+      "id": "output-layout",
+      "pi": {
+        "source": "packages/durable/src/codemode/output.ts",
+        "text": "`formatResult` writes `output.txt` before the images, shows every image after its label, puts a writer's error in verbatim, may cut inside a surrogate pair, adds the returned value and joins `console` lines with newlines."
+      },
+      "native": "The images are written before `output.txt` (same names and contents); at most 16 images are shown and the rest counted in one line; a writer's error is one line cut to 200 units; a cut never splits a character; a Python script returns no value and its console output is a stream. The pinned comparison `codemode-output-v1` checks the layout under these projections.",
+      "owner": "DE37c"
     },
     {
       "id": "error-property-spelling",

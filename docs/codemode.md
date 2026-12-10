@@ -303,11 +303,15 @@ text([issue["title"] for issue in page["issues"]])
   unchanged. The store is for small state such as ids and cursors, not for
   data.
 - The durable `codemode` tool keeps its own store, per conversation
-  (`pi.codemode.store`): a script loads the values as they were when its
-  call started, also after a restart, and a successful script's writes are
-  kept when its result is (see
-  [durable tools](durable-tools.md#the-durable-codemode-store-de37a)). It
-  does not read or write `codemode-store` entries.
+  (`pi.codemode.store`), with the same limits and refusals: a script loads
+  the values as they were when its call started, also after a restart; a
+  fork at an entry sees the values as of that entry; and a successful
+  script's writes land together with the call's receipt, once, after
+  `afterTool` (an abort or a restart limit before it changes no value).
+  Each value is kept as its JSON text. It does not read or write
+  `codemode-store` entries, and a session moved to the durable host does
+  not bring them along: its durable store starts empty (see
+  [durable tools](durable-tools.md#the-durable-codemode-store-de37a)).
 
 Different from Pi: `None` deletes a key, where Pi deletes with `undefined`
 and can store `null`; deleting a key the session's store does not have

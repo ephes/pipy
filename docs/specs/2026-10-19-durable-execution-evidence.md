@@ -287,7 +287,7 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P35 | Deferred discovery | DE34 | OPEN | Passes; closes with the delivered gates: DE34a–c ports and the DE34e pinned comparison (`tool-search-v1`: ranking, Pi's six `tool-search` scenarios and the errors, Memory/SQLite/reopen; discovery record across SIGKILL); declared differences listed in the work order · [DE34e tool-search comparison](#de34e-tool-search-comparison-2026-12-08) |
 | P36 | Codemode deterministic replay | DE35–36 | OPEN | Passes; closes with the delivered gates and the pinned chain: DE35a deterministic run, DE35b start pin, journal before delivery and launch gate, DE35c native trace fixture `codemode-journal-v1` under host Python 3.11–3.15; DE36a replay in journal order, fingerprint, pinned limits and barrier, DE36b release and live continuation; DE36d restart stress with the real guest (three scripts, 30 seeds of SIGKILLs each on SQLite with reruns until the call settles, in-process reruns on Memory) and native replay fixture `codemode-replay-v1` (Memory/SQLite, 21 declared differences) · [DE35c acceptance](2026-12-08-durable-de35-slices.md#de35c-acceptance) · [DE36d acceptance](2026-12-08-durable-de36-slices.md#de36d-acceptance) |
 | P37 | Codemode divergence and cleanup | DE35–36 | OPEN | Passes; closes with the delivered gates and the pinned chain: DE36a–c divergence before any new effect (count, first run, waits without a call, global arguments, target, admitted key, fingerprint, module version, ended too early), existing nested calls reattached by key, unfinished and abandoned children ended in the closing commit, a worker ended from outside (Memory/SQLite/reopen); DE36d replay fixture `codemode-replay-v1` with one scenario per divergence text and the restart stress test · [DE36d acceptance](2026-12-08-durable-de36-slices.md#de36d-acceptance) |
-| P38 | Codemode globals/store/outputs | DE34, DE37 | OPEN | None |
+| P38 | Codemode globals/store/outputs | DE34, DE37 | OPEN | Passes; closes with the delivered gates: DE34c–e discovery (globals in a running script, the DE34e pinned comparison), DE37a store (per conversation, as of a fork's entry, checkpoints, writes with the receipt), DE37b result mapping and `details.calls`, DE37c layout, output files and images, and the DE37d pinned comparison (`codemode-output-v1`: Pi's `formatResult` over 30 cases, native equal under three declared projections) with the native fixture `codemode-journal-v1` (store write, call row, image, cut output) · [DE37d codemode output comparison](#de37d-codemode-output-comparison-2026-12-10) |
 | P39 | Codemode model operations | DE38 | OPEN | None |
 | P40 | Telemetry | DE39 | OPEN | [Stored entry after observer failure](#stored-entry-after-observer-failure-2026-12-01) |
 | P41 | Native SDK/CLI/TUI/RPC adoption | DE11–12, DE41–44 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) |
@@ -10320,6 +10320,28 @@ until the run's answer, the order the native sequential scheduler always
 has. Negative controls: three fixture edits (a head, a removed
 `compactionFailure`, a usage step) and three product mutations (no
 summarizer spend, a changed focus line, no overflow classification) fail.
+
+### DE37d codemode output comparison (2026-12-10)
+
+Branch evidence on top of DE37a, DE37c and DE37b (rebased on DE37c).
+P38 passes this phase and closes when a delivered revision carries
+`just test-full` and the pinned chain.
+[Work order](2026-12-08-durable-de37-slices.md#de37d-decisions-2026-12-10)
+
+| Criterion | DE34/DE37 evidence | Still open for this criterion |
+| --- | --- | --- |
+| P38 globals and discovery | DE34c–e: the discovery globals in a running script and the `tool-search-v1` comparison; the globals journaled with their results (DE35b, `codemode-journal-v1`) | Model globals (DE38) |
+| P38 store | DE37a: `pi.codemode.store` per conversation, as of a fork's entry, checkpointed after 64 deltas without changing historical reads or forks; values pinned in the start; writes applied once with the receipt (Memory, SQLite reopened, SIGKILL around the receipt) | None (declared differences `store-text-form`, `store-at-receipt`, `ordinary-store`) |
+| P38 result mapping | DE37b: Pi's `outcomeOf` and `details.calls`, live and after a SIGKILL replay | None (declared differences `error-property-spelling`, `call-rows`) |
+| P38 outputs and limits | DE37c: the layout, output files at stable paths across a SIGKILL, images, the native bound; DE37d: `codemode-output-v1`, Pi's `formatResult` over 30 cases equal to native under the projections `error-label`, `cut-boundary` and `images-shown`; the fixture script with a store write, a call row, an image and a cut output | None (declared differences `output-bound`, `output-layout`) |
+
+`scripts/durable_codemode_output_comparison.py` over a verified reference
+(Node 26.13.0 from the official darwin-arm64 archive, SHA256
+`6f5b3187d9df9fc007e881167905bc7d69ad26450ddc377c83d63256a2495b6e`) exited
+0: the [capture](../../tests/fixtures/durable/codemode-output-v1.expected.json)
+reproduces. The [native test](../../tests/durable/test_codemode_output_comparison.py)
+compares every case; each declared projection must change the cases that
+declare it.
 
 ### DE34e tool-search comparison (2026-12-08)
 

@@ -100,6 +100,12 @@ Native difference: Pi passes a non-positive ID to Storage, which finds no
 entry; native refuses it as not visible without a Storage call, with the
 same message.
 
+The durable code mode store `pi.codemode.store` (DE37a) is such a
+document: rewindable, forked `asOf` and checkpointed after 64 deltas, so
+`snapshot_as_of` returns the values scripts had stored as of an entry, and
+a checkpoint changes neither those reads nor a fork's copy
+([durable tools](durable-tools.md#the-durable-codemode-store-de37a)).
+
 ## Conversation forks (DE27c)
 
 `tx.fork_conversation(parent, at, ownership)` (Pi `forkConversation`) is

@@ -614,7 +614,9 @@
             }
           ]
         }
-      }
+      },
+      "store": null,
+      "outputFiles": {}
     },
     "durable/failing": {
       "start": {
@@ -764,7 +766,9 @@
             }
           ]
         }
-      }
+      },
+      "store": null,
+      "outputFiles": {}
     },
     "durable/globals": {
       "start": {
@@ -994,7 +998,9 @@
             }
           ]
         }
-      }
+      },
+      "store": null,
+      "outputFiles": {}
     },
     "durable/no-calls": {
       "start": {
@@ -1071,7 +1077,9 @@
         "details": {
           "calls": []
         }
-      }
+      },
+      "store": null,
+      "outputFiles": {}
     },
     "durable/refused-arguments": {
       "start": {
@@ -1252,7 +1260,9 @@
             }
           ]
         }
-      }
+      },
+      "store": null,
+      "outputFiles": {}
     },
     "durable/sequential": {
       "start": {
@@ -1401,6 +1411,139 @@
             }
           ]
         }
+      },
+      "store": null,
+      "outputFiles": {}
+    },
+    "durable/store-image-cut": {
+      "start": {
+        "version": 2,
+        "startedAt": 1768471200000,
+        "seed": 1,
+        "deadline": null,
+        "tools": [
+          {
+            "name": "echo",
+            "jsName": "echo",
+            "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+          },
+          {
+            "name": "mcp__github__echo",
+            "jsName": "mcp__github__echo",
+            "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+          }
+        ],
+        "namespaces": [
+          {
+            "name": "github",
+            "description": "GitHub tools",
+            "instructions": "Use them.",
+            "tools": [
+              "mcp__github__echo"
+            ]
+          }
+        ],
+        "globals": [
+          {
+            "name": "search_tools"
+          },
+          {
+            "name": "describe_tool"
+          },
+          {
+            "name": "describe_namespace"
+          }
+        ],
+        "maxOutputTokens": 50,
+        "limits": {
+          "memory_bytes": 268435456,
+          "code_bytes": 262144,
+          "line_bytes": 1048576,
+          "reply_bytes": 16777216,
+          "output_chars": 16777216,
+          "output_messages": 100000,
+          "stderr_bytes": 65536,
+          "cpu_margin_seconds": 5.0
+        },
+        "store": {},
+        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 8459d74e3c5362e3, deterministic 1, memory 268435456"
+      },
+      "calls": [
+        [
+          1,
+          "tool",
+          "echo",
+          {
+            "v": 1
+          }
+        ]
+      ],
+      "idles": [
+        [
+          0,
+          1
+        ]
+      ],
+      "launches": [
+        1
+      ],
+      "delivered": [
+        [
+          1,
+          1
+        ]
+      ],
+      "journal": {
+        "entries": [
+          {
+            "id": 1,
+            "at": 1768471201000
+          }
+        ],
+        "firstIssued": 1
+      },
+      "nestedKeys": [
+        "c1"
+      ],
+      "runs": [
+        "1"
+      ],
+      "result": {
+        "output": [
+          {
+            "type": "text",
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\n"
+          },
+          {
+            "type": "text",
+            "text": "Warning: truncated output (original token count: 433)\nTotal output lines: 203\n\n==> text 1/2 <==\necho 1\n==> text 2/2 <==\nline 0\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nlin…383 tokens truncated…8\nline 189\nline 190\nline 191\nline 192\nline 193\nline 194\nline 195\nline 196\nline 197\nline 198\nline 199\n\n[Full output: <outputDir>/output.txt (read with offset/limit)]\n[Image saved to <outputDir>/image-1.png (image/png, 76 bytes)]"
+          },
+          {
+            "type": "image",
+            "data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAE0lEQVR4nGNg+M/w/z8DiGSAMABGywf5vAzRRQAAAABJRU5ErkJggg==",
+            "mimeType": "image/png"
+          }
+        ],
+        "isError": false,
+        "details": {
+          "calls": [
+            {
+              "id": 1,
+              "name": "echo",
+              "args": "{\"v\":1}",
+              "status": "ok",
+              "durationMs": "<ms>"
+            }
+          ],
+          "fullOutputPath": "<outputDir>/output.txt"
+        }
+      },
+      "store": {
+        "seen": "{\"calls\":1,\"ok\":true}"
+      },
+      "outputFiles": {
+        "<outputDir>/image-1.png": 76,
+        "<outputDir>/output.txt": 1730
       }
     },
     "probes": {

@@ -1331,6 +1331,23 @@ deadline) is its text alone, without a header, and writes no file.
   environment", the environment's error made one line and cut to 200
   characters), and the result is kept. A created directory whose path is
   over 512 UTF-8 bytes or holds a control character is not used.
+- **Details and lifetime.** The stored result's `details` (the tool
+  result's `details`) hold `calls`, one row per tool call (DE37b, below),
+  and `fullOutputPath` when the text was cut and `output.txt` was written.
+  The output directory outlives the call: pipy never deletes it, as Pi
+  does not; it lives as long as the environment's temp directory does, and
+  the recovery docs point to `output.txt` only for a result whose
+  full-output line names it.
+- **Pinned against Pi (DE37d).** Phase `codemode-output-v1` runs Pi's
+  `formatResult` over 30 layout cases (text, console lines, values, the
+  four error kinds, wall times, generated-image notes, images, failed and
+  missing writes, cuts by units, lines, CJK and an astral boundary, more
+  than 16 images) with Pi's limits and with the native bound; native
+  `format_result` equals the native-bound capture under three declared
+  projections: a writer's error made one line (`error-label`), a cut that
+  keeps whole characters (`cut-boundary`) and at most 16 images shown
+  (`images-shown`). Pi's own limits cut only where the native bound does
+  ([the phase](durable-reference.md#codemode-output-comparison-de37d)).
 
 Tests: `tests/durable/test_durable_codemode_output.py` (`format_result`
 with a recording writer; the tool on Memory and SQLite with a local
@@ -1596,17 +1613,21 @@ sandbox's fingerprint are stored before any call is admitted, and the
 deterministic run makes the same calls for the same start and results
 whatever the host: the native trace fixture `codemode-journal-v1`
 (`tests/fixtures/durable/codemode-journal-v1.expected.json`) pins the
-DE35a probes, six first-attempt traces on Memory and SQLite and the four
+DE35a probes, seven first-attempt traces on Memory and SQLite and the four
 SIGKILL cuts for one start (rewritten by DE36a: the pinned limits and
 deadline, the journaled refusal, the replaying cuts; by DE36b: every cut's
-rerun resumes to the uninterrupted outcome), and passes unchanged under every supported
+rerun resumes to the uninterrupted outcome; by DE37d: a script with a store
+write, a call row, an image and a cut output, each trace with the store
+values after the receipt and the output files), and passes unchanged under every supported
 host Python (3.11–3.15) with the pinned guest. Its manifest pins the Pi
 sources it follows, the native closure and the declared differences to
 Pi: Python instead of JavaScript, the fingerprint's parts, the random
 stream, the clock while the interpreter starts, weak references, the
 declared limits (file metadata under `/lib`, real sleeping), keyword
 arguments of the globals, the module version,
-the result and store (DE37), the error property's spelling and the call
+the store's text form, its writes with the receipt and the separate
+ordinary store (DE37a), the output bound and the layout's differences
+(DE37c), the error property's spelling and the call
 rows (DE37b), model globals
 (DE38) and nested calls that run in turn (DE25e). Not a Pi capture: the
 pinned comparison of the durable tool is DE38c's. See the

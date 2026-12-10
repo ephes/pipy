@@ -8,6 +8,23 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- Phase `codemode-output-v1` (DE37d):
+  `scripts/durable_codemode_output_comparison.py` runs Pi durable 1.5.0's
+  code mode result layout (`formatResult`) over 30 cases
+  (`scripts/durable_reference/codemode_output_cases.py`) in the pinned
+  Node, with Pi's limits and with the native output bound, and compares it
+  with `tests/fixtures/durable/codemode-output-v1.expected.json`;
+  `tests/durable/test_codemode_output_comparison.py` runs native
+  `format_result` over the same cases and finds it equal under three
+  declared projections (a writer's error made one line, a cut that keeps
+  whole characters, at most 16 images shown). The native fixture
+  `codemode-journal-v1` gains a script with a store write, a call row, an
+  image and a cut output, and records the store and the output files of
+  every trace; both codemode manifests replace `result-and-store` with
+  `store-text-form`, `store-at-receipt`, `ordinary-store`, `output-bound`
+  and `output-layout`. The durable store, the result, its details and
+  output files are documented in the codemode, tools, forks and document
+  history pages. P38 passes at branch level. No runtime change.
 - Cross-mode adoption rehearsal (DE44g):
   `tests/durable/test_adoption_rehearsal.py` hands one session between
   plain `pipy` (PTY), `pipy -p`, `pipy --mode json`, `pipy --mode rpc` and

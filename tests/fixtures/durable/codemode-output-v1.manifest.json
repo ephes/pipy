@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
+  "sources": {
+    "packages/codemode/src/types.ts": "4f1656c9ce14b2d566bf4567cee669a223ef21fc3f220fbd04a44503f8936c12",
+    "packages/coding-agent/src/experimental/source-resolver.ts": "c584d52fb68860c0c6ae5dfbbcb6052fa104d6e34c7ef231b9e6eb7e0ec5b2a6",
+    "packages/durable/src/codemode/output.ts": "eab0bcbb9ee871a5c686f6b0e12ff4549d28ee15fa640b0411eb56ff7933423d",
+    "packages/durable/test/codemode.test.ts": "5b176b07a22cb794b15dd5ea17cd59cc5fd7d68521a5fbbc85da0835bff1d417"
+  },
+  "closure": {
+    "scripts/durable_codemode_output_comparison.py": "8c3189e4e089f186cafde05a9ce6c6bcfd4c7d90af062feb28c9c7c113a0bafa",
+    "scripts/durable_pi_comparison.py": "dff7851979a327a2d8d853984923e092875a462ebbf81a65ab6940ae81fc39b7",
+    "scripts/durable_reference/codemode_output_capture.mts": "4fde41ec65ea530739f3684efc49e92998360f501adeb8c96edc84abe47f3ec3",
+    "scripts/durable_reference/codemode_output_cases.py": "b6318139607d7faa46a5881230bce69e9cf68aaab49283d2ae757db19390a104",
+    "scripts/durable_reference_acceptance.py": "f616f596730c685c8c509df93f4e213df7ea8a446de70c9dbe583ab8a9d929a5",
+    "scripts/durable_reference_contract.py": "d67d997afa327e70f60276ac16540537440f8ad4aa5ca0d5beb03726394e5bdd",
+    "src/pipy_harness/native/codemode/outcome.py": "4187360fd3f518e6b89db6f451688400bfb8488b2a4a4a16dd48d334cd9bf200",
+    "src/pipy_harness/native/codemode/result.py": "5562b918ef431107441615b026bcd00f7eab242639db8f81b1f4018ef598aa38",
+    "src/pipy_harness/native/durable/codemode_output.py": "2c87096bbb80d28fb83849cf899a0deb2ec7b8aab288651e7b7877a224feadd8",
+    "tests/durable/test_codemode_output_comparison.py": "079b57d7307012d5789c08e7340cfab6a5e2090f88fb4d77e1607e04bc3882b7",
+    "tests/durable/test_codemode_output_phase.py": "6aabbc8c06ff5dc3344357ddab62c9e7f0043c2af77ea2f0e017d4020b008d0b",
+    "tests/fixtures/durable/codemode-output-v1.expected.json": "e4df018b55650bb1b47d96d6ef1fa5eba529a7a62674a3b3f7ca3343a0fc0f46"
+  }
+}
