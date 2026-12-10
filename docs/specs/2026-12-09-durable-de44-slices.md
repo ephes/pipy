@@ -905,8 +905,9 @@ decisions (DE44f):
 - *Review round 1.* The positional prompt is refused by the terminal's own
   command rule (stripped `/` and `!` lines), since it is dispatched as a
   typed line. `--skill`, `--prompt-template`, `--theme` (`resources`) and
-  an explicit `--input-runtime` refuse by name instead of being accepted
-  and ignored. A picked row is handed on as an absolute path (discovery
+  an `--input-runtime` other than `auto` (the default, which is the
+  terminal editor here) refuse by name instead of being accepted and
+  ignored. A picked row is handed on as an absolute path (discovery
   reads a relative `--session-dir` from the process directory, the
   selector from `--cwd`), and a durable row is accepted only when the
   selection still has its kind and route generation (`stale` otherwise:
@@ -914,6 +915,12 @@ decisions (DE44f):
   picker scan refuses with the selector's reason. The system prompt is
   composed only for a new store or Memory: an existing store keeps its
   template, so today's prompt sources cannot block its reopen.
+- *Review round 2.* The project and all-sessions scans must agree on each
+  listed path's identity, kind and route generation, else the picker
+  refuses `stale` before it is shown (a migration activated or reversed
+  between the scans); discovery is called without its own directory
+  checks, so a missing directory lists nothing and an unreadable one
+  refuses `unreadable` as for `-c`.
 - *Limits (documented, not handled).*
   1. Model tools, extensions, skills, prompt templates, MCP, commands
      other than `/compact`, `/tree`, `/quit` and `/exit`, `!` lines and

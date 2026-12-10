@@ -371,6 +371,42 @@ def test_a_session_reversed_while_the_picker_is_open_refuses(
     assert terminal == []
 
 
+def test_scans_that_disagree_on_a_binding_refuse_before_the_picker(
+    workspace, monkeypatch, terminal, both_kinds
+):
+    """A migration activated or reversed between the project and the
+    all-sessions scan: one path, two bindings; nothing is shown or opened."""
+    import dataclasses
+
+    from pipy_harness.native import session_discovery
+
+    real = session_discovery.discover_all_sessions
+
+    def moved(*args, **kwargs):
+        found = real(*args, **kwargs)
+        return [dataclasses.replace(found[0], generation=7), *found[1:]]
+
+    monkeypatch.setattr(session_discovery, "discover_all_sessions", moved)
+    seen = picking(monkeypatch, lambda rows: rows[0].path)
+    code, err = run(monkeypatch, workspace, "-r", *BASE)
+    assert code == 2 and "session changed while listing" in err
+    assert seen == [] and terminal == []
+
+
+def test_the_picker_with_nothing_to_pick_starts_a_new_store(
+    tmp_path, workspace, monkeypatch, terminal, wire
+):
+    """No sessions root yet: discovery lists nothing, so ``-r`` is the
+    selector's non-interactive latest, a new session under ``1``."""
+    seen = picking(monkeypatch, lambda rows: rows[0].path)
+    monkeypatch.setenv(ENV, "1")
+    code, err = run(monkeypatch, workspace, "-r", *BASE)
+    assert code == 0, err
+    assert seen == []
+    ((binding, _),) = terminal
+    assert binding.created and stores(tmp_path) == [binding.store]
+
+
 def test_a_cancelled_picker_opens_nothing(
     tmp_path, workspace, monkeypatch, terminal, both_kinds
 ):

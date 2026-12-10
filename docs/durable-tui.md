@@ -228,15 +228,16 @@ What the binding cannot keep refuses by name before any session write
 <next action>`, exit code 2): no terminal on stdin and stderr (`terminal`;
 pass the prompt with `-p`), model tools (`tools`; pass `--no-tools`),
 extensions (`extensions`; pass `-ne`), `--skill`, `--prompt-template` and
-`--theme` (`resources`), `--input-runtime` (`input_runtime`; the terminal
-editor is always used), `--api-key`, `--name`, `--fork` and a
+`--theme` (`resources`), an `--input-runtime` other than `auto`
+(`input_runtime`; the terminal editor is always used), `--api-key`, `--name`, `--fork` and a
 foreign-workspace copy (`fork`), `--system-prompt`,
 `--append-system-prompt` and `--no-context-files` when continuing a store,
 and a positional prompt that is a command or `!` line (after leading
 spaces, as a typed line) or holds a file reference. A picker scan that
-cannot list completely refuses as `-c` does (`busy`, `unreadable`), and a
-row that changed while the picker was open (for example a migration
-reversed) refuses `stale`; run `-r` again. A
+cannot list completely refuses as `-c` does (`busy`, `unreadable`); a
+path the two scans saw bound differently, or a row that changed while the
+picker was open (for example a migration reversed), refuses `stale`; run
+`-r` again. A
 store created with model tools refuses `tools` when it opens
 (`pipy: durable session unavailable: tools`, exit code 1). A typed prompt
 with a file reference shows a notice and is not sent; `/fork` and

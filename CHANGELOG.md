@@ -85,10 +85,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   migrated session paints its imported branch once above its durable rows,
   also in `pipy durable tui`, read through the new
   `DurableProductSession.imported_history()`. A terminal, `--no-tools` and
-  `-ne` are required; `--api-key`, `--name`, forks, prompt flags when
-  continuing a store and a command or file reference in the positional
-  prompt refuse by name before any session write, and `/fork`/`/clone`
-  show a notice (an ordinary fork makes a new session file, DE44a2). A JSONL
+  `-ne` are required; `--skill`, `--prompt-template`, `--theme`, an
+  `--input-runtime` other than `auto`, `--api-key`, `--name`, forks,
+  prompt flags when continuing a store and a command, `!` line or file
+  reference in the positional prompt refuse by name before any session
+  write, and `/fork`/`/clone` show a notice (an ordinary fork makes a new session file, DE44a2). A JSONL
   session, or unset/`0` without a durable store, keeps the ordinary TUI. See
   `docs/durable-tui.md`.
 

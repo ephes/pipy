@@ -123,10 +123,11 @@ def _refuse_terminal_flags(args: Any) -> None:
             "templates and themes are not loaded by the durable session)",
         )
     if args.input_runtime != "auto":
+        # ``auto`` (the default) selects the terminal editor here.
         raise _refuse(
             "input_runtime",
-            "omit --input-runtime (the durable session always uses the "
-            "terminal editor)",
+            "omit --input-runtime or pass auto (the durable session always "
+            "uses the terminal editor)",
         )
 
 
@@ -241,8 +242,9 @@ def _pick(cwd: Path, sessions_root: Path | None) -> SessionCandidate | None:
     bucket = default_native_session_dir(cwd, sessions_root=sessions_root)
     root = native_sessions_root(session_dir=sessions_root)
     try:
-        here = discover_sessions(bucket) if bucket.is_dir() else []
-        everywhere = discover_all_sessions(root, first=bucket) if root.is_dir() else []
+        # Discovery tells a missing directory from an unreadable one.
+        here = discover_sessions(bucket)
+        everywhere = discover_all_sessions(root, first=bucket)
     except DiscoveryBusy as busy:
         # The refusal ``-c`` gives for the same condition.
         raise SessionSelectionRefused(busy.reason, str(busy)) from None
@@ -254,10 +256,13 @@ def _pick(cwd: Path, sessions_root: Path | None) -> SessionCandidate | None:
     rows: dict[Path, SessionCandidate] = {}
     for candidate in here + everywhere:
         shown = rows.setdefault(candidate.listed, candidate)
-        if shown.session_id != candidate.session_id:
-            # Two scans saw different sessions at one path: never guess.
-            raise ValueError(
-                f"session changed while listing: {candidate.listed}; retry -r"
+        if _binding_of(shown) != _binding_of(candidate):
+            # The two scans saw one path bound differently (another
+            # session, or a migration activated or reversed between them):
+            # never guess which one a row means.
+            raise SessionSelectionRefused(
+                "stale",
+                f"session changed while listing: {candidate.listed}; run -r again",
             )
     chosen = pick_session(
         [_row(c) for c in here], [_row(c) for c in everywhere], str(cwd)
@@ -265,6 +270,10 @@ def _pick(cwd: Path, sessions_root: Path | None) -> SessionCandidate | None:
     if chosen is None:
         raise StartupSessionAborted("")
     return rows[chosen]
+
+
+def _binding_of(candidate: SessionCandidate) -> tuple[object, ...]:
+    return candidate.session_id, candidate.kind, candidate.generation
 
 
 def _row(candidate: SessionCandidate) -> SessionListEntry:
