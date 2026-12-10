@@ -129,6 +129,26 @@ Each normal transport call receives one logical attempt allowance; an
 adapter's bounded transport fallback stays inside it (Codex: at most three
 adapter transport starts). The native
 error classifier excludes billing failures and context overflow from reissue.
+Its patterns are pi-ai's at the 1.5.0 pin (`retry.ts`, `overflow.ts`; U61
+adds Zhipu's usage-limit code `1308` and LiteLLM's
+`ContextWindowExceededError`). pipy's error messages never carry the
+provider's prose, so the HTTP adapter runs the overflow and provider-limit
+patterns over the status and raw error body where it reads them and keeps
+only the label `provider_error_class` (`context_overflow` or `usage_limit`)
+in the result's metadata (DE45c-R2).
+
+There is no retry layer inside one attempt: `HarnessSettings.stream` is
+resolved but not applied, and every transport call is one stored durable
+attempt. The ordinary durable print, JSON and TUI routes map
+`retry.provider.maxRetries` (Pi's provider/SDK retries) over
+`retry.maxRetries` onto the generation's retries, so the transport sees
+`1 + retries` calls, each with its stored error entry;
+`tests/durable/test_de45c_r2_classifiers.py` counts them at the wire on
+Memory, SQLite and reopened SQLite. Pi 1.5.0 retries inside one attempt when
+`stream.maxRetries` is set (`retryProviderRequest`, unstored, up to
+`(1 + stream.maxRetries)(1 + retry.maxRetries)` calls); honouring it needs
+the frozen stream options in the request checkpoint and is left to its own
+slice (DE45c-R5).
 
 A running request or poll recovered with a restart count consumes its stored
 one-based attempt. A single Session commit converts any stored text and thinking

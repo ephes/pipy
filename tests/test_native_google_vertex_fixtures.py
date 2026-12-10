@@ -293,6 +293,8 @@ def test_vertex_error_metadata_matches_golden(tmp_path: Path) -> None:
         "http_status": 429,
         "api_error_status": "RESOURCE_EXHAUSTED",
         "api_error_code": "429",
+        # Pi does not retry a "Quota exceeded" body (U61 label, no prose).
+        "provider_error_class": "usage_limit",
     }
 
 

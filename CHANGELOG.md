@@ -2696,6 +2696,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- Durable and ordinary provider error classification matches pi-ai 1.5.0
+  (U61, DE45c-R2): a Zhipu/Z.ai usage-limit error (code `1308`) and every
+  other provider-limit body such as a Google `Quota exceeded` 429 are no
+  longer retried, LiteLLM's `ContextWindowExceededError`, z.ai's `Prompt
+  exceeds max length` and any HTTP 413 count as context overflow and
+  compact, and the retry patterns gain Pi's newer gateway, HTTP/2 and
+  capacity wording while status codes no longer match inside longer
+  numbers. The HTTP adapter classifies the raw error body and keeps only
+  the label `provider_error_class`, never the body's text. See
+  `docs/durable-sleep-retry.md#native-provider-settings-and-recovery`.
 - A durable run with a pending unoffered tool call (an inspection of the
   live store) is no longer reported held: `resume` drives it to its
   `tool_unavailable` result instead of stopping, and the ordinary SDK's

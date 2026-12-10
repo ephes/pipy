@@ -7,8 +7,8 @@ Zechner; see UPSTREAM-LICENSE.txt.
 
 A provider answer that fails with a context overflow (pi-ai
 ``isContextOverflow``, its error-message case: native
-``is_context_overflow_error_text`` over the text the retry classification
-reads) is never retried (DE17). When the request was not already preceded
+``is_context_overflow_result``, the HTTP adapter's label of the error body or
+the text the retry classification reads) is never retried (DE17). When the request was not already preceded
 by a compaction of this generation (``compacted`` on the request frame),
 the compaction policy of the request's model is enabled and range selection
 finds a cut in the request's context, the commit that classifies the
@@ -31,12 +31,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from pipy_harness.native.agent.provider_retry import (
-    is_context_overflow_error_text,
-    retry_error_text,
-)
+from pipy_harness.native.agent.provider_retry import is_context_overflow_result
 from pipy_harness.native.agent.provider_turn import ProviderTurnOutcome
-from pipy_harness.status import HarnessStatus
 
 from .generation_backoff import GenerationAttempt
 from .generation_tasks import GENERATION_VERSION, generation_row
@@ -60,13 +56,7 @@ def overflows(outcome: ProviderTurnOutcome) -> bool:
     """Pi ``isContextOverflow`` for a failed answer (no silent overflow:
     Pi's generation passes no context window)."""
     result = outcome.result
-    return (
-        result is not None
-        and result.status is HarnessStatus.FAILED
-        and is_context_overflow_error_text(
-            retry_error_text(result), result.provider_name
-        )
-    )
+    return result is not None and is_context_overflow_result(result)
 
 
 async def overflow_compaction(

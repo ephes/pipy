@@ -585,13 +585,18 @@ class ProviderHTTPError(Exception):
         Builds ``{"http_status": code}`` metadata, best-effort decodes the error
         body and lifts each :class:`ApiErrorField` in ``api_error_fields`` into
         the metadata, and returns ``cls`` with the provider-labelled message. A
-        non-JSON error body is swallowed (metadata keeps only the status).
+        non-JSON error body is swallowed (metadata keeps only the status and
+        the label). Pi's overflow and provider-limit classifiers run over the
+        status and the raw body; only their label is kept
+        (``provider_error_class``), never the body's prose (U61).
         """
 
         metadata: dict[str, Any] = {"http_status": exc.code}
+        raw = exc.read()
+        metadata.update(_provider_error_label(exc.code, raw))
         try:
             body = decode_json_object(
-                exc.read(), error_class=cls, provider_label=cls.provider_label
+                raw, error_class=cls, provider_label=cls.provider_label
             )
         except ProviderHTTPError:
             body = {}
@@ -609,6 +614,29 @@ class ProviderHTTPError(Exception):
             f"{cls.provider_label} request failed with HTTP status {exc.code}.",
             metadata=metadata,
         )
+
+
+# Classify at most this much of an error body; Pi's patterns sit near its start.
+_ERROR_LABEL_BYTES = 64 * 1024
+
+
+def _provider_error_label(status: int, raw: object) -> dict[str, str]:
+    """``{"provider_error_class": label}`` for Pi's classification of
+    ``"<status> <body>"`` (the text its SDK error carries), else empty; the
+    text itself is discarded."""
+
+    from pipy_harness.native.agent.provider_retry import (
+        PROVIDER_ERROR_CLASS,
+        classify_provider_error_text,
+    )
+
+    body = (
+        raw[:_ERROR_LABEL_BYTES].decode("utf-8", "replace")
+        if isinstance(raw, bytes)
+        else ""
+    )
+    label = classify_provider_error_text(f"{status} {body}".rstrip())
+    return {} if label is None else {PROVIDER_ERROR_CLASS: label}
 
 
 def _transport_retry_metadata(exc: BaseException) -> dict[str, Any]:
