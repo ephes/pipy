@@ -602,6 +602,11 @@ def test_a_command_still_held_after_the_sample_or_logged_late_overlaps_it(
     monkeypatch.setattr(drv, "_pool_log", lambda pool, a, b: [mine])
     blind = drv.pool_evidence("/pool", "slot-0.lock", alone, since, until)
     assert blind["unproven"] == ["no pool status after the sample"]
+    # heavy-slot gone from PATH after the sample: no status, not an empty pool.
+    monkeypatch.setattr(drv, "_pool_status", lambda pool: None)
+    gone = drv.pool_evidence("/pool", "slot-0.lock", alone, since, until)
+    assert gone["unproven"] == ["no pool status after the sample"]
+    assert drv.overlapped({"slot": "slot-0.lock", **gone})
 
 
 def test_only_samples_before_the_proof_may_lack_it() -> None:
@@ -627,3 +632,18 @@ def test_ancestor_pids_keeps_what_it_knows_when_ps_fails(
 
     monkeypatch.setattr(drv.subprocess, "run", refused)
     assert drv.ancestor_pids() >= {os.getpid(), os.getppid()} - {1}
+
+
+def test_an_unslotted_sample_is_counted_as_overlapped_not_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "samples.jsonl"
+    monkeypatch.delenv("HEAVY_SLOT_HELD", raising=False)
+    monkeypatch.delenv("HEAVY_SLOT_HELD_DIR", raising=False)
+    drv.measure("de27f-write-tail/memory/0", "HEAD", out, 60.0)
+    monkeypatch.setenv("HEAVY_SLOT_HELD", "slot-0.lock")
+    monkeypatch.setenv("HEAVY_SLOT_HELD_DIR", str(tmp_path))
+    monkeypatch.setattr(drv, "_pool_status", lambda pool: None)
+    drv.measure("de27f-write-tail/memory/0", "HEAD", out, 60.0)
+    cell = drv.aggregate(drv.load_samples(out))["cells"]["de27f-write-tail/memory/0"]
+    assert (cell["samples"], cell["overlapped"], cell["quiet"]) == (2, 2, 0)

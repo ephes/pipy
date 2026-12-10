@@ -888,16 +888,18 @@ def pool_evidence(
     ``LOG_SETTLE_S`` apart give the same lists, at most ``LOG_READS`` times;
     a log that keeps changing leaves the sample unproven. A command that
     started and ended within the sample and whose line the writer lost (it
-    gives up on a log that hangs) is not seen; the load check is the
-    backstop for it.
+    gives up on a log that hangs) or wrote later than those reads is not
+    seen; the load check is the backstop for it.
     """
     ancestors = ancestor_pids()
     unproven: list[str] = []
     try:
-        status_at_end = _pool_status(pool) or {}
+        read = _pool_status(pool)
     except (OSError, subprocess.SubprocessError, ValueError):
-        status_at_end = {}
+        read = None
+    if read is None:
         unproven.append("no pool status after the sample")
+    status_at_end = read or {}
     held_at_end = [
         f"{slot['slot']}: {slot.get('holder', '')}".rstrip()
         for slot in status_at_end.get("slot_states", [])
@@ -1046,10 +1048,16 @@ def measure(cell_id: str, ref: str, samples: Path, timeout: float) -> dict[str, 
             slot=None,
             held_at_start=[],
             started_during=[],
+            held_at_end=[],
             unproven=["not run in a heavy-slot slot"],
         )
     elif pool_status is None:
-        heavy.update(held_at_start=[], started_during=[], unproven=["no pool status"])
+        heavy.update(
+            held_at_start=[],
+            started_during=[],
+            held_at_end=[],
+            unproven=["no pool status"],
+        )
     else:
         heavy.update(pool_evidence(pool, own_slot, pool_status, since, until))
     record: dict[str, Any] = {

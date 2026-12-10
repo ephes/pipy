@@ -290,12 +290,14 @@ Decisions taken in DE45a2:
    process or one of its parents (heavy-slot logs the pid of the command
    it runs). After the sample it reads the status again (`held_at_end`)
    and reads the log until two reads one second apart agree (at most five
-   reads; a log that keeps changing, or a failed status, is unproven,
+   reads; a log that keeps changing, or a missing or failed status, is unproven,
    and the measurement is kept). A sample with anything in `unproven` or
    `held_at_end` is overlapped. Limit: a command that starts and ends
    within the sample and whose log line heavy-slot's detached writer
-   loses (it gives up on a hanging log) is not seen; the load check is
-   the backstop. The evening samples (all before 22:00 UTC on
+   loses (it gives up on a hanging log) or writes later than those reads
+   is not seen; the log has no completion signal, and the load check is
+   the backstop (decision of re-review 3: marking every sample unproven
+   for it would leave no baseline at all). The evening samples (all before 22:00 UTC on
    2026-12-10) were recorded before this check and carry neither list;
    they stay as recorded (decision: they were taken in exclusive slots
    on atlas under the procedure above, and re-measuring is DE45a2's next
