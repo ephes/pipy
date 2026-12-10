@@ -1157,11 +1157,17 @@ Without the change the fixture and its manifest do not exist.
     at a point the seed's generator picks, the fourth never, and none once
     the outcome is stored (the reopen returns it and passes no point;
     review round 2), so some seeds are killed two or three times. How a run
-    batches its journal commits can vary, and a rerun passes fewer
-    admissions and more deliveries (review round 1), so a point an attempt
-    does not reach is cut at the outcome's commit: every scheduled kill
-    happens, and the first attempt dies at its point (or, for a `journal`
-    point, at the outcome's commit).
+    batches its journal commits can vary, and a rerun admits only the calls
+    it launches (a held call that reattaches to an earlier key reports an
+    admission too), journals only what is new and delivers its replayed
+    results again (review rounds 1 and 3), so a point an attempt does not
+    reach is cut at the outcome's commit: every scheduled kill happens, the
+    trace must show that the attempt passed fewer points of that kind, and
+    the first attempt dies at its point (or, for a `journal` point, at the
+    outcome's commit). The reference run must pass the schedule's
+    admissions, deliveries and outcome exactly, and its journal commits
+    exactly for the sequential script (each count commit gates its next
+    call) and at most two fewer for the others (review round 3).
   - *"Running at the kill"* is a nested child whose row is not terminal
     after the kill and whose tool run started in the killed attempt; each
     such kill allows that value one more run (`echo` is replay-safe). Every

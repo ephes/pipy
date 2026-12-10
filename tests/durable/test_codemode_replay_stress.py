@@ -75,6 +75,9 @@ KILL_EVENTS = ("journal", "delivered", "admission", "result")
 SEEDS = 30
 MEMORY_SEEDS = 6
 MAX_ATTEMPTS = 4
+# How many fewer journal commits a run of a script whose results and counts
+# can share a commit may make than its schedule lists.
+JOURNAL_SLACK = 2
 # The chance that an attempt after the first is killed again.
 KILL_AGAIN = 1 / 3
 
@@ -430,6 +433,12 @@ def test_sigkills_at_seeded_points_end_with_the_uninterrupted_output(
     # The schedule is the uninterrupted run's; 30 seeds cover all of it.
     for kind in ("admission", "delivered", "result"):
         assert ref.points[kind] == POINTS[script][kind], ref
+    # Each count commit of the sequential script gates its next call, so its
+    # journal commits are fixed; the others may share a commit between a
+    # result and a count that arrive together.
+    journal = POINTS[script]["journal"]
+    low = journal if script == "sequential" else journal - JOURNAL_SLACK
+    assert low <= ref.points.get("journal", 0) <= journal, ref
     assert 10 <= len(points) <= SEEDS
     rng = random.Random(f"{script}:{seed}")
     path = tmp_path / "session.sqlite"
@@ -456,16 +465,22 @@ def test_sigkills_at_seeded_points_end_with_the_uninterrupted_output(
             assert not again, f"{where}: answered calls ran again: {again}"
         if kill is not None:
             # A scheduled kill happens: at its point, or at the outcome's
-            # commit when the attempt passes fewer points of its kind (a
-            # different batching of journal commits; a rerun admits only
-            # what was not admitted before and also delivers replayed
-            # results). The first attempt runs the whole script, so only
-            # its journal points may move.
+            # commit when the attempt passed fewer points of that kind. A
+            # run may batch its journal commits otherwise; a rerun admits
+            # only the calls it launches (a held call that reattaches to an
+            # earlier key reports an admission too), journals only what is
+            # new, and delivers the replayed results again, so where its
+            # points fall differs from the first attempt's. The first
+            # attempt runs the whole script, so only its journal points may
+            # move.
             assert killed, where
             (marker,) = [value for event, value in events if event == "killed"]
+            passed = sum(1 for event, _value in events if event == kill[0])
             assert tuple(marker) == kill or (
-                marker[0] == "result" and (attempt > 0 or kill[0] == "journal")
-            ), f"{where}: killed at {marker}"
+                marker[0] == "result"
+                and passed < kill[1]
+                and (attempt > 0 or kill[0] == "journal")
+            ), f"{where}: killed at {marker} after {passed} {kill[0]} events"
         if not killed:
             break
         kills.append(kill)
