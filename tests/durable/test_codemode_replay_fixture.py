@@ -30,12 +30,12 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import importlib.util
 import json
 import os
 import re
 import subprocess
 import threading
-import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -435,36 +435,51 @@ def test_the_journal_fixtures_differences_carry_over_unchanged():
         assert ours[key] == difference, key
 
 
+def _imported(path: Path, package: str) -> list[str]:
+    """Every module name an import in ``path`` may load (``from a import b``
+    may load ``a.b``)."""
+    names: list[str] = []
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names += [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and (package or not node.level):
+            dots = "." * node.level
+            base = importlib.util.resolve_name(dots + (node.module or ""), package)
+            names += [base, *(f"{base}.{alias.name}" for alias in node.names)]
+    return names
+
+
+def _loaded(name: str) -> list[tuple[Path, str]]:
+    """The files under ``tests`` Python loads for ``name`` (the module and its
+    parent packages), each with its package, on the ``sys.path`` pytest set
+    up."""
+    files: list[tuple[Path, str]] = []
+    parts = name.split(".")
+    for end in range(1, len(parts) + 1):
+        try:
+            spec = importlib.util.find_spec(".".join(parts[:end]))
+        except (ImportError, ValueError):
+            break
+        if spec is None:
+            break
+        origin = Path(spec.origin).resolve() if spec.origin else None
+        if origin and origin.is_file() and origin.is_relative_to(ROOT / "tests"):
+            files.append((origin, spec.parent or ""))
+    return files
+
+
 def _test_inputs() -> set[str]:
     """The fixture and stress tests and every module under ``tests`` they
     import, directly or through another."""
-    # Where a test import resolves: the test directories pytest puts on
-    # ``sys.path`` and the ``pythonpath`` the project's pytest config adds.
-    config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    extra = config["tool"]["pytest"]["ini_options"].get("pythonpath", [])
-    bases = [ROOT / "tests/durable", ROOT / "tests", *(ROOT / path for path in extra)]
+    here = Path(__file__).resolve()
     found: set[Path] = set()
-    todo = [Path(__file__), Path(__file__).with_name("test_codemode_replay_stress.py")]
+    todo = [(here, ""), (here.with_name("test_codemode_replay_stress.py"), "")]
     while todo:
-        path = todo.pop()
-        if path in found:
-            continue
-        found.add(path)
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            names: list[str] = []
-            if isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-                names = [node.module]
-            elif isinstance(node, ast.Import):
-                names = [alias.name for alias in node.names]
-            for name in names:
-                top = name.split(".")[0]
-                for base in bases:
-                    if (base / top).is_dir():
-                        todo.extend(sorted((base / top).rglob("*.py")))
-                        break
-                    if (base / f"{top}.py").exists():
-                        todo.append(base / f"{top}.py")
-                        break
+        path, package = todo.pop()
+        if path not in found:
+            found.add(path)
+            for name in _imported(path, package):
+                todo += _loaded(name)
     return {str(path.relative_to(ROOT)) for path in found}
 
 
