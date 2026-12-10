@@ -23,8 +23,10 @@ of seed ``n`` is the ``(n mod E)``-th of the ``E`` points (from 0), so 30
 seeds cover every point of each script; later attempts are killed again or
 not as the seed's generator says (one in three), the fourth never, and none
 once the outcome is stored (a reopen then returns it and passes no point).
-A point an attempt does not reach (a run may batch its journal commits
-otherwise) is cut at the outcome's commit, so every scheduled kill happens.
+Only kinds whose number the script fixes are scheduled (journal commits
+only for the sequential script), so the first attempt dies exactly at its
+point; a rerun may pass fewer points of a kind and is then cut at the
+outcome's commit, so every scheduled kill happens.
 The seed is printed and is part of the test id, so a failure reproduces
 with ``-k``.
 
@@ -75,20 +77,20 @@ KILL_EVENTS = ("journal", "delivered", "admission", "result")
 SEEDS = 30
 MEMORY_SEEDS = 6
 MAX_ATTEMPTS = 4
-# How many fewer journal commits a run of a script whose results and counts
-# can share a commit may make than its schedule lists.
-JOURNAL_SLACK = 2
 # The chance that an attempt after the first is killed again.
 KILL_AGAIN = 1 / 3
 
-# The kill points each script's uninterrupted run passes, by kind. The
-# admissions, deliveries and the outcome are fixed by the script; the
-# journal commits are what the reference runs show (results and counts
-# that arrive together share a commit, so a run may have fewer).
+# The kill points each script's uninterrupted run passes, by kind: only
+# kinds whose number the script fixes. Admissions, deliveries and the
+# outcome are fixed for every script; journal commits only for the
+# sequential one, where each count commit gates its next call and each
+# result is committed before the script can go on. Submitted calls can
+# share a commit between results and counts that arrive together, so their
+# scripts are cut at the delivery right after a result's journal commit.
 POINTS = {
-    "mixed": {"admission": 4, "delivered": 6, "journal": 12, "result": 1},
+    "mixed": {"admission": 4, "delivered": 6, "result": 1},
     "sequential": {"admission": 3, "delivered": 3, "journal": 6, "result": 1},
-    "submitted": {"admission": 3, "delivered": 4, "journal": 8, "result": 1},
+    "submitted": {"admission": 3, "delivered": 4, "result": 1},
 }
 
 SCRIPTS = {
@@ -431,15 +433,9 @@ def test_sigkills_at_seeded_points_end_with_the_uninterrupted_output(
     ref = uninterrupted(script)
     points = schedule(script)
     # The schedule is the uninterrupted run's; 30 seeds cover all of it.
-    for kind in ("admission", "delivered", "result"):
-        assert ref.points[kind] == POINTS[script][kind], ref
-    # Each count commit of the sequential script gates its next call, so its
-    # journal commits are fixed; the others may share a commit between a
-    # result and a count that arrive together.
-    journal = POINTS[script]["journal"]
-    low = journal if script == "sequential" else journal - JOURNAL_SLACK
-    assert low <= ref.points.get("journal", 0) <= journal, ref
-    assert 10 <= len(points) <= SEEDS
+    for kind, count in POINTS[script].items():
+        assert ref.points[kind] == count, ref
+    assert len(points) <= SEEDS
     rng = random.Random(f"{script}:{seed}")
     path = tmp_path / "session.sqlite"
     extra: Counter[str] = Counter()
@@ -464,22 +460,18 @@ def test_sigkills_at_seeded_points_end_with_the_uninterrupted_output(
             again = set(ran_now) & {json.dumps(v) for v in before.answered()}
             assert not again, f"{where}: answered calls ran again: {again}"
         if kill is not None:
-            # A scheduled kill happens: at its point, or at the outcome's
-            # commit when the attempt passed fewer points of that kind. A
-            # run may batch its journal commits otherwise; a rerun admits
-            # only the calls it launches (a held call that reattaches to an
-            # earlier key reports an admission too), journals only what is
-            # new, and delivers the replayed results again, so where its
-            # points fall differs from the first attempt's. The first
-            # attempt runs the whole script, so only its journal points may
-            # move.
+            # A scheduled kill happens. The first attempt runs the whole
+            # script and dies at its point. A rerun admits only the calls it
+            # launches (a held call that reattaches to an earlier key
+            # reports an admission too), journals only what is new and
+            # delivers the replayed results again, so it may pass fewer
+            # points of a kind: then it dies at the outcome's commit, and
+            # its trace shows that it passed fewer.
             assert killed, where
             (marker,) = [value for event, value in events if event == "killed"]
             passed = sum(1 for event, _value in events if event == kill[0])
             assert tuple(marker) == kill or (
-                marker[0] == "result"
-                and passed < kill[1]
-                and (attempt > 0 or kill[0] == "journal")
+                attempt > 0 and marker[0] == "result" and passed < kill[1]
             ), f"{where}: killed at {marker} after {passed} {kill[0]} events"
         if not killed:
             break

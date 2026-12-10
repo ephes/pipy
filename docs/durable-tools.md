@@ -1294,8 +1294,8 @@ from the pinned start and handing it the results it got before. In short:
 Evidence: the restart stress test
 (`tests/durable/test_codemode_replay_stress.py`: three scripts that mix
 sequential and submitted tool calls, discovery globals, clock and
-randomness, SIGKILLed at 30 seeded points each on SQLite after a journal
-or count commit, a delivery, an admission or the outcome, and rerun after
+randomness, SIGKILLed with 30 seeds each on SQLite after a journal or
+count commit, a delivery, an admission or the outcome, and rerun after
 the reopen until the call settles; and seeded in-process reruns on Memory)
 ends every run with the uninterrupted output, each key admitted once and
 nothing admitted before the rerun's barrier passed. The native replay

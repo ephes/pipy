@@ -98,8 +98,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `docs/durable-telemetry.md`.
 - The durable `codemode` tool has a recovery guide and its restart
   evidence (DE36d): a stress test SIGKILLs scripts with sequential and
-  submitted tool calls, discovery globals, clock and randomness at 30
-  seeded points each and reruns them until the call settles, each ending
+  submitted tool calls, discovery globals, clock and randomness with 30
+  seeds each and reruns them until the call settles, each ending
   with the uninterrupted output and no tool run again for a finished
   call; the native replay fixture `codemode-replay-v1` pins Pi's restart
   and divergence cases on Memory and SQLite with the declared differences

@@ -1147,27 +1147,27 @@ Without the change the fixture and its manifest do not exist.
   - *Seeded kill points.* The kill points are the `_observe` events
     `journal` (result and count commits), `delivered`, `admission` and
     `result`, each named by its kind and occurrence (the second
-    `admission`). Each script has a fixed schedule (`POINTS`: how many of
-    each kind its uninterrupted run passes, listed kind by kind; the test
-    checks the admissions, deliveries and outcome against the reference
-    run), so a seed names the same point on every run (review round 2).
-    Seed `n`'s first attempt dies at the `(n mod E)`-th of the `E` points
-    (from 0), so 30 seeds cover every point of each script (each has at
-    most 30); each later attempt dies again with probability one in three
-    at a point the seed's generator picks, the fourth never, and none once
-    the outcome is stored (the reopen returns it and passes no point;
-    review round 2), so some seeds are killed two or three times. How a run
-    batches its journal commits can vary, and a rerun admits only the calls
+    `admission`). Each script has a fixed schedule (`POINTS`, listed kind
+    by kind) of the kinds whose number the script fixes, checked against
+    its reference run, so a seed names the same point on every run (review
+    round 2): admissions, deliveries and the outcome for every script, and
+    journal commits only for the sequential one, where each count commit
+    gates the next call. Submitted calls can share a journal commit between
+    results and counts that arrive together, so the number of commits is
+    not fixed (review rounds 3 and 4); those scripts are cut at the
+    delivery that follows a result's journal commit instead (simplified in
+    round 4 instead of bounding the batching). Seed `n`'s first attempt
+    dies exactly at the `(n mod E)`-th of the `E` points (from 0), so 30
+    seeds cover every point of each script (13, 8 and 11 points); each
+    later attempt dies again with probability one in three at a point the
+    seed's generator picks, the fourth never, and none once the outcome is
+    stored (the reopen returns it and passes no point; review round 2), so
+    some seeds are killed two or three times. A rerun admits only the calls
     it launches (a held call that reattaches to an earlier key reports an
     admission too), journals only what is new and delivers its replayed
-    results again (review rounds 1 and 3), so a point an attempt does not
-    reach is cut at the outcome's commit: every scheduled kill happens, the
-    trace must show that the attempt passed fewer points of that kind, and
-    the first attempt dies at its point (or, for a `journal` point, at the
-    outcome's commit). The reference run must pass the schedule's
-    admissions, deliveries and outcome exactly, and its journal commits
-    exactly for the sequential script (each count commit gates its next
-    call) and at most two fewer for the others (review round 3).
+    results again (review rounds 1 and 3), so a point a rerun does not
+    reach is cut at the outcome's commit and its trace must show that it
+    passed fewer points of that kind: every scheduled kill happens.
   - *"Running at the kill"* is a nested child whose row is not terminal
     after the kill and whose tool run started in the killed attempt; each
     such kill allows that value one more run (`echo` is replay-safe). Every

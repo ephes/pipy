@@ -21,7 +21,7 @@
     "src/pipy_harness/native/durable/codemode_tool.py": "1dd3f73335c90a78cdfec34080d14161449afbd5a22b29f014c0f008b52ad91a",
     "src/pipy_harness/native/durable/tool_nested.py": "de72d5a8d5547baed3a43138527146efc75d452d274bcbc52b7f49d71f95671f",
     "tests/durable/test_codemode_replay_fixture.py": "27de2f4a0c3cf9a2a2ce8fbfb3238d1c40c7138aab065ed9b0d347f27d41ebe8",
-    "tests/durable/test_codemode_replay_stress.py": "29f57ed80699581f0a7db295cc1b57254346f5f412783be04cfcef3a357b4bea",
+    "tests/durable/test_codemode_replay_stress.py": "a81021a6e7db7ae74ab275c13c9c34505d74f1ccd205dbeadcd18aa2a87c7b1d",
     "tests/durable/test_durable_codemode_release.py": "36545357c91c5487d59959c9d64f0cb27d8792e6e3b1b1bc0a3daf34df49d79d",
     "tests/durable/test_durable_codemode_replay.py": "977220232996fd6b70484c37d369b4f1be5a192651f3afaadf0273efc52d3eb5",
     "tests/fixtures/durable/codemode-replay-v1.expected.json": "324a8468a561432f2eae23189755e062c693c9fd8ef0cb219b1d29b1b970bac6"
