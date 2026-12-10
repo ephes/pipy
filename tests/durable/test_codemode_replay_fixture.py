@@ -28,14 +28,12 @@ without the variable, and rehash the manifests.
 
 from __future__ import annotations
 
-import ast
 import hashlib
-import importlib
-import importlib.util
 import json
 import os
 import re
 import subprocess
+import sys
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -436,71 +434,51 @@ def test_the_journal_fixtures_differences_carry_over_unchanged():
         assert ours[key] == difference, key
 
 
-def _imported(path: Path, package: str) -> list[str]:
-    """Every module name an import statement in ``path`` loads, also one
-    inside a function: the fixture may call it."""
-    names: list[str] = []
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-        if isinstance(node, ast.Import):
-            names += [alias.name for alias in node.names]
-        elif isinstance(node, ast.ImportFrom) and (package or not node.level):
-            dots = "." * node.level
-            base = importlib.util.resolve_name(dots + (node.module or ""), package)
-            names += [base]
-            names += [
-                f"{base}.{alias.name}"
-                for alias in node.names
-                if _loads_submodule(base, alias.name)
-            ]
-    return names
+# Run in a fresh interpreter on pytest's ``sys.path``: imports the two test
+# modules, then runs every import statement (also one inside a function: the
+# fixture may call it) of each loaded module under ``tests``, in a copy of
+# that module's namespace, until nothing new loads; prints the loaded files
+# under ``tests``. Python itself decides what an import loads.
+_LOADED = """
+import ast, json, sys
+from pathlib import Path
+tests = Path(sys.argv[1])
+sys.path[:] = json.loads(sys.argv[2])
+import test_codemode_replay_fixture, test_codemode_replay_stress
 
+def ours():
+    return {
+        name: module
+        for name, module in list(sys.modules.items())
+        if getattr(module, "__file__", None)
+        and Path(module.__file__).resolve().is_relative_to(tests)
+    }
 
-def _loads_submodule(package: str, name: str) -> bool:
-    """Whether ``from package import name`` loads ``package.name``: as in
-    Python, only when ``package`` is a package and ``name`` is not one of its
-    attributes, or is the submodule itself."""
-    try:
-        module = importlib.import_module(package)
-    except ImportError:
-        return False
-    if not hasattr(module, "__path__"):
-        return False
-    value = getattr(module, name, None)
-    return value is None or getattr(value, "__name__", None) == f"{package}.{name}"
-
-
-def _loaded(name: str) -> list[tuple[Path, str]]:
-    """The files under ``tests`` Python loads for ``name`` (the module and its
-    parent packages), each with its package, on the ``sys.path`` pytest set
-    up."""
-    files: list[tuple[Path, str]] = []
-    parts = name.split(".")
-    for end in range(1, len(parts) + 1):
-        try:
-            spec = importlib.util.find_spec(".".join(parts[:end]))
-        except (ImportError, ValueError):
-            break
-        if spec is None:
-            break
-        origin = Path(spec.origin).resolve() if spec.origin else None
-        if origin and origin.is_file() and origin.is_relative_to(ROOT / "tests"):
-            files.append((origin, spec.parent or ""))
-    return files
+done = set()
+while todo := {name: module for name, module in ours().items() if name not in done}:
+    for name, module in todo.items():
+        done.add(name)
+        tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                code = compile(ast.Module([node], []), module.__file__, "exec")
+                exec(code, dict(vars(module)))
+print(json.dumps(sorted(str(Path(m.__file__).resolve()) for m in ours().values())))
+"""
 
 
 def _test_inputs() -> set[str]:
     """The fixture and stress tests and every module under ``tests`` they
     import, directly or through another."""
-    here = Path(__file__).resolve()
-    found: set[Path] = set()
-    todo = [(here, ""), (here.with_name("test_codemode_replay_stress.py"), "")]
-    while todo:
-        path, package = todo.pop()
-        if path not in found:
-            found.add(path)
-            for name in _imported(path, package):
-                todo += _loaded(name)
-    return {str(path.relative_to(ROOT)) for path in found}
+    tests = ROOT / "tests"
+    loaded = subprocess.run(
+        [sys.executable, "-c", _LOADED, str(tests), json.dumps(sys.path)],
+        capture_output=True,
+        check=True,
+        text=True,
+        timeout=120,
+    )
+    return {str(Path(path).relative_to(ROOT)) for path in json.loads(loaded.stdout)}
 
 
 def test_the_closure_pins_every_test_input():
