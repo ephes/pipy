@@ -832,7 +832,10 @@ Implementation choices, recorded without an owner question:
     output, so one live case per stored shape and one replay of the
     script-level cases pin both.
 41. **Fixtures.** Both rewritten (version 2, the prelude hash, `details`),
-    with `durationMs` masked as real time; `error-properties` retired for
+    with `durationMs` masked as real time, and the replay fixture's
+    fingerprint divergence checks the fingerprint once its run accepted
+    its first call, so its rows are the same on every run (review round
+    2); `error-properties` retired for
     `error-property-spelling` and `call-rows`, `module-version` and
     `result-and-store` updated; every manifest pinning a changed file
     rehashed.

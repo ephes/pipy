@@ -66,6 +66,7 @@ from test_durable_codemode_replay import (
 )
 from test_durable_codemode_tool import needs_runtime, nested_keys, runs
 
+from pipy_harness.native.codemode import deterministic
 from pipy_harness.native.durable.codemode_docs import result_text
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -219,6 +220,9 @@ class Scenario:
     first_opens_gate: Callable[[str, Any], bool] | None = None
     # The stored text a divergence ends with.
     diverges: str | None = None
+    # The rerun's fingerprint check waits until its run accepted a call, so
+    # the outcome's call rows (DE37b) list that call on every run.
+    checks_after_a_call: bool = False
 
 
 SCENARIOS: dict[str, Scenario] = {
@@ -289,6 +293,7 @@ SCENARIOS: dict[str, Scenario] = {
         _another_fingerprint,
         diverges="The script cannot resume: the sandbox changed since it started "
         "(another sandbox -> <fingerprint>).",
+        checks_after_a_call=True,
     ),
     "diverged-ended-early": Scenario(
         ENDS_EARLY,
@@ -519,6 +524,22 @@ def test_the_pi_sources_and_cases_are_the_pinned_ones():
 # -- the reruns -----------------------------------------------------------------------------
 
 
+def check_after_a_call(monkeypatch: pytest.MonkeyPatch, port: Attempts) -> None:
+    """Hold the rerun's ``_Started`` event until its run accepted a call
+    (the guest sends its first call before it waits for a reply)."""
+    real_dispatch = deterministic._dispatch
+
+    def dispatch(channel: Any, callbacks: Any, event: object) -> None:
+        if isinstance(event, deterministic._Started) and port.phase == "rerun":
+            for _ in range(3000):
+                if channel._run_ref.unanswered() or channel.finished.is_set():
+                    break
+                threading.Event().wait(0.01)
+        real_dispatch(channel, callbacks, event)
+
+    monkeypatch.setattr(deterministic, "_dispatch", dispatch)
+
+
 @needs_runtime
 @pytest.mark.parametrize("name", sorted(SCENARIOS))
 def test_the_rerun_traces(rig, tmp_path, monkeypatch, gate, name):
@@ -551,6 +572,8 @@ def test_the_rerun_traces(rig, tmp_path, monkeypatch, gate, name):
 
     port = Attempts(tmp_path, cut, between, after=after)
     port.rerun_hook = rerun_hook
+    if scenario.checks_after_a_call:
+        check_after_a_call(monkeypatch, port)
     result = rig.run(scenario.code, port)
     # The stored outcome as stored, its ``details`` included (DE37b).
     (stored,) = [v for p, e, v in port.events if p == "rerun" and e == "result"]

@@ -772,7 +772,15 @@
         ],
         "isError": true,
         "details": {
-          "calls": []
+          "calls": [
+            {
+              "id": 1,
+              "name": "echo",
+              "args": "{\"v\":1}",
+              "status": "cancelled",
+              "durationMs": "<ms>"
+            }
+          ]
         }
       },
       "nestedKeys": [
