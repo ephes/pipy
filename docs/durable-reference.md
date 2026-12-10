@@ -2187,8 +2187,10 @@ uv run pytest -q tests/durable/test_codemode_output_comparison.py \
   tests/durable/test_codemode_output_phase.py
 ```
 
-The script checks the reference receipt and inventories, the runtime pin,
-the Pi sources and native closure of
+The script attests the reference as the parent phases do (a fresh,
+complete run with every required case equal, its archive, inventories,
+sources and dependencies), then checks the runtime pin, the Pi sources and
+native closure of
 `tests/fixtures/durable/codemode-output-v1.manifest.json`, then runs
 `scripts/durable_reference/codemode_output_capture.mts` over the cases of
 `codemode_output_cases.py` and compares its output with

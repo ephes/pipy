@@ -487,7 +487,13 @@ def without_output_dir(value: Any, found: Path | None) -> Any:
 
     if found is None:
         return value
-    return json.loads(json.dumps(value).replace(str(found), OUTPUT_DIR))
+    if isinstance(value, str):
+        return value.replace(str(found), OUTPUT_DIR)
+    if isinstance(value, list):
+        return [without_output_dir(item, found) for item in value]
+    if isinstance(value, dict):
+        return {key: without_output_dir(item, found) for key, item in value.items()}
+    return value
 
 
 def output_files(found: Path | None) -> dict[str, int]:

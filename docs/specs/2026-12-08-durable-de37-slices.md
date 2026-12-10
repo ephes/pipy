@@ -1069,11 +1069,15 @@ Implementation choices, recorded without an owner question:
     JSON check refuses lone surrogates; the phase script checks a copy with
     them as U+FFFD in the text blocks of `cut-astral-boundary`'s
     native-bound content alone (Pi's cut keeps half a pair there, which JSON
-    carries as an escape), so a lone surrogate anywhere else is invalid
-    evidence (exit 2). The shared check is unchanged (review round 1).
-    The script also requires a complete receipt (schema 2, `complete`) and
-    non-empty inventories that list the parent's pinned sources and the
-    phase's own at their digests (review round 1).
+    carries as an escape), so a lone surrogate anywhere else, an image
+    block's included, is invalid evidence (exit 2). The shared check is
+    unchanged (review rounds 1 and 2). The reference is attested as the
+    parent phases attest it (`attest_reference` of
+    `durable_reference_acceptance.py`: a fresh, complete run with every
+    required case equal, its archive, inventories, sources, adapters and
+    installed dependencies), and its source inventory must list the
+    phase's sources at their digests (review round 2 replaced round 1's own
+    receipt checks with it).
 48. **The native fixture.** `codemode-journal-v1` gains the scenario
     `store-image-cut` (`store()` of a value and a deletion, a tool call,
     an image, 200 lines under a budget of 50 tokens) and every
@@ -1081,7 +1085,8 @@ Implementation choices, recorded without an owner question:
     `pi.codemode.store` values after the receipt) and `outputFiles` (paths
     relative to the output directory, and sizes), with a local environment;
     the test checks that the call created at most one directory, nothing
-    else, and masks exactly that one as `<outputDir>` (review round 1). The
+    else, and masks exactly that one as `<outputDir>` in every string value
+    (review rounds 1 and 2). The
     SIGKILL cuts keep their traces (their script stores nothing and writes
     no file). The
     replay fixture's traces are unchanged; its manifest was rehashed
