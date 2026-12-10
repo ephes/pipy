@@ -149,7 +149,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 | DE39c | Submit spans and stored traces: the `telemetry` keyword of the public entry points (decision 3), `pi.durable.submit` for input, continue and write admissions with root/child/link relations, the carrier written to the submission and the run's task, queued, steer and in-turn links, entry and submission events after storage only, the report event and counter wired to DE39b's sink. | DE39a, DE39b | Implemented |
 | DE39d | Phase spans: `pi.durable.phase` under the task's stored trace, `resumed` after reopen, attempt, outcome and status, tool name and call ID, checkpoint and replay events, compaction and subagent parenting, the phase span carried to nested calls and providers' call sites (decision 3); the sentinel test (decision 10). | DE39c | Implemented |
 | DE39e | Metrics, lifetime and containment: phase duration, `tasks.active` counted at creation, load, terminal settlement, close and reopen; a throwing adapter at every call site reported as `host_error`/`telemetry` with the commit standing; a chaos adapter run that gives the same stored state as NOOP (decision 11); SIGKILL and reopen with the gauge and the resumed parents. | DE39d | Implemented |
-| DE39f | The pinned comparison, product wiring and docs: reference phase `telemetry-v1` (Pi's three test files as scenarios on Pi and native over the faux provider, normalized traces, events, metrics and reports compared, decision 12), the product hosts' report line (decision 8), `docs/durable-telemetry.md`; closes P40, U03, U34–U36. | DE39e | Open |
+| DE39f | The pinned comparison, product wiring and docs: reference phase `telemetry-v1` (Pi's three test files as scenarios on Pi and native over the faux provider, normalized traces, events, metrics and reports compared, decision 12), the product hosts' report line (decision 8), `docs/durable-telemetry.md`; closes P40, U03, U34–U36. | DE39e | Implemented |
 
 Order: a and b in parallel (b needs no spans: the report event and
 counter are wired in c); then c, d, e in order; f closes DE39. Each
@@ -910,6 +910,42 @@ committed fixture (0 equal, 1 mismatch, 2 invalid).
 P40, U03, U34, U35 and U36 pass with this phase; they close with the
 delivered revision's gates.
 
+### DE39f decisions (worker, 2026-12-10)
+
+- **Pi's side runs Pi's own tests.** The phase script copies a Vitest setup
+  file into the verified snapshot that wraps pi-telemetry's in-memory
+  recorder and `Harness.open`'s `onReport` and appends each test's
+  recorders and reports (without `error`) as one JSON line; every test of
+  the three files must pass. Reason: the capture is Pi's behaviour under
+  Pi's own assertions, with no hand-written Pi driver to drift.
+- **Native runs each case's steps** (`telemetry_comparison_native.py`),
+  where native has the mechanism, on Memory and SQLite; Memory and SQLite
+  give the same normalized result. The reopen case runs on SQLite for both
+  backends (Memory has nothing to reopen). Pi's codemode journal case is
+  Pi-only until DE36.
+- **Comparison as fact multisets** (decision 12): span facts (name,
+  attributes with remapped IDs, parent and link descriptors, events,
+  status), measurement sums and report facts. Reports compare kind and
+  fields, not the exception (its class and message are language-specific).
+  An `onWake` report counts once: how often a failing wake is retried
+  depends on how publications coalesce, in both runtimes.
+- **Declared differences are pinned by value per case**
+  (`telemetry-v1.declared.json`): the facts only one side has, with an ID
+  naming each reason. Reason: a mask would hide a regression inside a
+  masked field; a pinned value fails on any change. Eight cases are equal.
+- **The product line is a host-internal keyword.** The headless and TUI
+  hosts pass `_on_report` to the async product's create and open; the sync
+  SDK refuses it, RPC passes nothing (DE43). Headless writes the line only
+  in `--format text`: `--format json` keeps stderr empty on success, which
+  phase `headless-cli-v1` pins and Pi's CLI does.
+- **Closures.** `telemetry-v1` pins the telemetry and report modules, the
+  report line and the test files, not the whole durable package (its
+  pytest comparison reruns natively on every change); the product phases
+  whose computed closures reach `report_lines.py` pin it too.
+- **Coverage rows unchanged.** P40, U03 and U34–U36 stay as they are in
+  `coverage.json`; they close with the delivered revision's gates, as
+  DE40e's rows did.
+
 ## Evidence each slice brings
 
 | Slice | Memory | SQLite | Reopen | SIGKILL | Sentinels | Throwing adapter |
@@ -921,7 +957,7 @@ delivered revision's gates.
 | DE39e | lifetime | lifetime | gauge after reopen | gauge after kill | — | every call site, chaos = NOOP |
 | DE39f | Pi vs native | Pi vs native | Pi's reopen case | — | Pi's sentinel case | Pi's two cases |
 
-## Declared differences to Pi (expected; DE39f declares the final list)
+## Declared differences to Pi (final list, DE39f)
 
 - Python spelling of the contract and the explicit `telemetry` keyword
   instead of Chord's `Context` (decisions 2, 3).
@@ -949,4 +985,16 @@ delivered revision's gates.
   form is the package helper `run_span` (decision 2).
 - A faulted phase's error status carries a fixed message, not the fault's
   text (decision 10).
+- A generation settles a reply in its own `settle` phase (`request` ends
+  `next=settle`), a tool task's `call` phase ends `next=settle` where Pi's
+  ends `done`, and a compaction runs `select` then `summarize` where Pi's
+  ends in `select` (DE39d).
+- A gauge decrement is sent only for an increment that returned normally:
+  a throwing counter gives one `host_error` report fewer (DE39e).
+- Scenario shapes: tools through a directly admitted generation (an
+  ownerless conversation offers no tools), a steer held at the provider, an
+  in-turn input from a task phase into the host's conversation, the hook
+  case on `beforeProviderRequest` with one scheduler per Session.
+- Product report lines appear in headless `--format text` and the TUI
+  only (decision 8, DE39f decisions).
 - The codemode journal replay case waits for DE36.

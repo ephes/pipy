@@ -9,6 +9,7 @@ from collections.abc import Callable
 from typing import TypeVar
 
 from .generation_transport import owned_call
+from .reports import OnReport
 from .session_core import Session
 from .storage import Storage
 
@@ -34,7 +35,10 @@ class _Acquisition:
             session.request_close()
 
     def run(
-        self, opener: Callable[[], Storage], setup: Callable[[Session], None]
+        self,
+        opener: Callable[[], Storage],
+        setup: Callable[[Session], None],
+        on_report: OnReport | None = None,
     ) -> Session:
         raw = opener()
         session: Session | None = None
@@ -43,7 +47,7 @@ class _Acquisition:
                 abandoned = self.abandoned
             if abandoned or self.loop.is_closed():
                 raise asyncio.CancelledError
-            session = Session(raw)
+            session = Session(raw, on_report=on_report)
             with self.lock:
                 self.session = session
                 abandoned = self.abandoned
@@ -64,10 +68,12 @@ class _Acquisition:
 
 
 async def acquire(
-    opener: Callable[[], Storage], setup: Callable[[Session], None]
+    opener: Callable[[], Storage],
+    setup: Callable[[Session], None],
+    on_report: OnReport | None = None,
 ) -> Session:
     holder = _Acquisition()
-    body = owned_call(lambda: holder.run(opener, setup))
+    body = owned_call(lambda: holder.run(opener, setup, on_report))
     try:
         work = asyncio.create_task(body)
     except BaseException:

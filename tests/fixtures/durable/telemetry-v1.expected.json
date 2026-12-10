@@ -1,0 +1,727 @@
+{
+  "pin": "f9a26365568127461c47a07a37dcb42c140a3ac5",
+  "node": "v26.13.0",
+  "cases": {
+    "harness-reports: name the extension of a failing section or hook, and tell them from a failing environment builder": {
+      "spans": [],
+      "metrics": {},
+      "reports": [
+        "{\"callback\": \"env\", \"kind\": \"host_error\", \"task\": {\"conversationId\": \"conversation#1\", \"id\": \"task#1\", \"kind\": \"pi.generation\"}}",
+        "{\"extension\": \"hooks\", \"kind\": \"extension_error\", \"task\": {\"conversationId\": \"conversation#1\", \"id\": \"task#1\", \"kind\": \"pi.generation\"}}",
+        "{\"extension\": \"sections\", \"kind\": \"extension_error\", \"task\": {\"conversationId\": \"conversation#1\", \"id\": \"task#1\", \"kind\": \"pi.generation\"}}"
+      ],
+      "removed": {}
+    },
+    "harness-reports: name the extension whose definition ran, also after another one replaced it": {
+      "spans": [],
+      "metrics": {},
+      "reports": [
+        "{\"extension\": \"old-extension\", \"kind\": \"task_faulted\", \"reason\": \"threw\", \"task\": {\"conversationId\": \"conversation#1\", \"id\": \"task#1\", \"kind\": \"test.replaced\"}}"
+      ],
+      "removed": {}
+    },
+    "harness-reports: say which task reported a failure or faulted": {
+      "spans": [],
+      "metrics": {},
+      "reports": [
+        "{\"extension\": \"test\", \"kind\": \"task_error\", \"task\": {\"conversationId\": \"conversation#1\", \"id\": \"task#1\", \"kind\": \"test.faulty\"}}",
+        "{\"extension\": \"test\", \"kind\": \"task_faulted\", \"reason\": \"threw\", \"task\": {\"conversationId\": \"conversation#1\", \"id\": \"task#1\", \"kind\": \"test.faulty\"}}"
+      ],
+      "removed": {}
+    },
+    "harness-reports: tell extension, listener, wake, and timer failures from a failed Session": {
+      "spans": [],
+      "metrics": {},
+      "reports": [
+        "{\"callback\": \"onWake\", \"kind\": \"host_error\"}",
+        "{\"callback\": \"setTimer\", \"kind\": \"host_error\"}",
+        "{\"conversationId\": \"conversation#1\", \"extension\": \"wraps\", \"kind\": \"extension_error\"}",
+        "{\"kind\": \"listener_error\"}",
+        "{\"kind\": \"storage_failed\"}"
+      ],
+      "removed": {}
+    },
+    "harness-telemetry-options: accepts one adapter with optional propagation and metrics capabilities": {
+      "spans": [],
+      "metrics": {},
+      "reports": [],
+      "removed": {}
+    },
+    "harness-telemetry: attaches synchronous commit-listener reports to the active submission span": {
+      "spans": [
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"request\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#2\", \"entry.kind\": \"pi.assistant\"}], [\"pi.durable.submission\", {\"answer.entry_id\": \"entry#2\", \"status\": \"done\", \"submission.id\": \"submission#1\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"next=request\", \"phase\": \"prepare\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"request\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"conversation.id\": \"conversation#1\", \"result\": \"placed\", \"submission.id\": \"submission#1\", \"submission.type\": \"input\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#1\", \"entry.kind\": \"pi.user\"}], [\"pi.durable.report\", {\"type\": \"listener_error\"}]], \"links\": [], \"name\": \"pi.durable.submit\", \"parent\": null, \"status\": {\"status\": \"ok\"}}"
+      ],
+      "metrics": {
+        "[\"counter\", \"pi.durable.reports\", {\"type\": \"listener_error\"}]": {
+          "count": 1,
+          "sum": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"request\", \"task\": \"pi.generation\"}]": {
+          "count": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"next=request\", \"phase\": \"prepare\", \"task\": \"pi.generation\"}]": {
+          "count": 1
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"pi.generation\"}]": {
+          "count": 2,
+          "sum": 0
+        }
+      },
+      "reports": [
+        "{\"kind\": \"listener_error\"}"
+      ],
+      "removed": {
+        "metric pi.ai.cost": 1,
+        "metric pi.ai.first_chunk.duration": 1,
+        "metric pi.ai.request.duration": 1,
+        "metric pi.ai.tokens": 4,
+        "span pi.ai.request": 1
+      }
+    },
+    "harness-telemetry: counts an outside-span session failure without starting a span": {
+      "spans": [],
+      "metrics": {
+        "[\"counter\", \"pi.durable.reports\", {\"type\": \"storage_failed\"}]": {
+          "count": 1,
+          "sum": 1
+        }
+      },
+      "reports": [
+        "{\"kind\": \"storage_failed\"}"
+      ],
+      "removed": {}
+    },
+    "harness-telemetry: counts reports raised with a NOOP span without creating a root": {
+      "spans": [],
+      "metrics": {
+        "[\"counter\", \"pi.durable.reports\", {\"type\": \"listener_error\"}]": {
+          "count": 1,
+          "sum": 1
+        }
+      },
+      "reports": [
+        "{\"kind\": \"listener_error\"}"
+      ],
+      "removed": {}
+    },
+    "harness-telemetry: drops a report's own metric that throws, after onReport got the report": {
+      "spans": [],
+      "metrics": {},
+      "reports": [
+        "{\"kind\": \"listener_error\"}"
+      ],
+      "removed": {}
+    },
+    "harness-telemetry: emits entry and settlement events only after successful storage commits": {
+      "spans": [
+        "{\"attributes\": {}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#1\", \"entry.kind\": \"app.note\"}], [\"pi.durable.submission\", {\"status\": \"done\", \"submission.id\": \"submission#1\"}]], \"links\": [], \"name\": \"caller\", \"parent\": null, \"status\": {\"status\": \"ok\"}}"
+      ],
+      "metrics": {},
+      "reports": [],
+      "removed": {}
+    },
+    "harness-telemetry: emits replay for a codemode journal result without rerunning its nested tool": {
+      "spans": [
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"request\", \"resumed\": false, \"task.id\": \"task#5\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#5\", \"entry.kind\": \"pi.assistant\"}], [\"pi.durable.submission\", {\"answer.entry_id\": \"entry#5\", \"status\": \"done\", \"submission.id\": \"submission#1\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.phase {\\\"kind\\\": \\\"run\\\", \\\"phase\\\": \\\"tools\\\", \\\"resumed\\\": true, \\\"task.id\\\": \\\"task#1\\\", \\\"task.name\\\": \\\"pi.generation\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"next=request\", \"phase\": \"prepare\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#2\", \"entry.kind\": \"pi.system\"}], [\"pi.durable.checkpoint\", {\"phase\": \"request\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"next=request\", \"phase\": \"prepare\", \"resumed\": false, \"task.id\": \"task#5\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"request\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.phase {\\\"kind\\\": \\\"run\\\", \\\"phase\\\": \\\"tools\\\", \\\"resumed\\\": true, \\\"task.id\\\": \\\"task#1\\\", \\\"task.name\\\": \\\"pi.generation\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"waiting\", \"phase\": \"request\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#3\", \"entry.kind\": \"pi.assistant\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"conversation.id\": \"conversation#1\", \"result\": \"placed\", \"submission.id\": \"submission#1\", \"submission.type\": \"input\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#1\", \"entry.kind\": \"pi.user\"}]], \"links\": [], \"name\": \"pi.durable.submit\", \"parent\": null, \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"aborted\", \"phase\": \"call\", \"resumed\": false, \"task.id\": \"task#2\", \"task.name\": \"pi.tool\", \"tool.call_id\": \"call#1\", \"tool.name\": \"codemode\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"execute\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.phase {\\\"kind\\\": \\\"run\\\", \\\"phase\\\": \\\"request\\\", \\\"resumed\\\": false, \\\"task.id\\\": \\\"task#1\\\", \\\"task.name\\\": \\\"pi.generation\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"aborted\", \"phase\": \"call\", \"resumed\": false, \"task.id\": \"task#4\", \"task.name\": \"pi.tool\", \"tool.call_id\": \"call#3\", \"tool.name\": \"hold\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"execute\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.phase {\\\"kind\\\": \\\"run\\\", \\\"phase\\\": \\\"call\\\", \\\"resumed\\\": false, \\\"task.id\\\": \\\"task#2\\\", \\\"task.name\\\": \\\"pi.tool\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"call\", \"resumed\": false, \"task.id\": \"task#3\", \"task.name\": \"pi.tool\", \"tool.call_id\": \"call#2\", \"tool.name\": \"once\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"execute\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.phase {\\\"kind\\\": \\\"run\\\", \\\"phase\\\": \\\"call\\\", \\\"resumed\\\": false, \\\"task.id\\\": \\\"task#2\\\", \\\"task.name\\\": \\\"pi.tool\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"execute\", \"resumed\": true, \"task.id\": \"task#2\", \"task.name\": \"pi.tool\", \"tool.call_id\": \"call#1\", \"tool.name\": \"codemode\"}, \"events\": [[\"pi.durable.replay\", {\"tool.name\": \"once\"}], [\"pi.durable.replay\", {\"tool.name\": \"hold\"}], [\"pi.durable.entry\", {\"entry.id\": \"entry#4\", \"entry.kind\": \"pi.tool-result\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.phase {\\\"kind\\\": \\\"run\\\", \\\"phase\\\": \\\"request\\\", \\\"resumed\\\": false, \\\"task.id\\\": \\\"task#1\\\", \\\"task.name\\\": \\\"pi.generation\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"execute\", \"resumed\": true, \"task.id\": \"task#4\", \"task.name\": \"pi.tool\", \"tool.call_id\": \"call#3\", \"tool.name\": \"hold\"}, \"events\": [], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.phase {\\\"kind\\\": \\\"run\\\", \\\"phase\\\": \\\"call\\\", \\\"resumed\\\": false, \\\"task.id\\\": \\\"task#2\\\", \\\"task.name\\\": \\\"pi.tool\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"tools\", \"resumed\": true, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}"
+      ],
+      "metrics": {
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"aborted\", \"phase\": \"call\", \"task\": \"pi.tool\"}]": {
+          "count": 2
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"call\", \"task\": \"pi.tool\"}]": {
+          "count": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"execute\", \"task\": \"pi.tool\"}]": {
+          "count": 2
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"request\", \"task\": \"pi.generation\"}]": {
+          "count": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"tools\", \"task\": \"pi.generation\"}]": {
+          "count": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"next=request\", \"phase\": \"prepare\", \"task\": \"pi.generation\"}]": {
+          "count": 2
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"waiting\", \"phase\": \"request\", \"task\": \"pi.generation\"}]": {
+          "count": 1
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"pi.generation\"}]": {
+          "count": 6,
+          "sum": 0
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"pi.tool\"}]": {
+          "count": 10,
+          "sum": 0
+        }
+      },
+      "reports": [],
+      "removed": {
+        "metric pi.ai.cost": 2,
+        "metric pi.ai.first_chunk.duration": 2,
+        "metric pi.ai.request.duration": 2,
+        "metric pi.ai.tokens": 8,
+        "span pi.ai.request": 2
+      }
+    },
+    "harness-telemetry: inherits omitted or undefined task traces and stores no carrier for an explicit root": {
+      "spans": [
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"finish\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"test.trace\"}, \"events\": [], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"creator\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"finish\", \"resumed\": false, \"task.id\": \"task#2\", \"task.name\": \"test.trace\"}, \"events\": [], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"creator\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"finish\", \"resumed\": false, \"task.id\": \"task#3\", \"task.name\": \"test.trace\"}, \"events\": [], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": null, \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {}, \"events\": [], \"links\": [], \"name\": \"creator\", \"parent\": null, \"status\": {\"status\": \"ok\"}}"
+      ],
+      "metrics": {
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"finish\", \"task\": \"test.trace\"}]": {
+          "count": 3
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"test.trace\"}]": {
+          "count": 6,
+          "sum": 0
+        }
+      },
+      "reports": [],
+      "removed": {}
+    },
+    "harness-telemetry: keeps a public write admission open through commit as a child of its caller": {
+      "spans": [
+        "{\"attributes\": {\"conversation.id\": \"conversation#1\", \"result\": \"done\", \"submission.id\": \"submission#1\", \"submission.type\": \"write\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#1\", \"entry.kind\": \"app.note\"}], [\"pi.durable.submission\", {\"status\": \"done\", \"submission.id\": \"submission#1\"}]], \"links\": [], \"name\": \"pi.durable.submit\", \"parent\": \"caller\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {}, \"events\": [], \"links\": [], \"name\": \"caller\", \"parent\": null, \"status\": {\"status\": \"ok\"}}"
+      ],
+      "metrics": {},
+      "reports": [],
+      "removed": {}
+    },
+    "harness-telemetry: keeps both interrupted runs and explicit abort handlers at status ok": {
+      "spans": [
+        "{\"attributes\": {\"kind\": \"abort\", \"outcome\": \"aborted\", \"phase\": \"hold\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"test.abort\"}, \"events\": [], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": null, \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"aborted\", \"phase\": \"hold\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"test.abort\"}, \"events\": [], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": null, \"status\": {\"status\": \"ok\"}}"
+      ],
+      "metrics": {
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"aborted\", \"phase\": \"hold\", \"task\": \"test.abort\"}]": {
+          "count": 2
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"test.abort\"}]": {
+          "count": 2,
+          "sum": 0
+        }
+      },
+      "reports": [],
+      "removed": {}
+    },
+    "harness-telemetry: links a steer admission to the current run without moving its work into the steer's trace": {
+      "spans": [
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"request\", \"resumed\": false, \"task.id\": \"task#3\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#6\", \"entry.kind\": \"pi.assistant\"}], [\"pi.durable.submission\", {\"answer.entry_id\": \"entry#6\", \"status\": \"done\", \"submission.id\": \"submission#1\"}], [\"pi.durable.submission\", {\"answer.entry_id\": \"entry#6\", \"status\": \"done\", \"submission.id\": \"submission#2\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.phase {\\\"kind\\\": \\\"run\\\", \\\"phase\\\": \\\"tools\\\", \\\"resumed\\\": false, \\\"task.id\\\": \\\"task#1\\\", \\\"task.name\\\": \\\"pi.generation\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"next=request\", \"phase\": \"prepare\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#2\", \"entry.kind\": \"pi.system\"}], [\"pi.durable.checkpoint\", {\"phase\": \"request\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"next=request\", \"phase\": \"prepare\", \"resumed\": false, \"task.id\": \"task#3\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"request\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.phase {\\\"kind\\\": \\\"run\\\", \\\"phase\\\": \\\"tools\\\", \\\"resumed\\\": false, \\\"task.id\\\": \\\"task#1\\\", \\\"task.name\\\": \\\"pi.generation\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"waiting\", \"phase\": \"request\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#3\", \"entry.kind\": \"pi.assistant\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"conversation.id\": \"conversation#1\", \"result\": \"placed\", \"submission.id\": \"submission#1\", \"submission.type\": \"input\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#1\", \"entry.kind\": \"pi.user\"}]], \"links\": [], \"name\": \"pi.durable.submit\", \"parent\": null, \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"conversation.id\": \"conversation#1\", \"result\": \"queued\", \"submission.id\": \"submission#2\", \"submission.type\": \"input\"}, \"events\": [], \"links\": [[\"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", {}]], \"name\": \"pi.durable.submit\", \"parent\": null, \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"call\", \"resumed\": false, \"task.id\": \"task#2\", \"task.name\": \"pi.tool\", \"tool.call_id\": \"call#1\", \"tool.name\": \"hold\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"execute\"}], [\"pi.durable.entry\", {\"entry.id\": \"entry#4\", \"entry.kind\": \"pi.tool-result\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.phase {\\\"kind\\\": \\\"run\\\", \\\"phase\\\": \\\"request\\\", \\\"resumed\\\": false, \\\"task.id\\\": \\\"task#1\\\", \\\"task.name\\\": \\\"pi.generation\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"tools\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#5\", \"entry.kind\": \"pi.user\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}"
+      ],
+      "metrics": {
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"call\", \"task\": \"pi.tool\"}]": {
+          "count": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"request\", \"task\": \"pi.generation\"}]": {
+          "count": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"tools\", \"task\": \"pi.generation\"}]": {
+          "count": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"next=request\", \"phase\": \"prepare\", \"task\": \"pi.generation\"}]": {
+          "count": 2
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"waiting\", \"phase\": \"request\", \"task\": \"pi.generation\"}]": {
+          "count": 1
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"pi.generation\"}]": {
+          "count": 4,
+          "sum": 0
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"pi.tool\"}]": {
+          "count": 2,
+          "sum": 0
+        }
+      },
+      "reports": [],
+      "removed": {
+        "metric pi.ai.cost": 2,
+        "metric pi.ai.first_chunk.duration": 2,
+        "metric pi.ai.request.duration": 2,
+        "metric pi.ai.tokens": 8,
+        "span pi.ai.request": 2
+      }
+    },
+    "harness-telemetry: links an input submitted inside a turn to the calling phase without parenting it": {
+      "spans": [
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"request\", \"resumed\": false, \"task.id\": \"task#3\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#7\", \"entry.kind\": \"pi.assistant\"}], [\"pi.durable.submission\", {\"answer.entry_id\": \"entry#7\", \"status\": \"done\", \"submission.id\": \"submission#2\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#2\\\", \\\"submission.id\\\": \\\"submission#2\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"request\", \"resumed\": false, \"task.id\": \"task#4\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#8\", \"entry.kind\": \"pi.assistant\"}], [\"pi.durable.submission\", {\"answer.entry_id\": \"entry#8\", \"status\": \"done\", \"submission.id\": \"submission#1\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.phase {\\\"kind\\\": \\\"run\\\", \\\"phase\\\": \\\"tools\\\", \\\"resumed\\\": false, \\\"task.id\\\": \\\"task#1\\\", \\\"task.name\\\": \\\"pi.generation\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"next=request\", \"phase\": \"prepare\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#2\", \"entry.kind\": \"pi.system\"}], [\"pi.durable.checkpoint\", {\"phase\": \"request\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"next=request\", \"phase\": \"prepare\", \"resumed\": false, \"task.id\": \"task#3\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#6\", \"entry.kind\": \"pi.system\"}], [\"pi.durable.checkpoint\", {\"phase\": \"request\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#2\\\", \\\"submission.id\\\": \\\"submission#2\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"next=request\", \"phase\": \"prepare\", \"resumed\": false, \"task.id\": \"task#4\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"request\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.phase {\\\"kind\\\": \\\"run\\\", \\\"phase\\\": \\\"tools\\\", \\\"resumed\\\": false, \\\"task.id\\\": \\\"task#1\\\", \\\"task.name\\\": \\\"pi.generation\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"waiting\", \"phase\": \"request\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#3\", \"entry.kind\": \"pi.assistant\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"conversation.id\": \"conversation#1\", \"result\": \"placed\", \"submission.id\": \"submission#1\", \"submission.type\": \"input\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#1\", \"entry.kind\": \"pi.user\"}]], \"links\": [], \"name\": \"pi.durable.submit\", \"parent\": null, \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"conversation.id\": \"conversation#2\", \"result\": \"placed\", \"submission.id\": \"submission#2\", \"submission.type\": \"input\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#5\", \"entry.kind\": \"pi.user\"}]], \"links\": [[\"pi.durable.phase {\\\"kind\\\": \\\"run\\\", \\\"phase\\\": \\\"call\\\", \\\"resumed\\\": false, \\\"task.id\\\": \\\"task#2\\\", \\\"task.name\\\": \\\"pi.tool\\\"}\", {}]], \"name\": \"pi.durable.submit\", \"parent\": null, \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"call\", \"resumed\": false, \"task.id\": \"task#2\", \"task.name\": \"pi.tool\", \"tool.call_id\": \"call#1\", \"tool.name\": \"delegate\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"execute\"}], [\"pi.durable.entry\", {\"entry.id\": \"entry#4\", \"entry.kind\": \"pi.tool-result\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.phase {\\\"kind\\\": \\\"run\\\", \\\"phase\\\": \\\"request\\\", \\\"resumed\\\": false, \\\"task.id\\\": \\\"task#1\\\", \\\"task.name\\\": \\\"pi.generation\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"tools\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}"
+      ],
+      "metrics": {
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"call\", \"task\": \"pi.tool\"}]": {
+          "count": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"request\", \"task\": \"pi.generation\"}]": {
+          "count": 2
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"tools\", \"task\": \"pi.generation\"}]": {
+          "count": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"next=request\", \"phase\": \"prepare\", \"task\": \"pi.generation\"}]": {
+          "count": 3
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"waiting\", \"phase\": \"request\", \"task\": \"pi.generation\"}]": {
+          "count": 1
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"pi.generation\"}]": {
+          "count": 6,
+          "sum": 0
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"pi.tool\"}]": {
+          "count": 2,
+          "sum": 0
+        }
+      },
+      "reports": [],
+      "removed": {
+        "metric pi.ai.cost": 3,
+        "metric pi.ai.first_chunk.duration": 3,
+        "metric pi.ai.request.duration": 3,
+        "metric pi.ai.tokens": 12,
+        "span pi.ai.request": 3
+      }
+    },
+    "harness-telemetry: links the other queued inputs to the first invocation of their shared run": {
+      "spans": [
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"request\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#2\", \"entry.kind\": \"pi.assistant\"}], [\"pi.durable.entry\", {\"entry.id\": \"entry#3\", \"entry.kind\": \"pi.user\"}], [\"pi.durable.entry\", {\"entry.id\": \"entry#4\", \"entry.kind\": \"pi.user\"}], [\"pi.durable.submission\", {\"answer.entry_id\": \"entry#2\", \"status\": \"done\", \"submission.id\": \"submission#1\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"request\", \"resumed\": false, \"task.id\": \"task#2\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#5\", \"entry.kind\": \"pi.assistant\"}], [\"pi.durable.submission\", {\"answer.entry_id\": \"entry#5\", \"status\": \"done\", \"submission.id\": \"submission#2\"}], [\"pi.durable.submission\", {\"answer.entry_id\": \"entry#5\", \"status\": \"done\", \"submission.id\": \"submission#3\"}]], \"links\": [[\"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#3\\\", \\\"submission.type\\\": \\\"input\\\"}\", {}]], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#2\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"next=request\", \"phase\": \"prepare\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"request\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"next=request\", \"phase\": \"prepare\", \"resumed\": false, \"task.id\": \"task#2\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"request\"}]], \"links\": [[\"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#3\\\", \\\"submission.type\\\": \\\"input\\\"}\", {}]], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#2\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"conversation.id\": \"conversation#1\", \"result\": \"placed\", \"submission.id\": \"submission#1\", \"submission.type\": \"input\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#1\", \"entry.kind\": \"pi.user\"}]], \"links\": [], \"name\": \"pi.durable.submit\", \"parent\": null, \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"conversation.id\": \"conversation#1\", \"result\": \"queued\", \"submission.id\": \"submission#2\", \"submission.type\": \"input\"}, \"events\": [], \"links\": [], \"name\": \"pi.durable.submit\", \"parent\": null, \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"conversation.id\": \"conversation#1\", \"result\": \"queued\", \"submission.id\": \"submission#3\", \"submission.type\": \"input\"}, \"events\": [], \"links\": [], \"name\": \"pi.durable.submit\", \"parent\": null, \"status\": {\"status\": \"ok\"}}"
+      ],
+      "metrics": {
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"request\", \"task\": \"pi.generation\"}]": {
+          "count": 2
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"next=request\", \"phase\": \"prepare\", \"task\": \"pi.generation\"}]": {
+          "count": 2
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"pi.generation\"}]": {
+          "count": 4,
+          "sum": 0
+        }
+      },
+      "reports": [],
+      "removed": {
+        "metric pi.ai.cost": 2,
+        "metric pi.ai.first_chunk.duration": 2,
+        "metric pi.ai.request.duration": 2,
+        "metric pi.ai.tokens": 8,
+        "span pi.ai.request": 2
+      }
+    },
+    "harness-telemetry: marks only the first invocation after reopen resumed, retaining its stored parent": {
+      "spans": [
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"aborted\", \"phase\": \"hold\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"test.resume\"}, \"events\": [], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"creator\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"finish\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"test.resume\"}, \"events\": [], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"creator\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"next=finish\", \"phase\": \"hold\", \"resumed\": true, \"task.id\": \"task#1\", \"task.name\": \"test.resume\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"finish\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"creator\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {}, \"events\": [], \"links\": [], \"name\": \"creator\", \"parent\": null, \"status\": {\"status\": \"ok\"}}"
+      ],
+      "metrics": {
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"aborted\", \"phase\": \"hold\", \"task\": \"test.resume\"}]": {
+          "count": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"finish\", \"task\": \"test.resume\"}]": {
+          "count": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"next=finish\", \"phase\": \"hold\", \"task\": \"test.resume\"}]": {
+          "count": 1
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"test.resume\"}]": {
+          "count": 4,
+          "sum": 0
+        }
+      },
+      "reports": [],
+      "removed": {}
+    },
+    "harness-telemetry: mirrors runtime reports as fixed-field phase events and type-only counters": {
+      "spans": [
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"report\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"test.report\"}, \"events\": [[\"pi.durable.report\", {\"extension\": \"task:test.report\", \"task.id\": \"task#1\", \"type\": \"task_error\"}], [\"pi.durable.report\", {\"extension\": \"reporting-extension\", \"task.id\": \"task#1\", \"type\": \"extension_error\"}], [\"pi.durable.report\", {\"task.id\": \"task#1\", \"type\": \"host_error\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": null, \"status\": {\"status\": \"ok\"}}"
+      ],
+      "metrics": {
+        "[\"counter\", \"pi.durable.reports\", {\"type\": \"extension_error\"}]": {
+          "count": 1,
+          "sum": 1
+        },
+        "[\"counter\", \"pi.durable.reports\", {\"type\": \"host_error\"}]": {
+          "count": 1,
+          "sum": 1
+        },
+        "[\"counter\", \"pi.durable.reports\", {\"type\": \"task_error\"}]": {
+          "count": 1,
+          "sum": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"report\", \"task\": \"test.report\"}]": {
+          "count": 1
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"test.report\"}]": {
+          "count": 2,
+          "sum": 0
+        }
+      },
+      "reports": [
+        "{\"callback\": \"models\", \"kind\": \"host_error\", \"task\": {\"conversationId\": \"conversation#1\", \"id\": \"task#1\", \"kind\": \"test.report\"}}",
+        "{\"extension\": \"reporting-extension\", \"kind\": \"extension_error\", \"task\": {\"conversationId\": \"conversation#1\", \"id\": \"task#1\", \"kind\": \"test.report\"}}",
+        "{\"extension\": \"task:test.report\", \"kind\": \"task_error\", \"task\": {\"conversationId\": \"conversation#1\", \"id\": \"task#1\", \"kind\": \"test.report\"}}"
+      ],
+      "removed": {}
+    },
+    "harness-telemetry: parents background compaction to the prepare phase that creates it": {
+      "spans": [
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"request\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#2\", \"entry.kind\": \"pi.assistant\"}], [\"pi.durable.submission\", {\"answer.entry_id\": \"entry#2\", \"status\": \"done\", \"submission.id\": \"submission#1\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"next=request\", \"phase\": \"prepare\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"request\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"conversation.id\": \"conversation#1\", \"result\": \"placed\", \"submission.id\": \"submission#1\", \"submission.type\": \"input\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#1\", \"entry.kind\": \"pi.user\"}]], \"links\": [], \"name\": \"pi.durable.submit\", \"parent\": null, \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"select\", \"resumed\": false, \"task.id\": \"task#2\", \"task.name\": \"pi.compaction\"}, \"events\": [], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.phase {\\\"kind\\\": \\\"run\\\", \\\"phase\\\": \\\"prepare\\\", \\\"resumed\\\": false, \\\"task.id\\\": \\\"task#1\\\", \\\"task.name\\\": \\\"pi.generation\\\"}\", \"status\": {\"status\": \"ok\"}}"
+      ],
+      "metrics": {
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"request\", \"task\": \"pi.generation\"}]": {
+          "count": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"select\", \"task\": \"pi.compaction\"}]": {
+          "count": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"next=request\", \"phase\": \"prepare\", \"task\": \"pi.generation\"}]": {
+          "count": 1
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"pi.compaction\"}]": {
+          "count": 2,
+          "sum": 0
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"pi.generation\"}]": {
+          "count": 2,
+          "sum": 0
+        }
+      },
+      "reports": [],
+      "removed": {
+        "metric pi.ai.cost": 1,
+        "metric pi.ai.first_chunk.duration": 1,
+        "metric pi.ai.request.duration": 1,
+        "metric pi.ai.tokens": 4,
+        "span pi.ai.request": 1
+      }
+    },
+    "harness-telemetry: preserves async listener error containment and report counting": {
+      "spans": [
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"request\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#2\", \"entry.kind\": \"pi.assistant\"}], [\"pi.durable.submission\", {\"answer.entry_id\": \"entry#2\", \"status\": \"done\", \"submission.id\": \"submission#1\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"next=request\", \"phase\": \"prepare\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"request\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"conversation.id\": \"conversation#1\", \"result\": \"placed\", \"submission.id\": \"submission#1\", \"submission.type\": \"input\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#1\", \"entry.kind\": \"pi.user\"}]], \"links\": [], \"name\": \"pi.durable.submit\", \"parent\": null, \"status\": {\"status\": \"ok\"}}"
+      ],
+      "metrics": {
+        "[\"counter\", \"pi.durable.reports\", {\"type\": \"listener_error\"}]": {
+          "count": 1,
+          "sum": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"request\", \"task\": \"pi.generation\"}]": {
+          "count": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"next=request\", \"phase\": \"prepare\", \"task\": \"pi.generation\"}]": {
+          "count": 1
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"pi.generation\"}]": {
+          "count": 2,
+          "sum": 0
+        }
+      },
+      "reports": [
+        "{\"kind\": \"listener_error\"}"
+      ],
+      "removed": {
+        "metric pi.ai.cost": 1,
+        "metric pi.ai.first_chunk.duration": 1,
+        "metric pi.ai.request.duration": 1,
+        "metric pi.ai.tokens": 4,
+        "span pi.ai.request": 1
+      }
+    },
+    "harness-telemetry: records a fixed failed category and a bounded diagnostic": {
+      "spans": [
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"faulted\", \"phase\": \"fail\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"test.fault\"}, \"events\": [], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": null, \"status\": {\"message\": \"diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagn\", \"name\": \"task_failed\", \"status\": \"error\"}}"
+      ],
+      "metrics": {
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"faulted\", \"phase\": \"fail\", \"task\": \"test.fault\"}]": {
+          "count": 1
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"test.fault\"}]": {
+          "count": 2,
+          "sum": 0
+        }
+      },
+      "reports": [],
+      "removed": {}
+    },
+    "harness-telemetry: records a fixed faulted category and a bounded diagnostic": {
+      "spans": [
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"faulted\", \"phase\": \"fail\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"test.fault\"}, \"events\": [[\"pi.durable.report\", {\"extension\": \"task:test.fault\", \"reason\": \"threw\", \"task.id\": \"task#1\", \"type\": \"task_faulted\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": null, \"status\": {\"message\": \"diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagn\", \"name\": \"task_faulted\", \"status\": \"error\"}}"
+      ],
+      "metrics": {
+        "[\"counter\", \"pi.durable.reports\", {\"type\": \"task_faulted\"}]": {
+          "count": 1,
+          "sum": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"faulted\", \"phase\": \"fail\", \"task\": \"test.fault\"}]": {
+          "count": 1
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"test.fault\"}]": {
+          "count": 2,
+          "sum": 0
+        }
+      },
+      "reports": [
+        "{\"extension\": \"task:test.fault\", \"kind\": \"task_faulted\", \"reason\": \"threw\", \"task\": {\"conversationId\": \"conversation#1\", \"id\": \"task#1\", \"kind\": \"test.fault\"}}"
+      ],
+      "removed": {}
+    },
+    "harness-telemetry: records a fixed orphaned category and a bounded diagnostic": {
+      "spans": [
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"faulted\", \"phase\": \"fail\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"test.fault\"}, \"events\": [], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": null, \"status\": {\"message\": \"diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagnostic diagn\", \"name\": \"task_orphaned\", \"status\": \"error\"}}"
+      ],
+      "metrics": {
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"faulted\", \"phase\": \"fail\", \"task\": \"test.fault\"}]": {
+          "count": 1
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"test.fault\"}]": {
+          "count": 2,
+          "sum": 0
+        }
+      },
+      "reports": [],
+      "removed": {}
+    },
+    "harness-telemetry: records checkpoints only when the running phase changes": {
+      "spans": [
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"finish\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"test.checkpoint\"}, \"events\": [], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": null, \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"next=finish\", \"phase\": \"call\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"test.checkpoint\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"finish\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": null, \"status\": {\"status\": \"ok\"}}"
+      ],
+      "metrics": {
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"finish\", \"task\": \"test.checkpoint\"}]": {
+          "count": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"next=finish\", \"phase\": \"call\", \"task\": \"test.checkpoint\"}]": {
+          "count": 1
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"test.checkpoint\"}]": {
+          "count": 2,
+          "sum": 0
+        }
+      },
+      "reports": [],
+      "removed": {}
+    },
+    "harness-telemetry: records content-free submit and phase spans, nested parents, checkpoints, entry events, and metrics": {
+      "spans": [
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"request\", \"resumed\": false, \"task.id\": \"task#4\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#5\", \"entry.kind\": \"pi.assistant\"}], [\"pi.durable.submission\", {\"answer.entry_id\": \"entry#5\", \"status\": \"done\", \"submission.id\": \"submission#1\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.phase {\\\"kind\\\": \\\"run\\\", \\\"phase\\\": \\\"tools\\\", \\\"resumed\\\": false, \\\"task.id\\\": \\\"task#1\\\", \\\"task.name\\\": \\\"pi.generation\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"next=request\", \"phase\": \"prepare\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#2\", \"entry.kind\": \"pi.system\"}], [\"pi.durable.checkpoint\", {\"phase\": \"request\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"next=request\", \"phase\": \"prepare\", \"resumed\": false, \"task.id\": \"task#4\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"request\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.phase {\\\"kind\\\": \\\"run\\\", \\\"phase\\\": \\\"tools\\\", \\\"resumed\\\": false, \\\"task.id\\\": \\\"task#1\\\", \\\"task.name\\\": \\\"pi.generation\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"waiting\", \"phase\": \"request\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#3\", \"entry.kind\": \"pi.assistant\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"conversation.id\": \"conversation#1\", \"result\": \"done\", \"submission.id\": \"submission#1\", \"submission.type\": \"input\"}, \"events\": [], \"links\": [], \"name\": \"pi.durable.submit\", \"parent\": null, \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"conversation.id\": \"conversation#1\", \"result\": \"placed\", \"submission.id\": \"submission#1\", \"submission.type\": \"input\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#1\", \"entry.kind\": \"pi.user\"}]], \"links\": [], \"name\": \"pi.durable.submit\", \"parent\": null, \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"call\", \"resumed\": false, \"task.id\": \"task#2\", \"task.name\": \"pi.tool\", \"tool.call_id\": \"call#1\", \"tool.name\": \"outer\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"execute\"}], [\"pi.durable.entry\", {\"entry.id\": \"entry#4\", \"entry.kind\": \"pi.tool-result\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.phase {\\\"kind\\\": \\\"run\\\", \\\"phase\\\": \\\"request\\\", \\\"resumed\\\": false, \\\"task.id\\\": \\\"task#1\\\", \\\"task.name\\\": \\\"pi.generation\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"call\", \"resumed\": false, \"task.id\": \"task#3\", \"task.name\": \"pi.tool\", \"tool.call_id\": \"call#2\", \"tool.name\": \"inner\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"execute\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.phase {\\\"kind\\\": \\\"run\\\", \\\"phase\\\": \\\"call\\\", \\\"resumed\\\": false, \\\"task.id\\\": \\\"task#2\\\", \\\"task.name\\\": \\\"pi.tool\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"tools\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}"
+      ],
+      "metrics": {
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"call\", \"task\": \"pi.tool\"}]": {
+          "count": 2
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"request\", \"task\": \"pi.generation\"}]": {
+          "count": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"tools\", \"task\": \"pi.generation\"}]": {
+          "count": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"next=request\", \"phase\": \"prepare\", \"task\": \"pi.generation\"}]": {
+          "count": 2
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"waiting\", \"phase\": \"request\", \"task\": \"pi.generation\"}]": {
+          "count": 1
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"pi.generation\"}]": {
+          "count": 4,
+          "sum": 0
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"pi.tool\"}]": {
+          "count": 4,
+          "sum": 0
+        }
+      },
+      "reports": [],
+      "removed": {
+        "metric pi.ai.cost": 2,
+        "metric pi.ai.first_chunk.duration": 2,
+        "metric pi.ai.request.duration": 2,
+        "metric pi.ai.tokens": 8,
+        "span pi.ai.request": 2
+      }
+    },
+    "harness-telemetry: records internal compaction admissions as phase events without a submit span": {
+      "spans": [
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"select\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.compaction\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#1\", \"entry.kind\": \"pi.compaction\"}], [\"pi.durable.submission\", {\"status\": \"done\", \"submission.id\": \"submission#1\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": null, \"status\": {\"status\": \"ok\"}}"
+      ],
+      "metrics": {
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"select\", \"task\": \"pi.compaction\"}]": {
+          "count": 1
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"pi.compaction\"}]": {
+          "count": 2,
+          "sum": 0
+        }
+      },
+      "reports": [],
+      "removed": {}
+    },
+    "harness-telemetry: reports hook failures on the phase and clock failures without a phase context": {
+      "spans": [
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"request\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.report\", {\"extension\": \"reporting-hooks\", \"task.id\": \"task#1\", \"type\": \"extension_error\"}], [\"pi.durable.entry\", {\"entry.id\": \"entry#2\", \"entry.kind\": \"pi.assistant\"}], [\"pi.durable.submission\", {\"answer.entry_id\": \"entry#2\", \"status\": \"done\", \"submission.id\": \"submission#1\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"next=request\", \"phase\": \"prepare\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"request\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"conversation.id\": \"conversation#1\", \"result\": \"placed\", \"submission.id\": \"submission#1\", \"submission.type\": \"input\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#1\", \"entry.kind\": \"pi.user\"}]], \"links\": [], \"name\": \"pi.durable.submit\", \"parent\": null, \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"clock\", \"resumed\": false, \"task.id\": \"task#2\", \"task.name\": \"test.clock\"}, \"events\": [], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": null, \"status\": {\"status\": \"ok\"}}"
+      ],
+      "metrics": {
+        "[\"counter\", \"pi.durable.reports\", {\"type\": \"extension_error\"}]": {
+          "count": 1,
+          "sum": 1
+        },
+        "[\"counter\", \"pi.durable.reports\", {\"type\": \"host_error\"}]": {
+          "count": 1,
+          "sum": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"clock\", \"task\": \"test.clock\"}]": {
+          "count": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"request\", \"task\": \"pi.generation\"}]": {
+          "count": 1
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"next=request\", \"phase\": \"prepare\", \"task\": \"pi.generation\"}]": {
+          "count": 1
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"pi.generation\"}]": {
+          "count": 2,
+          "sum": 0
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"test.clock\"}]": {
+          "count": 2,
+          "sum": 0
+        }
+      },
+      "reports": [
+        "{\"callback\": \"now\", \"kind\": \"host_error\"}",
+        "{\"extension\": \"reporting-hooks\", \"kind\": \"extension_error\", \"task\": {\"conversationId\": \"conversation#1\", \"id\": \"task#1\", \"kind\": \"pi.generation\"}}"
+      ],
+      "removed": {
+        "metric pi.ai.cost": 1,
+        "metric pi.ai.first_chunk.duration": 1,
+        "metric pi.ai.request.duration": 1,
+        "metric pi.ai.tokens": 4,
+        "span pi.ai.request": 1
+      }
+    },
+    "harness-telemetry: reports telemetry adapters that throw while a commit is published, and the commit stands": {
+      "spans": [],
+      "metrics": {},
+      "reports": [
+        "{\"callback\": \"telemetry\", \"kind\": \"host_error\"}",
+        "{\"callback\": \"telemetry\", \"kind\": \"host_error\"}",
+        "{\"callback\": \"telemetry\", \"kind\": \"host_error\"}"
+      ],
+      "removed": {}
+    },
+    "harness-telemetry: returns admission results without re-reading records or probing root link targets": {
+      "spans": [
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"request\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#2\", \"entry.kind\": \"pi.assistant\"}], [\"pi.durable.entry\", {\"entry.id\": \"entry#3\", \"entry.kind\": \"pi.user\"}], [\"pi.durable.submission\", {\"answer.entry_id\": \"entry#2\", \"status\": \"done\", \"submission.id\": \"submission#1\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"request\", \"resumed\": false, \"task.id\": \"task#2\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#4\", \"entry.kind\": \"pi.assistant\"}], [\"pi.durable.submission\", {\"answer.entry_id\": \"entry#4\", \"status\": \"done\", \"submission.id\": \"submission#2\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#2\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"next=request\", \"phase\": \"prepare\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"request\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"next=request\", \"phase\": \"prepare\", \"resumed\": false, \"task.id\": \"task#2\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"request\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#2\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"conversation.id\": \"conversation#1\", \"result\": \"placed\", \"submission.id\": \"submission#1\", \"submission.type\": \"input\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#1\", \"entry.kind\": \"pi.user\"}]], \"links\": [], \"name\": \"pi.durable.submit\", \"parent\": null, \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"conversation.id\": \"conversation#1\", \"result\": \"queued\", \"submission.id\": \"submission#2\", \"submission.type\": \"input\"}, \"events\": [], \"links\": [], \"name\": \"pi.durable.submit\", \"parent\": null, \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"conversation.id\": \"conversation#1\", \"result\": \"queued\", \"submission.id\": \"submission#2\", \"submission.type\": \"input\"}, \"events\": [], \"links\": [], \"name\": \"pi.durable.submit\", \"parent\": null, \"status\": {\"status\": \"ok\"}}"
+      ],
+      "metrics": {
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"request\", \"task\": \"pi.generation\"}]": {
+          "count": 2
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"next=request\", \"phase\": \"prepare\", \"task\": \"pi.generation\"}]": {
+          "count": 2
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"pi.generation\"}]": {
+          "count": 4,
+          "sum": 0
+        }
+      },
+      "reports": [],
+      "removed": {
+        "metric pi.ai.cost": 2,
+        "metric pi.ai.first_chunk.duration": 2,
+        "metric pi.ai.request.duration": 2,
+        "metric pi.ai.tokens": 8,
+        "span pi.ai.request": 2
+      }
+    },
+    "harness-telemetry: starts each queued input's run in its admission trace and links input roots to their caller": {
+      "spans": [
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"request\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#2\", \"entry.kind\": \"pi.assistant\"}], [\"pi.durable.entry\", {\"entry.id\": \"entry#3\", \"entry.kind\": \"pi.user\"}], [\"pi.durable.submission\", {\"answer.entry_id\": \"entry#2\", \"status\": \"done\", \"submission.id\": \"submission#1\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"done\", \"phase\": \"request\", \"resumed\": false, \"task.id\": \"task#2\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#4\", \"entry.kind\": \"pi.assistant\"}], [\"pi.durable.submission\", {\"answer.entry_id\": \"entry#4\", \"status\": \"done\", \"submission.id\": \"submission#2\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#2\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"next=request\", \"phase\": \"prepare\", \"resumed\": false, \"task.id\": \"task#1\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"request\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#1\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"attempt\": 1, \"kind\": \"run\", \"outcome\": \"next=request\", \"phase\": \"prepare\", \"resumed\": false, \"task.id\": \"task#2\", \"task.name\": \"pi.generation\"}, \"events\": [[\"pi.durable.checkpoint\", {\"phase\": \"request\"}]], \"links\": [], \"name\": \"pi.durable.phase\", \"parent\": \"pi.durable.submit {\\\"conversation.id\\\": \\\"conversation#1\\\", \\\"submission.id\\\": \\\"submission#2\\\", \\\"submission.type\\\": \\\"input\\\"}\", \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"conversation.id\": \"conversation#1\", \"result\": \"placed\", \"submission.id\": \"submission#1\", \"submission.type\": \"input\"}, \"events\": [[\"pi.durable.entry\", {\"entry.id\": \"entry#1\", \"entry.kind\": \"pi.user\"}]], \"links\": [[\"caller\", {}]], \"name\": \"pi.durable.submit\", \"parent\": null, \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {\"conversation.id\": \"conversation#1\", \"result\": \"queued\", \"submission.id\": \"submission#2\", \"submission.type\": \"input\"}, \"events\": [], \"links\": [[\"caller\", {}]], \"name\": \"pi.durable.submit\", \"parent\": null, \"status\": {\"status\": \"ok\"}}",
+        "{\"attributes\": {}, \"events\": [], \"links\": [], \"name\": \"caller\", \"parent\": null, \"status\": {\"status\": \"ok\"}}"
+      ],
+      "metrics": {
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"done\", \"phase\": \"request\", \"task\": \"pi.generation\"}]": {
+          "count": 2
+        },
+        "[\"histogram\", \"pi.durable.phase.duration\", {\"outcome\": \"next=request\", \"phase\": \"prepare\", \"task\": \"pi.generation\"}]": {
+          "count": 2
+        },
+        "[\"upDownCounter\", \"pi.durable.tasks.active\", {\"task\": \"pi.generation\"}]": {
+          "count": 4,
+          "sum": 0
+        }
+      },
+      "reports": [],
+      "removed": {
+        "metric pi.ai.cost": 2,
+        "metric pi.ai.first_chunk.duration": 2,
+        "metric pi.ai.request.duration": 2,
+        "metric pi.ai.tokens": 8,
+        "span pi.ai.request": 2
+      }
+    }
+  }
+}

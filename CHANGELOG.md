@@ -16,6 +16,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
   formal with `just test-full` and the pinned reference chain on the
   integrated revision. P03, P08 and P10 pass and U07 is delivered. Every P row stays `OPEN`
   in the coverage index until the DE45 audit. No runtime change.
+- Phase `telemetry-v1` (DE39f): `scripts/durable_telemetry_comparison.py`
+  reruns Pi durable 1.5.0's telemetry and report tests over a verified
+  reference and compares their normalized traces, events, measurements and
+  reports with the committed capture; pytest runs each case natively on
+  Memory and SQLite against it, with the differences pinned per case. See
+  `docs/durable-reference.md`.
 - DE13 parent acceptance (DE13h): actual DE12 and B stores, cut before
   invocation and after the append, reach exactly one correlated result
   through the CLI (SQLite) or SDK (Memory) decision and an ordinary resume.
@@ -45,6 +51,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
   prompt and the session transitions raise `DurableOrdinaryUnsupported` before any
   effect. Unset or `0` keeps new sessions unchanged. See `docs/sdk.md`.
 
+- `pipy durable start`/`resume` (text output) and `pipy durable tui` show
+  each durable report as one line, such as `pipy: Durable report:
+  task_faulted reason=threw task=7 kind=app.job extension=tools` (DE39f).
+  The task kind and extension are resolved against the loaded extensions
+  (`unresolved` otherwise); the exception's message and class name are
+  never shown. `--format json`, RPC and the SDKs are unchanged. See
+  `docs/durable-telemetry.md`.
 - A durable `codemode` call that ends too early after a restart is a
   divergence (DE36c): a rerun whose script ends where an earlier attempt
   went on (it acknowledged that result, or made a later call) ends with the

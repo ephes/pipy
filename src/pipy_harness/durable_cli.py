@@ -12,6 +12,7 @@ from pipy_harness.native.agent.messages import AgentUserMessage
 from pipy_harness.native.durable.generation_transport import owned_call
 from pipy_harness.native.durable.inspection import inspect_store, inspect_store_task
 from pipy_harness.native.durable.inspection_values import InspectionError
+from pipy_harness.native.durable.report_lines import report_sink
 from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.sdk import (
     DurableProductError,
@@ -102,6 +103,12 @@ def workspace_settings(
     return SettingsManager.for_workspace(
         workspace, env=environment, project_trusted=trusted
     )
+
+
+def _notice(line: str) -> None:
+    """A host notice on stderr, as the host agent's (``pipy: <line>``)."""
+    sys.stderr.write(f"pipy: {line}\n")
+    sys.stderr.flush()
 
 
 def open_agent(
@@ -198,6 +205,14 @@ async def _execute(
         hosts.append(open_agent(command))
         agent = hosts[-1].agent
         owner.check()
+    # DE39f: one content-free line per report, with the host's notices. In
+    # ``--format json`` a successful run writes nothing to stderr (the
+    # headless contract headless-cli-v1 pins); DE43 decides a machine one.
+    on_report = (
+        report_sink(_notice, None if agent is None else agent.registry)
+        if command.format == "text"
+        else None
+    )
     if command.action == "start":
         assert profile is not None and content is not None
         offered = create_durable_product_session(
@@ -207,6 +222,7 @@ async def _execute(
             tools=tools,
             restart_limit=command.restart_limit,
             agent=agent,
+            _on_report=on_report,
         )
     else:
         offered = open_durable_product_session(
@@ -216,6 +232,7 @@ async def _execute(
             tools=tools,
             restart_limit=command.restart_limit,
             agent=agent,
+            _on_report=on_report,
         )
     owner.factory = owner.accept(offered)
     owner.product = await owner.stage(owner.factory)

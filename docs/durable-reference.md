@@ -2433,3 +2433,42 @@ checked against `SHASUMS256.txt`), first on `PATH`. The behaviour, the
 durability claims and the full list of differences are in
 [portable JSONL storage](durable-storage-jsonl.md#comparison-with-pi-storage-jsonl-v1);
 [DE40e acceptance](specs/2026-12-08-durable-de40-slices.md#de40e-acceptance).
+
+## Telemetry comparison (DE39f)
+
+Phase `telemetry-v1` attests the Pi side:
+`scripts/durable_telemetry_comparison.py` copies the recording setup file
+`scripts/durable_reference/telemetry_setup.ts` and its Vitest config into
+a verified reference snapshot, runs Pi durable's own
+`harness-telemetry.test.ts`, `harness-telemetry-options.test.ts` and
+`harness-reports.test.ts` with the faux provider (every test must pass and
+record exactly one line: its in-memory recorders' spans and measurements
+and the reports its Harness received, without the exceptions), removes the
+copies, normalizes each test with
+`scripts/durable_reference/telemetry_values.py` and compares the result
+with `tests/fixtures/durable/telemetry-v1.expected.json` (0 equal,
+1 mismatch, 2 invalid):
+
+```sh
+uv run python scripts/durable_telemetry_comparison.py \
+  --reference /path/to/verified-reference --output /path/to/new-dir
+```
+
+Normalization: `pi.ai.*` spans and measurements are removed and counted;
+record IDs become `<namespace>#<n>` in first-seen order; a span's parent
+and links name the related span by its descriptor (name and start
+attributes); durations and carriers are dropped; measurements are summed
+per name and labels (histograms: count); an `onWake` report counts once,
+since how often a failing wake is offered again depends on timing. The
+manifest pins Pi's `harness/telemetry.ts`, `harness.ts`, `submissions.ts`,
+`scheduler.ts`, `tool.ts`, `types.ts`, `session/session.ts`, pi-telemetry's
+`src/`, the three test files, their support modules and Vitest configs, and
+the native closure. `tests/durable/test_telemetry_comparison.py` runs each
+case's steps natively (`tests/durable/telemetry_comparison_native.py`) on
+Memory and SQLite and requires exactly the per-case difference of
+`telemetry-v1.declared.json`, both sides' values pinned and each named;
+eight cases are equal, Pi's codemode journal case waits for DE36. The
+capture ran on Node 26.13.0 from the official
+`node-v26.13.0-darwin-arm64.tar.gz`, first on `PATH`. The differences are
+listed in [durable telemetry](durable-telemetry.md#differences-from-pi);
+[DE39f acceptance](specs/2026-12-08-durable-de39-slices.md#de39f-acceptance).

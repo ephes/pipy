@@ -222,6 +222,69 @@ span and measurement readers for a recording adapter. The checks exercise
 synchronous and asynchronous work, status, settlement order, parentage,
 links, propagation and measurements.
 
+## Reports and the product report line
+
+Reports are the Session's one `on_report` sink with Pi durable 1.5.0's
+vocabulary (`storage_failed`, `listener_error`, `task_faulted`,
+`task_interrupted`, `migration_failed`, `task_outdated`, `task_error`,
+`extension_error`, `host_error` with its callback); see
+[Durable host reports](durable-reports.md). The telemetry adapter counts
+every report in `pi.durable.reports` by kind and records a report about a
+task as a `pi.durable.report` event on its phase.
+
+`pipy durable start`/`resume` (in the default `--format text`) and
+`pipy durable tui` show each report as one line with their other notices
+(DE39f):
+
+```text
+pipy: Durable report: task_faulted reason=threw task=7 kind=app.job extension=tools
+```
+
+The line names the kind and, when the report has them, `reason`, the
+task ID, the task kind and the extension, the last two resolved
+against the host's registry (a kind or extension it does not have,
+including a `ReportFrom` extension a caller supplied, is `unresolved`),
+and the host callback. It never shows the exception's message (messages
+may quote prompts, tool output or paths) or class name (a class can be
+created with any name). The TUI shows the same text as a transcript notice.
+`--format json` writes nothing to stderr on success, as the headless
+contract pins; RPC and the SDKs pass no sink (DE43 decides theirs), and the
+products' telemetry stays NOOP. Code: `durable/report_lines.py`.
+
+## Differences from Pi
+
+Phase `telemetry-v1` compares native with Pi's own `harness-telemetry`,
+`harness-telemetry-options` and `harness-reports` tests over the faux
+provider ([comparison](durable-reference.md#telemetry-comparison-de39f)).
+Each difference is pinned per case, with both sides' values, in
+`tests/fixtures/durable/telemetry-v1.declared.json`:
+
+- A generation settles each reply in its own `settle` phase: `request`
+  ends `next=settle` and `settle` ends `done` or `waiting`, where Pi's
+  `request` ends there. A tool task settles in its own phase too: its
+  `call` phase ends `next=settle` where Pi's ends `done`. A compaction runs
+  `select` then `summarize`, where Pi's ends in `select`. Each adds phase
+  spans and duration measurements.
+- `attempt` is on every phase (the scheduler's count); Pi sets it only
+  when the checkpoint has an `attempt` field.
+- Labels follow the content-free rule: an entry kind outside durable's own
+  set is `custom`, an extension the process did not load is `unresolved`,
+  `tool.call_id` is the tool task's ID, and a faulted, failed or orphaned
+  phase's status message is fixed instead of the fault's bounded
+  diagnostic.
+- A gauge decrement is sent only for an increment that returned normally,
+  so a throwing counter gives one `host_error` report fewer than Pi; every
+  adapter call is contained, also where Pi relies on a conforming adapter.
+- No `pi.ai.*` provider spans or measurements, no `TelemetryStore` or
+  `renderTrace`, the Python spelling of the contract and the explicit
+  `telemetry` keyword.
+- Some of Pi's steps run another way natively: tools through a directly
+  admitted generation (an ownerless conversation offers no tools), a steer
+  held at the provider instead of in a tool, an in-turn input submitted
+  from a task phase into the host's conversation, the hook case on
+  `beforeProviderRequest` with one scheduler per Session. Pi's codemode
+  journal replay case waits for DE36.
+
 ## Durable schema v1
 
 The literal `DURABLE_TELEMETRY_SCHEMA` in `durable.telemetry_schema`

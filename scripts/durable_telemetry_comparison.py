@@ -1,0 +1,412 @@
+"""Pinned telemetry comparison, phase ``telemetry-v1`` (DE39f): 0 equal,
+1 mismatch, 2 invalid.
+
+Over a verified Pi 1.5.0 reference (``durable_pi_comparison.py reference``),
+in the pinned Node, this runs Pi durable's own ``harness-telemetry``,
+``harness-telemetry-options`` and ``harness-reports`` test files with
+Vitest and the recording setup file
+``durable_reference/telemetry_setup.ts`` (each test's in-memory recorders
+and the reports its Harness received), normalizes each test's recording
+with ``durable_reference/telemetry_values.py`` and compares the result with
+the committed capture ``telemetry-v1.expected.json``. Every test must pass.
+The native side is pinned by the manifest's closure:
+``tests/durable/test_telemetry_comparison.py`` runs every case's steps on
+native (``tests/durable/telemetry_comparison_native.py``) over Memory and
+SQLite and compares them with the capture under the per-case declared
+differences of ``telemetry-v1.declared.json``, which ``pytest`` runs; this
+script attests the Pi side only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import runpy
+import shutil
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location(
+    "telemetry_reference_parent", ROOT / "scripts/durable_pi_comparison.py"
+)
+assert spec and spec.loader
+o = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(o)
+
+FIXTURES = ROOT / "tests/fixtures/durable"
+MANIFEST = FIXTURES / "telemetry-v1.manifest.json"
+EXPECTED = FIXTURES / "telemetry-v1.expected.json"
+SETUP = ROOT / "scripts/durable_reference/telemetry_setup.ts"
+CONFIG = ROOT / "scripts/durable_reference/telemetry.config.ts"
+VALUES = ROOT / "scripts/durable_reference/telemetry_values.py"
+# Copied into Pi durable's package for the run, removed after.
+SETUP_COPY = "packages/durable/test/pipy-telemetry-setup.ts"
+CONFIG_COPY = "packages/durable/pipy-telemetry.config.ts"
+TEST_FILES = tuple(
+    f"test/{name}.test.ts"
+    for name in ("harness-telemetry", "harness-telemetry-options", "harness-reports")
+)
+SOURCES = {
+    "packages/durable/src/harness/telemetry.ts",
+    "packages/durable/src/harness/harness.ts",
+    "packages/durable/src/harness/submissions.ts",
+    "packages/durable/src/harness/scheduler.ts",
+    "packages/durable/src/harness/tool.ts",
+    "packages/durable/src/harness/types.ts",
+    "packages/durable/src/session/session.ts",
+    "packages/durable/src/types.ts",
+    "packages/telemetry/src/index.ts",
+    "packages/telemetry/src/memory.ts",
+    "packages/telemetry/src/metrics.ts",
+    "packages/telemetry/src/noop.ts",
+    "packages/telemetry/src/render.ts",
+    "packages/telemetry/src/testing/conformance.ts",
+    "packages/telemetry/src/testing/index.ts",
+    "packages/telemetry/src/testing/types.ts",
+    "packages/durable/test/harness-telemetry.test.ts",
+    "packages/durable/test/harness-telemetry-options.test.ts",
+    "packages/durable/test/harness-reports.test.ts",
+    "packages/durable/test/chat-support.ts",
+    "packages/durable/test/harness-support.ts",
+    "packages/durable/test/session-support.ts",
+    "packages/durable/test/task-support.ts",
+    "packages/durable/test/setup-document-retention.ts",
+    "packages/durable/vitest.config.ts",
+    "vitest.base.ts",
+}
+# The telemetry and report modules native's side of the comparison
+# exercises and the product report line; the scenarios reach the whole
+# durable package, which the pytest comparison reruns on every change.
+NATIVE_MODULES = tuple(
+    "src/pipy_harness/native/" + name
+    for name in (
+        "telemetry/__init__.py",
+        "telemetry/memory.py",
+        "telemetry/metrics.py",
+        "telemetry/noop.py",
+        "telemetry/schema.py",
+        "telemetry/testing.py",
+        "telemetry/types.py",
+        "durable/phase_telemetry.py",
+        "durable/reports.py",
+        "durable/scheduler_reports.py",
+        "durable/telemetry.py",
+        "durable/telemetry_schema.py",
+        "durable/report_lines.py",
+    )
+)
+CLOSURE = {
+    "scripts/durable_telemetry_comparison.py",
+    "scripts/durable_pi_comparison.py",
+    "scripts/durable_reference_contract.py",
+    "scripts/durable_reference_acceptance.py",
+    "scripts/durable_reference/telemetry_setup.ts",
+    "scripts/durable_reference/telemetry.config.ts",
+    "scripts/durable_reference/telemetry_values.py",
+    *NATIVE_MODULES,
+    "tests/durable/telemetry_comparison_native.py",
+    "tests/durable/test_telemetry_comparison.py",
+    "tests/durable/test_telemetry_phase.py",
+    "tests/fixtures/durable/telemetry-v1.expected.json",
+    "tests/fixtures/durable/telemetry-v1.declared.json",
+}
+# 31 tests over the faux provider (a run takes seconds).
+TIMEOUT = 600
+
+
+def values() -> dict[str, Any]:
+    return runpy.run_path(str(VALUES))
+
+
+def manifest() -> dict[str, Any]:
+    config = o.load(MANIFEST)
+    o.contract.shape(
+        config,
+        {"schema_version", "reference_commit", "sources", "closure"},
+        "telemetry manifest",
+    )
+    if (
+        type(config["schema_version"]) is not int
+        or config["schema_version"] != 1
+        or config["reference_commit"] != o.PIN
+    ):
+        raise o.EvidenceError("Telemetry manifest identity drift")
+    o.contract.shape(config["sources"], SOURCES, "telemetry source closure")
+    o.contract.shape(config["closure"], CLOSURE, "telemetry native closure")
+    for name, digest in config["closure"].items():
+        o.contract.digest(digest)
+        if o.sha(ROOT / name) != digest:
+            raise o.EvidenceError("Telemetry closure drift")
+    for digest in config["sources"].values():
+        o.contract.digest(digest)
+    return config
+
+
+def verified_snapshot(reference: Path) -> Path:
+    """The snapshot of a verified pinned reference run: its receipt, runtime
+    and inventories."""
+
+    reference = reference.resolve()
+    receipt = o.load(reference / "run.json")
+    if (
+        type(receipt) is not dict
+        or receipt.get("status") != "reference-verified"
+        or receipt.get("reference") != o.manifest()["reference"]
+        or receipt.get("runtime") != o.contract.RUNTIME
+    ):
+        raise o.EvidenceError("Verified pinned reference required")
+    snapshot = reference / "snapshot"
+    for filename, field in [
+        ("source-sha256.json", "source_inventory_sha256"),
+        ("dependency-sha256.json", "dependency_inventory_sha256"),
+    ]:
+        inventory = reference / filename
+        if o.sha(inventory) != receipt[field]:
+            raise o.EvidenceError("Reference inventory changed")
+        o.verify_sources(snapshot, o.load(inventory))
+    return snapshot
+
+
+def _string_map(value: Any) -> bool:
+    return type(value) is dict and all(type(v) is str for v in value.values())
+
+
+def _attributes(value: Any) -> bool:
+    return type(value) is dict and all(
+        type(v) in (str, int, float, bool) for v in value.values()
+    )
+
+
+def _span(value: Any) -> bool:
+    return (
+        type(value) is dict
+        and set(value)
+        == {
+            "id",
+            "parentId",
+            "context",
+            "parentContext",
+            "links",
+            "name",
+            "attributes",
+            "events",
+            "status",
+            "settled",
+        }
+        and type(value["name"]) is str
+        and _string_map(value["context"])
+        and (value["parentContext"] is None or _string_map(value["parentContext"]))
+        and type(value["links"]) is list
+        and all(
+            type(link) is dict
+            and set(link) == {"context", "attributes"}
+            and _string_map(link["context"])
+            and _attributes(link["attributes"])
+            for link in value["links"]
+        )
+        and _attributes(value["attributes"])
+        and type(value["events"]) is list
+        and all(
+            type(event) is dict
+            and set(event) == {"name", "attributes"}
+            and type(event["name"]) is str
+            and _attributes(event["attributes"])
+            for event in value["events"]
+        )
+        and type(value["status"]) is dict
+        and value["status"].get("status") in ("ok", "error")
+        and type(value["settled"]) is bool
+    )
+
+
+def _metric(value: Any) -> bool:
+    return (
+        type(value) is dict
+        and set(value) == {"kind", "name", "value", "attributes"}
+        and value["kind"] in ("counter", "upDownCounter", "histogram")
+        and type(value["name"]) is str
+        and type(value["value"]) in (int, float)
+        and _attributes(value["attributes"])
+    )
+
+
+def _line(value: Any) -> bool:
+    return (
+        type(value) is dict
+        and set(value) == {"file", "name", "recorders", "reports"}
+        and type(value["file"]) is str
+        and type(value["name"]) is str
+        and type(value["recorders"]) is list
+        and all(
+            type(r) is dict
+            and set(r) == {"spans", "metrics"}
+            and type(r["spans"]) is list
+            and all(_span(s) for s in r["spans"])
+            and type(r["metrics"]) is list
+            and all(_metric(m) for m in r["metrics"])
+            for r in value["recorders"]
+        )
+        and type(value["reports"]) is list
+        and all(
+            type(report) is dict and type(report.get("kind")) is str
+            for report in value["reports"]
+        )
+    )
+
+
+def parse(capture: bytes, results: bytes) -> dict[str, Any]:
+    """Pi's normalized cases, refused unless every test of the three files
+    passed and recorded exactly one line.
+
+    Every failure to decode or check them, a shape the checks did not
+    foresee or nesting too deep to walk included, is this refusal (exit 2),
+    never a crash."""
+
+    v = values()
+    try:
+        report = json.loads(results, object_pairs_hook=o._pairs)
+        tests = [
+            test for file in report["testResults"] for test in file["assertionResults"]
+        ]
+        if (
+            report["success"] is not True
+            or len(report["testResults"]) != len(TEST_FILES)
+            or not tests
+            or any(test["status"] != "passed" for test in tests)
+        ):
+            raise o.EvidenceError("Invalid telemetry output")
+        lines = [
+            json.loads(line, object_pairs_hook=o._pairs, parse_constant=o._constant)
+            for line in capture.decode().splitlines()
+        ]
+        if len(lines) != len(tests) or not all(_line(line) for line in lines):
+            raise o.EvidenceError("Invalid telemetry output")
+        cases: dict[str, Any] = {}
+        for line in lines:
+            o.finite(line)
+            name = v["case_name"](line["file"], line["name"])
+            if name in cases:
+                raise o.EvidenceError("Invalid telemetry output")
+            cases[name] = v["normalize"](line)
+    except o.EvidenceError:
+        raise
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        RecursionError,
+        UnicodeDecodeError,
+    ) as error:
+        raise o.EvidenceError("Invalid telemetry output") from error
+    return dict(sorted(cases.items()))
+
+
+def same(left: Any, right: Any) -> bool:
+    """Exact JSON equality, types included (never bool/int coercion)."""
+    return json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)
+
+
+def run(reference: Path, output: Path) -> int:
+    config = manifest()
+    manifest_hash = o.sha(MANIFEST)
+    snapshot = verified_snapshot(reference)
+    # Preserve the requested directory entry: resolving it would follow a
+    # dangling symlink and create its previously absent target.
+    output = output.absolute()
+    if output.exists() or output.is_symlink():
+        raise o.EvidenceError("Output entry already exists")
+    if output.resolve().is_relative_to(snapshot.parent):
+        raise o.EvidenceError("Output must be outside the reference")
+    output.mkdir(mode=0o700, exist_ok=False)
+    env = o.child_env(output)
+
+    version = o.run(
+        ["node", "--version"], snapshot, output, "node-version", env, timeout=120
+    )
+    node = version.decode().strip()
+    if node != o.contract.RUNTIME["node"]:
+        raise o.EvidenceError("Telemetry runtime pin drift")
+    o.verify_sources(snapshot, config["sources"])
+    copies = [(SETUP, snapshot / SETUP_COPY), (CONFIG, snapshot / CONFIG_COPY)]
+    if any(target.exists() or target.is_symlink() for _, target in copies):
+        raise o.EvidenceError("Telemetry driver already in the snapshot")
+    capture, results = output / "capture.jsonl", output / "vitest.json"
+    child = {
+        **env,
+        "PIPY_TELEMETRY_CAPTURE": str(capture),
+        "PIPY_TELEMETRY_CACHE": str(output / "vite-cache"),
+    }
+    try:
+        for source, target in copies:
+            shutil.copyfile(source, target)
+        o.run(
+            [
+                "node",
+                str(snapshot / "node_modules/vitest/vitest.mjs"),
+                "run",
+                "--config",
+                Path(CONFIG_COPY).name,
+                # No bundled config file written into node_modules.
+                "--configLoader",
+                "runner",
+                "--no-file-parallelism",
+                "--reporter=json",
+                f"--outputFile={results}",
+                *TEST_FILES,
+            ],
+            snapshot / "packages/durable",
+            output,
+            "node-telemetry",
+            child,
+            timeout=TIMEOUT,
+        )
+    finally:
+        for _, target in copies:
+            target.unlink(missing_ok=True)
+    cases = parse(capture.read_bytes(), results.read_bytes())
+    captured = {"pin": o.PIN, "node": node, "cases": cases}
+    o.dump(output / "capture.json", captured)
+    equal = same(captured, o.load(EXPECTED))
+    o.verify_sources(snapshot, config["sources"])
+    if manifest() != config or o.sha(MANIFEST) != manifest_hash:
+        raise o.EvidenceError("Telemetry identity changed during execution")
+    o.dump(
+        output / "result.json",
+        {
+            "equal": equal,
+            "reference_commit": o.PIN,
+            "runtime": o.contract.RUNTIME,
+            "sources": config["sources"],
+            "closure": config["closure"],
+            "manifest_sha256": manifest_hash,
+            "artifacts": {
+                name: o.sha(output / name)
+                for name in ("capture.jsonl", "vitest.json", "capture.json")
+            },
+            "pi_side_only": True,
+        },
+    )
+    return 0 if equal else 1
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reference", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        return run(args.reference, args.output)
+    except Exception as error:  # noqa: BLE001 - only a mismatch exits 1
+        # 1 means Pi's output differs from the capture; anything that kept
+        # the comparison from completing is invalid input, never a mismatch.
+        print(f"{type(error).__name__}: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

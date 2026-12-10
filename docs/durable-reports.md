@@ -106,4 +106,6 @@ Listed here and in DE39f's declared differences, not invented:
 * Pi's `afterResponse` hook is not adapted natively; generation hook failures
   are reported for the adapted hooks.
 
-The product hosts pass no `on_report` yet; DE39f adds their report line.
+The headless (`--format text`) and TUI product hosts show each report as
+one content-free line (DE39f); see
+[the product report line](durable-telemetry.md#reports-and-the-product-report-line).

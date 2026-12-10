@@ -65,6 +65,7 @@ from pipy_harness.native.durable.completed_values import CompletedSnapshot
 from pipy_harness.native.durable.inspection_values import InspectionPage
 from pipy_harness.native.durable.product_compaction import DurableCompaction
 from pipy_harness.native.durable.product_values import DurableRunResult
+from pipy_harness.native.durable.report_lines import report_sink
 from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.native.tui import TURN_ABORTED, TerminalUi
 from pipy_harness.native.ui.components.custom_editor import HOTKEY_TOGGLE_TOOLS
@@ -177,13 +178,19 @@ class DurableTerminalSession:
         factory = (
             create_durable_product_session if created else open_durable_product_session
         )
+        agent = self._host.agent
         self._product = await factory(
             command.store,
             workspace=self._workspace,
             profile=profile,
             tools=tools,
             restart_limit=command.restart_limit,
-            agent=self._host.agent,
+            agent=agent,
+            # DE39f: one content-free notice per report.
+            _on_report=report_sink(
+                self._transcript.add_notice,
+                None if agent is None else agent.registry,
+            ),
         )
         watch = await self._product.observe_completed()
         self._feed = attach_transcript(watch, self._sink, self._transcript)

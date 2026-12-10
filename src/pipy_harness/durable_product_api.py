@@ -139,6 +139,7 @@ from .native.durable.records import (
     safe_integer,
 )
 from .native.durable.recovery_catalog import HEADER, RecoveryCatalog
+from .native.durable.reports import OnReport
 from .native.durable.resolution import GENERATION_ADMISSION, _winner
 from .native.durable.resolution_values import ResolutionError, ResolutionResult
 from .native.durable.restart_policy import RestartPolicy
@@ -2729,12 +2730,25 @@ def _agent_option(agent: object) -> None:
         raise UnsupportedDurableCapability
 
 
+def _report_option(on_report: object) -> None:
+    """DE39f: the host's report sink, a callable or none. The headless and
+    TUI hosts pass their report line (``report_lines``); the keyword is
+    host-internal, not an SDK option (DE43 decides what RPC and the SDKs
+    carry)."""
+    if on_report is not None and not callable(on_report):
+        raise UnsupportedDurableCapability
+
+
 async def _acquire(
-    opener: Callable[[], Storage], setup: Callable[[Session], T]
+    opener: Callable[[], Storage],
+    setup: Callable[[Session], T],
+    on_report: OnReport | None = None,
 ) -> tuple[Session, T]:
     binding: list[T] = []
     try:
-        session = await acquire(opener, lambda owner: binding.append(setup(owner)))
+        session = await acquire(
+            opener, lambda owner: binding.append(setup(owner)), on_report
+        )
         return session, binding[0]
     except StoreGuardHeld as error:
         raise DurableProductError("store_guard_held", guard=error) from None
@@ -2864,10 +2878,12 @@ async def create_durable_product_session(
     restart_limit: object = 5,
     agent: AgentSource | None = None,
     settings: SettingsSource = None,
+    _on_report: OnReport | None = None,
     **unsupported: object,
 ) -> DurableProductSession:
     _options(unsupported)
     _agent_option(agent)
+    _report_option(_on_report)
     product_settings(settings)
     path, workspace, tool, definition, template = _binding_inputs(
         path, workspace, profile, request_template, tools, agent
@@ -2883,7 +2899,9 @@ async def create_durable_product_session(
         )
 
     session, conversation_id = await _acquire(
-        lambda: open_sqlite_storage(str(path), mode="create", durability="full"), setup
+        lambda: open_sqlite_storage(str(path), mode="create", durability="full"),
+        setup,
+        _on_report,
     )
     return DurableProductSession(
         session,
@@ -2960,10 +2978,12 @@ async def open_durable_product_session(
     settings: SettingsSource = None,
     expected_binding: Binding | None = None,
     _require_bound_tools: bool = False,
+    _on_report: OnReport | None = None,
     **unsupported: object,
 ) -> DurableProductSession:
     _options(unsupported)
     _agent_option(agent)
+    _report_option(_on_report)
     product_settings(settings)
     binding_option(expected_binding)
     if (
@@ -3014,7 +3034,7 @@ async def open_durable_product_session(
         session.commit(lambda _tx: mark_writer(session, path, workspace))
         return opened
 
-    session, conversation_id = await _acquire_existing(path, setup)
+    session, conversation_id = await _acquire_existing(path, setup, _on_report)
     product = DurableProductSession(
         session,
         path,
@@ -3068,7 +3088,7 @@ def _bound_tools(value: Tree, tool: _Tool, required: bool) -> None:
 
 
 async def _acquire_existing(
-    path: Path, setup: Callable[[Session], int]
+    path: Path, setup: Callable[[Session], int], on_report: OnReport | None = None
 ) -> tuple[Session, int]:
     try:
         return await _acquire(
@@ -3076,6 +3096,7 @@ async def _acquire_existing(
                 str(path), mode="open", schema_policy="validate_current"
             ),
             setup,
+            on_report,
         )
     except DurableProductError:
         if not os.path.lexists(path):

@@ -528,6 +528,7 @@ def create_durable_sync_session(
     **unsupported: object,
 ) -> DurableSyncSession:
     """Create a new durable store, as ``create_durable_product_session``."""
+    _host_only(unsupported)
     return _open(
         lambda: create_durable_product_session(
             path,
@@ -538,6 +539,7 @@ def create_durable_sync_session(
             restart_limit=restart_limit,
             agent=agent,
             settings=settings,
+            _on_report=None,
             **unsupported,
         )
     )
@@ -563,6 +565,13 @@ def create_memory_sync_session(
     )
 
 
+def _host_only(unsupported: dict[str, object]) -> None:
+    """The async product's report sink is the headless and TUI hosts' own
+    (DE39f); the sync SDK adds no report option (DE43)."""
+    if "_on_report" in unsupported:
+        raise UnsupportedDurableCapability
+
+
 def open_durable_sync_session(
     path: Path,
     *,
@@ -582,6 +591,7 @@ def open_durable_sync_session(
     Opening never dispatches; the store may have been written by the async
     SDK, ``pipy durable`` or ``pipy durable tui``.
     """
+    _host_only(unsupported)
     return _open(
         lambda: open_durable_product_session(
             path,
@@ -594,6 +604,7 @@ def open_durable_sync_session(
             settings=settings,
             expected_binding=expected_binding,
             _require_bound_tools=_require_bound_tools,
+            _on_report=None,
             **unsupported,
         )
     )
