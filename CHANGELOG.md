@@ -39,6 +39,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
   conversation abort now reaches an ownerless conversation's generation
   root, and the committed view reads the round an abort closed.
   `abort_retry` and the configuration controls keep refusing `incompatible`.
+- `pipy durable migrate stage|validate|activate|reverse` (DE44b) moves one
+  native JSONL session into a durable SQLite store and back. `--session`
+  takes an ID, unique prefix or tree path as the ordinary `--session` does;
+  the store defaults to the tree's name with the `.sqlite` suffix beside
+  it. `stage` takes the execution profile `pipy durable start` takes. The
+  output names the session, the selected store kind, the route generation
+  and the store path; a refusal prints a fixed code and DE41's reason.
+  Stop older pipy binaries before migrating. See
+  `docs/durable-legacy-migration.md`.
 - A durable `codemode` call resumes after a restart (DE36b): once the
   rerun has replayed its journal (or, without journal entries, once the
   script's first run waits), it checks every call it holds against the

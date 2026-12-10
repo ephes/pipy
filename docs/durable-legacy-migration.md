@@ -2,9 +2,11 @@
 
 DE41 moves one ordinary JSONL session tree into a durable SQLite store, so
 that one store owns the session's history and later execution. This page
-describes the parts that exist so far. They are an explicit, private Python
-API in `pipy_harness.native.session_migration`. No command, TUI path or SDK
-export reaches them; the ordinary TUI keeps writing JSONL trees.
+describes the parts that exist so far. They are a Python API in
+`pipy_harness.native.session_migration`, and the user runs them with
+`pipy durable migrate` ([Command](#command), DE44b). No ordinary TUI, RPC,
+SDK or headless path reaches them; the ordinary TUI keeps writing JSONL
+trees.
 Once activated, the store's first admission seeds the imported history as
 its model context ([Seeding](#seeding-the-imported-history)), so
 `pipy durable tui` (DE42) and the async and sync SDKs run prompts on a
@@ -12,6 +14,68 @@ migrated session; a history that cannot be seeded losslessly is refused
 with its reason.
 [Work order](specs/2026-12-01-durable-tui-path.md#de41-decision-proposal) ·
 [Writer fence](specs/2026-12-01-durable-tui-path.md#preparation-delivered-for-orders-2-and-6)
+
+## Command
+
+`pipy durable migrate` (DE44b) runs one of the operations below for one
+session of one workspace. Stop every pipy process older than this one that
+may write the session first: binaries that predate route checks do not
+honour the route and would keep appending to the frozen tree.
+
+```bash
+pipy durable migrate stage --session 0b7c --workspace . \
+  --provider openai-codex --model gpt-6.1-sol --thinking low
+pipy durable migrate validate --session 0b7c --workspace .
+pipy durable migrate activate --session 0b7c --workspace .
+pipy durable migrate reverse --session 0b7c --workspace . --format json
+```
+
+- `--session` is resolved as the ordinary `--session` is (DE44a
+  [selection](durable-session-selection.md)): a session ID, a unique
+  prefix of one, or the path of the native tree, in the workspace's
+  bucket under the default sessions root or `--session-dir`. A migrated
+  session is found by its frozen tree and resolves to the store its route
+  selects. A session only in another workspace refuses
+  `foreign_workspace`; a born-durable store refuses `not_legacy` (it has
+  no frozen tree; it opens under either value of `PIPY_DURABLE_DEFAULT`);
+  a damaged route refuses `recovery_required`; the selector's other codes
+  (`not_found`, `ambiguous`, `busy`, `unreadable`, `invalid`) pass through.
+- The store is `--store`, else the store the route selects, else the
+  tree's file name with the `.sqlite` suffix beside it in the bucket
+  (`<timestamp>_<id>.sqlite`, the born-durable naming). A stage there is
+  never listed as a session. Since the default does not change between
+  calls, a repeated command after a lost acknowledgement acts on the same
+  stage. A stage made with `--store` needs the same `--store` for
+  `validate` and `activate`; once activated, the route names it.
+- `stage` takes the execution profile `pipy durable start` takes
+  (`--provider`, `--model`, `--thinking`, `--no-tools`) and binds the same
+  tools: the built-in tools and the workspace's extension and MCP tools,
+  or none with `--no-tools`. The other actions take no profile; a later
+  writer (for example `pipy durable tui --store`) brings its own.
+- Each action is the DE41 call below under its own fences, so repeating
+  it after a lost acknowledgement gives DE41's answer: `stage` refuses
+  (`destination already exists`; validate that stage), `validate` checks
+  again, `activate` and `reverse` return the published route.
+- Output (stdout, `--format text` or `json`) names the session ID, the
+  store kind the route selects (`jsonl` or `sqlite`), the route
+  generation (none before the first activation), the store path and, for
+  `validate`, the number of entries. No session content is printed.
+- A refusal exits 1 with `Durable migration refused: <code>` on stderr,
+  followed for a DE41 refusal by its fixed reason: `busy` (a writer has
+  the tree or store open, or another migrator holds the fence),
+  `recovery_required` (the route needs recovery), `unavailable` (the
+  writer lock directory) or `refused` (any other DE41 reason, such as
+  `session is already migrated`, `source changed since it was staged`,
+  `durable store has new writes that cannot be exported: …`). An invalid
+  request exits 2 before anything is read.
+
+After `activate`, the session opens as its store wherever the ordinary
+selection runs, and its first input seeds the imported history
+([Seeding](#seeding-the-imported-history)). If the seed proof fails, the
+store takes no input but `pipy durable inspect --store` reads it and
+`reverse` selects the unchanged tree. Recovering a damaged route, deleting
+a stage and removing a reversed store are manual (see the limits in the
+[DE44 work orders](specs/2026-12-09-durable-de44-slices.md)).
 
 ## Writer fence
 
@@ -225,8 +289,8 @@ binaries, including those that take the writer fence but predate route
 checks, must stay stopped for the migrated session: they would still append
 to the frozen JSONL.
 
-Nothing reaches activation by default: no command, TUI path or SDK export
-calls it, and older pipy versions refuse the store's header.
+Nothing reaches activation by default: only `pipy durable migrate
+activate` calls it, and older pipy versions refuse the store's header.
 
 ## Seeding the imported history
 

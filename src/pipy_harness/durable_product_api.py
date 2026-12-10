@@ -2552,6 +2552,7 @@ def create_bound_store(
     legacy_import: str | None = None,
     extra: Callable[[SyncTx], None] = lambda _tx: None,
     session_id: str | None = None,
+    agent: AgentSource | None = None,
 ) -> Path:
     """Create a closed store at ``storage_path`` whose header binds ``bound_path``.
 
@@ -2567,8 +2568,9 @@ def create_bound_store(
     if (legacy_import is None) == (session_id is None):
         raise DurableProductError("invalid_request")
     _session_id_option(session_id)
+    _agent_option(agent)
     bound, workspace, _tool, definition, template = _binding_inputs(
-        bound_path, workspace, profile, request_template, tools
+        bound_path, workspace, profile, request_template, tools, agent
     )
     raw = open_sqlite_storage(str(storage_path), mode="create", durability="full")
     try:

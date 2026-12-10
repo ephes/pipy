@@ -222,3 +222,69 @@ def parse_args(argv: list[str]) -> DurableCommand:
         read_only,
         None if witness is None else Path(witness),
     )
+
+
+# DE44b: ``pipy durable migrate <action>`` over one native session.
+MIGRATE_ACTIONS = ("stage", "validate", "activate", "reverse")
+
+
+@dataclass(frozen=True, slots=True)
+class MigrateCommand:
+    """One user-invoked DE41 operation; ``session`` is an ID, unique prefix
+    or tree path resolved in ``workspace``'s bucket (DE44a)."""
+
+    action: str
+    session: str
+    workspace: Path
+    store: Path | None
+    session_dir: Path | None
+    format: str
+    # ``stage`` only: the execution profile the store binds.
+    provider: str | None = None
+    model: str | None = None
+    thinking: str | None = None
+    no_tools: bool = False
+
+
+def build_migrate_parser() -> argparse.ArgumentParser:
+    parser = _Parser(prog="pipy durable migrate", allow_abbrev=False)
+    subs = parser.add_subparsers(dest="action", required=True)
+    for action in MIGRATE_ACTIONS:
+        sub = subs.add_parser(action, allow_abbrev=False)
+        sub.add_argument("--session", required=True)
+        sub.add_argument("--workspace", required=True)
+        sub.add_argument("--store")
+        sub.add_argument("--session-dir")
+        sub.add_argument("--format", choices=("text", "json"), default="text")
+        if action == "stage":
+            _profile(sub, required=True)
+    return parser
+
+
+def _path_value(value: str | None) -> Path | None:
+    if value is None:
+        return None
+    if not value or "\0" in value:
+        raise DurableCLIError
+    return Path(value)
+
+
+def parse_migrate_args(argv: list[str]) -> MigrateCommand:
+    values = vars(build_migrate_parser().parse_args(argv))
+    session = values["session"]
+    if not session.strip() or "\0" in session:
+        raise DurableCLIError
+    workspace = _path_value(values["workspace"])
+    assert workspace is not None
+    return MigrateCommand(
+        values["action"],
+        session,
+        workspace,
+        _path_value(values.get("store")),
+        _path_value(values.get("session_dir")),
+        values["format"],
+        values.get("provider"),
+        values.get("model"),
+        values.get("thinking"),
+        bool(values.get("no_tools")),
+    )

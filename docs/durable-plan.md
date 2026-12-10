@@ -258,6 +258,10 @@ DE44a: the `PIPY_DURABLE_DEFAULT` switch, an activity marker ranking SQLite
 sessions, passive discovery of both kinds (routes resolved; a snapshot the writer
 re-checks, with documented limits) and one selection table; ordinary entry points adopt it in DE44c–f, children in
 DE44a2. [Ordinary session selection](durable-session-selection.md)
+DE44b: `pipy durable migrate stage|validate|activate|reverse` runs the DE41
+operations for one session resolved through the DE44a selector, with fixed
+refusal codes and no session content in its output.
+[Migration command](durable-legacy-migration.md#command)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

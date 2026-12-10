@@ -345,6 +345,11 @@ def _drive(
 
 
 def durable_main(argv: list[str]) -> int:
+    if argv[:1] == ["migrate"]:
+        # DE44b: synchronous DE41 operations; no store is opened as a writer.
+        from pipy_harness.durable_migrate import migrate_main
+
+        return migrate_main(argv[1:])
     try:
         command = parse_args(argv)
         if command.action == "tui" and command.read_only:

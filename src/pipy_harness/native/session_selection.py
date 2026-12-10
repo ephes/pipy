@@ -234,6 +234,79 @@ def _passively(base: _Context, request: SessionRequest) -> Selection | SessionCa
 
 
 @dataclass(frozen=True, slots=True)
+class LegacySession:
+    """A native session the DE44b migration controls act on.
+
+    ``tree`` is the native JSONL tree (the frozen source once migrated);
+    ``store`` is the SQLite store its DE41 route selects, if any, with the
+    route's ``generation``.
+    """
+
+    session_id: str
+    tree: Path
+    workspace: Path
+    store: Path | None = None
+    generation: int | None = None
+
+
+def select_legacy_session(
+    cwd: Path,
+    ref: str,
+    *,
+    sessions_root: Path | None = None,
+    state_root: Path | None = None,
+) -> LegacySession:
+    """Resolve ``ref`` (ID, unique prefix or tree path) to a native session
+    of the workspace ``cwd`` for migration or reversal (DE44b).
+
+    Passive, like :func:`select_session`: it opens no writer and writes
+    nothing. A match only in another workspace refuses
+    ``foreign_workspace``; a born-durable or path-bound store refuses
+    ``not_legacy`` (it has no frozen source); a damaged route refuses
+    ``recovery_required``. The DE41 operation checks everything again under
+    its fence.
+    """
+    workspace = cwd.expanduser().resolve()
+    root = native_sessions_root(state_root=state_root, session_dir=sessions_root)
+    bucket = default_native_session_dir(workspace, sessions_root=root)
+    base = _Context(workspace, root, bucket, durable=False)
+    with passive_reads() as idle:
+        if not idle:
+            raise SessionSelectionRefused(
+                "busy", "a durable session is open in this process"
+            )
+        try:
+            candidate, foreign = base.resolve(ref)
+        except DiscoveryBusy as busy:
+            raise SessionSelectionRefused(busy.reason, str(busy)) from None
+    if foreign:
+        raise SessionSelectionRefused(
+            "foreign_workspace", "the session belongs to another workspace"
+        )
+    if candidate.recovery is not None:
+        raise _recovery(candidate)
+    if candidate.kind == "jsonl":
+        return LegacySession(candidate.session_id, candidate.path, workspace)
+    if candidate.generation is not None and candidate.listed != candidate.path:
+        # A routed session: listed by its frozen tree, opened as its store.
+        return LegacySession(
+            candidate.session_id,
+            candidate.listed,
+            workspace,
+            candidate.path,
+            candidate.generation,
+        )
+    if candidate.generation is not None:
+        # An exact path to a migrated session's store.
+        raise SessionSelectionRefused(
+            "invalid", "give the migrated session's id or its native tree"
+        )
+    raise SessionSelectionRefused(
+        "not_legacy", "a durable session store has no native tree to migrate"
+    )
+
+
+@dataclass(frozen=True, slots=True)
 class _Context:
     workspace: Path
     root: Path
@@ -543,9 +616,11 @@ def _unreadable(ref: str) -> SessionSelectionRefused:
 
 
 __all__ = [
+    "LegacySession",
     "Selection",
     "SessionRequest",
     "SessionSelectionRefused",
+    "select_legacy_session",
     "select_session",
     "session_request",
 ]

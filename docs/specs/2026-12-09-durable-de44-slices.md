@@ -360,6 +360,63 @@ export; live work, an extra conversation, host state or unrepresentable
 entries keep SQLite selected. Preserve the store and explain the refusal.
 A born-durable store has no frozen source and stays reachable with switch 0.
 
+*Status (2026-12-10): DE44b implemented.* `pipy durable migrate
+stage|validate|activate|reverse` (`durable_migrate.py`) resolves the
+session with `session_selection.select_legacy_session` (the DE44a lookup)
+and calls the DE41 operation of the same name, synchronously and under
+DE41's own fences. Tests in `tests/durable/test_durable_migrate_cli.py`
+drive the command in process and in SIGKILLed children at every cut
+named above, with a racing native writer, second migrator and picker
+delete, and repeat each command after the cut.
+[Migration command](../durable-legacy-migration.md#command)
+Worker decisions (DE44b):
+
+- *One action per call, no wrapper flow.* The four actions map one to one
+  to the DE41 calls, so idempotence and refusals are DE41's contract and
+  no new recovery state exists. A `migrate` that stages, validates and
+  activates in one call would need its own resume rules after a cut.
+- *Source by selection, destination by name.* `--session` is resolved
+  like the ordinary `--session` (ID, unique prefix, tree path) in the
+  workspace's bucket (`--session-dir` for a custom root). The store
+  defaults to the tree's name with `.sqlite` beside it in the bucket (the
+  born-durable naming), else the routed store; `--store` overrides. A
+  derived default keeps a repeat after a lost acknowledgement on the same
+  stage; a new name per call would leave a second stage instead.
+- *Stage binds the profile `pipy durable start` binds* (provider, model,
+  thinking, built-in plus workspace agent tools, none with `--no-tools`),
+  through a new optional `agent` argument of `stage_legacy_session` and
+  `create_bound_store`. The other actions take no profile.
+- *Fixed output.* Output names the session ID, the selected kind, the
+  route generation, the store path and, for `validate`, the entry count.
+  A refusal prints a code (`busy`, `recovery_required`, `refused`,
+  `unavailable`, or the selector's code) and for DE41 refusals DE41's
+  reason, which holds no path or content; the selector's messages, which
+  may echo the reference, are not printed.
+- *Older binaries are an operating procedure.* A binary that predates
+  route checks cannot be detected (one without the fence takes no lock),
+  so the command documents the stop instead of asking for a flag that
+  would prove nothing.
+- *SQLite only.* The destination of a migration is a SQLite file; Memory
+  has no frozen source, so the Memory/SQLite pairing does not apply here
+  (DE41 already exports both alike).
+- *Limits (documented, not handled).*
+  1. A damaged route refuses every action with `recovery_required`; the
+     command does not repair or replace route records.
+  2. A stage is not listed and not removed: a stage left after `stage`
+     without `activate`, or a store after `reverse`, stays on disk until
+     the user deletes it. A tree that changed after staging needs a new
+     stage at another `--store` (the default name is taken).
+  3. A session is migrated only from its own workspace: a match only in
+     another workspace refuses `foreign_workspace`, and an exact store path
+     refuses (`invalid` for a migrated session's store, `not_legacy` for a
+     born-durable or path-bound store).
+  4. Discovery is DE44a's snapshot: a session changed during the lookup
+     may resolve to a tree DE41 then refuses (`source changed`, `not
+     migrated`, `selects another store`), and nothing is written then.
+  5. Only `select_legacy_session`, not the ordinary entry points, uses the
+     new store; the ordinary TUI, RPC, SDK and headless adapters open it
+     from DE44c–f on (today: `pipy durable tui --store` and the SDKs).
+
 **DE44c — SDK.** Route public factories through the selector. Preserve
 `create_product_session(workspace=..., provider=...)` as disk-free,
 and preserve the strict semantics of exact `open_product_session`. Exercise

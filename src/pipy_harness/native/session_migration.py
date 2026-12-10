@@ -1,6 +1,7 @@
 """Explicit DE41 migration of one native JSONL tree into a durable store.
 
-Opt-in only: no CLI, TUI or SDK entry point calls this module. Staging
+Opt-in only: ``pipy durable migrate`` (DE44b) is the one command that calls
+it; no ordinary TUI, RPC, SDK or headless entry point does. Staging
 strict-reads the source under the exclusive writer fence and copies the exact
 records into a new durable store at its final path. The staged store is not a
 product session: product open refuses it, and the legacy tree stays the sole
@@ -21,6 +22,7 @@ from typing import Any
 
 from pipy_harness.durable_product_api import create_bound_store
 from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
+from pipy_harness.native.durable.generation_agent import AgentSource
 from pipy_harness.native.durable.legacy_import import (
     IMPORT_VERSION,
     LegacyImportError,
@@ -239,6 +241,7 @@ def stage_legacy_session(
     profile: DurableProviderProfile,
     tools: Mapping[str, ToolRegistration] | None = None,
     request_template: AgentProviderRequestSnapshot | None = None,
+    agent: AgentSource | None = None,
 ) -> StagedSession:
     """Copy one strictly valid tree into a new durable store at ``destination``.
 
@@ -294,6 +297,7 @@ def stage_legacy_session(
                     tools=tools,
                     legacy_import=identity,
                     extra=lambda tx: write_import(tx, record, rows),
+                    agent=agent,
                 )
             except Exception as exc:  # noqa: BLE001 - no paths or payloads
                 raise LegacyMigrationError("staged store cannot be created") from exc
