@@ -80,3 +80,27 @@ if __name__ == "__main__":
     m.CLOSURE.remove("src/pipy_harness/native/provider_construction.py")
     with pytest.raises(m.o.EvidenceError, match="outside closure"):
         m.native_modules()
+
+
+def test_native_run_records_its_lazy_imports_and_refuses_changed_ones(
+    tmp_path, monkeypatch
+):
+    # DE45b: the native run imports some closure modules lazily (submissions,
+    # inbox, ...). The receipt must name every module the run used, and a
+    # module whose bytes change during the run is still drift.
+    before = {"src/a.py": "1"}
+    after = {"src/a.py": "1", "src/lazy.py": "2"}
+    snapshots = iter([before, after])
+    monkeypatch.setattr(m, "native_modules", lambda: next(snapshots))
+
+    async def fake(folder):
+        return {"cases": []}
+
+    monkeypatch.setattr(m, "native", fake)
+    actual, imports = m.native_run(tmp_path / "stores")
+    assert actual == {"cases": []} and imports == after
+
+    snapshots = iter([before, {"src/a.py": "changed"}])
+    monkeypatch.setattr(m, "native_modules", lambda: next(snapshots))
+    with pytest.raises(m.o.EvidenceError, match="import drift"):
+        m.native_run(tmp_path / "stores")

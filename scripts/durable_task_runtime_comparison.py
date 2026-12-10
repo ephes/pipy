@@ -394,6 +394,23 @@ def native_modules():
     return modules
 
 
+def native_run(folder):
+    """Run the native side; return it with every module the run used.
+
+    The run imports some closure modules lazily, so the receipt takes the
+    modules after the run. A module already loaded before the run must keep
+    its bytes, and every module stays inside the closure (``native_modules``).
+    """
+    before = native_modules()
+    actual = asyncio.run(native(folder))
+    imports = native_modules()
+    d.require(
+        all(imports.get(path) == digest for path, digest in before.items()),
+        "Task runtime native import drift",
+    )
+    return actual, imports
+
+
 def execute(acceptance, output):
     d.require(
         not output.exists() and not output.is_symlink(), "Task runtime output exists"
@@ -458,9 +475,7 @@ def execute(acceptance, output):
     )
     o.module_dependencies(snapshot, modules, run["installed_dependencies"])
     expected = trace(d.load(output / "observed.json"))
-    imports = native_modules()
-    actual = asyncio.run(native(output / "stores"))
-    d.require(imports == native_modules(), "Task runtime native import drift")
+    actual, imports = native_run(output / "stores")
     d.dump(output / "native.json", actual)
     status = compare(expected, actual)
     controls = []
