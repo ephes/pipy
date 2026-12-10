@@ -21,9 +21,10 @@ an exact ``--session`` choice. Under ``0`` the ordinary picker stays.
 
 What the binding cannot keep refuses by name before any session write
 (:class:`DurableOrdinaryUnsupported`, status 2): a terminal is required,
-model tools (``--no-tools``), extensions (``-ne``), ``--api-key``,
-``--name``, forks and foreign copies, prompt flags when continuing a store,
-and a positional prompt that needs commands or file references. A typed
+model tools (``--no-tools``), extensions (``-ne``), skill, prompt-template
+and theme flags, ``--input-runtime``, ``--api-key``, ``--name``, forks and
+foreign copies, prompt flags when continuing a store, and a positional
+prompt that is a command or ``!`` line or holds a file reference. A typed
 prompt that needs file references shows a notice and is not sent. Limits are
 listed in the DE44 work order.
 """
@@ -98,6 +99,7 @@ def run_if_durable(
             "fork", "it waits for the DE44a2 child builder; continue the source"
         )
     headless_durable._refuse_unbound_flags(args)
+    _refuse_terminal_flags(args)
     if selection.action == "open":
         headless_durable._refuse_prompt_flags(args)
     headless_durable._check_tool_budget(args)
@@ -105,12 +107,42 @@ def run_if_durable(
     if not workspace.is_dir():
         raise ValueError(f"cwd is not a directory: {workspace}")
     workspace = workspace.resolve()
-    headless_durable._check_input_runtime(args, workspace)
     initial = None if args.prompt is None else str(args.prompt)
     if initial is not None:
-        refuse_unbound_text(initial, _NEXT)
+        _refuse_initial(initial)
     binding = _binding(args, selection, workspace)
     return durable_tui.run_terminal(binding, initial=initial, failure=FAILURE)
+
+
+def _refuse_terminal_flags(args: Any) -> None:
+    """Flags the ordinary TUI honours that the durable session cannot."""
+    if args.skills or args.prompt_templates or args.themes:
+        raise _refuse(
+            "resources",
+            "omit --skill, --prompt-template and --theme (skills, prompt "
+            "templates and themes are not loaded by the durable session)",
+        )
+    if args.input_runtime != "auto":
+        raise _refuse(
+            "input_runtime",
+            "omit --input-runtime (the durable session always uses the "
+            "terminal editor)",
+        )
+
+
+def _refuse_initial(text: str) -> None:
+    """The positional prompt is dispatched as a typed line, which strips
+    it to recognise commands and ``!`` lines: refuse those by the same
+    rule, and file references, before any store exists."""
+    stripped = text.strip()
+    if stripped.startswith("!"):
+        raise _refuse(
+            "commands",
+            "send the text without a leading '!' (shell lines are not run by "
+            "the durable session)",
+        )
+    refuse_unbound_text(stripped, _NEXT)
+    refuse_unbound_text(text, _NEXT)
 
 
 def _select(
@@ -144,14 +176,33 @@ def _select(
             picked = _pick(cwd, sessions_root)
             if picked is not None and picked.kind == "jsonl":
                 # Deliberate legacy choice: the ordinary TUI opens it exactly.
-                args.session_target = str(picked.path)
+                args.session_target = str(picked.path.absolute())
                 args.picked_native_session_id = picked.session_id
                 args.resume_picker = False
                 return None
             if picked is not None:
                 request = session_request(
-                    session=str(picked.listed), expected_id=picked.session_id
+                    session=str(picked.listed.absolute()),
+                    expected_id=picked.session_id,
                 )
+                chosen = select_session(
+                    cwd,
+                    request,
+                    durable=durable,
+                    sessions_root=sessions_root,
+                    confirm_fork=decline,
+                )
+                if (chosen.kind, chosen.generation) != (
+                    picked.kind,
+                    picked.generation,
+                ):
+                    # Migrated, reversed or replaced while the picker was open.
+                    raise SessionSelectionRefused(
+                        "stale",
+                        "the chosen session changed while the picker was open; "
+                        "run -r again",
+                    )
+                return chosen
             # Nothing to pick: the selector's non-interactive ``-r``.
         return select_session(
             cwd,
@@ -177,6 +228,7 @@ def _pick(cwd: Path, sessions_root: Path | None) -> SessionCandidate | None:
     is nothing to pick. A cancelled picker ends the start like the ordinary
     one ("aborted", status 0)."""
     from pipy_harness.native.session_discovery import (
+        DiscoveryBusy,
         discover_all_sessions,
         discover_sessions,
     )
@@ -188,8 +240,12 @@ def _pick(cwd: Path, sessions_root: Path | None) -> SessionCandidate | None:
 
     bucket = default_native_session_dir(cwd, sessions_root=sessions_root)
     root = native_sessions_root(session_dir=sessions_root)
-    here = discover_sessions(bucket) if bucket.is_dir() else []
-    everywhere = discover_all_sessions(root, first=bucket) if root.is_dir() else []
+    try:
+        here = discover_sessions(bucket) if bucket.is_dir() else []
+        everywhere = discover_all_sessions(root, first=bucket) if root.is_dir() else []
+    except DiscoveryBusy as busy:
+        # The refusal ``-c`` gives for the same condition.
+        raise SessionSelectionRefused(busy.reason, str(busy)) from None
     # A candidate that only refuses (a damaged route) is not offered.
     here = [c for c in here if c.recovery is None]
     everywhere = [c for c in everywhere if c.recovery is None]
@@ -274,8 +330,10 @@ def _binding(
     async def open_product(notice: durable_tui.Notice) -> durable_tui.Opened:
         # DE39f: one content-free notice per report.
         on_report = report_sink(notice)
-        prompt = headless_durable._system_prompt(args, workspace, profile, settings)
         if selection.kind == "memory":
+            # Composed only for a new session: an existing store keeps the
+            # request template it was created with.
+            prompt = headless_durable._system_prompt(args, workspace, profile, settings)
             memory = await create_memory_product_session(
                 workspace=workspace,
                 profile=profile,
@@ -287,6 +345,7 @@ def _binding(
         assert selection.path is not None
         binding = selection.binding
         if selection.action == "new":
+            prompt = headless_durable._system_prompt(args, workspace, profile, settings)
             await asyncio.to_thread(
                 _create_store, selection, workspace, profile, prompt
             )

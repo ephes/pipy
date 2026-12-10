@@ -5,13 +5,15 @@ session once both native JSONL trees and durable SQLite stores live in a
 workspace bucket. The ordinary SDK factories use them since DE44c
 ([ordinary SDK](sdk.md#ordinary-sdk-under-the-durable-policy-de44c)), the
 ordinary print and JSON modes since DE44d
-([headless](durable-headless.md#ordinary-print-and-json-under-the-durable-policy-de44d));
-the RPC and TUI adapters (DE44e–f) follow, and the released default
-([ordinary SDK](sdk.md#ordinary-sdk-under-the-durable-policy-de44c)) and
+([headless](durable-headless.md#ordinary-print-and-json-under-the-durable-policy-de44d)),
 `--mode rpc` since DE44e
-([ordinary RPC](durable-rpc.md#ordinary-mode-rpc-under-the-durable-policy-de44e)); the
-TUI and headless adapters (DE44d, DE44f) follow, and the released default
-stays the legacy policy until DE44h. Explicit
+([ordinary RPC](durable-rpc.md#ordinary-mode-rpc-under-the-durable-policy-de44e))
+and the interactive `pipy` since DE44f
+([plain `pipy`](durable-tui.md#plain-pipy-under-the-durable-policy-de44f)).
+There, `-r` on a terminal under `1` opens one picker over both kinds
+(discovery candidates, a chosen row selected as an exact path with its
+displayed identity); under `0` the ordinary picker over JSONL sessions
+stays. The released default stays the legacy policy until DE44h. Explicit
 `pipy durable …` commands are unchanged.
 [DE44 work orders](specs/2026-12-09-durable-de44-slices.md)
 

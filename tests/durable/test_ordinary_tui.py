@@ -175,6 +175,25 @@ def test_a_new_session_is_a_born_durable_store_continued_under_either_value(
     assert wire.calls == []
 
 
+def test_reopening_a_store_composes_no_system_prompt(
+    tmp_path, workspace, monkeypatch, terminal, wire
+):
+    """An existing store keeps its request template: today's prompt sources
+    (which may not compose) are not read when it opens."""
+    from pipy_harness import headless_durable
+
+    monkeypatch.setenv(ENV, "1")
+    assert run(monkeypatch, workspace, *BASE)[0] == 0
+
+    def unreadable(*_args, **_kwargs):
+        raise AssertionError("the system prompt was composed")
+
+    monkeypatch.setattr(headless_durable, "_system_prompt", unreadable)
+    code, err = run(monkeypatch, workspace, "-c", *BASE)
+    assert code == 0, err
+    assert not terminal[-1][0].created
+
+
 def test_no_session_runs_on_memory_without_session_files(
     tmp_path, workspace, monkeypatch, terminal, wire
 ):
@@ -194,7 +213,13 @@ def test_no_session_runs_on_memory_without_session_files(
         ([*BASE, "--api-key", "k"], "api_key"),
         ([*BASE, "--name", "n"], "name"),
         ([*BASE, "/compact"], "commands"),
+        # The terminal strips a typed line before it recognises a command.
+        ([*BASE, "  /compact"], "commands"),
+        ([*BASE, " !ls"], "commands"),
         ([*BASE, "read @notes.txt"], "file_references"),
+        ([*BASE, "--skill", "skill.md"], "resources"),
+        ([*BASE, "--prompt-template", "t.md"], "resources"),
+        ([*BASE, "--input-runtime", "plain"], "input_runtime"),
     ],
 )
 def test_unbound_options_refuse_by_name_before_any_file(
@@ -288,6 +313,61 @@ def test_a_picked_legacy_tree_opens_in_the_ordinary_tui(
     (args,) = reached.value.args
     assert args.session_target == str(tree) and not args.resume_picker
     assert args.picked_native_session_id == NativeSessionTree.open(tree).session_id
+    assert terminal == []
+
+
+def test_a_relative_session_dir_picks_from_the_process_directory(
+    tmp_path, workspace, monkeypatch, terminal, wire
+):
+    """Discovery reads a relative ``--session-dir`` from the process
+    directory; the picked row is handed on as an absolute path."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv(ENV, "1")
+    flags = ["--session-dir", "relative-sessions", *BASE]
+    assert run(monkeypatch, workspace, *flags)[0] == 0
+    ((created, _),) = terminal
+    picking(monkeypatch, lambda rows: rows[0].path)
+    code, err = run(monkeypatch, workspace, "-r", *flags)
+    assert code == 0, err
+    binding, _ = terminal[-1]
+    assert binding.store == created.store.absolute() and not binding.created
+
+
+def test_a_busy_scan_refuses_the_picker_by_reason(
+    workspace, monkeypatch, terminal, both_kinds
+):
+    from pipy_harness.native import session_discovery
+
+    def busy(*_args, **_kwargs):
+        raise session_discovery.DiscoveryBusy("a store is locked; retry")
+
+    monkeypatch.setattr(session_discovery, "discover_sessions", busy)
+    picking(monkeypatch, lambda rows: rows[0].path)
+    code, err = run(monkeypatch, workspace, "-r", *BASE)
+    assert code == 2 and "a store is locked; retry" in err
+    assert terminal == []
+
+
+def test_a_session_reversed_while_the_picker_is_open_refuses(
+    tmp_path, workspace, monkeypatch, terminal, wire
+):
+    from pipy_harness.native.session_migration import reverse_migration
+
+    tree = NativeSessionTree.create(workspace)
+    tree.append_message(AgentUserMessage(ProductContent("legacy question")))
+    tree.close_writer()
+    (tmp_path / "stores").mkdir(mode=0o700)
+    store = migrate(tmp_path, tree.path, workspace)
+
+    def reverse_then_choose(rows):
+        assert [row.path for row in rows] == [tree.path]
+        reverse_migration(tree.path, store, workspace=workspace)
+        return rows[0].path
+
+    picking(monkeypatch, reverse_then_choose)
+    monkeypatch.setenv(ENV, "1")
+    code, err = run(monkeypatch, workspace, "-r", *BASE)
+    assert code == 2 and "changed while the picker was open" in err
     assert terminal == []
 
 

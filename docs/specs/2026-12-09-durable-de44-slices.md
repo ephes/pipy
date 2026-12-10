@@ -902,6 +902,18 @@ decisions (DE44f):
   writes nothing and never seeds. The terminal session paints it once as
   restored history (with native `!` records as `!` rows) before the
   committed rows, at connect and after a fork's rebind.
+- *Review round 1.* The positional prompt is refused by the terminal's own
+  command rule (stripped `/` and `!` lines), since it is dispatched as a
+  typed line. `--skill`, `--prompt-template`, `--theme` (`resources`) and
+  an explicit `--input-runtime` refuse by name instead of being accepted
+  and ignored. A picked row is handed on as an absolute path (discovery
+  reads a relative `--session-dir` from the process directory, the
+  selector from `--cwd`), and a durable row is accepted only when the
+  selection still has its kind and route generation (`stale` otherwise:
+  a migration reversed while the picker was open). A busy or unreadable
+  picker scan refuses with the selector's reason. The system prompt is
+  composed only for a new store or Memory: an existing store keeps its
+  template, so today's prompt sources cannot block its reopen.
 - *Limits (documented, not handled).*
   1. Model tools, extensions, skills, prompt templates, MCP, commands
      other than `/compact`, `/tree`, `/quit` and `/exit`, `!` lines and
