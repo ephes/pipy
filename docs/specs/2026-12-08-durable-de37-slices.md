@@ -1083,7 +1083,17 @@ Implementation choices, recorded without an owner question:
     complete run with every required case equal, its archive, adapters
     and installed dependencies), every listed file of both inventories at
     its digest, and the parent manifest's pinned sources and the phase's
-    own listed. Any malformed evidence exits 2, never 1.
+    own listed. Any malformed evidence exits 2, never 1; the snapshot must
+    be a real directory and the receipt and inventories regular files
+    (review round 5). Documented limits (review round 5, after which only
+    findings that can occur in real operation are fixed):
+    - The case auxiliary artifact names a receipt lists are trusted as the
+      shared `attest_reference` trusts them for every parent phase: the
+      reference directory is the operator's own output of the pinned
+      runner, and that shared code is not this slice's to change.
+    - A reference directory changed by hand while the phase runs, or built
+      to attack the checker (beyond the shapes refused above), is out of
+      scope for the same reason.
 48. **The native fixture.** `codemode-journal-v1` gains the scenario
     `store-image-cut` (`store()` of a value and a deletion, a tool call,
     an image, 200 lines under a budget of 50 tokens) and every

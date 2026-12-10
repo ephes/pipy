@@ -127,6 +127,13 @@ def verified_snapshot(reference: Path, sources: dict[str, str]) -> Path:
 
     reference = reference.resolve()
     snapshot = reference / "snapshot"
+    # The layout the runner writes: a real snapshot directory and regular
+    # files (no link, pipe or device) for the receipt and the inventories.
+    if snapshot.is_symlink() or not snapshot.is_dir():
+        raise o.EvidenceError("Malformed reference layout")
+    for name in ["run.json", *INVENTORIES]:
+        if (reference / name).is_symlink() or not (reference / name).is_file():
+            raise o.EvidenceError("Malformed reference layout")
     receipt = o.load(reference / "run.json")
     if (
         type(receipt) is not dict
@@ -276,6 +283,7 @@ def main() -> int:
         KeyError,
         TypeError,
         AttributeError,
+        RuntimeError,
     ) as error:
         print(str(error), file=sys.stderr)
         return 2

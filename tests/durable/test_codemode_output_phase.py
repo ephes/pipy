@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -153,11 +154,36 @@ def test_malformed_inventories_refuse_before_any_check(tmp_path, attested):
     assert attested == []
 
 
+def test_a_malformed_layout_refuses(tmp_path, attested):
+    inventories(tmp_path)
+    (tmp_path / "real").mkdir()
+    (tmp_path / "snapshot/a.ts").rename(tmp_path / "real/a.ts")
+    (tmp_path / "snapshot").rmdir()
+    (tmp_path / "snapshot").symlink_to(tmp_path / "real", target_is_directory=True)
+    with pytest.raises(m.o.EvidenceError, match="Malformed reference layout"):
+        m.verified_snapshot(tmp_path, {})
+    (tmp_path / "snapshot").unlink()
+    inventories(tmp_path)
+    (tmp_path / "run.json").unlink()
+    os.mkfifo(tmp_path / "run.json")
+    with pytest.raises(m.o.EvidenceError, match="Malformed reference layout"):
+        m.verified_snapshot(tmp_path, {})
+    assert attested == []
+
+
 @pytest.mark.parametrize(
-    "raw", [b"[]", b'{"schema_version": 1}', b'{"schema_version": 2.0}']
+    "raw",
+    [
+        b"[]",
+        b'{"schema_version": 1}',
+        b'{"schema_version": 2.0}',
+        b"[" * 100_000 + b"]" * 100_000,
+    ],
+    ids=["array", "version-1", "version-float", "deep"],
 )
 def test_a_malformed_receipt_is_invalid2(tmp_path, monkeypatch, raw):
     (tmp_path / "reference").mkdir()
+    inventories(tmp_path / "reference")
     (tmp_path / "reference/run.json").write_bytes(raw)
     monkeypatch.setattr(
         sys,
