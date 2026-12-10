@@ -420,3 +420,90 @@ def test_sync_configure_from_another_thread_while_running(tmp_path):
         assert texts(results[0].completed) == ["first", "done", "a", "b", "done"]
         with pytest.raises(DurableProductError, match="invalid_request"):
             session.configure(steering_mode="some")
+
+
+def _changed(publication, kind):
+    from pipy_harness.native.durable.tx import DocumentChanged
+
+    return any(
+        type(change) is DocumentChanged and change.record.to_tree()["kind"] == kind
+        for change in publication.changes
+    )
+
+
+def test_settings_are_adopted_before_their_commit_releases_the_line(tmp_path):
+    """A read ordered after the settings commit (the scheduler's next charge)
+    sees the new value, also before ``configure`` returns."""
+
+    async def run():
+        async with await create(tmp_path, Script()) as product:
+            seen = []
+
+            def stored(publication):
+                if _changed(publication, SETTINGS.kind):
+                    seen.append(product._configured.get("autoRetry"))
+
+            product._session._follow_commits(stored)
+            await product.configure(auto_retry=False)
+            assert seen == [False]
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+
+
+def test_auto_compaction_off_wins_over_a_model_override(tmp_path, monkeypatch):
+    for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME"):
+        monkeypatch.setenv(name, str(tmp_path / name.lower()))
+
+    async def run():
+        override = {"openai/gpt-test": {"enabled": True}}
+        settings = HarnessSettings(
+            compaction={**BACKGROUND, "enabled": False, "modelOverrides": override}
+        )
+        async with await create(tmp_path, Script(), settings=settings) as product:
+            # The model's override decides until the switch is set.
+            assert (await product.configuration()).auto_compaction is True
+            await product.configure(auto_compaction=False)
+            assert (await product.configuration()).auto_compaction is False
+            for label in ("1", "2", "3"):
+                await product.submit(label)
+                await product.resume()
+            await product.submit(text("u4", LARGE))
+            await product.resume()
+            rows = await product._read(lambda: tasks(product._session._owner.storage))
+            assert [row for row in rows if row["kind"] == "pi.compaction"] == []
+
+    asyncio.run(asyncio.wait_for(run(), 60))
+
+
+def test_configuration_during_a_model_change_reads_one_revision(tmp_path):
+    """Between the rebind commit and the product's own bookkeeping, a
+    concurrent ``configuration`` reports the new selection with its own
+    profile's thinking level."""
+    higher = replace(REASONING, model_id="gpt-other")
+
+    async def run():
+        wire = Script()
+        async with await create(tmp_path, wire, REASONING, thinking="low") as product:
+            armed, seen = [], []
+            read = product._read
+
+            async def reading(job):
+                if armed:
+                    armed.clear()
+                    seen.append(await product.configuration())
+                return await read(job)
+
+            product._read = reading
+            product._session._follow_commits(
+                lambda publication: (
+                    armed.append(True)
+                    if _changed(publication, "pipy.product.binding")
+                    else None
+                )
+            )
+            profile = make_profile(tmp_path, wire, higher, thinking="high")
+            await product.configure(profile=profile)
+            assert [(c.model, c.thinking) for c in seen] == [("gpt-other", "high")]
+            assert (await product.configuration()).thinking == "high"
+
+    asyncio.run(asyncio.wait_for(run(), 30))

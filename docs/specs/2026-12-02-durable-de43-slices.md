@@ -505,11 +505,15 @@ Decided in the slice:
    commit (`inbox.prepare_boundary` reads the document when it is stored),
    so a boundary in this process, in the next one and after a SIGKILL reads
    the committed modes and no product has to be open. Thinking, auto-retry
-   and auto-compaction: the product reads the document at open and after its
-   own `configure` commit, and hands the committed values to the generation
-   through getters read at prepare (thinking level, compaction threshold)
-   and when a failed attempt is charged (retry). One writer per store (the
-   lease) makes that copy the committed state. A prepared request keeps the
+   and auto-compaction: the product reads the document at open and adopts
+   each committed change from a commit listener, before that commit releases
+   the line, so a read ordered after the commit sees it. It hands the
+   committed values to the generation through getters read at prepare
+   (thinking level, compaction threshold) and when a failed attempt is
+   charged (retry). One writer per store (the lease) makes that copy the
+   committed state. The stored auto-compaction switch is the conversation's,
+   like Pi's `setAutoCompaction`: it also sets aside a `modelOverrides`
+   entry's `enabled`. A prepared request keeps the
    level it was prepared with (its checkpoint), so a change never alters a
    request in flight, also across a SIGKILL.
 3. **Model through a new header selection binding.** `configure(profile=…)`
@@ -539,7 +543,10 @@ Decided in the slice:
    (`None` keeps a field); other options refuse `incompatible`, a bad value
    `invalid_request`, before any write. `configuration()` returns the
    effective `DurableConfiguration` (provider, model, thinking level, queue
-   modes, auto-compaction, auto-retry). A read-only viewer refuses
+   modes, auto-compaction for the selected model, auto-retry), read from one
+   committed revision: the header's selection and the stored document
+   together, with the defaults of the profile for that selection. A
+   read-only viewer refuses
    `configure` `read_only` (unchanged).
 6. **RPC.** `set_steering_mode`, `set_follow_up_mode`,
    `set_auto_compaction`, `set_auto_retry` and `set_thinking_level` take

@@ -219,7 +219,8 @@ write. The settings apply while a run executes and while idle: queue modes at
 the next inbox boundary (read inside that boundary's commit, also by a
 reopened process or after a SIGKILL), the thinking level at the next prepare
 (a prepared request keeps its own), auto-compaction at the next prepare's
-threshold check (over the `settings` source's `compaction.enabled`) and
+threshold check (over the `settings` source's `compaction.enabled`, a
+`modelOverrides` entry's `enabled` included) and
 auto-retry at the next failed attempt (over the profile's retry policy).
 `configure(profile=…)` with a profile for another model rebinds the store:
 while every task is terminal, one commit replaces the header's selection

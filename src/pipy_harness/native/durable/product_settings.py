@@ -9,9 +9,9 @@ the same choices in ``pi.agent`` (model, thinking level) and in its
 reopened RPC or SDK process keeps them.
 
 Queue modes are read inside each inbox boundary's commit
-(:func:`boundary_modes`); the product reads the document at open and after
-its own ``configure`` commit and hands the rest to its definitions through
-getters (:func:`overlay`).
+(:func:`boundary_modes`); the product reads the document at open, adopts each
+committed change before that commit releases the line (:func:`follow`) and
+hands the rest to its definitions through getters (:func:`overlay`).
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from .product_values import DurableProductError
 
 if TYPE_CHECKING:
     from .inbox import QueueModes
-    from .session_core import AsyncTx
+    from .session_core import AsyncTx, CommitPublication, Session
     from .storage import Storage
 
 Tree = dict[str, Any]
@@ -126,6 +126,18 @@ def overlay(
         if "autoCompaction" in fields:
             compaction = {**(settings.compaction or {})}
             compaction["enabled"] = fields["autoCompaction"]
+            # The switch is the whole conversation's (Pi's setAutoCompaction):
+            # a model override's ``enabled`` no longer decides.
+            overrides = compaction.get("modelOverrides")
+            if isinstance(overrides, Mapping):
+                compaction["modelOverrides"] = {
+                    model: (
+                        {**override, "enabled": None}
+                        if isinstance(override, Mapping)
+                        else override
+                    )
+                    for model, override in overrides.items()
+                }
             settings = replace(settings, compaction=compaction)
         if "autoRetry" in fields:
             retry = {**(settings.retry or {})}
@@ -134,3 +146,21 @@ def overlay(
         return settings
 
     return current
+
+
+def follow(session: Session, adopt: Callable[[Tree], None]) -> Callable[[], None]:
+    """Hand each committed settings document to ``adopt`` while its commit
+    still holds the line, so no read after the commit sees the older value."""
+    from .tx import DocumentChanged
+
+    def stored(publication: CommitPublication) -> None:
+        for change in publication.changes:
+            if (
+                type(change) is DocumentChanged
+                and change.record.to_tree().get("kind") == SETTINGS.kind
+            ):
+                value = change.value.thaw()
+                if type(value) is dict:
+                    adopt(dict(value))
+
+    return session._follow_commits(stored)

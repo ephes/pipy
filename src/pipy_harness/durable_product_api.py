@@ -110,6 +110,9 @@ from .native.durable.product_settings import (
     change as settings_change,
 )
 from .native.durable.product_settings import (
+    follow as follow_settings,
+)
+from .native.durable.product_settings import (
     overlay,
 )
 from .native.durable.product_settings import (
@@ -500,11 +503,9 @@ class DurableProductSession:
     ) -> None:
         self._conversation_id = conversation_id
         # DE43c5: the committed product settings document, read at open and
-        # replaced after each ``configure`` commit (one writer per store).
+        # replaced by each settings commit before it releases the line.
         self._configured: Tree = dict(configured or {})
-        # Commit order of the ``configure`` writes, and the newest adopted.
-        self._configured_at = 0
-        self._configured_seen = 0
+        follow_settings(session, self._adopt_settings)
         # DE29h: the compaction policy source (product default: Pi's values
         # with ``enabled: false``), never persisted; the stored
         # auto-compaction and auto-retry switches read over it (DE43c5).
@@ -520,6 +521,10 @@ class DurableProductSession:
         self._restart_policy = RestartPolicy(restart_limit)
         self._session, self._path, self._workspace = session, path, workspace
         self._tool_driver = tool
+        # DE43c5: each profile this product was given, by its selection; the
+        # header's committed selection picks the defaults ``configuration``
+        # reports.
+        self._profiles = {} if profile is None else {profile._selection: profile}
         self._profile, self._tool, self._selection = (
             profile,
             _captured_tool_definition(tool),
@@ -2538,36 +2543,26 @@ class DurableProductSession:
             for row in tasks(self._session._owner.storage)
         )
 
-    def _settings_write(
-        self, fields: Tree
-    ) -> Callable[[AsyncTx], Awaitable[tuple[int, Tree]]]:
+    @staticmethod
+    async def _write_settings(tx: AsyncTx, fields: Tree) -> None:
         from .native.durable.product_settings import SETTINGS
 
-        async def write(tx: AsyncTx) -> tuple[int, Tree]:
-            draft = await tx.doc(SETTINGS)
-            merged = {**stored_settings(self._session._owner.storage), **fields}
-            draft.update(fields)
-            self._configured_at += 1
-            return self._configured_at, merged
+        (await tx.doc(SETTINGS)).update(fields)
 
-        return write
-
-    def _adopt_settings(self, written: tuple[int, Tree]) -> None:
-        # Commits finish in line order; an older one returning late keeps the
-        # newer value.
-        order, merged = written
-        if order > self._configured_seen:
-            self._configured_seen = order
-            self._configured = merged
+    def _adopt_settings(self, value: Tree) -> None:
+        # The commit listener, on the line: the stored document as committed.
+        self._configured = value
 
     async def _store_settings(self, fields: Tree) -> None:
+        async def write(tx: AsyncTx) -> bool:
+            await self._write_settings(tx, fields)
+            return True
+
         try:
-            written: tuple[int, Tree] = await self._session.acommit(
-                self._settings_write(fields)
-            )
+            committed: bool = await self._session.acommit(write)
         except Exception as error:  # noqa: BLE001 - payload-free refusals
             raise self._product_error(error) from None
-        self._adopt_settings(written)
+        assert committed
 
     async def _rebind_model(
         self, profile: DurableProviderProfile, fields: Tree
@@ -2576,7 +2571,7 @@ class DurableProductSession:
         previous one kept in ``bindings`` for the runs it seeded) and stores
         ``fields``; then the built-in definitions follow the new profile."""
         storage = self._session._owner.storage
-        settings = self._settings_write(fields) if fields else None
+        self._profiles[profile._selection] = profile
 
         def template(value: Tree) -> AgentProviderRequestSnapshot:
             current = decode_canonical(value["template"])
@@ -2596,7 +2591,7 @@ class DurableProductSession:
             except DurableProductError:
                 raise DurableProductError("incompatible") from None
 
-        async def rebind(tx: AsyncTx) -> tuple[int, Tree] | None:
+        async def rebind(tx: AsyncTx) -> None:
             value = self._header()
             rows = tasks(storage)
             if self._live_tasks():
@@ -2615,11 +2610,10 @@ class DurableProductSession:
                 binding["bindings"] = kept
             binding["selection"] = list(profile._selection)
             binding["template"] = encode_canonical(template(value))
-            return None if settings is None else await settings(tx)
+            if fields:
+                await self._write_settings(tx, fields)
 
-        written = await self._paused_commit(rebind)
-        if written is not None:
-            self._adopt_settings(written)
+        await self._paused_commit(rebind)
         value = await self._read(self._header)
         self._profile = profile
         self._compaction = profile._compaction_definition(self._settings)
@@ -2638,22 +2632,32 @@ class DurableProductSession:
         """The effective configuration: the header's selection, the stored
         settings over the host's (DE43c5)."""
         self._check("durable_configuration")
-        value = await self._read(self._header)
-        stored = dict(self._configured)
         from .native.durable.agent_settings import current_settings
+        from .native.durable.compaction import compaction_policy
 
-        resolved = current_settings(self._settings)()
-        driver = None if self._profile is None else self._profile._driver
+        # One committed revision: the header's selection and the stored
+        # settings read together; the defaults are that selection's profile.
+        value, stored = await self._read(
+            lambda: (self._header(), stored_settings(self._session._owner.storage))
+        )
+        provider, model = value["selection"][0], value["selection"][1]
+        known = self._profiles.get(tuple(value["selection"]))
+        driver = None if known is None else known._driver
         thinking = stored.get(
             "thinkingLevel", None if driver is None else driver.thinking
         )
+        compaction = compaction_policy(
+            current_settings(overlay(self._host_settings, lambda: stored))(),
+            provider,
+            model,
+        )
         return DurableConfiguration(
-            provider=value["selection"][0],
-            model=value["selection"][1],
+            provider=provider,
+            model=model,
             thinking=thinking or "off",
             steering_mode=stored.get("steeringMode", self._queue_modes[0]),
             follow_up_mode=stored.get("followUpMode", self._queue_modes[1]),
-            auto_compaction=bool(resolved.compaction["enabled"]),
+            auto_compaction=bool(compaction.enabled),
             auto_retry=stored.get(
                 "autoRetry", True if driver is None else driver.retry_policy.enabled
             ),
