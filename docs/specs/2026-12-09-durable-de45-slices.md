@@ -63,7 +63,7 @@ the actual DE44 candidate. Earlier green opt-in runs are baselines.
 | --- | --- | --- |
 | DE45a | Freeze the inventory and preregister workloads, cuts, projections and budgets below. Diff the pinned package exports, test registrars, plan P IDs and bridge U IDs against the worksheet. Fail on missing, duplicate or unclassified items. **Landed** ([status](#de45a-frozen-inventory-and-preregistration)). | Pin and DE01 registry now. Final inventory reads DE36–44 deliveries. |
 | DE45a2 | Same-host baselines for the time/RSS cells of g without an absolute ceiling (below), on the last reviewed pre-switch build. Re-run `check --pi-source` and re-read the checklist evidence on the DE44 candidate after DE36–44. | a, DE36–44 deliveries, an exclusive host. |
-| DE45b | P01–P13, P29. Run the existing storage, document, task, abort and submission comparisons on Memory, SQLite and reopened SQLite. Add DE40 portable JSONL storage cases, including sidecars/markers, power-loss limits and reclamation. Check reduced retention and negative controls. | a, DE27–28, DE31, DE40; final product receipts after DE44. |
+| DE45b | P01–P13, P29. Run the existing storage, document, task, abort and submission comparisons on Memory, SQLite and reopened SQLite. Add DE40 portable JSONL storage cases, including sidecars/markers, power-loss limits and reclamation. Check reduced retention and negative controls. **Landed** ([receipt](#de45b-storage-document-task-abort-and-submission-receipt)). | a, DE27–28, DE31, DE40; final product receipts after DE44. |
 | DE45c | P14–P26, P30–P32. Compare provider/tool/agent behavior, rich request/response wires, ownership, forks and compaction through the pinned faux cases. Verify one supported live path from adoption on the audited build. Index actual wire attempts and possible charges. | a, DE13–31 and DE44 integration. |
 | DE45d | P33–P40 plus P27–P28. Compare env/tool/search results, real WASI replay, views and content-free telemetry. Audit hidden inputs and privacy by planted synthetic sentinels. | a, DE32–35, DE36 catch-up, DE37 store/output, DE38 models/installation, DE39 reports. |
 | DE45e | P41–P42 and cross-cutting SIGKILL table. Drive the ordinary entry points through the DE44 rehearsal with the default unset. Confirm single writer, rollback, output and repeat-open evidence. | DE40, completed DE41 migration, DE42 PTY, DE43 and DE44h. |
@@ -196,6 +196,95 @@ Decisions taken in DE45a:
    identified last pre-switch build. The current shared-host CPU limit forbids
    load runs. Workload counts, thresholds and the baseline rule are frozen
    here.
+
+## DE45b — storage, document, task, abort and submission receipt
+
+**Status: landed on branch evidence (2026-12-10).** The receipt
+`tests/fixtures/durable/de45b-receipt-v1.json` audits P01–P13 and P29 on
+base `ae866625` plus this change; DE45h records the integrated SHA.
+`tests/durable/test_de45b_receipt.py` binds it to the DE45a worksheet:
+each DE45b row once, each checklist evidence module and each in-scope
+bridge row named, each named test present, each claimed backend visible in
+the module or in the comparison script or shared backend fixture it uses,
+each pinned Pi case digest equal to the worksheet's, and each
+preregistered DE45b cut point covered on SQLite and JSONL
+([reproduction](../durable-reference.md#de45b-audit-receipt)).
+
+The Pi side ran on Node 26.13.0 (official tarball, SHA-256 as in DE40e) and
+npm 11.20.0: a fresh acceptance and reference (`kernel-memory-v1` and
+`durable-abort-v1` traces equal), then the storage, memory, session guard,
+session commit, SQLite, documents, session checkpoints, task creation,
+task runtime, definition publication, failed-migration orphan,
+restart-policy, cold migration, ordinary-owned-live and `storage-jsonl-v1`
+phases, and `durable_parity_inventory.py check --pi-source`. Every phase
+reports `PASS` after the repair below. The native side ran the 44
+evidence modules of the receipt once.
+
+| ID | Verdict | Pi phases | Native backends | Left to |
+| --- | --- | --- | --- | --- |
+| **P01** | holds | storage, memory, guard, commit, `kernel-memory-v1` | Memory; SQLite, reopen and JSONL (Session restart cuts) | D1 decision (U13): DE45f |
+| **P02** | holds | storage, SQLite | SQLite and reopen; contract cases on all five | DE03d1 budgets: DE45g |
+| **P03** | holds | storage, memory, `storage-jsonl-v1` | Memory, SQLite, JSONL and their reopen | — |
+| **P04** | holds | documents, checkpoints | Memory, SQLite, reopen | — |
+| **P05** | holds | — (ported Pi cases) | all five, zero and default retention | DE27f budgets: DE45g |
+| **P06** | holds after repair | task creation, task runtime | Memory, SQLite, reopen; kills on SQLite and JSONL | — |
+| **P07** | holds | definition publication, orphan, restart policy, migration | SQLite; restart-limit kills on SQLite and JSONL | — |
+| **P08** | holds, two declared differences | — (ported Pi cases) | Memory, SQLite, reopen | — |
+| **P09** | holds | ordinary owned live | SQLite; Memory, SQLite, reopen | — |
+| **P10** | holds | `durable-abort-v1` | Memory, SQLite, reopen; withdrawal kill on SQLite and JSONL | — |
+| **P11** | holds | — (ported Pi cases) | Memory, SQLite, reopen; admission kills on SQLite and JSONL | — |
+| **P12** | holds | — (ported Pi cases) | Memory, SQLite, reopen | — |
+| **P13** | holds | — (ported Pi cases) | Memory, SQLite, reopen | — |
+| **P29** | holds | — (ported Pi cases) | Memory, SQLite, reopen | U18/U19 budgets: DE45g |
+
+**Cuts.** `tests/durable/test_de45b_submission_cuts.py` runs the
+preregistered submission cuts on SQLite and portable JSONL: before the
+admission commit, after a busy steer and a busy follow-up admission, and
+after the admission commit before the client's acknowledgement. A paused
+writer child signals the cut from inside the storage call and blocks until
+the parent's SIGKILL. The faux provider counts each external call in a file
+outside the store. A fresh writer resends the request key and runs; a
+fresh reader reopens, resends the key and writes nothing. Both report the
+same identities, entry sequences, submissions, task states and external
+call counts, and SQLite and JSONL recover the same state. A queued input is
+placed exactly once, or withdrawn exactly once by an abort, and a resend
+before admission is the first admission. The task-effect points of the
+run-admission cut (committed intent, external effect, saved receipt) and
+the portable JSONL points (sidecars, marker, unlink, failed read, commit
+and close) are DE40d's and DE40b's tests, named in the receipt. Negative
+controls (a lost field, a repeated effect, a late write, a stale head)
+must each make the recovery comparison fail; a mutant that drops JSONL's
+request index fails every JSONL case and leaves SQLite green.
+
+**Finding DE45b-F1 (P06, repaired).** The Pi-attested `task-runtime-b-v1`
+phase exited 2 (`Task runtime native import drift`). The native run imports
+eight closure modules lazily (for example `submissions.py` and
+`inbox.py`), so the module sets before and after it differed. Ordinary
+pytest never ran that check. `native_run` now records the modules after
+the run and refuses only a module whose bytes changed during it; the phase
+passes on a fresh acceptance. No behaviour difference was found.
+
+Decisions taken in DE45b:
+
+1. **Product cuts on JSONL go through the store factory seam.** The product
+   route is SQLite only. The preregistration adds JSONL as a DE45b kill
+   backend, so the cut test routes the product's store factory to
+   `open_jsonl_storage`; the same Session, admission and inbox code runs.
+2. **Run-admission effect points stay with the task runtime.** Committed
+   intent, external effect and saved receipt are task effects; DE40d kills
+   them on SQLite and JSONL. Provider and tool effects are DE45c's.
+3. **Projections follow the preregistration.** Within one store the first
+   recovery and the second reopen compare every stored field. Across
+   backends, provider attempt identities and wall-clock values are opaque
+   and left out.
+4. **Backend claims are guarded, not proven, by the checker.** It looks
+   for each claimed backend in the module, its comparison script or the
+   shared backend fixture it imports. The receipt names the tests that
+   exercise each claim.
+5. **The receipt keeps the digests it was tested with.** The manifest
+   digests are those the Pi phases attested; later re-pins do not change
+   them. DE45h reruns the chain on the integrated SHA.
+6. **`coverage.json` is unchanged.** P rows stay `OPEN` until DE45h.
 
 ## Process, wire and privacy evidence (b–e)
 

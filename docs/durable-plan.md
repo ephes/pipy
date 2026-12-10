@@ -221,6 +221,9 @@ final parity audit remain DE44/DE45.
 DE45a froze the audit inventory: one worksheet classifies every pinned
 export, registrar case and registration, P01–P43 and U01–U61, and fixes the
 DE45 workloads, cuts and budgets before any sample is taken.
+DE45b audited P01–P13 and P29 against the pin: every Pi phase passes after
+a repair of the task-runtime harness, and the admission cuts recover the
+same state on SQLite and portable JSONL.
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md)
 DE42 has started: `pipy durable tui` drives one store from the ordinary
 terminal UI, painting committed facts through the existing reducer and

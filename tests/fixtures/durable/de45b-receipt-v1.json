@@ -1,0 +1,1378 @@
+{
+  "schema_version": 1,
+  "slice": "DE45b",
+  "pin": {
+    "package": {
+      "name": "@earendil-works/pi-durable",
+      "version": "1.5.0"
+    },
+    "commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
+    "tree": "b7734e15f2c1a10846284f77034a2214746a4da6"
+  },
+  "base_revision": "ae8666255b9bf815f013a39174bdfe5b11f19f58",
+  "tested_tree": "base_revision plus this change; the integration SHA is recorded by DE45h",
+  "runtime": {
+    "node": "v26.13.0",
+    "node_tarball_sha256": "d38bd5e5a2ddce6bbb5ce45e46e208337da4d51fffe611e567fd32073d6439f6",
+    "npm": "11.20.0",
+    "python": "3.15.2",
+    "sqlite": "3.53.1",
+    "platform": "macOS 27.2.1 arm64"
+  },
+  "pi_chain": {
+    "date": "2026-12-10",
+    "steps": 23,
+    "exit_zero": 22,
+    "repaired": [
+      "task_runtime"
+    ],
+    "reference_status": "reference-verified",
+    "inventory_pin_check": "OK"
+  },
+  "findings": [
+    {
+      "id": "DE45b-F1",
+      "row": "P06",
+      "kind": "invalid evidence",
+      "summary": "scripts/durable_task_runtime_comparison.py run exited 2 (native import drift): the native run lazily imports eight closure modules, so the before/after module sets differed. Ordinary pytest did not run this check.",
+      "repair": "native_run records the modules after the run and refuses only a module whose bytes changed; regression test in test_task_runtime_comparison.py",
+      "rerun": "task_runtime PASS on a fresh acceptance"
+    }
+  ],
+  "cuts": [
+    {
+      "id": "before-admission",
+      "point": "before the admission commit",
+      "backends": [
+        "sqlite",
+        "jsonl"
+      ],
+      "tests": [
+        "test_de45b_submission_cuts::test_cut_recovery_and_second_reopen_agree",
+        "test_initial_submission_identity::test_process_death_at_sqlite_admission_commit",
+        "test_host_commit::test_sqlite_writer_death_at_the_host_commit"
+      ]
+    },
+    {
+      "id": "queued-admission",
+      "point": "after a busy steer admission",
+      "backends": [
+        "sqlite",
+        "jsonl"
+      ],
+      "tests": [
+        "test_de45b_submission_cuts::test_cut_recovery_and_second_reopen_agree"
+      ]
+    },
+    {
+      "id": "queued-admission",
+      "point": "after a busy follow-up admission",
+      "backends": [
+        "sqlite",
+        "jsonl"
+      ],
+      "tests": [
+        "test_de45b_submission_cuts::test_cut_recovery_and_second_reopen_agree"
+      ]
+    },
+    {
+      "id": "run-admission",
+      "point": "committed intent",
+      "backends": [
+        "sqlite",
+        "jsonl"
+      ],
+      "tests": [
+        "test_task_runtime_sqlite::test_real_sigkill_recovery_requires_explicit_resume_and_counts_once"
+      ]
+    },
+    {
+      "id": "run-admission",
+      "point": "external effect",
+      "backends": [
+        "sqlite",
+        "jsonl"
+      ],
+      "tests": [
+        "test_task_runtime_sqlite::test_actual_effect_after_intent_before_receipt_has_no_generic_exactly_once_claim"
+      ]
+    },
+    {
+      "id": "run-admission",
+      "point": "saved receipt",
+      "backends": [
+        "sqlite",
+        "jsonl"
+      ],
+      "tests": [
+        "test_task_runtime_sqlite::test_real_sigkill_recovery_requires_explicit_resume_and_counts_once",
+        "test_session_sqlite::test_mixed_session_sigkill_before_receipt_returns"
+      ]
+    },
+    {
+      "id": "run-admission",
+      "point": "commit before client ack",
+      "backends": [
+        "sqlite",
+        "jsonl"
+      ],
+      "tests": [
+        "test_de45b_submission_cuts::test_cut_recovery_and_second_reopen_agree",
+        "test_initial_submission_identity::test_process_death_at_sqlite_admission_commit"
+      ]
+    },
+    {
+      "id": "portable-jsonl",
+      "point": "sidecars",
+      "backends": [
+        "jsonl"
+      ],
+      "tests": [
+        "test_jsonl_crash::test_sigkill_at_file_or_receipt_boundary",
+        "test_jsonl_crash::test_every_byte_of_last_append"
+      ]
+    },
+    {
+      "id": "portable-jsonl",
+      "point": "marker",
+      "backends": [
+        "jsonl"
+      ],
+      "tests": [
+        "test_jsonl_crash::test_sigkill_at_file_or_receipt_boundary",
+        "test_durable_jsonl::test_interrupt_after_the_markers_poisons_and_reopen_holds_the_batch"
+      ]
+    },
+    {
+      "id": "portable-jsonl",
+      "point": "unlink",
+      "backends": [
+        "jsonl"
+      ],
+      "tests": [
+        "test_jsonl_crash::test_sigkill_at_file_or_receipt_boundary",
+        "test_durable_jsonl::test_retry_removal_on_open"
+      ]
+    },
+    {
+      "id": "portable-jsonl",
+      "point": "failed read",
+      "backends": [
+        "jsonl"
+      ],
+      "tests": [
+        "test_durable_jsonl::test_unreadable_main_refuses_the_open_before_any_sidecar_changes"
+      ]
+    },
+    {
+      "id": "portable-jsonl",
+      "point": "failed commit",
+      "backends": [
+        "jsonl"
+      ],
+      "tests": [
+        "test_durable_jsonl::test_append_failure_poisons_and_recovers_confirmed_state",
+        "test_durable_jsonl::test_flush_failure_poisons_and_never_writes_a_marker"
+      ]
+    },
+    {
+      "id": "portable-jsonl",
+      "point": "failed close",
+      "backends": [
+        "jsonl"
+      ],
+      "tests": [
+        "test_durable_jsonl::test_close_releases_the_lock_when_memory_close_is_interrupted",
+        "test_durable_jsonl::test_close_interrupted_inside_the_release_can_be_retried"
+      ]
+    }
+  ],
+  "rows": [
+    {
+      "id": "P01",
+      "verdict": "holds",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/session-adoption.test.ts",
+          "sha256": "42ae98d7a94b167283c399dca83468825816e9366ae7a08101db882fe34ab76b"
+        },
+        {
+          "path": "packages/durable/test/harness-storage-failure.test.ts",
+          "sha256": "cbbcb8dca65ff8fd97abd51afe8298760fe407dac9f9ef97cc8aa577e937fd2c"
+        },
+        {
+          "path": "packages/durable/test/session-group-commit.test.ts",
+          "sha256": "945fd772a069dd8af82e232f2fc4c4d808cdd8535ca027ab97d381b22d31ec18"
+        },
+        {
+          "path": "packages/durable/test/session-observers.test.ts",
+          "sha256": "05486dae2e157903cc932069e84df2313ab75f9239d3e8b6ef5333907144cd8e"
+        }
+      ],
+      "pi_phases": [
+        {
+          "step": "a1",
+          "phase": "values-records-a1",
+          "status": "PASS",
+          "manifest_sha256": "4561cb8fb55e3d38a7bb7cdf3e837088e039075f109cd1c9aab61f50bac0c9bc"
+        },
+        {
+          "step": "tables",
+          "phase": "memory-current-base-a2b-v1",
+          "status": "PASS",
+          "manifest_sha256": "eb95a105bf48359e2b6bc50bf5a45d0c5de40f02c023f12361d956ad4f4b2c53"
+        },
+        {
+          "step": "guard",
+          "phase": "session-guard-b1b-v1",
+          "status": "PASS",
+          "manifest_sha256": "011bd0ee6d7a73a9107c9ae69f67b0dfc9e6e849957fc3cd64120d82bead6177"
+        },
+        {
+          "step": "commit",
+          "phase": "session-commit-b3-v1",
+          "status": "PASS",
+          "manifest_sha256": "d24caac31d2dbad771c988c7d606436b93dc1c690c021cab915cc58d3401535f"
+        }
+      ],
+      "reference_traces": [
+        {
+          "case": "kernel-memory-v1",
+          "fixture": "tests/fixtures/durable/kernel-memory-v1.json",
+          "result": "TRACE EQUAL"
+        }
+      ],
+      "native": [
+        {
+          "module": "test_session_commit_comparison",
+          "backends": [
+            "memory"
+          ]
+        },
+        {
+          "module": "test_session_guard_comparison",
+          "backends": [
+            "memory"
+          ]
+        },
+        {
+          "module": "test_observer_failure_reopen",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_session_sqlite",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen",
+            "jsonl"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "lost acknowledgement plus observer-failure precedence",
+          "tests": [
+            "test_observer_failure_reopen::test_observed_entry_survives_the_failed_session",
+            "test_session_sqlite::test_real_commit_ack_loss_fails_session_without_adoption_publication_or_retry"
+          ]
+        },
+        {
+          "item": "stored prefix and receipt of a batch, refusal keeps earlier batches",
+          "tests": [
+            "storage_contract_cases::test_batch_receipt_comes_once_when_durable_and_never_for_a_refusal",
+            "storage_contract_cases::test_a_refused_batch_keeps_the_ones_before_it_and_stores_none_after"
+          ]
+        },
+        {
+          "item": "storage-error poisoning without partial state",
+          "tests": [
+            "test_session_sqlite::test_real_sqlite_error_poisoning_and_no_partial_state"
+          ]
+        },
+        {
+          "item": "SIGKILL before the first receipt returns",
+          "tests": [
+            "test_session_sqlite::test_mixed_session_sigkill_before_receipt_returns"
+          ]
+        }
+      ],
+      "bridge": [
+        "U07",
+        "U08",
+        "U09",
+        "U13",
+        "U16",
+        "U24"
+      ],
+      "differences": [
+        {
+          "source": "tests/fixtures/durable/session-commit-v1.divergences.json",
+          "sha256": "b252411308278fac03605329de05e1c41713ee1dbf4c852310f6f19387ec2802"
+        },
+        {
+          "source": "tests/fixtures/durable/session-guard-v1.divergences.json",
+          "sha256": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204"
+        }
+      ],
+      "deferred": [
+        {
+          "item": "D1 group-commit measurement and retain/replace decision (U13)",
+          "slice": "DE45f"
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "verdict": "holds",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/sqlite-storage.test.ts",
+          "sha256": "543f793d04c64455b24b1fc7cb0b05c3db9e1f0be29c2cb7e1f6e81846e239f8"
+        },
+        {
+          "path": "packages/durable/test/sqlite-migrations.test.ts",
+          "sha256": "a1a654e68924bf36e436b25cf02f3c3206b1c9a4d0c76449f5eea3cd6223c8fa"
+        }
+      ],
+      "pi_phases": [
+        {
+          "step": "a1",
+          "phase": "values-records-a1",
+          "status": "PASS",
+          "manifest_sha256": "4561cb8fb55e3d38a7bb7cdf3e837088e039075f109cd1c9aab61f50bac0c9bc"
+        },
+        {
+          "step": "sqlite",
+          "phase": "storage-sqlite-d2-v1",
+          "status": "PASS",
+          "manifest_sha256": "8570262281dc3c4c2fa01e8f4f52c25479cf6a2293d1fdea079772ed7192c561"
+        }
+      ],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_sqlite_comparison",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_document_history",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen",
+            "jsonl"
+          ]
+        },
+        {
+          "module": "test_sqlite_storage",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen",
+            "jsonl"
+          ]
+        },
+        {
+          "module": "test_sqlite_schema",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "cursor, index and as-of queries after reopen",
+          "tests": [
+            "test_sqlite_comparison::test_actual_native_sqlite_reopen_and_closed_observed_inventory",
+            "test_document_history::test_every_commit_point_reads_the_value_tracked_at_that_commit"
+          ]
+        },
+        {
+          "item": "migration interruption",
+          "tests": [
+            "test_sqlite_schema::test_sigkill_mid_migration_keeps_the_old_version_then_migrates_on_reopen",
+            "test_sqlite_schema::test_a_failed_migration_rolls_back_version_probe_table_and_data_then_retries"
+          ]
+        },
+        {
+          "item": "newer schema refusal",
+          "tests": [
+            "test_sqlite_schema::test_a_newer_store_is_refused_before_any_write",
+            "test_sqlite_schema::test_a_newer_version_only_in_the_wal_is_refused_with_the_bytes_unchanged"
+          ]
+        },
+        {
+          "item": "historical reconstruction across retained bases and tails",
+          "tests": [
+            "test_document_history::test_long_tails_read_back_across_root_replacement_deltas",
+            "test_document_history::test_history_survives_bases_and_retirement_while_current_only_reclaims"
+          ]
+        }
+      ],
+      "bridge": [],
+      "differences": [],
+      "deferred": [
+        {
+          "item": "DE03d1 workload budgets",
+          "slice": "DE45g"
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "verdict": "holds",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/memory-storage.test.ts",
+          "sha256": "ee3a342966cb1439df7388f886c46f74ba7d5cb56d77af9390285948f3f279c0"
+        },
+        {
+          "path": "packages/durable/test/jsonl-storage.test.ts",
+          "sha256": "d668d28507023fe498e47bea0e9b67e479d100f8f09ca88aa813ce483334437b"
+        },
+        {
+          "path": "packages/durable/src/testing/storage-conformance.ts",
+          "sha256": "933ec774e906daed3a8e7325855ee67492190b8bf0960e3e85e9fde31e5d0c72"
+        }
+      ],
+      "pi_phases": [
+        {
+          "step": "a1",
+          "phase": "values-records-a1",
+          "status": "PASS",
+          "manifest_sha256": "4561cb8fb55e3d38a7bb7cdf3e837088e039075f109cd1c9aab61f50bac0c9bc"
+        },
+        {
+          "step": "tables",
+          "phase": "memory-current-base-a2b-v1",
+          "status": "PASS",
+          "manifest_sha256": "eb95a105bf48359e2b6bc50bf5a45d0c5de40f02c023f12361d956ad4f4b2c53"
+        },
+        {
+          "step": "storage_jsonl",
+          "phase": "storage-jsonl-v1",
+          "status": "PASS",
+          "manifest_sha256": "65fc42871f4c082ee8c4cf8821511b54e0241e1f9d115f0e7bf999f364301250"
+        }
+      ],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_memory_comparison",
+          "backends": [
+            "memory"
+          ]
+        },
+        {
+          "module": "test_durable_jsonl",
+          "backends": [
+            "jsonl"
+          ]
+        },
+        {
+          "module": "test_jsonl_crash",
+          "backends": [
+            "jsonl"
+          ]
+        },
+        {
+          "module": "test_jsonl_differential",
+          "backends": [
+            "memory",
+            "sqlite",
+            "jsonl"
+          ]
+        },
+        {
+          "module": "test_jsonl_ownership",
+          "backends": [
+            "jsonl"
+          ]
+        },
+        {
+          "module": "test_jsonl_storage_comparison",
+          "backends": [
+            "jsonl"
+          ]
+        },
+        {
+          "module": "test_storage_batch_copy_vectors",
+          "backends": [
+            "memory",
+            "sqlite",
+            "jsonl"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "sidecars before markers, all markers of a call in one write",
+          "tests": [
+            "test_durable_jsonl::test_publication_flush_order",
+            "test_durable_jsonl::test_batch_markers_in_one_write_and_a_shorter_prefix_from_a_torn_one"
+          ]
+        },
+        {
+          "item": "torn unconfirmed tail versus confirmed corruption",
+          "tests": [
+            "test_durable_jsonl::test_complete_plus_torn_unconfirmed_multi_record_append_removed",
+            "test_durable_jsonl::test_confirmed_record_missing_fails_open",
+            "test_jsonl_crash::test_every_byte_of_last_append"
+          ]
+        },
+        {
+          "item": "reclamation and its retry on open",
+          "tests": [
+            "test_durable_jsonl::test_retry_base_reclamation_on_open",
+            "test_durable_jsonl::test_retry_removal_on_open",
+            "test_durable_jsonl::test_reclaimed_document_history_matches_memory"
+          ]
+        },
+        {
+          "item": "power-loss limits documented, process kill at every file boundary",
+          "tests": [
+            "test_jsonl_crash::test_sigkill_at_file_or_receipt_boundary"
+          ]
+        },
+        {
+          "item": "conformance on Memory, SQLite and JSONL with reopen after every commit",
+          "tests": [
+            "storage_contract_cases::test_memory_storage_body"
+          ]
+        }
+      ],
+      "bridge": [
+        "U07"
+      ],
+      "differences": [
+        {
+          "source": "tests/fixtures/durable/storage-jsonl-v1.declared.json",
+          "sha256": "ff69d047cc621bbbabf61dfbe21117efd1dc56f968335801b69a4f45aa943edc"
+        }
+      ],
+      "deferred": []
+    },
+    {
+      "id": "P04",
+      "verdict": "holds",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/session-documents.test.ts",
+          "sha256": "81a40b5b1e9fb2b314d8dc05971a8aa0519e7f4fa88766dc25e3778b24a8bab4"
+        },
+        {
+          "path": "packages/durable/test/session-checkpoints-migrations.test.ts",
+          "sha256": "f9555a19175438877b309d1ca9bb5fab026c0ba5af9f882f0cd5b00d5f0ee46b"
+        }
+      ],
+      "pi_phases": [
+        {
+          "step": "documents",
+          "phase": "session-documents-a-v1",
+          "status": "PASS",
+          "manifest_sha256": "959b10cb81bac57d3297efbd587a3f79c2e14a6949aafa0d487b2534911f66bc"
+        },
+        {
+          "step": "checkpoints",
+          "phase": "session-checkpoints-j-v1",
+          "status": "PASS",
+          "manifest_sha256": "c92ae293026e397415c9795cfb7d9f4891b7b3dc3cc32a220398ee2bdd876be4"
+        }
+      ],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_documents_comparison",
+          "backends": [
+            "memory",
+            "sqlite"
+          ]
+        },
+        {
+          "module": "test_document_incarnations",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_session_checkpoints_comparison",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "typed singleton and family documents, retirement and recreation",
+          "tests": [
+            "test_documents_comparison::test_actual_native_72_cases_match_captured_pi_24_with_closed_spellings",
+            "test_document_incarnations::test_reopen_reads_the_current_incarnation_at_each_pi_fork_point"
+          ]
+        },
+        {
+          "item": "latest and rewindable policies including the required checkpoint policy",
+          "tests": [
+            "test_session_checkpoints_comparison::test_actual_native_three_backends_match_pinned_session_with_closed_differences"
+          ]
+        }
+      ],
+      "bridge": [],
+      "differences": [],
+      "deferred": []
+    },
+    {
+      "id": "P05",
+      "verdict": "holds",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/session-checkpoints-migrations.test.ts",
+          "sha256": "f9555a19175438877b309d1ca9bb5fab026c0ba5af9f882f0cd5b00d5f0ee46b"
+        },
+        {
+          "path": "packages/durable/test/session-document-retention.test.ts",
+          "sha256": "6f565e4b984119711b89eb6fdaea86faae24da4bc33e7ef5e39778f048bc66ac"
+        },
+        {
+          "path": "packages/durable/test/session-forks.test.ts",
+          "sha256": "109b19f413e5ded65f4761a825b13f8e744fa858fe75e25969dba40c22142a21"
+        }
+      ],
+      "pi_phases": [],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_document_migration",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen",
+            "jsonl"
+          ]
+        },
+        {
+          "module": "test_session_history_reads",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen",
+            "jsonl"
+          ]
+        },
+        {
+          "module": "test_session_document_retention",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen",
+            "jsonl"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "lazy migration, newer refusal",
+          "tests": [
+            "test_document_migration::test_migrates_read_only_once_per_cold_load_copies_and_writes_nothing",
+            "test_document_migration::test_refuses_newer_stored_and_older_without_migration",
+            "test_document_migration::test_a_reopened_session_migrates_lazily_and_then_reads_the_stored_base"
+          ]
+        },
+        {
+          "item": "detached historical values through forks",
+          "tests": [
+            "test_session_history_reads::test_a_reopened_session_reads_history_through_bases_versions_and_forks"
+          ]
+        },
+        {
+          "item": "zero and default retention give the same values",
+          "tests": [
+            "test_session_document_retention::test_retention_zero_evicts_right_after_use_on_the_line",
+            "test_session_document_retention::test_same_values_and_writes_with_documents_evicted_at_once_as_kept",
+            "test_session_document_retention::test_keeps_history_and_forks_of_rewindable_documents_after_eviction"
+          ]
+        }
+      ],
+      "bridge": [
+        "U26"
+      ],
+      "differences": [],
+      "deferred": [
+        {
+          "item": "DE27f history/cache budgets",
+          "slice": "DE45g"
+        }
+      ]
+    },
+    {
+      "id": "P06",
+      "verdict": "holds-after-repair",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/harness-tasks.test.ts",
+          "sha256": "2b3cc4ab1ff948675e4b5269af867008e8ee61e207743cc55b963497bb854915"
+        },
+        {
+          "path": "packages/durable/test/harness-tasks-recovery.test.ts",
+          "sha256": "342baf356e3fc84550f133528a381014f59601a270080bcaaf373a119d809fde"
+        }
+      ],
+      "pi_phases": [
+        {
+          "step": "task_creation",
+          "phase": "task-creation-a-v1",
+          "status": "PASS",
+          "manifest_sha256": "ea7f3fa5ea3abd60611ec4ea953dc9728a8676386100f3104c1303956cbcedbf"
+        },
+        {
+          "step": "task_runtime",
+          "phase": "task-runtime-b-v1",
+          "status": "PASS",
+          "manifest_sha256": "25dfde26afa611c17fa1ead6ae92eb188485640a445b698e3a7667db9300965a"
+        }
+      ],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_task_creation_comparison",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_task_runtime_comparison",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_task_runtime_sqlite",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen",
+            "jsonl"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "reserve, phase, checkpoint and first-writer memo",
+          "tests": [
+            "test_task_runtime_comparison::test_each_schema_valid_runtime_mutant_changes_observation"
+          ]
+        },
+        {
+          "item": "pre-effect intent and post-effect receipt separately",
+          "tests": [
+            "test_task_runtime_sqlite::test_real_sigkill_recovery_requires_explicit_resume_and_counts_once",
+            "test_task_runtime_sqlite::test_actual_effect_after_intent_before_receipt_has_no_generic_exactly_once_claim"
+          ]
+        },
+        {
+          "item": "no dispatch at open",
+          "tests": [
+            "test_task_runtime_sqlite::test_real_sigkill_recovery_requires_explicit_resume_and_counts_once"
+          ]
+        }
+      ],
+      "bridge": [],
+      "differences": [],
+      "deferred": []
+    },
+    {
+      "id": "P07",
+      "verdict": "holds",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/session-definitions.test.ts",
+          "sha256": "3f4432d0aee006cc42ad4490376b350ae04aa2ef277b356766a698545cdced4a"
+        },
+        {
+          "path": "packages/durable/test/harness-restart-failure.test.ts",
+          "sha256": "2f6731390f40740cadba373337fb5e01e89c34b9a4139bd6bb3a28f1a5711223"
+        },
+        {
+          "path": "packages/durable/test/harness-tasks-recovery.test.ts",
+          "sha256": "342baf356e3fc84550f133528a381014f59601a270080bcaaf373a119d809fde"
+        }
+      ],
+      "pi_phases": [
+        {
+          "step": "definition_publication",
+          "phase": "task-definition-publication-idle-v1",
+          "status": "PASS",
+          "manifest_sha256": "e1021ce525ea03fe15c01d324083fd9b6780e53188632516cf17bc68783e3acb"
+        },
+        {
+          "step": "orphan_failed_migration",
+          "phase": "task-orphan-failed-migration-v1",
+          "status": "PASS",
+          "manifest_sha256": "ba1e8336af08f31b875483f965c3d80ddac60652d69782cf1ef6a54600122c54"
+        },
+        {
+          "step": "restart_policy_live",
+          "phase": "restart-policy-live-v1",
+          "status": "PASS",
+          "manifest_sha256": "a3cce6ea24608844c26b963813f87f8bfa80d46c54affaaa9cbdd682aaae2183"
+        },
+        {
+          "step": "migration",
+          "phase": "task-migration-cold-v1",
+          "status": "PASS",
+          "manifest_sha256": "74f5c5be024f0e8c2f477cb8b5d75302129dd49208529460eada828508ccdb0d"
+        }
+      ],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_definition_publication_comparison",
+          "backends": [
+            "sqlite"
+          ]
+        },
+        {
+          "module": "test_orphan_failed_migration_comparison",
+          "backends": [
+            "sqlite"
+          ]
+        },
+        {
+          "module": "test_restart_policy_live_comparison",
+          "backends": [
+            "sqlite"
+          ]
+        },
+        {
+          "module": "test_restart_limit_sqlite",
+          "backends": [
+            "sqlite",
+            "jsonl"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "changed, missing and newer definitions with handover",
+          "tests": [
+            "test_definition_publication_comparison::test_actual_definition_identity_and_callback_sqlite"
+          ]
+        },
+        {
+          "item": "failed migration orphan",
+          "tests": [
+            "test_orphan_failed_migration_comparison::test_actual_native_orphan_rows_and_backend_evidence"
+          ]
+        },
+        {
+          "item": "restart-limit endings (R15-2 replaces retry/park)",
+          "tests": [
+            "test_restart_policy_live_comparison::test_actual_generic_live_policy_and_side_specific_ack",
+            "test_restart_limit_sqlite::test_real_repeated_sigkill_faults_at_exact_limit_and_stays_ended"
+          ]
+        }
+      ],
+      "bridge": [
+        "U01",
+        "U05",
+        "U37"
+      ],
+      "differences": [],
+      "deferred": []
+    },
+    {
+      "id": "P08",
+      "verdict": "holds-with-declared-differences",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/harness-sleep.test.ts",
+          "sha256": "f0bca60a45161e19eeb01c4870a6dc5c84dbedd907cbd4624800617d94819cc8"
+        }
+      ],
+      "pi_phases": [],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_de17_scheduler_sleep",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_sleep_parked_owners",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "absolute sleep across reopen, early and late alarms",
+          "tests": [
+            "test_de17_scheduler_sleep::test_reopen_before_and_after_deadline",
+            "test_de17_scheduler_sleep::test_early_host_alarm_reoffers_deadline_until_due"
+          ]
+        },
+        {
+          "item": "paused scheduling and wake after adoption",
+          "tests": [
+            "test_de17_scheduler_sleep::test_paused_wake_matches_post_adoption_pi_trace"
+          ]
+        },
+        {
+          "item": "sleeper abort and parked owners after reopen",
+          "tests": [
+            "test_sleep_parked_owners::test_sleeper_aborts_at_once_after_reopen",
+            "test_sleep_parked_owners::test_parked_owner_over_a_sleeping_child_is_not_active"
+          ]
+        }
+      ],
+      "bridge": [
+        "U15"
+      ],
+      "differences": [
+        {
+          "source": "docs/specs/2026-11-30-durable-parity-gap.md#de16p10-and-de17-acceptance-2026-12-09",
+          "reason": "Pi's transient active wake during startup precedes adoption; native samples after open. Native's repeated onWake value hands an early alarm back to the host. Neither changes a deadline or dispatches work.",
+          "owner": "DE17"
+        }
+      ],
+      "deferred": []
+    },
+    {
+      "id": "P09",
+      "verdict": "holds",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/harness-ownership.test.ts",
+          "sha256": "87388689767d16e67003ff4ef04f34685e17f3b72559bb9ef71e36fd995041df"
+        },
+        {
+          "path": "packages/durable/test/harness-conversations.test.ts",
+          "sha256": "9de21114fcad5d101a8d3e42e7b516c507338356b8d2e95ec965af827a893b81"
+        }
+      ],
+      "pi_phases": [
+        {
+          "step": "ordinary_owned_live",
+          "phase": "task-ordinary-owned-live-v1",
+          "status": "PASS",
+          "manifest_sha256": "4f1bc233847736183e4e40dd5f7a81f37885ce84d4bb10c098e1f68add2b8141"
+        }
+      ],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_ordinary_owned_live_comparison",
+          "backends": [
+            "sqlite"
+          ]
+        },
+        {
+          "module": "test_background_waits",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "task and conversation ownership, background boundary and waits",
+          "tests": [
+            "test_background_waits::test_a_parked_run_waits_for_an_input_in_its_own_conversation",
+            "test_background_waits::test_a_background_wait_on_a_foreign_owned_conversation_refuses"
+          ]
+        },
+        {
+          "item": "terminal drains and process death beside a parked run",
+          "tests": [
+            "test_background_waits::test_a_pause_drains_the_work_a_parked_run_waits_for",
+            "test_background_waits::test_process_death_beside_a_parked_run_resubmits_once"
+          ]
+        }
+      ],
+      "bridge": [
+        "U43",
+        "U60"
+      ],
+      "differences": [],
+      "deferred": []
+    },
+    {
+      "id": "P10",
+      "verdict": "holds",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/harness-ownership.test.ts",
+          "sha256": "87388689767d16e67003ff4ef04f34685e17f3b72559bb9ef71e36fd995041df"
+        },
+        {
+          "path": "packages/durable/test/harness-cancellation-barrier.test.ts",
+          "sha256": "77dd35795fbc42e73d70082d648b1c72f447959a1d8a3e4fa2464960460e5fcc"
+        }
+      ],
+      "pi_phases": [],
+      "reference_traces": [
+        {
+          "case": "durable-abort-v1",
+          "fixture": "tests/fixtures/durable/durable-abort-v1.json",
+          "result": "TRACE EQUAL"
+        }
+      ],
+      "native": [
+        {
+          "module": "test_owned_abort_cascade",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_abort_queued_inbox",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "mark before signal and bottom-up handlers",
+          "tests": [
+            "test_owned_abort_cascade::test_builtin_run_is_fenced_and_signalled_by_atomic_owner_mark",
+            "test_owned_abort_cascade::test_cleanup_reads_terminal_child_receipts_across_both_edges"
+          ]
+        },
+        {
+          "item": "admitted-child cascade across reopen",
+          "tests": [
+            "test_owned_abort_cascade::test_atomic_owner_mark_reopens_passively_then_drains_once",
+            "test_owned_abort_cascade::test_failed_derived_mark_retries_from_held_owner_on_reopen"
+          ]
+        },
+        {
+          "item": "queued inputs withdrawn, queued writes kept",
+          "tests": [
+            "test_abort_queued_inbox::test_abort_keeps_queued_writes_and_withdraws_queued_inputs",
+            "test_abort_queued_inbox::test_withdrawal_commits_with_its_abort"
+          ]
+        },
+        {
+          "item": "withdrawal of a queued input exactly once after a SIGKILL",
+          "tests": [
+            "test_de45b_submission_cuts::test_cut_recovery_and_second_reopen_agree"
+          ]
+        }
+      ],
+      "bridge": [
+        "U02",
+        "U14",
+        "U15",
+        "U17"
+      ],
+      "differences": [],
+      "deferred": []
+    },
+    {
+      "id": "P11",
+      "verdict": "holds",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/harness-submissions.test.ts",
+          "sha256": "8096a5827e609e6e92b4c1c3202894afea55931c8bcd5daff178aa610e99ec75"
+        },
+        {
+          "path": "packages/durable/test/harness-submit-in-commit.test.ts",
+          "sha256": "297e66ed43e65f1a1a08f483a3b6ce7e76c4e0e98ea817b43fd1d1df9a496947"
+        },
+        {
+          "path": "packages/durable/test/harness-host-inputs.test.ts",
+          "sha256": "a1e299d1541f4e91654febfe9be2db03e839dc2c0e7c760030faa04d127b5748"
+        }
+      ],
+      "pi_phases": [],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_initial_submission_identity",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_submission_admission",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_host_commit",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_de45b_submission_cuts",
+          "backends": [
+            "sqlite",
+            "jsonl"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "request-key conflict and dedupe",
+          "tests": [
+            "test_initial_submission_identity::test_same_request_shares_commit_survives_cancel_and_terminal_reopen",
+            "test_submission_admission::test_duplicate_lookup_precedes_policy_in_every_status"
+          ]
+        },
+        {
+          "item": "caller commit and admission share the cut",
+          "tests": [
+            "test_host_commit::test_cut_outer_commit_and_repeat_the_key",
+            "test_host_commit::test_sqlite_writer_death_at_the_host_commit"
+          ]
+        },
+        {
+          "item": "preregistered admission cuts with fresh writer and reader on SQLite and JSONL",
+          "tests": [
+            "test_de45b_submission_cuts::test_cut_recovery_and_second_reopen_agree",
+            "test_de45b_submission_cuts::test_sqlite_and_jsonl_recover_the_same_state"
+          ]
+        }
+      ],
+      "bridge": [
+        "U38",
+        "U39",
+        "U40",
+        "U60"
+      ],
+      "differences": [],
+      "deferred": []
+    },
+    {
+      "id": "P12",
+      "verdict": "holds",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/harness-inbox.test.ts",
+          "sha256": "5984492ab01441be6b2ee26053d148bcda06c8d9e722b164beb153944eea934d"
+        },
+        {
+          "path": "packages/durable/test/harness-after-run.test.ts",
+          "sha256": "93dc1e3ee2cb28c638b67fee2a8ebb9416beb73c9f454b04b30a0e2dc3c1fad5"
+        }
+      ],
+      "pi_phases": [],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_inbox_boundaries",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_product_after_run",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "steer and follow-up selection at postTools and final boundaries",
+          "tests": [
+            "test_inbox_boundaries::test_final_boundary_trace_in_all_queue_modes",
+            "test_inbox_boundaries::test_post_tools_steers_join_the_run"
+          ]
+        },
+        {
+          "item": "selected IDs on reopen through a stale head",
+          "tests": [
+            "test_inbox_boundaries::test_cut_either_side_of_placement",
+            "test_inbox_boundaries::test_head_must_name_a_committed_input",
+            "test_inbox_boundaries::test_deferred_boundary_rechecks_the_transcript_in_its_commit"
+          ]
+        },
+        {
+          "item": "reset and after-run holds",
+          "tests": [
+            "test_inbox_boundaries::test_queued_reset_after_tools_ends_the_run",
+            "test_product_after_run::test_a_held_product_run_ends_at_its_boundary_after_a_reopen"
+          ]
+        }
+      ],
+      "bridge": [
+        "U43",
+        "U44",
+        "U60"
+      ],
+      "differences": [],
+      "deferred": []
+    },
+    {
+      "id": "P13",
+      "verdict": "holds",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/harness-failed-run-inbox.test.ts",
+          "sha256": "3973e5e7c3d0b74e0b95a0fe70281f736abac87014c344752f4fc3ae37bd6491"
+        },
+        {
+          "path": "packages/durable/test/harness-run-failure.test.ts",
+          "sha256": "1338233d6d4e22748dd2bb4b36ad4c0aa9ae93edb63810353fc161a57bd3b632"
+        },
+        {
+          "path": "packages/durable/test/harness-continue.test.ts",
+          "sha256": "c6021bdd60c8bbc8e53232b177cb37894c41e7208c698a45942144c8d8e57081"
+        }
+      ],
+      "pi_phases": [],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_continue_failed_run",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_abort_queued_inbox",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "keep, continue and withdraw after a failed run",
+          "tests": [
+            "test_continue_failed_run::test_continue_after_a_model_error_follows_after_failed_run",
+            "test_continue_failed_run::test_input_queues_behind_items_kept_before_any_input"
+          ]
+        },
+        {
+          "item": "passive writes kept, each placed input settled once",
+          "tests": [
+            "test_abort_queued_inbox::test_abort_keeps_queued_writes_and_withdraws_queued_inputs",
+            "test_continue_failed_run::test_cut_either_side_of_the_nothing_to_answer_commit"
+          ]
+        }
+      ],
+      "bridge": [
+        "U02",
+        "U33",
+        "U38",
+        "U41"
+      ],
+      "differences": [],
+      "deferred": []
+    },
+    {
+      "id": "P29",
+      "verdict": "holds",
+      "pinned_cases": [
+        {
+          "path": "packages/durable/test/harness-idle-scopes.test.ts",
+          "sha256": "a35c49e3cde839151be10b09347248b9c6217db527a52e2f57e9079dc2a0b4ff"
+        },
+        {
+          "path": "packages/durable/test/harness-scheduler-retention.test.ts",
+          "sha256": "0536b4ed6ec7b80223115a7dc0e999b4b17d2ff0b810b3ee8ab30950c65be6c9"
+        },
+        {
+          "path": "packages/durable/test/harness-task-graph.test.ts",
+          "sha256": "02b8ded769a06ec04b550b5dd695af309531875c75c30f2e85ec91a5187f2252"
+        }
+      ],
+      "pi_phases": [],
+      "reference_traces": [],
+      "native": [
+        {
+          "module": "test_scheduler_retention",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_idle_scopes",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "item": "live graph of waits, blocks, sleeps and completing owners",
+          "tests": [
+            "test_idle_scopes::test_waiters_resolve_through_owner_chains_and_ended_tasks_ignoring_background",
+            "test_idle_scopes::test_the_incremental_state_equals_a_full_recompute_after_random_nested_work"
+          ]
+        },
+        {
+          "item": "bounded retained contexts after work ends and after reopen",
+          "tests": [
+            "test_scheduler_retention::test_after_all_work_ended_nothing_more_is_kept_than_after_a_fresh_reopen",
+            "test_scheduler_retention::test_after_reopen_everything_below_the_root_goes_once_the_work_ends"
+          ]
+        },
+        {
+          "item": "zero retention",
+          "tests": [
+            "test_idle_scopes::test_zero_retention_drops_every_idle_range_also_one_idle_after_now"
+          ]
+        }
+      ],
+      "bridge": [
+        "U18",
+        "U19",
+        "U29"
+      ],
+      "differences": [],
+      "deferred": [
+        {
+          "item": "U18/U19 read and retention budgets",
+          "slice": "DE45g"
+        }
+      ]
+    }
+  ]
+}

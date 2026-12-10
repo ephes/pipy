@@ -2452,6 +2452,59 @@ its portable P ID where one exists) or `provenance`. The classification
 decisions are in the
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45a-frozen-inventory-and-preregistration).
 
+## DE45b audit receipt
+
+`tests/fixtures/durable/de45b-receipt-v1.json` is the DE45b receipt for
+P01–P13 and P29: the pinned Pi cases with their digests, the Pi phases with
+the manifest digests they attested, the native evidence modules and their
+backends, the checklist checks by test name, the preregistered cuts, bridge
+rows, declared differences, deferred budget cells and findings. The
+[DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45b-storage-document-task-abort-and-submission-receipt)
+summarizes it. To repeat the Pi side, put Node v26.13.0 first on `PATH` and
+run each phase into a fresh directory under one fresh parent:
+
+```sh
+scratch="$(mktemp -d /tmp/pipy-de45b.XXXXXX)"; s="$scratch/runs"; mkdir -m 700 "$s"
+pi=/Users/jochen/src/pi-mono
+uv run python scripts/durable_pi_comparison.py acceptance --pi-source "$pi" --output "$s/parent"
+uv run python scripts/durable_pi_comparison.py reference --pi-source "$pi" --output "$s/reference"
+for c in kernel-memory-v1 durable-abort-v1; do
+  uv run python scripts/durable_pi_comparison.py compare \
+    "tests/fixtures/durable/$c.json" "$s/reference/$c/trace.json"
+done
+uv run python scripts/durable_storage_comparison.py run --acceptance "$s/parent" --output "$s/a1"
+uv run python scripts/durable_memory_comparison.py run --acceptance "$s/parent" --output "$s/tables"
+uv run python scripts/durable_session_guard_comparison.py run --acceptance "$s/parent" --output "$s/guard"
+uv run python scripts/durable_session_commit_comparison.py run --acceptance "$s/parent" --output "$s/commit"
+uv run python scripts/durable_sqlite_comparison.py run --acceptance "$s/parent" --output "$s/sqlite"
+uv run python scripts/durable_documents_comparison.py run --acceptance "$s/parent" \
+  --sqlite "$s/sqlite" --output "$s/documents"
+uv run python scripts/durable_session_checkpoints_comparison.py run --acceptance "$s/parent" \
+  --sqlite "$s/sqlite" --output "$s/checkpoints"
+for p in task_creation task_runtime definition_publication orphan_failed_migration \
+  restart_policy_live ordinary_owned_live migration; do
+  uv run python "scripts/durable_${p}_comparison.py" run --acceptance "$s/parent" --output "$s/$p"
+done
+uv run python scripts/durable_storage_jsonl_comparison.py --reference "$s/reference" \
+  --output "$s/storage_jsonl"
+uv run python scripts/durable_parity_inventory.py check --pi-source "$pi"
+```
+
+The memory, guard and commit phases are followed by their `compare`
+commands as in the sections above. The native side is ordinary pytest over
+the receipt's modules; the cut and receipt tests are
+
+```sh
+uv run pytest -q tests/durable/test_de45b_submission_cuts.py \
+  tests/durable/test_de45b_receipt.py
+```
+
+`test_de45b_submission_cuts.py` kills a product writer at the
+preregistered admission cuts on SQLite and portable JSONL and compares a
+fresh writer's first recovery with a fresh reader's second reopen.
+`test_de45b_receipt.py` checks the receipt against
+`parity-inventory-v1.json` and the repository.
+
 ## Portable JSONL conformance and ownership (DE40c)
 
 The Storage contract runs against Memory, SQLite and JSONL, with additional

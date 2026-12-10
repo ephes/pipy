@@ -8,6 +8,20 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- DE45b audit receipt for P01–P13 and P29:
+  `tests/fixtures/durable/de45b-receipt-v1.json` records the Pi storage,
+  document, task, abort and submission comparisons rerun on the pinned
+  Node 26.13.0, the native evidence on Memory, SQLite, reopened SQLite and
+  portable JSONL, the checklist checks by test name, declared differences
+  and the cells left to DE45f/DE45g; `tests/durable/test_de45b_receipt.py`
+  binds it to the DE45a worksheet. New
+  `tests/durable/test_de45b_submission_cuts.py` kills a product writer at
+  the preregistered admission cuts (before admission, after a busy steer or
+  follow-up, after the commit before the acknowledgement) on SQLite and
+  JSONL and compares a fresh writer's recovery with a fresh reader's
+  reopen. The Pi-attested `task-runtime-b-v1` phase no longer refuses the
+  modules its native run imports lazily (`native import drift`). No runtime
+  change. See `docs/durable-reference.md#de45b-audit-receipt`.
 - Phase `codemode-output-v1` (DE37d):
   `scripts/durable_codemode_output_comparison.py` runs Pi durable 1.5.0's
   code mode result layout (`formatResult`) over 31 cases
