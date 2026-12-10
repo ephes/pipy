@@ -1358,7 +1358,8 @@ What a script gets for `tools.<name>(args)` follows Pi's `outcomeOf`:
   one an `afterTool` hook added.
 - **`structured_output`.** A schema-less tool's `ToolError` carries its
   text as `structured_output` (Pi's `error.structuredOutput`), `""` for a
-  Harness error; a structured tool's error has none. The attribute is
+  Harness error (also a call refused by its arguments alone, live and
+  replayed); a structured tool's error has none. The attribute is
   absent otherwise, and a submitted call's every `.result()` raises with
   the same value. A reply too long for `reply_bytes` with it is the
   size-limit `ToolError` without it.

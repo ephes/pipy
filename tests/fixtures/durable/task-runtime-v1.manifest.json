@@ -635,7 +635,7 @@
     "src/pipy_harness/native/durable/codemode_discovery.py": "07bcc0a40ea0163580c97c5187f50511fb49a9f1b65f37cb97477a66784d8df1",
     "src/pipy_harness/native/durable/tool_output_window.py": "69fa50adeff229f5700f0438c64923c5cadeddc496e5509f4ea2265a593e1c22",
     "src/pipy_harness/native/durable/codemode_docs.py": "38618bce066dd9d919acdd42c739282b70fae9cdfadb501db0ad982b41b33cd1",
-    "src/pipy_harness/native/durable/codemode_journal.py": "b16dcc71a6b2455bf002db91dba5fde8458fbb7e518cee059c0518ade83fb282",
+    "src/pipy_harness/native/durable/codemode_journal.py": "9523f2612fd590ef9ed3ec29d146f844a45d4a3e740e23a65e5e7a24e1880ffd",
     "src/pipy_harness/native/durable/codemode_output.py": "2c87096bbb80d28fb83849cf899a0deb2ec7b8aab288651e7b7877a224feadd8",
     "src/pipy_harness/native/durable/codemode_tool.py": "d6159647977b2ae5ce3b31d1a01f5bfebc85afa047b00ffd4bac2d9c2d5a8ffa",
     "src/pipy_harness/native/durable/coding_tools/extension.py": "8906da3ab27af1fd180279d9954bf5cb173c43eefac2aecfa44408b8ac53956f",

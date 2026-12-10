@@ -899,7 +899,7 @@ class CodemodeCall:
         else:
             # The text the script caught before, not a recomputed one.
             self._finish_row(call.id, refusal["text"])
-            self._ready[call.id] = Outcome.error(refusal["text"])
+            self._ready[call.id] = self._refused(call.name, refusal["text"])
             self._deliver_replayed()
 
     async def _reattach(self, call: HostCall, key: str) -> None:
@@ -1065,7 +1065,10 @@ class CodemodeCall:
             # ``execute`` raises (a key admitted with another tool or other
             # arguments) depends on stored state and ends the call.
             self._finish_row(call.id, refusal)
-            return Outcome.error(refusal), {"name": call.name, "text": refusal}
+            return self._refused(call.name, refusal), {
+                "name": call.name,
+                "text": refusal,
+            }
         if self._stopped:
             # Nothing launches after the stop (decision 4 (a)).
             raise NestedWaitCancelled(f"Nested call c{call.id}")
@@ -1152,6 +1155,14 @@ class CodemodeCall:
                 row.update(status="cancelled", durationMs=self._elapsed(call_id))
             calls.append(row)
         return {"calls": calls}
+
+    def _refused(self, name: str, text: str) -> Outcome:
+        """A call refused by its arguments alone is a Harness error (DE37
+        decision 7): a schema-less tool's carries ``structuredOutput`` ``""``,
+        a structured tool's none, live and replayed alike."""
+
+        properties = None if self._structured(name) else {"structuredOutput": ""}
+        return Outcome.error(text, properties)
 
     def _structured(self, name: str) -> bool:
         return any(

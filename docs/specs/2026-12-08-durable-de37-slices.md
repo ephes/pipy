@@ -852,6 +852,12 @@ Implementation choices, recorded without an owner question:
     `result-and-store` keeps DE37c's narrowed text with `details.calls`
     added (owner DE37d), and DE37b's `error-property-spelling` and
     `call-rows` stand beside it, the same in both codemode manifests.
+43. **A local argument refusal is a Harness error.** A call refused by its
+    arguments alone (not strict durable JSON, before any admission; Pi has
+    no such refusal) rejects as decision 7's Harness errors do: a
+    schema-less tool's `ToolError` has `structured_output` `""`, a
+    structured tool's none, live and on a replay from its journal entry
+    (review round 1 of the rebase).
 
 Host-Python matrix (DE35 decision 33, on the slice's last tree; the
 prelude changed in its first commit only): the DE35a

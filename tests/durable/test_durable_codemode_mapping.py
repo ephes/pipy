@@ -465,6 +465,10 @@ CASES = [
     ("raise-plain", "plain", {"mode": "raise"}),
     ("argerr-typed", "typed", {"mode": "argerr", "after": "value"}),
     ("argerr-succeed", "typed", {"mode": "argerr", "after": "value-ok"}),
+    # Refused by their arguments alone, before any admission: a Harness
+    # error (review round 1 of the rebase onto DE37c).
+    ("refused-plain", "plain", {"v": 2**53 + 1}),
+    ("refused-typed", "typed", {"v": 2**53 + 1}),
 ]
 MAPPING = (
     SHOW
@@ -527,6 +531,11 @@ def check_mapping(rows: dict[str, list[list[Any]]]) -> None:
     (argerr,) = rows["argerr-typed"]
     assert argerr[0] == "error" and ARGERR in argerr[1] and argerr[2] == "<absent>"
     assert "hook text" not in argerr[1]
+    (plain,) = rows["refused-plain"]
+    (typed,) = rows["refused-typed"]
+    assert plain[0] == typed[0] == "error"
+    assert plain[1] == typed[1] == "JSON number has no exact finite binary64 value"
+    assert (plain[2], typed[2]) == ("", "<absent>")
     assert rows["submitted-echo"] == [["error", "echo refused", "echo refused"]] * 2
     assert rows["submitted-typed"] == [["error", "typed refused", "<absent>"]] * 2
 
