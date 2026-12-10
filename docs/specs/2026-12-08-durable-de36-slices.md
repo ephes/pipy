@@ -1201,14 +1201,16 @@ Without the change the fixture and its manifest do not exist.
     import, directly or through another (the in-process harness, the
     hosts and tools, the early-end script, the masking, the generation
     support); a test lets Python itself decide that set: a fresh
-    interpreter on the `sys.path` pytest set up imports the two modules,
-    so every module-level import runs as in the tests, then runs every
+    interpreter on the `sys.path` pytest set up, in the environment the
+    modules were collected in (before an autouse fixture changes it),
+    imports the two modules, so every module-level import runs as at
+    collection, then runs every
     import inside a function of each loaded test module (the fixture may
     call it) until nothing new loads; the files under `tests` it loaded
     must equal the closure. It fails closed: a function-level import that
     fails on its own fails the test. Earlier rounds resolved imports, and
     then guarded ones, by hand, and each found another rule Python has
-    (review rounds 7 to 15).
+    (review rounds 7 to 16).
   - *The pinned comparison.* The guest is Python, so no Pi run is
     compared (DE35 decision 30); the manifest pins the four Pi sources at
     the reference commit, each scenario names its Pi case, and with
