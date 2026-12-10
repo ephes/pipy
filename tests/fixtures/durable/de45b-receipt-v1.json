@@ -102,8 +102,8 @@
         "sqlite",
         "jsonl"
       ],
-      "coverage": "partial",
-      "open": "Killed on SQLite and JSONL after the intent commit, with one recovery in the test process; the fresh-reader second reopen is open",
+      "coverage": "related",
+      "open": "No test kills after the effect-intent commit and before the effect; that kill and its second reopen are open. The named test is related evidence only: it kills a task run at its scheduler reservation, checkpoint and close boundaries on SQLite and JSONL",
       "slice": "DE45c",
       "tests": [
         "test_task_runtime_sqlite::test_real_sigkill_recovery_requires_explicit_resume_and_counts_once"

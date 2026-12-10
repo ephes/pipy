@@ -16,8 +16,11 @@ here follows it:
 
 ``run-admission`` is covered here at its ``commit before client ack`` point.
 Its ``committed intent``, ``external effect`` and ``saved receipt`` points are
-task effects, run on SQLite and JSONL by ``test_task_runtime_sqlite.py`` and
-``test_session_sqlite.py`` (DE40d) and recorded in the DE45b receipt. Memory
+task effects. Only the external effect is killed exactly, after the effect and
+before its receipt, by ``test_task_runtime_sqlite.py`` (DE40d) on SQLite and
+JSONL; that cell is partial. The kills after the intent commit and after the
+saved receipt are open: the DE45b receipt names related task and session kills
+for them and leaves them to DE45c. Memory
 keeps its state in the process, so it takes no part in a SIGKILL recovery; the
 in-process Memory and SQLite cuts of the same admissions are
 ``test_initial_submission_identity.py``, ``test_submission_admission.py`` and

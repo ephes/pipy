@@ -260,13 +260,13 @@ before admission is the first admission. The portable JSONL points
 (sidecars, marker, unlink, failed read, commit and close) are DE40d's and
 DE40b's tests, named in the receipt. The task-effect points of the
 run-admission cut (committed intent, external effect, saved receipt) are
-only partly covered. DE40d kills a task after its intent commit and after
-its external effect, before the receipt, on SQLite and JSONL, with one
-recovery in the test process and no fresh-reader second reopen. No test
-kills right after the effect's receipt is stored: the saved-receipt cell
-names a task-checkpoint kill and a storage commit killed before the
-Session gets its receipt as related evidence only, and that kill is open.
-The receipt marks these cells `partial` and leaves them to DE45c's
+only partly covered. DE40d kills a task after its external effect and
+before the receipt on SQLite and JSONL, with one recovery in the test
+process and no fresh-reader second reopen; the receipt marks that cell
+`partial`. No test kills right after the effect-intent commit or right
+after the effect's receipt is stored. Those two cells name task-boundary
+and storage-commit kills as related evidence only; the receipt marks them
+`related` and the exact kills open. All three are left to DE45c's
 provider and tool effect cuts. Negative
 controls (a lost field, a repeated effect, a late write, a stale head)
 must each make the recovery comparison fail; a mutant that drops JSONL's
@@ -290,8 +290,9 @@ Decisions taken in DE45b:
    `open_jsonl_storage`; the same Session, admission and inbox code runs.
 2. **Run-admission effect points stay with the task runtime.** Committed
    intent, external effect and saved receipt are task effects; DE40d kills
-   the first two on SQLite and JSONL. The kill after a saved receipt and
-   the provider and tool effects are DE45c's.
+   the external effect before its receipt on SQLite and JSONL. The kills
+   after the intent commit and after a saved receipt, and the provider and
+   tool effects, are DE45c's.
 3. **Projections follow the preregistration.** Within one store the first
    recovery and the second reopen compare every stored field. Across
    backends, provider attempt identities and wall-clock values are opaque
