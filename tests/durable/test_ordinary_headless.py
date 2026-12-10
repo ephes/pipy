@@ -301,27 +301,55 @@ def test_a_missing_workspace_refuses_before_any_file(tmp_path, monkeypatch, wire
 def test_json_refuses_a_store_whose_history_it_cannot_project(
     tmp_path, workspace, monkeypatch, wire
 ):
-    path = workspace / "product.sqlite"
-    with sdk.create_durable_sync_session(
-        path, workspace=workspace, profile=profile(tmp_path, Wire()), tools={}
-    ) as session:
-        session.submit("first")
-        completed = session.resume().completed
-        session.fork(completed.messages[-1].entry_id)
-    before, marker = path.read_bytes(), read_activity(path)
+    """A born-durable store in the bucket forked in place: JSON refuses
+    before the writer's activity marker, so the refusal does not change
+    what ``-c`` selects; print still continues it."""
     monkeypatch.setenv(ENV, "1")
-    code, streams = run(
-        monkeypatch, workspace, "--mode", "json", *BASE, "--session", str(path), "x"
-    )
+    assert run(monkeypatch, workspace, "-p", *BASE, "first")[0] == 0
+    (store,) = stores(tmp_path)
+    with sdk.open_durable_sync_session(
+        store, workspace=workspace, profile=profile(tmp_path, Wire()), tools={}
+    ) as session:
+        session.fork(session.completed().messages[-1].entry_id)
+    marker = read_activity(store)
+    assert marker is not None
+    code, streams = run(monkeypatch, workspace, "--mode", "json", "-c", *BASE, "x")
     assert code == 2 and "json_events is not supported" in streams.stderr
-    assert streams.stdout == "" and wire.calls == []
-    # Refused before the writer opened: the store and its activity marker
-    # are untouched, so the refusal cannot change what -c selects.
-    assert path.read_bytes() == before and read_activity(path) == marker
-    code, streams = run(
-        monkeypatch, workspace, "-p", *BASE, "--session", str(path), "in the fork"
-    )
+    assert streams.stdout == "" and len(wire.calls) == 1
+    assert read_activity(store) == marker
+    code, streams = run(monkeypatch, workspace, "-p", "-c", *BASE, "in the fork")
     assert (code, streams.stdout) == (0, "done\n")
+
+
+def test_the_projection_check_reads_the_repaired_view_before_the_marker(
+    tmp_path, workspace, monkeypatch
+):
+    """The JSON open checks the projection after the open-time repairs
+    (validation, then the pre-DE19c retry relink) and before the writer's
+    activity marker, all under the writer lease."""
+    from pipy_harness import durable_product_api as api
+
+    path = workspace / "product.sqlite"
+    sdk.create_durable_sync_session(
+        path, workspace=workspace, profile=profile(tmp_path, Wire()), tools={}
+    ).close()
+    order = []
+    for name in ("link_legacy_retries", "mark_writer", "_projectable"):
+        real = getattr(api, name)
+
+        def record(*args, _real=real, _name=name, **kwargs):
+            order.append(_name)
+            return _real(*args, **kwargs)
+
+        monkeypatch.setattr(api, name, record)
+    sdk.open_durable_sync_session(
+        path,
+        workspace=workspace,
+        profile=profile(tmp_path, Wire()),
+        tools={},
+        _require_projection=True,
+    ).close()
+    assert order[:3] == ["link_legacy_retries", "_projectable", "mark_writer"]
 
 
 @pytest.mark.parametrize(

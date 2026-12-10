@@ -38,6 +38,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from pipy_harness.durable_product_api import HistoryNotProjectable
 from pipy_harness.native.agent.messages import AgentAssistantMessage
 from pipy_harness.native.coding.state import CodingSessionResultSnapshot
 from pipy_harness.native.durable.generation_backoff import GenerationRetry
@@ -369,6 +370,7 @@ def _open(
         codemode=None,
         tool_search=False,
         mcp=None,
+        require_projection=observer is not None,
     )
     assert isinstance(session, DurableBackedProductSession)
     return session
@@ -430,15 +432,16 @@ def _run(args: Any, app_mode: str, selection: Selection, prompt: str) -> int:
         writer = JsonlWriter(sys.stdout.buffer)
         events = _JsonEvents(writer)
     try:
-        if events is not None and selection.action == "open":
-            _require_projection(selection)
         session = _open(args, selection, profile, settings, events)
+    except HistoryNotProjectable:
+        raise _refuse(
+            "json_events",
+            "use --print for this session (its committed history has a shape "
+            "the event projection cannot show yet, so no events would be "
+            "written)",
+        ) from None
     except DurableProductError as error:
         return _unavailable(error)
-    if events is not None and not session.observing:
-        # The history changed between the passive check and the open.
-        session.close()
-        raise _json_events_refused()
     try:
         with session:
             result = _submit(session, prompt, selection, writer, events)
@@ -457,43 +460,6 @@ def _run(args: Any, app_mode: str, selection: Selection, prompt: str) -> int:
         )
         return 1
     return _report(result, app_mode)
-
-
-def _json_events_refused() -> DurableOrdinaryUnsupported:
-    return _refuse(
-        "json_events",
-        "use --print for this session (its committed history has a shape "
-        "the event projection cannot show yet, so no events would be written)",
-    )
-
-
-def _require_projection(selection: Selection) -> None:
-    """Refuse JSON for a store whose committed history the event projection
-    cannot show, read passively (``open_durable_viewer``) before the writer
-    opens, so a refused command writes nothing (no repair, no activity
-    marker)."""
-    from pipy_harness.durable_viewer import open_durable_viewer
-    from pipy_harness.native.durable.event_projection import (
-        CommittedEventProjection,
-    )
-
-    assert selection.path is not None
-    viewer = open_durable_viewer(
-        selection.path, workspace=selection.workspace.resolve()
-    )
-    try:
-        completed = viewer.completed()
-    finally:
-        viewer.close()
-    try:
-        CommittedEventProjection(completed.conversation_id, _Drop()).apply(completed)
-    except ValueError:
-        raise _json_events_refused() from None
-
-
-class _Drop:
-    def emit(self, event: Any) -> None:
-        return None
 
 
 def _submit(

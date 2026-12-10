@@ -647,9 +647,14 @@ in another process; the lost output printed again by a credential-free
   template per input). JSON on a store whose committed history the event
   projection cannot show (a fork's inherited history) refuses
   `json_events` before admission; a later shape it refuses mid-run ends
-  with status 1 and a stderr notice. *(Round 2: the check reads the store
-  passively through `open_durable_viewer` before the writer opens, so a
-  refused command writes no activity marker or repair.)* The ordinary
+  with status 1 and a stderr notice. *(Rounds 2–3, simplified in round 3: a
+  passive pre-check through the viewer refused stores whose history only
+  the writer's open-time repairs make projectable, and raced a concurrent
+  fork. The check is now a private open option, `_require_projection`,
+  like DE44c's `_require_bound_tools`: under the writer lease, after the
+  open-time repairs (validation, the pre-DE19c retry relink) and before the
+  activity marker, so a refusal (`HistoryNotProjectable`) ranks nothing.
+  The repairs are the ones every writer open applies.)* The ordinary
   resolved retry policy (`retry_policy_from_settings`: attempts, base
   delay, cap, `retry.provider.maxRetries` over `retry.maxRetries`) becomes
   the generation's `GenerationRetry`; the durable transport makes one

@@ -534,9 +534,12 @@ def open_store(
     codemode: object,
     tool_search: object,
     mcp: object,
+    require_projection: bool = False,
 ) -> ProductSession:
     """Open the selected SQLite store, validating its binding under the
-    lease (``expected_binding``)."""
+    lease (``expected_binding``). ``require_projection`` (DE44d's JSON
+    mode) raises ``HistoryNotProjectable`` before the activity marker when
+    the event projection cannot show the committed history."""
     if selection.workspace.resolve() != workspace:
         raise ValueError("native session workspace does not match")
     profile = durable_arguments(
@@ -561,6 +564,7 @@ def open_store(
             tools={},
             expected_binding=selection.binding,
             _require_bound_tools=True,
+            _require_projection=require_projection,
         )
     except ToolCatalogNotBound:
         _refuse(

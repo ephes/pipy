@@ -3009,6 +3009,7 @@ async def open_durable_product_session(
     settings: SettingsSource = None,
     expected_binding: Binding | None = None,
     _require_bound_tools: bool = False,
+    _require_projection: bool = False,
     **unsupported: object,
 ) -> DurableProductSession:
     _options(unsupported)
@@ -3096,6 +3097,9 @@ async def _open_session(
             # open and inspection stay available, while resume, retry and
             # admission refuse it (S6).
             pass
+        # DE44d: after the open-time repairs, under the lease and before
+        # the activity marker, so a refusal ranks nothing.
+        _projectable(session._owner.storage, opened, _require_projection)
         # A guarded operation: close (also after a cancelled open) waits
         # for it, so the lease is held until the marker is written.
         session.commit(lambda _tx: mark_writer(session, path, workspace))
@@ -3131,6 +3135,34 @@ def _seeding(storage: Storage, value: Tree, path: Path) -> list[Tree | str]:
         return [legacy_seed(storage, value)]
     except SeedRefused as refused:
         return [refused.reason]
+
+
+class HistoryNotProjectable(DurableProductError):
+    """The ordinary JSON mode's open (DE44d) found committed history the
+    event projection cannot show (a fork's inherited history); raised
+    after the open-time repairs and before the activity marker, an
+    ``incompatible`` refusal."""
+
+    def __init__(self) -> None:
+        super().__init__("incompatible")
+
+
+def _projectable(storage: Storage, conversation_id: int, required: bool) -> None:
+    if not required:
+        return
+    from .native.durable.completed_values import capture
+    from .native.durable.event_projection import CommittedEventProjection
+
+    class _Drop:
+        def emit(self, event: object) -> None:
+            return None
+
+    try:
+        CommittedEventProjection(conversation_id, _Drop()).apply(
+            capture(storage, conversation_id)
+        )
+    except ValueError:
+        raise HistoryNotProjectable from None
 
 
 class ToolCatalogNotBound(DurableProductError):
