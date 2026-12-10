@@ -49,9 +49,11 @@ from pipy_harness.native.durable.product_binding import header
 from pipy_harness.native.durable.product_values import (
     DurableProviderProfile,
 )
+from pipy_harness.native.durable.session_core import SyncTx
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.storage import Storage
 from pipy_harness.native.durable.tool_execution import ToolRegistration
+from pipy_harness.native.durable.tool_stops import write_ordinary
 from pipy_harness.native.legacy_export import (
     ExportRefused,
     earlier_export,
@@ -329,7 +331,7 @@ def stage_legacy_session(
                     request_template=request_template,
                     tools=tools,
                     legacy_import=identity,
-                    extra=lambda tx: write_import(tx, record, rows),
+                    extra=lambda tx: _write_stage(tx, record, rows),
                     agent=agent,
                 )
             except Exception as exc:  # noqa: BLE001 - no paths or payloads
@@ -338,6 +340,18 @@ def stage_legacy_session(
         finally:
             shutil.rmtree(private, ignore_errors=True)
         return StagedSession(destination, identity, source, snapshot.sha256)
+
+
+def _write_stage(
+    tx: SyncTx, record: dict[str, Any], rows: list[tuple[str, str]]
+) -> None:
+    """The stage's creation commit beside its header: the imported history
+    and (DE44k) the ordinary loop's tool stops, as the ordinary binding
+    stores them in a store's creation commit. Activation selects this
+    commit unchanged, so an ordinary route continues the session with tools
+    under the same stops."""
+    write_import(tx, record, rows)
+    write_ordinary(tx)
 
 
 @dataclass(frozen=True, slots=True)

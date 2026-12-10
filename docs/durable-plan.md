@@ -305,6 +305,9 @@ with the ordinary loop's stops stored in the session (50 invocations per
 run, a failed run on the third malformed call in a row), a declared
 difference from Pi; extensions and MCP stay refused (`-ne`).
 [Ordinary tool stops](durable-tools.md#ordinary-tool-stops-de44i)
+DE44k: `pipy durable migrate stage` stores the same stops in the stage's
+creation commit, so the ordinary routes run the built-in tools on a
+migrated session; the rehearsal's migrated path runs one tool call per mode.
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

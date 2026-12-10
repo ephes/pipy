@@ -18,10 +18,9 @@ prompt runs one tool call; a held prompt is held at that second request.
   same messages, queue and keys; RPC is killed there; JSON under the kill
   switch (``0``) recovers C and D mid-recovery and answers E; the ordinary
   SDK answers F; the TUI reopens and answers G.
-- Migrated legacy session, reverse (``--no-tools``: ``pipy durable
-  migrate`` binds the explicit SDK's tools, without the ordinary stops,
-  so an ordinary route opens a migrated store only without tools, DE44i
-  limit): ``pipy durable migrate`` activates a native tree; the ordinary SDK answers first through the frozen tree's
+- Migrated legacy session, reverse (built-in tools: the stage stores the
+  ordinary stops, DE44k): ``pipy durable migrate`` activates a native
+  tree; the ordinary SDK answers first through the frozen tree's
   path, RPC is killed with B in flight, JSON recovers B, print answers D
   and the TUI paints the imported branch once. The imported branch leads
   the SDK snapshot, RPC ``get_messages`` and both viewers (DE44j); JSON and
@@ -84,7 +83,6 @@ SRC = SUPPORT.parents[1] / "src"
 ENV = "PIPY_DURABLE_DEFAULT"
 # Private content: it belongs in the store and the export, nowhere else.
 SENTINEL = "zq-private-sentinel-7c41"
-BASE = ["--no-tools", "-ne"]
 RPC = [
     "--mode",
     "rpc",
@@ -316,7 +314,7 @@ def tui(
     workspace: Path,
     argv: list[str],
     policy: str = "1",
-    base: list[str] = BASE,
+    base: list[str] = TOOLS,
     **extra,
 ):
     return TuiChild(
@@ -772,7 +770,9 @@ def legacy_tree(root: Path, workspace: Path) -> Path:
 
 def migrate(root: Path, workspace: Path, action: str) -> dict:
     """``pipy durable migrate <action>`` in its own process."""
-    profile = ["--provider", "openai", "--model", "gpt-test", "--no-tools"]
+    # DE44k: staged with the built-in tools (the workspace has no
+    # extension or MCP tools), the catalog the ordinary routes bind.
+    profile = ["--provider", "openai", "--model", "gpt-test"]
     code, out, err = run(
         root,
         workspace,
@@ -821,18 +821,18 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
     #    view; usage and turns count the committed rows only.
     imported = [f"legacy question {SENTINEL}", "legacy answer"]
     imported += ["legacy follow-up", "legacy reply"]
-    snapshot = sdk_turn(root, workspace, source, "prompt A")
-    assert [m[1] for m in snapshot["messages"]] == [
-        *imported,
-        "prompt A",
-        "answer-for A",
-    ]
-    assert snapshot["usage"] == {"input": 20, "output": 10, "cacheRead": 4}
+    snapshot = sdk_turn(root, workspace, source, "prompt A", tools=True)
+    shown = [m[1] for m in snapshot["messages"] if m[0] != "AgentToolResultMessage"]
+    assert [t for t in shown if t] == [*imported, "prompt A", "answer-for A"]
+    # One tool call (``ls``) ran under the stored stops (DE44k).
+    assert [m[0] for m in snapshot["messages"]].count("AgentToolResultMessage") == 1
+    assert snapshot["usage"] == {"input": 40, "output": 20, "cacheRead": 8}
     assert snapshot["turns"] == 1
     assert source.read_bytes() == frozen
+    assert requests(root) == ["A", "A+"]
     # The first request carried the imported branch, not the side branch.
     with closing(sqlite3.connect(root / "effects.sqlite")) as db:
-        (body,) = [json.loads(b) for (b,) in db.execute("SELECT body FROM providers")]
+        body = [json.loads(b) for (b,) in db.execute("SELECT body FROM providers")][0]
     sent = [m["content"] for m in body["messages"] if m["role"] != "system"]
     assert sent == [
         f"legacy question {SENTINEL}",
@@ -843,7 +843,9 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
     ]
 
     # 2. RPC by ID: B held in flight, then killed.
-    writer = Mode(root, workspace, [*RPC, "--session", LEGACY], PIPY_TEST_HOLD="B")
+    writer = Mode(
+        root, workspace, [*RPC_TOOLS, "--session", LEGACY], PIPY_TEST_HOLD="B"
+    )
     try:
         assert writer.event()["event"] == "launch"
         state = writer.ask({"id": "s0", "type": "get_state"})["data"]
@@ -852,7 +854,7 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
         listed = writer.ask({"id": "m0", "type": "get_messages"})["data"]
         expected = [*imported, "prompt A", "answer-for A"]
         assert rpc_texts(listed["messages"]) == expected
-        assert state["messageCount"] == len(expected)
+        assert state["messageCount"] == len(listed["messages"])
         prompt = writer.ask({"id": "B", "type": "prompt", "message": "prompt B"})
         assert prompt["data"] == {"disposition": "started"}
         assert writer.event()["word"] == "B"
@@ -863,28 +865,34 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
     finally:
         writer.close()
 
-    # 3. JSON with ``-c``: the routed session is the latest; B is resent.
-    code, out, err = run(root, workspace, ["--mode", "json", "-c", *BASE, "prompt C"])
+    # B's tool round ran; its answer request was cut in flight.
+    assert requests(root) == ["A", "A+", "B", "B+"]
+
+    # 3. JSON with ``-c``: the routed session is the latest; B's answer
+    #    request is resent, then C runs its own tool round.
+    code, out, err = run(root, workspace, ["--mode", "json", "-c", *TOOLS, "prompt C"])
     assert code == 0, err
     diagnostics.append(err)
     assert json_runs(out) == [
         ["prompt B", "answer-for B"],
         ["prompt C", "answer-for C"],
     ]
-    assert json_usages(out) == [SAMPLE, SAMPLE]
+    assert json_usages(out) == [SAMPLE] * 4
+    types = [json.loads(x)["type"] for x in out.splitlines()]
+    assert types.count("tool_execution_end") == 2
     # JSON writes this run's events only, no earlier history (as Pi).
     assert not [t for t in imported if t in out]
 
     # 4. Print by unique prefix.
     code, out, err = run(
-        root, workspace, ["-p", "--session", LEGACY[:10], *BASE, "prompt D"]
+        root, workspace, ["-p", "--session", LEGACY[:10], *TOOLS, "prompt D"]
     )
     assert (code, out) == (0, "answer-for D\n"), err
     diagnostics.append(err)
 
     # 5. The TUI paints the imported branch once above the durable rows;
     #    the abandoned side branch is not shown.
-    last = tui(root, workspace, ["-c"])
+    last = tui(root, workspace, ["-c"], base=TOOLS)
     try:
         assert last.event()["event"] == "launch"
         ready = last.ready_after(b"answer-for D")
@@ -908,31 +916,40 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
     #    session statistics are the committed rows only.
     durable = [t for w in "ABCDE" for t in (f"prompt {w}", f"answer-for {w}")]
     replayed, messages, stats = final_rpc(
-        root, workspace, LEGACY, imported=len(imported)
+        root, workspace, LEGACY, RPC_TOOLS, imported=len(imported)
     )
     listed = rpc_texts(messages)
+    # One tool call per run: A (SDK), B (RPC), C (JSON), D (print) and E
+    # (TUI), each run once and settled once.
+    (tool_text,) = {*tool_results(messages)}
+    assert len(tool_results(messages)) == 5
     assert listed == [*imported, *durable] == viewer_texts(store, workspace)
     viewed = viewer_rpc(root, store, workspace, [{"id": "m", "type": "get_messages"}])
     (response,) = [r for r in viewed if r.get("type") == "response"]
     assert rpc_texts(response["data"]["messages"]) == listed
     assert replayed == viewer_keys(root, store, workspace)
-    assert (stats["userMessages"], stats["assistantMessages"]) == (5, 5)
+    # Five runs of two answered requests (the tool call and the answer).
+    assert (stats["userMessages"], stats["assistantMessages"]) == (5, 10)
     assert stats["tokens"] == {
-        "input": 80,
-        "output": 50,
-        "cacheRead": 20,
+        "input": 160,
+        "output": 100,
+        "cacheRead": 40,
         "cacheWrite": 0,
-        "total": 150,
+        "total": 300,
     }
-    assert requests(root) == ["A", "B", "B", "C", "D", "E"]
+    calls = ["A", "A+", "B", "B+", "B+", "C", "C+", "D", "D+", "E", "E+"]
+    assert requests(root) == calls
 
     # 7. Reverse after writes: the tree is selected again and holds the
-    #    imported branch and every durable turn (DE41 reverse export).
+    #    imported branch and every durable turn with its tool call and
+    #    result (DE41 reverse export).
     reversed_ = migrate(root, workspace, "reverse")
     assert (reversed_["selected"], reversed_["generation"]) == ("jsonl", 2)
     history = [f"legacy question {SENTINEL}", "legacy answer"]
     history += ["legacy follow-up", "legacy reply", *durable]
-    assert branch_texts(source) == history
+    exported = branch_texts(source)
+    assert [t for t in exported if t and t != tool_text] == history
+    assert exported.count(tool_text) == 5
     assert stat.S_IMODE(source.stat().st_mode) == 0o600
     retained = store.read_bytes()
 
@@ -941,11 +958,11 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
     #    staged import) and the tree opens by ID with the ordinary
     #    executor; under ``0`` ``-c`` continues the tree. No durable
     #    request is made and the store is unchanged.
-    code, out, err = run(root, workspace, ["-p", "-c", *BASE, "after"])
+    code, out, err = run(root, workspace, ["-p", "-c", *TOOLS, "after"])
     assert (code, out) == (2, "") and "is a legacy session" in err
     diagnostics.append(err)
     code, out, err = run(
-        root, workspace, ["-p", "--session", str(store), *BASE, "after"]
+        root, workspace, ["-p", "--session", str(store), *TOOLS, "after"]
     )
     assert (code, out) == (2, "") and "an import stage, not a session" in err
     diagnostics.append(err)
@@ -960,7 +977,7 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
     )
     assert code == 0 and out, err
     diagnostics.append(err)
-    assert branch_texts(source)[: len(history)] == history
+    assert branch_texts(source)[: len(exported)] == exported
     assert [
         t for t in branch_texts(source) if t in ("chosen tree", "after reverse")
     ] == [
@@ -970,7 +987,7 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
     # The retained store still holds its seed: the viewer shows it.
     assert viewer_texts(store, workspace) == [*imported, *durable]
     assert store.read_bytes() == retained
-    assert requests(root) == ["A", "B", "B", "C", "D", "E"]
+    assert requests(root) == calls
     assert stores(root) == [store]
     assert_private(root, store, *diagnostics)
 

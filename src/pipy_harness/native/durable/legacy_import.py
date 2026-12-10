@@ -199,11 +199,23 @@ def _documents(storage: Storage, scope: Tree) -> list[tuple[str, str | None]]:
 
 
 def check_exact_import(storage: Storage, lines: list[tuple[str, str]]) -> None:
-    """Require the session documents to be the header and this import, exactly."""
+    """Require the session documents to be the header and this import, exactly.
+
+    The ordinary tool stops (DE44k) are part of a stage written since then,
+    with a valid value; a stage written before has none.
+    """
+    from .tool_stops import TOOL_STOPS, stored
+
     expected: set[tuple[str, str | None]] = {(HEADER.kind, None), (IMPORT.kind, None)}
     expected |= {(ENTRY.kind, str(seq)) for seq in range(1, len(lines) + 1)}
     expected |= {(LEGACY_ID.kind, legacy_id) for legacy_id, _ in lines}
     found = _documents(storage, {"kind": "session"})
+    if (TOOL_STOPS.kind, None) in found:
+        try:
+            stored(storage)
+        except Exception as exc:  # noqa: BLE001 - an invalid value is damage
+            raise LegacyImportError("staged history is damaged") from exc
+        expected.add((TOOL_STOPS.kind, None))
     if len(found) != len(expected) or set(found) != expected:
         raise LegacyImportError("staged history is damaged")
     from .sqlite import SqliteStorage

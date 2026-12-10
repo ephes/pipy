@@ -64,7 +64,12 @@ pipy durable migrate reverse --session 0b7c --workspace . --format json
   (`--provider`, `--model`, `--thinking`, `--no-tools`) and binds the same
   tools: the built-in tools and the workspace's extension and MCP tools,
   or none with `--no-tools`. The other actions take no profile; a later
-  writer (for example `pipy durable tui --store`) brings its own.
+  writer (for example `pipy durable tui --store`) brings its own. The
+  stage also stores the ordinary loop's tool stops (`pipy.tool-stops`,
+  DE44k) in its creation commit, as the ordinary binding does, so after
+  `activate` the ordinary routes run the built-in tools on the session
+  under the same stops ([Ordinary tool stops](durable-tools.md#ordinary-tool-stops-de44i));
+  extension and MCP tools a stage binds still refuse there.
 - Each action is the DE41 call below under its own fences, so repeating
   it after a lost acknowledgement gives DE41's answer: `stage` refuses
   (`destination already exists`; validate that stage), `validate` checks

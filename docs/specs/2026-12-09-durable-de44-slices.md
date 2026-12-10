@@ -103,6 +103,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44h | Change the unset default and publish usage | g and green pre-switch campaign evidence. DE45 audits h on the integrated revision. |
 | DE44i | Built-in model tools on the ordinary entry points, with the ordinary loop's tool budget and malformed-call stop stored per session | c–g. Lifts the "no model tools" blocker of h. |
 | DE44j | Imported legacy history on every ordinary view | f (DE41 seed, `imported_history()`), g's rehearsal. Found by g (limit 2); blocks h. |
+| DE44k | Migrated sessions get the ordinary tool stops | b (stage, activation, reverse), i (`pipy.tool-stops`), g's rehearsal. Found by i (limit 4); blocks h. |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -1000,8 +1001,9 @@ resume, tool, retry and cancel before promotion. Preserve only summary-safe
 receipts. Missing live evidence blocks h. [Required evidence](2026-10-19-durable-execution-plan.md#provider-privacy-and-operational-evidence)
 
 *Status (2026-12-10): DE44g rehearsed; DE44h stays blocked (limit 8
-below; limit 1 resolved by DE44i, which also runs one tool call per mode
-on the fresh store's path; limit 2 is closed by DE44j).* `tests/durable/test_adoption_rehearsal.py` runs every
+below; limit 1 resolved by DE44i and DE44k, which run one tool call per
+mode on the fresh store's and the migrated session's path; limit 2 is
+closed by DE44j).* `tests/durable/test_adoption_rehearsal.py` runs every
 ordinary entry point as its own process under an explicit
 `PIPY_DURABLE_DEFAULT=1` (private HOME, config, theme, sessions root and
 lock directory; plain `pipy` in the PTY harness of `test_tui_process`).
@@ -1086,9 +1088,9 @@ Worker decisions and findings (DE44g):
      the cuts on the explicit commands. Blocks DE44h. *Resolved by DE44i:
      the fresh store's path runs one built-in `ls` call in every mode
      (the TUI's and RPC's before the kill, print, JSON, the SDK and the
-     final TUI), each settled once. The migrated path stays on
-     `--no-tools` (DE44i limit 4); the tool part of the live evidence is
-     limit 8.*
+     final TUI), each settled once. Since DE44k the migrated path runs one
+     too (SDK, RPC before the kill, JSON, print and TUI) and reverse
+     exports the calls; the tool part of the live evidence is limit 8.*
   2. Imported history: RPC `get_messages`, the viewer, the SDK snapshot and
      JSON showed only rows committed after activation; only the terminal
      painted the imported branch (DE44f). *Closed by DE44j:* the migrated
@@ -1362,7 +1364,10 @@ stops stored; a PTY kill after an unsafe bash effect, continued with
      plus extension and MCP tools, no stops): an ordinary route continues
      a migrated session only when it was staged with `--no-tools` and is
      opened with `--no-tools`. Blocks DE44h for migrated sessions that use
-     tools; owner: the migration command (DE44b).
+     tools; owner: the migration command (DE44b). *Resolved by DE44k for
+     the built-in tools: a stage stores the stops; extension and MCP tools
+     a stage binds still differ from the ordinary routes' catalog (limit
+     2).*
   5. A recovered earlier run that fails (for example `tool_malformed`)
      leaves a newly admitted input unstarted: `submit` reports `durable
      submission did not settle` (DE44d limit 5).
@@ -1377,9 +1382,80 @@ stops stored; a PTY kill after an unsafe bash effect, continued with
      no settings).
 
 *DE44h blockers after DE44i:* the imported history outside the terminal
-(DE44g limit 2), live provider evidence (DE44g limit 8), migrated sessions
-with tools (limit 4 above), and every refusal by name that an ordinary
-workflow uses: extensions, MCP and other tool selections (limit 2),
-settings and resources (DE44c limit 6), forks, names and session
-transitions (DE44a2), busy input and streaming in the terminal (DE44f
-limits 3–4).
+(DE44g limit 2, closed by DE44j), live provider evidence (DE44g limit 8),
+migrated sessions with tools (limit 4 above, resolved by DE44k), and every
+refusal by name that an ordinary workflow uses: extensions, MCP and other
+tool selections (limit 2), settings and resources (DE44c limit 6), forks,
+names and session transitions (DE44a2), busy input and streaming in the
+terminal (DE44f limits 3–4).
+
+**DE44k — migrated sessions get the ordinary tool stops.** `pipy durable
+migrate` (DE44b) stages a store without `pipy.tool-stops`, so an ordinary
+route opens a migrated session only without tools (DE44i limit 4). Make
+the migration write the same document the ordinary binding writes, with
+the same values and in the commit that binds the session, so the ordinary
+routes open a migrated store with tools; reversal leaves no stale binding
+behind. Extend DE44g's rehearsal so the migrated path runs one tool call
+per mode. Test Memory and SQLite, reopen, and a cut between activation and
+the first tool call.
+
+*Status (2026-12-10): DE44k implemented.* [Migrated sessions](../durable-tools.md#ordinary-tool-stops-de44i)
+Tests: `tests/durable/test_migrated_tool_stops.py` (the stage's document
+equals the ordinary SQLite and Memory bindings' and shares the import
+record's commit; the ordinary SDK runs tools on a migrated session under
+the stored budget and the explicit SDK reopening it counts the same way;
+the malformed stop ends a migrated run; a SIGKILL right after activation,
+then the first tool round under the stops; reverse of an unchanged store
+and a second activation keep one document, reverse after a tool round
+exports it and the tree continues natively; an invalid stored value
+refuses validation) and `test_adoption_rehearsal.py` (the migrated path
+staged with the built-in tools: one `ls` call in the SDK, RPC before its
+kill, JSON, print and the TUI, five results exported by reverse).
+Worker decisions (DE44k):
+
+- *Written in the stage's creation commit, not at activation.* Activation
+  commits nothing to the store: its cut is the route record, a separate
+  file, published after the stage is validated byte for byte. The one
+  store commit that binds a migrated session is the stage's creation
+  (header, import record, rows), and the stops join it
+  (`session_migration._write_stage`), as the ordinary binding writes them
+  in a store's creation commit. Activation selects that commit
+  unchanged, so no route ever selects a store of this version without the
+  stops, and a cut between activation and the first tool call (or
+  anywhere else) needs no repair. A store write at activation would add a
+  commit between validation and the route, leave a stage with the stops
+  but no route on a cut, and move the sequence reverse compares.
+- *Always, with or without tools.* The ordinary binding stores the stops
+  whatever it binds (`--no-tools` included); a stage does the same, so a
+  migrated session is an ordinary session wherever it is opened. Every
+  opener applies them, the explicit SDK and `pipy durable` included, as
+  for an ordinary store (a migrated tree came from the ordinary loop,
+  which had these stops).
+- *Validation accepts the document, valid or refuses.* `check_exact_import`
+  admits `pipy.tool-stops` beside the header and the import when its value
+  is valid (`tool_stops.stored`), and refuses any other value as damage
+  (`destination is not a valid staged store`). It does not require the
+  document, so a stage written before DE44k still validates, activates
+  and reverses; it keeps Pi's behaviour (limit 1).
+- *Reversal.* Nothing to undo: the document belongs to the store's
+  binding, never to the tree. Reverse exports only entries; the retained
+  store keeps its one document; a second activation of an unchanged store
+  selects it again with the same document and writes no second one.
+- *Memory.* Migration is SQLite only (DE41 stages need SQLite); Memory is
+  covered by the ordinary Memory binding writing the same document as
+  the stage.
+- *Limits (documented, not handled).*
+  1. A stage written before DE44k has no stops: an ordinary route opens
+     it only with `--no-tools`. Reverse it (if activated), remove the
+     stage and stage again.
+  2. Extension and MCP tools: `stage` binds `pipy durable start`'s tools,
+     the workspace's extension and MCP tools included; such a session's
+     catalog differs from the ordinary routes' built-ins and refuses
+     `tools` there (DE44i limit 2).
+
+*DE44h blockers after DE44k:* live provider evidence (DE44g limit 8), and
+every refusal by name that an ordinary workflow uses: extensions, MCP and
+other tool selections (DE44i limit 2, also for migrated sessions, DE44k
+limit 2), settings and resources (DE44c limit 6), forks, names and
+session transitions (DE44a2), busy input and streaming in the terminal
+(DE44f limits 3–4).

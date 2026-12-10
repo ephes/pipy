@@ -35,8 +35,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   reverse order, then reversed and reopened under both values. It checks
   messages, durable keys, queue, usage, provider request counts, exact
   binding and that a private sentinel stays out of stderr, lock files and
-  settings. Since DE44i the fresh store's path runs one built-in tool call
-  in every mode. Live provider evidence remains open and blocks DE44h (see
+  settings. Since DE44i the fresh store's path, and since DE44k the
+  migrated session's path, runs one built-in tool call in every mode.
+  Live provider evidence remains open and blocks DE44h (see
   the DE44 work orders); the migrated path asserts the imported branch in
   the SDK snapshot, RPC, both viewers and the terminal (DE44j).
 - Durable parent acceptance (2026-12-10): DE13 (historical blocked
@@ -66,6 +67,18 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Model tools on migrated sessions (DE44k): `pipy durable migrate stage`
+  stores the ordinary loop's tool stops (`pipy.tool-stops`, 50 tool
+  invocations per run, a failed run on the third malformed call in a row)
+  in the stage's creation commit, as the ordinary entry points do for a
+  new store. After `activate`, `pipy -p`, `--mode json`, `--mode rpc`,
+  plain `pipy` and the ordinary SDK run the built-in tools on the migrated
+  session under those stops (before, they opened it only with
+  `--no-tools`), and every other opener counts the same way. Validation
+  accepts the document and refuses an invalid value; reverse exports the
+  tool calls and keeps the document with the retained store. A stage
+  written before this change has no stops: stage it again to use tools on
+  the ordinary routes. See [Ordinary tool stops](docs/durable-tools.md#ordinary-tool-stops-de44i).
 - Imported history on every view (DE44j): a session migrated with
   `pipy durable migrate` now shows its imported native branch, read-only,
   before its durable rows in RPC `get_messages` (with

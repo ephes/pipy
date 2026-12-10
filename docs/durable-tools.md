@@ -683,7 +683,12 @@ store's creation commit. Every opener applies a stored document, the
 explicit durable SDK and `pipy durable` included, so a reopened run counts
 the same way whichever surface continues it. A store without the document
 (every store the explicit SDK or `pipy durable start` creates) keeps Pi's
-behaviour.
+behaviour. A store `pipy durable migrate stage` writes holds the same
+document in its creation commit (DE44k), which `activate` selects
+unchanged, so the ordinary routes continue a migrated session with the
+built-in tools under the same stops; reverse exports only entries and the
+retained store keeps its one document. A stage written before DE44k has
+none and opens on the ordinary routes only with `--no-tools`.
 
 - **Budget.** A model-issued call whose run (generation) already issued
   `budget` calls settles, before its arguments are checked, as a Harness
@@ -726,7 +731,9 @@ behaviour.
 
 Tests: `tests/durable/test_ordinary_tool_stops.py` (Memory and SQLite, a
 reopened store through the explicit SDK, SIGKILL inside a tool and between
-malformed calls).
+malformed calls) and `tests/durable/test_migrated_tool_stops.py` (a
+migrated session: the stage's document, tools on the ordinary SDK, a
+SIGKILL after activation, reverse and a second activation).
 
 ## Round controls (DE25b2)
 
