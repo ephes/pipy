@@ -39,6 +39,7 @@ BACKEND_MARKERS = {
     "jsonl": re.compile(r"jsonl", re.IGNORECASE),
 }
 HEX64 = re.compile(r"[0-9a-f]{64}")
+HEX40 = re.compile(r"[0-9a-f]{40}")
 SCRIPT = re.compile(r"test_([a-z0-9_]+_comparison)")
 
 
@@ -123,16 +124,27 @@ def test_claimed_backends_are_exercised_by_the_evidence(pid):
             assert BACKEND_MARKERS[backend].search(text), (entry["module"], backend)
 
 
-def _base_blob_sha(path: str) -> str:
-    """The sha256 of ``path`` at the receipt's base revision (on main)."""
+def _blob_sha(revision: str, path: str) -> str:
+    """The sha256 of ``path`` at ``revision``."""
     blob = subprocess.run(
-        ["git", "show", f"{RECEIPT_VALUE['base_revision']}:{path}"],
+        ["git", "show", f"{revision}:{path}"],
         cwd=ROOT,
         capture_output=True,
         check=True,
         timeout=30,
     ).stdout
     return hashlib.sha256(blob).hexdigest()
+
+
+def _is_ancestor(older: str, newer: str) -> bool:
+    found = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", older, newer],
+        cwd=ROOT,
+        capture_output=True,
+        timeout=30,
+    )
+    assert found.returncode in {0, 1}, found.stderr
+    return found.returncode == 0
 
 
 @pytest.mark.parametrize("pid", list(ROWS))
@@ -158,10 +170,18 @@ def test_pinned_cases_and_phases_are_bound(pid):
         assert HEX64.fullmatch(phase["manifest_sha256"]), phase
         # A phase run on the base revision attested that revision's manifest.
         assert phase["tree"] in {"base", "change"}
+        # A phase rerun after a repair attested the manifest of the clean
+        # revision it ran on, an ancestor of this receipt. A later re-pin
+        # leaves that record intact.
         if phase["tree"] == "base":
-            assert _base_blob_sha(phase["manifest"]) == phase["manifest_sha256"]
+            revision = RECEIPT_VALUE["base_revision"]
         else:
             assert phase["phase"] in RECEIPT_VALUE["pi_chain"]["repaired_phases"]
+            revision = phase["tested_revision"]
+            assert HEX40.fullmatch(revision), phase
+            assert _is_ancestor(RECEIPT_VALUE["base_revision"], revision)
+            assert _is_ancestor(revision, "HEAD")
+        assert _blob_sha(revision, phase["manifest"]) == phase["manifest_sha256"]
     for trace in row["reference_traces"]:
         assert trace["result"] == "TRACE EQUAL"
         assert (
@@ -218,9 +238,11 @@ def test_every_preregistered_de45b_cut_point_is_covered_on_its_kill_backends():
         required = {"jsonl"} if cut_id == "portable-jsonl" else kill
         assert required <= set(cut["backends"]), (cut_id, point)
         assert cut["tests"], (cut_id, point)
-        # A partly covered cell names what is missing and the slice that owns it.
+        # A partly covered cell, or one with related evidence only, names what
+        # is missing and the slice that owns it.
         if cut.get("coverage", "complete") != "complete":
-            assert cut["coverage"] == "partial" and cut["open"], (cut_id, point)
+            assert cut["coverage"] in {"partial", "related"}, (cut_id, point)
+            assert "open" in cut["open"], (cut_id, point)
             assert cut["slice"] in {"DE45c", "DE45e"}, (cut_id, point)
         for reference in cut["tests"]:
             module, _, function = reference.partition("::")

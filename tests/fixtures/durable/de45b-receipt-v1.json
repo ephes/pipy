@@ -103,7 +103,7 @@
         "jsonl"
       ],
       "coverage": "partial",
-      "open": "Killed on SQLite and JSONL with one recovery in the test process; a fresh-reader second reopen and a kill right after the external effect's receipt is stored are left to the provider and tool effect cuts",
+      "open": "Killed on SQLite and JSONL after the intent commit, with one recovery in the test process; the fresh-reader second reopen is open",
       "slice": "DE45c",
       "tests": [
         "test_task_runtime_sqlite::test_real_sigkill_recovery_requires_explicit_resume_and_counts_once"
@@ -117,7 +117,7 @@
         "jsonl"
       ],
       "coverage": "partial",
-      "open": "Killed on SQLite and JSONL with one recovery in the test process; a fresh-reader second reopen and a kill right after the external effect's receipt is stored are left to the provider and tool effect cuts",
+      "open": "Killed on SQLite and JSONL after the external effect and before its receipt, with one recovery in the test process; the fresh-reader second reopen is open",
       "slice": "DE45c",
       "tests": [
         "test_task_runtime_sqlite::test_actual_effect_after_intent_before_receipt_has_no_generic_exactly_once_claim"
@@ -130,8 +130,8 @@
         "sqlite",
         "jsonl"
       ],
-      "coverage": "partial",
-      "open": "Killed on SQLite and JSONL with one recovery in the test process; a fresh-reader second reopen and a kill right after the external effect's receipt is stored are left to the provider and tool effect cuts",
+      "coverage": "related",
+      "open": "No test kills right after the effect's receipt is stored; that kill and its second reopen are open. The named tests are related evidence only: a task-checkpoint kill and a storage commit killed before the Session gets its receipt",
       "slice": "DE45c",
       "tests": [
         "test_task_runtime_sqlite::test_real_sigkill_recovery_requires_explicit_resume_and_counts_once",
@@ -792,8 +792,9 @@
           "phase": "task-runtime-b-v1",
           "status": "PASS",
           "manifest": "tests/fixtures/durable/task-runtime-v1.manifest.json",
-          "manifest_sha256": "a28b1d2136479654e176de5e12a0e9bec84ad8e1a4bfaafb4d5ab3d6a268604a",
-          "tree": "change"
+          "manifest_sha256": "2f8d43d562eb96489c168e4f4db52aa9d66f5048810a9ad6fecad9a9cb1f7f82",
+          "tree": "change",
+          "tested_revision": "12187d709cb2c6093bd387519b01fdb4f712603c"
         }
       ],
       "reference_traces": [],
