@@ -18,7 +18,7 @@
     "scripts/durable_reference/cases/tool-search.mts": "60546dbad1555a93b86614e1f9e19d5aa280dab7a3b21c16ecdf12172b0286a3",
     "scripts/durable_reference/search_capture.mts": "600781a2c1d856beeb3dfd66daac7d61f8794afcb9108f9c1b09734e3642c0d1",
     "scripts/durable_reference/search_cases.py": "91070b8307701b5d35bd6052db8c7aec18643e36cb57e7fd1cd3deac746a9b96",
-    "scripts/durable_reference_acceptance.py": "9629a6a919c386e91f6a2c7aca69db910e08d569247f971b804a86eb0bc3dd86",
+    "scripts/durable_reference_acceptance.py": "f616f596730c685c8c509df93f4e213df7ea8a446de70c9dbe583ab8a9d929a5",
     "scripts/durable_reference_contract.py": "d67d997afa327e70f60276ac16540537440f8ad4aa5ca0d5beb03726394e5bdd",
     "scripts/durable_tool_search_comparison.py": "f444498407a88b3e0785ee00b81aba953ecb5746f584bbe87630e4fe18528bdf",
     "src/pipy_harness/native/durable/search.py": "3db89796a2accefd375c08b39e7f7f04983762ff2778d71a65a1250124a4ca65",

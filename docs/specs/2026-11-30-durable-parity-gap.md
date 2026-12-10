@@ -252,3 +252,23 @@ precedes adoption, which native samples after open, and native's repeated
 `onWake` value hands an early alarm back to the host. Neither changes a
 deadline or dispatches work ([sleep and retry](../durable-sleep-retry.md)).
 
+
+## DE13, DE16/DE17 and DE40 acceptance (2026-12-10)
+
+Branch `durable-accept3-1210` on top of `98e33888` accepts the DE13,
+DE16, DE17 and DE40 parents. Each criterion was checked against main and
+its tests ran green. No runtime change was needed.
+
+| Criterion | New evidence | Still missing |
+| --- | --- | --- |
+| P03 | DE40a–e: JSONL ports, contract and reopen conformance, the Memory/SQLite/JSONL differential, crash cuts and the pinned `storage-jsonl-v1` comparison; batch copy since DE27a, extended to JSONL by DE40c | Integrated validation |
+| P08 | DE17 accepted | Integrated validation |
+| P10 | DE16 accepted | Integrated validation |
+| P21 | DE13 accepted (historical blocked calls: two repair paths and the permanent hold) | DE16, DE24 and DE31 nested-call and cleanup evidence |
+
+**Closure check.** P03, P08 and P10 pass. They close with `just test-full`
+and the pinned reference chain on the delivered revision (coordinator).
+U07 (the JSONL batch append) and U50 (the requested thinking level) are
+delivered. The coverage index keeps every P row `OPEN` until the DE45
+audit, as since DE01.
+[Acceptance evidence](2026-10-19-durable-execution-evidence.md#parent-acceptance-2026-12-10)

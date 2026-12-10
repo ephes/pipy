@@ -937,16 +937,18 @@
         "Comparative fixture: kill before invocation and after unsafe append; zero/one actual effect respectively, exactly one interrupted error, next provider sees it and completes, repeat resume never appends; old milestone blocked records upgrade explicitly. Missing/unsafe-current implementation never reruns. Interruption/recovery docs."
       ],
       "current": {
-        "kind": "source-only",
+        "kind": "bounded-native",
         "cases": [],
         "workloads": [],
         "oracles": [],
-        "observables": "DE13a/b and bounded C1 are delivered; explicit historical adjudication is active in C2. All original interrupted-error/current-implementation/upgrade cells and broader DE13/P21 closure remain required; bounded child evidence does not close the parent."
+        "observables": "DE13d\u2013h deliver the parent on DE13a/b/c1/c2: one read-only classifier of historical blocked records, witness-free verify_blocked and witness admission (journal/effect ledger) through the SDK and CLI with nonce replay, races and SQLite process cuts, and the DE13h end-to-end acceptance on actual DE12 and B stores (one correlated interrupted result, zero or one original application, next request once, repeated resume/reopen writes nothing; unprovable and contradictory rows stay held). The interrupted-tool-continuation-v1 shared projection stays the only Pi comparison; migration, operator evidence and permanent hold are pipy-only. Accepted 2026-12-10; whole P21 stays OPEN for DE16, DE24 and DE31."
       },
       "future": "Comparative fixture: kill before invocation and after unsafe append; zero/one actual effect respectively, exactly one interrupted error, next provider sees it and completes, repeat resume never appends; old milestone blocked records upgrade explicitly. Missing/unsafe-current implementation never reruns. Interruption/recovery docs.",
-      "status": "IN_PROGRESS",
+      "status": "LANDED",
       "evidence": [
-        "docs/specs/2026-10-19-durable-execution-plan.md#5-delivery-order-and-reviewable-slices"
+        "docs/specs/2026-10-19-durable-execution-evidence.md#de13-parent-acceptance-2026-12-10",
+        "docs/specs/2026-10-19-durable-execution-plan.md#5-delivery-order-and-reviewable-slices",
+        "docs/durable-adjudication.md"
       ],
       "inherited_reference": {
         "owners": [],
@@ -1564,16 +1566,18 @@
         "Barrier races abort vs result/new child/close/registry; no post-mark run writes; foreground cleanup joins before lock release; noncooperative tool isolated or explicit blocker. Kill parent while subprocess alive and verify no unowned mutation claim. Cancellation docs. Release 1.5: invocation gates, job-start cancellation and close with a commit in flight follow deviation D1; the group-commit schedule test is declared, and its line-held counterpart asserts that the queued handle operation rejects with nothing admitted (bridge D1)."
       ],
       "current": {
-        "kind": "source-only",
+        "kind": "bounded-native",
         "cases": [],
         "workloads": [],
         "oracles": [],
-        "observables": "DE16: no own executed implementation/test/crash evidence. Only the exact slice contract at source_anchor is available; required future behavior: Complete durable cancellation/abort handlers, invocation gates, bottom-up cleanup, wait cancellation, close/admitted commit ordering, restart abandonment and process groups."
+        "observables": "DE16a\u2013n on the ordinary scheduler, Memory and SQLite with process cuts: every DE16/P10 checklist condition names passing tests (mark before signal and join, FIFO races, retired waiting leaf, owner mark and cascade, job-start gate with the DE31a/b literal handle submit, wait cancellation, close with an admitted commit, bash process groups and guard refusal, public and conversation abort, failFast, restart abandonment, DE19d queued-input withdrawal). A writer that drops its guard and acts after host SIGKILL and takeover is the documented limit shared with Pi 1.5.0. Accepted 2026-12-10; P10 stays OPEN in this index until DE45."
       },
       "future": "Barrier races abort vs result/new child/close/registry; no post-mark run writes; foreground cleanup joins before lock release; noncooperative tool isolated or explicit blocker. Kill parent while subprocess alive and verify no unowned mutation claim. Cancellation docs. Release 1.5: invocation gates, job-start cancellation and close with a commit in flight follow deviation D1; the group-commit schedule test is declared, and its line-held counterpart asserts that the queued handle operation rejects with nothing admitted (bridge D1).",
-      "status": "OPEN",
+      "status": "LANDED",
       "evidence": [
-        "docs/specs/2026-10-19-durable-execution-plan.md#5-delivery-order-and-reviewable-slices"
+        "docs/specs/2026-10-19-durable-execution-evidence.md#de16-and-de17-parent-acceptance-2026-12-10",
+        "docs/specs/2026-10-19-durable-execution-plan.md#5-delivery-order-and-reviewable-slices",
+        "docs/durable-task-runtime.md"
       ],
       "inherited_reference": {
         "owners": [],
@@ -1596,16 +1600,18 @@
         "Fake clock early/late/multiple reopen, no busy loop, bounded layered retries, fixed due times, abort asleep/polling, unknown deferred model; host onWake after commit only. Retry/deferred/host settings docs. Release 1.5 in-flight charge: aborted partial, retry backoff, an `interrupted` run end without a retry left, a close still resends, a charged poll polls the same response even when the replacement clock is behind, a run that ends cancels it, and restartLimit bounds a charge that keeps being cut off (bridge U04)."
       ],
       "current": {
-        "kind": "source-only",
+        "kind": "bounded-native",
         "cases": [],
         "workloads": [],
         "oracles": [],
-        "observables": "DE17: no own executed implementation/test/crash evidence. Only the exact slice contract at source_anchor is available; required future behavior: Add sleeping/wake host port, persisted generation retry backoff, deferred poll/cancel and timer failures (parked work wake behavior dropped: release 1.5 removed parking). Charge a request or deferred poll in flight at host death as a failed attempt instead of resending it (release 1.5). Integrate native retry/overflow classifiers."
+        "observables": "Scheduler timers, sleeping reservations, host onWake after adoption (U15) and provider recovery on the DE16k\u2013n scheduler, Memory and SQLite: deadlines across early/late/behind-clock reopen, no busy loop, a request or poll in flight at host death charged once (pinned harness-restart-failure traces, SQLite SIGKILL on both sides of the charge COMMIT), restart-limit bound, poll handle reuse, clean-close resend, aborted partial once, durable backoff and one logical attempt allowance, abort cancels the deferred job, an unknown deferred binding refuses a saved poll, and the requested thinking level stored on streamed and polled answers (U50, Pi answer-thinking fixture). Two wake differences are declared. Accepted 2026-12-10; P08 and P18 stay OPEN in this index until DE45."
       },
       "future": "Fake clock early/late/multiple reopen, no busy loop, bounded layered retries, fixed due times, abort asleep/polling, unknown deferred model; host onWake after commit only. Retry/deferred/host settings docs. Release 1.5 in-flight charge: aborted partial, retry backoff, an `interrupted` run end without a retry left, a close still resends, a charged poll polls the same response even when the replacement clock is behind, a run that ends cancels it, and restartLimit bounds a charge that keeps being cut off (bridge U04).",
-      "status": "OPEN",
+      "status": "LANDED",
       "evidence": [
-        "docs/specs/2026-10-19-durable-execution-plan.md#5-delivery-order-and-reviewable-slices"
+        "docs/specs/2026-10-19-durable-execution-evidence.md#de16-and-de17-parent-acceptance-2026-12-10",
+        "docs/specs/2026-10-19-durable-execution-plan.md#5-delivery-order-and-reviewable-slices",
+        "docs/durable-sleep-retry.md"
       ],
       "inherited_reference": {
         "owners": [],
@@ -2398,16 +2404,18 @@
         "Run entire storage conformance plus sidecar/marker/flush/rename/unlink crash cuts, missing confirmed data corruption, failed reclamation and stale descriptors. Compare memory/SQLite/JSONL outcomes. Storage backend docs. Release 1.5: a batch commit call appends all sidecars, then all markers in one write (bridge U07)."
       ],
       "current": {
-        "kind": "source-only",
+        "kind": "bounded-native",
         "cases": [],
         "workloads": [],
         "oracles": [],
-        "observables": "DE40: no own executed implementation/test/crash evidence. Only the exact slice contract at source_anchor is available; required future behavior: Portable JSONL storage alternative with main markers, sidecars, torn-tail recovery, detach, reclamation and explicit fsync guarantees; same storage port, never dual writer."
+        "observables": "DE40a\u2013e: Pi's JSONL line format and the Memory seam, the owned directory with publication, poisoning, recovery and reclamation, contract and reopen conformance with a Memory/SQLite/JSONL differential workload and factory ownership, SIGKILL at every file operation of a commit and a reclamation with and without fsync plus the byte-exact torn-tail matrix, and the pinned storage-jsonl-v1 comparison (Pi's JSONL cases on Pi and native, each implementation opening the other's directories, the U07 batch append of all sidecars then all markers in one write, declared differences pinned by value). Not offered by the product. Accepted 2026-12-10; P03 and U07 pass, P42 stays OPEN for DE41\u2013DE44."
       },
       "future": "Run entire storage conformance plus sidecar/marker/flush/rename/unlink crash cuts, missing confirmed data corruption, failed reclamation and stale descriptors. Compare memory/SQLite/JSONL outcomes. Storage backend docs. Release 1.5: a batch commit call appends all sidecars, then all markers in one write (bridge U07).",
-      "status": "OPEN",
+      "status": "LANDED",
       "evidence": [
-        "docs/specs/2026-10-19-durable-execution-plan.md#5-delivery-order-and-reviewable-slices"
+        "docs/specs/2026-10-19-durable-execution-evidence.md#de40-parent-acceptance-2026-12-10",
+        "docs/specs/2026-10-19-durable-execution-plan.md#5-delivery-order-and-reviewable-slices",
+        "docs/durable-storage-jsonl.md"
       ],
       "inherited_reference": {
         "owners": [],
@@ -2674,7 +2682,7 @@
         "cases": [],
         "workloads": [],
         "oracles": [],
-        "observables": "No executed native durable comparison for this row; source/contract ownership only. DE00 prototype import is bounded historical experiment evidence."
+        "observables": "Passes; closes with the delivered gates (2026-12-10): batch copy on Memory and SQLite since DE27a, extended to JSONL by DE40c; DE40a\u2013d JSONL ports, conformance and crash cuts and the DE40e pinned storage-jsonl-v1 comparison (Pi's JSONL cases on both sides, cross-implementation directories, U07 batch append). Status stays OPEN in this index until the DE45 audit."
       },
       "future": "Memory and portable JSONL equivalent semantics; torn/unconfirmed tails, confirmed corruption, marker-before-publication/reclamation, explicit fsync limits; release 1.5: batch commit calls, with JSONL appending all sidecars and then all markers in one write (bridge U07)",
       "status": "OPEN",

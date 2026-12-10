@@ -3,11 +3,11 @@
   "phase": "storage-sqlite-d2-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "baseline": "46b2b92cfa5dadc09c679f4a7c5d905eb2aa8fcff1ca5a182016c8579ba6d504",
-    "a1": "ce4d222a8ba9872c91a4784f2f00a4bf8003dc8c19b4b299bd7c4b314e81ff6b",
-    "a2b": "33a4aa6984806447f7f641c073f8bd6a82012baa6941ac2c3361bf5f344bdf2d",
-    "b1b": "26fc7818b9cb216213639de330806731437c6fce0cd4aab1a5760615bee7eee5",
-    "b3": "31576831c5fcc80e5a2b01493d6112da6640675ebbed8f306a2b313267f327e7"
+    "baseline": "e0a5d8b56233d2fb3b2f4ecf0bee3b537df6b83c1508f18abe0bb46e61058712",
+    "a1": "45305f30efcb0f393726df84ab3a055612ec1e9ca267f5904288e45041b09cfe",
+    "a2b": "71d5b3302f3fdf1fab66146fbab85db30f0060c96465ff395e6b63d451edbc6d",
+    "b1b": "af8a04e5836de8212977c6e88197d969c7f761a41c742af16a3eda4691011a97",
+    "b3": "f3d5a7fade21a9e389636e43fe0efcc733f0e22dd397472f5db4d57bf2b32666"
   },
   "closure": {
     "scripts/durable_memory_comparison.py": "ded065542d011ac28b754a086737f347e28ca685aa2bf53f6ab11e575f099a46",

@@ -3,10 +3,10 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "4a0a13356fe5c16ff00c620aa376c9c67fd153b3277e175c508b26f9fce3046e"
+    "canonical-checkpoint": "ad94fab1d42f52fa59ab8d69d3f92203a59b0e1f7655d2f7f27ed78a17308c8f"
   },
   "closure": {
-    "CHANGELOG.md": "e7e7754905bc42efe165b2caf8fb5cd32794f6ac0de2476d9dbc74ca1e0b1675",
+    "CHANGELOG.md": "51d9585dd861cb731c882dcfaa5f5b8ff7d53acf06cf18dc463adfb4ef202353",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-canonical-codec.md": "5a2056be22ae9b780f79b67bb8c68dd7befac759867af3965340d51a7c9628b6",
@@ -18,7 +18,7 @@
     "docs/durable-task-runtime.md": "f6af7979c6d1d5d621dac510a7399c4338da1e590baadcd89c84714ce10ae590",
     "docs/harness-spec.md": "57b75a6c4b9a11ca25a918722cdd6f28cbbccb91910dc0371c34210aaa6f84ac",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
-    "docs/specs/2026-10-19-durable-execution-evidence.md": "d6eb2a342c23aa22c57e27370132b66cfa3422d290f6a85153a6c5c745430972",
+    "docs/specs/2026-10-19-durable-execution-evidence.md": "ce28ba36a285160ad4c3b6ed7eec60fed7c498214fa59489b45827562297b21d",
     "docs/specs/2026-10-19-durable-execution-plan.md": "4ff357bd7afc8dea35517273fc605302b618b45a850cff886ee3b3a5f61d9d76",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-28-de14a-restart-parking-plan.md": "318fcb43e983a7f5743e7b6fcc0e1ab2ded9df7103adfc170fda13d71beb5afd",
@@ -37,7 +37,7 @@
     "scripts/durable_reference/cases/storage-records.mts": "8cadc1518c07707b4294dd40aa6a5acabc845d8cee5cfe38ab455304cb3011ff",
     "scripts/durable_reference/cases/storage-sqlite.mts": "8524ad73cf3197223e4145dc1bbbce854206b94acc5f506a40bf72a0325ce3df",
     "scripts/durable_reference/cases/task-runtime.mts": "cbbb5a661fc60e785b508c1c4dfe831b40e9138f66ae31d2b27c296119dec054",
-    "scripts/durable_reference_acceptance.py": "9629a6a919c386e91f6a2c7aca69db910e08d569247f971b804a86eb0bc3dd86",
+    "scripts/durable_reference_acceptance.py": "f616f596730c685c8c509df93f4e213df7ea8a446de70c9dbe583ab8a9d929a5",
     "scripts/durable_session_commit_comparison.py": "bbdf7b71c105358a8f08ba984f7faeb3eb71034a7077c6d250b9435b2441f19c",
     "scripts/durable_session_guard_comparison.py": "b76f5428d7c2ca3c69749e5d1b7df3a34f294e95d8d4cf6d2b0093e7a8a63cd6",
     "scripts/durable_sqlite_comparison.py": "55e3c5c20079e6fed5131d38a9427b36286470bcf5dde5c9caa8601e3e22aa7c",
@@ -498,7 +498,7 @@
     "tests/durable/test_json_codec.py": "988762824fa53bc2c742ab3a679422d75b5c764c61e28d5f8d9334c783f88d12",
     "tests/durable/test_memory_comparison.py": "eaaf0f55edf809ee4cd3a494fb95b0541a9d21e211cd126d8941850988c73177",
     "tests/durable/test_memory_storage.py": "91f3dccd5196a00dd52eb48206a6bc19243e04fa12f45b854781ea36fd31ce10",
-    "tests/durable/test_pi_comparison_coverage.py": "74172f9acb654c0d8128898bd32b1648d7b37844fd99f10fcc48580d27275eaa",
+    "tests/durable/test_pi_comparison_coverage.py": "c0de6e1061a6464779c6bdd30b370fe2321612890a56ed4a1c538f9fef41330c",
     "tests/durable/test_provider_checkpoint.py": "2035b2abc94c716f36421a0a52fafef06d630d5fe760b06e949a6d5b59b29623",
     "tests/durable/test_records.py": "0bd8d39c1f97cf7287ea8a2b648d402efaf1e746fd8066d2d6292f4f8f2c7735",
     "tests/durable/test_restart_policy_runtime.py": "063d7e5a157d779f60ae76f1f835f654fead8c22a3f698cdd098e71178c4532a",
@@ -524,7 +524,7 @@
     "tests/durable/test_task_runtime_comparison.py": "1fcd07f7c4f3e3f94b049dc43ea4069cfa2cc89a11b33315a1e4a1ef9ff993b3",
     "tests/durable/test_task_runtime_sqlite.py": "eb316db7a5bfa240dffbb5ab108868c358b70be05e828a543400b72a7915a2c3",
     "tests/fixtures/durable/canonical-input-v1.json": "0030cca1bfd438d2c5af85d4e43fb576279f700dbb74dba6d856866318ac41ab",
-    "tests/fixtures/durable/coverage.json": "584ab94bdcaddb76c78a9fca6c47568a702dbc5acb102effa5f353bbd94c10aa",
+    "tests/fixtures/durable/coverage.json": "ee647476dffc9d666217896eb7cf426e017e29878c26650d55600adfa06c780b",
     "tests/fixtures/durable/generation-input-v1.json": "d2572b791e3a7fb0baaa32c586d9ebc5c8cfced91735cad748206c93c13378bc",
     "tests/fixtures/durable/session-commit-v1.input.json": "1b5fdffd495e4ce6009acc73d9078cc4172d662d2b8145e312c9b268efab5d23",
     "tests/fixtures/durable/session-documents-deltas-v1.expected.json": "e5eb676fac4887139392e8210812f13eff5e84b0b33eb35a85109dffe8c158de",

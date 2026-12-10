@@ -20,6 +20,11 @@ P03 (its batch-copy item has evidence since DE27a) and U07; P42 stays
 OPEN for DE41–DE44. Docs: a new `docs/durable-storage-jsonl.md` and the
 storage sections of [durable reference](../durable-reference.md).
 
+**Status (2026-12-10): DE40 is accepted.** DE40a–e are on main and the
+acceptance of every slice holds; P03 passes and U07 is delivered, both
+closing with the delivered revision's gates
+([acceptance evidence](2026-10-19-durable-execution-evidence.md#de40-parent-acceptance-2026-12-10)).
+
 Paths below are relative to `src/pipy_harness/native/durable/`.
 
 ## What Pi's JSONL storage is
@@ -148,12 +153,12 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
-| DE40a | The format and the Memory seam, no files: `jsonl_format.py` (encode markers and sidecar records as Pi on the shared subset and losslessly beyond it, decisions 2–3; parse and validate complete lines with Pi's shape checks; strict UTF-8; `JsonlCorruptionError`), and in `jsonl.py` a private Memory subclass that prepares a batch with a given sequence and adopts a candidate later, built on `memory.py`'s private helpers without changing `memory.py` (decision 4). Pi's encode and parse cases; a captured fixture of Pi's line text for a value corpus. | main | Implemented (review CLEAN, gpt-6.2-sol high; coordinator integration pending) |
-| DE40b | `jsonl.py` `JsonlStorage`: `open` (recovery of item 5 without the records reclamation lets be missing), `commit` (item 3, decision 5), reads, `mint_id`, `close`, poisoning (`JsonlStoragePoisonedError`), the `fsync` option, and the factory `open_jsonl_storage` with its lock, modes, marker-file rule and private file-system parameter (decision 7), which every test opens through; Pi `jsonl-storage.test.ts`'s publication and recovery cases that need no reclamation, ported with an instrumented `FileSystem` (failures before, after and short at each append and flush; decision 18). | DE40a | Implemented (review CLEAN, gpt-6.2-sol high; coordinator integration pending) |
+| DE40a | The format and the Memory seam, no files: `jsonl_format.py` (encode markers and sidecar records as Pi on the shared subset and losslessly beyond it, decisions 2–3; parse and validate complete lines with Pi's shape checks; strict UTF-8; `JsonlCorruptionError`), and in `jsonl.py` a private Memory subclass that prepares a batch with a given sequence and adopts a candidate later, built on `memory.py`'s private helpers without changing `memory.py` (decision 4). Pi's encode and parse cases; a captured fixture of Pi's line text for a value corpus. | main | Implemented (review CLEAN, gpt-6.2-sol high) |
+| DE40b | `jsonl.py` `JsonlStorage`: `open` (recovery of item 5 without the records reclamation lets be missing), `commit` (item 3, decision 5), reads, `mint_id`, `close`, poisoning (`JsonlStoragePoisonedError`), the `fsync` option, and the factory `open_jsonl_storage` with its lock, modes, marker-file rule and private file-system parameter (decision 7), which every test opens through; Pi `jsonl-storage.test.ts`'s publication and recovery cases that need no reclamation, ported with an instrumented `FileSystem` (failures before, after and short at each append and flush; decision 18). | DE40a | Implemented (review CLEAN, gpt-6.2-sol high) |
 | DE40b2 | Reclamation (item 4, decision 6): replacement and removal after a new base, a retirement or a terminal task, under the lock before the receipts, `main.jsonl` flushed to authorize it with `fsync`, failures ignored; recovery's optional records (decision 16: reclaimed document records replayed with the placeholder, task records a later terminal write makes optional) and reclamation after recovery; Pi's reclaim cases (rename, remove, authorizing and temporary flush failures, later deltas in a replacement, rewindable history never reclaimed, retired task/session/latest sidecars, unconfirmed tails without resurrecting terminal tasks, the reclaim half of the flush-order case) and DE40b's acceptance items that name reclamation. | DE40b | Implemented |
 | DE40c | Conformance and the local factory: `jsonl` and `jsonl-reopen` join `storage_contract_cases.py`'s backends (every case, with JSONL backend hooks), the history, batch and batch-copy cases; a seeded differential workload over Memory, SQLite and JSONL compares the whole stored state after every call and after reopen; the ownership matrix of the factory (aliases, fork, umask, filesystems, linked and non-regular store files; decision 7). | DE40b2 | Implemented |
 | DE40d | Crash evidence: real SIGKILL of a child at every file operation of a commit and of a reclamation, with and without `fsync`; the byte-exact torn-tail matrix; stale descriptors after reclamation; a Session and a scheduler run on JSONL killed mid-run and reopened (the SQLite restart cases that use only the port, decision 11). | DE40c | Implemented |
-| DE40e | The pinned comparison and docs: reference phase `storage-jsonl-v1` (Pi's JSONL cases on Pi and native, and directories written by one implementation opened by the other, decision 12), the declared differences, `docs/durable-storage-jsonl.md`; closes U07 and P03. | DE40d | Implemented on the slice branch |
+| DE40e | The pinned comparison and docs: reference phase `storage-jsonl-v1` (Pi's JSONL cases on Pi and native, and directories written by one implementation opened by the other, decision 12), the declared differences, `docs/durable-storage-jsonl.md`; closes U07 and P03. | DE40d | Implemented |
 
 Order: a, b, b2, c; d and e after c (d first if one worker runs both,
 since e's declared differences cite d's cuts). Each slice is sized for
@@ -704,6 +709,15 @@ records why.
       in `coverage.json` and the plan are closed by the coordinator with
       the delivered revision's gates, not by this branch.
 
+24. **Parent acceptance (2026-12-10).** Every acceptance list below holds
+    on main at `98e33888`: the DE40 test files ran together (455 passed).
+    DE40 is `LANDED` in the evidence ledger and `coverage.json`, with
+    bounded native evidence. P03 is recorded as passing in the ledger's
+    parity table and the P03 row of `coverage.json`. Its status stays
+    `OPEN` there: the coverage index has kept every P row `OPEN` since
+    DE01, until the DE45 audit. U07 is recorded as delivered in the
+    release 1.5 bridge. No runtime change was needed.
+
 ## DE40a acceptance
 
 `tests/durable/test_durable_jsonl_format.py`, pure functions (no files,
@@ -967,8 +981,8 @@ U07 and P03 pass with this phase: P03's batch-copy item already has its
 evidence on Memory and SQLite
 ([batch copy reference](2026-10-19-durable-execution-evidence.md#batch-copy-reference-2026-11-30),
 `test_storage_batch_copy_vectors.py` since DE27a), which DE40c extends to
-JSONL; they close with the delivered revision's gates. P42 stays OPEN
-(DE41–DE44).
+JSONL; they close with the delivered revision's gates (accepted
+2026-12-10, decision 24). P42 stays OPEN (DE41–DE44).
 
 ## Evidence each slice brings
 

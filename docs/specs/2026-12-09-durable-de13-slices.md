@@ -1,12 +1,17 @@
 # DE13 — resolving historical blocked model-tool calls
 
+**DE13 is accepted (2026-12-10).** DE13d–h are on main, every run's
+acceptance below holds, and the parent is no longer parked
+([acceptance evidence](2026-10-19-durable-execution-evidence.md#de13-parent-acceptance-2026-12-10)).
+Whole P21 stays OPEN for DE16, DE24 and DE31.
+
 **Implement DE13d → e → f → g → h in order.** The parent can close when a
 supported old call has one evidence-based way to continue and an unprovable call has a tested,
 non-dispatching hold. Closing DE13 does not certify that every old effect can be
 reconstructed. This is the contract for those five runs. The baseline is `aa4faec2`. [Plan and
 P21](2026-10-19-durable-execution-plan.md) · [C1/C2 delivery
 evidence](2026-10-19-durable-execution-evidence.md#de13c2-explicit-historical-adjudication) ·
-[Parked parent](../durable-plan.md)
+[Delivery status](../durable-plan.md)
 
 ## Which records are at issue
 
@@ -333,6 +338,21 @@ Decisions taken in DE13h:
 - **Parent rows stay with the coordinator.** The plan/evidence rows that
   `coverage.json` pins and the DE13 unparking are the coordinator's
   acceptance step after the integration gates. This slice edits neither.
+  The coordinator's acceptance (2026-12-10) made both edits; see
+  **DE13 accepted** below.
+
+**DE13 accepted (2026-12-10).** Each run's acceptance in the table above
+was checked against main at `98e33888`. The files named in the status
+paragraphs, with `test_tool_recovery_historical_holds.py` and the 1.5
+comparison `test_interrupted_comparison.py`, ran together: 233 passed.
+The evidence ledger and `coverage.json` record DE13 as `LANDED` with
+bounded native evidence, and the delivery plan no longer lists it as parked.
+Decisions:
+
+- **No runtime change.** No criterion failed, so the acceptance only
+  records evidence.
+- **P21 stays OPEN.** DE13 closes its own cells; P21 still needs the DE16,
+  DE24 and DE31 nested-call and cleanup evidence named below.
 
 **DE13g decisions**
 
@@ -544,7 +564,8 @@ Pi or register a fictional parity case. [Pinned comparison](../durable-reference
 No new dependency is required. The closed record readers, canonical fingerprint and Session
 transaction use facilities already in the repository.
 
-The coordinator may unpark and accept **DE13** once d–h have delivered the evidence above,
+The coordinator accepted **DE13** on 2026-12-10 under this rule. The
+rule was: the coordinator may unpark and accept **DE13** once d–h have delivered the evidence above,
 including the fail-closed class and a cold public continuation, and the integration gates
 pass. Wire the parent plan/evidence rows, coverage and Unreleased notes to those results.
 DE13a/b/c1/c2 retain their existing evidence. Whole **P21** still needs its DE16, DE24 and

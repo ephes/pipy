@@ -834,7 +834,8 @@ def test_generation_owns_bounded_actual_evidence_and_retains_successor_boundarie
     assert rows["DE14b"]["status"] == "IN_PROGRESS"
     assert "No claim of durable partials" in row["future"]
     assert "all real generation-owned tool admissions" in row["current"]["observables"]
-    assert all(rows[key]["status"] == "OPEN" for key in ("DE15", "DE17", "DE26"))
+    assert all(rows[key]["status"] == "OPEN" for key in ("DE15", "DE26"))
+    assert rows["DE17"]["status"] == "LANDED"
     assert all(
         row["status"] == "OPEN" for key, row in rows.items() if key.startswith("P")
     )
@@ -933,7 +934,7 @@ def test_headless_cli_preserves_whole_original_acceptance_and_later_owners():
     assert "fake SSE/transport wire" in row["future"]
     assert "read-only/missing path" in row["future"]
     assert "live credential blockers" in row["future"]
-    assert rows["DE13"]["status"] == "IN_PROGRESS"
+    assert rows["DE13"]["status"] == "LANDED"
     assert all(r["status"] == "OPEN" for k, r in rows.items() if k.startswith("P"))
 
 
@@ -943,14 +944,89 @@ def test_normal_details_child_does_not_close_parent_unsafe_continuation():
     assert child["status"] == "LANDED"
     assert child["current"]["cases"] == ["normal-details-v1"]
     assert child["current"]["kind"] == "bounded-native"
-    assert parent["status"] == "IN_PROGRESS"
-    assert parent["current"]["kind"] == "source-only"
+    # The parent landed on its own DE13d-h acceptance (2026-12-10), not on
+    # the child's reference case.
+    assert parent["status"] == "LANDED"
+    assert parent["current"]["kind"] == "bounded-native"
     assert parent["current"]["cases"] == []
     assert "kill before invocation and after unsafe append" in parent["future"]
     assert "Missing/unsafe-current implementation never reruns" in parent["future"]
     assert all(
         row["status"] == "OPEN" for key, row in rows.items() if key.startswith("P")
     )
+
+
+ACCEPTED_PARENTS = {
+    "DE13": ("de13-parent-acceptance-2026-12-10", "docs/durable-adjudication.md"),
+    "DE16": (
+        "de16-and-de17-parent-acceptance-2026-12-10",
+        "docs/durable-task-runtime.md",
+    ),
+    "DE17": (
+        "de16-and-de17-parent-acceptance-2026-12-10",
+        "docs/durable-sleep-retry.md",
+    ),
+    "DE40": ("de40-parent-acceptance-2026-12-10", "docs/durable-storage-jsonl.md"),
+}
+
+
+def test_accepted_parents_land_with_native_evidence_and_leave_parity_rows_open():
+    value = o.load(o.FIXTURES / "coverage.json")
+    a.coverage(value, o.ROOT, o.contract)
+    rows = {row["id"]: row for row in value["rows"]}
+    for key, (anchor, topic) in ACCEPTED_PARENTS.items():
+        row = rows[key]
+        assert row["status"] == "LANDED"
+        assert row["current"]["kind"] == "bounded-native"
+        assert row["current"]["cases"] == []
+        assert "Accepted 2026-12-10" in row["current"]["observables"]
+        assert row["evidence"] == [
+            a.LEDGER + "#" + anchor,
+            a.PLAN + "#5-delivery-order-and-reviewable-slices",
+            topic,
+        ]
+    # A passing criterion is recorded as passing; its status stays OPEN
+    # until the DE45 audit.
+    p03 = rows["P03"]["current"]["observables"]
+    assert "Passes; closes with the delivered gates" in p03
+    for key in ("P03", "P08", "P10", "P21", "P42"):
+        assert rows[key]["status"] == "OPEN"
+    assert all(r["status"] == "OPEN" for k, r in rows.items() if k.startswith("P"))
+
+
+@pytest.mark.parametrize("key", sorted(ACCEPTED_PARENTS))
+def test_accepted_parent_needs_its_ledger_row(tmp_path, key):
+    import re
+    import shutil
+
+    root = tmp_path / "root"
+    shutil.copytree(o.ROOT / "docs", root / "docs")
+    path = root / a.LEDGER
+    lines = path.read_text().splitlines()
+    index = next(i for i, line in enumerate(lines) if line.startswith(f"| {key} |"))
+    assert "| LANDED |" in lines[index]
+    lines[index] = re.sub(r"\| LANDED \|", "| OPEN |", lines[index], count=1)
+    path.write_text("\n".join(lines) + "\n")
+    value = o.load(o.FIXTURES / "coverage.json")
+    with pytest.raises(o.EvidenceError, match="Coverage/ledger status drift"):
+        a.coverage(value, root, o.contract)
+
+
+@pytest.mark.parametrize("key", sorted(ACCEPTED_PARENTS))
+def test_accepted_parent_cannot_claim_a_reference_case(key):
+    value = o.load(o.FIXTURES / "coverage.json")
+    row = next(row for row in value["rows"] if row["id"] == key)
+    row["current"]["cases"] = ["interrupted-tool-continuation-v1"]
+    with pytest.raises(o.EvidenceError):
+        a.coverage(value, o.ROOT, o.contract)
+
+
+def test_parity_row_cannot_close_in_the_index():
+    value = o.load(o.FIXTURES / "coverage.json")
+    row = next(row for row in value["rows"] if row["id"] == "P03")
+    row["status"] = "LANDED"
+    with pytest.raises(o.EvidenceError, match="Unsupported coverage status"):
+        a.coverage(value, o.ROOT, o.contract)
 
 
 def test_cold_migration_child_does_not_own_live_registry_or_parent_parity():

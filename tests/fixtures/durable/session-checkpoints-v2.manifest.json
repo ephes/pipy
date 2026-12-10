@@ -3,14 +3,14 @@
   "phase": "session-checkpoints-j-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "baseline": "46b2b92cfa5dadc09c679f4a7c5d905eb2aa8fcff1ca5a182016c8579ba6d504",
-    "a1": "ce4d222a8ba9872c91a4784f2f00a4bf8003dc8c19b4b299bd7c4b314e81ff6b",
-    "a2b": "33a4aa6984806447f7f641c073f8bd6a82012baa6941ac2c3361bf5f344bdf2d",
-    "b1b": "26fc7818b9cb216213639de330806731437c6fce0cd4aab1a5760615bee7eee5",
-    "b3": "31576831c5fcc80e5a2b01493d6112da6640675ebbed8f306a2b313267f327e7",
-    "sqlite": "31b10e48c1d94be2387c410c93bfd2dd71b119d35259558117a8ffd10959897d",
-    "documents": "4876f1042661bb2d5ce3fd2d2d1e3961cac366a08619c59ae1c039ca853866b8",
-    "tracker": "5fb1422de1048d4058a2d5a1532dcb120e2d664d578d6360d0ea924c422b5993"
+    "baseline": "e0a5d8b56233d2fb3b2f4ecf0bee3b537df6b83c1508f18abe0bb46e61058712",
+    "a1": "45305f30efcb0f393726df84ab3a055612ec1e9ca267f5904288e45041b09cfe",
+    "a2b": "71d5b3302f3fdf1fab66146fbab85db30f0060c96465ff395e6b63d451edbc6d",
+    "b1b": "af8a04e5836de8212977c6e88197d969c7f761a41c742af16a3eda4691011a97",
+    "b3": "f3d5a7fade21a9e389636e43fe0efcc733f0e22dd397472f5db4d57bf2b32666",
+    "sqlite": "87ed80b9e7af8b72926bf72d13308fbb50ddc6ce031e246688c1ba6f9bea602e",
+    "documents": "a47dea379dff713b33b61bdade5d719cec1fae539cedd6e88123c1dd38d47667",
+    "tracker": "8c3c9a83f501aeae62689f1f0eefac49ebaa736fe11f2e8e83046de1fa2369a5"
   },
   "closure": {
     "docs/durable-draft-tracker.md": "bb8d1e2b0e5b9e4716b9266b59826b68654e29a25db3054ed09566c7bffb92ac",
@@ -28,7 +28,7 @@
     "scripts/durable_reference/cases/storage-memory.mts": "98419e03157975c37cac3d84c91aaed11ef9bab789394e3269aba46e08a06207",
     "scripts/durable_reference/cases/storage-records.mts": "8cadc1518c07707b4294dd40aa6a5acabc845d8cee5cfe38ab455304cb3011ff",
     "scripts/durable_reference/cases/storage-sqlite.mts": "8524ad73cf3197223e4145dc1bbbce854206b94acc5f506a40bf72a0325ce3df",
-    "scripts/durable_reference_acceptance.py": "9629a6a919c386e91f6a2c7aca69db910e08d569247f971b804a86eb0bc3dd86",
+    "scripts/durable_reference_acceptance.py": "f616f596730c685c8c509df93f4e213df7ea8a446de70c9dbe583ab8a9d929a5",
     "scripts/durable_reference_contract.py": "d67d997afa327e70f60276ac16540537440f8ad4aa5ca0d5beb03726394e5bdd",
     "scripts/durable_session_checkpoints_comparison.py": "d5062b5bb1febcc945878c8ab10d80be7efec994477e1e709b15a29b421f40b6",
     "scripts/durable_session_commit_comparison.py": "bbdf7b71c105358a8f08ba984f7faeb3eb71034a7077c6d250b9435b2441f19c",

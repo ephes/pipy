@@ -371,8 +371,16 @@ BOUNDED_NATIVE = {
     "DE03d2",
     "DE04a",
     "DE42",
+    "DE13",
+    "DE16",
+    "DE17",
+    "DE40",
 }
 DE_EVIDENCE = {
+    "DE13": "de13-parent-acceptance-2026-12-10",
+    "DE16": "de16-and-de17-parent-acceptance-2026-12-10",
+    "DE17": "de16-and-de17-parent-acceptance-2026-12-10",
+    "DE40": "de40-parent-acceptance-2026-12-10",
     "DE14a": "de14a-bounded-restart-parking",
     "DE14a1": "de14a1-product-retry-continuation",
     "DE14b": "de14b1-cold-task-migration",
@@ -558,6 +566,10 @@ def de_current(row: Any, c: Any) -> None:
         "DE14b7": "docs/specs/de14b7-orphan-missing-migration.md",
         "DE15a": "docs/specs/de15a-ordinary-owned-live.md",
         "DE42": "docs/durable-tui.md",
+        "DE13": "docs/durable-adjudication.md",
+        "DE16": "docs/durable-task-runtime.md",
+        "DE17": "docs/durable-sleep-retry.md",
+        "DE40": "docs/durable-storage-jsonl.md",
     }
     if key in topics:
         links.append(topics[key])
