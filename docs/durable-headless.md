@@ -243,8 +243,10 @@ before any file is opened.
 ```bash
 export PIPY_DURABLE_DEFAULT=1
 pipy -p --no-tools -ne --native-provider openai-codex --native-model gpt-6.1-sol 'Summarise the README'
-printf 'Line one\nLine two\n' | pipy -p -c --no-tools -ne
-pipy --mode json -c --no-tools -ne 'And now in one sentence'
+printf 'Line one\nLine two\n' | pipy -p -c --no-tools -ne \
+  --native-provider openai-codex --native-model gpt-6.1-sol
+pipy --mode json -c --no-tools -ne \
+  --native-provider openai-codex --native-model gpt-6.1-sol 'And now in one sentence'
 ```
 
 Under `1`, `-c` and non-interactive `-r` whose latest session is a legacy
@@ -268,7 +270,9 @@ tools: `--system-prompt`, `--append-system-prompt`, `SYSTEM.md`/
 CLI's `--native-provider`/`--native-model`, else the settings'
 `defaultProvider`/`defaultModel`, with the ordinary startup thinking level
 (`--thinking`, else `defaultThinkingLevel`, else `medium`, clamped to the
-model) and the settings' retry and transport options. An existing store
+model) and the settings' retry and transport options (`retry.enabled`,
+`retry.maxRetries` and `retry.baseDelayMs` also set the durable
+generation's retries). An existing store
 keeps the profile it was created with: another provider, model or thinking
 level refuses before admission.
 
@@ -278,9 +282,13 @@ session yet; …`): `tools` (pass `--no-tools`: the durable loop has no tool
 budget or malformed-call stop yet; `pipy durable start` runs tools),
 `extensions` (pass `-ne` and no `-e`), `api_key`, `name`, `resume_picker`
 (`-r` on a terminal), `fork` (also a session found only in another
-workspace), `provider` (no catalog model, or the fake provider), and a
+workspace), `provider` (no catalog model, or the fake provider), a
 prompt that starts with `/` (`commands`) or holds an `@path`/`@image:`
-reference (`file_references`). Under `0` and unset nothing changes for a
+reference (`file_references`), `--system-prompt`, `--append-system-prompt`
+and `--no-context-files` when continuing a store (it keeps the system prompt
+it was created with), and JSON for a store whose history the event
+projection cannot show (`json_events`, a fork's inherited history; print
+works). Under `0` and unset nothing changes for a
 new session.
 
 After a crash the session is continued like any other: the next `-c` run

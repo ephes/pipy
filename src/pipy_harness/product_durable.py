@@ -333,6 +333,12 @@ class DurableBackedProductSession(ProductSession):
                 )
             return False
 
+    @property
+    def observing(self) -> bool:
+        """Whether the observer still receives committed events (a refused
+        projection stops them)."""
+        return self._projection is not None
+
     def submit(self, content: str) -> CodingSessionResultSnapshot:
         """Admit ``content`` and drive the product until it settles.
 

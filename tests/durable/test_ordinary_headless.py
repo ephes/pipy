@@ -254,6 +254,87 @@ def test_resume_picker_on_a_terminal_refuses_by_name(
     assert session_files(tmp_path) == []
 
 
+def test_session_with_resume_flag_on_a_terminal_opens_the_store(
+    tmp_path, workspace, monkeypatch, wire
+):
+    """``--session`` takes precedence over ``-r``, as in the ordinary CLI,
+    so no picker is involved."""
+    monkeypatch.setenv(ENV, "1")
+    assert run(monkeypatch, workspace, "-p", *BASE, "first")[0] == 0
+    (store,) = stores(tmp_path)
+    monkeypatch.setattr(cli, "_startup_stdin_is_tty", lambda: True)
+    code, streams = run(
+        monkeypatch, workspace, "-p", "-r", "--session", str(store), *BASE, "second"
+    )
+    assert (code, streams.stdout) == (0, "done\n"), streams.stderr
+    assert len(wire.calls) == 2
+
+
+@pytest.mark.parametrize(
+    ("flags", "capability"),
+    [
+        (["--no-context-files"], "no_context_files"),
+        (["--system-prompt", "Other."], "system_prompt"),
+        (["--append-system-prompt", "More."], "append_system_prompt"),
+    ],
+)
+def test_prompt_flags_refuse_when_continuing_a_store(
+    tmp_path, workspace, monkeypatch, wire, flags, capability
+):
+    monkeypatch.setenv(ENV, "1")
+    assert run(monkeypatch, workspace, "-p", *BASE, "first")[0] == 0
+    (store,) = stores(tmp_path)
+    code, streams = run(monkeypatch, workspace, "-p", "-c", *BASE, *flags, "again")
+    assert code == 2 and f"{capability} is not supported" in streams.stderr
+    assert len(wire.calls) == 1
+    assert committed_texts(store, workspace, wire) == ["first", "done"]
+
+
+def test_a_missing_workspace_refuses_before_any_file(tmp_path, monkeypatch, wire):
+    monkeypatch.setenv(ENV, "1")
+    code, streams = run(monkeypatch, tmp_path / "missing", "-p", *BASE, "hi")
+    assert code == 2 and "cwd is not a directory" in streams.stderr
+    assert session_files(tmp_path) == [] and wire.calls == []
+
+
+def test_json_refuses_a_store_whose_history_it_cannot_project(
+    tmp_path, workspace, monkeypatch, wire
+):
+    path = workspace / "product.sqlite"
+    with sdk.create_durable_sync_session(
+        path, workspace=workspace, profile=profile(tmp_path, Wire()), tools={}
+    ) as session:
+        session.submit("first")
+        completed = session.resume().completed
+        session.fork(completed.messages[-1].entry_id)
+    monkeypatch.setenv(ENV, "1")
+    code, streams = run(
+        monkeypatch, workspace, "--mode", "json", *BASE, "--session", str(path), "x"
+    )
+    assert code == 2 and "json_events is not supported" in streams.stderr
+    assert streams.stdout == "" and wire.calls == []
+    code, streams = run(
+        monkeypatch, workspace, "-p", *BASE, "--session", str(path), "in the fork"
+    )
+    assert (code, streams.stdout) == (0, "done\n")
+
+
+def test_the_retry_settings_become_the_generation_retry_policy(workspace):
+    from pipy_harness.native.durable.generation_backoff import GenerationRetry
+    from pipy_harness.native.settings import SettingsManager
+
+    (workspace / ".pipy").mkdir()
+    (workspace / ".pipy" / "settings.json").write_text(
+        json.dumps({"retry": {"enabled": False, "maxRetries": 0, "baseDelayMs": 5}})
+    )
+    settings = SettingsManager.for_workspace(workspace, project_trusted=True)
+    assert headless_durable._generation_retry(settings) == GenerationRetry(False, 0, 5)
+    defaults = SettingsManager.for_workspace(workspace, project_trusted=False)
+    assert headless_durable._generation_retry(defaults) == GenerationRetry(
+        True, 3, 2000
+    )
+
+
 def test_fork_of_a_durable_store_refuses_by_name(
     tmp_path, workspace, monkeypatch, wire
 ):
@@ -384,6 +465,8 @@ def test_the_request_carries_the_ordinary_system_prompt(
 PRINT_MAIN = r"""
 import os
 os.environ['PIPY_DURABLE_DEFAULT']='1'
+# The recovering test process's lock namespace.
+os.environ['PIPY_NATIVE_WRITER_LOCK_DIR']=str(root/'locks')
 from contextlib import redirect_stdout
 from pipy_harness import cli, headless_durable, product_durable
 event_stream=sys.stdout
@@ -517,7 +600,11 @@ def test_output_lost_after_the_final_commit_is_reconstructed_without_credentials
         ],
         capture_output=True,
         timeout=60,
-        env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"},
+        env={
+            "HOME": str(tmp_path),
+            "PATH": "/usr/bin:/bin",
+            "PIPY_NATIVE_WRITER_LOCK_DIR": str(tmp_path / "locks"),
+        },
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout == b"done\n" and counts(tmp_path) == sent

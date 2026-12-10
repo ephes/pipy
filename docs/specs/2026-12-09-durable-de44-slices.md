@@ -641,6 +641,18 @@ in another process; the lost output printed again by a credential-free
   refuse `commands`. `--api-key` refuses (a runtime key is not saved for
   recovery), `--name` and `--fork` wait for DE44a2, `-r` on a terminal
   refuses `resume_picker` (the two-kind picker is DE44a2).
+- *Review round 1.* Continuing a store refuses `system_prompt`,
+  `append_system_prompt` and `no_context_files` by name (the store keeps
+  the template its creator bound; applying them would need a new
+  template per input). JSON on a store whose committed history the event
+  projection cannot show (a fork's inherited history) refuses
+  `json_events` before admission; a later shape it refuses mid-run ends
+  with status 1 and a stderr notice. The settings' `retry.enabled`,
+  `retry.maxRetries` and `retry.baseDelayMs` become the generation's
+  `GenerationRetry`, so turning retries off stops durable resends too.
+  `-r` opens the picker check only when it is the selected mode
+  (`--session` wins, as in the ordinary CLI). A missing `--cwd` refuses
+  as the ordinary adapter does (`cwd is not a directory`).
 - *Profile from the ordinary startup inputs.* `--native-provider`/
   `--native-model`, else the settings' defaults; the stored `/model`
   default and the fake provider are not bound (`provider`): the stored

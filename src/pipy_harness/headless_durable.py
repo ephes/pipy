@@ -39,6 +39,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from pipy_harness.native.agent.messages import AgentAssistantMessage
+from pipy_harness.native.coding.state import CodingSessionResultSnapshot
+from pipy_harness.native.durable.generation_backoff import GenerationRetry
 from pipy_harness.native.durable.product_values import (
     DurableProductError,
     DurableProviderProfile,
@@ -81,16 +83,32 @@ def run_headless_durable(
     executor. Raises ``ValueError`` (status 2) for every refusal before any
     session write."""
     durable = read_durable_default()
-    workspace = args.cwd.expanduser().resolve()
-    picker = bool(getattr(args, "resume_picker", False)) and stdin_is_tty()
-    if picker:
-        if not durable:
-            return None
+    selection = _select(args, durable, sessions_root, stdin_is_tty)
+    if selection is None or selection.kind in ("jsonl", "none"):
+        return None
+    if selection.action == "fork":
         raise _refuse(
-            "resume_picker",
-            "pass --session with the session's id or path (the picker over "
-            "both session kinds waits for DE44a2)",
+            "fork", "it waits for the DE44a2 child builder; continue the source"
         )
+    _refuse_unbound_flags(args)
+    if selection.action == "open":
+        _refuse_prompt_flags(args)
+    _check_tool_budget(args)
+    if not selection.workspace.is_dir():
+        raise ValueError(f"cwd is not a directory: {selection.workspace}")
+    prompt = _prompt(args, app_mode)
+    refuse_unbound_text(prompt, _NEXT)
+    return _run(args, app_mode, selection, prompt)
+
+
+def _select(
+    args: Any,
+    durable: bool,
+    sessions_root: Path | None,
+    stdin_is_tty: Callable[[], bool],
+) -> Selection | None:
+    """The selector's choice; ``None`` where the ordinary executor decides
+    (under ``0``: the terminal picker and refusals it reports itself)."""
     foreign: list[object] = []
 
     def decline(candidate: object) -> bool:
@@ -106,8 +124,17 @@ def run_headless_durable(
             resume=bool(getattr(args, "resume_picker", False)),
             no_session=bool(getattr(args, "no_session", False)),
         )
-        selection = select_session(
-            workspace,
+        if request.mode == "resume" and stdin_is_tty():
+            # The ordinary ``-r`` on a terminal opens its picker.
+            if not durable:
+                return None
+            raise _refuse(
+                "resume_picker",
+                "pass --session with the session's id or path (the picker over "
+                "both session kinds waits for DE44a2)",
+            )
+        return select_session(
+            args.cwd.expanduser().resolve(),
             request,
             durable=durable,
             sessions_root=sessions_root,
@@ -123,17 +150,6 @@ def run_headless_durable(
         if not durable and refused.reason in _ORDINARY_REASONS:
             return None
         raise
-    if selection.kind in ("jsonl", "none"):
-        return None
-    if selection.action == "fork":
-        raise _refuse(
-            "fork", "it waits for the DE44a2 child builder; continue the source"
-        )
-    _refuse_unbound_flags(args)
-    _check_tool_budget(args)
-    prompt = _prompt(args, app_mode)
-    refuse_unbound_text(prompt, _NEXT)
-    return _run(args, app_mode, selection, prompt)
 
 
 def _refuse_unbound_flags(args: Any) -> None:
@@ -163,6 +179,23 @@ def _refuse_unbound_flags(args: Any) -> None:
         )
     if getattr(args, "session_name", None) is not None:
         raise _refuse("name", "omit --name (naming a durable session waits for DE44a2)")
+
+
+def _refuse_prompt_flags(args: Any) -> None:
+    """An existing store keeps the request template its creator bound
+    (DE44c limit 3), so flags that would change this run's system prompt
+    cannot apply to it."""
+    for flag, given in (
+        ("system_prompt", getattr(args, "system_prompt", None) is not None),
+        ("append_system_prompt", bool(getattr(args, "append_system_prompt", None))),
+        ("no_context_files", bool(getattr(args, "no_context_files", False))),
+    ):
+        if given:
+            raise _refuse(
+                flag,
+                "omit it when continuing a durable session (the store keeps "
+                "the system prompt it was created with)",
+            )
 
 
 def _check_tool_budget(args: Any) -> None:
@@ -238,8 +271,25 @@ def headless_profile(
         config=catalog._models_json_auth(spec.provider_name),
         thinking=clamp_thinking_level(spec, level),
         options=_construction_options_for(settings),
+        retry=_generation_retry(settings),
         pricing=pricing_from_cost(spec.cost),
         block_images=settings.get_block_images,
+    )
+
+
+def _generation_retry(settings: SettingsManager) -> GenerationRetry:
+    """The settings' ``retry.enabled``, ``retry.maxRetries`` and
+    ``retry.baseDelayMs`` as the durable generation's retry policy, so a
+    setting that stops retries stops them here too."""
+    from pipy_harness.native.durable.records import SAFE_INTEGER
+
+    def bounded(value: int) -> int:
+        return max(0, min(SAFE_INTEGER, value))
+
+    return GenerationRetry(
+        settings.get_retry_enabled(),
+        bounded(settings.get_retry_max_retries()),
+        bounded(settings.get_retry_base_delay_ms()),
     )
 
 
@@ -379,27 +429,57 @@ def _run(args: Any, app_mode: str, selection: Selection, prompt: str) -> int:
     try:
         session = _open(args, selection, profile, settings, events)
     except DurableProductError as error:
-        print(f"pipy: durable session unavailable: {error.detail}", file=sys.stderr)
-        return 1
+        return _unavailable(error)
+    if events is not None and not session.observing:
+        session.close()
+        raise _refuse(
+            "json_events",
+            "use --print for this session (its committed history has a shape "
+            "the event projection cannot show yet, so no events would be "
+            "written)",
+        )
     try:
         with session:
-            if writer is not None:
-                writer.write_line(_header(selection))
-            try:
-                result = session.submit(prompt)
-            finally:
-                if (
-                    writer is not None
-                    and events is not None
-                    and events.sink.run_started
-                ):
-                    writer.write_line({"type": "agent_settled"})
+            result = _submit(session, prompt, selection, writer, events)
     except DurableProductError as error:
-        print(f"pipy: durable session unavailable: {error.detail}", file=sys.stderr)
-        return 1
+        return _unavailable(error)
     except RuntimeError as error:
         print(f"pipy: {error}", file=sys.stderr)
         return 1
+    if events is not None and not session.observing:
+        # The projection refused a later committed shape: the stream is
+        # incomplete although the input ran.
+        print(
+            "pipy: the committed events could not all be written; "
+            "pipy durable resume --format json shows the run",
+            file=sys.stderr,
+        )
+        return 1
+    return _report(result, app_mode)
+
+
+def _submit(
+    session: DurableBackedProductSession,
+    prompt: str,
+    selection: Selection,
+    writer: Any,
+    events: _JsonEvents | None,
+) -> CodingSessionResultSnapshot:
+    if writer is not None:
+        writer.write_line(_header(selection))
+    try:
+        return session.submit(prompt)
+    finally:
+        if writer is not None and events is not None and events.sink.run_started:
+            writer.write_line({"type": "agent_settled"})
+
+
+def _unavailable(error: DurableProductError) -> int:
+    print(f"pipy: durable session unavailable: {error.detail}", file=sys.stderr)
+    return 1
+
+
+def _report(result: CodingSessionResultSnapshot, app_mode: str) -> int:
     failure = result.provider_failure
     if failure is not None:
         print(
