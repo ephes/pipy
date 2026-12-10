@@ -343,7 +343,7 @@ def active(recorder):
 
 
 def test_a_failed_increment_is_never_counted_out(backend, tmp_path, monkeypatch):
-    """Review 1: only an increment that reached the adapter is matched by a
+    """Review 1: only an increment that returned normally is matched by a
     decrement, so a throwing gauge cannot leave the sum below 0."""
     isolated(monkeypatch, tmp_path)
     adapter = _GaugeAdapter(fail_first=True)

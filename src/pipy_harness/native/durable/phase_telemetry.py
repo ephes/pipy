@@ -119,7 +119,7 @@ class _Gauge:
     Measurements leave in the order the bookkeeping decided them, through
     one drainer at a time and never under the lock, so a close that counts a
     task out cannot overtake the publication that counted it in. A decrement
-    is sent only for an increment that reached the adapter, so a throwing
+    is sent only for an increment that returned normally, so a throwing
     adapter cannot drive the sum below 0."""
 
     def __init__(self, telemetry: DurableTelemetry) -> None:
@@ -178,8 +178,8 @@ class _Gauge:
                     task_id, delta, label = self._queue.popleft()
                 if delta < 0 and task_id not in self._reached:
                     continue
-                reached = self._telemetry.measure(ACTIVE, delta, {"task": label})
-                if delta > 0 and reached:
+                took = self._telemetry.measure(ACTIVE, delta, {"task": label})
+                if delta > 0 and took:
                     self._reached.add(task_id)
                 elif delta < 0:
                     self._reached.discard(task_id)

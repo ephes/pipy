@@ -821,7 +821,7 @@ An admission that fails records `error` without a message.
   bookkeeping decided them, through one drainer at a time and never under
   its lock, so a close cannot send a task's decrement before the
   publication that counted it in sent the increment (review 1). A
-  decrement is sent only for an increment that reached the adapter (Pi
+  decrement is sent only for an increment that returned normally (Pi
   sends it regardless; review 1, and review 2 for a root without
   `metrics`). Each update is attempted at most once, so the sum per label
   is the live count and 0 after close when every increment and decrement

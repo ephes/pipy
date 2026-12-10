@@ -138,7 +138,8 @@ class DurableTelemetry:
         context: TelemetryContext | None = None,
     ) -> bool:
         """One measurement of durable's schema (``pi.durable.tasks.active``
-        or ``pi.durable.phase.duration``): whether it reached the adapter.
+        or ``pi.durable.phase.duration``): whether the adapter took it
+        without raising.
         A throwing adapter is reported; no ``metrics`` capability sends
         nothing."""
 

@@ -7,8 +7,8 @@
     "a1": "ce4d222a8ba9872c91a4784f2f00a4bf8003dc8c19b4b299bd7c4b314e81ff6b",
     "a2b": "33a4aa6984806447f7f641c073f8bd6a82012baa6941ac2c3361bf5f344bdf2d",
     "b1b": "26fc7818b9cb216213639de330806731437c6fce0cd4aab1a5760615bee7eee5",
-    "b3": "89575628e1d472e6f22370a92dae2597d732cd504ed478422c9d35bd041bd8b4",
-    "sqlite": "93ef7ed98d85459d664b260af89648e996f6692939bf3d328d5dec8e1e510b18"
+    "b3": "31576831c5fcc80e5a2b01493d6112da6640675ebbed8f306a2b313267f327e7",
+    "sqlite": "31b10e48c1d94be2387c410c93bfd2dd71b119d35259558117a8ffd10959897d"
   },
   "closure": {
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
@@ -82,7 +82,7 @@
     "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204",
     "src/pipy_harness/native/durable/reports.py": "a5840cd9c8fe8f8386a109429b05722d567409cc7576d0f3818269f63518a176",
     "src/pipy_harness/native/durable/session_persistence.py": "a63d40a141439a2d1cb64718c38db6c467fed5008feb469ede1a1980e83dbe67",
-    "src/pipy_harness/native/durable/telemetry.py": "50fbfd5d0a9b4363741a962eb49c1a2605d9ade8fb095d52765061d257b525ff",
+    "src/pipy_harness/native/durable/telemetry.py": "da3815bef9125b1a5468575dbab7f380339007e4b89686dfde27c8547d801fd4",
     "src/pipy_harness/native/durable/telemetry_schema.py": "e435aab2986b0a697a23e27fa6ea5950392668ae2571e5a8d22f445d152a3165",
     "src/pipy_harness/native/telemetry/__init__.py": "7397526181bb958c653ef766d289f961ad9b0cbee1a7be76b319ec671bf068c3",
     "src/pipy_harness/native/telemetry/memory.py": "234f4263d3328b3d7c3593cf53b2d76a28188523f4f8e9c88bf207ca0da8c374",
