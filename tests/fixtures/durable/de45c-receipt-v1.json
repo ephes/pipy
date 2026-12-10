@@ -81,7 +81,7 @@
         "P18",
         "P19"
       ],
-      "scope": "U61: Usage.cost.totalFromProvider, the LiteLLM overflow pattern, the Zhipu non-retryable usage-limit error, layered SDK retry counts"
+      "scope": "U61: Usage.cost.totalFromProvider, the LiteLLM overflow pattern, the Zhipu non-retryable usage-limit error, layered SDK retry counts; tool usage settlement"
     },
     {
       "id": "DE45c-R3",
@@ -400,18 +400,32 @@
     ],
     "attempts": [
       {
-        "case": "every supported family: prepare, wire, settle, then resume",
+        "case": "nine families (all but openai-codex-responses and fake): prepare, wire, settle, then resume",
         "test": "test_product_profiles::test_public_supported_family_actual_prepare_wire_settlement_private_dto",
         "wire_attempts": 1,
         "possible_charges": 1,
-        "observation": "one wire call; resume after the stored receipt sends nothing"
+        "observation": "one wire call; a resume after the stored receipt sends nothing"
+      },
+      {
+        "case": "openai-codex-responses: selected credential and SSE",
+        "test": "test_product_profiles::test_public_codex_actual_selected_credential_authority_and_sse",
+        "wire_attempts": 1,
+        "possible_charges": 1,
+        "observation": "one SSE request; the test does not resume after settlement"
+      },
+      {
+        "case": "fake: the native fake family",
+        "test": "test_product_profiles::test_public_native_fake_family_is_supported_without_transport_or_auth",
+        "wire_attempts": 0,
+        "possible_charges": 0,
+        "observation": "no transport and no auth"
       },
       {
         "case": "provider error under the retry budget (503 with 2 retries; 400 prompt too long and 403 billing with none)",
         "test": "test_de17_generation::test_retry_provider_error_until_budget",
         "wire_attempts": "1 + retries (3, 1, 1)",
-        "possible_charges": "each failed attempt is an error with no stored usage; the final answer is charged once",
-        "observation": "entries 2 + retries; the non-retryable errors take no retry"
+        "possible_charges": "unobserved: every synthetic response is an error, so provider billing of a failed attempt is not visible",
+        "observation": "entries 2 + retries; every case ends failed; the non-retryable errors take no retry"
       },
       {
         "case": "SIGKILL while the request is in flight, then at the charge commit (request phase)",
@@ -1147,6 +1161,12 @@
           "kind": "behavior",
           "owner": "DE45c-R2",
           "detail": "No native field or test carries the provider-reported total"
+        },
+        {
+          "item": "tool usage settlement into pi.usage.tools",
+          "kind": "behavior",
+          "owner": "DE45c-R2",
+          "detail": "No native writer records tool usage; test_de45c_fork_usage seeds the tools bucket directly, as Pi's case records it with synthetic charges"
         }
       ],
       "bridge": [
@@ -1581,6 +1601,14 @@
             "sqlite",
             "sqlite-reopen"
           ]
+        },
+        {
+          "module": "test_tool_callers_structured",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
         }
       ],
       "checks": [
@@ -1592,7 +1620,14 @@
           ]
         },
         {
-          "item": "schema errors and unavailable nested tools",
+          "item": "schema errors of nested results against the Pi capture",
+          "tests": [
+            "test_tool_callers_structured::test_native_registry_tools_match_pi_callers_and_structured_output",
+            "test_tool_structured::test_a_nested_call_maps_its_structured_output"
+          ]
+        },
+        {
+          "item": "unavailable nested tools",
           "tests": [
             "test_tool_nested::test_a_call_to_a_tool_that_is_not_available_returns_an_error"
           ]
@@ -1625,13 +1660,20 @@
         }
       ],
       "differences": [],
-      "gaps": [],
+      "gaps": [
+        {
+          "item": "ordered usage of nested calls",
+          "kind": "evidence",
+          "owner": "DE45h",
+          "detail": "No nested-tool test observes usage; only the foreground subagent keeps parent and child usage apart (test_subagent_tool)"
+        }
+      ],
       "bridge": [
         "U06",
         "U45",
         "U60"
       ],
-      "verdict": "holds",
+      "verdict": "open",
       "deferred": []
     },
     {

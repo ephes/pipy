@@ -341,11 +341,11 @@ the 68 modules the receipt names once.
 | **P16** | open | generation | live path (owner, live evidence); cache e2e ports (DE45h) |
 | **P17** | open | generation; headless invalid | phase (DE45c-R1); live path (owner, live evidence) |
 | **P18** | open | generation | U61 classifiers, counted SDK retries (DE45c-R2) |
-| **P19** | open | generation | `totalFromProvider` (DE45c-R2) |
+| **P19** | open | generation | `totalFromProvider`, tool usage settlement (DE45c-R2) |
 | **P20** | open | tool | U49 coercion and wording (DE45c-R3) |
 | **P21** | holds | interrupted, `tool-recovery-v1` | — |
 | **P22** | open | `harness-round-v1` | overlapping parallel execution (owner decision DE25e) |
-| **P23** | holds | — (ported Pi cases) | — |
+| **P23** | open | — (ported Pi cases) | usage of nested calls not observed (DE45h) |
 | **P24** | open | — (ported Pi cases) | model selection through a changed registration (DE45h) |
 | **P25** | open | — (ported Pi cases) | afterTool on abort results, U47 compaction evidence (DE45c-R4) |
 | **P26** | open | definition publication, env conformance, `env-conformance-v1` | in-flight generation handover evidence (DE45h) |
@@ -359,8 +359,11 @@ synthetic wire (`test_product_profiles.py`), and the provider checkpoint
 tests reconstruct its headers from auth. The receipt indexes the eight
 preregistered comparisons with their tests; three name a gap (provider
 totals, inner SDK retries, the LiteLLM overflow pattern). It also indexes
-actual wire attempts and possible charges: one call per family and none on
-resume after the receipt; 1 + retries under the retry budget; two attempts
+actual wire attempts and possible charges: one call for each of nine
+families and none on resume after the receipt, one SSE request for Codex
+(not resumed), no transport for the fake family; 1 + retries under the
+retry budget, where every synthetic response is an error, so provider
+billing of a failed attempt stays unobserved; two attempts
 when a request is killed in flight, the first stored as an aborted partial
 (paid uncertainty); one request and repeated polls of the same handle when
 a deferred poll is killed; three provider calls for a CLI killed while the
@@ -409,7 +412,9 @@ Decisions taken in DE45c:
 2. **Native fork spend is checked with Pi's numbers.** The new
    `tests/durable/test_de45c_fork_usage.py` replays Pi's `fork-usage.mts`
    observations on Memory, SQLite and reopened SQLite: the fork's buckets
-   start empty and parent and child keep separate totals. It answers the
+   start empty and parent and child keep separate totals. No native writer
+   records tool usage, so the test seeds the tools bucket directly, as Pi's
+   case records synthetic charges; tool usage settlement is a P19 gap. It answers the
    "native fork accounting" note of the evidence ledger for P19/P31; DE45h
    updates the ledger when it reconciles the rows.
 3. **The effect cuts use the task runtime.** The intent, effect and receipt

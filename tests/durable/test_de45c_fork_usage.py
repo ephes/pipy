@@ -6,7 +6,10 @@ parent with model and tool usage, forks at the charged entry and charges the
 child. The child's buckets start empty, its own charge survives SQLite reopen,
 and parent and child keep separate totals. Native ``pi.usage`` forks with the
 ``initial`` policy; this module checks the same observations on Memory,
-SQLite and a reopened SQLite store with Pi's numbers.
+SQLite and a reopened SQLite store with Pi's numbers. Pi's case records the
+charges with synthetic values; no native writer records tool usage, so the
+tools bucket is seeded directly here (the DE45c receipt keeps tool usage
+settlement as a P19 gap).
 """
 
 from __future__ import annotations

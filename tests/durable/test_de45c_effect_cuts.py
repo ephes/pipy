@@ -26,7 +26,9 @@ followed by a second external call under either policy.
 
 Memory keeps its state in the process, so it takes no part in a SIGKILL
 recovery. The negative controls at the end prove that the comparison sees a
-lost field, a repeated effect, a write after the cut and a stale head.
+lost field, a repeated effect, a write after the cut and a stale head, also
+when a lost field or a conversation write shows in every reading after the
+cut: each projection is checked against the state the cut child created.
 """
 
 from __future__ import annotations
@@ -116,7 +118,7 @@ if role == "cut":
     id = session.commit(lambda tx: tx.create_task(definition, None, ownership={"kind": "conversation"}, conversation_id=conversation))
     scheduler = TaskScheduler(session, [definition])
     scheduler.open()
-    say("ready", id=id)
+    say("ready", id=id, initial=projection(store))
     scheduler.resume()
     if not threading.Event().wait(60):
         raise RuntimeError("cut never reached")
@@ -160,12 +162,12 @@ def _run(role: str, tmp: Path, backend: str, point: str, policy: str, **kw: Any)
         home=tmp,
     ) as child:
         if role == "cut":
-            child.expect("ready")
+            ready = child.expect("ready")
             assert child.expect("cut")["point"] == point
             child.kill_group()
             assert child.wait() == -signal.SIGKILL
             child.wait_stdout_eof()
-            return None
+            return ready["initial"]
         event = child.expect("recovered" if role == "recover" else "read")
         assert child.wait() == 0, child.evidence()["stderr"]
         return event
@@ -176,10 +178,10 @@ def cut_and_recover(tmp: Path, backend: str, point: str, policy: str):
     with sqlite3.connect(external) as effect:
         effect.execute("CREATE TABLE calls (key TEXT NOT NULL)")
         effect.execute("CREATE TABLE applications (key TEXT PRIMARY KEY)")
-    _run("cut", tmp, backend, point, policy)
+    initial = _run("cut", tmp, backend, point, policy)
     recovered = _run("recover", tmp, backend, point, policy)
     second = _run("read", tmp, backend, point, policy)
-    return recovered, second
+    return {"initial": initial, "recovered": recovered, "second": second}
 
 
 def _task(projection: dict[str, Any]) -> dict[str, Any]:
@@ -203,11 +205,19 @@ def expected_calls(point: str, policy: str) -> list[str]:
     return before + replay
 
 
-def check_recovery(
-    recovered: dict[str, Any], second: dict[str, Any], point: str, policy: str
-) -> None:
+# The task's identity, ownership and input, as the cut child created them.
+IDENTITY = ("id", "conversationId", "kind", "version", "input", "background")
+
+
+def check_recovery(found: dict[str, Any], point: str, policy: str) -> None:
+    initial, recovered, second = found["initial"], found["recovered"], found["second"]
+    created = _task(initial)
+    assert created["state"] == {"status": "pending", "checkpoint": {"phase": "effect"}}
+    assert initial["calls"] == [] and initial["applications"] == []
     reopened = recovered["reopened"]
     row = _task(reopened)
+    for field in IDENTITY:
+        assert row.get(field) == created[field], field
     # The cut left the durable prefix: the intent, and the receipt only once
     # it was stored. Reopen dispatches nothing until the explicit resume.
     assert row["state"]["status"] == "pending"
@@ -228,10 +238,13 @@ def check_recovery(
         "status": "terminal",
         "outcome": expected_outcome(point, policy),
     }
-    assert settled["id"] == row["id"]
+    for field in IDENTITY:
+        assert settled.get(field) == created[field], field
     assert final["calls"] == expected_calls(point, policy)
     assert final["applications"] == ([] if final["calls"] == [] else [KEY])
-    assert final["conversations"] == reopened["conversations"]
+    # No conversation write: the conversations are those the cut child made.
+    assert reopened["conversations"] == initial["conversations"]
+    assert final["conversations"] == initial["conversations"]
     # The fresh reader's second reopen sees exactly the first recovery.
     assert second["final"] == final
 
@@ -240,11 +253,9 @@ def check_recovery(
 @pytest.mark.parametrize("point", POINTS)
 @pytest.mark.parametrize("backend", BACKENDS)
 def test_effect_cut_recovery_and_second_reopen_agree(tmp_path, backend, point, policy):
-    recovered, second = cut_and_recover(tmp_path, backend, point, policy)
-    check_recovery(recovered, second, point, policy)
-    (tmp_path / "receipt.json").write_text(
-        json.dumps({"recovered": recovered, "second": second}, indent=2)
-    )
+    found = cut_and_recover(tmp_path, backend, point, policy)
+    check_recovery(found, point, policy)
+    (tmp_path / "receipt.json").write_text(json.dumps(found, indent=2))
 
 
 def semantic(projection: dict[str, Any]) -> dict[str, Any]:
@@ -262,28 +273,56 @@ def test_sqlite_and_jsonl_recover_the_same_effect_state(tmp_path, point):
     for backend in BACKENDS:
         root = tmp_path / backend
         root.mkdir()
-        recovered, _ = cut_and_recover(root, backend, point, "keyed")
-        found[backend] = semantic(recovered["final"])
+        found[backend] = semantic(
+            cut_and_recover(root, backend, point, "keyed")["recovered"]["final"]
+        )
     assert found["sqlite"] == found["jsonl"]
 
 
+def _every_reading(change: Any) -> Any:
+    """Apply ``change`` to every projection after the cut, so only the
+    comparison with the state the cut child created can see it."""
+
+    def apply(found: dict[str, Any]) -> None:
+        for projection in (
+            found["recovered"]["reopened"],
+            found["recovered"]["final"],
+            found["second"]["final"],
+        ):
+            change(projection)
+
+    return apply
+
+
+def _second(change: Any) -> Any:
+    return lambda found: change(found["second"]["final"])
+
+
 MUTATIONS = {
-    "lost field": lambda p: _task(p).pop("conversationId"),
-    "repeated effect": lambda p: p["calls"].append(KEY),
-    "write after the cut": lambda p: p["conversations"].append(
-        copy.deepcopy(p["conversations"][0])
+    "lost field": _second(lambda p: _task(p).pop("conversationId")),
+    "repeated effect": _second(lambda p: p["calls"].append(KEY)),
+    "write after the cut": _second(
+        lambda p: p["conversations"].append(copy.deepcopy(p["conversations"][0]))
     ),
-    "stale head": lambda p: _task(p)["state"].update(
-        {"status": "pending", "checkpoint": {"phase": "effect", "intent": KEY}}
+    "stale head": _second(
+        lambda p: _task(p)["state"].update(
+            {"status": "pending", "checkpoint": {"phase": "effect", "intent": KEY}}
+        )
+    ),
+    "lost field in every reading": _every_reading(
+        lambda p: _task(p).pop("conversationId")
+    ),
+    "conversation write in every reading": _every_reading(
+        lambda p: p["conversations"].append({"id": 99})
     ),
 }
 
 
 @pytest.mark.parametrize("mutation", list(MUTATIONS))
 def test_negative_controls_fail_the_comparison(tmp_path, mutation):
-    recovered, second = cut_and_recover(tmp_path, "sqlite", "external effect", "keyed")
-    check_recovery(recovered, second, "external effect", "keyed")
-    mutated = copy.deepcopy(second)
-    MUTATIONS[mutation](mutated["final"])
+    found = cut_and_recover(tmp_path, "sqlite", "external effect", "keyed")
+    check_recovery(found, "external effect", "keyed")
+    mutated = copy.deepcopy(found)
+    MUTATIONS[mutation](mutated)
     with pytest.raises(AssertionError):
-        check_recovery(recovered, mutated, "external effect", "keyed")
+        check_recovery(mutated, "external effect", "keyed")
