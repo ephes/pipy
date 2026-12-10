@@ -345,7 +345,7 @@ the 68 modules the receipt names once.
 | **P20** | open | tool | U49 coercion and wording (DE45c-R3) |
 | **P21** | holds | interrupted, `tool-recovery-v1` | — |
 | **P22** | open | `harness-round-v1` | overlapping parallel execution (owner decision DE25e) |
-| **P23** | open | — (ported Pi cases) | usage of nested calls not observed (DE45h) |
+| **P23** | open | — (ported Pi cases) | usage of nested calls (DE38b4) |
 | **P24** | open | — (ported Pi cases) | model selection through a changed registration (DE45h) |
 | **P25** | open | — (ported Pi cases) | afterTool on abort results, U47 compaction evidence (DE45c-R4) |
 | **P26** | open | definition publication, env conformance, `env-conformance-v1` | in-flight generation handover evidence (DE45h) |
@@ -353,10 +353,12 @@ the 68 modules the receipt names once.
 | **P31** | holds, documented contract | — (ported Pi cases) | — |
 | **P32** | holds | — (ported Pi cases) | — |
 
-**Wire inventory.** Every member of `provider_checkpoint.FAMILIES` (eleven
-on this base) has an actual durable prepare, wire and settlement through a
-synthetic wire (`test_product_profiles.py`), and the provider checkpoint
-tests reconstruct its headers from auth. The receipt indexes the eight
+**Wire inventory.** Each of the ten transport members of
+`provider_checkpoint.FAMILIES` (eleven on this base) has an actual durable
+prepare, wire and settlement through a synthetic wire
+(`test_product_profiles.py`), and the provider checkpoint tests reconstruct
+its headers from auth; the eleventh, `fake`, settles without transport or
+auth. The receipt indexes the eight
 preregistered comparisons with their tests; three name a gap (provider
 totals, inner SDK retries, the LiteLLM overflow pattern). It also indexes
 actual wire attempts and possible charges: one call for each of nine
@@ -377,13 +379,17 @@ run-admission cells DE45b left open and the second reopen of the third.
 A paused writer child kills right after the effect-intent commit, right
 after the external call or right after the effect's receipt is stored, on
 SQLite and portable JSONL. A fresh writer resumes, a fresh reader reopens,
-and both report every stored task field, the conversations, the external
-call log and the applied keys. A keyed effect is applied again after a cut
+and both report every stored task field, the conversations and their
+entries, the external call log and the applied keys. A keyed effect is applied again after a cut
 before its receipt (a second call, one application); an unsafe effect ends
 `failed` with the uncertainty and never invents success; a stored receipt
 is never followed by a second call. SQLite and JSONL recover the same state
-apart from wall-clock times, and four negative controls (a lost field, a
-repeated effect, a write after the cut, a stale head) fail the comparison.
+apart from wall-clock times. Ten negative controls fail the comparison: a
+lost field, a repeated effect, a write after the cut and a stale head in the
+second reading, and a lost field, a conversation or entry write, a lost
+input, an abort flag or a lost start time in every reading after the cut;
+each reading is checked against the state the cut child created and the
+exact fields a created, reopened and settled task stores.
 The six `progress-and-ownership` points are `partial`: existing SQLite
 kills (DE17 generation, deferred progress, owned abort, subagents, forks)
 compare two reopens in the test process, so the fresh writer and reader
@@ -406,8 +412,9 @@ Decisions taken in DE45c:
 1. **A row with a gap is `open`, not `holds`.** The receipt adds the
    verdict `open` and a gap list (`behavior`, `evidence`,
    `invalid-evidence`, `pending-live`), each with an owner. Behaviour gaps
-   are scoped repair slices DE45c-R1–R4; missing tests that no behaviour
-   finding backs are DE45h's; the overlapping parallel execution keeps the
+   are scoped repair slices DE45c-R1–R4 or an existing owner (DE38b4 for
+   nested-call usage); missing tests that no behaviour finding backs are
+   DE45h's; the overlapping parallel execution keeps the
    owner decision DE25e as its owner.
 2. **Native fork spend is checked with Pi's numbers.** The new
    `tests/durable/test_de45c_fork_usage.py` replays Pi's `fork-usage.mts`

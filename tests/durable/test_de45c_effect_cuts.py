@@ -14,8 +14,8 @@ open for DE45c. This module runs all three under the preregistered protocol:
   applied, so external calls are counted apart from persisted intents.
 * A fresh writer process performs the first recovery (an explicit resume)
   and a fresh reader process the second reopen. Both report the same
-  projection: the task rows with every stored field, the conversations, the
-  external call log and the applied keys.
+  projection: the task rows with every stored field, the conversations and
+  their entries, the external call log and the applied keys.
 
 Two effect policies run at every point. A keyed, replay-safe effect is
 applied again with the committed key after a cut before its receipt: the
@@ -27,8 +27,10 @@ followed by a second external call under either policy.
 Memory keeps its state in the process, so it takes no part in a SIGKILL
 recovery. The negative controls at the end prove that the comparison sees a
 lost field, a repeated effect, a write after the cut and a stale head, also
-when a lost field or a conversation write shows in every reading after the
-cut: each projection is checked against the state the cut child created.
+when a lost field, a conversation or entry write, a lost input, an abort
+flag or a lost start time shows in every reading after the cut: each
+projection is checked against the state the cut child created and against
+the exact set of fields a created, reopened and settled task stores.
 """
 
 from __future__ import annotations
@@ -53,7 +55,7 @@ WALL_CLOCK = ("startedAt", "endedAt")
 
 CHILD = r"""
 import sqlite3, threading
-from pipy_harness.native.durable.inspection_read import conversations, tasks
+from pipy_harness.native.durable.inspection_read import conversations, entries, tasks
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.tasks import define_task
@@ -76,9 +78,14 @@ def projection(store):
     with sqlite3.connect(external) as effect:
         calls = [k for (k,) in effect.execute("SELECT key FROM calls ORDER BY rowid")]
         applied = [k for (k,) in effect.execute("SELECT key FROM applications ORDER BY key")]
+    found = conversations(store)
     return {
         "tasks": tasks(store),
-        "conversations": conversations(store),
+        "conversations": found,
+        "entries": {
+            str(c["id"]): [e.to_tree() for e in entries(store, c["id"]).values()]
+            for c in found
+        },
         "calls": calls,
         "applications": applied,
     }
@@ -205,19 +212,27 @@ def expected_calls(point: str, policy: str) -> list[str]:
     return before + replay
 
 
-# The task's identity, ownership and input, as the cut child created them.
+# The task's identity, ownership and input, as the cut child created them,
+# and the stored fields of the created, the reopened and the settled row.
 IDENTITY = ("id", "conversationId", "kind", "version", "input", "background")
+CREATED = {*IDENTITY, "abortRequested", "state"}
+REOPENED = CREATED | {"memos", "restarts", "startedAt"}
+SETTLED = CREATED | {"startedAt", "endedAt"}
 
 
 def check_recovery(found: dict[str, Any], point: str, policy: str) -> None:
     initial, recovered, second = found["initial"], found["recovered"], found["second"]
     created = _task(initial)
+    assert set(created) == CREATED
+    assert created["abortRequested"] is False
     assert created["state"] == {"status": "pending", "checkpoint": {"phase": "effect"}}
     assert initial["calls"] == [] and initial["applications"] == []
     reopened = recovered["reopened"]
     row = _task(reopened)
+    assert set(row) == REOPENED
+    assert row["abortRequested"] is False
     for field in IDENTITY:
-        assert row.get(field) == created[field], field
+        assert row[field] == created[field], field
     # The cut left the durable prefix: the intent, and the receipt only once
     # it was stored. Reopen dispatches nothing until the explicit resume.
     assert row["state"]["status"] == "pending"
@@ -238,13 +253,19 @@ def check_recovery(found: dict[str, Any], point: str, policy: str) -> None:
         "status": "terminal",
         "outcome": expected_outcome(point, policy),
     }
+    assert set(settled) == SETTLED
+    assert settled["abortRequested"] is False
+    assert settled["startedAt"] <= settled["endedAt"]
     for field in IDENTITY:
-        assert settled.get(field) == created[field], field
+        assert settled[field] == created[field], field
     assert final["calls"] == expected_calls(point, policy)
     assert final["applications"] == ([] if final["calls"] == [] else [KEY])
     # No conversation write: the conversations are those the cut child made.
+    # No conversation or entry write: both are what the cut child made.
     assert reopened["conversations"] == initial["conversations"]
     assert final["conversations"] == initial["conversations"]
+    assert reopened["entries"] == initial["entries"]
+    assert final["entries"] == initial["entries"]
     # The fresh reader's second reopen sees exactly the first recovery.
     assert second["final"] == final
 
@@ -314,6 +335,16 @@ MUTATIONS = {
     ),
     "conversation write in every reading": _every_reading(
         lambda p: p["conversations"].append({"id": 99})
+    ),
+    "entry write in every reading": _every_reading(
+        lambda p: next(iter(p["entries"].values())).append({"id": 99})
+    ),
+    "input lost in every reading": _every_reading(lambda p: _task(p).pop("input")),
+    "abort flag in every reading": _every_reading(
+        lambda p: _task(p).update({"abortRequested": True})
+    ),
+    "start time lost in every reading": _every_reading(
+        lambda p: _task(p).pop("startedAt")
     ),
 }
 

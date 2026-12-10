@@ -1663,9 +1663,9 @@
       "gaps": [
         {
           "item": "ordered usage of nested calls",
-          "kind": "evidence",
-          "owner": "DE45h",
-          "detail": "No nested-tool test observes usage; only the foreground subagent keeps parent and child usage apart (test_subagent_tool)"
+          "kind": "behavior",
+          "owner": "DE38b4",
+          "detail": "Native tool results carry no usage yet; DE38b4 owns execution usage in the nested receipt and the conversation ledger. Only the foreground subagent keeps parent and child usage apart (test_subagent_tool)"
         }
       ],
       "bridge": [
