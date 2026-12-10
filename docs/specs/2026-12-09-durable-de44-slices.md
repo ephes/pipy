@@ -1445,9 +1445,10 @@ Worker decisions (DE44k):
   covered by the ordinary Memory binding writing the same document as
   the stage.
 - *Limits (documented, not handled).*
-  1. A stage written before DE44k has no stops: an ordinary route opens
-     it only when it was staged with `--no-tools` and is opened with
-     `--no-tools` (a stage with tools refuses `tools`, DE44i limit 4).
+  1. A stage written before DE44k has no stops: an ordinary route or the
+     ordinary SDK opens it only when its stored and the requested tool
+     catalogs are both empty (`--no-tools` or `tools={}` at stage and at
+     open); a stage with tools refuses `tools` (DE44i limit 4).
      Reverse it (if activated), remove the stage and stage again.
   2. Extension and MCP tools: `stage` binds `pipy durable start`'s tools,
      the workspace's extension and MCP tools included; such a session's
