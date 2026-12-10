@@ -207,8 +207,11 @@ records why.
 8. **Declared limits of determinism.** File metadata and directory order
    under `/lib` come from the host's copy of the pinned runtime and may
    differ between installations; real sleeping; a script that depends on
-   them is unsupported, and DE36's barrier ends such a rerun before any
-   new effect. These, Python instead of JavaScript (no `WeakRef` removal:
+   them is unsupported. Where they change what a rerun checks (its calls
+   and arguments, the counts, where it ends, the calls an earlier attempt
+   admitted), DE36's barrier ends the rerun before any new effect;
+   otherwise the rerun goes on and its output may differ (qualified in
+   DE36d). These, Python instead of JavaScript (no `WeakRef` removal:
    CPython's `weakref` and `gc` are deterministic for the same
    allocations), and keyword-argument globals are DE35c's declared
    differences.

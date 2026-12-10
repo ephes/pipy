@@ -1200,8 +1200,9 @@ Without the change the fixture and its manifest do not exist.
     the fixture and stress tests and every module under `tests` they
     import, directly or through another (the in-process harness, the
     hosts and tools, the early-end script, the masking, the generation
-    support); a test computes that set from the imports and compares it
-    with the closure (review rounds 7 and 8).
+    support); a test computes that set from the imports, resolved where
+    pytest resolves them (the test directories and the configured
+    `pythonpath`), and compares it with the closure (review rounds 7 to 9).
   - *The pinned comparison.* The guest is Python, so no Pi run is
     compared (DE35 decision 30); the manifest pins the four Pi sources at
     the reference commit, each scenario names its Pi case, and with
@@ -1211,10 +1212,10 @@ Without the change the fixture and its manifest do not exist.
   - *Declared differences.* `codemode-journal-v1`'s twelve carry over word
     for word (a test pins it), except `nested-calls-in-turn`'s native
     text, which points at the arrival-order scenario. `declared-limits`
-    now says, in both manifests and in [Python codemode](../codemode.md),
-    that the barrier ends a rerun only where an unsupported input changes
-    what it checks; otherwise the rerun goes on and its output may differ
-    (review rounds 7 and 8); added are the
+    now says, in both manifests, in [Python codemode](../codemode.md) and
+    in DE35's decision 8, that the barrier ends a rerun only where an
+    unsupported input changes what it checks; otherwise the rerun goes on
+    and its output may differ (review rounds 7 to 9); added are the
     four the acceptance lists (globals without effects, a sandbox ended
     from outside, one read for `earlier` as DE36b left it, JSON equality)
     and the other five of "Expected declared differences to Pi" (the

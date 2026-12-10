@@ -35,6 +35,7 @@ import os
 import re
 import subprocess
 import threading
+import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -437,6 +438,11 @@ def test_the_journal_fixtures_differences_carry_over_unchanged():
 def _test_inputs() -> set[str]:
     """The fixture and stress tests and every module under ``tests`` they
     import, directly or through another."""
+    # Where a test import resolves: the test directories pytest puts on
+    # ``sys.path`` and the ``pythonpath`` the project's pytest config adds.
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    extra = config["tool"]["pytest"]["ini_options"].get("pythonpath", [])
+    bases = [ROOT / "tests/durable", ROOT / "tests", *(ROOT / path for path in extra)]
     found: set[Path] = set()
     todo = [Path(__file__), Path(__file__).with_name("test_codemode_replay_stress.py")]
     while todo:
@@ -451,10 +457,13 @@ def _test_inputs() -> set[str]:
             elif isinstance(node, ast.Import):
                 names = [alias.name for alias in node.names]
             for name in names:
-                for base in (ROOT / "tests/durable", ROOT / "tests"):
-                    module = base / (name.split(".")[0] + ".py")
-                    if module.exists():
-                        todo.append(module)
+                top = name.split(".")[0]
+                for base in bases:
+                    if (base / top).is_dir():
+                        todo.extend(sorted((base / top).rglob("*.py")))
+                        break
+                    if (base / f"{top}.py").exists():
+                        todo.append(base / f"{top}.py")
                         break
     return {str(path.relative_to(ROOT)) for path in found}
 
