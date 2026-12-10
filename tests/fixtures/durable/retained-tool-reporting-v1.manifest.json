@@ -3,7 +3,7 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "c3018ee21f09d227a41d4616a9fabf7e5a6d466302c821e872a1efa140471892"
+    "normal_details": "6a58d954e360d2e096e234a04b21f26ca3827cebabd60e3c74c2088fb1726d38"
   },
   "closure": {
     "CHANGELOG.md": "76a09271a93764477f5e5a19101e7b433de9de5e8165085f9e39fb61f377a087",
@@ -90,7 +90,7 @@
     "src/pipy_harness/capture.py": "b7dad7389afa4b791cb5114f08f8718e7865e0647c48be01ef831380a674dc78",
     "src/pipy_harness/cli.py": "e7a60cbb81a79963a0001e90a14cd858e626ee783f30c35a05b59715111d66e7",
     "src/pipy_harness/durable_cli.py": "6328bfc583045ca0adb8a7dcda1b6560eefe3d989953558ab2e6fa4e9e1bbe61",
-    "src/pipy_harness/durable_product_api.py": "8540bf5fbc91d91d598a2b05b9d3cd1c2af4298346b569e8d9cd98bd2eac08c0",
+    "src/pipy_harness/durable_product_api.py": "fb8bfaf77d5af004b0e69d77a050fa6edeea64e082a78993be7194b1ba92b5e0",
     "src/pipy_harness/exit_signals.py": "608a9c7f2cbb0f3e7439d1c3de58ae6a0dbf7005f29d70e0575ec5fd566f89c8",
     "src/pipy_harness/extensions.py": "24695c5d4c50704330badf3111616134f707a9c93cdcd036fdd7215d1d3594c3",
     "src/pipy_harness/models.py": "bf55b18a0f105b871eeada3a14fc9b84d7b059a3a014dd395434315989156ef3",
