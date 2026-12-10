@@ -323,12 +323,10 @@ class DurableTerminalSession:
             # watcher again.
             wake.clear()
             if aborting is not None and aborting.done():
-                if self._aborted(aborting):
-                    # The product's abort returned once the work it marked
-                    # ended: only the run's last paint is left, and the
-                    # watcher is not entered again (keys typed meanwhile
-                    # reach the editor).
-                    concurrent.futures.wait((future,))
+                # Escape stays armed until the work ends: an abort that found
+                # no live work yet (the prompt still being admitted) marked
+                # nothing, and the run it then starts can be aborted again.
+                self._abort_ended(aborting)
                 aborting = None
             if future.done():
                 break
@@ -340,22 +338,20 @@ class DurableTerminalSession:
         if aborting is not None:
             # The product's abort returns once the work it marked ended.
             concurrent.futures.wait((aborting,))
-            self._aborted(aborting)
+            self._abort_ended(aborting)
         return future.result()
 
-    def _aborted(self, aborting: concurrent.futures.Future[None]) -> bool:
-        """Show a refused abort and return whether the abort succeeded; an
-        abort that reached the run shows nothing of its own (the run's
-        committed end is painted)."""
+    def _abort_ended(self, aborting: concurrent.futures.Future[None]) -> None:
+        """Show a refused abort; an abort that reached the run shows nothing
+        of its own (the run's committed end is painted)."""
         if aborting.cancelled():
-            return False
+            return
         error = aborting.exception()
         if isinstance(error, DurableProductError):
             self._refused(error, startup=False)
         elif error is not None:
             # Private backend payloads stay private.
             self._transcript.add_error(ABORT_FAILED)
-        return error is None
 
     def _run(
         self, body: Callable[[], Awaitable[DurableRunResult]], *, startup: bool = False

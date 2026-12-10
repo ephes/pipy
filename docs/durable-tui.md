@@ -132,7 +132,10 @@ reopen resumes.
 Escape during `/compact` cancels the compaction (the product's `abort()`
 marks the live compaction too) and shows Pi's `Compaction cancelled` error;
 nothing is summarized. A second Escape while the abort waits starts no
-second abort. A refused abort (for example `incompatible` when the tool
+second abort; Escape stays armed until the work ends, so an Escape that
+came before the prompt's run started (and so aborted nothing) can be
+repeated once it runs. Keys typed before the editor is back are not
+taken, as at the end of any run. A refused abort (for example `incompatible` when the tool
 catalog changed since the run started) shows `Error: durable session
 refused (<code>)`, as other refused controls do, and the run continues;
 Escape tries again. An idle Escape does nothing: Pi's double Escape on an
@@ -249,7 +252,8 @@ provider request runs (its cancel token is cancelled, `Operation aborted`
 is drawn once, the next prompt answers), while a tool runs (its cancel
 event is set, one call, the next prompt answers) and while `/compact`
 summarizes (`Compaction cancelled`, the compaction task `aborted`), and
-covers a repeated Escape and a refused abort without a PTY and the
+covers a repeated Escape, an Escape before the run started and a
+refused abort without a PTY and the
 aborted run's line on Memory and SQLite, live and reopened.
 `tests/durable/test_durable_viewer_modes.py` runs the read-only
 TUI in a PTY beside a writer process blocked in a tool call: no typed line

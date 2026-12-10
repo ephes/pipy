@@ -21,6 +21,7 @@ tool's cancel event is set) and while ``/compact`` summarizes.
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import os
 import sys
 import threading
@@ -39,8 +40,8 @@ from pipy_harness.sdk import DurableProductError
 
 class _Ui:
     """The active-turn watcher, scripted: ``esc`` presses Escape, ``wait``
-    waits until the watcher is woken or a row was drawn, ``run`` releases
-    the run and waits for its end."""
+    waits until the watcher is woken or a row was drawn, a callable is
+    called, ``run`` releases the run and waits for its end."""
 
     def __init__(self, script, terminal, release):
         self.script = list(script)
@@ -49,6 +50,9 @@ class _Ui:
 
     def wait_for_active_turn_interrupt(self, done, abort):
         action = self.script.pop(0) if self.script else "run"
+        if callable(action):
+            action()
+            return TURN_SETTLED
         if action == "esc":
             abort.set()
             return TURN_ABORTED
@@ -138,6 +142,49 @@ def test_escape_again_while_the_abort_waits_starts_no_second_abort(tmp_path, wor
     )
     assert session._wait(worker.schedule(run)) == "aborted run"
     assert product.aborts == 1
+    assert terminal.rows() == []
+
+
+class _Recording:
+    """The loop owner, recording what the session schedules (its aborts)."""
+
+    def __init__(self, owner):
+        self.owner = owner
+        self.scheduled: list[concurrent.futures.Future] = []
+
+    def schedule(self, body):
+        future = self.owner.schedule(body)
+        self.scheduled.append(future)
+        return future
+
+
+def test_escape_before_the_run_started_keeps_escape_armed(tmp_path, worker):
+    """An Escape while the prompt is still being admitted (the view
+    settles before ``submit``) finds no live work: the product's abort
+    returns having marked nothing. The run then starts, and the next Escape
+    must still reach it."""
+    release = threading.Event()
+    product = _Product()
+    recording = _Recording(worker)
+
+    async def run():
+        # Admission after the first, empty abort; the run ends when a second
+        # abort reaches it (or completes unaborted after the deadline).
+        deadline = time.monotonic() + 10
+        while product.aborts < 2 and time.monotonic() < deadline:
+            await asyncio.sleep(0.01)
+        return "aborted run" if product.aborts >= 2 else "completed run"
+
+    def first_abort_returned():
+        done, _ = concurrent.futures.wait(recording.scheduled[:1], timeout=10)
+        assert done
+
+    session, terminal = session_on(
+        tmp_path, worker, product, ["esc", first_abort_returned, "esc"], release
+    )
+    session._worker = recording
+    assert session._wait(worker.schedule(run)) == "aborted run"
+    assert product.aborts == 2
     assert terminal.rows() == []
 
 

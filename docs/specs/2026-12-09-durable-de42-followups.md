@@ -297,10 +297,15 @@ Decided in the slice:
     beside a failed run's cause) now draws Pi's `Operation aborted` for a
     cancelled run whose last message shows no stopped marker, once, live,
     after a reopen and in the read-only viewer (any aborted run, whoever
-    aborted it). After a successful abort the TUI waits for the run's last
-    paint without entering the terminal watcher again, so keys typed after
-    `Operation aborted` reach the editor. No queued messages exist to
-    restore (the TUI takes no input while a run executes).
+    aborted it). Escape stays armed until the work ends, also after an
+    abort returned: an Escape while the prompt is still being admitted
+    (the view settles before `submit`) finds no live work and marks
+    nothing, and the run that then starts takes the next Escape (review
+    round 1). No queued messages exist to restore (the TUI takes no input
+    while a run executes). Limit: keys typed between `Operation aborted`
+    and the editor's return are not taken, as at the end of every run of
+    this TUI (the terminal watcher reads until the work ends); taking them
+    is busy admission's input path, not this slice.
 19. **One abort at a time.** Further Escapes while an abort waits start
     none (Pi's `abort()` is idempotent; the product's mark would be a
     second commit with nothing new to mark). After a refusal Escape tries
@@ -330,7 +335,8 @@ SQLite: a run aborted while its provider request runs shows the prompt,
 one `Operation aborted` and the next prompt's answer, live and in a
 reopened view. Without a PTY, on a real
 loop owner with a stub product: Escape calls `abort()` once and draws
-nothing of its own; three Escapes while the abort waits call it once; a
+nothing of its own; three Escapes while the abort waits call it once; an
+Escape whose abort found no live work leaves Escape armed for the run; a
 refused abort shows the refusal line, keeps the session writable, and a
 second Escape calls it again; a refusal after the run ended is shown; an
 aborted compaction's notice. In a PTY (private HOME, config, theme,
