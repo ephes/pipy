@@ -3,7 +3,7 @@
   "phase": "normal-details-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "headless": "ea254d6dd1298762d95befcdad4883c02e9f8f9f34565ae74b4ce2085479766e"
+    "headless": "a787e23bc28d2da64353e4573c832ba0907bae7e1090007bc8d974e5ae9b48d1"
   },
   "closure": {
     "CHANGELOG.md": "cfd6d5630b0a07a2cbf555237bb5963ea661bfa44cfefb3dcc5109baca072b68",
@@ -562,7 +562,7 @@
     "tests/durable/test_json_codec.py": "988762824fa53bc2c742ab3a679422d75b5c764c61e28d5f8d9334c783f88d12",
     "tests/durable/test_memory_comparison.py": "eaaf0f55edf809ee4cd3a494fb95b0541a9d21e211cd126d8941850988c73177",
     "tests/durable/test_memory_storage.py": "91f3dccd5196a00dd52eb48206a6bc19243e04fa12f45b854781ea36fd31ce10",
-    "tests/durable/test_pi_comparison_coverage.py": "c7574e60f9166dace59daeca7235bd6c22dad26f3730af021c3e3e25cc456f98",
+    "tests/durable/test_pi_comparison_coverage.py": "c7f4330f7348a27a2c9531e9d3a96fb8c7c7c63e0b36fdcfa37c2ed7acedee39",
     "tests/durable/test_product_comparison.py": "fc1ba5473aae7f5a4eea153f0e8a247ff3c63e0acbb0d63f46f7594ace0d7d66",
     "tests/durable/test_product_faults.py": "4ab8a88e96e26d180116d867cde63be3002c27ac4e751b0c72b6dffebffe4890",
     "tests/durable/test_product_fences.py": "460b4554ef57ac2416c373a543fa70664e49b1d15d6d519a838b494475659b34",
@@ -616,7 +616,7 @@
     "tests/durable/tool_support.py": "8b170f8924a5dea5c436945abb193d8a32eb0823aee77d6fa41535675de1a5bc",
     "tests/fixtures/durable/canonical-input-v1.json": "0030cca1bfd438d2c5af85d4e43fb576279f700dbb74dba6d856866318ac41ab",
     "tests/fixtures/durable/completed-input-v1.json": "ced0e555a376a00b46be304bd831ec5ef91006eee4d21baadd0461c5af24fc6e",
-    "tests/fixtures/durable/coverage.json": "9251cbc2f5771cbfae41fa23d8aeb77b53680deb60daeb5df4bcbff4053f7574",
+    "tests/fixtures/durable/coverage.json": "9f9b6c154d4ae001baf33b8fd4a39cdc11cbd07d0e73f8afbf0bc3e8ed07f7cd",
     "tests/fixtures/durable/generation-input-v1.json": "d2572b791e3a7fb0baaa32c586d9ebc5c8cfced91735cad748206c93c13378bc",
     "tests/fixtures/durable/headless-cli-v1.input.json": "ae166fbede90068412516baa619d8211c0536440c03af07608449221ef1dd1d8",
     "tests/fixtures/durable/inspection-v1.input.json": "63d772d8cc121ef071197048690b857984563074057eb7b2ca0d7d7e3bb7db67",

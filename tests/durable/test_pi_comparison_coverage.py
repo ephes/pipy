@@ -979,7 +979,9 @@ def test_accepted_parents_land_with_native_evidence_and_leave_parity_rows_open()
         assert row["status"] == "LANDED"
         assert row["current"]["kind"] == "bounded-native"
         assert row["current"]["cases"] == []
-        assert "Accepted 2026-12-10" in row["current"]["observables"]
+        observables = row["current"]["observables"]
+        assert "Accepted on branch evidence 2026-12-10" in observables
+        assert "integrated gate" in observables
         assert row["evidence"] == [
             a.LEDGER + "#" + anchor,
             a.PLAN + "#5-delivery-order-and-reviewable-slices",

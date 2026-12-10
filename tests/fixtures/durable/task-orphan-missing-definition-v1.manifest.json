@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "81822234c05c1b4bc601ee79f8d9e6189af935069151a1e07fce8ea2bfcfbc8f"
+    "definition_publication": "0f839b4e93bdc56c85ffd29bfd5d3787ad5cc5a9b3a3bcea1523d3da64388628"
   },
   "closure": {
     "CHANGELOG.md": "cfd6d5630b0a07a2cbf555237bb5963ea661bfa44cfefb3dcc5109baca072b68",
@@ -617,7 +617,7 @@
     "tests/durable/test_orphan_missing_definition.py": "80215c72b54e1b02076e6cdde52815e34776106680e1e857f74c7078405e9be6",
     "tests/durable/test_orphan_missing_definition_authority.py": "a0fb568b84fe0d88057220dcb2fc023246370093a55c212bfa84dd16883998e6",
     "tests/durable/test_orphan_missing_definition_comparison.py": "1ea10f253453d0eb7c4b12e27b4d33146569dd313bc6952dd3193525afcb1fca",
-    "tests/durable/test_pi_comparison_coverage.py": "c7574e60f9166dace59daeca7235bd6c22dad26f3730af021c3e3e25cc456f98",
+    "tests/durable/test_pi_comparison_coverage.py": "c7f4330f7348a27a2c9531e9d3a96fb8c7c7c63e0b36fdcfa37c2ed7acedee39",
     "tests/durable/test_product_comparison.py": "fc1ba5473aae7f5a4eea153f0e8a247ff3c63e0acbb0d63f46f7594ace0d7d66",
     "tests/durable/test_product_faults.py": "4ab8a88e96e26d180116d867cde63be3002c27ac4e751b0c72b6dffebffe4890",
     "tests/durable/test_product_fences.py": "460b4554ef57ac2416c373a543fa70664e49b1d15d6d519a838b494475659b34",
@@ -692,7 +692,7 @@
     "tests/durable/tool_support.py": "8b170f8924a5dea5c436945abb193d8a32eb0823aee77d6fa41535675de1a5bc",
     "tests/fixtures/durable/canonical-input-v1.json": "0030cca1bfd438d2c5af85d4e43fb576279f700dbb74dba6d856866318ac41ab",
     "tests/fixtures/durable/completed-input-v1.json": "ced0e555a376a00b46be304bd831ec5ef91006eee4d21baadd0461c5af24fc6e",
-    "tests/fixtures/durable/coverage.json": "9251cbc2f5771cbfae41fa23d8aeb77b53680deb60daeb5df4bcbff4053f7574",
+    "tests/fixtures/durable/coverage.json": "9f9b6c154d4ae001baf33b8fd4a39cdc11cbd07d0e73f8afbf0bc3e8ed07f7cd",
     "tests/fixtures/durable/generation-input-v1.json": "d2572b791e3a7fb0baaa32c586d9ebc5c8cfced91735cad748206c93c13378bc",
     "tests/fixtures/durable/headless-cli-v1.input.json": "ae166fbede90068412516baa619d8211c0536440c03af07608449221ef1dd1d8",
     "tests/fixtures/durable/inspection-v1.input.json": "63d772d8cc121ef071197048690b857984563074057eb7b2ca0d7d7e3bb7db67",

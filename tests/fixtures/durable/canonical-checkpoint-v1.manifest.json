@@ -3,7 +3,7 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "21d91fdd5abf658f782c157b81a2e4235d7b586f257fc052d17cda50082a1268"
+    "task-runtime": "cefd4d7ae82619ae33256e65cf6506051141f9df827ae2f7d669ab02ba07d20c"
   },
   "closure": {
     "CHANGELOG.md": "cfd6d5630b0a07a2cbf555237bb5963ea661bfa44cfefb3dcc5109baca072b68",
@@ -489,7 +489,7 @@
     "tests/durable/test_json_codec.py": "988762824fa53bc2c742ab3a679422d75b5c764c61e28d5f8d9334c783f88d12",
     "tests/durable/test_memory_comparison.py": "eaaf0f55edf809ee4cd3a494fb95b0541a9d21e211cd126d8941850988c73177",
     "tests/durable/test_memory_storage.py": "91f3dccd5196a00dd52eb48206a6bc19243e04fa12f45b854781ea36fd31ce10",
-    "tests/durable/test_pi_comparison_coverage.py": "c7574e60f9166dace59daeca7235bd6c22dad26f3730af021c3e3e25cc456f98",
+    "tests/durable/test_pi_comparison_coverage.py": "c7f4330f7348a27a2c9531e9d3a96fb8c7c7c63e0b36fdcfa37c2ed7acedee39",
     "tests/durable/test_provider_checkpoint.py": "2035b2abc94c716f36421a0a52fafef06d630d5fe760b06e949a6d5b59b29623",
     "tests/durable/test_records.py": "0bd8d39c1f97cf7287ea8a2b648d402efaf1e746fd8066d2d6292f4f8f2c7735",
     "tests/durable/test_restart_policy_runtime.py": "063d7e5a157d779f60ae76f1f835f654fead8c22a3f698cdd098e71178c4532a",
@@ -515,7 +515,7 @@
     "tests/durable/test_task_runtime_comparison.py": "1fcd07f7c4f3e3f94b049dc43ea4069cfa2cc89a11b33315a1e4a1ef9ff993b3",
     "tests/durable/test_task_runtime_sqlite.py": "eb316db7a5bfa240dffbb5ab108868c358b70be05e828a543400b72a7915a2c3",
     "tests/fixtures/durable/canonical-input-v1.json": "0030cca1bfd438d2c5af85d4e43fb576279f700dbb74dba6d856866318ac41ab",
-    "tests/fixtures/durable/coverage.json": "9251cbc2f5771cbfae41fa23d8aeb77b53680deb60daeb5df4bcbff4053f7574",
+    "tests/fixtures/durable/coverage.json": "9f9b6c154d4ae001baf33b8fd4a39cdc11cbd07d0e73f8afbf0bc3e8ed07f7cd",
     "tests/fixtures/durable/session-commit-v1.input.json": "1b5fdffd495e4ce6009acc73d9078cc4172d662d2b8145e312c9b268efab5d23",
     "tests/fixtures/durable/session-documents-deltas-v1.expected.json": "e5eb676fac4887139392e8210812f13eff5e84b0b33eb35a85109dffe8c158de",
     "tests/fixtures/durable/session-documents-v1.input.json": "2b4280f7035e1b15e4637e693045d95bddaabecde67d0b864d842122e55ca76b",

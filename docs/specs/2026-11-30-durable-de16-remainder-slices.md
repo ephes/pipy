@@ -439,7 +439,8 @@ with the integrated gate the coordinator runs before the push, and a
 failing gate withdraws it. P08 and P10 (each owned by one of the two) pass;
 P18 keeps its DE29 owner. Every P row keeps the status `OPEN` in the
 coverage index until the DE45 audit, as since DE01; the evidence ledger
-marks the passing rows "Passes; closes with the delivered gates".
+marks P03, P08 and P10 "Passes on branch evidence" and closes them with
+the integrated gate on the delivered revision.
 
 DE18 owns submission identity, admission and settlement. DE19 owns inbox boundaries and
 failed-run policy. Neither supplies a prerequisite for the ordinary task and Session races

@@ -272,7 +272,7 @@
     "tests/durable/test_pi_comparison.py": "dcd2b33c4833e02275fd36f8a8f4baed6824f91ca54c4558567521fcb9623b87",
     "tests/durable/test_pi_comparison_acceptance.py": "5e28e50d0670be6d2c89b574d725d0397bf2ae855330d4d7e667d3bb605bec35",
     "tests/durable/test_pi_comparison_cases.py": "bc6000a7aacd509d161f885828ca10b16c3784ed325166915a84a58bc767c597",
-    "tests/durable/test_pi_comparison_coverage.py": "c7574e60f9166dace59daeca7235bd6c22dad26f3730af021c3e3e25cc456f98",
+    "tests/durable/test_pi_comparison_coverage.py": "c7f4330f7348a27a2c9531e9d3a96fb8c7c7c63e0b36fdcfa37c2ed7acedee39",
     "tests/durable/test_reference_artifacts.py": "d3226de0c2326a56e60679895c846a3f4e99da96cdfb361a3666e67b280cb71f",
     "tests/durable/test_reference_codec.mts": "f95709b6badd941eedcd87b7ed940c2042b42ff7cd3729c12bb33cd148c2c871"
   },
@@ -331,6 +331,6 @@
   ],
   "coverage": {
     "path": "coverage.json",
-    "sha256": "9251cbc2f5771cbfae41fa23d8aeb77b53680deb60daeb5df4bcbff4053f7574"
+    "sha256": "9f9b6c154d4ae001baf33b8fd4a39cdc11cbd07d0e73f8afbf0bc3e8ed07f7cd"
   }
 }

@@ -2,8 +2,8 @@
   "schema_version": 1,
   "phase": "memory-current-base-a2b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
-  "baseline_manifest_sha256": "11f920909be1773d6f70ae3864358ad3a24cb5a66288a1e3190848166d5a4a1b",
-  "a1_manifest_sha256": "70887dff6e17db6a695b1001e4301b9dad738b610633a13e5426e31354286932",
+  "baseline_manifest_sha256": "a88395e2000dedca504eb09972f8a307d2fec37dd706d739902f80f8ac7706e0",
+  "a1_manifest_sha256": "4561cb8fb55e3d38a7bb7cdf3e837088e039075f109cd1c9aab61f50bac0c9bc",
   "closure": {
     "scripts/durable_memory_comparison.py": "ded065542d011ac28b754a086737f347e28ca685aa2bf53f6ab11e575f099a46",
     "scripts/durable_reference/cases/storage-memory.mts": "98419e03157975c37cac3d84c91aaed11ef9bab789394e3269aba46e08a06207",
