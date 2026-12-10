@@ -35,6 +35,18 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Ordinary print, stdin and `--mode json` under the durable session
+  policy (DE44d): they read `PIPY_DURABLE_DEFAULT` once and select through
+  the DE44a selector. With `1`, a new session is a born-durable SQLite store
+  in the workspace bucket (Memory with `--no-session`), continued with
+  `-c`, `-r` or `--session`; an existing durable store opens durably under
+  either value. Print writes the final answer, JSON the session header, the
+  committed events and `agent_settled`. Model tools, extensions,
+  `--api-key`, `--name`, the `-r` picker, forks and commands or file
+  references in the prompt refuse by name before any session write (pass
+  `--no-tools -ne`). Unset or `0` keeps new sessions unchanged. See
+  `docs/durable-headless.md`.
+
 - The ordinary SDK under the durable session policy (DE44c):
   `create_product_session` and `open_product_session` read
   `PIPY_DURABLE_DEFAULT` once and select through the DE44a selector. With

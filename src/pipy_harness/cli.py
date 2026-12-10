@@ -1264,6 +1264,19 @@ def _main(argv: list[str] | None) -> int:
             # branch or native-session resolution, so the rejection never
             # depends on a downstream code path being reached.
             _validate_native_session_flags(args)
+            if _select_repl_app_mode(args) in ("print", "json"):
+                # DE44d: select the session once through the DE44a selector;
+                # a durable selection runs on the product, else ``None``.
+                from pipy_harness.headless_durable import run_headless_durable
+
+                durable_code = run_headless_durable(
+                    args,
+                    app_mode=_select_repl_app_mode(args),
+                    sessions_root=_native_sessions_root_override(args),
+                    stdin_is_tty=_startup_stdin_is_tty,
+                )
+                if durable_code is not None:
+                    return durable_code
             repl_adapter: CodingSessionAdapter
             # The native product session tree (Pi-style --session/--fork/-c/-r)
             # is the product session source; the old metadata-only --resume

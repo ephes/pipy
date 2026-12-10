@@ -269,6 +269,10 @@ without a tree is an ephemeral durable product on Memory (a
 `DurableProviderProfile` as `provider`, no model tools yet), and an exact store path opens
 durably under either value; unbound capabilities refuse by name
 (`DurableOrdinaryUnsupported`). [Ordinary SDK](sdk.md#ordinary-sdk-under-the-durable-policy-de44c)
+DE44d: ordinary `-p`, stdin and `--mode json` select through it too; under
+`1` a new session is a born-durable SQLite store (Memory with
+`--no-session`) on the DE44c binding, and unbound flags refuse by name.
+[Headless](durable-headless.md#ordinary-print-and-json-under-the-durable-policy-de44d)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

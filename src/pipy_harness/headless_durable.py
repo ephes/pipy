@@ -1,0 +1,417 @@
+"""Ordinary print, stdin and ``--mode json`` on the durable product (DE44d).
+
+``pipy -p``/``--print`` and ``--mode json`` (with the prompt as an argument
+or on stdin) read ``PIPY_DURABLE_DEFAULT`` once and ask the DE44a selector
+(``select_session``) which session the run binds, before any executor or
+session file exists:
+
+* a SQLite selection (a new session under ``1``, or an existing durable
+  store under either value) runs on the durable product: a new session is
+  published with ``create_session_store`` and opened like any store, with
+  ``expected_binding`` checked under the writer lease;
+* ``--no-session`` under ``1`` runs on Memory;
+* a JSONL selection, ``--no-session`` under ``0`` and, under ``0``, a request
+  the selector refuses keep the ordinary executor unchanged
+  (:func:`run_headless_durable` returns ``None``).
+
+The run uses the DE44c product binding (``DurableBackedProductSession``):
+one input is admitted and driven until it settles. Print writes the final
+answer to stdout; JSON writes the session header, the committed events
+through the ordinary automation serializer and one ``agent_settled``.
+Diagnostics go to stderr.
+
+What the binding cannot keep is refused by name before any session write
+or provider call (:class:`DurableOrdinaryUnsupported`, status 2): model
+tools (``--no-tools`` is required), extensions (``-ne`` is required),
+``--api-key``, ``--name``, the TTY picker of ``-r``, forks, a foreign
+session copy, and commands or file references in the prompt. Limits are
+listed in the DE44 work order.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import uuid
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from pipy_harness.native.agent.messages import AgentAssistantMessage
+from pipy_harness.native.durable.product_values import (
+    DurableProductError,
+    DurableProviderProfile,
+)
+from pipy_harness.native.session_policy import read_durable_default
+from pipy_harness.native.session_selection import (
+    Selection,
+    SessionSelectionRefused,
+    select_session,
+    session_request,
+)
+from pipy_harness.native.session_tree import CURRENT_SESSION_VERSION
+from pipy_harness.product_durable import (
+    DurableBackedProductSession,
+    DurableOrdinaryUnsupported,
+    refuse_unbound_text,
+)
+
+if TYPE_CHECKING:
+    from pipy_harness.native.settings import SettingsManager
+
+_NEXT = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
+
+# Selector refusals the ordinary executor reports itself under ``0``.
+_ORDINARY_REASONS = frozenset({"not_found", "ambiguous", "aborted", "invalid"})
+
+
+def _refuse(capability: str, action: str) -> DurableOrdinaryUnsupported:
+    return DurableOrdinaryUnsupported(capability, f"{action}, {_NEXT}")
+
+
+def run_headless_durable(
+    args: Any,
+    *,
+    app_mode: str,
+    sessions_root: Path | None,
+    stdin_is_tty: Callable[[], bool],
+) -> int | None:
+    """Run one print/JSON invocation durably, or ``None`` for the ordinary
+    executor. Raises ``ValueError`` (status 2) for every refusal before any
+    session write."""
+    durable = read_durable_default()
+    workspace = args.cwd.expanduser().resolve()
+    picker = bool(getattr(args, "resume_picker", False)) and stdin_is_tty()
+    if picker:
+        if not durable:
+            return None
+        raise _refuse(
+            "resume_picker",
+            "pass --session with the session's id or path (the picker over "
+            "both session kinds waits for DE44a2)",
+        )
+    foreign: list[object] = []
+
+    def decline(candidate: object) -> bool:
+        foreign.append(candidate)
+        return False
+
+    try:
+        request = session_request(
+            session=getattr(args, "session_target", None),
+            fork=getattr(args, "fork_target", None),
+            session_id=getattr(args, "session_id", None),
+            continue_recent=bool(getattr(args, "continue_recent", False)),
+            resume=bool(getattr(args, "resume_picker", False)),
+            no_session=bool(getattr(args, "no_session", False)),
+        )
+        selection = select_session(
+            workspace,
+            request,
+            durable=durable,
+            sessions_root=sessions_root,
+            confirm_fork=decline,
+        )
+    except SessionSelectionRefused as refused:
+        if foreign and (durable or getattr(foreign[0], "kind", "") != "jsonl"):
+            raise _refuse(
+                "fork",
+                "open the session in its own workspace (copying it here "
+                "waits for the DE44a2 child builder)",
+            ) from None
+        if not durable and refused.reason in _ORDINARY_REASONS:
+            return None
+        raise
+    if selection.kind in ("jsonl", "none"):
+        return None
+    if selection.action == "fork":
+        raise _refuse(
+            "fork", "it waits for the DE44a2 child builder; continue the source"
+        )
+    _refuse_unbound_flags(args)
+    _check_tool_budget(args)
+    prompt = _prompt(args, app_mode)
+    refuse_unbound_text(prompt, _NEXT)
+    return _run(args, app_mode, selection, prompt)
+
+
+def _refuse_unbound_flags(args: Any) -> None:
+    from pipy_harness.cli import _tool_filter_options_from_args
+
+    if not _tool_filter_options_from_args(args).no_tools:
+        raise _refuse(
+            "tools",
+            "pass --no-tools (the durable loop has no tool budget or "
+            "malformed-call stop yet; pipy durable start runs tools)",
+        )
+    if (
+        not getattr(args, "no_extensions", False)
+        or getattr(args, "extensions", None)
+        or getattr(args, "extension_flag_tokens", ())
+    ):
+        raise _refuse(
+            "extensions",
+            "pass -ne without -e (extension commands, hooks, providers and "
+            "events wait for DE36-DE38)",
+        )
+    if getattr(args, "api_key", None) is not None:
+        raise _refuse(
+            "api_key",
+            "store the key with the provider's auth (durable recovery "
+            "reconstructs the provider without a runtime key)",
+        )
+    if getattr(args, "session_name", None) is not None:
+        raise _refuse("name", "omit --name (naming a durable session waits for DE44a2)")
+
+
+def _check_tool_budget(args: Any) -> None:
+    """The ordinary range check, so an invalid value fails as it does there."""
+    from pipy_harness.native.agent.loop_policy import MAX_AGENT_TOOL_BUDGET
+
+    if args.tool_budget < 1 or args.tool_budget > MAX_AGENT_TOOL_BUDGET:
+        raise ValueError(
+            "--tool-budget must be in "
+            f"[1, {MAX_AGENT_TOOL_BUDGET}]; got {args.tool_budget}"
+        )
+
+
+def _prompt(args: Any, app_mode: str) -> str:
+    prompt = args.prompt
+    if prompt is None and not sys.stdin.isatty():
+        # Verbatim, as the ordinary modes read it: one multiline input.
+        prompt = sys.stdin.read()
+    if not prompt or not prompt.strip():
+        flag = "--mode json" if app_mode == "json" else "--print"
+        raise ValueError(f"{flag} requires a prompt argument")
+    return str(prompt)
+
+
+def _settings(args: Any, workspace: Path) -> SettingsManager:
+    """The layered settings an ordinary headless run reads (no prompt asks
+    for trust)."""
+    from pipy_harness.cli import _build_runtime_settings, _resolve_runtime_project_trust
+
+    trusted = _resolve_runtime_project_trust(args, workspace)
+    return _build_runtime_settings(workspace, project_trusted=trusted)
+
+
+def headless_profile(
+    args: Any, workspace: Path, settings: SettingsManager
+) -> DurableProviderProfile:
+    """The durable provider profile of the ordinary selection: the CLI's
+    provider and model, else the settings' defaults; the thinking level as
+    the ordinary startup resolves and clamps it. Tests replace this
+    function to inject an offline transport."""
+    from pipy_harness.cli import (
+        _construction_options_for,
+        _settings_str,
+        _startup_thinking_level,
+        _validated_thinking_level,
+    )
+    from pipy_harness.native.catalog_state import ProviderCatalogState
+    from pipy_harness.native.repl.turn_leaves import pricing_from_cost
+    from pipy_harness.native.thinking import clamp_thinking_level
+
+    file_settings = settings.merged_file_settings()
+    provider = args.native_provider or _settings_str(file_settings, "defaultProvider")
+    model = args.native_model or _settings_str(file_settings, "defaultModel")
+    environment = dict(os.environ)
+    catalog = ProviderCatalogState(env=environment)
+    spec = None
+    if provider and model and provider != "fake":
+        spec = catalog.find(provider, model)
+    if catalog.error is not None or spec is None:
+        raise _refuse(
+            "provider",
+            "pass --native-provider and --native-model of a catalog model, or "
+            "set defaultProvider and defaultModel (the stored /model default "
+            "and the fake provider are not bound)",
+        )
+    assert catalog.auth_store is not None
+    level = _startup_thinking_level(_validated_thinking_level(args.thinking), settings)
+    return DurableProviderProfile(
+        spec,
+        auth_path=catalog.auth_store.path.absolute(),
+        env=environment,
+        runtime_api_key=None,
+        config=catalog._models_json_auth(spec.provider_name),
+        thinking=clamp_thinking_level(spec, level),
+        options=_construction_options_for(settings),
+        pricing=pricing_from_cost(spec.cost),
+        block_images=settings.get_block_images,
+    )
+
+
+def _system_prompt(
+    args: Any,
+    workspace: Path,
+    profile: DurableProviderProfile,
+    settings: SettingsManager,
+) -> str:
+    from pipy_harness.product_durable import ordinary_system_prompt
+
+    return ordinary_system_prompt(
+        workspace,
+        profile,
+        not getattr(args, "no_context_files", False),
+        settings=settings,
+        system_prompt_source=getattr(args, "system_prompt", None),
+        append_sources=getattr(args, "append_system_prompt", None),
+    )
+
+
+def _open(
+    args: Any,
+    selection: Selection,
+    profile: DurableProviderProfile,
+    settings: SettingsManager,
+    observer: Any,
+) -> DurableBackedProductSession:
+    from pipy_harness.durable_sync_api import create_memory_sync_session
+    from pipy_harness.product_durable import open_store
+
+    workspace = selection.workspace.resolve()
+    if selection.kind == "memory":
+        prompt = _system_prompt(args, workspace, profile, settings)
+        sync = create_memory_sync_session(
+            workspace=workspace, profile=profile, tools={}, system_prompt=prompt
+        )
+        return DurableBackedProductSession(sync, profile, observer, _stderr)
+    if selection.action == "new":
+        from pipy_harness.native.agent.request import snapshot_provider_request
+        from pipy_harness.native.models import ProviderRequest
+        from pipy_harness.native.session_discovery import create_session_store
+
+        assert selection.session_id is not None and selection.path is not None
+        prompt = _system_prompt(args, workspace, profile, settings)
+        template = snapshot_provider_request(
+            ProviderRequest(
+                prompt,
+                "",
+                profile._selection[0],
+                profile._selection[1],
+                workspace,
+                available_tools=(),
+            )
+        )
+        create_session_store(
+            selection.bucket,
+            selection.session_id,
+            workspace=workspace,
+            profile=profile,
+            path=selection.path,
+            tools={},
+            request_template=template,
+        )
+    session = open_store(
+        selection,
+        workspace=workspace,
+        provider=profile,
+        tools={},
+        settings=None,
+        resources=None,
+        observer=observer,
+        diagnostic_sink=_stderr,
+        codemode=None,
+        tool_search=False,
+        mcp=None,
+    )
+    assert isinstance(session, DurableBackedProductSession)
+    return session
+
+
+def _stderr(message: str) -> None:
+    sys.stderr.write(message)
+
+
+class _JsonEvents:
+    """Committed ``AgentEvent`` values through the ordinary automation
+    serializer, one JSON line each."""
+
+    def __init__(self, writer: Any) -> None:
+        from pipy_harness.native.automation.agent_events import (
+            AutomationAgentEventAdapter,
+        )
+        from pipy_harness.native.automation.run_modes import JsonlEventSink
+
+        self.sink = JsonlEventSink(writer)
+        self._adapter = AutomationAgentEventAdapter(self.sink)
+
+    def emit(self, event: Any) -> None:
+        self._adapter.emit(event)
+
+
+def _header(selection: Selection) -> dict[str, Any]:
+    """The ordinary first JSON line. ``id`` is the outer session ID (a fresh
+    one on Memory, ``None`` for a path-bound store); ``timestamp`` is when
+    this run started."""
+    session_id = selection.session_id
+    if selection.kind == "memory":
+        session_id = str(uuid.uuid4())
+    return {
+        "type": "session",
+        "version": CURRENT_SESSION_VERSION,
+        "id": session_id,
+        "timestamp": datetime.now(UTC).isoformat(),
+        "cwd": str(selection.workspace.resolve()),
+    }
+
+
+def _answer(messages: tuple[Any, ...]) -> str | None:
+    for message in reversed(messages):
+        if type(message) is AgentAssistantMessage:
+            return message.content.value or None
+    return None
+
+
+def _run(args: Any, app_mode: str, selection: Selection, prompt: str) -> int:
+    workspace = selection.workspace.resolve()
+    settings = _settings(args, workspace)
+    profile = headless_profile(args, workspace, settings)
+    writer = None
+    events: _JsonEvents | None = None
+    if app_mode == "json":
+        from pipy_harness.native.automation.jsonl import JsonlWriter
+
+        writer = JsonlWriter(sys.stdout.buffer)
+        events = _JsonEvents(writer)
+    try:
+        session = _open(args, selection, profile, settings, events)
+    except DurableProductError as error:
+        print(f"pipy: durable session unavailable: {error.detail}", file=sys.stderr)
+        return 1
+    try:
+        with session:
+            if writer is not None:
+                writer.write_line(_header(selection))
+            try:
+                result = session.submit(prompt)
+            finally:
+                if (
+                    writer is not None
+                    and events is not None
+                    and events.sink.run_started
+                ):
+                    writer.write_line({"type": "agent_settled"})
+    except DurableProductError as error:
+        print(f"pipy: durable session unavailable: {error.detail}", file=sys.stderr)
+        return 1
+    except RuntimeError as error:
+        print(f"pipy: {error}", file=sys.stderr)
+        return 1
+    failure = result.provider_failure
+    if failure is not None:
+        print(
+            f"pipy: run failed with {failure.error_type}: {failure.message.value}",
+            file=sys.stderr,
+        )
+        return 1
+    if app_mode == "print":
+        text = _answer(result.messages)
+        if text is not None:
+            print(text, file=sys.stdout)
+    return 0
+
+
+__all__ = ["headless_profile", "run_headless_durable"]

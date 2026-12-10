@@ -1,0 +1,523 @@
+"""DE44d: ordinary print, stdin and ``--mode json`` on the durable product.
+
+``pipy -p``/``--print``, a prompt on stdin and ``--mode json`` read
+``PIPY_DURABLE_DEFAULT`` once and select their session through the DE44a
+selector before any executor exists. Under ``1`` a new session is a
+born-durable SQLite store in the workspace bucket (Memory with
+``--no-session``); an existing durable store opens durably under either
+value; a legacy JSONL selection keeps the ordinary executor. The run uses
+the DE44c product binding (``DurableBackedProductSession``). Every flag or
+input the binding cannot keep refuses by name before any store write or
+provider call. SQLite evidence comes from fresh processes: the print writer
+is SIGKILLed at each cut and a different process recovers in JSON mode.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import signal
+import sqlite3
+from contextlib import closing
+
+import pytest
+from generation_support import SPEC, Wire
+from sqlite_child_support import Child
+from test_product_process import PROGRAM, SUPPORT
+from tool_support import CountedWire, counts
+
+from pipy_harness import cli, headless_durable, sdk
+from pipy_harness.native.catalog import NativeModelSpec
+from pipy_harness.native.durable import sqlite as durable_sqlite
+from pipy_harness.native.session_tree import NativeSessionTree
+
+ENV = "PIPY_DURABLE_DEFAULT"
+BASE = ["--no-tools", "-ne"]
+
+
+@pytest.fixture(autouse=True)
+def isolated(tmp_path, monkeypatch):
+    for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME"):
+        monkeypatch.setenv(name, str(tmp_path / name))
+    monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", str(tmp_path / "locks"))
+    monkeypatch.delenv(ENV, raising=False)
+    monkeypatch.delenv("PI_SESSION_DIR", raising=False)
+
+
+@pytest.fixture
+def workspace(tmp_path):
+    path = tmp_path / "work"
+    path.mkdir()
+    return path
+
+
+def profile(root, wire, spec=SPEC):
+    return sdk.DurableProviderProfile(
+        spec,
+        auth_path=root / "auth" / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=wire,
+    )
+
+
+@pytest.fixture
+def wire(tmp_path, monkeypatch):
+    """Offline test injection: the profile the headless path builds."""
+    value = Wire()
+    monkeypatch.setattr(
+        headless_durable,
+        "headless_profile",
+        lambda *_args, **_kwargs: profile(tmp_path, value),
+    )
+    return value
+
+
+class Stdin(io.StringIO):
+    def isatty(self):
+        return False
+
+
+class Streams:
+    """The process streams one ``cli.main`` call writes."""
+
+    def __init__(self, monkeypatch, stdin=""):
+        self.out = io.BytesIO()
+        self.err = io.StringIO()
+        stdout = io.TextIOWrapper(self.out, encoding="utf-8", write_through=True)
+        monkeypatch.setattr("sys.stdout", stdout)
+        monkeypatch.setattr("sys.stderr", self.err)
+        monkeypatch.setattr("sys.stdin", Stdin(stdin))
+
+    @property
+    def stdout(self):
+        return self.out.getvalue().decode("utf-8")
+
+    @property
+    def stderr(self):
+        return self.err.getvalue()
+
+    def lines(self):
+        return [json.loads(line) for line in self.stdout.splitlines()]
+
+
+def run(monkeypatch, workspace, *argv, stdin=""):
+    streams = Streams(monkeypatch, stdin)
+    code = cli.main([*argv, "--cwd", str(workspace)])
+    return code, streams
+
+
+def session_files(root):
+    return sorted(
+        p.relative_to(root).as_posix()
+        for p in root.rglob("*")
+        if p.suffix in (".sqlite", ".jsonl") and p.name != "effects.sqlite"
+    )
+
+
+def stores(root):
+    return [p for p in root.rglob("*.sqlite") if p.name != "effects.sqlite"]
+
+
+def committed_texts(path, workspace, wire):
+    with sdk.open_durable_sync_session(
+        path, workspace=workspace, profile=profile(path.parent, wire), tools={}
+    ) as session:
+        return [m.decode().content.value for m in session.completed().messages]
+
+
+# -- the switch and the selection ------------------------------------------------
+
+
+def test_invalid_switch_refuses_before_any_file(tmp_path, workspace, monkeypatch):
+    monkeypatch.setenv(ENV, "yes")
+    code, streams = run(monkeypatch, workspace, "-p", *BASE, "hello")
+    assert code == 2
+    assert ENV in streams.stderr and streams.stdout == ""
+    assert session_files(tmp_path) == []
+
+
+def test_print_creates_one_store_and_continue_reopens_it(
+    tmp_path, workspace, monkeypatch, wire
+):
+    monkeypatch.setenv(ENV, "1")
+    code, streams = run(monkeypatch, workspace, "-p", *BASE, "first")
+    assert (code, streams.stdout) == (0, "done\n")
+    (store,) = stores(tmp_path)
+    assert not list(tmp_path.rglob("*.jsonl"))
+    code, streams = run(monkeypatch, workspace, "-p", "-c", *BASE, "second")
+    assert (code, streams.stdout) == (0, "done\n")
+    assert stores(tmp_path) == [store] and len(wire.calls) == 2
+    assert committed_texts(store, workspace, wire) == [
+        "first",
+        "done",
+        "second",
+        "done",
+    ]
+
+
+def test_json_mode_writes_the_header_the_events_and_one_settle(
+    tmp_path, workspace, monkeypatch, wire
+):
+    monkeypatch.setenv(ENV, "1")
+    code, streams = run(
+        monkeypatch, workspace, "--mode", "json", *BASE, "--session-id", "abc", "hi"
+    )
+    assert code == 0, streams.stderr
+    lines = streams.lines()
+    header = lines[0]
+    assert header["type"] == "session" and header["id"] == "abc"
+    assert header["cwd"] == str(workspace.resolve())
+    types = [line["type"] for line in lines]
+    assert types[1] == "agent_start" and types[-1] == "agent_settled"
+    assert types.count("agent_settled") == 1 and "agent_end" in types
+    ends = [line["message"] for line in lines if line["type"] == "message_end"]
+    assert [m["role"] for m in ends] == ["user", "assistant"]
+    assert streams.stderr == ""
+    (store,) = stores(tmp_path)
+    assert "_abc.sqlite" in store.name
+
+
+def test_no_session_runs_on_memory_without_session_files(
+    tmp_path, workspace, monkeypatch, wire
+):
+    monkeypatch.setenv(ENV, "1")
+    code, streams = run(monkeypatch, workspace, "-p", "--no-session", *BASE, "hi")
+    assert (code, streams.stdout) == (0, "done\n")
+    assert session_files(tmp_path) == [] and len(wire.calls) == 1
+
+
+def test_stdin_utf8_multiline_prompt_is_one_input(
+    tmp_path, workspace, monkeypatch, wire
+):
+    monkeypatch.setenv(ENV, "1")
+    text = "Zeile eins\nÄpfel ✓ 🍎\n\nletzte Zeile\n"
+    code, streams = run(monkeypatch, workspace, "-p", *BASE, stdin=text)
+    assert (code, streams.stdout) == (0, "done\n")
+    (store,) = stores(tmp_path)
+    assert committed_texts(store, workspace, wire) == [text, "done"]
+
+
+@pytest.mark.parametrize("mode", [["-p"], ["--mode", "json"]])
+def test_empty_input_refuses_before_any_file(
+    tmp_path, workspace, monkeypatch, wire, mode
+):
+    monkeypatch.setenv(ENV, "1")
+    code, streams = run(monkeypatch, workspace, *mode, *BASE, stdin=" \n\t")
+    assert code == 2 and "requires a prompt" in streams.stderr
+    assert streams.stdout == "" and session_files(tmp_path) == []
+    assert wire.calls == []
+
+
+@pytest.mark.parametrize(
+    ("argv", "capability"),
+    [
+        (["-p", "hello"], "tools"),
+        (["-p", "--no-tools", "hello"], "extensions"),
+        (["-p", *BASE, "-e", "ext.py", "hello"], "extensions"),
+        (["-p", *BASE, "--api-key", "k", "hello"], "api_key"),
+        (["-p", *BASE, "--name", "n", "hello"], "name"),
+        (["-p", *BASE, "/compact"], "commands"),
+        (["-p", *BASE, "read @notes.txt"], "file_references"),
+        (["--mode", "json", *BASE, "see @image:shot.png"], "file_references"),
+    ],
+)
+def test_unbound_options_refuse_by_name_before_any_file(
+    tmp_path, workspace, monkeypatch, wire, argv, capability
+):
+    monkeypatch.setenv(ENV, "1")
+    (workspace / "notes.txt").write_text("private")
+    code, streams = run(monkeypatch, workspace, *argv)
+    assert code == 2, streams.stderr
+    assert f"{capability} is not supported" in streams.stderr
+    assert streams.stdout == "" and session_files(tmp_path) == []
+    assert wire.calls == []
+
+
+def test_an_invalid_tool_budget_fails_as_in_the_ordinary_run(
+    tmp_path, workspace, monkeypatch, wire
+):
+    monkeypatch.setenv(ENV, "1")
+    code, streams = run(monkeypatch, workspace, "-p", *BASE, "--tool-budget", "0", "x")
+    assert code == 2 and "--tool-budget must be in" in streams.stderr
+    assert session_files(tmp_path) == [] and wire.calls == []
+
+
+def test_resume_picker_on_a_terminal_refuses_by_name(
+    tmp_path, workspace, monkeypatch, wire
+):
+    monkeypatch.setenv(ENV, "1")
+    streams = Streams(monkeypatch)
+    monkeypatch.setattr(cli, "_startup_stdin_is_tty", lambda: True)
+    code = cli.main(["-p", "-r", *BASE, "hi", "--cwd", str(workspace)])
+    assert code == 2 and "resume_picker is not supported" in streams.stderr
+    assert session_files(tmp_path) == []
+
+
+def test_fork_of_a_durable_store_refuses_by_name(
+    tmp_path, workspace, monkeypatch, wire
+):
+    monkeypatch.setenv(ENV, "1")
+    assert run(monkeypatch, workspace, "-p", *BASE, "first")[0] == 0
+    (store,) = stores(tmp_path)
+    before = store.read_bytes()
+    code, streams = run(monkeypatch, workspace, "-p", *BASE, "--fork", str(store), "x")
+    assert code == 2 and "fork is not supported" in streams.stderr
+    assert stores(tmp_path) == [store] and len(wire.calls) == 1
+    assert store.read_bytes() == before
+
+
+def test_latest_legacy_session_requires_a_choice(
+    tmp_path, workspace, monkeypatch, wire
+):
+    tree = NativeSessionTree.create(workspace.resolve())
+    tree.append_session_info("name old")
+    tree.close_writer()
+    legacy = session_files(tmp_path)
+    assert legacy
+    monkeypatch.setenv(ENV, "1")
+    code, streams = run(monkeypatch, workspace, "-p", "-c", *BASE, "x")
+    assert code == 2 and "legacy session" in streams.stderr
+    assert session_files(tmp_path) == legacy and wire.calls == []
+
+
+def test_legacy_policy_keeps_the_ordinary_print_run(tmp_path, workspace, monkeypatch):
+    def refuse(*_args, **_kwargs):
+        raise AssertionError("the legacy policy must not build a durable profile")
+
+    monkeypatch.setattr(headless_durable, "headless_profile", refuse)
+    for value in (None, "0"):
+        if value is not None:
+            monkeypatch.setenv(ENV, value)
+        code, streams = run(
+            monkeypatch, workspace, "-p", "--native-provider", "fake", "hello"
+        )
+        assert code == 0, streams.stderr
+    assert stores(tmp_path) == []
+    assert len(list(tmp_path.rglob("*.jsonl"))) == 2
+
+
+@pytest.mark.parametrize("value", [None, "0", "1"])
+def test_an_existing_store_opens_durably_under_every_policy(
+    tmp_path, workspace, monkeypatch, wire, value
+):
+    path = workspace / "product.sqlite"
+    sdk.create_durable_sync_session(
+        path, workspace=workspace, profile=profile(tmp_path, Wire()), tools={}
+    ).close()
+    if value is not None:
+        monkeypatch.setenv(ENV, value)
+    code, streams = run(
+        monkeypatch, workspace, "--mode", "json", *BASE, "--session", str(path), "x"
+    )
+    assert code == 0, streams.stderr
+    assert streams.lines()[0]["id"] is None and len(wire.calls) == 1
+    assert committed_texts(path, workspace, wire) == ["x", "done"]
+
+
+def test_another_profile_refuses_before_admission(
+    tmp_path, workspace, monkeypatch, wire
+):
+    monkeypatch.setenv(ENV, "1")
+    assert run(monkeypatch, workspace, "-p", *BASE, "first")[0] == 0
+    (store,) = stores(tmp_path)
+    other = NativeModelSpec("openai", "gpt-other", "Other", "openai-completions")
+    monkeypatch.setattr(
+        headless_durable,
+        "headless_profile",
+        lambda *_a, **_k: profile(tmp_path, wire, other),
+    )
+    code, streams = run(monkeypatch, workspace, "-p", "-c", *BASE, "second")
+    assert code != 0 and streams.stdout == ""
+    assert "pipy:" in streams.stderr and len(wire.calls) == 1
+    assert committed_texts(store, workspace, wire) == ["first", "done"]
+
+
+def test_a_failed_run_reports_on_stderr_with_status_one(
+    tmp_path, workspace, monkeypatch
+):
+    failing = Wire(failure=True)
+    monkeypatch.setattr(
+        headless_durable,
+        "headless_profile",
+        lambda *_a, **_k: profile(tmp_path, failing),
+    )
+    monkeypatch.setenv(ENV, "1")
+    code, streams = run(monkeypatch, workspace, "-p", "--no-session", *BASE, "hi")
+    assert code == 1 and streams.stdout == ""
+    assert "run failed with DurableRunFailed" in streams.stderr
+    assert "private" not in streams.stderr
+
+
+def test_the_request_carries_the_ordinary_system_prompt(
+    tmp_path, workspace, monkeypatch, wire
+):
+    (workspace / "AGENTS.md").write_text("Always answer in German.")
+    monkeypatch.setenv(ENV, "1")
+    code, _ = run(
+        monkeypatch,
+        workspace,
+        "-p",
+        "--no-session",
+        *BASE,
+        "--append-system-prompt",
+        "Be brief.",
+        "hi",
+    )
+    assert code == 0
+    body = wire.calls[0][1]["body"]
+    system = body["messages"][0]
+    assert system["role"] == "system"
+    assert "Always answer in German." in system["content"]
+    assert "Be brief." in system["content"]
+    code, _ = run(
+        monkeypatch, workspace, "-p", "--no-session", *BASE, "--no-context-files", "hi"
+    )
+    assert code == 0
+    system = wire.calls[1][1]["body"]["messages"][0]
+    assert "Always answer in German." not in system["content"]
+
+
+# -- SIGKILL cuts of the print writer, recovered by JSON mode ----------------------
+
+
+PRINT_MAIN = r"""
+import os
+os.environ['PIPY_DURABLE_DEFAULT']='1'
+from contextlib import redirect_stdout
+from pipy_harness import cli, headless_durable, product_durable
+event_stream=sys.stdout
+def say(event,**fields):
+    event_stream.write(json.dumps({'event':event,'pid':os.getpid(),**fields})+'\n');event_stream.flush()
+headless_durable.headless_profile=lambda *a,**k:profile
+original_submit=product_durable.DurableBackedProductSession.submit
+def submit(self,content):
+    if cut=='before-admission': barrier(cut)
+    return original_submit(self,content)
+product_durable.DurableBackedProductSession.submit=submit
+wire.names=()
+armed=True
+with (root/'killed-print-output.txt').open('w') as output,redirect_stdout(output):
+    cli.main(['-p','--no-tools','-ne','--cwd',str(root),'--session-dir',str(root/'sessions'),'input'])
+raise AssertionError('required kill barrier absent')
+"""
+PRINT_PROGRAM = PROGRAM.split("async def main():", 1)[0] + PRINT_MAIN
+
+
+def _generation_records(store):
+    with closing(sqlite3.connect(store)) as db:
+        rows = [
+            durable_sqlite._decode(r[0]) for r in db.execute("SELECT record FROM tasks")
+        ]
+    return [row for row in rows if row["kind"] == "pi.generation"]
+
+
+def _requests(root):
+    with closing(sqlite3.connect(root / "effects.sqlite")) as db:
+        return [body for (body,) in db.execute("SELECT body FROM providers")]
+
+
+@pytest.mark.parametrize(
+    "cut",
+    ["before-admission", "admission", "provider-inflight", "provider-receipt", "final"],
+)
+def test_print_writer_killed_then_json_mode_recovers(tmp_path, monkeypatch, cut):
+    """SIGKILL the ordinary print writer at each cut; a fresh process in JSON
+    mode continues the same session. Before admission nothing was accepted;
+    after it the original run settles once before the next input; a stored
+    receipt prevents another request for it; a request cut in flight is
+    charged and sent again (DE17)."""
+    with Child(PRINT_PROGRAM, str(tmp_path), SUPPORT, cut, home=tmp_path) as child:
+        before = child.expect(cut)
+        child.kill_child_only()
+        assert child.wait() == -signal.SIGKILL
+        child.wait_stdout_eof()
+    assert (tmp_path / "killed-print-output.txt").read_text() == ""
+    (store,) = stores(tmp_path / "sessions")
+    sent = {"before-admission": 0, "admission": 0, "provider-inflight": 1}
+    assert before["counts"]["providers"] == sent.get(cut, 1)
+    # The killed writer's profile: its request material lives beside its
+    # auth store, which a recovering profile must name too.
+    recovery = sdk.DurableProviderProfile(
+        SPEC,
+        auth_path=tmp_path / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=CountedWire(tmp_path, ()),
+    )
+    monkeypatch.setattr(headless_durable, "headless_profile", lambda *a, **k: recovery)
+    monkeypatch.setenv(ENV, "1")
+    streams = Streams(monkeypatch)
+    code = cli.main(
+        [
+            "--mode",
+            "json",
+            "-c",
+            *BASE,
+            "--cwd",
+            str(tmp_path),
+            "--session-dir",
+            str(tmp_path / "sessions"),
+            "next",
+        ]
+    )
+    assert code == 0, streams.stderr
+    lines = streams.lines()
+    assert lines[0]["type"] == "session" and lines[-1]["type"] == "agent_settled"
+    assert stores(tmp_path / "sessions") == [store]
+    texts = committed_texts(store, tmp_path, Wire())
+    if cut == "before-admission":
+        assert texts == ["next", "done"]
+        assert counts(tmp_path)["providers"] == 1
+    else:
+        assert texts == ["input", "done", "next", "done"]
+        # One request per input; the in-flight one was charged and resent.
+        resent = 1 if cut == "provider-inflight" else 0
+        assert counts(tmp_path)["providers"] == 2 + resent
+    if cut == "provider-inflight":
+        # DE17: the request cut off in flight was charged and sent again
+        # after its stored backoff (2000 ms base delay), once.
+        first = _generation_records(store)[0]
+        assert first["endedAt"] - first["startedAt"] >= 2000
+        bodies = _requests(tmp_path)
+        assert bodies[0] == "inflight"
+        resent = json.loads(bodies[1])["messages"]
+        assert resent[-1] == {"role": "user", "content": "input"}
+
+
+def test_output_lost_after_the_final_commit_is_reconstructed_without_credentials(
+    tmp_path,
+):
+    """The answer committed before the kill prints from committed state:
+    ``pipy durable resume`` reopens the terminal run without a profile and
+    makes no provider call."""
+    with Child(PRINT_PROGRAM, str(tmp_path), SUPPORT, "final", home=tmp_path) as child:
+        child.expect("final")
+        child.kill_child_only()
+        assert child.wait() == -signal.SIGKILL
+        child.wait_stdout_eof()
+    (store,) = stores(tmp_path / "sessions")
+    sent = counts(tmp_path)
+    import subprocess
+    import sys
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pipy_harness.cli",
+            "durable",
+            "resume",
+            "--store",
+            str(store),
+            "--workspace",
+            str(tmp_path),
+            "--format",
+            "text",
+        ],
+        capture_output=True,
+        timeout=60,
+        env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"},
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == b"done\n" and counts(tmp_path) == sent

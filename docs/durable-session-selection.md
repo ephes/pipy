@@ -3,8 +3,10 @@
 DE44a delivers the shared pieces the ordinary entry points use to choose a
 session once both native JSONL trees and durable SQLite stores live in a
 workspace bucket. The ordinary SDK factories use them since DE44c
-([ordinary SDK](sdk.md#ordinary-sdk-under-the-durable-policy-de44c)); the
-TUI, RPC and headless adapters (DE44d–f) follow, and the released default
+([ordinary SDK](sdk.md#ordinary-sdk-under-the-durable-policy-de44c)), the
+ordinary print and JSON modes since DE44d
+([headless](durable-headless.md#ordinary-print-and-json-under-the-durable-policy-de44d));
+the RPC and TUI adapters (DE44e–f) follow, and the released default
 stays the legacy policy until DE44h. Explicit
 `pipy durable …` commands are unchanged.
 [DE44 work orders](specs/2026-12-09-durable-de44-slices.md)

@@ -5,7 +5,9 @@
 `pipy durable` is an explicitly reserved command family. It selects the native
 durable SDK before legacy argument parsing, signal handling, settings, resources
 or JSONL session resolution. Existing interactive, JSON, RPC and synchronous SDK
-defaults stay unchanged until DE44. No CLI/TypeScript wrapper executes a product
+defaults stay unchanged until DE44 (the ordinary print and JSON modes select a
+durable store under `PIPY_DURABLE_DEFAULT=1` since DE44d; see
+[below](#ordinary-print-and-json-under-the-durable-policy-de44d)). No CLI/TypeScript wrapper executes a product
 request; one native SQLite PathOwner, Session and scheduler remain authoritative.
 
 ```bash
@@ -222,6 +224,77 @@ lock diagnostics; normal supported RW open/close can checkpoint sidecars. No
 blanket byte-preservation or lock-bypass claim follows. Missing/pre-lock refusals
 retain their no-creation contract. See [storage](session-storage.md) and
 [inspection](durable-inspection.md).
+
+## Ordinary print and JSON under the durable policy (DE44d)
+
+The ordinary headless modes (`pipy -p`/`--print`, a prompt on stdin, and
+`--mode json`) read `PIPY_DURABLE_DEFAULT` once and select their session
+with the [ordinary selector](durable-session-selection.md) before any
+executor or session file exists. A value other than `0` or `1` refuses
+before any file is opened.
+
+| Selection | Runs on |
+| --- | --- |
+| New session (plain start, `-c`/`-r` with nothing to continue, a new `--session-id`) under `1` | A new born-durable SQLite store in the workspace bucket (`<timestamp>_<id>.sqlite`) |
+| `--no-session` under `1` | Memory: no session file |
+| An existing durable store (`-c`, non-interactive `-r`, `--session` ID, prefix or path, `--session-id`) under either value | That store, durably |
+| A legacy JSONL tree chosen deliberately, any new session under `0` or unset | The ordinary executor, unchanged |
+
+```bash
+export PIPY_DURABLE_DEFAULT=1
+pipy -p --no-tools -ne --native-provider openai-codex --native-model gpt-6.1-sol 'Summarise the README'
+printf 'Line one\nLine two\n' | pipy -p -c --no-tools -ne
+pipy --mode json -c --no-tools -ne 'And now in one sentence'
+```
+
+Under `1`, `-c` and non-interactive `-r` whose latest session is a legacy
+tree stop with `legacy_choice_required`: reopen it with `--session` or
+migrate it. The run binds the same product as the
+[ordinary SDK](sdk.md#ordinary-sdk-under-the-durable-policy-de44c): one
+input is admitted and driven until it settles (an earlier run a crash left
+open settles first). Print writes the final answer to stdout; a run that
+ends without an answer writes `pipy: run failed with DurableRunFailed: …`
+(the fixed reason code only) to stderr and exits 1. JSON writes the
+ordinary session header line (`id` is the outer session ID, `null` for a
+path-bound store, a fresh one on Memory; `timestamp` is the run's start),
+the committed events through the ordinary automation serializer, then one
+`agent_settled`. Events are written once the submission settles, not while
+it streams, and carry no streamed `message_update` deltas.
+
+The request carries the system prompt the ordinary run builds without
+tools: `--system-prompt`, `--append-system-prompt`, `SYSTEM.md`/
+`APPEND_SYSTEM.md` and workspace instructions under the same project trust
+(`--no-context-files` leaves the instructions out). The profile is the
+CLI's `--native-provider`/`--native-model`, else the settings'
+`defaultProvider`/`defaultModel`, with the ordinary startup thinking level
+(`--thinking`, else `defaultThinkingLevel`, else `medium`, clamped to the
+model) and the settings' retry and transport options. An existing store
+keeps the profile it was created with: another provider, model or thinking
+level refuses before admission.
+
+What the binding cannot keep refuses by name with status 2 before any
+session write or provider call (`… is not supported by a durable ordinary
+session yet; …`): `tools` (pass `--no-tools`: the durable loop has no tool
+budget or malformed-call stop yet; `pipy durable start` runs tools),
+`extensions` (pass `-ne` and no `-e`), `api_key`, `name`, `resume_picker`
+(`-r` on a terminal), `fork` (also a session found only in another
+workspace), `provider` (no catalog model, or the fake provider), and a
+prompt that starts with `/` (`commands`) or holds an `@path`/`@image:`
+reference (`file_references`). Under `0` and unset nothing changes for a
+new session.
+
+After a crash the session is continued like any other: the next `-c` run
+settles the interrupted run once before its own input (a stored provider
+receipt is not requested again; a request cut off in flight is charged and
+sent again under the [retry policy](durable-sleep-retry.md#generation-attempts)).
+An answer committed before the output was written prints again without
+credentials and without a provider call:
+
+```bash
+pipy durable resume --store <bucket>/<timestamp>_<id>.sqlite --workspace . --format text
+```
+
+Limits are listed in the [DE44d work order](specs/2026-12-09-durable-de44-slices.md).
 
 ## Restart limits
 

@@ -56,6 +56,7 @@ from pipy_harness.native.durable.product_values import (
 from pipy_harness.native.file_references import parse_file_references
 from pipy_harness.native.image_attachment import parse_image_references
 from pipy_harness.native.session_selection import Selection
+from pipy_harness.native.settings import SettingsManager
 from pipy_harness.native.workspace_context import (
     default_workspace_instruction_loader,
     empty_workspace_instruction_loader,
@@ -133,6 +134,24 @@ def durable_arguments(
     return provider
 
 
+def refuse_unbound_text(content: str, suffix: str) -> None:
+    """Refuse a prompt the durable binding would not read as the ordinary
+    session does: a command (a leading ``/``) or an ``@path``/``@image:``
+    reference the ordinary parser finds."""
+    if content.startswith("/"):
+        raise DurableOrdinaryUnsupported(
+            "commands",
+            "send the text without a leading '/' (extension commands, "
+            "skills and prompt templates wait for DE36-DE38), " + suffix,
+        )
+    if parse_file_references(content) or parse_image_references(content):
+        raise DurableOrdinaryUnsupported(
+            "file_references",
+            "include the file's text instead of an @path or @image: "
+            "reference (their expansion is not bound), " + suffix,
+        )
+
+
 class _PromptOnly:
     """Names the profile's model for the ordinary prompt composition; never
     called."""
@@ -147,12 +166,20 @@ class _PromptOnly:
 
 
 def ordinary_system_prompt(
-    workspace: Path, profile: DurableProviderProfile, load_context_files: bool
+    workspace: Path,
+    profile: DurableProviderProfile,
+    load_context_files: bool,
+    *,
+    settings: SettingsManager | None = None,
+    system_prompt_source: str | None = None,
+    append_sources: list[str] | None = None,
 ) -> str:
     """The system prompt the ordinary session composes without tools, so a
-    durable request carries the same one (preamble, workspace instructions);
-    settings are absent, so project sources fail closed as in the ordinary
-    session without settings."""
+    durable request carries the same one (preamble, ``--system-prompt`` and
+    ``--append-system-prompt`` sources, workspace instructions). Without
+    ``settings`` project sources fail closed, as in the ordinary session
+    without settings; the CLI passes the settings its trust decision
+    built (DE44d)."""
     adapter = CodingSessionAdapter(
         provider=_PromptOnly(profile),
         tool_registry={},
@@ -161,6 +188,9 @@ def ordinary_system_prompt(
             if load_context_files
             else empty_workspace_instruction_loader
         ),
+        settings_manager=settings,
+        system_prompt_source=system_prompt_source,
+        append_system_prompt_sources=append_sources,
     )
     return adapter.prepare_session_context(workspace).system_prompt
 
@@ -317,18 +347,7 @@ class DurableBackedProductSession(ProductSession):
                 raise TypeError("content must be a str")
             if not content.strip():
                 raise ValueError("content must be nonempty")
-            if content.startswith("/"):
-                raise DurableOrdinaryUnsupported(
-                    "commands",
-                    "send the text without a leading '/' (extension commands, "
-                    "skills and prompt templates wait for DE36-DE38), " + _CREATE,
-                )
-            if parse_file_references(content) or parse_image_references(content):
-                raise DurableOrdinaryUnsupported(
-                    "file_references",
-                    "include the file's text instead of an @path or @image: "
-                    "reference (their expansion is not bound), " + _CREATE,
-                )
+            refuse_unbound_text(content, _CREATE)
             self._settle_abort()
             try:
                 completed = self._drive(content)
@@ -552,4 +571,5 @@ __all__ = [
     "create_ephemeral",
     "open_store",
     "ordinary_system_prompt",
+    "refuse_unbound_text",
 ]

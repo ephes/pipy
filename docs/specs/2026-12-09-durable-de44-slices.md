@@ -605,6 +605,90 @@ call. Missing stdout after commit can be reconstructed from committed state.
 A kill before the provider receipt uses DE17's retry policy and records any
 second request and its possible billing.
 
+*Status (2026-12-10): DE44d implemented for what DE36–DE38 do not block;
+the rest refuses by name.* [Ordinary print and JSON](../durable-headless.md#ordinary-print-and-json-under-the-durable-policy-de44d)
+`headless_durable.run_headless_durable` runs before the ordinary repl
+composition for `-p` and `--mode json`: it reads `PIPY_DURABLE_DEFAULT`
+once, maps the startup flags to `session_request` and calls
+`select_session` (no writer, no write). A SQLite or Memory selection runs
+on DE44c's `DurableBackedProductSession`; every other selection returns to
+the ordinary executor untouched. Tests: `tests/durable/test_ordinary_headless.py`
+(in process on Memory and SQLite; the print writer SIGKILLed in a child
+before and after admission, with a request in flight, after the stored
+provider receipt and after the final commit, then continued by JSON mode
+in another process; the lost output printed again by a credential-free
+`pipy durable resume`). Worker decisions (DE44d):
+
+- *One selector call before the ordinary composition.* The route runs
+  right after the ordinary flag-conflict check and before
+  `_resolve_native_startup_session`, which would create a JSONL tree for a
+  new session. Under `0`, a refusal the ordinary resolver reports itself
+  (`not_found`, `ambiguous`, `aborted`, `invalid`) and a JSONL or no-tree
+  selection fall through unchanged, so released behaviour stays; only an
+  existing durable store changes executor (DE44a: an existing binding
+  wins).
+- *New stores are created here.* A new SQLite selection is published with
+  `create_session_store` (its request template carries the ordinary
+  system prompt) and opened like any store with `expected_binding`, so
+  the writer checks the identity under its lease. A cut between them
+  leaves an empty store, which the next `-c` continues (zero inputs).
+- *Refuse rather than approximate.* Ordinary print loads extensions and
+  binds the built-in tools; the durable binding has neither (DE44c), so a
+  run without `--no-tools` refuses `tools` and one without `-ne` (or with
+  `-e`/extension flags) refuses `extensions`. With no tools and no
+  extensions the ordinary system prompt has no tools or skills section,
+  so skills and prompt templates change nothing but `/` prompts, which
+  refuse `commands`. `--api-key` refuses (a runtime key is not saved for
+  recovery), `--name` and `--fork` wait for DE44a2, `-r` on a terminal
+  refuses `resume_picker` (the two-kind picker is DE44a2).
+- *Profile from the ordinary startup inputs.* `--native-provider`/
+  `--native-model`, else the settings' defaults; the stored `/model`
+  default and the fake provider are not bound (`provider`): the stored
+  default is per-user UI state, and fake has no durable construction.
+  Thinking follows `_startup_thinking_level` and is clamped to the model;
+  retry and transport options come from the settings. Tests replace
+  `headless_profile` (offline injection), as `durable_cli.build_profile`.
+- *Same prompt inputs.* `ordinary_system_prompt` gained the settings and
+  the `--system-prompt`/`--append-system-prompt` sources, so the durable
+  request carries what the ordinary run would send without tools; the
+  CLI resolves trust as a headless ordinary run (nothing asks).
+- *Output.* Print writes the last assistant text of the returned snapshot
+  (committed state); a `provider_failure` goes to stderr as the ordinary
+  `pipy: run failed with <type>: <message>`, status 1. JSON writes the
+  ordinary header, the committed events through
+  `AutomationAgentEventAdapter`, and `agent_settled` once a run started.
+  A store or product refusal is `pipy: durable session unavailable:
+  <code>` (status 1); a selector refusal or a refusal by name is status 2.
+- *Prompt checks first.* `refuse_unbound_text` (moved out of DE44c's
+  `submit`) runs before any store is created, so a refused prompt leaves
+  no empty store.
+- *Limits (documented, not handled).*
+  1. JSON events are written after the submission settles, without the
+     streamed `message_update` deltas (DE44c limit 1). The header's
+     `timestamp` is the run's start, its `id` `null` for a path-bound
+     store and a fresh ID on Memory.
+  2. Default ordinary print (built-in tools, auto-loaded extensions) refuses
+     under `1`; it blocks DE44h until the durable tool budget and
+     malformed-call stop (DE44c limit 8) and extension hosting (DE36–DE38)
+     exist.
+  3. Only the CLI's provider/model or the settings' defaults select the
+     model; a store keeps its bound profile, and another provider, model or
+     thinking level refuses before admission instead of switching.
+  4. SIGINT is not mapped to the durable abort: the interrupt closes the
+     lifetime (DE44c) and ends the process; the next `-c` run settles the
+     interrupted work.
+  5. A recovered earlier run that ends `faulted` (for example its request
+     material is gone) can leave the new input admitted but not run:
+     `submit` reports `durable submission did not settle` (status 1). This
+     is DE44c's settle loop; the durable SDK and `pipy durable inspect`
+     show the state.
+  6. A kill before the provider receipt is recovered by DE17: the request
+     is charged and resent after its stored backoff; the test proves the
+     resent request and the backoff, not a billing record (terminal
+     generation records keep no attempt number).
+  7. `--offline`, `--models`, `--verbose`, `--theme` and the skill and
+     prompt-template flags are accepted and change nothing here.
+
 **DE44e — RPC.** Use the DE43 adapter on ordinary `--mode rpc`. Preserve
 all supported ordinary commands and framing, echo IDs and errors, and add
 stable durable keys to committed events. Test busy steer/follow-up, abort,
