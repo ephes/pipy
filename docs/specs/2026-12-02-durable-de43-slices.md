@@ -48,7 +48,8 @@ Paths are relative to `src/pipy_harness/`.
 | --- | --- | --- | --- |
 | DE43a | Synchronous durable SDK: `create_durable_sync_session`, `open_durable_sync_session`, `DurableSyncSession` with blocking `submit`, `submit_continue`, `resume`, `authorize_retry`, `adjudicate_interrupted`, `submission_status`, `wait_submission`, `inspect`, `completed` and `close`. | DE11–DE19 product surface only | Implemented |
 | DE43b | `pipy durable rpc --store … --workspace …`: ordinary RPC framing and idle commands over one store. | DE43a loop owner; committed event projection | Implemented |
-| DE43c | Busy controls through RPC and both SDKs: `steer`, `follow_up`, `abort`, `abort_retry`, config while running. | Busy product admission over the DE19 inbox; public conversation abort (DE16l); DE25 round abort | Explicit inputs in DE43c2, ordinary inputs in DE43c3, abort in DE43c4 (implemented; retry abort and settings stay refused `incompatible`) |
+| DE43c | Busy controls through RPC and both SDKs: `steer`, `follow_up`, `abort`, `abort_retry`, config while running. | Busy product admission over the DE19 inbox; public conversation abort (DE16l); DE25 round abort | Explicit inputs in DE43c2, ordinary inputs in DE43c3, abort in DE43c4, configuration in DE43c5 (implemented; retry abort stays refused `incompatible`) |
+| DE43c5 | Durable configuration while running and idle: `configure` on both SDKs and the RPC model, thinking, queue-mode, auto-compaction and auto-retry commands. | DE43c4; product settings document; header selection binding | Implemented (model change idle only; see its limits) |
 | DE43d | Read-only viewer (U56) for SDK, RPC and TUI. | Owner decision below (coordinator: A) | Implemented (SDK viewer; RPC and TUI modes in DE43d2) |
 | DE43e | Public host-commit API (Pi `harness.commit`) on the async and sync SDK. | DE18d shared admission | Implemented |
 | DE43f | Tool output across modes: `bash` and nested output, tool progress, subagent calls in RPC events and the SDK view. | DE24 nested output, DE25 scheduler, DE26 tool progress, DE31 subagents | Implemented (RPC `bash` record and committed tool output in DE43f; progress, nested and subagent calls in DE43f2) |
@@ -411,6 +412,7 @@ Decided in the slice:
    model change needs a new header selection binding (the header pins the
    profile's selection); that is its own slice (DE43c5), not a patch here.
    Refusals commit nothing, so there is no SIGKILL acceptance for them.
+   Superseded by DE43c5 (below).
 9. **TUI.** Escape in the durable TUI still shows its notice; wiring it to
    `abort()` is a DE42 follow-up (the row there is unblocked).
 
@@ -469,6 +471,124 @@ two-sided SIGKILL acceptance for each newly effective control.
   Queue modes, auto-compaction and auto-retry need durable product settings
   read at the corresponding execution boundary. These controls refuse
   `incompatible` while running and idle.
+
+#### DE43c5 — durable configuration while running and idle (implemented)
+
+DE43c4 decision 8 left `configure` and the RPC model, thinking, queue-mode,
+auto-compaction and auto-retry commands refused `incompatible`. DE43c5 makes
+them effective.
+
+What Pi does (Pi durable 1.5.0 at `f9a26365` and the ordinary coding agent's
+RPC as the reference for the commands):
+
+| Command | Pi while running | Pi while idle | Durable pipy (DE43c5) |
+| --- | --- | --- | --- |
+| `set_model` / `cycle_model` | Accepted; `Conversation.configure` writes `pi.agent.model` in one commit, the generation reads it at its next prepare | Accepted, same | Idle: accepted, one commit rebinds the header selection. Running: `busy` (limit 1) |
+| `set_thinking_level` / `cycle_thinking_level` | Accepted; `pi.agent.thinkingLevel`, read at the next prepare | Accepted, same | Accepted; the settings document, read at the next prepare |
+| `set_steering_mode` / `set_follow_up_mode` | Accepted; `HarnessSettings` are read at every resolution, so the next inbox boundary uses them | Accepted, same | Accepted; the settings document, read inside each inbox boundary's commit |
+| `set_auto_compaction` | Accepted; `settings.compaction` read at the next prepare | Accepted, same | Accepted; the settings document, read at the next prepare (threshold) |
+| `set_auto_retry` | Accepted; `settings.retry` read at the next failed attempt | Accepted, same | Accepted; the settings document, read when the next failed attempt is charged |
+
+Decided in the slice:
+
+1. **One product settings document.** `pipy.product.settings` (session
+   scope, version 1, a JSON object) holds the fields a host set:
+   `steeringMode`, `followUpMode`, `autoCompaction`, `autoRetry`,
+   `thinkingLevel`. An absent field follows the host (the profile and the
+   `settings` source). `configure` writes it in one commit with nothing else;
+   a refused call writes nothing. Session scope, because Pi's `HarnessSettings`
+   are harness-wide: a task-owned child conversation's boundaries follow the
+   same queue modes. Reason for one document instead of `pi.agent`: native
+   `pi.agent` is read only with an agent source (DE21c) and stores no queue
+   or policy fields.
+2. **Where each field is read.** Queue modes: inside each inbox boundary's
+   commit (`inbox.prepare_boundary` reads the document when it is stored),
+   so a boundary in this process, in the next one and after a SIGKILL reads
+   the committed modes and no product has to be open. Thinking, auto-retry
+   and auto-compaction: the product reads the document at open and after its
+   own `configure` commit, and hands the committed values to the generation
+   through getters read at prepare (thinking level, compaction threshold)
+   and when a failed attempt is charged (retry). One writer per store (the
+   lease) makes that copy the committed state. A prepared request keeps the
+   level it was prepared with (its checkpoint), so a change never alters a
+   request in flight, also across a SIGKILL.
+3. **Model through a new header selection binding.** `configure(profile=…)`
+   with a profile for another provider/model: under the product control,
+   with every task of the store terminal and nothing executing, one commit
+   replaces the header's `selection` and `template` (the old template with
+   the new provider and model) and appends the previous binding to the
+   header's `bindings` list with `through`, the newest task ID then. A
+   generation up to `through` validates against the binding it was seeded
+   with (by its run: a run's generations, retries included, keep the
+   binding of the run's first generation), later ones against the current
+   one. Then the product takes the new
+   profile and, when its scheduler is open, rebinds the three built-in
+   definitions (generation, tool, compaction) with the new recovery catalog
+   (`definition_publication.rebind_builtins`, refused while the scheduler
+   runs anything). The same profile again writes nothing. Openers that
+   predate `bindings` refuse such a store `incompatible` (they would check
+   old runs against the new template). A reopen names a profile for the
+   current selection, as before (`incompatible` otherwise).
+4. **Thinking level.** Pi's levels (`off` … `max`), `invalid_request`
+   otherwise. Stored as given and mapped per request like the profile's own
+   level (`map_thinking_level`: a level the model lacks sends no reasoning).
+   The effective level is the document's, else the profile's, else `off`.
+5. **SDK surface.** `configure(*, profile=None, thinking=None,
+   steering_mode=None, follow_up_mode=None, auto_compaction=None,
+   auto_retry=None)` on `DurableProductSession` and `DurableSyncSession`
+   (`None` keeps a field); other options refuse `incompatible`, a bad value
+   `invalid_request`, before any write. `configuration()` returns the
+   effective `DurableConfiguration` (provider, model, thinking level, queue
+   modes, auto-compaction, auto-retry). A read-only viewer refuses
+   `configure` `read_only` (unchanged).
+6. **RPC.** `set_steering_mode`, `set_follow_up_mode`,
+   `set_auto_compaction`, `set_auto_retry` and `set_thinking_level` take
+   the ordinary arguments and answer with the ordinary error text for a bad
+   one. `set_thinking_level` and `cycle_thinking_level` write a
+   `thinking_level_changed` event after the response when the level
+   changed; `cycle_thinking_level` answers `null` for a model without
+   reasoning and cycles `available_thinking_levels` otherwise. `set_model`
+   builds the profile for `provider`/`modelId` from the catalog as the
+   command line does (unknown: `unknown provider/model`) and answers
+   `{provider, id}`. `cycle_model` cycles the catalog's models with
+   configured auth in catalog order and answers `{model, thinkingLevel,
+   isScoped: false}`, or `null` with fewer than two. `get_state` reports the
+   effective configuration. Refusals keep the `DurableProductError` code as
+   the error string.
+
+Limits (refused with a documented reason, owned by a later slice):
+
+1. **A model change while a run or any task is live** refuses `busy`
+   without a write. Pi applies it at the next prepare; native generations
+   and tool tasks validate the header's run binding at every phase, and a
+   reopened run must find the selection its prepared request used, so a
+   mid-run switch needs a generation that rebinds its provider and a
+   recovery that keeps both selections — recovery machinery, not a setting.
+2. **`abort_retry`** keeps refusing `incompatible` (DE43c4 decision 7).
+3. **The compaction's own summary request** keeps the profile's thinking
+   level; only generations read the document's.
+4. **A retry of a run seeded before a model change** refuses
+   `incompatible` before writing: its retried request names the old model,
+   which the rebound generation definition cannot send.
+5. **The read-only viewer** reports `thinkingLevel` `null` and the default
+   queue modes as before; it does not read the settings document.
+
+Acceptance (`tests/durable/test_product_configure.py`, Memory and SQLite
+through the `stores` fixture; `test_product_configure_modes.py`, SQLite):
+follow-up mode `all` set while a run holds places both queued follow-ups in
+one successor run (default: one at a time), steering mode `all` the same
+for two steers, both kept by a reopen; thinking set idle reaches the next request
+and survives a reopen, set while the provider request runs leaves that
+request unchanged and reaches the next turn; auto-retry off ends a failing
+run after one attempt; auto-compaction on starts the threshold compaction the
+default leaves off; a model change idle sends the next run to the new model,
+keeps the old run readable, refuses its retry `incompatible`, refuses `busy` while a
+run is live with nothing written, refuses a reopen with the old profile;
+`configuration()` and every bad value; the sync SDK from another thread
+while a run executes; RPC every command running and idle with `get_state`
+and the ordinary errors; SIGKILL before and after the `configure` commit
+through RPC and the sync SDK (before: the next process uses the old values;
+after: the new ones, at its first boundary).
 
 ### DE43d — read-only viewer (U56)
 
