@@ -114,7 +114,7 @@ def _memory_cut(root: Path, image: Any) -> Any:
     wire = Held()
     store = MemoryStorage()
     with store._lock:
-        store._state = image
+        store._state = image.detached()
     session = Session(store)
     task = definition(root, wire, retry=FAST)
     scheduler = TaskScheduler(session, [task], restart_limit=5)
@@ -123,7 +123,7 @@ def _memory_cut(root: Path, image: Any) -> Any:
     try:
         assert wire.entered.wait(TIMEOUT)
         with store._lock:
-            cut = store._state
+            cut = store._state.detached()
     finally:
         wire.release.set()
         try:
@@ -147,7 +147,7 @@ class Store:
             backend = MemoryStorage()
             if self.image is not None:
                 with backend._lock:
-                    backend._state = self.image
+                    backend._state = self.image.detached()
         return Session(backend if wrap is None else wrap(backend), **options)
 
     def keep(self, session: Session) -> None:
@@ -155,7 +155,7 @@ class Store:
             raw = session._owner._backend
             assert isinstance(raw, MemoryStorage)
             with raw._lock:
-                self.image = raw._state
+                self.image = raw._state.detached()
         session.close(timeout=TIMEOUT)
 
     def cut(self) -> None:
