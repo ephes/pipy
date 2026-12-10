@@ -1128,6 +1128,21 @@ The phase ran over a verified reference (Node 26.13.0 from the official
 against the release's `SHASUMS256.txt`, unpacked in the worker's folder):
 `scripts/durable_codemode_output_comparison.py` exited 0.
 
+DE37d review (Codex `gpt-6.2-sol`, high; round 1 cumulative over the
+slice): round 1 ISSUES (the reference receipt checks were too weak; the
+half-pair exception covered every string; the label error was pinned
+through the formatter's own `one_line`; the fixture masked output
+directories loosely; the cut traces lack the new fields; 31 cases, not
+30), round 2 ISSUES (receipt cases not checked; an image block's text was
+masked; the path masking ran over serialized JSON), round 3 ISSUES (the
+dependency inventory and the parent pins were no longer checked; a
+malformed receipt exited 1), round 4 ISSUES, not converging (inventory
+shapes, a float schema version, paths outside the snapshot): the
+reference check became one strict validator up front, round 5 ISSUES, not
+converging (a linked snapshot, a pipe as receipt, runtime errors exiting 1
+fixed; the shared attestation's auxiliary names recorded as a limit,
+decision 47), round 6 CLEAN.
+
 ## Expected declared differences to Pi
 
 | Difference | Pi | Pipy | Owner |
