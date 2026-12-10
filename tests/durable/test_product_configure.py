@@ -575,9 +575,10 @@ def test_a_change_classified_before_a_rebind_commits_takes_the_rebind(tmp_path):
                 profile=make_profile(tmp_path, wire, OTHER),
                 follow_up_mode="one-at-a-time",
             )
-            assert not await product._store_settings(
+            outcome = await product._store_settings(
                 {"followUpMode": "all"}, first._selection
             )
+            assert outcome == "rebind"
             assert await settings_document(product) == {"followUpMode": "one-at-a-time"}
             await product.configure(profile=first, follow_up_mode="all")
             configured = await product.configuration()
@@ -586,10 +587,10 @@ def test_a_change_classified_before_a_rebind_commits_takes_the_rebind(tmp_path):
     asyncio.run(asyncio.wait_for(run(), 30))
 
 
-def test_configure_calls_take_effect_in_call_order(tmp_path):
-    """A call naming the bound model A starts while a change to B is held
-    before its commit; once B commits, the pending call restores A with its
-    settings (two serial steps, in call order)."""
+def test_a_change_held_before_its_commit_stays_atomic(tmp_path):
+    """A change to B with its follow-up mode is held before its commit while
+    a change naming the bound A with another mode completes: the result is
+    one of the two serial orders, never B with A's mode."""
 
     async def run():
         wire = Script()
@@ -605,21 +606,42 @@ def test_configure_calls_take_effect_in_call_order(tmp_path):
 
             product._paused_commit = gated
             to_b = asyncio.create_task(
-                product.configure(profile=make_profile(tmp_path, wire, OTHER))
+                product.configure(
+                    profile=make_profile(tmp_path, wire, OTHER),
+                    follow_up_mode="one-at-a-time",
+                )
             )
             try:
                 await held.wait()
-                back = asyncio.create_task(
-                    product.configure(profile=first, follow_up_mode="all")
-                )
-                await asyncio.sleep(0.05)
-                assert not back.done()
+                await product.configure(profile=first, follow_up_mode="all")
             finally:
                 release.set()
-            await asyncio.gather(to_b, back)
+            await to_b
             configured = await product.configuration()
-            assert (configured.model, configured.follow_up_mode) == ("gpt-test", "all")
-            header = await product._read(product._header)
-            assert header["selection"][:2] == ["openai", "gpt-test"]
+            assert (configured.model, configured.follow_up_mode) == (
+                "gpt-other",
+                "one-at-a-time",
+            )
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+
+
+def test_settings_reach_the_store_while_a_model_change_waits(tmp_path):
+    """A model change that waits for the control (a finishing holder) does
+    not hold up settings-only calls."""
+
+    async def run():
+        wire = Script()
+        async with await create(tmp_path, wire) as product:
+            async with product._control:
+                to_b = asyncio.create_task(
+                    product.configure(profile=make_profile(tmp_path, wire, OTHER))
+                )
+                await asyncio.sleep(0.05)
+                assert not to_b.done()
+                await asyncio.wait_for(product.configure(auto_retry=False), 5)
+                assert (await product.configuration()).auto_retry is False
+            await to_b
+            assert (await product.configuration()).model == "gpt-other"
 
     asyncio.run(asyncio.wait_for(run(), 30))

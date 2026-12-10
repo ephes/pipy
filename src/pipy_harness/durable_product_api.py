@@ -508,8 +508,6 @@ class DurableProductSession:
         follow_settings(session, self._adopt_settings)
         # A model change's profile, taken when its header commit publishes.
         self._rebinding: DurableProviderProfile | None = None
-        # ``configure`` calls take effect one at a time, in call order.
-        self._configuring = asyncio.Lock()
         follow_settings(session, self._adopt_binding, HEADER.kind)
         # DE29h: the compaction policy source (product default: Pi's values
         # with ``enabled: false``), never persisted; the stored
@@ -2524,19 +2522,18 @@ class DurableProductSession:
         if profile is not None and self._profile is None:
             raise DurableProductError("profile_required")
         selection = None if profile is None else profile._selection
-        async with self._configuring:
-            # One commit decides against the committed header: the settings
-            # when no model or the bound one is named (writing nothing else).
-            if await asyncio.shield(
-                self._spawn(lambda: self._store_settings(fields, selection))
-            ):
-                return
+        # One commit decides against one committed revision: the settings
+        # when no model or the bound one is named, ``busy`` for another model
+        # while anything is live, else the rebind. A holder of the control
+        # whose work is all terminal (a finishing resume) is waited for; the
+        # rebind's own commit decides again.
+        outcome = await asyncio.shield(
+            self._spawn(lambda: self._store_settings(fields, selection))
+        )
+        if outcome == "busy":
+            raise DurableProductError("busy")
+        if outcome == "rebind":
             assert profile is not None
-            # Another model: refused at once while anything is live; a holder
-            # of the control whose work is all terminal (a finishing resume)
-            # is waited for, and the check repeats under the control.
-            if await self._read(self._live_tasks):
-                raise DurableProductError("busy")
             await self._owned(lambda: self._rebind_model(profile, fields))
 
     def _live_tasks(self) -> bool:
@@ -2564,22 +2561,23 @@ class DurableProductSession:
 
     async def _store_settings(
         self, fields: Tree, selection: tuple[str, ...] | None
-    ) -> bool:
-        """One commit: ``fields`` when ``selection`` is none or the header's;
-        ``False`` (nothing written) for another model."""
+    ) -> str:
+        """One commit: ``"stored"`` (``fields`` written) when ``selection``
+        is none or the header's; for another model nothing is written and
+        it is ``"busy"`` while any task is live, else ``"rebind"``."""
 
-        async def write(tx: AsyncTx) -> bool:
+        async def write(tx: AsyncTx) -> str:
             if selection is not None and self._header()["selection"] != list(selection):
-                return False
+                return "busy" if self._live_tasks() else "rebind"
             if fields:
                 await self._write_settings(tx, fields)
-            return True
+            return "stored"
 
         try:
-            stored: bool = await self._session.acommit(write)
+            outcome: str = await self._session.acommit(write)
         except Exception as error:  # noqa: BLE001 - payload-free refusals
             raise self._product_error(error) from None
-        return stored
+        return outcome
 
     async def _rebind_model(
         self, profile: DurableProviderProfile, fields: Tree

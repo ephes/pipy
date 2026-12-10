@@ -530,13 +530,16 @@ Decided in the slice:
    rebinds the three built-in
    definitions (generation, tool, compaction) with the new recovery catalog
    (`definition_publication.rebind_builtins`, refused while the scheduler
-   runs anything). A product's `configure` calls take effect one at a
-   time, in call order (one lock), each decided against the committed
-   header: its first commit stores the settings when no profile or the
-   bound selection's is named (writing no binding, keeping the bound
-   profile); for another selection it writes nothing, refuses `busy` while
-   anything is live and otherwise rebinds under the control, whose commit
-   rechecks both. Openers that
+   runs anything). Each `configure` call is atomic, decided against one
+   committed revision: its first commit stores the settings when no
+   profile or the bound selection's is named (writing no binding, keeping
+   the bound profile); for another selection it writes nothing and refuses
+   `busy` while any task is live, else it rebinds under the product
+   control, whose commit decides the same way again. Concurrent calls take
+   effect in some serial order, not necessarily call order; a rebind waits
+   for a control holder (a finishing resume) without holding up
+   settings-only calls, and, like every owned product operation, a
+   cancelled caller does not withdraw a change already started. Openers that
    predate `bindings` refuse such a store `incompatible` (they would check
    old runs against the new template). A reopen names a profile for the
    current selection, as before (`incompatible` otherwise).
