@@ -2437,9 +2437,9 @@ durability claims and the full list of differences are in
 ## Telemetry comparison (DE39f)
 
 Phase `telemetry-v1` attests the Pi side:
-`scripts/durable_telemetry_comparison.py` takes a complete, verified
-reference run of this repository's reference manifest whose inventories
-list every snapshot file (each verified), copies the recording setup file
+`scripts/durable_telemetry_comparison.py` takes a reference run the
+parent's `attest_reference` verifies, whose inventories list every snapshot
+file (each verified) and whose links stay inside the snapshot, copies the recording setup file
 `scripts/durable_reference/telemetry_setup.ts` and its Vitest config into
 its snapshot, runs Pi durable's own
 `harness-telemetry.test.ts`, `harness-telemetry-options.test.ts` and

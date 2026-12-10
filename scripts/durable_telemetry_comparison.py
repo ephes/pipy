@@ -148,51 +148,37 @@ def manifest() -> dict[str, Any]:
 RUNNER = "node_modules/vitest/vitest.mjs"
 
 
-def _receipt(reference: Path) -> dict[str, Any]:
-    """The reference run's receipt, refused unless it is the complete,
-    verified run of the parent manifest: every required case ran and was
-    equal, under this repository's reference manifest and adapters."""
-    receipt = o.load(reference / "run.json")
-    parent = o.manifest()
-    required = [case["id"] for case in parent["cases"]]
-    cases = receipt.get("cases") if type(receipt) is dict else None
-    if (
-        type(receipt) is not dict
-        or receipt.get("schema_version") != 2
-        or receipt.get("status") != "reference-verified"
-        or receipt.get("complete") is not True
-        or receipt.get("reference") != parent["reference"]
-        or receipt.get("runtime") != o.contract.RUNTIME
-        or receipt.get("manifest_sha256") != o.sha(o.FIXTURES / "manifest.json")
-        or receipt.get("adapters") != parent["adapters"]
-        or receipt.get("required_cases") != required
-        or type(cases) is not list
-        or [case.get("id") if type(case) is dict else None for case in cases]
-        != required
-        or any(case.get("equal") is not True for case in cases)
-    ):
-        raise o.EvidenceError("Verified pinned reference required")
-    return receipt
-
-
 def _files(snapshot: Path) -> set[str]:
-    """Every file in the snapshot (symlinked directories not followed)."""
+    """Every file in the snapshot. A symlink, to a file or a directory, must
+    resolve to an existing entry inside the snapshot, so a symlinked
+    directory's files are listed under its target (workspace links are
+    checked against the lockfile by ``installed_dependencies``)."""
+    root = snapshot.resolve()
     found = set()
-    for root, _dirs, names in os.walk(snapshot):
+    for parent, dirs, names in os.walk(snapshot):
+        for name in [*dirs, *names]:
+            path = Path(parent) / name
+            if path.is_symlink():
+                target = path.resolve()
+                if not target.is_relative_to(root) or not target.exists():
+                    raise o.EvidenceError("Reference link escapes the snapshot")
         for name in names:
-            found.add(str((Path(root) / name).relative_to(snapshot)))
+            found.add(str((Path(parent) / name).relative_to(snapshot)))
     return found
 
 
 def verified_snapshot(reference: Path, sources: dict[str, str]) -> Path:
-    """The snapshot of a complete, verified pinned reference run whose
+    """The snapshot of a pinned reference run the parent attests whose
     inventories (sources, installed dependencies, the reference adapters)
     list every file the snapshot holds, the pinned Pi sources at the
     manifest's digests and the Vitest runner among them, each verified at
     its digest: nothing a test run can import is unverified."""
 
     reference = reference.resolve()
-    receipt = _receipt(reference)
+    # The parent's own attestation: the run's identity, every case's result,
+    # traces, projections, fixtures, module resolutions and commands, the
+    # archive, sources, adapters and installed dependencies.
+    receipt = o.acceptance.attest_reference(o, reference, o.manifest(), o.FIXTURES)
     snapshot = reference / "snapshot"
     inventories = []
     for filename, field in [

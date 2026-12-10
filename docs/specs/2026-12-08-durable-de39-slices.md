@@ -935,11 +935,13 @@ delivered revision's gates.
   (`storage-memory-v1`, `storage-sqlite-v1`). The acceptance's scenario
   bullet and decision 12 are revised accordingly (review 2): Pi's SQLite
   telemetry is not captured.
-- **A complete reference** (review 2): the reference receipt must be the
-  complete, verified run of this repository's reference manifest (every
-  required case equal, its manifest and adapters), and its source,
-  dependency and adapter inventories must list exactly the snapshot's
-  files, each verified, so nothing Vitest imports is unverified. Vitest's
+- **A complete reference** (reviews 2 and 3): the parent's own
+  `attest_reference` verifies the reference run (identity, every case's
+  result and evidence, archive, sources, adapters, installed dependencies
+  and their workspace links); the source, dependency and adapter
+  inventories must list exactly the snapshot's files, each verified, and
+  every symlink must resolve inside the snapshot, so nothing Vitest
+  imports is unverified. Vitest's
   results must name the three files under the snapshot's
   `packages/durable`.
 - **Native runs each case's steps** (`telemetry_comparison_native.py`),
