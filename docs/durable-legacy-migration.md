@@ -41,9 +41,12 @@ pipy durable migrate reverse --session 0b7c --workspace . --format json
   given by path from another workspace and a tree outside the bucket
   (also through a symbolic link in it) refuse `foreign_workspace`. The
   command passes the resolved bucket path, so that is the source a stage
-  records, and `validate` and `activate` require the stage to have
-  recorded exactly that path (`destination stages another source`
-  otherwise, for example after the tree moved to another bucket). The session ID found here is passed to the DE41
+  records, and `validate` and `activate` require the stage (and a
+  repeated `activate` the route) to have recorded exactly that path
+  (`destination stages another source` otherwise, for example after the
+  tree moved to another bucket or was renamed) and, under the fence, that
+  path still to be the file's own path (`native session path is not the
+  selected tree` when an entry on it became a symbolic link). The session ID found here is passed to the DE41
   call, which refuses `native session identity changed` when the tree at
   that path holds another session by the time it takes the fence. A
   born-durable store refuses `not_legacy` (it has

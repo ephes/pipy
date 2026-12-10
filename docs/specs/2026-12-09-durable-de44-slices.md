@@ -436,7 +436,16 @@ Worker decisions (DE44b):
   4. Discovery is DE44a's snapshot: a session changed during the lookup
      may resolve to a tree DE41 then refuses (`source changed`, `not
      migrated`, `selects another store`), and nothing is written then.
-  5. Only `select_legacy_session`, not the ordinary entry points, uses the
+  5. Paths are checked, not held: under the fence the command's resolved
+     tree path must still resolve to itself and equal the stage's (and a
+     repeated activation's route's) recorded source, but a bucket entry
+     replaced by a link or another file between that check and DE41's read
+     is read as what the path then names. Only another process of this
+     user writing its private sessions directory can do that (the class
+     of DE44a limit 2); the identity checks still refuse another session.
+     *(Review round 4: the in-fence path check and the exact source on the
+     repeated activation; no descriptor-based reading was added.)*
+  6. Only `select_legacy_session`, not the ordinary entry points, uses the
      new store; the ordinary TUI, RPC, SDK and headless adapters open it
      from DE44c–f on (today: `pipy durable tui --store` and the SDKs).
 

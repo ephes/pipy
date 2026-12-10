@@ -901,3 +901,46 @@ def test_reverse_repeats_beside_a_hard_link_of_the_frozen_tree(tmp_path, capsys)
     retry = migrate(capsys, "reverse", IDENTITY, workspace)
     assert back["generation"] == retry["generation"] == 2
     assert retry["selected"] == "jsonl"
+
+
+def test_bucket_entry_swapped_for_a_link_after_lookup_is_refused(
+    tmp_path, capsys, monkeypatch
+):
+    """The command's resolved path must still be the file's own path under
+    the fence: an entry replaced by a symbolic link since the lookup refuses."""
+    import pipy_harness.native.session_migration as migration
+
+    source, workspace = rich_in_bucket(tmp_path)
+    for action in ("stage", "validate"):
+        migrate(capsys, action, IDENTITY, workspace)
+    outside = tmp_path / "outside.jsonl"
+    real = migration.claim_identity
+
+    def swapped(identity, **kwargs):
+        os.replace(source, outside)
+        source.symlink_to(outside)
+        return real(identity, **kwargs)
+
+    monkeypatch.setattr(migration, "claim_identity", swapped)
+    refused = migrate(capsys, "activate", IDENTITY, workspace, expect=1)
+    assert refused["error"] == (
+        "Durable migration refused: refused: "
+        "native session path is not the selected tree\n"
+    )
+    assert read_route(IDENTITY) is None
+
+
+def test_repeated_activation_needs_the_recorded_tree_itself(tmp_path, capsys):
+    source, workspace = rich_in_bucket(tmp_path)
+    for action in ("stage", "validate", "activate"):
+        migrate(capsys, action, IDENTITY, workspace)
+    route = read_route(IDENTITY)
+    renamed = source.with_name("renamed.jsonl")
+    os.replace(source, renamed)
+    source.symlink_to(renamed)
+    for action in ("validate", "activate"):
+        refused = migrate(capsys, action, IDENTITY, workspace, expect=1)
+        assert refused["error"] == (
+            "Durable migration refused: refused: destination stages another source\n"
+        )
+    assert read_route(IDENTITY) == route

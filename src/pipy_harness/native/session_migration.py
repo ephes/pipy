@@ -185,6 +185,13 @@ def _identity_of(source: Path, expected: str | None) -> str:
     return identity
 
 
+def _require_exact(given: Path) -> None:
+    """Under the fence: ``given`` is still the resolved path of its file
+    (no symbolic link replaced an entry on the way since it was selected)."""
+    if _source_path(given) != given:
+        raise LegacyMigrationError("native session path is not the selected tree")
+
+
 def _require_identity(source: Path, identity: str) -> None:
     """Under the fence: the tree at ``source`` still names ``identity``.
 
@@ -524,10 +531,13 @@ def validate_staged_session(
     native context projections are then compared. No record is written on
     either side; an open writer raises ``LegacyWriterBusy``.
     """
+    given = source
     source, destination, identity = _paths_of(
         source, destination, workspace, expected_identity
     )
     with claim_identity(identity, exclusive=True):
+        if exact_source:
+            _require_exact(given)
         snapshot = _fenced_snapshot(source, identity, workspace)
         storage = _open_stage(destination)
         try:
@@ -607,14 +617,19 @@ def activate_staged_session(
     native writers of the identity are refused from then on. Repeating the
     activation of the same stage returns the published route.
     """
+    given = source
     source = _source_path(source)
     destination = _destination(destination)
     if not isinstance(workspace, Path):
         raise LegacyMigrationError("workspace must be a path")
     identity = _identity_of(source, expected_identity)
     with claim_identity(identity, exclusive=True):
+        if exact_source:
+            _require_exact(given)
         current = _current_route(identity)
         if current is not None and current.store == "sqlite":
+            if exact_source and current.source != str(source):
+                raise LegacyMigrationError("destination stages another source")
             if current.path != str(destination) or not same_file(
                 source, current.source
             ):
