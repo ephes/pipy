@@ -3023,6 +3023,7 @@ async def open_durable_product_session(
         settings=settings,
         expected_binding=expected_binding,
         on_report=None,
+        require_bound_tools=_require_bound_tools,
     )
 
 
@@ -3047,6 +3048,7 @@ async def _open_session(
     settings: SettingsSource = None,
     expected_binding: Binding | None = None,
     on_report: OnReport | None,
+    require_bound_tools: bool = False,
 ) -> DurableProductSession:
     _agent_option(agent)
     product_settings(settings)
@@ -3067,7 +3069,7 @@ async def _open_session(
         def validate(tx: SyncTx) -> int:
             value = header(session._owner.storage, path, workspace)
             require_binding(value, path, expected_binding)
-            _bound_tools(value, tool, _require_bound_tools)
+            _bound_tools(value, tool, require_bound_tools)
             seeding.extend(_seeding(session._owner.storage, value, path))
             # DE43c5: the stored settings, read at open.
             configured.update(stored_settings(session._owner.storage))
