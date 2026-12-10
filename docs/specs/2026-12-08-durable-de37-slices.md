@@ -853,6 +853,24 @@ Implementation choices, recorded without an owner question:
     added (owner DE37d), and DE37b's `error-property-spelling` and
     `call-rows` stand beside it, the same in both codemode manifests.
 
+Host-Python matrix (DE35 decision 33, on the slice's last tree; the
+prelude changed in its first commit only): the DE35a
+(`tests/test_native_codemode_deterministic.py`), DE35b, DE35c and DE36
+test files (`test_durable_codemode_tool.py`, `_replay`, `_release`,
+`_divergence`, `_closing`, both codemode fixture tests and the replay
+stress test), `test_durable_codemode_store.py` and
+`test_durable_codemode_mapping.py` pass under CPython 3.11.15, 3.12.15,
+3.13.12, 3.14.10 and 3.15.2 (`uv run --python 3.1x`, each in its own
+environment, wasmtime 49.0.0), 2026-12-10: 524 passed and the two
+Pi-source checks skipped under 3.13–3.15; under 3.11 and 3.12 523 passed
+and also the `os.waitid` case skipped (it needs Python 3.13 on macOS).
+
+DE37b review (Codex `gpt-6.2-sol`, high): round 1 ISSUES (calls the run
+accepted but never answered were missing from an early refusal's rows; a
+tool diagnostic matching the Harness reason was dropped; the reply-limit
+case was not replayed), round 2 ISSUES (the replay fixture's fingerprint
+divergence rows depended on timing), round 3 CLEAN.
+
 ## DE37c acceptance
 
 `tests/durable/test_durable_codemode_output.py`, Memory and SQLite, with a
