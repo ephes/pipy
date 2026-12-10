@@ -520,33 +520,43 @@ def test_another_profile_refuses_before_admission(
 
 
 def test_continuing_applies_this_invocations_thinking_level(
-    tmp_path, workspace, monkeypatch, wire
+    tmp_path, workspace, monkeypatch
 ):
     """As an ordinary ``-c --thinking``: the store binds provider, model and
-    API; the thinking level is the invocation's."""
+    API; the thinking level is the invocation's. The real profile builder
+    resolves ``--thinking``; only its transport is replaced."""
     reasoning = NativeModelSpec(
         "openai", "gpt-test", "Test", "openai-completions", reasoning=True
     )
+    built = headless_durable.headless_profile
+    wire = Wire()
+
+    def offline(args, root, settings):
+        level = built(args, root, settings)._driver.thinking
+        return profile(tmp_path, wire, reasoning, level)
+
+    monkeypatch.setattr(headless_durable, "headless_profile", offline)
     monkeypatch.setenv(ENV, "1")
-    for level, text in (("low", "first"), ("high", "second")):
-        monkeypatch.setattr(
-            headless_durable,
-            "headless_profile",
-            lambda *_a, _l=level, **_k: profile(tmp_path, wire, reasoning, _l),
+    model = ["--native-provider", "openai", "--native-model", "gpt-6.1-sol"]
+    for extra, level, text in (([], "low", "first"), (["-c"], "high", "second")):
+        code, streams = run(
+            monkeypatch,
+            workspace,
+            "-p",
+            *extra,
+            *model,
+            "--thinking",
+            level,
+            *BASE,
+            text,
         )
-        extra = ["-c"] if text == "second" else []
-        code, streams = run(monkeypatch, workspace, "-p", *extra, *BASE, text)
         assert code == 0, streams.stderr
     efforts = [json.dumps(kwargs, default=str) for _url, kwargs in wire.calls]
     assert '"reasoning_effort": "low"' in efforts[0]
     assert '"reasoning_effort": "high"' in efforts[1]
     (store,) = stores(tmp_path)
-    assert committed_texts(store, workspace, wire) == [
-        "first",
-        "done",
-        "second",
-        "done",
-    ]
+    texts = committed_texts(store, workspace, wire)
+    assert texts == ["first", "done", "second", "done"]
 
 
 def test_an_explicit_input_runtime_is_validated_as_ordinary_startup(

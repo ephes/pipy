@@ -542,7 +542,9 @@ owner and reopened again by the ordinary SDK). Worker decisions
   committed outcome and reason only (`aborted` is no failure).
 - *Observer.* After each submission the committed facts project through
   `CommittedEventProjection` once; history committed before the lifetime is
-  not replayed, as an ordinary reopen emits nothing for restored history.
+  not replayed, as an ordinary reopen emits nothing for restored history,
+  except a run an earlier lifetime left open: it is projected again from
+  its start, so its events stay balanced (DE44d review round 7).
   A committed shape the projection cannot show (a fork's inherited
   history) stops observer events with one notice to `diagnostic_sink`, as
   `pipy durable rpc` does; nothing is refused after the writer opened
