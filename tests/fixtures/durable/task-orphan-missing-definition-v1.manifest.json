@@ -3,10 +3,10 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "1c56a21884abff1e6a9ee1c6cea8740782c7b50e9505f1c2d6b6a5fddec8e9c9"
+    "definition_publication": "81822234c05c1b4bc601ee79f8d9e6189af935069151a1e07fce8ea2bfcfbc8f"
   },
   "closure": {
-    "CHANGELOG.md": "51d9585dd861cb731c882dcfaa5f5b8ff7d53acf06cf18dc463adfb4ef202353",
+    "CHANGELOG.md": "cfd6d5630b0a07a2cbf555237bb5963ea661bfa44cfefb3dcc5109baca072b68",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -29,7 +29,7 @@
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "6ab97b868ef1043015f7a251cc8a7525a2f25ca6f192af38bb262fe1e55de18d",
     "docs/session-storage.md": "084afb08855ad68f7653fd3acb90b72bb21a6bfe1f6526d581b7c1381cf96cc5",
-    "docs/specs/2026-10-19-durable-execution-evidence.md": "ce28ba36a285160ad4c3b6ed7eec60fed7c498214fa59489b45827562297b21d",
+    "docs/specs/2026-10-19-durable-execution-evidence.md": "1f57d34f9edfe6708e91b51672b78d5cc18c9e1f4f50238f05cb29d00bd36d7b",
     "docs/specs/2026-10-19-durable-execution-plan.md": "4ff357bd7afc8dea35517273fc605302b618b45a850cff886ee3b3a5f61d9d76",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-27-de13c1-interrupted-continuation-plan.md": "4dadbf722734c313860f1e2a70b081f3663578efe34eeccf7618c26c7aaabc92",
@@ -617,7 +617,7 @@
     "tests/durable/test_orphan_missing_definition.py": "80215c72b54e1b02076e6cdde52815e34776106680e1e857f74c7078405e9be6",
     "tests/durable/test_orphan_missing_definition_authority.py": "a0fb568b84fe0d88057220dcb2fc023246370093a55c212bfa84dd16883998e6",
     "tests/durable/test_orphan_missing_definition_comparison.py": "1ea10f253453d0eb7c4b12e27b4d33146569dd313bc6952dd3193525afcb1fca",
-    "tests/durable/test_pi_comparison_coverage.py": "c0de6e1061a6464779c6bdd30b370fe2321612890a56ed4a1c538f9fef41330c",
+    "tests/durable/test_pi_comparison_coverage.py": "c7574e60f9166dace59daeca7235bd6c22dad26f3730af021c3e3e25cc456f98",
     "tests/durable/test_product_comparison.py": "fc1ba5473aae7f5a4eea153f0e8a247ff3c63e0acbb0d63f46f7594ace0d7d66",
     "tests/durable/test_product_faults.py": "4ab8a88e96e26d180116d867cde63be3002c27ac4e751b0c72b6dffebffe4890",
     "tests/durable/test_product_fences.py": "460b4554ef57ac2416c373a543fa70664e49b1d15d6d519a838b494475659b34",
@@ -692,7 +692,7 @@
     "tests/durable/tool_support.py": "8b170f8924a5dea5c436945abb193d8a32eb0823aee77d6fa41535675de1a5bc",
     "tests/fixtures/durable/canonical-input-v1.json": "0030cca1bfd438d2c5af85d4e43fb576279f700dbb74dba6d856866318ac41ab",
     "tests/fixtures/durable/completed-input-v1.json": "ced0e555a376a00b46be304bd831ec5ef91006eee4d21baadd0461c5af24fc6e",
-    "tests/fixtures/durable/coverage.json": "ee647476dffc9d666217896eb7cf426e017e29878c26650d55600adfa06c780b",
+    "tests/fixtures/durable/coverage.json": "9251cbc2f5771cbfae41fa23d8aeb77b53680deb60daeb5df4bcbff4053f7574",
     "tests/fixtures/durable/generation-input-v1.json": "d2572b791e3a7fb0baaa32c586d9ebc5c8cfced91735cad748206c93c13378bc",
     "tests/fixtures/durable/headless-cli-v1.input.json": "ae166fbede90068412516baa619d8211c0536440c03af07608449221ef1dd1d8",
     "tests/fixtures/durable/inspection-v1.input.json": "63d772d8cc121ef071197048690b857984563074057eb7b2ca0d7d7e3bb7db67",

@@ -9,10 +9,9 @@ Pi-equivalent limit with a pinning test, accepted on 2026-12-01 as a known limit
 **On 2026-12-09 every DE16/P10 condition holds** on branch evidence: DE31a
 and DE31b replay the literal handle submit and DE19d withdraws queued inputs.
 **Every DE17 criterion holds**; U50 (the requested thinking level on a
-stored answer) followed on 2026-12-10. **DE16 and DE17 are accepted
-(2026-12-10)**: the evidence ledger and `coverage.json` record both as
-`LANDED`; P08 and P10 pass and close with the delivered revision's
-`just test-full` and pinned reference chain (coordinator). See the [acceptance checklist](#de16p10-acceptance-checklist-2026-12-01),
+stored answer) followed on 2026-12-10. **DE16 and DE17 are accepted on
+branch evidence (2026-12-10)**, formal with the coordinator's integrated gate (`just test-full` and the pinned reference chain on the integrated revision, run before the push): the evidence ledger and `coverage.json` record both as
+`LANDED`; P08 and P10 pass and close with the same gate. See the [acceptance checklist](#de16p10-acceptance-checklist-2026-12-01),
 the [DE17 acceptance](#de17-acceptance-2026-12-09) and the
 [acceptance evidence](2026-10-19-durable-execution-evidence.md#de16-and-de17-parent-acceptance-2026-12-10).
 [Owner-mark behavior and paired traces](../durable-task-runtime.md#marking-an-ordinary-owner-de16e) ·
@@ -65,7 +64,7 @@ where the condition concerns process death.
 | Abort keeps queued and passive writes; withdraws queued inputs (DE16l/j with the DE19a inbox) | `test_abort_queued_inbox.py::test_abort_keeps_queued_writes_and_withdraws_queued_inputs` (public task abort of a waiting owner, and conversation abort): queued writes and a passive entry survive both scopes and two SQLite reopens, the owner's own queued input survives an owner abort, and the queued inputs in scope settle `unanswered/aborted` (below the owner for an owner abort, also the conversation's own for a conversation abort), as in Pi (DE19d) | — | Holds |
 | failFast (DE16m) | `test_ordinary_waiting.py::test_fail_fast_held_failure_marks_only_the_wait_subset`, `::test_fail_fast_sequential_subsets`, `::test_fail_fast_reopens_between_failure_and_sibling_mark` | — | Holds |
 | Restart abandonment (DE16n) | `test_restart_abandonment.py::test_first_pass_only_marks_work_captured_at_open`, `::test_upgrade_down_tree_holds_missing_child_across_reopen`, `::test_reopened_abort_cutoff_precedes_missing_definition` | — | Holds |
-| Integrated validation | Per-slice focused tests, durable tier and reviews. On 2026-12-09 every file named in this table and the [DE17 table](#de17-acceptance-2026-12-09) ran together on studio with the process tests (616 passed, none skipped), and `tests/durable` passed on the same branch. | `just test-full` and the pinned reference chain on the integrated revision (coordinator) | Accepted 2026-12-10: on main at `98e33888` all 33 files of this table and the DE17 table ran together (997 passed, none skipped); the integrated gate runs on the delivered revision |
+| Integrated validation | Per-slice focused tests, durable tier and reviews. On 2026-12-09 every file named in this table and the [DE17 table](#de17-acceptance-2026-12-09) ran together on studio with the process tests (616 passed, none skipped), and `tests/durable` passed on the same branch. | `just test-full` and the pinned reference chain on the integrated revision (coordinator) | Holds on branch evidence (2026-12-10): on main at `98e33888` all 33 files of this table and the DE17 table ran together (997 passed, none skipped). The integrated gate itself runs on the integrated revision before the push (coordinator) |
 
 **Host-death limit shared with Pi.** Pi durable 1.5.0 has the same limit, without
 pipy's guard. Its SQLite storage opens the database in WAL mode with no
@@ -329,7 +328,7 @@ prepared and reviewed independently of DE16e. DE17 now runs on the implemented
 DE16a–n scheduler on main, and DE18/DE19 implementation can build on it. The
 formal dependencies were unchanged: DE17 and Milestone B are accepted only after
 DE16/P10 acceptance. Every DE17 criterion holds (U50 since 2026-12-10,
-below); DE16 and DE17 were accepted together on 2026-12-10. Milestone B (DE13–DE28)
+below); DE16 and DE17 were accepted together on branch evidence on 2026-12-10, formal with the integrated gate. Milestone B (DE13–DE28)
 stays open.
 
 | Preparatory work | Evidence available before DE16 | Integration after DE16 |
@@ -435,7 +434,9 @@ after review.
 **Decision (2026-12-10), DE16 and DE17 accepted together.** The plan
 accepts DE17 only after DE16/P10, and every condition of both tables holds
 on main, so one acceptance records both parents as `LANDED`. No runtime
-change was needed. P08 and P10 (each owned by one of the two) pass;
+change was needed. The acceptance is on branch evidence; it becomes formal
+with the integrated gate the coordinator runs before the push, and a
+failing gate withdraws it. P08 and P10 (each owned by one of the two) pass;
 P18 keeps its DE29 owner. Every P row keeps the status `OPEN` in the
 coverage index until the DE45 audit, as since DE01; the evidence ledger
 marks the passing rows "Passes; closes with the delivered gates".

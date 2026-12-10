@@ -188,7 +188,7 @@ that coverage here. A local validation result is not a landed slice.
 | DE10 | Compatibility, inspect and recovery resolutions | LANDED | [Inspection and operator acceptance](#de10-inspection-and-operator-resolution-acceptance); independent CLEAN/full/platform/docs/fresh-chain gates required before commit/push |
 | DE11 | Opt-in Python product session | LANDED | Bounded async factory/admission/resume/reopen acceptance below; no whole P closure |
 | DE12 | Opt-in headless CLI recovery | LANDED | [Native CLI/real cuts, wire/live and declared reference boundary](#de12-opt-in-headless-cli-acceptance); full parity OPEN |
-| DE13 | Unsafe top-level interrupted-error continuation | LANDED | Accepted 2026-12-10 on DE13a/b/c1/c2 and DE13d–h: [parent acceptance](#de13-parent-acceptance-2026-12-10); whole P21 remains OPEN for DE16, DE24 and DE31 |
+| DE13 | Unsafe top-level interrupted-error continuation | LANDED | Accepted 2026-12-10 on branch evidence, formal with the coordinator's integrated gate; DE13a/b/c1/c2 and DE13d–h: [parent acceptance](#de13-parent-acceptance-2026-12-10); whole P21 remains OPEN for DE16, DE24 and DE31 |
 | DE13a | Normal generic details ABI prerequisite | LANDED | [Normal details acceptance](#de13a-normal-details-abi-acceptance); external final gates required |
 | DE13b | Retained reporting and ordinary failed-child continuation | LANDED | Delivered at `a069a8a8`; [bounded reporting acceptance](#de13b-retained-reporting-acceptance) |
 | DE13c1 | Intact recovered execute and interrupted continuation | LANDED | `5897353`; [delivered validation](#de13c1-delivery-and-c2-boundary-2026-10-27); historical blocked migration remains C2 |
@@ -206,8 +206,8 @@ that coverage here. A local validation result is not a landed slice.
 | DE14b7 | Absent migration-handler generic-root orphan | LANDED | [Delivered `5a9bb487`](#de14b7-absent-migration-handler-orphan); historical development epochs retained |
 | DE15a | Private ordinary-owned-live query prerequisite | LANDED | [2026-10-29 core checkpoint](#de15a-ordinary-owned-live-core); no parent closure |
 | DE15 | Ownership, waiting and completing | OPEN | None; all gates OPEN |
-| DE16 | Durable cancellation and close | LANDED | Accepted 2026-12-10: every [DE16/P10 condition](2026-11-30-durable-de16-remainder-slices.md#de16p10-acceptance-checklist-2026-12-01) holds; [parent acceptance](#de16-and-de17-parent-acceptance-2026-12-10) |
-| DE17 | Sleep, retry, deferred poll and wake | LANDED | Accepted 2026-12-10: every [DE17 criterion](2026-11-30-durable-de16-remainder-slices.md#de17-acceptance-2026-12-09) holds, U50 included; [parent acceptance](#de16-and-de17-parent-acceptance-2026-12-10) |
+| DE16 | Durable cancellation and close | LANDED | Accepted 2026-12-10 on branch evidence, formal with the coordinator's integrated gate: every [DE16/P10 condition](2026-11-30-durable-de16-remainder-slices.md#de16p10-acceptance-checklist-2026-12-01) holds; [parent acceptance](#de16-and-de17-parent-acceptance-2026-12-10) |
+| DE17 | Sleep, retry, deferred poll and wake | LANDED | Accepted 2026-12-10 on branch evidence, formal with the coordinator's integrated gate: every [DE17 criterion](2026-11-30-durable-de16-remainder-slices.md#de17-acceptance-2026-12-09) holds, U50 included; [parent acceptance](#de16-and-de17-parent-acceptance-2026-12-10) |
 | DE18 | Submission admission and deduplication | OPEN | None; all gates OPEN |
 | DE19 | Inbox and failed-run policies | OPEN | None; all gates OPEN |
 | DE20 | Historical context and named system state | OPEN | DE20a–d implemented (context, system planner, generation requests, task raw reads); hook reads wait for DE22; [slices](2026-12-01-durable-de20-slices.md); all gates OPEN |
@@ -232,7 +232,7 @@ that coverage here. A local validation result is not a landed slice.
 | DE37 | Atomic codemode store/results and outputs | OPEN | None; all gates OPEN |
 | DE38 | Codemode catalog/classify/image globals | OPEN | None; all gates OPEN |
 | DE39 | Telemetry and host reports | OPEN | None; all gates OPEN |
-| DE40 | Portable JSONL backend | LANDED | Accepted 2026-12-10 on DE40a–e: [parent acceptance](#de40-parent-acceptance-2026-12-10); P42 remains OPEN for DE41–DE44 |
+| DE40 | Portable JSONL backend | LANDED | Accepted 2026-12-10 on branch evidence, formal with the coordinator's integrated gate; DE40a–e: [parent acceptance](#de40-parent-acceptance-2026-12-10); P42 remains OPEN for DE41–DE44 |
 | DE41 | Legacy migration and unified persistence | OPEN | None; all gates OPEN |
 | DE42 | Terminal recovery integration | IN_PROGRESS | Opt-in `pipy durable tui`: [bounded native PTY evidence](../durable-tui.md#evidence) for steps 1–4 and the step 5 retry-after-B and stored-stream cuts (macOS); abort, subagent, picker and tree/fork wait for durable capabilities; parent gates OPEN |
 | DE43 | JSON/RPC and public SDK parity | OPEN | None; all gates OPEN |
@@ -252,14 +252,14 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | --- | --- | --- | --- | --- |
 | P01 | Atomic commit/adoption | DE02–04 | OPEN | [Stored entry after observer failure](#stored-entry-after-observer-failure-2026-12-01) |
 | P02 | SQLite schema and migration | DE03, DE27 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) · [Document incarnations at four cutoffs](#document-incarnations-at-four-cutoffs) |
-| P03 | Alternative backend semantics | DE02, DE40 | OPEN | Passes; closes with the delivered gates: batch copy on Memory and SQLite (DE27a), extended to JSONL (DE40c); DE40a–d JSONL ports, conformance and crash cuts; the DE40e pinned comparison (`storage-jsonl-v1`) with the U07 batch append · [DE40 parent acceptance](#de40-parent-acceptance-2026-12-10) · [Pi batch copy](#batch-copy-reference-2026-11-30) |
+| P03 | Alternative backend semantics | DE02, DE40 | OPEN | Passes on branch evidence (2026-12-10); closes with the integrated gate on the delivered revision: batch copy on Memory and SQLite (DE27a), extended to JSONL (DE40c); DE40a–d JSONL ports, conformance and crash cuts; the DE40e pinned comparison (`storage-jsonl-v1`) with the U07 batch append · [DE40 parent acceptance](#de40-parent-acceptance-2026-12-10) · [Pi batch copy](#batch-copy-reference-2026-11-30) |
 | P04 | Typed document lifecycle | DE04, DE27 | OPEN | [Document incarnations at four cutoffs](#document-incarnations-at-four-cutoffs) |
 | P05 | Document migration, forks and cache | DE27, DE30 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) · [Document incarnations at four cutoffs](#document-incarnations-at-four-cutoffs) |
 | P06 | Task phases and recovery | DE05, DE14 | OPEN | [Owner marks across reopen](#owner-marks-across-reopen-2026-12-01) · [Round 4: host death outside a request](#host-death-outside-a-request) |
 | P07 | Definition/restart/blocked behavior | DE14, DE23 | OPEN | [Round 4: host death outside a request](#host-death-outside-a-request) |
-| P08 | Durable sleep and wake | DE17 | OPEN | Passes; closes with the delivered gates: DE17 accepted (2026-12-10), the two wake differences declared · [DE16 and DE17 parent acceptance](#de16-and-de17-parent-acceptance-2026-12-10) · [Round 4: sleep wake over parked owners](#sleep-wake-over-parked-owners) |
+| P08 | Durable sleep and wake | DE17 | OPEN | Passes on branch evidence (2026-12-10); closes with the integrated gate on the delivered revision: DE17 accepted, the two wake differences declared · [DE16 and DE17 parent acceptance](#de16-and-de17-parent-acceptance-2026-12-10) · [Round 4: sleep wake over parked owners](#sleep-wake-over-parked-owners) |
 | P09 | Owned work and waits | DE15, DE31 | OPEN | [Owner marks across reopen](#owner-marks-across-reopen-2026-12-01) · [Round 4: sleep wake over parked owners](#sleep-wake-over-parked-owners) |
-| P10 | Abort barrier and close | DE16 | OPEN | Passes; closes with the delivered gates: DE16 accepted (2026-12-10) with the host-death writer limit shared with Pi · [DE16 and DE17 parent acceptance](#de16-and-de17-parent-acceptance-2026-12-10) · [Owner marks across reopen](#owner-marks-across-reopen-2026-12-01) · [Guard refusal during inspection](#guard-refusal-during-inspection-2026-12-01) · [Round 4: sleep wake over parked owners](#sleep-wake-over-parked-owners) |
+| P10 | Abort barrier and close | DE16 | OPEN | Passes on branch evidence (2026-12-10); closes with the integrated gate on the delivered revision: DE16 accepted with the host-death writer limit shared with Pi · [DE16 and DE17 parent acceptance](#de16-and-de17-parent-acceptance-2026-12-10) · [Owner marks across reopen](#owner-marks-across-reopen-2026-12-01) · [Guard refusal during inspection](#guard-refusal-during-inspection-2026-12-01) · [Round 4: sleep wake over parked owners](#sleep-wake-over-parked-owners) |
 | P11 | Submission lifecycle | DE18 | OPEN | None |
 | P12 | Inbox selection | DE19, DE30 | OPEN | None |
 | P13 | Failed-run input settlement | DE19 | OPEN | None |
@@ -10408,12 +10408,12 @@ document version) and native's `settlements` ledger (DE18).
 
 Branch evidence on top of `98e33888`. No runtime change: each criterion of
 the three work orders was checked against main and the tests that name it
-ran green there. The coverage index moves DE13, DE16, DE17 and DE40 to
+ran green there. That is the acceptance on branch evidence. The formal
+acceptance is the coordinator's integrated gate (`just test-full` and the pinned reference chain on the integrated revision, run before the push): the record lands on main only with a passing gate,
+and a failing gate withdraws it. The coverage index moves DE13, DE16, DE17 and DE40 to
 `LANDED` with bounded native evidence. Every P row keeps the status `OPEN`
 in this index until the DE45 audit, the rule since DE01. P03, P08 and P10
-are recorded here as passing and close with the delivered gates:
-`just test-full` and the pinned reference chain on the integrated revision
-(coordinator).
+are recorded as passing on branch evidence and close with the same gate.
 
 #### DE13 parent acceptance (2026-12-10)
 
@@ -10457,9 +10457,11 @@ DE40e phase `storage-jsonl-v1` in `test_jsonl_storage_comparison.py` and
 `test_storage_jsonl_phase.py` (Pi's cases on both sides, directories
 opened across implementations, edited-capture and value-mask negative
 controls, declared differences pinned by value): 455 passed. The phase
-pins U07: `test_a_batch_appends_its_markers_in_one_write` and
-`test_pi_flush_order_is_native_flush_order` compare Pi's and native's
-sidecar appends, flushes and single marker write. The Pi-side rerun of
+pins U07: `test_every_difference_is_declared` compares native's file
+operations and bytes with Pi's capture step by step, and
+`test_a_batch_appends_its_markers_in_one_write` and
+`test_pi_flush_order_is_native_flush_order` pin the expected order in Pi's
+capture (every sidecar append and flush, then one marker write). The Pi-side rerun of
 `scripts/durable_storage_jsonl_comparison.py` belongs to the pinned
 chain. P03 passes, U07 is delivered, and P42 stays OPEN for DE41–DE44.
 [DE40 work order](2026-12-08-durable-de40-slices.md#de40e-acceptance) ·

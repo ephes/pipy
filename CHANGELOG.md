@@ -11,9 +11,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - Durable parent acceptance (2026-12-10): DE13 (historical blocked
   calls), DE16 (cancellation and close), DE17 (sleep, retry, deferred poll
   and wake, with U50's requested thinking level) and DE40 (portable JSONL
-  storage) are recorded as accepted in the evidence ledger, the coverage
-  index and the delivery plan. P03, P08 and P10 pass and U07 is delivered;
-  they close with the delivered revision's gates. Every P row stays `OPEN`
+  storage) are recorded as accepted on branch evidence in the evidence
+  ledger, the coverage index and the delivery plan; the acceptance becomes
+  formal with `just test-full` and the pinned reference chain on the
+  integrated revision. P03, P08 and P10 pass and U07 is delivered. Every P row stays `OPEN`
   in the coverage index until the DE45 audit. No runtime change.
 - DE13 parent acceptance (DE13h): actual DE12 and B stores, cut before
   invocation and after the append, reach exactly one correlated result

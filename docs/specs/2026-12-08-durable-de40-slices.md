@@ -20,9 +20,9 @@ P03 (its batch-copy item has evidence since DE27a) and U07; P42 stays
 OPEN for DE41–DE44. Docs: a new `docs/durable-storage-jsonl.md` and the
 storage sections of [durable reference](../durable-reference.md).
 
-**Status (2026-12-10): DE40 is accepted.** DE40a–e are on main and the
-acceptance of every slice holds; P03 passes and U07 is delivered, both
-closing with the delivered revision's gates
+**Status (2026-12-10): DE40 is accepted on branch evidence.** DE40a–e are on main and the
+acceptance of every slice holds; P03 passes and U07 is delivered. The
+acceptance is formal with the coordinator's integrated gate (`just test-full` and the pinned reference chain on the integrated revision, run before the push)
 ([acceptance evidence](2026-10-19-durable-execution-evidence.md#de40-parent-acceptance-2026-12-10)).
 
 Paths below are relative to `src/pipy_harness/native/durable/`.
@@ -716,7 +716,9 @@ records why.
     parity table and the P03 row of `coverage.json`. Its status stays
     `OPEN` there: the coverage index has kept every P row `OPEN` since
     DE01, until the DE45 audit. U07 is recorded as delivered in the
-    release 1.5 bridge. No runtime change was needed.
+    release 1.5 bridge. No runtime change was needed. All of this is
+    acceptance on branch evidence; it becomes formal with the integrated
+    gate the coordinator runs before the push.
 
 ## DE40a acceptance
 

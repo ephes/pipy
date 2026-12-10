@@ -987,8 +987,8 @@ def test_accepted_parents_land_with_native_evidence_and_leave_parity_rows_open()
         ]
     # A passing criterion is recorded as passing; its status stays OPEN
     # until the DE45 audit.
-    p03 = rows["P03"]["current"]["observables"]
-    assert "Passes; closes with the delivered gates" in p03
+    for key in ("P03", "P08", "P10"):
+        assert "Passes on branch evidence" in rows[key]["current"]["observables"]
     for key in ("P03", "P08", "P10", "P21", "P42"):
         assert rows[key]["status"] == "OPEN"
     assert all(r["status"] == "OPEN" for k, r in rows.items() if k.startswith("P"))

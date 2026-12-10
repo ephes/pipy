@@ -256,7 +256,8 @@ deadline or dispatches work ([sleep and retry](../durable-sleep-retry.md)).
 ## DE13, DE16/DE17 and DE40 acceptance (2026-12-10)
 
 Branch `durable-accept3-1210` on top of `98e33888` accepts the DE13,
-DE16, DE17 and DE40 parents. Each criterion was checked against main and
+DE16, DE17 and DE40 parents on branch evidence; the acceptance becomes
+formal with the coordinator's integrated gate before the push. Each criterion was checked against main and
 its tests ran green. No runtime change was needed.
 
 | Criterion | New evidence | Still missing |

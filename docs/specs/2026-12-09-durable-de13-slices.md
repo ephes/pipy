@@ -1,7 +1,8 @@
 # DE13 — resolving historical blocked model-tool calls
 
-**DE13 is accepted (2026-12-10).** DE13d–h are on main, every run's
-acceptance below holds, and the parent is no longer parked
+**DE13 is accepted on branch evidence (2026-12-10).** DE13d–h are on main, every run's
+acceptance below holds, and the parent is no longer parked. The acceptance
+is formal with the coordinator's integrated gate (`just test-full` and the pinned reference chain on the integrated revision, run before the push)
 ([acceptance evidence](2026-10-19-durable-execution-evidence.md#de13-parent-acceptance-2026-12-10)).
 Whole P21 stays OPEN for DE16, DE24 and DE31.
 
@@ -338,10 +339,10 @@ Decisions taken in DE13h:
 - **Parent rows stay with the coordinator.** The plan/evidence rows that
   `coverage.json` pins and the DE13 unparking are the coordinator's
   acceptance step after the integration gates. This slice edits neither.
-  The coordinator's acceptance (2026-12-10) made both edits; see
+  The acceptance close-out of 2026-12-10 made both edits; see
   **DE13 accepted** below.
 
-**DE13 accepted (2026-12-10).** Each run's acceptance in the table above
+**DE13 accepted (2026-12-10, on branch evidence).** Each run's acceptance in the table above
 was checked against main at `98e33888`. The files named in the status
 paragraphs, with `test_tool_recovery_historical_holds.py` and the 1.5
 comparison `test_interrupted_comparison.py`, ran together: 233 passed.
@@ -351,6 +352,9 @@ Decisions:
 
 - **No runtime change.** No criterion failed, so the acceptance only
   records evidence.
+- **Formal with the integrated gate.** The coordinator's `just test-full`
+  and pinned reference chain on the integrated revision run before the
+  push; the record lands only with them.
 - **P21 stays OPEN.** DE13 closes its own cells; P21 still needs the DE16,
   DE24 and DE31 nested-call and cleanup evidence named below.
 
@@ -564,8 +568,9 @@ Pi or register a fictional parity case. [Pinned comparison](../durable-reference
 No new dependency is required. The closed record readers, canonical fingerprint and Session
 transaction use facilities already in the repository.
 
-The coordinator accepted **DE13** on 2026-12-10 under this rule. The
-rule was: the coordinator may unpark and accept **DE13** once d–h have delivered the evidence above,
+DE13 is accepted under this rule on branch evidence (2026-12-10); the
+integration gates of the rule run on the integrated revision before the
+push, and a failing gate withdraws the acceptance. The rule: the coordinator may unpark and accept **DE13** once d–h have delivered the evidence above,
 including the fail-closed class and a cold public continuation, and the integration gates
 pass. Wire the parent plan/evidence rows, coverage and Unreleased notes to those results.
 DE13a/b/c1/c2 retain their existing evidence. Whole **P21** still needs its DE16, DE24 and

@@ -15,9 +15,9 @@ still uses the synchronous loop and its JSONL tree.
 
 | Capability | Implementation and evidence |
 | --- | --- |
-| Portable JSONL storage (DE40) | DE40a covers Pi’s marker and sidecar bytes and unpublished Memory preparations. DE40b adds the owned directory, publication with poisoning and recovery on open; DE40b2 reclaims superseded sidecars and replays reclaimed histories. DE40c covers contract and reopen conformance, three-backend differential tests and local ownership. DE40d reopens the store after process death at every file operation and after byte cuts of each append, and runs the Session and scheduler restart cases on JSONL. DE40e pins phase `storage-jsonl-v1`: Pi’s JSONL cases on Pi and native and each implementation opening the other’s directories, with the declared differences. Accepted 2026-12-10 (P03 passes, U07 delivered). Not offered by the product. [JSONL storage](durable-storage-jsonl.md) · [Captured format](durable-reference.md#portable-jsonl-line-format-de40a) · [Crash evidence](durable-reference.md#portable-jsonl-process-crash-evidence-de40d) · [Comparison](durable-reference.md#portable-jsonl-comparison-with-pi-de40e) |
+| Portable JSONL storage (DE40) | DE40a covers Pi’s marker and sidecar bytes and unpublished Memory preparations. DE40b adds the owned directory, publication with poisoning and recovery on open; DE40b2 reclaims superseded sidecars and replays reclaimed histories. DE40c covers contract and reopen conformance, three-backend differential tests and local ownership. DE40d reopens the store after process death at every file operation and after byte cuts of each append, and runs the Session and scheduler restart cases on JSONL. DE40e pins phase `storage-jsonl-v1`: Pi’s JSONL cases on Pi and native and each implementation opening the other’s directories, with the declared differences. Accepted on branch evidence 2026-12-10 (P03 passes, U07 delivered). Not offered by the product. [JSONL storage](durable-storage-jsonl.md) · [Captured format](durable-reference.md#portable-jsonl-line-format-de40a) · [Crash evidence](durable-reference.md#portable-jsonl-process-crash-evidence-de40d) · [Comparison](durable-reference.md#portable-jsonl-comparison-with-pi-de40e) |
 | Store and recover one run | DE00–DE12 cover Memory/SQLite storage, atomic Session checkpoints, task scheduling, saved requests and tool receipts, completed-message observation, inspection and the opt-in SDK and CLI. The CLI process tests cut a real child at admission, provider, tool and final-commit boundaries. [Headless CLI](durable-headless.md) |
-| Recover interrupted tools | DE13a/b and c1/c2 preserve an uncertain result for an interrupted unsafe call and allow an operator to resolve eligible historical blocked attempts. DE13d–h add receipt and witness verification of historical blocked calls; DE13 was accepted on 2026-12-10. A crash before a provider receipt can still reissue a paid request. [Tool recovery](durable-tools.md) · [Historical adjudication](durable-adjudication.md) |
+| Recover interrupted tools | DE13a/b and c1/c2 preserve an uncertain result for an interrupted unsafe call and allow an operator to resolve eligible historical blocked attempts. DE13d–h add receipt and witness verification of historical blocked calls; DE13 was accepted on branch evidence on 2026-12-10. A crash before a provider receipt can still reissue a paid request. [Tool recovery](durable-tools.md) · [Historical adjudication](durable-adjudication.md) |
 | Recover tasks and store batches | DE14b1–b7 cover bounded migration and orphan cases. DE15a–c and DE16a–c cover owned tasks, ordinary waits and leaf cancellation. R15-0–3 pin Pi 1.5.0 (`f9a26365`), enforce restart limits and add batch commit and durability receipts on Memory and SQLite. [Task runtime](durable-task-runtime.md) · [Release bridge](specs/2026-11-03-durable-release-1.5-bridge.md) |
 | Observe stored commits (R15-4 complete) | The Session reports `storage_failed` once with the original error. Its own observers run first, then detachable host observers registered with `observe_commits`, then wait continuations and abort signals. Hosts receive the stored commit before an own observer's error fails the Session. Document publications carry `change` or `retire`. `SessionEnd` carries `closed` or `failed`. [Observer contract](specs/2026-11-03-durable-release-1.5-bridge.md#r15-4-watch-report-and-observer-shapes) |
 | End a completed projection | Healthy close gives `ended`, observed Session failure gives `failed` and cancelled acquisition gives `aborted`. Explicit stop gives `stopped` and a failing consumer gives `listener_error`. The native projection also distinguishes `capture_error` and `loop_closed`. [Projection lifetime](durable-completed-projection.md#private-api) |
@@ -138,7 +138,7 @@ writer whose file is removed outside the fence fails with "native session
 file was removed". The branch has nothing left to land.
 [Writer fence](durable-legacy-migration.md#writer-fence)
 
-The DE13 parent was accepted on 2026-12-10 and is no longer parked. Some historical blocked records lack enough
+The DE13 parent was accepted on branch evidence on 2026-12-10 (formal with the coordinator's integrated gate) and is no longer parked. Some historical blocked records lack enough
 evidence to tell whether a tool acted. Automatic resume leaves them held
 until a migration or verifier establishes what happened. DE13d landed the
 shared read-only classifier of those records and its old-store matrix. DE13e
@@ -157,7 +157,7 @@ stays open for DE16, DE24 and DE31.
 
 ## Next work packages
 
-1. **DE16/P10: accepted (2026-12-10).** DE16a–n run on the
+1. **DE16/P10: accepted on branch evidence (2026-12-10).** DE16a–n run on the
    ordinary scheduler on Memory and SQLite, and every checklist condition
    names passing tests, process tests included. DE31a/DE31b replay the
    literal invocation-bound handle submit (write and input draft); under D1
@@ -165,11 +165,11 @@ stays open for DE16, DE24 and DE31.
    writes survive abort as in Pi, and DE19d withdraws queued inputs in
    scope. A writer that drops its guard and acts after host SIGKILL and
    takeover stays the explicit limit shared with Pi 1.5.0 (accepted
-   2026-12-01). P10 passes and closes with the delivered revision's
-   `just test-full` and pinned reference chain.
+   2026-12-01). The acceptance and P10 become formal with the coordinator's
+   `just test-full` and pinned reference chain on the integrated revision.
    [Acceptance checklist](specs/2026-11-30-durable-de16-remainder-slices.md#de16p10-acceptance-checklist-2026-12-01) ·
    [Host-death evidence](durable-tools.md#closing-a-running-posix-bash-tool-de16i)
-2. **DE17: accepted (2026-12-10).** Scheduler timers, sleeping
+2. **DE17: accepted on branch evidence (2026-12-10).** Scheduler timers, sleeping
    reservations, host wake and provider recovery run on the DE16k–n
    scheduler. Reopen preserves the deadline, an interrupted request or poll
    is charged once (pinned Pi traces and SQLite SIGKILL), the restart limit
@@ -178,8 +178,8 @@ stays open for DE16, DE24 and DE31.
    dispatch nothing. A saved poll that reaches dispatch without its
    deferred binding faults without a paid resend. A stored answer records
    the requested thinking level in its own field (U50), streamed and
-   polled, beside the level used that replay reads. P08 passes on the
-   same terms as P10.
+   polled, beside the level used that replay reads. The acceptance and P08
+   become formal with the same gate as item 1.
    [DE17 acceptance](specs/2026-11-30-durable-de16-remainder-slices.md#de17-acceptance-2026-12-09) ·
    [Acceptance evidence](specs/2026-10-19-durable-execution-evidence.md#de16-and-de17-parent-acceptance-2026-12-10)
 3. **Connect submissions and runs (DE18/DE19).** Persist submission identity,

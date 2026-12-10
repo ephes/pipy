@@ -2682,7 +2682,7 @@
         "cases": [],
         "workloads": [],
         "oracles": [],
-        "observables": "Passes; closes with the delivered gates (2026-12-10): batch copy on Memory and SQLite since DE27a, extended to JSONL by DE40c; DE40a\u2013d JSONL ports, conformance and crash cuts and the DE40e pinned storage-jsonl-v1 comparison (Pi's JSONL cases on both sides, cross-implementation directories, U07 batch append). Status stays OPEN in this index until the DE45 audit."
+        "observables": "Passes on branch evidence (2026-12-10); closes with the integrated gate on the delivered revision: batch copy on Memory and SQLite since DE27a, extended to JSONL by DE40c; DE40a\u2013d JSONL ports, conformance and crash cuts and the DE40e pinned storage-jsonl-v1 comparison (Pi's JSONL cases on both sides, cross-implementation directories, U07 batch append). Status stays OPEN in this index until the DE45 audit."
       },
       "future": "Memory and portable JSONL equivalent semantics; torn/unconfirmed tails, confirmed corruption, marker-before-publication/reclamation, explicit fsync limits; release 1.5: batch commit calls, with JSONL appending all sidecars and then all markers in one write (bridge U07)",
       "status": "OPEN",
@@ -2864,7 +2864,7 @@
         "cases": [],
         "workloads": [],
         "oracles": [],
-        "observables": "No executed native durable comparison for this row; source/contract ownership only. DE00 prototype import is bounded historical experiment evidence."
+        "observables": "Passes on branch evidence (2026-12-10): DE17 accepted; native harness-sleep programs replay Pi 1.5.0's deadline and post-adoption onWake observations (U15) on Memory and SQLite with early and late reopen; the two wake differences are declared. Closes with the integrated gate on the delivered revision. Status stays OPEN in this index until the DE45 audit."
       },
       "future": "Durable sleep deadlines, clock/timers/host wake active/at, early/late wake, paused scheduling",
       "status": "OPEN",
@@ -2937,7 +2937,7 @@
         "oracles": [
           "post-abort-write"
         ],
-        "observables": "actual durable abort mark, refused late memo/commit, callback not entered and fresh abort outcome"
+        "observables": "actual durable abort mark, refused late memo/commit, callback not entered and fresh abort outcome. Passes on branch evidence (2026-12-10): DE16 accepted with every DE16/P10 checklist condition (paired owner-mark, cascade, public and conversation abort, failFast, restart abandonment and held-mark traces against Pi 1.5.0; the host-death writer limit shared with Pi). Closes with the integrated gate on the delivered revision. Status stays OPEN in this index until the DE45 audit."
       },
       "future": "Abort mark before signal/join; bottom-up handlers, close distinct from abort, no post-end runtime writes or post-abort run commit; release 1.5: invocation gates, job-start cancellation and close with a commit in flight under deviation D1 (bridge U14, U17)",
       "status": "OPEN",
