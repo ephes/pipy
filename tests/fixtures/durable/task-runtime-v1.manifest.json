@@ -674,7 +674,7 @@
     "src/pipy_harness/headless_durable.py": "157cd6104b21ee05d2c4931b6cf882bc2bbc426a4780d9c5fc3befe2933ff8bf",
     "src/pipy_harness/rpc_durable.py": "711bf3ab8bc33d0101a3f64c02416b3da683701d38041c1b7bac67cf2f48847f",
     "src/pipy_harness/tui_durable.py": "134d492089e1e3e50dd62333a353bdac3c2cff82137f82a92c839d61189b3fc8",
-    "src/pipy_harness/native/durable/tool_stops.py": "8af5e6ecdc87e9a19be6089ecb0a1a599c97e72c8218d0cd195d04c606782276"
+    "src/pipy_harness/native/durable/tool_stops.py": "937fb72c7c7996e8ea7857c0b0f88e28b5502713f347426d83fdaa96e50059d5"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

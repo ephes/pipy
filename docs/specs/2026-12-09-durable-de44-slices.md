@@ -1324,6 +1324,14 @@ stops stored; a PTY kill after an unsafe bash effect, continued with
   (`--tools read,+write` raised a generic error before the `tools`
   refusal); `bound_tools` no longer normalizes at all. The recovery test
   also counts invocations, not only applications by key.
+- *Review round 3.* An `afterTool` hook can turn the Harness's
+  `invalid_arguments` refusal into a success, which drops the diagnostic
+  but keeps the stored `malformed_arguments`; a call-phase result is
+  therefore classified by that flag too: neutral when unoffered or when
+  its one error diagnostic is `tool_unavailable`, `blocked` or
+  `budget_exhausted`, else malformed by the flag. Test: an ordinary store
+  reopened by the explicit SDK with such a hook (a result over the inline
+  limit).
 - *Rehearsal.* The fixture wire answers a request that offers tools with
   one `ls` call first and the prompt after its result; a held prompt is
   held at that second request, so the TUI and RPC kills happen after
@@ -1348,7 +1356,12 @@ stops stored; a PTY kill after an unsafe bash effect, continued with
   5. A recovered earlier run that fails (for example `tool_malformed`)
      leaves a newly admitted input unstarted: `submit` reports `durable
      submission did not settle` (DE44d limit 5).
-  6. The snapshot's malformed-argument fields stay at their defaults
+  6. An offered tool that does not resolve settles `tool_unavailable`
+     with the malformed flag set (pre-DE44i behaviour); when an
+     `afterTool` hook turns that result into a success, the call counts
+     as malformed (only the explicit SDK installs hooks; the ordinary
+     routes bind none).
+  7. The snapshot's malformed-argument fields stay at their defaults
      (DE44c limit 2), and the ordinary tool-result image normalizer's
      `images.autoResize` setting is not applied (the durable binding takes
      no settings).

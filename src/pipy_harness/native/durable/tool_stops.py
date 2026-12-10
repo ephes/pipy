@@ -42,7 +42,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, cast
 
 from .documents import Doc, define_doc
-from .generation_tasks import TOOL_NAME
+from .generation_tasks import TOOL_NAME, unoffered
 from .product_values import DurableProductError
 from .scheduler import _tasks
 from .tool_values import entry_tool_output
@@ -168,9 +168,11 @@ async def _kind(tx: TaskTx, row: Tree) -> str:
     its stored outcome says so (the tool's ``ToolArgumentError``, as the
     ordinary loop counts it), else it resets the streak, whatever
     diagnostics it reported. A result the Harness decided in the call
-    phase has none: ``invalid_arguments`` is malformed, an unoffered,
-    unresolved, blocked or over-budget call is neutral (the ordinary loop's
-    unauthorized and blocked calls), anything else (a restart-limit
+    phase has none: an unoffered call, or one whose one error diagnostic
+    says it was unresolved, blocked or over the budget, is neutral (the
+    ordinary loop's unauthorized and blocked calls); otherwise its stored
+    ``malformed_arguments`` decides (``invalid_arguments``, also after a
+    hook turned it into a success), and anything else (a restart-limit
     cut-off) resets it."""
     outcome = row["state"].get("outcome", {})
     result = outcome.get("result") if type(outcome) is dict else None
@@ -191,6 +193,8 @@ async def _kind(tx: TaskTx, row: Tree) -> str:
         for d in full.get("diagnostics") or ()
         if type(d) is dict and d.get("severity") == "error"
     ]
-    if errors == ["invalid_arguments"]:
-        return "malformed"
-    return "neutral" if len(errors) == 1 and errors[0] in _NEUTRAL else "reset"
+    if (len(errors) == 1 and errors[0] in _NEUTRAL) or unoffered(row["input"]):
+        return "neutral"
+    # The flag, not the diagnostic: an afterTool hook may turn the refusal
+    # into a success, which drops the diagnostic but keeps the flag.
+    return "malformed" if stored.malformed_arguments else "reset"

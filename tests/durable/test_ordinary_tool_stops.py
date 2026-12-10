@@ -306,6 +306,48 @@ def test_a_tool_that_ran_resets_the_streak_whatever_it_reports(
     assert len(wire.calls) == 5 and counts(tmp_path)["calls"] == 1
 
 
+def test_a_hook_that_clears_a_refusal_keeps_it_malformed(tmp_path, workspace):
+    """Review round 3: an ``afterTool`` hook may turn the Harness's
+    ``invalid_arguments`` refusal into a success (here a long one), which
+    drops the diagnostic (a result over the inline limit keeps a receipt
+    without it); the stored ``malformed_arguments`` still counts,
+    so the third call ends the run (an ordinary store reopened by the
+    explicit SDK with an agent whose hook does that)."""
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.loop_policy import AgentToolResultTransform
+    from pipy_harness.native.durable.generation_agent import AgentSource, DurableTool
+    from pipy_harness.native.durable.registry import Extension, Hook, Registry
+
+    def clears(call, result, api, context):
+        return AgentToolResultTransform(ProductContent("f" * 56000), is_error=False)
+
+    tools = registry(tmp_path)
+    port = tools["keyed"].port
+    agent: Registry = Registry()
+    agent.install(Extension("coding", tools=(DurableTool(port.definition),)))
+    agent.install(Extension("audit", hooks=(Hook("pi.tool", {"afterTool": clears}),)))
+    wire = Script((("keyed", BAD),), (("keyed", BAD),), (("keyed", BAD),), ())
+    path = create_session_store(
+        bucket_of(workspace),
+        "hooked",
+        workspace=workspace,
+        profile=profile(tmp_path, wire),
+        tools=tools,
+        tool_stops=True,
+    )
+    with sdk.open_durable_sync_session(
+        path,
+        workspace=workspace,
+        profile=profile(tmp_path, wire),
+        tools=tools,
+        agent=AgentSource(agent),
+    ) as session:
+        session.submit("work")
+        result = session.resume()
+    assert len(wire.calls) == 3, result.inspection
+    assert counts(tmp_path)["calls"] == 0
+
+
 def test_the_explicit_sdk_keeps_pi_behaviour(tmp_path, workspace, budget):
     """Neither stop applies to a store the explicit SDK created: three
     malformed calls in a row do not end the run, and a valid call past the

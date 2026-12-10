@@ -699,7 +699,9 @@ behaviour.
   to the streak; a Harness result `tool_unavailable`, `blocked` or
   `budget_exhausted` leaves it; every other result resets it. A Harness
   result is one decided in the call phase, whose receipt has no intent, so
-  a diagnostic a tool that ran reports changes nothing. When the streak reaches
+  a diagnostic a tool that ran reports changes nothing; an unoffered one is
+  neutral, and otherwise its stored flag counts, also after an `afterTool`
+  hook turned the refusal into a success. When the streak reaches
   `malformed` at any call, also before a valid call later in the same
   round, the run ends
   like a failure: a product run's inputs settle `unanswered` with reason
