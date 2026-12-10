@@ -214,13 +214,12 @@ session; `--no-tools` binds none, and a store continues only with the
 tools it was created with. A positional prompt is sent as the first
 input, as in the ordinary TUI.
 
-`-r` on a terminal under `1` opens the ordinary session picker over both
+`-r` on a terminal under either policy opens the ordinary session picker over both
 session kinds (this workspace's sessions and, in the all scope, every
 workspace's), ranked as the selector ranks them; a migrated session is one
 row. Picking a durable store opens it here; picking a legacy JSONL session
-opens it in the ordinary TUI (a deliberate choice). Rename and delete
-refuse in this picker, and cancelling it ends the start (`pipy: aborted.`,
-exit code 0). Under `0` or unset `-r` keeps the ordinary picker.
+opens it in the ordinary TUI (a deliberate choice). The picker can rename and delete an available born store or legacy tree.
+Cancelling ends the start with exit code 0.
 
 A migrated session (DE41) shows its imported branch once, as restored
 history above its durable rows, before and after its first prompt seeded
@@ -238,8 +237,7 @@ none (`tools`: `--tools`, `--exclude-tools`, `--no-builtin-tools`, a
 `--tool-budget` other than 50 (`tool_budget`), extensions (`extensions`;
 pass `-ne`), `--skill`, `--prompt-template` and
 `--theme` (`resources`), an `--input-runtime` other than `auto`
-(`input_runtime`; the terminal editor is always used), `--api-key`, `--name`, `--fork` and a
-foreign-workspace copy (`fork`), `--system-prompt`,
+(`input_runtime`; the terminal editor is always used), `--api-key`, `--system-prompt`,
 `--append-system-prompt`, `--no-context-files` and `--no-skills` when
 continuing a store,
 and a positional prompt that is a command or `!` line (after leading
@@ -253,9 +251,10 @@ generation refuses `stale`, a session that is gone `not_found` and one
 replaced by another identity `replaced`. Running `-r` again lists afresh. A
 store created with model tools refuses `tools` when it opens
 (`pipy: durable session unavailable: tools`, exit code 1). A typed prompt
-with a file reference shows a notice and is not sent; `/fork` and
-`/clone` show a notice too, since an ordinary fork makes a new session file
-(the DE44a2 child builder). Limits are listed in the
+with a file reference shows a notice and is not sent. Use `/fork [entry-id]` or `/clone` for a
+[file-backed child](durable-session-selection.md#children-and-picker-edits-de44a2),
+`/new` for an empty sibling, `/name <name>` to rename, and
+`/resume <store-path>` to switch an idle session. Limits are listed in the
 [DE44f work order](specs/2026-12-09-durable-de44-slices.md).
 
 ## Not yet

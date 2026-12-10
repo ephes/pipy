@@ -20,6 +20,7 @@ from .generation_tasks import (
     generation_row,
 )
 from .inspection_read import conversations, entries, peek_document, tasks
+from .legacy_import import CHILD_KIND
 from .product_values import DurableProductError, DurableRunSelection
 from .provider_checkpoint import FAMILIES
 from .records import SubmissionId, TaskId, safe_integer
@@ -85,6 +86,8 @@ def header(storage: Storage, path: Path, workspace: Path) -> Tree:
                 "legacy_import",
                 "legacy_seed",
                 "session_id",
+                "session_name",
+                "parent_session",
                 "verification",
                 "bindings",
             }
@@ -105,6 +108,14 @@ def header(storage: Storage, path: Path, workspace: Path) -> Tree:
     ):
         raise DurableProductError("incompatible")
     if value["path"] != str(path) or value["workspace"] != str(workspace):
+        raise DurableProductError("incompatible")
+    if any(
+        type(value[k]) is not str
+        for k in ("parent_session", "session_name")
+        if k in value
+    ):
+        raise DurableProductError("incompatible")
+    if "parent_session" in value and "session_id" not in value:
         raise DurableProductError("incompatible")
     _legacy_keys(value)
     # The first DE13e verifier decision marks the store (storage format, not
@@ -257,7 +268,11 @@ def _structure(storage: Storage, value: Tree) -> None:
         # admission check); they carry nothing a run reads.
         if "latest_generation" not in value and (
             not all(
-                display_only(record) or public_reset(record)
+                display_only(record)
+                or public_reset(record)
+                or (
+                    "parent_session" in value and record.to_tree()["kind"] == CHILD_KIND
+                )
                 for record in entries(storage, cid).values()
                 # A fresh fork's inherited entries are its parent's history.
                 if record.to_tree()["conversationId"] == cid

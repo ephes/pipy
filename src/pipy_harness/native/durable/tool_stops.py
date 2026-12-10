@@ -10,8 +10,9 @@ applied by the ordinary binding only).
 
 The ordinary binding (the ordinary SDK under the durable policy, print and
 JSON, RPC and the plain TUI) writes one session document,
-``pipy.tool-stops``, when it creates a store; nothing else writes it and it
-never changes. Every opener of that store, the explicit durable SDK
+``pipy.tool-stops``, when it creates a store; a fork or clone child it
+creates (DE44a2) copies its parent's value, so parent and child stop the
+same way. Nothing else writes it and it never changes. Every opener of that store, the explicit durable SDK
 included, then applies both stops, so a reopened run counts the same way.
 The counts come from the store itself, never from process memory:
 
@@ -76,6 +77,15 @@ _NEUTRAL = frozenset(("tool_unavailable", "blocked", BUDGET_CODE))
 def write_ordinary(tx: SyncTx) -> None:
     """Store the ordinary stops in a store's creation transaction."""
     tx.doc(TOOL_STOPS).update({"budget": ORDINARY_BUDGET, "malformed": MALFORMED_LIMIT})
+
+
+def write_stops(tx: SyncTx, value: Tree | None) -> None:
+    """Store ``value`` (a parent's ``stored`` stops) in a child's creation
+    transaction, the ordinary stops for ``None`` (DE44a2)."""
+    if value is None:
+        write_ordinary(tx)
+    else:
+        tx.doc(TOOL_STOPS).update(dict(_valid(value)))
 
 
 def stored(storage: Storage) -> Tree | None:

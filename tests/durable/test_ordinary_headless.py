@@ -228,7 +228,6 @@ def test_empty_input_refuses_before_any_file(
         (["-p", "-ne", "--tool-budget", "10", "hello"], "tool_budget"),
         (["-p", *BASE, "-e", "ext.py", "hello"], "extensions"),
         (["-p", *BASE, "--api-key", "k", "hello"], "api_key"),
-        (["-p", *BASE, "--name", "n", "hello"], "name"),
         (["-p", *BASE, "/compact"], "commands"),
         (["-p", *BASE, "read @notes.txt"], "file_references"),
         (["--mode", "json", *BASE, "see @image:shot.png"], "file_references"),
@@ -255,15 +254,15 @@ def test_an_invalid_tool_budget_fails_as_in_the_ordinary_run(
     assert session_files(tmp_path) == [] and wire.calls == []
 
 
-def test_resume_picker_on_a_terminal_refuses_by_name(
+def test_empty_resume_picker_on_a_terminal_starts_new(
     tmp_path, workspace, monkeypatch, wire
 ):
     monkeypatch.setenv(ENV, "1")
     streams = Streams(monkeypatch)
     monkeypatch.setattr(cli, "_startup_stdin_is_tty", lambda: True)
     code = cli.main(["-p", "-r", *BASE, "hi", "--cwd", str(workspace)])
-    assert code == 2 and "resume_picker is not supported" in streams.stderr
-    assert session_files(tmp_path) == []
+    assert code == 0, streams.stderr
+    assert len(stores(tmp_path)) == 1
 
 
 def test_session_with_resume_flag_on_a_terminal_opens_the_store(
@@ -450,17 +449,32 @@ def test_the_ordinary_retry_policy_bounds_the_generation(workspace, retry, expec
     assert headless_durable._generation_retry(settings) == GenerationRetry(*expected)
 
 
-def test_fork_of_a_durable_store_refuses_by_name(
+def test_fork_of_a_durable_store_runs_in_a_named_child(
     tmp_path, workspace, monkeypatch, wire
 ):
     monkeypatch.setenv(ENV, "1")
     assert run(monkeypatch, workspace, "-p", *BASE, "first")[0] == 0
     (store,) = stores(tmp_path)
-    before = store.read_bytes()
-    code, streams = run(monkeypatch, workspace, "-p", *BASE, "--fork", str(store), "x")
-    assert code == 2 and "fork is not supported" in streams.stderr
-    assert stores(tmp_path) == [store] and len(wire.calls) == 1
-    assert store.read_bytes() == before
+    from pipy_harness.native.session_discovery import discover_sessions
+
+    code, streams = run(
+        monkeypatch,
+        workspace,
+        "-p",
+        *BASE,
+        "--fork",
+        str(store),
+        "--name",
+        "child",
+        "x",
+    )
+    assert code == 0, streams.stderr
+    rows = discover_sessions(store.parent)
+    assert len(rows) == 2 and len(wire.calls) == 2
+    assert rows[0].name == "child" and rows[0].path != store
+    messages = wire.calls[1][1]["body"]["messages"]
+    assert [m["role"] for m in messages[-3:]] == ["user", "assistant", "user"]
+    assert messages[-3]["content"] == "first" and messages[-1]["content"] == "x"
 
 
 def test_latest_legacy_session_requires_a_choice(

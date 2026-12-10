@@ -372,7 +372,6 @@ def test_a_new_store_reopens_durably_under_the_legacy_policy(
         ((*BASE, "-e", "ext.py"), "resources"),
         ((*BASE, "--skill", "s"), "resources"),
         ((*BASE, "--prompt-template", "t"), "resources"),
-        ((*BASE, "--name", "n"), "name"),
         ((*BASE, "--models", "gpt*"), "models"),
         ((*BASE, "--thinking", "bogus"), "thinking"),
         ((*BASE, "-a"), "trust"),
@@ -409,7 +408,7 @@ def test_a_positional_prompt_refuses_as_the_ordinary_rpc(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("value", ["0", "1"])
-def test_a_fork_of_a_store_refuses_by_name(tmp_path, monkeypatch, value):
+def test_a_fork_of_a_store_creates_a_named_child(tmp_path, monkeypatch, value):
     store = create_session_store(
         bucket(tmp_path),
         "store-one",
@@ -417,26 +416,30 @@ def test_a_fork_of_a_store_refuses_by_name(tmp_path, monkeypatch, value):
         profile=profile(tmp_path, TextWire()),
         tools={},
     )
-    before = state_files(tmp_path)
     monkeypatch.setenv(ENV, value)
     use_wire(TextWire(), tmp_path)
-    with pytest.raises(DurableOrdinaryUnsupported) as refused:
-        rpc_durable.run_if_durable(parse(tmp_path, *BASE, "--fork", "store-one"), None)
-    assert refused.value.capability == "fork"
-    assert state_files(tmp_path) == before and store.exists()
+    rpc = Ordinary(tmp_path, *BASE, "--fork", "store-one", "--name", "child")
+    try:
+        state = ask(rpc, {"id": "s", "type": "get_state"})["data"]
+        assert state["sessionName"] == "child" and state["sessionFile"] != str(store)
+    finally:
+        assert rpc.close() == 0
 
 
-def test_a_fork_of_a_tree_under_the_durable_policy_refuses_by_name(
+def test_a_fork_of_a_tree_under_the_durable_policy_creates_a_child(
     tmp_path, monkeypatch
 ):
     legacy_tree(tmp_path, "legacy-one")
-    before = state_files(tmp_path)
     monkeypatch.setenv(ENV, "1")
     use_wire(TextWire(), tmp_path)
-    with pytest.raises(DurableOrdinaryUnsupported) as refused:
-        rpc_durable.run_if_durable(parse(tmp_path, *BASE, "--fork", "legacy-one"), None)
-    assert refused.value.capability == "fork"
-    assert state_files(tmp_path) == before
+    rpc = Ordinary(tmp_path, *BASE, "--fork", "legacy-one")
+    try:
+        state = ask(rpc, {"id": "s", "type": "get_state"})["data"]
+        assert state["sessionId"] != "legacy-one" and state["sessionFile"].endswith(
+            ".sqlite"
+        )
+    finally:
+        assert rpc.close() == 0
 
 
 def test_no_context_files_refuses_for_an_existing_store(tmp_path, monkeypatch):
@@ -620,9 +623,7 @@ def test_busy_controls_settings_shell_and_refusals_through_the_ordinary_route(
         )
         assert images["error"] == "unsupported"
         assert ask(rpc, {"id": "g", "type": "get_commands"})["data"] == {"commands": []}
-        for command in ("fork", "clone", "new_session", "switch_session", "get_tree"):
-            refused = ask(rpc, {"id": command, "type": command})
-            assert refused["error"] == "unsupported"
+        assert ask(rpc, {"id": "tree", "type": "get_tree"})["error"] == "unsupported"
     finally:
         wire.release.set()
         assert rpc.close() == 0
@@ -933,3 +934,37 @@ def test_a_kill_during_an_active_tool_settles_it_once_on_reconnect(
         assert rpc.close() == 0
     assert (work(tmp_path) / "effect.txt").read_text() == "effect\n"
     assert len(wire.calls) == 1
+
+
+def test_rpc_clone_and_switch_rebind_the_view(tmp_path, monkeypatch):
+    monkeypatch.setenv(ENV, "1")
+    use_wire(TextWire(), tmp_path)
+    rpc = Ordinary(tmp_path)
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "ROOT"})["success"]
+        rpc.until(ends(1))
+        parent = ask(rpc, {"id": "s", "type": "get_state"})["data"]
+        reply = ask(rpc, {"id": "c", "type": "clone"})
+        assert reply.get("data") == {"cancelled": False}, reply
+        child = ask(rpc, {"id": "s2", "type": "get_state"})["data"]
+        assert child["sessionId"] != parent["sessionId"] and child["messageCount"] == 2
+        points = ask(rpc, {"id": "g", "type": "get_fork_messages"})["data"]["messages"]
+        (point,) = points
+        assert point["text"] == "ROOT"
+        assert ask(rpc, {"id": "f", "type": "fork", "entryId": point["entryId"]})[
+            "success"
+        ]
+        assert ask(rpc, {"id": "s3", "type": "get_state"})["data"]["messageCount"] == 1
+        assert ask(
+            rpc,
+            {"id": "m", "type": "switch_session", "sessionPath": parent["sessionFile"]},
+        )["success"]
+        assert ask(rpc, {"id": "s4", "type": "get_state"})["data"] == parent
+        assert ask(rpc, {"id": "n", "type": "new_session"})["success"]
+        assert ask(rpc, {"id": "n2", "type": "set_session_name", "name": "fresh"})[
+            "success"
+        ]
+        fresh = ask(rpc, {"id": "s5", "type": "get_state"})["data"]
+        assert fresh["sessionName"] == "fresh" and fresh["messageCount"] == 0
+    finally:
+        assert rpc.close() == 0

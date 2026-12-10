@@ -410,8 +410,10 @@ What the durable product cannot bind yet raises
 action) before any provider call or effect: a live `ProviderPort`, `tools`
 given as plain tool ports (they carry no recovery identity), `settings`,
 `resources`, `codemode`, `tool_search`, `mcp`, a text starting with `/` or
-holding an `@path`/`@image:` reference, and `fork`, `clone`, `new_session`
-and `switch_session`. Observer events arrive once the submission settles,
+holding an `@path`/`@image:` reference. Persistent ordinary sessions support
+`fork`, `clone`, `new_session` and exact-path `switch_session` for
+[these sources and targets](durable-session-selection.md#children-and-picker-edits-de44a2).
+Observer events arrive once the submission settles,
 not while it streams; an observer on a store whose history the projection
 cannot show (a fork's inherited history) gets no events and one notice on
 `diagnostic_sink`. A run that ends without an answer sets

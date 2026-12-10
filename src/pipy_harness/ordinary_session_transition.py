@@ -1,0 +1,194 @@
+"""Outer-file transitions shared by ordinary SDK, terminal and RPC lifetimes."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Mapping
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal
+
+from .durable_product_api import MEMORY_PATH, DurableProductSession, _open_session
+from .native.agent.request import AgentProviderRequestSnapshot
+from .native.durable.canonical_codec import decode_canonical
+from .native.durable.inbox import INBOX
+from .native.durable.inspection_read import peek_document, tasks
+from .native.durable.product_forks import newest_entry
+from .native.durable.product_values import DurableProductError
+from .native.durable.recovery_catalog import HEADER
+from .native.durable.reports import OnReport
+from .native.durable.session_core import AsyncTx
+from .native.durable.tool_execution import ToolRegistration
+from .native.repl.session_transition import (
+    ProductSessionTarget,
+    ProductSessionTransitionResult,
+)
+from .native.session_children import (
+    Branch,
+    child_selection,
+    publish,
+    read_branch,
+    set_name,
+)
+from .native.session_discovery import _named_id
+
+if TYPE_CHECKING:
+    from .durable_tui_tree import ForkChoice
+
+Operation = Literal["fork", "clone", "switch", "new"]
+
+
+async def name_product(product: DurableProductSession, name: str) -> None:
+    async def rename(tx: AsyncTx) -> None:
+        if "legacy_import" in product._header():
+            raise DurableProductError("not_supported")
+        set_name(await tx.doc(HEADER), name)
+
+    await product._owned(lambda: product._paused_commit(rename))
+
+
+def target(
+    product: DurableProductSession, *, idle: bool = False
+) -> ProductSessionTarget:
+    header = product._header()
+    storage = product._session._owner.storage
+    cid = header["conversation"]
+    if idle:
+        inbox = peek_document(storage, INBOX, cid)
+        if (inbox and inbox["value"]["items"]) or any(
+            t["state"]["status"] != "terminal" for t in tasks(storage)
+        ):
+            raise DurableProductError("busy")
+    leaf = newest_entry(storage, cid)
+    return ProductSessionTarget(
+        header.get("session_id") or header.get("legacy_import") or str(cid),
+        None if product._path == MEMORY_PATH else product._path,
+        None if leaf is None else str(leaf),
+    )
+
+
+async def prepare_transition(
+    product: DurableProductSession,
+    operation: Operation,
+    *,
+    tools: Mapping[str, ToolRegistration] | None,
+    entry_id: str | None = None,
+    path: Path | None = None,
+    on_report: OnReport | None = None,
+) -> tuple[DurableProductSession, ProductSessionTransitionResult]:
+    """Open and validate the replacement before the caller releases its source.
+
+    ``tools`` are the lifetime's registrations (``None``: the built-in
+    tools, DE44i): a child binds them and the replacement opens with them
+    under the ordinary binding's check, so a switch to a store bound with
+    other tools, or with tools but without the ordinary stops, refuses
+    ``incompatible`` before the source is released."""
+    previous = await product._read(lambda: target(product, idle=True))
+    if previous.session_path is None:
+        return product, ProductSessionTransitionResult(
+            operation, "refused", previous, None, "ephemeral_source"
+        )
+    if operation == "switch" and path == previous.session_path:
+        return product, ProductSessionTransitionResult(
+            operation, "completed", previous, previous, None
+        )
+    workspace = product._workspace
+    profile = product._profile
+    if profile is None:
+        raise DurableProductError("profile_required")
+    if operation == "switch":
+        if path is None or not (sid := _named_id(path.name)):
+            raise DurableProductError("not_supported")
+    else:
+        if operation != "new" and previous.leaf_id is None:
+            return product, ProductSessionTransitionResult(
+                operation, "refused", previous, None, "missing_leaf"
+            )
+        try:
+            branch, template = await _child_context(
+                product, entry_id, empty=operation == "new"
+            )
+        except DurableProductError as failed:
+            if failed.code != "invalid_request":
+                raise
+            return product, ProductSessionTransitionResult(
+                operation, "refused", previous, None, "unknown_entry"
+            )
+        assert isinstance(template, AgentProviderRequestSnapshot)
+        child = child_selection(previous.session_path.parent, workspace)
+        await asyncio.to_thread(
+            lambda: publish(
+                child, profile, tools=tools, template=template, branch=branch
+            )
+        )
+        path, sid = child.path, child.session_id
+    assert path is not None
+    opened = await _open_session(
+        path,
+        workspace=workspace,
+        profile=profile,
+        tools=tools,
+        on_report=on_report,
+        require_bound_tools=True,
+        require_projection=True,
+        expected_binding=(sid, None),
+    )
+    try:
+        active = await opened._read(lambda: target(opened, idle=True))
+    except BaseException:
+        await opened.close()
+        raise
+    return opened, ProductSessionTransitionResult(
+        operation, "completed", active, previous, None
+    )
+
+
+async def _child_context(
+    product: DurableProductSession, entry_id: str | None, *, empty: bool
+) -> tuple[Branch | None, object]:
+    if entry_id is not None and (
+        len(entry_id) > 16 or not entry_id.isascii() or not entry_id.isdecimal()
+    ):
+        raise DurableProductError("invalid_request")
+    at = None if entry_id is None else int(entry_id)
+
+    def snapshot() -> tuple[Branch | None, object]:
+        value = product._header()
+        branch = (
+            None if empty else read_branch(product._session._owner.storage, value, at)
+        )
+        return branch, decode_canonical(value["template"])
+
+    return await product._read(snapshot)
+
+
+async def named(
+    product: DurableProductSession, name: str | None
+) -> DurableProductSession:
+    if name is not None:
+        try:
+            await name_product(product, name)
+        except BaseException:
+            await product.close()
+            raise
+    return product
+
+
+async def fork_points(product: DurableProductSession) -> list[ForkChoice]:
+    from .durable_tui_tree import ForkChoice
+    from .native.agent.messages import AgentUserMessage
+    from .native.session_children import branch_messages
+
+    def read() -> list[ForkChoice]:
+        rows = branch_messages(
+            product._session._owner.storage, product._conversation_id
+        )
+        choices = []
+        previous = None
+        for key, model in rows.items():
+            value = decode_canonical(model)
+            if isinstance(value, AgentUserMessage):
+                choices.append(ForkChoice(key, previous, value.content.value))
+            previous = key
+        return choices
+
+    return await product._read(read)

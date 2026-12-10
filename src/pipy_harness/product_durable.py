@@ -24,8 +24,10 @@ effect (:class:`DurableOrdinaryUnsupported`), never approximated: a live
 ``ProviderPort`` (durable recovery reconstructs the provider from a
 ``DurableProviderProfile``), plain tool ports (they carry no recovery
 identity), settings, resources, codemode, tool search, MCP, commands and
-file references in a prompt and the session transitions (fork, clone, new
-session, switch). Limits are listed in the DE44 work order.
+file references in a prompt. Limits are listed in the DE44 work order.
+Session transitions (fork, clone, new session, switch, DE44a2) keep the
+lifetime's tool registrations; a fork or clone child copies its parent's
+tool stops.
 """
 
 from __future__ import annotations
@@ -73,12 +75,14 @@ from pipy_harness.native.durable.tool_execution import (
 )
 from pipy_harness.native.file_references import parse_file_references
 from pipy_harness.native.image_attachment import parse_image_references
+from pipy_harness.native.repl.session_transition import ProductSessionTransitionResult
 from pipy_harness.native.session_selection import Selection
 from pipy_harness.native.settings import SettingsManager
 from pipy_harness.native.workspace_context import (
     default_workspace_instruction_loader,
     empty_workspace_instruction_loader,
 )
+from pipy_harness.ordinary_session_transition import Operation, prepare_transition
 from pipy_harness.product_api import ProductSession
 
 _CREATE = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
@@ -337,9 +341,14 @@ class DurableBackedProductSession(ProductSession):
         profile: DurableProviderProfile,
         observer: AgentEventSink | None,
         diagnostic_sink: Callable[[str], None] | None,
+        *,
+        tools: Mapping[str, ToolRegistration] | None,
     ) -> None:
         # The lifetime is the durable product's; no native lifetime is built.
         self._thread = threading.current_thread()
+        # The binding's tool registrations (DE44i): a transition's child
+        # binds them and its replacement opens with them (DE44a2).
+        self._tools = tools
         self._entry_in_progress = False
         self._sync = sync
         self._closed = False
@@ -356,11 +365,20 @@ class DurableBackedProductSession(ProductSession):
         self._guard: _Guarded | None = None
         self._abort_pending: concurrent.futures.Future[None] | None = None
         self._projection: CommittedEventProjection | None = None
+        self._observer = observer
+        self._bind_view()
+
+    def _bind_view(self) -> None:
+        sync = self._sync
+        observer = self._observer
+        self._guard = None
+        self._projection = None
+        self._failure = None
         try:
             # A migrated store's imported history (DE44j): its coding
             # messages lead every result, as the ordinary loop restores a
-            # tree's history without its system messages. It cannot change
-            # while this lifetime binds the store (no fork or switch here).
+            # tree's history without its system messages. Rebuild this prefix
+            # whenever the lifetime moves to another store.
             self._imported: tuple[Any, ...] = tuple(
                 m for m in sync.imported_history() if type(m) is not AgentSystemMessage
             )
@@ -383,6 +401,7 @@ class DurableBackedProductSession(ProductSession):
                         delivered=baseline.delivered - _open_run(shown),
                     )
         except BaseException:
+            self._closed = True
             sync.close()
             raise
 
@@ -500,25 +519,60 @@ class DurableBackedProductSession(ProductSession):
         if self._abort_pending is None:
             self._abort_pending = self._sync.request_abort()
 
-    def fork(self, entry_id: str | None = None) -> Never:
-        self._transition("fork")
+    def fork(self, entry_id: str | None = None) -> ProductSessionTransitionResult:
+        if entry_id is not None and not isinstance(entry_id, str):
+            raise TypeError("entry_id must be a str or None")
+        if entry_id == "":
+            raise ValueError("entry_id must be nonempty")
+        return self._transition("fork", entry_id=entry_id)
 
-    def clone(self) -> Never:
-        self._transition("clone")
+    def clone(self) -> ProductSessionTransitionResult:
+        return self._transition("clone")
 
-    def new_session(self) -> Never:
-        self._transition("new_session")
+    def set_session_name(self, name: str) -> None:
+        from .ordinary_session_transition import name_product
 
-    def switch_session(self, session_path: Path) -> Never:
-        self._transition("switch_session")
-
-    def _transition(self, name: str) -> Never:
         with self._entry():
-            raise DurableOrdinaryUnsupported(
-                name,
-                "it waits for the DE44a2 child builder; use the durable SDK's "
-                "in-store fork, or set PIPY_DURABLE_DEFAULT=0",
-            )
+            self._sync._call(lambda: name_product(self._sync._product, name))
+
+    def new_session(self) -> ProductSessionTransitionResult:
+        return self._transition("new")
+
+    def switch_session(self, session_path: Path) -> ProductSessionTransitionResult:
+        if not isinstance(session_path, Path):
+            raise TypeError("session_path must be a Path")
+        return self._transition("switch", path=session_path.expanduser().absolute())
+
+    def _transition(
+        self,
+        operation: Operation,
+        *,
+        entry_id: str | None = None,
+        path: Path | None = None,
+    ) -> ProductSessionTransitionResult:
+        with self._entry():
+            if self._closed:
+                raise RuntimeError("product session is closed")
+            self._settle_abort()
+            sync = self._sync
+
+            async def move() -> ProductSessionTransitionResult:
+                source = sync._product
+                replacement, result = await prepare_transition(
+                    source, operation, tools=self._tools, entry_id=entry_id, path=path
+                )
+                if replacement is not source:
+                    if sync._watch is not None:
+                        sync._watch.stop()
+                        sync._watch = None
+                    sync._product = replacement
+                    await source.close()
+                return result
+
+            result = sync._call(move)
+            if result.previous is not None and result.active != result.previous:
+                self._bind_view()
+            return result
 
     def snapshot(self) -> CodingSessionResultSnapshot:
         """The committed view while open; the last one after close."""
@@ -600,7 +654,9 @@ def create_ephemeral(
         system_prompt=prompt,
         tool_stops=True,
     )
-    return DurableBackedProductSession(sync, profile, observer, diagnostic_sink)
+    return DurableBackedProductSession(
+        sync, profile, observer, diagnostic_sink, tools=registrations
+    )
 
 
 def open_store(
@@ -651,7 +707,9 @@ def open_store(
         )
     except ToolCatalogNotBound:
         _refuse("tools", STORE_TOOLS, _OPEN)
-    return DurableBackedProductSession(sync, profile, observer, diagnostic_sink)
+    return DurableBackedProductSession(
+        sync, profile, observer, diagnostic_sink, tools=registrations
+    )
 
 
 __all__ = [

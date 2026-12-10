@@ -220,9 +220,59 @@ injected file-operation failures and SIGKILL cuts. After 41 review rounds
 the slice was cut to its simplest sound core; its limits are listed
 below.
 [Ordinary session selection](../durable-session-selection.md)
-**DE44a2** delivers the shared child builder (the fork/clone cuts above),
-picker rename/delete of SQLite sessions and their races, and the TTY
-picker over discovery candidates. Worker decisions (DE44a):
+**DE44a2 implemented (2026-12-10).** This status supersedes the earlier
+DE44c–g refusals below for file children, names, picker edits and switches.
+[Usage](../durable-session-selection.md#children-and-picker-edits-de44a2)
+
+- Publish the header, provenance and copied messages together in the staged
+  store. Fresh local entries supply both provider history and the displayed
+  prefix. Copy no admissions, tasks, receipts or usage counters because those
+  belong to the source. A SIGKILL before publication leaves no discoverable
+  child. After publication or lost acknowledgement the complete zero-input
+  child opens independently. A retry of a generated-ID fork can create another
+  child; use the known ID to reopen an already published child.
+- Accept standalone user/assistant messages and JSONL session names on the
+  selected branch. Refuse tool calls, compaction/reset, migrated stores,
+  other application entries and unfinished work. Their context or external
+  effects cannot be reproduced by copying message rows. A startup child uses
+  today's destination profile and prompt. An in-session child uses its
+  source's profile and request template. Fresh sessions start unnamed.
+- A running SDK, RPC or terminal lifetime opens the replacement before
+  releasing its source. A switch requires a named born store in the same
+  workspace with a compatible profile. Memory has no sibling directory.
+  The terminal accepts an exact path with `/resume <path>`; browsing and
+  editing both kinds uses startup `-r`, when the process holds no database.
+  RPC stdin remains a command stream and `-r` there selects the latest.
+- Keep picker edits to SQLite files at the displayed original path. Under
+  directory and identity claims and the writer lease, recheck the committed
+  binding, file identity and displayed name. Delete after closing SQLite,
+  before releasing the lease; refuse if WAL sidecars remain. The private
+  activity marker and stable lock files may outlive deletion. They contain
+  no transcript and discovery starts from existing session files. A rename
+  away and back to the displayed name cannot be distinguished without
+  versioning names. JSONL edits retain their native writer fences.
+- Tests: `test_session_children.py` (Memory, SQLite, reopened writer and stale
+  picker, SQLite and JSONL source SIGKILL cuts), `test_ordinary_{sdk,headless,rpc,tui}.py`
+  and the native startup picker cancellation check.
+- *Tools and stops with DE44i (decided when DE44a2 was rebased onto
+  DE44i/DE44k).* A child binds the tools of the binding that creates it:
+  the CLI's at startup (`--fork`, a new store), the lifetime's
+  registrations for an in-session fork, clone, new sibling or switch (the
+  SDK facade, the RPC server and the terminal binding keep them), and the
+  replacement opens with them under the ordinary binding's check, so a
+  switch to a store bound with other tools, or with tools but no stops,
+  refuses `incompatible` before the source is released. Every child stores
+  `pipy.tool-stops` in its creation transaction: a fork or clone copies its
+  parent's committed value unchanged (`tool_stops.write_stops`), so parent
+  and child stop alike even if the ordinary values change later; a parent
+  without the document (only one binding no tools can be opened without
+  it) and a new sibling get the ordinary value, as every store the ordinary
+  binding creates. Copying, rather than always writing today's ordinary
+  value, keeps the child's limits those its history ran under. A parent
+  bound with tools no longer refuses `not_supported` for that reason; its
+  tool calls and results still do (only standalone messages are copied).
+
+Worker decisions (DE44a):
 
 - *Library, not wiring.* DE44a adds no ordinary entry-point change; DE44c–f
   call `select_session` and the reservation. This keeps the released
@@ -493,8 +543,7 @@ owner and reopened again by the ordinary SDK). Worker decisions
   effect or store write: `provider`, `tools` (anything but `tools={}`),
   `settings`, `resources`, `codemode`, `tool_search`, `mcp`, `commands` (a
   text starting with `/`), `file_references` (an `@path` or `@image:`
-  reference the ordinary parser finds), `fork`, `clone`, `new_session` and
-  `switch_session`. Refusing is simpler and safer than ignoring an
+  reference the ordinary parser finds). Refusing is simpler and safer than ignoring an
   argument whose ordinary meaning cannot be kept.
 - *Same request.* A new Memory session's request template carries the
   system prompt the ordinary composition builds for the same workspace,
@@ -577,7 +626,7 @@ owner and reopened again by the ordinary SDK). Worker decisions
      `open_product_session`. `tree=` keeps requesting the legacy writer.
   6. Everything refused above waits for its owner: settings and resources
      (extensions, skills, templates, commands) for DE36–DE38 and the
-     adapters, transitions for the DE44a2 child builder. Each is a refusal
+     adapters. File transitions landed in DE44a2. Each is a refusal
      that blocks DE44h for an ordinary workflow that uses it.
   7. The private request material of the profile lives in its auth store
      (`<auth_path>.request-material`) at first prepare, as for every
@@ -650,8 +699,7 @@ in another process; the lost output printed again by a credential-free
   extensions the ordinary system prompt has no tools or skills section,
   so skills and prompt templates change nothing but `/` prompts, which
   refuse `commands`. `--api-key` refuses (a runtime key is not saved for
-  recovery), `--name` and `--fork` wait for DE44a2, `-r` on a terminal
-  refuses `resume_picker` (the two-kind picker is DE44a2).
+  recovery). DE44a2 binds `--name`, `--fork` and terminal `-r`.
 - *Review round 1.* Continuing a store refuses `system_prompt`,
   `append_system_prompt` and `no_context_files` by name (the store keeps
   the template its creator bound; applying them would need a new
@@ -786,8 +834,8 @@ reconnected under `0` with `-c` and a keyed resend). Worker decisions
   `images.blockImages`, under the saved or default trust like
   `pipy durable rpc`; review round 1), `resources` (explicit resource and
   extension flags; checked before the positional prompt, because an
-  extension flag's value parses as one, review round 1), `name`, `models`,
-  `thinking` (an invalid level) and `fork`. A refusal is simpler and safer
+  extension flag's value parses as one, review round 1), `models` and
+  `thinking` (an invalid level). A refusal is simpler and safer
   than ignoring a flag whose ordinary meaning cannot be kept.
 - *Inputs.* `prompt`, `steer` and `follow_up` text that needs commands
   (leading `/`) or file references answers `unsupported: <capability>`
@@ -799,7 +847,7 @@ reconnected under `0` with `-c` and a keyed resend). Worker decisions
 - *Forks.* The selector is asked with a confirming callback so that a
   `--session` match in another workspace resolves to the fork the
   ordinary prompt would offer: a JSONL child stays with the ordinary server
-  (which still asks on stdin), a durable child is refused `fork` (DE44a2).
+  (which asks on stdin). DE44a2 asks before publishing a durable copy.
 - *`-r`* is the selector's non-interactive latest (RPC's stdin is the
   protocol); a JSONL latest under `0` returns to the ordinary resolver.
 - *`--session` without a match* returns to the ordinary resolver, as
@@ -830,16 +878,15 @@ reconnected under `0` with `-c` and a keyed resend). Worker decisions
      (`test_durable_rpc.py`) cover that cut on the same server.
      *Resolved by DE44i:*
      `test_a_kill_during_an_active_tool_settles_it_once_on_reconnect`.
-  3. RPC `fork`, `clone`, `new_session`, `switch_session`, `get_tree`,
-     `get_fork_messages`, `get_entries`, `set_session_name`,
-     `get_available_models` and `export_html` answer `unsupported` (the DE43 server's table); session
-     transitions wait for the DE44a2 child builder and DE44f.
+  3. `get_tree`, `get_entries`, `get_available_models` and `export_html`
+     retain the DE43 command table. DE44a2 supplies file transitions,
+     `get_fork_messages` and `set_session_name` in the ordinary server.
   4. A model change (`set_model`/`cycle_model`) rebinds the store's
      profile; the next start must name the new model with
      `--native-provider`/`--native-model` (DE43c5).
   5. The differences of `pipy durable rpc` from `--mode rpc` apply (no
      `message_update`, no system message events, images refused).
-  6. `sessionName` stays `null`; `--name` refuses.
+  6. DE44a2 sets `sessionName` from the active header.
   7. An existing store keeps the request template its creator bound
      (system prompt and context files read then), as DE44c limit 3; a
      changed `AGENTS.md` reaches new sessions only.
@@ -882,7 +929,7 @@ decisions (DE44f):
   `headless_durable.headless_profile` (CLI provider/model, else the
   settings' defaults; thinking and retry from the ordinary startup
   inputs), the system prompt the ordinary one without tools, and the flag
-  checks are DE44d's (`tools`, `extensions`, `api_key`, `name`, `fork`,
+  checks are DE44d's (`tools`, `extensions`, `api_key`,
   prompt flags on an existing store, the tool budget, `--input-runtime`).
   Shared code keeps the two routes from drifting; the refusals are the
   same because the binding is the same.
@@ -904,14 +951,9 @@ decisions (DE44f):
   it was shown with (`stale` otherwise). A chosen store opens here; a
   chosen JSONL tree is then handed to the ordinary resolver as `--session`
   with `picked_native_session_id`, exactly as the ordinary picker hands it
-  on. Rename and delete refuse in this picker: DE44a2 owns them for both
-  kinds and their races. Under `0` the ordinary picker stays (released
-  behaviour); a durable store is then reached by `-c`, `--session` or ID.
-- *Forks refuse.* DE44a requires ordinary children to be new session files
-  (the DE44a2 child builder); the DE30 in-store `fork`/`clone` would rebind
-  the source store instead. `/fork` and `/clone` therefore show a notice in
-  the ordinary route (as RPC answers `unsupported`); `/tree` stays (read
-  only). `pipy durable tui` keeps its in-store forks.
+  on. DE44a2 enables both policies and picker edits for unrouted stores.
+- *Forks.* The ordinary terminal creates file children through DE44a2.
+  `pipy durable tui` keeps its DE30 in-store forks.
 - *Imported history (DE42u5's scope).* `DurableProductSession.imported_history()`
   reads the seed: the proven draft before the first admission, the seed
   entry (`legacy_seed`) after it, looked up as an entry visible from the
@@ -955,8 +997,7 @@ decisions (DE44f):
      `-ne` is required) and adds the PTY kill after an unsafe tool effect
      (`test_kill_in_an_unsafe_tool_then_continue_settles_it_once`); the
      subagent kill stays unreachable (no subagent tool is bound).*
-  2. `/fork`, `/clone`, `/new`, `/resume`, `/name`, `--name`, `--fork` and
-     the picker's rename/delete wait for DE44a2.
+  2. File commands and picker edits follow the DE44a2 limits above.
   3. No busy input: the editor reads no prompt while a run executes
      (steer/follow-up, DE42u); model and thinking hotkeys and `/model`,
      `/settings`, `/reload` show a notice (a durable configuration document).
@@ -1097,12 +1138,10 @@ Worker decisions and findings (DE44g):
      path now asserts the imported branch in the SDK snapshot, RPC
      `get_messages` (writer and read-only), the viewer and the terminal;
      JSON shows none, as Pi.
-  3. Branches: RPC `get_tree` answers `unsupported` (DE44e limit 3); forks
-     wait for DE44a2.
+  3. Branches: RPC `get_tree` answers `unsupported` (DE44e limit 3); ordinary file forks are covered by DE44a2.
   4. Attachments: an RPC image prompt answers `unsupported` (DE44e limit
      5) and writes nothing; file references refuse by name (DE44c).
-  5. Deletion: an ordinary SQLite session cannot be deleted yet (picker
-     delete refuses, DE44f limit 2, owner DE44a2); a reversed store stays
+  5. DE44a2 covers picker deletion of born stores. A reversed store stays
      on disk (DE44b limit 2).
   6. Streaming: answers appear when committed (DE44c limit 1, DE44f limit
      4).

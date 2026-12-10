@@ -220,7 +220,6 @@ def test_no_session_runs_on_memory_without_session_files(
         (["-ne", "--no-builtin-tools"], "tools"),
         (["-ne", "--tool-budget", "10"], "tool_budget"),
         ([*BASE, "--api-key", "k"], "api_key"),
-        ([*BASE, "--name", "n"], "name"),
         ([*BASE, "/compact"], "commands"),
         # The terminal strips a typed line before it recognises a command.
         ([*BASE, "  /compact"], "commands"),
@@ -318,7 +317,7 @@ def both_kinds(tmp_path, workspace, monkeypatch, terminal, wire):
 def picking(monkeypatch, choose):
     seen = []
 
-    def pick(project, everything, cwd):
+    def pick(project, everything, cwd, candidates):
         seen.append(([(r.path, r.session_id) for r in project], cwd))
         return choose(project)
 
@@ -519,14 +518,13 @@ def test_a_cancelled_picker_opens_nothing(
     assert code == 0 and terminal == [] and session_files(tmp_path) == before
 
 
-def test_the_legacy_policy_keeps_the_ordinary_picker(
+def test_the_legacy_policy_can_pick_a_born_store(
     workspace, monkeypatch, terminal, both_kinds
 ):
     seen = picking(monkeypatch, lambda rows: rows[0].path)
     monkeypatch.setenv(ENV, "0")
-    with pytest.raises(Ordinary):
-        run(monkeypatch, workspace, "-r", *BASE)
-    assert seen == [] and terminal == []
+    assert run(monkeypatch, workspace, "-r", *BASE)[0] == 0
+    assert seen and terminal[0][0].store == both_kinds[0]
 
 
 # -- the imported history of a migrated session (DE41 presentation) ----------------
@@ -709,9 +707,9 @@ def test_kill_with_a_request_in_flight_then_continue_and_pick_it(pty_root):
         answered = second.ready_after(b"answer-for A")
         second.type("prompt B\r")
         b_answered = second.ready_after(b"answer-for B", after=answered)
-        # An ordinary fork makes a new session file (DE44a2): refused.
+        # An ordinary clone moves the lifetime into a second file.
         second.type("/clone\r")
-        second.ready_after(b"child builder", after=b_answered)
+        second.ready_after(b"Forked into session", after=b_answered)
         second.type("\x04")
         assert second.exited() == 0
         tail = second.captured()
@@ -740,7 +738,7 @@ def test_kill_with_a_request_in_flight_then_continue_and_pick_it(pty_root):
     once(lines, "answer-for A")
     once(lines, "answer-for B")
     assert len(provider_bodies(root)) == 3
-    assert list((root / "state").rglob("*.sqlite")) == [store]
+    assert store.exists() and len(list((root / "state").rglob("*.sqlite"))) == 2
 
 
 def test_a_migrated_session_shows_its_imported_branch_once(pty_root, monkeypatch):

@@ -20,9 +20,8 @@ write (:class:`DurableOrdinaryUnsupported`, as the DE44c SDK refuses):
 a provider other than an explicit
 catalog ``--native-provider``/``--native-model``, ``--api-key``, system
 prompt flags, ``--no-context-files`` on an existing store, ``--approve`` and
-``--no-approve``, explicit resources and extension flags, ``--name``,
-``--models``, an invalid ``--thinking`` and forks (the DE44a2 child
-builder). Inputs whose text needs commands or file references answer
+``--no-approve``, explicit resources and extension flags,
+``--models`` and an invalid ``--thinking``. Inputs whose text needs commands or file references answer
 ``unsupported: <capability>``, unless their request ID is already
 committed (a resend is answered with its submission). Limits are listed in the DE44 work order.
 """
@@ -34,7 +33,7 @@ import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, BinaryIO, Never, TextIO
+from typing import TYPE_CHECKING, Any, BinaryIO, Never, TextIO
 
 from pipy_harness.durable_product_api import (
     DurableProductSession,
@@ -42,16 +41,16 @@ from pipy_harness.durable_product_api import (
     create_memory_product_session,
     open_reporting_product_session,
 )
-from pipy_harness.durable_rpc import DurableRpcServer
+from pipy_harness.durable_rpc import CommittedEventWriter, DurableRpcServer
 from pipy_harness.durable_rpc_settings import CatalogModels
 from pipy_harness.native.automation.durable_args import (
     DurableCLIError,
     DurableCommand,
 )
 from pipy_harness.native.catalog import THINKING_LEVELS
+from pipy_harness.native.durable.product_values import DurableProductError
 from pipy_harness.native.durable.report_lines import report_sink
 from pipy_harness.native.durable.tool_execution import ToolRegistration
-from pipy_harness.native.session_discovery import create_session_store
 from pipy_harness.native.session_policy import read_durable_default
 from pipy_harness.native.session_selection import (
     Selection,
@@ -65,6 +64,10 @@ from pipy_harness.product_durable import (
     unbound_input,
 )
 
+if TYPE_CHECKING:
+    from .native.durable.reports import OnReport
+    from .ordinary_session_transition import Operation
+
 _CREATE = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
 _OPEN = "a durable store always opens durably"
 
@@ -77,7 +80,7 @@ def select_durable_rpc(args: Any, sessions_root: Path | None) -> Selection | Non
     before; every other refusal of the selector is raised. A match only in
     another workspace is selected as the fork the ordinary prompt would
     offer: a JSONL fork stays with the ordinary server (which asks), a
-    durable one is refused by :func:`run_if_durable`.
+    durable one requires confirmation before the copy.
     """
     durable = read_durable_default()
     request = session_request(
@@ -88,13 +91,18 @@ def select_durable_rpc(args: Any, sessions_root: Path | None) -> Selection | Non
         resume=bool(args.resume_picker),
         no_session=bool(args.no_session),
     )
+    from .cli import _confirm_cross_project_fork
+
     try:
         selection = select_session(
             Path(args.cwd),
             request,
             durable=durable,
             sessions_root=sessions_root,
-            confirm_fork=lambda _candidate: True,
+            confirm_fork=lambda c: (
+                (not durable and c.kind == "jsonl")
+                or _confirm_cross_project_fork(c.cwd)
+            ),
         )
     except SessionSelectionRefused as refused:
         if refused.reason == "not_found" and request.mode == "session":
@@ -110,12 +118,6 @@ def _refuse(capability: str, action: str, suffix: str) -> Never:
 # The ordinary flags the durable route cannot honour yet: capability, test,
 # next action. Checked in this order before any store write.
 _UNBOUND: tuple[tuple[str, Callable[[Any, Selection], object], str], ...] = (
-    (
-        "fork",
-        lambda _a, s: s.action == "fork",
-        "open the source with --session (a durable fork from the command line "
-        "waits for the DE44a2 child builder)",
-    ),
     (
         "provider",
         lambda a, _s: (
@@ -166,11 +168,6 @@ _UNBOUND: tuple[tuple[str, Callable[[Any, Selection], object], str], ...] = (
         ),
         "omit resource and extension flags (extensions, skills and prompt "
         "templates wait for DE36-DE38)",
-    ),
-    (
-        "name",
-        lambda a, _s: a.session_name is not None,
-        "omit --name (durable sessions have no name yet)",
     ),
     ("models", lambda a, _s: a.scoped_models is not None, "omit --models"),
     (
@@ -255,10 +252,13 @@ def run_if_durable(
         # Imported lazily: the provider catalog is only built for a run.
         from pipy_harness import durable_cli
 
+        from .native.session_children import publish_startup
+        from .ordinary_session_transition import named
+
         profile = durable_cli.build_profile(command)
         workspace = selection.workspace
         if selection.kind == "memory":
-            return await create_memory_product_session(
+            memory = await create_memory_product_session(
                 workspace=workspace,
                 profile=profile,
                 tools=tools,
@@ -272,27 +272,19 @@ def run_if_durable(
                 on_report=on_report,
                 tool_stops=True,
             )
+            return await named(memory, args.session_name)
         assert selection.path is not None
         binding = selection.binding
-        if selection.action == "new":
-            assert selection.session_id is not None
+        if selection.action in ("new", "fork"):
             prompt = ordinary_system_prompt(
                 workspace, profile, load_context_files, tools=tools, no_skills=no_skills
             )
             await asyncio.to_thread(
-                create_session_store,
-                selection.bucket,
-                selection.session_id,
-                workspace=workspace,
-                profile=profile,
-                path=selection.path,
-                tools=tools,
-                system_prompt=prompt,
-                tool_stops=True,
+                publish_startup, selection, profile, prompt, args.session_name, tools
             )
             binding = (selection.session_id, None)
         try:
-            return await open_reporting_product_session(
+            product = await open_reporting_product_session(
                 on_report,
                 selection.path,
                 workspace=workspace,
@@ -301,12 +293,15 @@ def run_if_durable(
                 expected_binding=binding,
                 require_bound_tools=True,
             )
+            return await named(
+                product, args.session_name if selection.action == "open" else None
+            )
         except ToolCatalogNotBound:
             # A store bound with other tools, or with tools but without the
             # ordinary stops (the explicit SDK's).
             raise DurableCLIError("tools", exit_code=1) from None
 
-    server = DurableRpcServer(
+    server = OrdinaryRpcServer(
         open_product,
         store=selection.path,
         workspace=selection.workspace,
@@ -317,7 +312,115 @@ def run_if_durable(
         session_id=selection.session_id,
         admit=_admit,
     )
+    server.on_report = on_report
+    server.tools = tools
     return server.run()
+
+
+class OrdinaryRpcServer(DurableRpcServer):
+    on_report: OnReport
+    # The route's tools (DE44i): a transition's child binds them too.
+    tools: dict[str, ToolRegistration] | None
+
+    def _dispatch(self, ctype: str, cid: Any, command: dict[str, Any]) -> None:
+        if ctype == "get_fork_messages":
+            from .ordinary_session_transition import fork_points
+
+            current = self._product
+            assert current is not None
+            points = self._call(lambda: fork_points(current))
+            self._respond(
+                cid,
+                ctype,
+                {
+                    "messages": [
+                        {"entryId": str(point.entry_id), "text": point.text}
+                        for point in points
+                    ]
+                },
+            )
+            return
+        if ctype == "set_session_name":
+            name = command.get("name")
+            if not isinstance(name, str) or not name.strip():
+                self._respond_error(cid, ctype, "session name must be non-empty")
+                return
+            product = self._product
+            assert product is not None
+            self._call(lambda: self._name_if_idle(product, name))
+            self._respond(cid, ctype, None)
+            return
+        if ctype == "new_session" and "parentSession" in command:
+            self._respond_error(cid, ctype, "parentSession is not supported")
+            return
+        if ctype not in ("clone", "fork", "switch_session", "new_session"):
+            return super()._dispatch(ctype, cid, command)
+        # Bash may have left its registry while still recording the result.
+        if any(thread.is_alive() for thread in self._bash_threads):
+            raise DurableProductError("busy")
+        self._call(lambda: self._move(ctype, cid, command))
+
+    async def _name_if_idle(self, product: DurableProductSession, name: str) -> None:
+        from .ordinary_session_transition import name_product
+
+        if self._product_resuming or self._compacting_here():
+            raise DurableProductError("busy")
+        await name_product(product, name)
+
+    async def _move(self, command: str, cid: Any, fields: dict[str, Any]) -> None:
+        from .ordinary_session_transition import prepare_transition
+
+        source = self._product
+        assert source is not None and self._watch is not None
+        if any(not task.done() for task in self._compactions):
+            raise DurableProductError("busy")
+        if self._active is not None and not self._active.done():
+            # The last event can reach the client before its resume finishes draining.
+            if await self._live_work():
+                raise DurableProductError("busy")
+            await self._active
+        entry = fields.get("entryId") if command == "fork" else None
+        path = fields.get("sessionPath") if command == "switch_session" else None
+        if command == "fork" and (not isinstance(entry, str) or not entry):
+            self._respond_error(cid, command, "fork requires entryId")
+            return
+        if command == "switch_session" and (not isinstance(path, str) or not path):
+            self._respond_error(cid, command, "switch_session requires sessionPath")
+            return
+        operations: dict[str, Operation] = {
+            "switch_session": "switch",
+            "fork": "fork",
+            "new_session": "new",
+            "clone": "clone",
+        }
+        new, result = await prepare_transition(
+            source,
+            operations[command],
+            tools=self.tools,
+            entry_id=entry,
+            path=self._workspace / path if path else None,
+            on_report=self.on_report,
+        )
+        if result.refusal:
+            self._respond_error(
+                cid, command, f"session transition refused: {result.refusal}"
+            )
+            return
+        if new is not source:
+            self._watch.stop()
+            self._product = new
+            await source.close()
+            self._session_id, self.store = (
+                result.active.session_id,
+                result.active.session_path,
+            )
+            self._refusal = None
+            self._events = CommittedEventWriter(self._writer, self._notice)
+            await self._attach()
+        data: dict[str, Any] = {"cancelled": False}
+        if command == "fork":
+            data["text"] = "Forked native session"
+        self._respond(cid, command, data)
 
 
 __all__ = ["run_if_durable", "select_durable_rpc"]

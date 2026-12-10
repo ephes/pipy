@@ -642,6 +642,10 @@ class DurableRpcServer:
         not terminal yet (the unfinished run to resume once)."""
         self._gate = asyncio.Lock()
         self._product = await self._open_product()
+        return await self._attach()
+
+    async def _attach(self) -> bool:
+        assert self._product is not None and self._gate is not None
         # A migrated store's imported branch leads the listed messages
         # (DE44j); it cannot change while this server binds the store.
         self._imported = await self._product.imported_history()
@@ -1018,7 +1022,10 @@ class DurableRpcServer:
             "followUpMode": configured.follow_up_mode,
             "sessionFile": None if self.store is None else str(self.store),
             "sessionId": self._session_id or str(snapshot.conversation_id),
-            "sessionName": None,
+            "sessionName": await product._read(
+                lambda: product._header().get("session_name")
+            )
+            or None,
             "autoCompactionEnabled": configured.auto_compaction,
             "messageCount": len(committed_messages(snapshot, self._imported)),
             "pendingMessageCount": snapshot.pending_input_count,

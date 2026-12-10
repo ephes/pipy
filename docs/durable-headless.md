@@ -293,15 +293,17 @@ session yet; …`): `tools` (`--tools`, `--exclude-tools`,
 `--no-builtin-tools`, a `defaultTools` setting other than the built-ins,
 or a store created with other tools or by `pipy durable start` with
 tools), `tool_budget` (a `--tool-budget` other than 50), `extensions`
-(pass `-ne` and no `-e`: extension and MCP tools are not bound), `api_key`, `name`, `resume_picker`
-(`-r` on a terminal), `fork` (also a session found only in another
-workspace), `provider` (no catalog model, or the fake provider), a
+(pass `-ne` and no `-e`: extension and MCP tools are not bound), `api_key`,
+`provider` (no catalog model, or the fake provider), a
 prompt that starts with `/` (`commands`) or holds an `@path`/`@image:`
 reference (`file_references`), and `--system-prompt`,
 `--append-system-prompt` and `--no-context-files` when continuing a store
 (it keeps the system prompt it was created with), as does `--no-skills`
 (`no_skills`); on a new store `--no-skills` keeps the skills found by
 default out of its system prompt, as in the ordinary run.
+
+`--fork <ref>` starts a child and `--name` sets its display name.
+On a terminal `-r` opens the [two-kind picker](durable-session-selection.md#children-and-picker-edits-de44a2).
 
 JSON for a store whose history the event projection cannot show (a fork's
 inherited history) refuses `json_events` with status 2 in the writer's

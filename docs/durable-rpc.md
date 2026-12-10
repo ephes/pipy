@@ -72,8 +72,14 @@ write, with the supported next action:
 | `context_files` | `--no-context-files` for an existing store (it keeps the request template it was created with) |
 | `trust` | `--approve` or `--no-approve` (the provider profile reads project settings under the saved or default trust) |
 | `resources` | `-e`, `--skill`, `--prompt-template`, `--theme` or an extension flag |
-| `name`, `models`, `thinking` | `--name`, `--models`, an invalid `--thinking` level |
-| `fork` | `--fork`, or a `--session` match in another workspace, that would create a durable child (the child builder is DE44a2) |
+| `models`, `thinking` | `--models`, an invalid `--thinking` level |
+
+Ordinary RPC accepts `--fork` and `--name`. On an idle store, `clone`,
+`fork` with an `entryId` from `get_fork_messages`, and `new_session`
+move the connection to a fresh sibling file. `switch_session` takes an
+exact `sessionPath`. Read `get_state` for the active identity, file and
+name. `set_session_name` accepts a nonempty `name`.
+[Supported history and targets](durable-session-selection.md#children-and-picker-edits-de44a2)
 
 A `prompt`, `steer` or `follow_up` whose text starts with `/` answers
 `unsupported: commands`, one with an `@path` or `@image:` reference

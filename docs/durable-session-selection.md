@@ -10,10 +10,9 @@ ordinary print and JSON modes since DE44d
 ([ordinary RPC](durable-rpc.md#ordinary-mode-rpc-under-the-durable-policy-de44e))
 and the interactive `pipy` since DE44f
 ([plain `pipy`](durable-tui.md#plain-pipy-under-the-durable-policy-de44f)).
-There, `-r` on a terminal under `1` opens one picker over both kinds
+Interactive and headless starts with `-r` on a terminal show both kinds
 (discovery candidates, a chosen row selected as an exact path with its
-displayed identity); under `0` the ordinary picker over JSONL sessions
-stays. The released default stays the legacy policy until DE44h. Explicit
+displayed identity) under either policy. The released default stays the legacy policy until DE44h. Explicit
 `pipy durable …` commands are unchanged.
 [DE44 work orders](specs/2026-12-09-durable-de44-slices.md)
 
@@ -165,8 +164,8 @@ every other thread's owner acquisition or viewer registration in this
 process waits. A fork confirmation is asked after the scope ends, so it
 may wait for work that opens a store. While this process holds a
 database, selection (other than a plain new session or `--no-session`)
-refuses `busy` and discovery raises `DiscoveryBusy`; an in-session picker
-selects from another process (DE44a2). The identity check that store and
+refuses `busy` and discovery raises `DiscoveryBusy`; the running durable terminal accepts an exact sibling store path with
+`/resume <path>`. Use the startup picker to browse sessions. The identity check that store and
 native tree creation need then runs in a short-lived child process
 (isolated, with this process's import path), failing closed.
 
@@ -212,8 +211,30 @@ and creation re-checks the identity under the bucket claim and the
 identity's writer fence. The remaining limits are listed in the DE44a
 section of the [DE44 work orders](specs/2026-12-09-durable-de44-slices.md).
 
-Children (`--fork`, foreign copies, `/fork`, `/clone`, RPC and SDK
-`fork`/`clone`) are selected here; building them across kinds is DE44a2.
+## Children and picker edits (DE44a2)
+
+Use `--fork <source> --name <child-name>` to start a separate session.
+A confirmed copy from another workspace uses the same builder. The
+ordinary SDK, RPC and TUI can also fork at a visible entry or clone the
+current leaf. Each SQLite child has its own file, session ID and local entry
+IDs. The selected user and assistant messages supply its first request.
+Its own admissions, usage counters and replayable events start empty.
+The header records the parent path and inherits its name unless overridden.
+A fresh sibling (`/new`, RPC or SDK) starts with empty history and no name.
+
+A fork requires an idle source with standalone messages. A migrated store,
+tool catalog, tool call, compaction, reset or other unsupported entry in the
+selected prefix refuses the copy. A legacy JSONL source is read strictly
+under its writer fence. An ephemeral lifetime refuses file transitions.
+Switching a running lifetime takes the exact path to a born SQLite session
+with the same workspace and compatible profile.
+
+In the startup picker, rename updates the SQLite header. Confirmed delete
+removes the database under its writer lease after checkpoint and close.
+Both operations check the displayed file, identity, route and name while
+holding the bucket and identity claims. Refresh a stale row. Routed stores
+and stores held by a writer refuse edits. A reader retaining WAL sidecars
+can block deletion. Legacy rows use the ordinary JSONL picker actions.
 
 ## Migration source (DE44b)
 

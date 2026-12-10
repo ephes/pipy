@@ -336,16 +336,10 @@ def test_unbound_session_controls_refuse_and_keep_the_lifetime(
     with sdk.create_product_session(
         workspace=workspace, provider=profile(tmp_path, wire), tools={}
     ) as session:
-        for call, capability in (
-            (lambda: session.submit("/skill:review"), "commands"),
-            (lambda: session.fork(), "fork"),
-            (lambda: session.clone(), "clone"),
-            (lambda: session.new_session(), "new_session"),
-            (lambda: session.switch_session(tmp_path / "x.sqlite"), "switch_session"),
-        ):
-            with pytest.raises(sdk.DurableOrdinaryUnsupported) as refused:
-                call()
-            assert refused.value.capability == capability
+        with pytest.raises(sdk.DurableOrdinaryUnsupported) as refused:
+            session.submit("/skill:review")
+        assert refused.value.capability == "commands"
+        assert session.new_session().refusal == "ephemeral_source"
         assert wire.calls == []
         assert texts(session.submit("still usable").messages) == [
             "still usable",

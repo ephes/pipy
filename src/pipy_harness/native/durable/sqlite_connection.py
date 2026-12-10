@@ -79,6 +79,7 @@ import stat
 import sys
 import threading
 import urllib.parse
+from collections.abc import Callable
 from typing import Literal
 
 from . import ownership, sqlite_schema
@@ -408,7 +409,7 @@ class OwnedDatabase:
                 raise StorageClosedError("The durable SQLite database is closed")
             return self._connection
 
-    def close(self) -> None:
+    def close(self, *, after_close: Callable[[], None] | None = None) -> None:
         if self._owner.forked:
             return
         with self._lock:
@@ -427,6 +428,9 @@ class OwnedDatabase:
                         _truncate_checkpoint(self._connection)
                     finally:
                         self._connection.close()
+                    if after_close is not None:
+                        _verify_identity(self._owner)
+                        after_close()
             except Exception as error:
                 self._close_error = error
                 raise

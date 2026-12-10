@@ -44,7 +44,7 @@ from pipy_harness.native.durable.generation import (
     context_request,
     message_entry,
 )
-from pipy_harness.native.durable.legacy_import import SEED_KIND, read_import
+from pipy_harness.native.durable.legacy_import import CHILD_KIND, SEED_KIND, read_import
 from pipy_harness.native.durable.product_values import (
     IMPORTED_DIFFERENT,
     IMPORTED_OPEN_CALL,
@@ -233,6 +233,14 @@ def imported_transcript(
     conversation) and the passive viewer (DE44j, the conversation it bound
     at open) read through this one function.
     """
+    if "parent_session" in value:
+        from .durable.inspection_read import entries
+
+        return tuple(
+            cast(AgentTranscriptMessage, decode_canonical(row["model"][0]))
+            for _, record in sorted(entries(storage, conversation).items())
+            if (row := cast(Tree, record.to_tree()))["kind"] == CHILD_KIND
+        )
     if "legacy_import" not in value:
         return ()
     seeded = value.get("legacy_seed")

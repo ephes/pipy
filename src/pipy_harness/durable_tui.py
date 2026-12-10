@@ -61,9 +61,12 @@ import concurrent.futures
 import sys
 import threading
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TypeVar
+from typing import TYPE_CHECKING, TypeVar
+
+if TYPE_CHECKING:
+    from .ordinary_session_transition import Operation
 
 from pipy_harness.durable_host_agent import HostAgent
 from pipy_harness.durable_product_api import (
@@ -102,11 +105,6 @@ FORKED = "Forked into conversation {child}."
 FORK_REDRAW_FAILED = (
     "Error: forked into conversation {child}, but its transcript could not be "
     "drawn; reopen the store to continue."
-)
-FORKS_UNAVAILABLE = (
-    "/fork and /clone are not available in this session yet: an ordinary fork "
-    "makes a new session file, which waits for the DE44a2 child builder. "
-    "/tree lists the store's forks."
 )
 ABORT_FAILED = "Error: the abort failed; the run was not aborted."
 # Every editor hotkey sentinel starts with NUL (custom_editor.HOTKEY_*).
@@ -152,9 +150,9 @@ class TerminalBinding:
     returns the product session and the host agent to close after it.
     ``store`` is the store path (``None`` on Memory), ``created`` whether
     this lifetime makes the session, ``admit`` an optional check of a typed
-    prompt that returns the notice a refused one shows. Without ``forks``,
-    ``/fork`` and ``/clone`` show :data:`FORKS_UNAVAILABLE` instead of
-    forking inside the store.
+    prompt that returns the notice a refused one shows. Ordinary
+    outer-session forks create a sibling store that binds ``tools`` (the
+    ordinary binding's registrations, ``None``: the built-in tools, DE44i).
     """
 
     name: str
@@ -163,7 +161,8 @@ class TerminalBinding:
     open: Callable[[Notice], Awaitable[Opened]]
     store: Path | None = None
     admit: Callable[[str], str | None] | None = None
-    forks: bool = True
+    outer_sessions: bool = False
+    tools: dict[str, ToolRegistration] | None = None
 
 
 def command_binding(command: DurableCommand) -> TerminalBinding:
@@ -217,7 +216,7 @@ class DurableTerminalSession:
     # A typed prompt's check and whether forks are taken (DE44f); set from
     # the binding.
     _admit: Callable[[str], str | None] | None = None
-    _forks = True
+    _outer_sessions = False
 
     def __init__(
         self,
@@ -227,7 +226,7 @@ class DurableTerminalSession:
     ) -> None:
         self._binding = binding
         self._admit = binding.admit
-        self._forks = binding.forks
+        self._outer_sessions = binding.outer_sessions
         self._workspace = binding.workspace
         self._ui = ui
         self._worker = worker
@@ -325,13 +324,61 @@ class DurableTerminalSession:
         await _settle_view(feed)
         return result
 
-    async def _fork(self, entry_id: int | None) -> int:
+    async def _fork(self, entry_id: int | None) -> str | int:
         product = self._product
         assert product is not None and self._feed is not None
         await _settle_view(self._feed)
+        if self._outer_sessions:
+            return await self._move("clone" if entry_id is None else "fork", entry_id)
         if entry_id is None:
             return await product.clone()
         return await product.fork(entry_id)
+
+    async def _move(
+        self, operation: Operation, entry: int | None = None, path: Path | None = None
+    ) -> str:
+        from .ordinary_session_transition import prepare_transition
+
+        source = self._product
+        assert source is not None
+        new, result = await prepare_transition(
+            source,
+            operation,
+            tools=self._binding.tools,
+            entry_id=None if entry is None else str(entry),
+            path=path,
+            on_report=report_sink(self.notice),
+        )
+        if result.refusal:
+            raise DurableProductError(result.refusal)
+        if new is not source:
+            self._product = new
+            self._binding = replace(self._binding, store=result.active.session_path)
+            await source.close()
+        return result.active.session_id
+
+    def session_command(self, command: str, argument: str) -> None:
+        from .ordinary_session_transition import name_product
+
+        product = self._product
+        assert product is not None
+        if self._view_refused():
+            self.notice(self._read_only_reason)
+            return
+        try:
+            if command == "/name":
+                self._worker.schedule(lambda: name_product(product, argument)).result()
+                self.notice("Session renamed.")
+            else:
+                path = self._workspace / Path(argument).expanduser()
+                self._worker.schedule(
+                    lambda: self._move(
+                        "new" if command == "/new" else "switch", path=path
+                    )
+                ).result()
+                self._worker.schedule(self._show_fork).result()
+        except DurableProductError as failed:
+            self._refused(failed, startup=False)
 
     async def _show_fork(self) -> None:
         """Draw the rebound conversation: Pi clears its chat after a fork
@@ -530,9 +577,6 @@ class DurableTerminalSession:
             self.notice(line)
 
     def select_fork(self) -> None:
-        if not self._forks:
-            self.notice(FORKS_UNAVAILABLE)
-            return
         if self._view_refused():
             self.notice(self._read_only_reason)
             return
@@ -546,7 +590,20 @@ class DurableTerminalSession:
         if self._view_refused():
             self.notice(self._read_only_reason)
             return
-        choices = {p.label: p for p in fork_choices(snapshot)}
+        points = fork_choices(snapshot)
+        if self._outer_sessions:
+            from .ordinary_session_transition import fork_points
+
+            product = self._product
+            assert product is not None
+            try:
+                points = self._worker.schedule(lambda: fork_points(product)).result()[
+                    ::-1
+                ]
+            except DurableProductError as failed:
+                self._refused(failed, startup=False)
+                return
+        choices = {p.label: p for p in points}
         if not choices:
             self.notice("No committed prompts to fork.")
             return
@@ -570,9 +627,6 @@ class DurableTerminalSession:
 
     def fork(self, entry_id: int | None, *, editor_text: str | None = None) -> None:
         """``/fork [entry-id]`` and ``/clone``: fork, then draw the fork."""
-        if not self._forks:
-            self.notice(FORKS_UNAVAILABLE)
-            return
         self._view_refused()
         if self.read_only:
             self._transcript.add_notice(self._read_only_reason)
@@ -598,7 +652,8 @@ class DurableTerminalSession:
             self._transcript.add_error(FORK_REDRAW_FAILED.format(child=child))
             return
         # Named also when the fork's view is refused: the binding moved.
-        self._transcript.add_notice(FORKED.format(child=child))
+        line = "Forked into session {child}." if self._outer_sessions else FORKED
+        self._transcript.add_notice(line.format(child=child))
         if not self._view_refused() and editor_text is not None:
             self._ui.components.input_editor.set_input_text(editor_text)
 
@@ -647,6 +702,11 @@ def _dispatch(session: DurableTerminalSession, text: str) -> None:
         session.notice(FORK_USAGE)
     elif fork is not None:
         session.fork(fork if isinstance(fork, int) else None)
+    elif (
+        text.strip() == "/new" or text.strip().startswith(("/name ", "/resume "))
+    ) and session._outer_sessions:
+        command, _, argument = text.strip().partition(" ")
+        session.session_command(command, argument.strip())
     elif text.lstrip().startswith(("/", "!")):
         # Commands and shell lines mean something else in the ordinary
         # TUI; never send them to the model as a prompt.

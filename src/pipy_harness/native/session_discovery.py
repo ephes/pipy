@@ -58,7 +58,7 @@ import stat
 import subprocess
 import sys
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -87,6 +87,7 @@ from .session_writer_fence import (
 if TYPE_CHECKING:
     from .agent.request import AgentProviderRequestSnapshot
     from .durable.product_values import DurableProviderProfile
+    from .durable.session_core import SyncTx
     from .durable.tool_execution import ToolRegistration
     from .session_tree_commands import SessionListEntry
 
@@ -166,6 +167,8 @@ class StoreBinding:
     routed: bool
     generation: int | None = None
     path: str = ""
+    name: str | None = None
+    file: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -541,6 +544,8 @@ def _store_row(path: Path) -> SessionCandidate | None:
         path,
         UNRANKED if marked is None else marked,
         bound.workspace,
+        name=bound.name,
+        file=bound.file,
         recovery=recovery,
     )
 
@@ -583,7 +588,7 @@ def _read_binding(path: Path) -> Outcome:
     if info.st_nlink != 1:
         return BindingUnreadable("unreadable")
     try:
-        return _binding(path)
+        return replace(_binding(path), file=(info.st_dev, info.st_ino))
     except (BindingUnreadable, RouteRecoveryRequired) as refused:
         return refused
 
@@ -601,6 +606,7 @@ def _binding(path: Path) -> StoreBinding:
             workspace,
             False,
             path=named,
+            name=str(bound["session_name"]) if bound.get("session_name") else None,
         )
     try:
         route = read_route(legacy, repair=False)
@@ -857,6 +863,7 @@ def create_session_store(
     request_template: AgentProviderRequestSnapshot | None = None,
     system_prompt: str = "",
     tool_stops: bool = False,
+    initialize: Callable[[SyncTx], None] = lambda _tx: None,
 ) -> Path:
     """Create one born-durable store with zero inputs and publish it.
 
@@ -878,12 +885,19 @@ def create_session_store(
     Raises :class:`SessionIdentityTaken` when the identity is in use.
     ``system_prompt`` seeds a request template built here (without
     ``request_template``); ``tool_stops`` stores the ordinary loop's tool
-    stops (DE44i), as the ordinary entry points do.
+    stops (DE44i), as the ordinary entry points do; ``initialize`` writes
+    more of the creation transaction after them (a child's branch, name
+    and inherited stops, DE44a2).
     """
     from pipy_harness.durable_product_api import create_bound_store
 
     from .durable.ownership import SIDECARS
     from .durable.tool_stops import write_ordinary
+
+    def extra(tx: SyncTx) -> None:
+        if tool_stops:
+            write_ordinary(tx)
+        initialize(tx)
 
     validate_session_id(session_id)
     final = path if path is not None else new_store_path(bucket, session_id)
@@ -905,7 +919,7 @@ def create_session_store(
             tools=tools,
             session_id=session_id,
             system_prompt=system_prompt,
-            extra=write_ordinary if tool_stops else lambda _tx: None,
+            extra=extra,
         )
         if any(os.path.lexists(f"{staged}{suffix}") for suffix in SIDECARS):
             raise OSError("new store did not close cleanly")

@@ -28,9 +28,8 @@ and a ``--tool-budget`` other than 50 refuse ``tools``/``tool_budget``.
 
 What the binding cannot keep is refused by name before any session write
 or provider call (:class:`DurableOrdinaryUnsupported`, status 2):
-extensions (``-ne`` is required),
-``--api-key``, ``--name``, the TTY picker of ``-r``, forks, a foreign
-session copy, commands or file references in the prompt, and prompt flags
+extensions (``-ne`` is required), ``--api-key``, commands or file
+references in the prompt, and prompt flags
 when continuing a store. JSON for a store whose history the event
 projection cannot show refuses ``json_events`` once the writer has applied
 its open-time repairs, before the activity marker, any admission or
@@ -59,9 +58,6 @@ from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.native.session_policy import read_durable_default
 from pipy_harness.native.session_selection import (
     Selection,
-    SessionSelectionRefused,
-    select_session,
-    session_request,
 )
 from pipy_harness.native.session_tree import CURRENT_SESSION_VERSION
 from pipy_harness.product_durable import (
@@ -74,9 +70,6 @@ if TYPE_CHECKING:
     from pipy_harness.native.settings import SettingsManager
 
 _NEXT = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
-
-# Selector refusals the ordinary executor reports itself under ``0``.
-_ORDINARY_REASONS = frozenset({"not_found", "ambiguous", "aborted", "invalid"})
 
 
 def _refuse(capability: str, action: str) -> DurableOrdinaryUnsupported:
@@ -97,10 +90,6 @@ def run_headless_durable(
     selection = _select(args, durable, sessions_root, stdin_is_tty)
     if selection is None or selection.kind in ("jsonl", "none"):
         return None
-    if selection.action == "fork":
-        raise _refuse(
-            "fork", "it waits for the DE44a2 child builder; continue the source"
-        )
     _refuse_unbound_flags(args)
     if selection.action == "open":
         _refuse_prompt_flags(args)
@@ -119,49 +108,9 @@ def _select(
     sessions_root: Path | None,
     stdin_is_tty: Callable[[], bool],
 ) -> Selection | None:
-    """The selector's choice; ``None`` where the ordinary executor decides
-    (under ``0``: the terminal picker and refusals it reports itself)."""
-    foreign: list[object] = []
+    from pipy_harness.tui_durable import select_startup
 
-    def decline(candidate: object) -> bool:
-        foreign.append(candidate)
-        return False
-
-    try:
-        request = session_request(
-            session=getattr(args, "session_target", None),
-            fork=getattr(args, "fork_target", None),
-            session_id=getattr(args, "session_id", None),
-            continue_recent=bool(getattr(args, "continue_recent", False)),
-            resume=bool(getattr(args, "resume_picker", False)),
-            no_session=bool(getattr(args, "no_session", False)),
-        )
-        if request.mode == "resume" and stdin_is_tty():
-            # The ordinary ``-r`` on a terminal opens its picker.
-            if not durable:
-                return None
-            raise _refuse(
-                "resume_picker",
-                "pass --session with the session's id or path (the picker over "
-                "both session kinds waits for DE44a2)",
-            )
-        return select_session(
-            args.cwd.expanduser().resolve(),
-            request,
-            durable=durable,
-            sessions_root=sessions_root,
-            confirm_fork=decline,
-        )
-    except SessionSelectionRefused as refused:
-        if foreign and (durable or getattr(foreign[0], "kind", "") != "jsonl"):
-            raise _refuse(
-                "fork",
-                "open the session in its own workspace (copying it here "
-                "waits for the DE44a2 child builder)",
-            ) from None
-        if not durable and refused.reason in _ORDINARY_REASONS:
-            return None
-        raise
+    return select_startup(args, durable, sessions_root, stdin_is_tty)
 
 
 def bound_tools(
@@ -215,8 +164,6 @@ def _refuse_unbound_flags(args: Any) -> None:
             "store the key with the provider's auth (durable recovery "
             "reconstructs the provider without a runtime key)",
         )
-    if getattr(args, "session_name", None) is not None:
-        raise _refuse("name", "omit --name (naming a durable session waits for DE44a2)")
 
 
 def _refuse_prompt_flags(args: Any) -> None:
@@ -398,21 +345,15 @@ def _open(
             system_prompt=prompt,
             tool_stops=True,
         )
-        return DurableBackedProductSession(sync, profile, observer, _stderr)
-    if selection.action == "new":
-        from pipy_harness.native.session_discovery import create_session_store
-
-        assert selection.session_id is not None and selection.path is not None
-        create_session_store(
-            selection.bucket,
-            selection.session_id,
-            workspace=workspace,
-            profile=profile,
-            path=selection.path,
-            tools=tools,
-            system_prompt=_system_prompt(args, workspace, profile, settings, tools),
-            tool_stops=True,
+        memory = DurableBackedProductSession(
+            sync, profile, observer, _stderr, tools=tools
         )
+        return _named(memory, args.session_name)
+    if selection.action in ("new", "fork"):
+        from pipy_harness.native.session_children import publish_startup
+
+        prompt = _system_prompt(args, workspace, profile, settings, tools)
+        publish_startup(selection, profile, prompt, args.session_name, tools)
     session = open_store(
         selection,
         workspace=workspace,
@@ -428,6 +369,18 @@ def _open(
         require_projection=observer is not None,
     )
     assert isinstance(session, DurableBackedProductSession)
+    return _named(session, args.session_name if selection.action == "open" else None)
+
+
+def _named(
+    session: DurableBackedProductSession, name: str | None
+) -> DurableBackedProductSession:
+    if name is not None:
+        try:
+            session.set_session_name(name)
+        except BaseException:
+            session.close()
+            raise
     return session
 
 

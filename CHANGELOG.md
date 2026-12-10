@@ -95,6 +95,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
   ordinary SDK open it only when its stored and the requested tool
   catalogs are both empty (`--no-tools` or `tools={}`); stage it again to
   use tools there. See [Ordinary tool stops](docs/durable-tools.md#ordinary-tool-stops-de44i).
+- Ordinary durable sessions can fork or clone an idle message history into a new
+  SQLite file, start an empty sibling, name a session and switch to another
+  compatible store. A fork, clone or new sibling binds the same tools as
+  its session and stores the ordinary tool stops (a fork or clone copies
+  its parent's `pipy.tool-stops`). The startup picker lists JSONL and SQLite sessions under
+  either policy and supports rename and confirmed deletion.
+
 - Imported history on every view (DE44j): a session migrated with
   `pipy durable migrate` now shows its imported native branch, read-only,
   before its durable rows in RPC `get_messages` (with

@@ -47,7 +47,7 @@
     "src/pipy_harness/native/durable/ownership.py": "71f265a0770a9bad3bda4ea198e1e26c75b898a1c3dbe090b1eb3b25d5b515f4",
     "src/pipy_harness/native/durable/records.py": "3342faba8cfe6134f9ae920de5fde123adb46157d4b29bce8474fa183aea19f0",
     "src/pipy_harness/native/durable/sqlite.py": "dc1749d6c6ff1531fd3fb1d35fda96e1f941cb692c12ecc2363d4ffae4e1fc84",
-    "src/pipy_harness/native/durable/sqlite_connection.py": "77c7819182c06bbf9b1b66e311d957684b1bd7062aa7edbc7ec91136480280db",
+    "src/pipy_harness/native/durable/sqlite_connection.py": "34d5a8ad48445948d7b62d1a9ac9d22ab3169ec036d17941e584fb592e1d48cb",
     "src/pipy_harness/native/durable/sqlite_schema.py": "76a2693412fef88ce5652817d79849d01b8d9dd8f9022b9eccfefb43edc90342",
     "src/pipy_harness/native/durable/storage.py": "4cbd9c13bf287d3a636241ea9509445a0001f6e1d4d218840ceb00e4fd25b92e",
     "tests/durable/sqlite_child_support.py": "c0ae65b7f13cdee2f44863c41b06a6bc50207788a738c5976af168587d9b2b55",

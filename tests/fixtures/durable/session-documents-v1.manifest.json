@@ -8,7 +8,7 @@
     "a2b": "eb95a105bf48359e2b6bc50bf5a45d0c5de40f02c023f12361d956ad4f4b2c53",
     "b1b": "011bd0ee6d7a73a9107c9ae69f67b0dfc9e6e849957fc3cd64120d82bead6177",
     "b3": "d24caac31d2dbad771c988c7d606436b93dc1c690c021cab915cc58d3401535f",
-    "sqlite": "8570262281dc3c4c2fa01e8f4f52c25479cf6a2293d1fdea079772ed7192c561"
+    "sqlite": "ebec41b732869484b185daf99a9d2c760f76132435231a7aea453d0074820b70"
   },
   "closure": {
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
@@ -40,7 +40,7 @@
     "src/pipy_harness/native/durable/session.py": "6960e877f3b8055df2c8eb74ea6686ecbbe8fce1c7aaa3960a79dec670930ae2",
     "src/pipy_harness/native/durable/session_core.py": "83fbb72438ad746d4de52c228700dc81682e45a6f89b1bd43448f6f287ee2560",
     "src/pipy_harness/native/durable/sqlite.py": "dc1749d6c6ff1531fd3fb1d35fda96e1f941cb692c12ecc2363d4ffae4e1fc84",
-    "src/pipy_harness/native/durable/sqlite_connection.py": "77c7819182c06bbf9b1b66e311d957684b1bd7062aa7edbc7ec91136480280db",
+    "src/pipy_harness/native/durable/sqlite_connection.py": "34d5a8ad48445948d7b62d1a9ac9d22ab3169ec036d17941e584fb592e1d48cb",
     "src/pipy_harness/native/durable/sqlite_schema.py": "76a2693412fef88ce5652817d79849d01b8d9dd8f9022b9eccfefb43edc90342",
     "src/pipy_harness/native/durable/storage.py": "4cbd9c13bf287d3a636241ea9509445a0001f6e1d4d218840ceb00e4fd25b92e",
     "src/pipy_harness/native/durable/tasks.py": "a74e2c57b1de7ba41ad8be03435b4657cf62f1d9e1348697179fb9b9faf5b941",

@@ -269,7 +269,8 @@ in RPC's `tool_execution_start`/`update`/`end` events as it commits.
 DE44a: the `PIPY_DURABLE_DEFAULT` switch, an activity marker ranking SQLite
 sessions, passive discovery of both kinds (routes resolved; a snapshot the writer
 re-checks, with documented limits) and one selection table; ordinary entry points adopt it in DE44c–f, children in
-DE44a2. [Ordinary session selection](durable-session-selection.md)
+DE44a2. Ordinary file forks publish a self-contained message prefix before opening the child.
+The terminal picker edits both file kinds and checks SQLite edits under the writer lease. [Ordinary session selection](durable-session-selection.md)
 DE44b: `pipy durable migrate stage|validate|activate|reverse` runs the DE41
 operations for one session resolved through the DE44a selector, with fixed
 refusal codes and no session content in its output.
@@ -289,10 +290,9 @@ store) with the DE43 RPC server; an explicit catalog model is required
 (`--no-tools` too until DE44i), other unbound flags refuse by name.
 [Ordinary `--mode rpc`](durable-rpc.md#ordinary-mode-rpc-under-the-durable-policy-de44e)
 DE44f: interactive `pipy` selects the same way and drives a durable
-selection with the DE42 terminal session; `-r` under `1` opens one picker
+selection with the DE42 terminal session; `-r` opens one picker
 over both kinds, a migrated session paints its imported branch once, and
-`-ne` is required (`--no-tools` too until DE44i; forks and other unbound
-flags refuse by name).
+`-ne` is required (`--no-tools` too until DE44i).
 [Plain `pipy`](durable-tui.md#plain-pipy-under-the-durable-policy-de44f)
 DE44g: a cross-mode rehearsal hands a fresh store and a migrated session
 between `pipy`, `-p`, `--mode json`, `--mode rpc` and the ordinary SDK as

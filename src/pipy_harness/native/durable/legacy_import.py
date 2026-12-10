@@ -56,6 +56,8 @@ LEGACY_ID: DocFamily[Tree, Tree] = define_doc_family(
 )
 
 
+CHILD_KIND = "pipy.child.message"
+
 SEED_KIND = "pipy.legacy.context"
 """The application kind of the entry that seeds imported history (DE41)."""
 

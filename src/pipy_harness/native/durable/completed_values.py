@@ -27,7 +27,7 @@ from .generation_tasks import (
     frame_version,
     generation_row,
 )
-from .legacy_import import SEED_KIND
+from .legacy_import import CHILD_KIND, SEED_KIND
 from .live_tools import NestedToolSlot, ToolSlot, nested_slots, round_slots
 from .records import (
     ConversationId,
@@ -748,7 +748,12 @@ def _capture_own(
         for entry in ordered:
             # Imported native history (DE41) is context, not a committed
             # row of this conversation's runs; it projects nothing.
-            if entry.to_tree()["kind"] in (SEED_KIND, SYSTEM_KIND, "pi.compaction"):
+            if entry.to_tree()["kind"] in (
+                CHILD_KIND,
+                SEED_KIND,
+                SYSTEM_KIND,
+                "pi.compaction",
+            ):
                 # An agent's ``pi.system`` entries (DE21c) are prompt
                 # state; a product run with an agent source writes them
                 # (DE25c). A placed summary (DE29c) is the context's new

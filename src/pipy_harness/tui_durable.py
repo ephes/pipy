@@ -8,25 +8,23 @@ executor or session file exists:
   store under either value) and Memory (``--no-session`` under ``1``) are
   driven by the DE42 durable terminal session (``durable_tui``) on DE44c's
   binding (the built-in tools under the ordinary tool stops, DE44i; no
-  extensions): committed rows, the resumed
-  unfinished run, Escape, ``/compact`` and ``/tree``; ``/fork`` and
-  ``/clone`` show a notice (an ordinary fork makes a new session file, which
-  waits for the DE44a2 child builder);
+  extensions): committed rows, the resumed unfinished run, Escape,
+  ``/compact``, ``/tree`` and file-backed children (DE44a2, binding the
+  same tools);
 * a JSONL selection and no session return ``None``: the ordinary TUI runs
   unchanged.
 
-``-r`` on a terminal under ``1`` opens one picker over both session kinds
+``-r`` on a terminal opens one picker over both session kinds
 (discovery candidates of this workspace and of all workspaces); a picked
 store is opened here, a picked legacy tree is handed to the ordinary TUI as
-an exact ``--session`` choice. Under ``0`` the ordinary picker stays.
+an exact ``--session`` choice.
 
 What the binding cannot keep refuses by name before any session write
 (:class:`DurableOrdinaryUnsupported`, status 2): a terminal is required,
 another tool selection than the built-ins or ``--no-tools`` and a
 ``--tool-budget`` other than 50 (DE44i), extensions (``-ne``), skill,
-prompt-template
-and theme flags, ``--input-runtime``, ``--api-key``, ``--name``, forks and
-foreign copies, prompt flags when continuing a store, and a positional
+prompt-template and theme flags, ``--input-runtime``, ``--api-key``, prompt
+flags when continuing a store, and a positional
 prompt that is a command or ``!`` line or holds a file reference. A typed
 prompt that needs file references shows a notice and is not sent. Limits are
 listed in the DE44 work order.
@@ -56,8 +54,6 @@ from pipy_harness.product_durable import (
 )
 
 if TYPE_CHECKING:
-    from pipy_harness.native.durable.product_values import DurableProviderProfile
-    from pipy_harness.native.durable.tool_execution import ToolRegistration
     from pipy_harness.native.session_discovery import SessionCandidate
     from pipy_harness.native.session_tree_commands import SessionListEntry
 
@@ -69,7 +65,7 @@ FILE_REFERENCES = (
 )
 
 # Selector refusals the ordinary resolver reports itself under ``0``.
-_ORDINARY_REASONS = frozenset({"not_found", "ambiguous", "aborted", "invalid"})
+_ORDINARY_REASONS = frozenset({"not_found", "ambiguous", "invalid"})
 
 
 def _refuse(capability: str, action: str) -> DurableOrdinaryUnsupported:
@@ -89,7 +85,7 @@ def run_if_durable(
     the ordinary TUI. Raises ``ValueError`` (status 2) for every refusal
     before any session write."""
     durable = read_durable_default()
-    selection = _select(args, durable, sessions_root, stdin_is_tty)
+    selection = select_startup(args, durable, sessions_root, stdin_is_tty)
     if selection is None or selection.kind in ("jsonl", "none"):
         return None
     if not _terminal():
@@ -97,10 +93,6 @@ def run_if_durable(
             "terminal",
             "run it on a terminal, or pass the prompt with -p (the durable "
             "session has no line-mode REPL)",
-        )
-    if selection.action == "fork":
-        raise _refuse(
-            "fork", "it waits for the DE44a2 child builder; continue the source"
         )
     headless_durable._refuse_unbound_flags(args)
     _refuse_terminal_flags(args)
@@ -150,20 +142,20 @@ def _refuse_initial(text: str) -> None:
     refuse_unbound_text(text, _NEXT)
 
 
-def _select(
+def select_startup(
     args: Any,
     durable: bool,
     sessions_root: Path | None,
     stdin_is_tty: Callable[[], bool],
 ) -> Selection | None:
-    """The selector's choice; ``None`` where the ordinary TUI decides
-    (under ``0``: its picker and the refusals it reports itself; a legacy
-    tree picked here, handed over as ``--session``)."""
-    foreign: list[object] = []
+    """Select for an interactive or headless start, handing legacy rows to the ordinary resolver."""
+    from pipy_harness.cli import _confirm_cross_project_fork
 
-    def decline(candidate: object) -> bool:
-        foreign.append(candidate)
-        return False
+    def confirm(candidate: SessionCandidate) -> bool:
+        # Legacy under policy zero is confirmed by its own resolver.
+        return (
+            not durable and candidate.kind == "jsonl"
+        ) or _confirm_cross_project_fork(candidate.cwd)
 
     cwd = args.cwd.expanduser().resolve()
     try:
@@ -176,8 +168,6 @@ def _select(
             no_session=bool(args.no_session),
         )
         if request.mode == "resume" and stdin_is_tty():
-            if not durable:
-                return None
             picked = _pick(cwd, sessions_root)
             if picked is not None:
                 chosen = _picked(cwd, picked, durable, sessions_root)
@@ -194,15 +184,9 @@ def _select(
             request,
             durable=durable,
             sessions_root=sessions_root,
-            confirm_fork=decline,
+            confirm_fork=confirm,
         )
     except SessionSelectionRefused as refused:
-        if foreign and (durable or getattr(foreign[0], "kind", "") != "jsonl"):
-            raise _refuse(
-                "fork",
-                "open the session in its own workspace (copying it here "
-                "waits for the DE44a2 child builder)",
-            ) from None
         if not durable and refused.reason in _ORDINARY_REASONS:
             return None
         raise
@@ -251,7 +235,7 @@ def _pick(cwd: Path, sessions_root: Path | None) -> SessionCandidate | None:
                 "sessions changed while listing; run -r again",
             )
     chosen = pick_session(
-        [_row(c) for c in here], [_row(c) for c in everywhere], str(cwd)
+        [_row(c) for c in here], [_row(c) for c in everywhere], str(cwd), rows
     )
     if chosen is None:
         raise StartupSessionAborted("")
@@ -301,19 +285,32 @@ def _row(candidate: SessionCandidate) -> SessionListEntry:
 
 
 def pick_session(
-    project: list[SessionListEntry], everything: list[SessionListEntry], cwd: str
+    project: list[SessionListEntry],
+    everything: list[SessionListEntry],
+    cwd: str,
+    candidates: dict[Path, SessionCandidate],
 ) -> Path | None:
-    """The ordinary ``-r`` picker over discovery rows of both kinds; the
-    listed path of the chosen row, or ``None`` when cancelled. Rename and
-    delete refuse here (DE44a2 owns them for both kinds)."""
+    """Run the two-kind picker, binding edits to their displayed identity."""
+    from dataclasses import replace
 
-    def rename(_path: Path, _name: str) -> None:
-        raise ValueError("renaming waits for DE44a2 in the durable picker")
+    from .native.session_picker_actions import edit_candidate
+    from .native.session_tree import NativeSessionTree
 
-    def delete(_path: Path) -> tuple[bool, str]:
-        return False, "deleting waits for DE44a2 in the durable picker"
+    def rename(path: Path, name: str) -> None:
+        edit_candidate(candidates[path], name)
+        candidates[path] = replace(
+            candidates[path],
+            name=name.strip()[: NativeSessionTree.MAX_NAME_LENGTH] or None,
+        )
 
-    ui = TerminalUi(input_stream=sys.stdin, terminal_stream=sys.stdout, cwd=Path(cwd))
+    def delete(path: Path) -> tuple[bool, str]:
+        try:
+            edit_candidate(candidates[path], None)
+        except (ValueError, OSError):
+            return False, "Session changed or is in use"
+        return True, "Deleted session"
+
+    ui = TerminalUi(input_stream=sys.stdin, terminal_stream=sys.stderr, cwd=Path(cwd))
     try:
         return ui.components.modals.run_session_picker(
             project_sessions=project,
@@ -343,6 +340,9 @@ def _binding(
     from pipy_harness.native.automation.durable_args import DurableCLIError
     from pipy_harness.native.durable.report_lines import report_sink
 
+    from .native.session_children import publish_startup
+    from .ordinary_session_transition import named
+
     settings = headless_durable._settings(args, workspace)
     profile = headless_durable.headless_profile(args, workspace, settings)
     # DE44i: the built-in tools (``--no-tools``: none) under stored stops.
@@ -366,15 +366,15 @@ def _binding(
                 on_report=on_report,
                 tool_stops=True,
             )
-            return memory, None
+            return await named(memory, args.session_name), None
         assert selection.path is not None
         binding = selection.binding
-        if selection.action == "new":
+        if selection.action in ("new", "fork"):
             prompt = headless_durable._system_prompt(
                 args, workspace, profile, settings, tools
             )
             await asyncio.to_thread(
-                _create_store, selection, workspace, profile, prompt, tools
+                publish_startup, selection, profile, prompt, args.session_name, tools
             )
             binding = (selection.session_id, None)
         try:
@@ -391,7 +391,9 @@ def _binding(
             # A store bound with other tools, or with tools but without the
             # ordinary stops (the explicit SDK's).
             raise DurableCLIError("tools", exit_code=1) from None
-        return product, None
+        return await named(
+            product, args.session_name if selection.action == "open" else None
+        ), None
 
     name = "in memory" if selection.path is None else selection.path.name
     return durable_tui.TerminalBinding(
@@ -401,31 +403,8 @@ def _binding(
         open_product,
         store=selection.path,
         admit=_admit,
-        forks=False,
-    )
-
-
-def _create_store(
-    selection: Selection,
-    workspace: Path,
-    profile: DurableProviderProfile,
-    prompt: str,
-    tools: dict[str, ToolRegistration] | None,
-) -> None:
-    """Publish the born-durable store with the ordinary request template
-    and tool stops."""
-    from pipy_harness.native.session_discovery import create_session_store
-
-    assert selection.session_id is not None and selection.path is not None
-    create_session_store(
-        selection.bucket,
-        selection.session_id,
-        workspace=workspace,
-        profile=profile,
-        path=selection.path,
+        outer_sessions=True,
         tools=tools,
-        system_prompt=prompt,
-        tool_stops=True,
     )
 
 
