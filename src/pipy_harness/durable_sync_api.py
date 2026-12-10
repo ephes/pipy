@@ -421,18 +421,20 @@ class DurableSyncSession:
         (async ``abort``, DE43c4)."""
         self._call(lambda: self._product.abort(**unsupported))
 
-    def request_abort(self) -> None:
+    def request_abort(self) -> concurrent.futures.Future[None] | None:
         """Schedule ``abort`` without waiting for its cleanup (the ordinary
-        ``cancel``, DE44c): callable from any thread but the loop's; after
-        close, or when the abort refuses, nothing happens."""
+        ``cancel``, DE44c) and return its future: callable from any thread
+        but the loop's; after close nothing is scheduled (``None``). A
+        refusal stays in the future."""
         if self._owner.on_loop_thread():
             raise DurableProductError("reentrant")
         with self._guard:
             if self._closed:
-                return
+                return None
             future = self._owner.schedule(lambda: self._product.abort())
         # The outcome is observed so a refusal is never reported as unhandled.
         future.add_done_callback(lambda done: done.cancelled() or done.exception())
+        return future
 
     # -- refused controls -----------------------------------------------------
 

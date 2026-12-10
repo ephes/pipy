@@ -489,9 +489,10 @@ a fresh process and reopened again by the ordinary SDK). Worker decisions
   effect or store write: `provider`, `tools` (plain `ToolPort` values;
   `ToolRegistration` values and the default built-ins are bound),
   `settings`, `resources`, `codemode`, `tool_search`, `mcp`, `commands` (a
-  text starting with `/`), `fork`, `clone`, `new_session`, `switch_session`
-  and `observer` for a fork-bound store. Refusing is simpler and safer than
-  ignoring an argument whose ordinary meaning cannot be kept.
+  text starting with `/`), `file_references` (an `@path` or `@image:`
+  reference the ordinary parser finds), `fork`, `clone`, `new_session` and
+  `switch_session`. Refusing is simpler and safer than ignoring an
+  argument whose ordinary meaning cannot be kept.
 - *Same request.* A new Memory session's request template carries the
   system prompt the ordinary composition builds for the same workspace,
   tools and `load_context_files` (`ordinary_system_prompt`, settings
@@ -505,21 +506,34 @@ a fresh process and reopened again by the ordinary SDK). Worker decisions
   after validation closes the lifetime and releases the store, as the
   ordinary facade does. The result is a `CodingSessionResultSnapshot` of
   the committed view (settled messages, the loop's usage, user turns, tool
-  results). `cancel` schedules `abort()` without waiting (any thread);
-  idle it only withdraws queued inputs.
+  results). A submission left without an answer (not by abort), or a run
+  that ended `failed`/`faulted`, sets `provider_failure`
+  (`DurableRunFailed`, the fixed reason code only); the lifetime stays
+  open, as for an ordinary provider failure (review round 1).
+- *Cancel (review round 1).* Acts only while this facade drives a
+  submission: it schedules `abort()` without waiting (any thread), and the
+  next submission first waits for that abort to settle, so it can never
+  reach a later input. Idle it is inert; an input admitted by an earlier
+  lifetime is not touched.
 - *Observer.* After each submission the committed facts project through
   `CommittedEventProjection` once; history committed before the lifetime is
   not replayed, as an ordinary reopen emits nothing for restored history.
+  A committed shape the projection cannot show (a fork's inherited
+  history) stops observer events with one notice to `diagnostic_sink`, as
+  `pipy durable rpc` does; nothing is refused after the writer opened
+  (review round 1).
+- *Exact path (review round 1).* A relative `session_path` names the file
+  from the process directory, as the legacy lease resolves it; it is made
+  absolute before selection.
 - *Memory.* `create_memory_product_session` is the product over
   `MemoryStorage`; its header binds the placeholder `/dev/null/…` path,
   which can never name a file. It holds no database, so selection beside
   it still reads by name.
 - *Limits (documented, not handled).*
   1. Observer events arrive after the submission settles, not live while
-     the run streams; `diagnostic_sink` receives nothing on this path.
-  2. The snapshot's malformed-argument, file-reference, image, compaction
-     and failure fields stay at their defaults; a failed provider turn is a
-     message, not `provider_failure`.
+     the run streams; `diagnostic_sink` receives only the projection notice.
+  2. The snapshot's malformed-argument, file-reference, image and
+     compaction fields stay at their defaults.
   3. An existing store keeps the request template its creator bound;
      `load_context_files` applies to new sessions only.
   4. While this process holds a durable database, `open_product_session`
@@ -533,8 +547,19 @@ a fresh process and reopened again by the ordinary SDK). Worker decisions
      adapters, transitions for the DE44a2 child builder. Each is a refusal
      that blocks DE44h for an ordinary workflow that uses it.
   7. The private request material of the profile lives in its auth store
-     at first prepare, as for every durable session; the Memory session
-     writes no session file.
+     (`<auth_path>.request-material`) at first prepare, as for every
+     durable session, and outlives the Memory session; the Memory session
+     writes no session file (review round 1, disputed: the credential store
+     is the caller's, not session state; a material lifecycle for
+     ephemeral sessions belongs with DE38).
+  8. *Loop limits (review round 1, disputed as out of scope).* The durable
+     run follows the durable product's loop policy (Pi's: every malformed
+     call is answered with an error result and the model continues; no
+     per-submission tool budget). The legacy executor's malformed-call
+     fatal and tool budget are pipy loop policy the durable product does
+     not have; adding them belongs in the product's generation, not in this
+     adapter. Until then an ordinary workflow that relies on them blocks
+     DE44h.
 
 **DE44d — headless.** Use the ordinary print/stdin parser and JSON event
 writer on the shared product. Check UTF-8/multiline and image inputs,

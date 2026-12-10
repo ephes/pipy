@@ -18,6 +18,7 @@ import signal
 import threading
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 from generation_support import SPEC, Wire
@@ -564,6 +565,127 @@ def test_a_memory_session_holds_no_database(tmp_path, workspace, monkeypatch):
         ) as legacy:
             assert type(legacy) is sdk.ProductSession
         assert texts(memory.submit("both").messages) == ["both", "done"]
+
+
+def test_a_relative_store_path_names_the_file_from_the_process_directory(
+    tmp_path, workspace, monkeypatch
+):
+    wire = Wire()
+    in_workspace = _store(tmp_path, workspace, wire, "workspace store")
+    here = tmp_path / "here"
+    here.mkdir()
+    with sdk.create_durable_sync_session(
+        here / in_workspace.name,
+        workspace=workspace,
+        profile=profile(tmp_path, wire),
+        tools={},
+    ) as session:
+        session.submit("process directory store")
+        session.resume()
+    monkeypatch.chdir(here)
+    with sdk.open_product_session(
+        workspace=workspace,
+        session_path=Path(in_workspace.name),
+        provider=profile(tmp_path, wire),
+        tools={},
+    ) as opened:
+        assert texts(opened.snapshot().messages)[0] == "process directory store"
+
+
+def test_idle_cancel_is_inert_for_a_reopened_store(tmp_path, workspace):
+    """An input admitted earlier and not yet run is not aborted by an idle
+    ``cancel``; the next submission runs it."""
+    wire = Wire()
+    path = workspace / "product.sqlite"
+    with sdk.create_durable_sync_session(
+        path, workspace=workspace, profile=profile(tmp_path, wire), tools={}
+    ) as session:
+        earlier = session.submit("earlier")
+    with sdk.open_product_session(
+        workspace=workspace,
+        session_path=path,
+        provider=profile(tmp_path, wire),
+        tools={},
+    ) as opened:
+        opened.cancel()
+        result = opened.submit("later")
+        assert texts(result.messages)[0] == "earlier"
+        assert texts(result.messages)[-2:] == ["later", "done"]
+        assert result.provider_failure is None
+    with sdk.open_durable_sync_session(path, workspace=workspace) as reopened:
+        status = reopened.submission_status(earlier.submission_id).to_tree()
+        assert status["status"] == "done"
+
+
+def test_a_failed_run_is_the_ordinary_provider_failure(
+    tmp_path, workspace, monkeypatch
+):
+    monkeypatch.setenv(ENV, "1")
+    with sdk.create_product_session(
+        workspace=workspace, provider=profile(tmp_path, Wire(failure=True)), tools={}
+    ) as session:
+        result = session.submit("fails")
+        assert result.provider_failure is not None
+        assert result.provider_failure.error_type == "DurableRunFailed"
+        assert "private" not in result.provider_failure.message.value
+        assert session.snapshot().provider_failure == result.provider_failure
+
+
+def test_file_references_refuse_before_admission(tmp_path, workspace, monkeypatch):
+    (workspace / "notes.txt").write_text("secret notes\n")
+    monkeypatch.setenv(ENV, "1")
+    wire = Wire()
+    with sdk.create_product_session(
+        workspace=workspace, provider=profile(tmp_path, wire), tools={}
+    ) as session:
+        for text in ("read @notes.txt please", "look at @image:shot.png"):
+            with pytest.raises(sdk.DurableOrdinaryUnsupported) as refused:
+                session.submit(text)
+            assert refused.value.capability == "file_references"
+        assert session.snapshot().messages == () and wire.calls == []
+        assert texts(session.submit("mail me at a@b.c").messages)[-1] == "done"
+
+
+def test_an_observer_on_a_fork_gets_a_notice_instead_of_guessed_events(
+    tmp_path, workspace
+):
+    wire = Wire()
+    path = workspace / "product.sqlite"
+    with sdk.create_durable_sync_session(
+        path, workspace=workspace, profile=profile(tmp_path, wire), tools={}
+    ) as session:
+        session.submit("first")
+        completed = session.resume().completed
+        session.fork(completed.messages[-1].entry_id)
+    sink, notices = Sink(), []
+    with sdk.open_product_session(
+        workspace=workspace,
+        session_path=path,
+        provider=profile(tmp_path, wire),
+        tools={},
+        observer=sink,
+        diagnostic_sink=notices.append,
+    ) as opened:
+        assert len(notices) == 1 and "event projection" in notices[0]
+        assert texts(opened.submit("in the fork").messages)[-2:] == [
+            "in the fork",
+            "done",
+        ]
+    assert sink.events == [] and len(notices) == 1
+
+
+def test_legacy_policy_refuses_tool_registrations(tmp_path, workspace):
+    from tool_support import Keyed
+
+    from pipy_harness.native.durable.tool_execution import ToolRegistration
+
+    port = Keyed(tmp_path)
+    with pytest.raises(TypeError, match="ToolRegistration"):
+        sdk.create_product_session(
+            workspace=workspace,
+            provider=Recording(),
+            tools={"keyed": ToolRegistration(port, "fixture.keyed", "1")},
+        )
 
 
 # -- SIGKILL cuts with the ordinary writer, recovered by the explicit SDK --------------

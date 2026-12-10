@@ -15,14 +15,16 @@ What the durable product cannot bind yet is refused by name before any
 effect (:class:`DurableOrdinaryUnsupported`), never approximated: a live
 ``ProviderPort`` (durable recovery reconstructs the provider from a
 ``DurableProviderProfile``), plain ``ToolPort`` tools, settings, resources,
-codemode, tool search, MCP, commands in a prompt and the session transitions
-(fork, clone, new session, switch). Limits are listed in the DE44 work order.
+codemode, tool search, MCP, commands and file references in a prompt and the
+session transitions (fork, clone, new session, switch). Limits are listed in the DE44 work order.
 """
 
 from __future__ import annotations
 
+import concurrent.futures
 import threading
-from collections.abc import Mapping
+import uuid
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Never
@@ -33,12 +35,13 @@ from pipy_harness.durable_sync_api import (
     create_memory_sync_session,
     open_durable_sync_session,
 )
-from pipy_harness.native.agent import AgentEventSink
+from pipy_harness.native.agent import AgentEventSink, ProductContent
 from pipy_harness.native.agent.events import AgentEvent
 from pipy_harness.native.agent.messages import (
     AgentToolResultMessage,
     AgentUserMessage,
 )
+from pipy_harness.native.agent.results import AgentFailure
 from pipy_harness.native.coding.state import CodingSessionResultSnapshot
 from pipy_harness.native.durable import event_projection
 from pipy_harness.native.durable.completed_values import CompletedSnapshot
@@ -48,6 +51,8 @@ from pipy_harness.native.durable.product_values import (
     DurableProviderProfile,
 )
 from pipy_harness.native.durable.tool_execution import ToolRegistration
+from pipy_harness.native.file_references import parse_file_references
+from pipy_harness.native.image_attachment import parse_image_references
 from pipy_harness.native.session_selection import Selection
 from pipy_harness.native.workspace_context import (
     default_workspace_instruction_loader,
@@ -172,10 +177,13 @@ class _Discard:
 
 
 def _result(
-    completed: CompletedSnapshot, selection: tuple[str, str]
+    completed: CompletedSnapshot,
+    selection: tuple[str, str],
+    failure: AgentFailure | None = None,
 ) -> CodingSessionResultSnapshot:
     """The ordinary result over the committed view: settled messages, the
-    usage the loop accumulates, user turns and tool results."""
+    usage the loop accumulates, user turns, tool results and the failure of
+    the last submission's run."""
     settled = tuple(m for m in completed.messages if not m.intermediate)
     messages: tuple[Any, ...] = tuple(m.decode() for m in settled)
     return CodingSessionResultSnapshot(
@@ -185,6 +193,27 @@ def _result(
         usage=event_projection._usage(messages, settled),
         user_turn_count=sum(type(m) is AgentUserMessage for m in messages),
         tool_invocation_count=sum(type(m) is AgentToolResultMessage for m in messages),
+        provider_failure=failure,
+    )
+
+
+def _run_failure(
+    state: str, record: dict[str, Any], outcome: str | None
+) -> AgentFailure | None:
+    """A submission its run left without an answer (other than by abort), or
+    a run that ended ``failed``/``faulted``, as the ordinary
+    ``provider_failure``; only the fixed reason code, never provider or tool
+    content."""
+    if outcome == "aborted" or (
+        state != "unanswered" and outcome not in ("failed", "faulted")
+    ):
+        return None
+    reason = record.get("reason")
+    code = reason if isinstance(reason, str) and reason else outcome or "unanswered"
+    return AgentFailure(
+        "DurableRunFailed",
+        ProductContent(f"durable run ended without an answer ({code})"),
+        retryable=True,
     )
 
 
@@ -200,37 +229,59 @@ class DurableBackedProductSession(ProductSession):
         sync: DurableSyncSession,
         profile: DurableProviderProfile,
         observer: AgentEventSink | None,
+        diagnostic_sink: Callable[[str], None] | None,
     ) -> None:
         # The lifetime is the durable product's; no native lifetime is built.
         self._thread = threading.current_thread()
         self._entry_in_progress = False
         self._sync = sync
         self._closed = False
+        self._diagnostic = diagnostic_sink
         self._selection = profile._selection[0], profile._selection[1]
+        self._failure: AgentFailure | None = None
+        # ``cancel`` acts only while this facade drives a submission; an
+        # abort it requested settles before the next admission.
+        self._cancel_lock = threading.Lock()
+        self._running = False
+        self._abort_pending: concurrent.futures.Future[None] | None = None
+        self._projection: CommittedEventProjection | None = None
         try:
             completed = sync.completed()
             self._last = _result(completed, self._selection)
-            self._projection: CommittedEventProjection | None = None
             if observer is not None:
                 # Facts committed before this lifetime are not replayed, as
                 # an ordinary reopen emits nothing for restored history.
                 baseline = CommittedEventProjection(
                     completed.conversation_id, _Discard()
                 )
-                try:
-                    baseline.apply(completed)
-                except ValueError:
-                    raise DurableOrdinaryUnsupported(
-                        "observer",
-                        "this store's history (a fork) has no event "
-                        "projection; open it without an observer",
-                    ) from None
-                self._projection = CommittedEventProjection(
-                    completed.conversation_id, observer, delivered=baseline.delivered
-                )
+                if self._project(baseline, completed):
+                    self._projection = CommittedEventProjection(
+                        completed.conversation_id,
+                        observer,
+                        delivered=baseline.delivered,
+                    )
         except BaseException:
             sync.close()
             raise
+
+    def _project(
+        self, projection: CommittedEventProjection, completed: CompletedSnapshot
+    ) -> bool:
+        """Apply ``projection``; a committed shape it cannot show (a fork's
+        inherited history, entries a boundary placed) stops observer events
+        with one diagnostic notice, as ``pipy durable rpc`` does: no event
+        is guessed, and reads keep working."""
+        try:
+            projection.apply(completed)
+            return True
+        except ValueError:
+            self._projection = None
+            if self._diagnostic is not None:
+                self._diagnostic(
+                    "pipy: committed history has a shape the event projection "
+                    "cannot show yet; no further observer events\n"
+                )
+            return False
 
     def submit(self, content: str) -> CodingSessionResultSnapshot:
         """Admit ``content`` and drive the product until it settles.
@@ -252,39 +303,67 @@ class DurableBackedProductSession(ProductSession):
                     "send the text without a leading '/' (extension commands, "
                     "skills and prompt templates wait for DE36-DE38), " + _CREATE,
                 )
+            if parse_file_references(content) or parse_image_references(content):
+                raise DurableOrdinaryUnsupported(
+                    "file_references",
+                    "include the file's text instead of an @path or @image: "
+                    "reference (their expansion is not bound), " + _CREATE,
+                )
+            self._settle_abort()
             try:
                 completed = self._drive(content)
                 if self._projection is not None:
-                    self._projection.apply(completed)
-                self._last = _result(completed, self._selection)
+                    self._project(self._projection, completed)
+                self._last = _result(completed, self._selection, self._failure)
                 return self._last
             except BaseException:
                 self._shutdown()
                 raise
 
     def _drive(self, content: str) -> CompletedSnapshot:
-        admission = self._sync.submit(content)
-        previous: tuple[int, str] | None = None
-        while True:
-            result = self._sync.resume()
-            if result.status != "terminal":
-                raise RuntimeError(
-                    "durable run is held; resolve it with the durable SDK "
-                    "(open_durable_sync_session)"
-                )
-            status = self._sync.submission_status(admission.submission_id)
-            state = str(status.to_tree()["status"])
-            if state in ("done", "unanswered"):
-                return result.completed
-            # A recovered earlier run settled first; the input runs next.
-            if previous == (result.task_id, state):
-                raise RuntimeError("durable submission did not settle")
-            previous = (result.task_id, state)
+        self._failure = None
+        with self._cancel_lock:
+            self._running = True
+        try:
+            admission = self._sync.submit(content, request_id=uuid.uuid4().hex)
+            previous: tuple[int, str] | None = None
+            while True:
+                result = self._sync.resume()
+                if result.status != "terminal":
+                    raise RuntimeError(
+                        "durable run is held; resolve it with the durable SDK "
+                        "(open_durable_sync_session)"
+                    )
+                record = self._sync.submission_status(admission.submission_id)
+                tree = record.to_tree()
+                state = str(tree["status"])
+                if state in ("done", "unanswered"):
+                    # The run that answered (or ended without answering) the
+                    # submission is the last one ``resume`` executed.
+                    self._failure = _run_failure(state, tree, result.inspection.outcome)
+                    return result.completed
+                # A recovered earlier run settled first; the input runs next.
+                if previous == (result.task_id, state):
+                    raise RuntimeError("durable submission did not settle")
+                previous = (result.task_id, state)
+        finally:
+            with self._cancel_lock:
+                self._running = False
+
+    def _settle_abort(self) -> None:
+        """Wait for an abort a ``cancel`` requested, so it cannot reach the
+        next submission."""
+        with self._cancel_lock:
+            pending, self._abort_pending = self._abort_pending, None
+        if pending is not None:
+            concurrent.futures.wait([pending])
 
     def cancel(self) -> None:
-        """Ask the product to abort the running submission, from any thread,
-        without waiting; idle it only withdraws queued inputs."""
-        self._sync.request_abort()
+        """Abort the submission this facade drives, from any thread, without
+        waiting for its cleanup. Idle it is inert."""
+        with self._cancel_lock:
+            if self._running and self._abort_pending is None:
+                self._abort_pending = self._sync.request_abort()
 
     def fork(self, entry_id: str | None = None) -> Never:
         self._transition("fork")
@@ -310,7 +389,9 @@ class DurableBackedProductSession(ProductSession):
         """The committed view while open; the last one after close."""
         with self._entry():
             if not self._closed:
-                self._last = _result(self._sync.completed(), self._selection)
+                self._last = _result(
+                    self._sync.completed(), self._selection, self._failure
+                )
             return self._last
 
     def close(self) -> None:
@@ -322,10 +403,11 @@ class DurableBackedProductSession(ProductSession):
             return
         self._closed = True
         try:
-            self._last = _result(self._sync.completed(), self._selection)
+            self._last = _result(self._sync.completed(), self._selection, self._failure)
         except DurableProductError:
             pass
         finally:
+            self._settle_abort()
             self._sync.close()
 
     def __enter__(self) -> DurableBackedProductSession:
@@ -352,6 +434,7 @@ def create_ephemeral(
     settings: object,
     resources: object,
     observer: AgentEventSink | None,
+    diagnostic_sink: Callable[[str], None] | None,
     load_context_files: bool,
     codemode: object,
     tool_search: object,
@@ -374,7 +457,7 @@ def create_ephemeral(
     sync = create_memory_sync_session(
         workspace=workspace, profile=profile, tools=registrations, system_prompt=prompt
     )
-    return DurableBackedProductSession(sync, profile, observer)
+    return DurableBackedProductSession(sync, profile, observer, diagnostic_sink)
 
 
 def open_store(
@@ -386,6 +469,7 @@ def open_store(
     settings: object,
     resources: object,
     observer: AgentEventSink | None,
+    diagnostic_sink: Callable[[str], None] | None,
     codemode: object,
     tool_search: object,
     mcp: object,
@@ -412,7 +496,7 @@ def open_store(
         tools=registrations,
         expected_binding=selection.binding,
     )
-    return DurableBackedProductSession(sync, profile, observer)
+    return DurableBackedProductSession(sync, profile, observer, diagnostic_sink)
 
 
 __all__ = [

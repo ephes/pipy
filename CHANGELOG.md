@@ -39,8 +39,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   contract (`submit` returns a `CodingSessionResultSnapshot`, observer
   events, `cancel`, close releases the store) and sends the ordinary
   system prompt. A live `ProviderPort`, `ToolPort` tools, settings,
-  resources, codemode, tool search, MCP, commands in a prompt and the
-  session transitions raise `DurableOrdinaryUnsupported` before any
+  resources, codemode, tool search, MCP, commands and file references in a
+  prompt and the session transitions raise `DurableOrdinaryUnsupported` before any
   effect. Unset or `0` keeps new sessions unchanged. See `docs/sdk.md`.
 
 - A durable `codemode` call that ends too early after a restart is a

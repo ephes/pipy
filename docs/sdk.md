@@ -305,7 +305,7 @@ All factory arguments are keyword-only:
 | --- | --- |
 | `workspace: Path` | Required directory; expanded, resolved and validated before preparation. |
 | `provider: ProviderPort` | Required tool-capable provider; a `DurableProviderProfile` for a [durable session](#ordinary-sdk-under-the-durable-policy-de44c). |
-| `tools` | Optional name-to-model-tool dictionary; defaults to the production registry. |
+| `tools` | Optional name-to-model-tool dictionary; defaults to the production registry. A [durable session](#ordinary-sdk-under-the-durable-policy-de44c) takes `ToolRegistration` values. |
 | `settings: SettingsManager` | Optional existing settings/trust owner; omitted settings fail closed for project sources. |
 | `resources: RuntimeResourceOptions` | Optional native resource loading options, including explicit extensions. |
 | `tree: NativeSessionTree` | Optional private product tree (legacy writer); otherwise ephemeral (on Memory under `PIPY_DURABLE_DEFAULT=1`). |
@@ -386,9 +386,11 @@ What the durable product cannot bind yet raises
 `DurableOrdinaryUnsupported` (a `ValueError` with `capability` and the next
 action) before any provider call or effect: a live `ProviderPort`, plain
 `ToolPort` tools (register them as `ToolRegistration`), `settings`,
-`resources`, `codemode`, `tool_search`, `mcp`, a text starting with `/`, and
-`fork`, `clone`, `new_session` and `switch_session`. Observer events arrive
-once the submission settles, not while it streams. See the
+`resources`, `codemode`, `tool_search`, `mcp`, a text starting with `/` or
+holding an `@path`/`@image:` reference, and `fork`, `clone`, `new_session`
+and `switch_session`. Observer events arrive once the submission settles,
+not while it streams. A run that ends without an answer sets
+`provider_failure`; `cancel` aborts only a running submission. See the
 [DE44c limits](specs/2026-12-09-durable-de44-slices.md).
 
 ### Codemode, tool search and MCP

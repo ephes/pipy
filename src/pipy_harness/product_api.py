@@ -10,7 +10,7 @@ from __future__ import annotations
 import io
 import os
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -23,6 +23,7 @@ from pipy_harness.native.agent import AgentEventSink, ProductContent
 from pipy_harness.native.coding.input_queue import _ExternalAbortSignalView
 from pipy_harness.native.coding.state import CodingSessionResultSnapshot
 from pipy_harness.native.durable.product_values import DurableProviderProfile
+from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.native.mcp.options import McpOptions
 from pipy_harness.native.provider import ProviderPort
 from pipy_harness.native.repl.session_transition import (
@@ -312,6 +313,19 @@ def _live_provider(provider: ProviderPort | DurableProviderProfile) -> ProviderP
     return provider
 
 
+def _live_tools(
+    tools: Mapping[str, ToolPort] | Mapping[str, ToolRegistration] | None,
+) -> dict[str, ToolPort] | None:
+    if tools is not None and any(
+        isinstance(value, ToolRegistration) for value in tools.values()
+    ):
+        raise TypeError(
+            "tools must map names to ToolPort values; ToolRegistration values "
+            "are for a durable session"
+        )
+    return cast("dict[str, ToolPort] | None", tools)
+
+
 def _selected_ephemeral(workspace: Path, durable: bool) -> str:
     """The selector's kind for a session without a tree (``--no-session``):
     ``memory`` under the durable policy, else ``none``."""
@@ -392,7 +406,7 @@ def create_product_session(
     *,
     workspace: Path,
     provider: ProviderPort | DurableProviderProfile,
-    tools: dict[str, ToolPort] | None = None,
+    tools: Mapping[str, ToolPort] | Mapping[str, ToolRegistration] | None = None,
     settings: SettingsManager | None = None,
     resources: RuntimeResourceOptions | None = None,
     tree: NativeSessionTree | None = None,
@@ -434,12 +448,14 @@ def create_product_session(
             settings=settings,
             resources=resources,
             observer=observer,
+            diagnostic_sink=diagnostic_sink,
             load_context_files=load_context_files,
             codemode=codemode,
             tool_search=tool_search,
             mcp=mcp,
         )
     live = _live_provider(provider)
+    live_tools = _live_tools(tools)
     builtins = _session_builtins(codemode, tool_search, mcp)
     persistent_path = _persistent_tree_path(tree)
     lease = (
@@ -457,7 +473,7 @@ def create_product_session(
         return _create_product_session(
             workspace=resolved_workspace,
             provider=live,
-            tools=tools,
+            tools=live_tools,
             settings=settings,
             resources=resources,
             tree=tree,
@@ -478,7 +494,7 @@ def open_product_session(
     workspace: Path,
     session_path: Path,
     provider: ProviderPort | DurableProviderProfile,
-    tools: dict[str, ToolPort] | None = None,
+    tools: Mapping[str, ToolPort] | Mapping[str, ToolRegistration] | None = None,
     settings: SettingsManager | None = None,
     resources: RuntimeResourceOptions | None = None,
     observer: AgentEventSink | None = None,
@@ -508,6 +524,10 @@ def open_product_session(
     )
     if not isinstance(session_path, Path):
         raise TypeError("session_path must be a Path")
+    # A relative path names a file from the process directory, as the
+    # legacy lease resolves it; the selector would resolve it from the
+    # workspace.
+    session_path = session_path.absolute()
     selection = _selected_exact(resolved_workspace, session_path, durable)
     if selection is not None and selection.kind == "sqlite":
         from pipy_harness.product_durable import open_store
@@ -520,11 +540,13 @@ def open_product_session(
             settings=settings,
             resources=resources,
             observer=observer,
+            diagnostic_sink=diagnostic_sink,
             codemode=codemode,
             tool_search=tool_search,
             mcp=mcp,
         )
     live = _live_provider(provider)
+    live_tools = _live_tools(tools)
     builtins = _session_builtins(codemode, tool_search, mcp)
     lease = CanonicalSessionLeaseRegistry.claim(session_path)
     lease_slot = CanonicalSessionLeaseSlot(lease)
@@ -540,7 +562,7 @@ def open_product_session(
         return _create_product_session(
             workspace=resolved_workspace,
             provider=live,
-            tools=tools,
+            tools=live_tools,
             settings=settings,
             resources=resources,
             tree=tree,
