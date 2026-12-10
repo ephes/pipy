@@ -399,12 +399,16 @@ and `switch_session`. Observer events arrive once the submission settles,
 not while it streams; an observer on a store whose history the projection
 cannot show (a fork's inherited history) gets no events and one notice on
 `diagnostic_sink`. A run that ends without an answer sets
-`provider_failure`, except an aborted one. `cancel` acts only once
-`submit` has admitted its input (before that, or idle, it is inert, as for
-the ordinary session); like Pi's abort it ends the conversation's live
-work, including a recovered earlier run `submit` settles first, and the
-aborted input stays in the conversation. A store created with model tools
-refuses `tools` here; open it with the durable SDK. `~` in `session_path` is expanded. See the
+`provider_failure`, except an aborted one. `cancel` acts while `submit`
+runs (idle it is inert); the durable loop orders it against the admission:
+before the input is admitted the input still runs, as an ordinary cancel
+before the operation is accepted; after it the run ends aborted. Like Pi's
+abort it ends the conversation's live work, including a recovered earlier
+run `submit` settles first. An input already placed in the conversation
+stays there after an abort; an input still queued behind that earlier run
+is withdrawn and missing from the returned snapshot. A store created with
+model tools refuses `tools` here, before any write (also with `tools={}`);
+open it with the durable SDK. `~` in `session_path` is expanded. See the
 [DE44c limits](specs/2026-12-09-durable-de44-slices.md).
 
 ### Codemode, tool search and MCP

@@ -121,6 +121,16 @@ def _registry(root):
     return {"keyed": ToolRegistration(port, "fixture.keyed", "1")}
 
 
+def tree_bytes(root):
+    return {
+        p.relative_to(root).as_posix(): p.read_bytes()
+        for p in sorted(root.rglob("*"))
+        # The lease file records each acquisition, refused or not; opening
+        # SQLite may leave empty side files.
+        if p.is_file() and p.suffix != ".lock" and p.stat().st_size
+    }
+
+
 def texts(messages):
     return [m.content.value for m in messages]
 
@@ -617,7 +627,9 @@ def test_a_home_relative_store_path_expands_before_the_selector(tmp_path, monkey
         assert texts(opened.snapshot().messages)[0] == "home store"
 
 
-def test_cancel_before_the_admission_commits_is_inert(tmp_path, workspace, monkeypatch):
+def test_an_abort_processed_before_the_admission_leaves_the_input_to_run(
+    tmp_path, workspace, monkeypatch
+):
     """As an ordinary cancel before the operation is accepted."""
     monkeypatch.setenv(ENV, "1")
     wire = Wire()
@@ -628,12 +640,36 @@ def test_cancel_before_the_admission_commits_is_inert(tmp_path, workspace, monke
 
         def cancelled_first(*args, **kwargs):
             session.cancel()
+            pending = session._abort_pending
+            assert pending is not None
+            pending.result(10)
             return admit(*args, **kwargs)
 
         session._sync.submit = cancelled_first  # type: ignore[method-assign]
         result = session.submit("answered")
         assert texts(result.messages) == ["answered", "done"]
-        assert session._abort_pending is None
+        assert result.provider_failure is None
+
+
+def test_a_cancel_after_the_admission_commits_before_it_returns_aborts(
+    tmp_path, workspace, monkeypatch
+):
+    monkeypatch.setenv(ENV, "1")
+    wire = Wire()
+    with sdk.create_product_session(
+        workspace=workspace, provider=profile(tmp_path, wire), tools={}
+    ) as session:
+        admit = session._sync.submit
+
+        def cancelled_after(*args, **kwargs):
+            admission = admit(*args, **kwargs)
+            session.cancel()
+            return admission
+
+        session._sync.submit = cancelled_after  # type: ignore[method-assign]
+        result = session.submit("aborted")
+        assert texts(result.messages) == ["aborted"]
+        assert result.provider_failure is None and wire.calls == []
 
 
 def test_cancel_after_admission_aborts_before_any_provider_call(
@@ -683,13 +719,24 @@ def test_a_cancel_after_a_failed_run_keeps_its_provider_failure(
     assert result.provider_failure.error_type == "DurableRunFailed"
 
 
-def test_a_store_bound_with_tools_refuses_before_any_admission(tmp_path, workspace):
+def test_a_store_bound_with_tools_refuses_before_any_write(
+    tmp_path, workspace, monkeypatch
+):
+    from test_session_selection import bucket_of
+
+    from pipy_harness.native.session_discovery import create_session_store
+
+    monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", str(tmp_path / "locks"))
     wire = Wire()
-    path = workspace / "product.sqlite"
     registry = _registry(tmp_path)
-    sdk.create_durable_sync_session(
-        path, workspace=workspace, profile=profile(tmp_path, wire), tools=registry
-    ).close()
+    path = create_session_store(
+        bucket_of(workspace.resolve()),
+        "tooled",
+        workspace=workspace.resolve(),
+        profile=profile(tmp_path, wire),
+        tools=registry,
+    )
+    before = tree_bytes(tmp_path)
     with pytest.raises(sdk.DurableOrdinaryUnsupported) as refused:
         sdk.open_product_session(
             workspace=workspace,
@@ -698,12 +745,15 @@ def test_a_store_bound_with_tools_refuses_before_any_admission(tmp_path, workspa
             tools={},
         )
     assert refused.value.capability == "tools"
-    # Nothing was admitted and the store was released.
+    # No store write and no activity marker.
+    assert tree_bytes(tmp_path) == before
+    # The store was released; a granted open writes its activity marker, so
+    # the comparison above can see one.
     with sdk.open_durable_sync_session(
         path, workspace=workspace, profile=profile(tmp_path, wire), tools=registry
     ) as session:
         assert session.completed().messages == ()
-    assert wire.calls == []
+    assert wire.calls == [] and tree_bytes(tmp_path) != before
 
 
 def test_an_error_the_observer_raises_propagates_and_closes(

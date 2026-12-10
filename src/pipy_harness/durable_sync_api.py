@@ -421,11 +421,6 @@ class DurableSyncSession:
         (async ``abort``, DE43c4)."""
         self._call(lambda: self._product.abort(**unsupported))
 
-    def _tools_bound(self) -> bool:
-        """Whether this lifetime's tools are the catalog the store bound
-        (the ordinary SDK's open check, DE44c); reads only."""
-        return self._call(lambda: self._product._tools_bound())
-
     def request_abort(self) -> concurrent.futures.Future[None] | None:
         """Schedule ``abort`` without waiting for its cleanup (the ordinary
         ``cancel``, DE44c) and return its future: callable from any thread
@@ -573,6 +568,7 @@ def open_durable_sync_session(
     agent: AgentSource | None = None,
     settings: SettingsSource = None,
     expected_binding: tuple[str | None, int | None] | None = None,
+    _require_bound_tools: bool = False,
     **unsupported: object,
 ) -> DurableSyncSession:
     """Open one exact existing store, as ``open_durable_product_session``.
@@ -591,6 +587,7 @@ def open_durable_sync_session(
             agent=agent,
             settings=settings,
             expected_binding=expected_binding,
+            _require_bound_tools=_require_bound_tools,
             **unsupported,
         )
     )

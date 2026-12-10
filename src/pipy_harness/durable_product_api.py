@@ -2359,16 +2359,6 @@ class DurableProductSession:
         _options(unsupported)
         await self._abort_reached()
 
-    async def _tools_bound(self) -> bool:
-        """Whether this lifetime's tools are the catalog the store bound
-        (the ordinary SDK's open check, DE44c); reads only."""
-        self._check("durable_inspect")
-        value = await self._read(self._header)
-        try:
-            return RecoveryCatalog.capture(value, _tool_tree(self._tool)).unchanged
-        except (ValueError, TypeError, KeyError):
-            return False
-
     async def _abort_reached(self) -> tuple[int, ...]:
         """``abort()`` returning the marked task IDs (private for the RPC
         ``abort``)."""
@@ -2718,6 +2708,7 @@ async def open_durable_product_session(
     agent: AgentSource | None = None,
     settings: SettingsSource = None,
     expected_binding: Binding | None = None,
+    _require_bound_tools: bool = False,
     **unsupported: object,
 ) -> DurableProductSession:
     _options(unsupported)
@@ -2739,6 +2730,7 @@ async def open_durable_product_session(
         def validate(tx: SyncTx) -> int:
             value = header(session._owner.storage, path, workspace)
             require_binding(value, path, expected_binding)
+            _bound_tools(value, tool, _require_bound_tools)
             seeding.extend(_seeding(session._owner.storage, value, path))
             if selection is not None:
                 select_run(session._owner.storage, value, selection, legacy=True)
@@ -2797,6 +2789,26 @@ def _seeding(storage: Storage, value: Tree, path: Path) -> list[Tree | str]:
         return [legacy_seed(storage, value)]
     except SeedRefused as refused:
         return [refused.reason]
+
+
+class ToolCatalogNotBound(DurableProductError):
+    """The ordinary SDK's open (DE44c) found a store bound with another tool
+    catalog; raised before any write, an ``incompatible`` refusal."""
+
+    def __init__(self) -> None:
+        super().__init__("incompatible")
+
+
+def _bound_tools(value: Tree, tool: _Tool, required: bool) -> None:
+    if not required:
+        return
+    try:
+        current = _tool_tree(_captured_tool_definition(tool))
+        same = RecoveryCatalog.capture(value, current).unchanged
+    except (ValueError, TypeError, KeyError):
+        same = False
+    if not same:
+        raise ToolCatalogNotBound
 
 
 async def _acquire_existing(

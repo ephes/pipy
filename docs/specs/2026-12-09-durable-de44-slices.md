@@ -499,10 +499,12 @@ owner and reopened again by the ordinary SDK). Worker decisions
   absent as in the ordinary session without settings); the test compares
   system prompt, cwd, provider/model, tools and messages with the
   ordinary session's request.
-- *Stores with tools (review round 3).* `open_product_session` refuses
-  `tools` for a store whose bound tool catalog differs from `{}`, under the
-  lease and before any admission, and releases it; the durable SDK opens
-  it with its registrations.
+- *Stores with tools (review rounds 3–4).* `open_product_session` refuses
+  `tools` for a store whose bound tool catalog differs from `{}`: the
+  opener checks it in its validation transaction under the lease, before
+  any repair, marker or admission write (private `_require_bound_tools`
+  option, `ToolCatalogNotBound`), and releases the store; the durable SDK
+  opens it with its registrations.
 - *No model tools yet (review round 2).* The ordinary loop stops after 50
   tool invocations per submission and fails on the third malformed call;
   the durable product's loop (Pi's) has neither. Rather than run tools
@@ -521,18 +523,19 @@ owner and reopened again by the ordinary SDK). Worker decisions
   that ended `failed`/`faulted`, sets `provider_failure`
   (`DurableRunFailed`, the fixed reason code only); the lifetime stays
   open, as for an ordinary provider failure (review round 1).
-- *Cancel (review rounds 1–3).* Acts only on the admitted input this
-  facade drives, as the ordinary facade signals only an accepted operation
-  (`_ExternalAbortSignalView.cancel` with no active slot is inert): it
-  schedules `abort()` without waiting (any thread), and the next
-  submission first waits for that abort to settle, so it can never reach a
-  later input. Before the admission commits, or idle, it is inert (round 2
-  asked to remember an early cancel; round 3 showed that withdrawing a
-  placed input keeps it in history, so the ordinary rule is the simpler
-  sound one). Like Pi's abort it acts on the conversation's live work:
-  while `submit` first settles a recovered earlier run, that run ends
-  aborted and the input with it; an aborted input stays in the
-  conversation, as in Pi. Whether a submission failed is read from the
+- *Cancel (review rounds 1–4).* Acts while this facade drives a
+  submission (idle it is inert): it schedules `abort()` without waiting
+  (any thread), and the next submission first waits for that abort to
+  settle, so it can never reach a later input. The durable loop orders the
+  abort against the admission, so no window drops it: processed before
+  the admission commits, the input is not yet accepted and runs, as an
+  ordinary cancel before the operation is accepted
+  (`_ExternalAbortSignalView.cancel` with no active slot is inert); after
+  it, the run ends aborted. Like Pi's abort it acts on the conversation's
+  live work, including a recovered earlier run `submit` settles first. An
+  input already placed in the conversation stays there after an abort, as
+  in Pi; one still queued behind that earlier run is withdrawn and missing
+  from the snapshot. Whether a submission failed is read from the
   committed outcome and reason only (`aborted` is no failure).
 - *Observer.* After each submission the committed facts project through
   `CommittedEventProjection` once; history committed before the lifetime is

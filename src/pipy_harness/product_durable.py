@@ -32,6 +32,7 @@ from types import TracebackType
 from typing import Any, Never
 
 from pipy_harness.adapters.native import CodingSessionAdapter
+from pipy_harness.durable_product_api import ToolCatalogNotBound
 from pipy_harness.durable_sync_api import (
     DurableSyncSession,
     create_memory_sync_session,
@@ -251,11 +252,11 @@ class DurableBackedProductSession(ProductSession):
         self._diagnostic = diagnostic_sink
         self._selection = profile._selection[0], profile._selection[1]
         self._failure: AgentFailure | None = None
-        # ``cancel`` acts only on the admitted input this facade drives, as
-        # the ordinary one signals only an accepted operation; an abort it
+        # ``cancel`` acts only while this facade drives a submission; the
+        # loop orders its abort against the admission. An abort it
         # requested settles before the next admission.
         self._cancel_lock = threading.Lock()
-        self._admitted = False
+        self._running = False
         self._guard: _Guarded | None = None
         self._abort_pending: concurrent.futures.Future[None] | None = None
         self._projection: CommittedEventProjection | None = None
@@ -339,10 +340,10 @@ class DurableBackedProductSession(ProductSession):
 
     def _drive(self, content: str) -> CompletedSnapshot:
         self._failure = None
+        with self._cancel_lock:
+            self._running = True
         try:
             admission = self._sync.submit(content, request_id=uuid.uuid4().hex)
-            with self._cancel_lock:
-                self._admitted = True
             previous: tuple[int, str] | None = None
             while True:
                 result = self._sync.resume()
@@ -365,7 +366,7 @@ class DurableBackedProductSession(ProductSession):
                 previous = (result.task_id, state)
         finally:
             with self._cancel_lock:
-                self._admitted = False
+                self._running = False
 
     def _settle_abort(self) -> None:
         """Wait for an abort a ``cancel`` requested, so it cannot reach the
@@ -376,15 +377,16 @@ class DurableBackedProductSession(ProductSession):
             concurrent.futures.wait([pending])
 
     def cancel(self) -> None:
-        """Abort the admitted submission this facade drives, from any
-        thread, without waiting for its cleanup. Before the admission
-        commits, or idle, it is inert, as an ordinary cancel before the
-        operation is accepted. Like Pi's abort it acts on the conversation's
-        live work: while ``submit`` first settles a recovered earlier run,
-        that run ends aborted and the input with it. An aborted submission
-        reports no ``provider_failure``."""
+        """Abort the submission this facade drives, from any thread, without
+        waiting for its cleanup; idle it is inert. The durable loop orders
+        the abort against the admission: processed after the admission
+        commits, the run ends aborted; before it, the input is not yet
+        accepted and runs, as an ordinary cancel before the operation is
+        accepted. Like Pi's abort it acts on the conversation's live work,
+        including a recovered earlier run ``submit`` settles first. An
+        aborted submission reports no ``provider_failure``."""
         with self._cancel_lock:
-            if self._admitted and self._abort_pending is None:
+            if self._running and self._abort_pending is None:
                 self._abort_pending = self._sync.request_abort()
 
     def fork(self, entry_id: str | None = None) -> Never:
@@ -511,22 +513,19 @@ def open_store(
         opening=True,
     )
     assert selection.path is not None
-    sync = open_durable_sync_session(
-        selection.path,
-        workspace=workspace,
-        profile=profile,
-        tools={},
-        expected_binding=selection.binding,
-    )
     try:
-        bound = sync._tools_bound()
-    except BaseException:
-        sync.close()
-        raise
-    if not bound:
-        # Before any admission: a store bound with model tools would admit
-        # an input its next run then refuses as a changed catalog.
-        sync.close()
+        # Checked under the lease before any write: a store bound with model
+        # tools would admit an input its next run refuses as a changed
+        # catalog.
+        sync = open_durable_sync_session(
+            selection.path,
+            workspace=workspace,
+            profile=profile,
+            tools={},
+            expected_binding=selection.binding,
+            _require_bound_tools=True,
+        )
+    except ToolCatalogNotBound:
         _refuse(
             "tools",
             "open this store with the durable SDK and the tools it was created with",
