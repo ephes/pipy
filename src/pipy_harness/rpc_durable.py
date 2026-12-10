@@ -29,6 +29,7 @@ committed (a resend is answered with its submission). Limits are listed in the D
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import sys
 from collections.abc import Callable
@@ -423,10 +424,7 @@ class OrdinaryRpcServer(DurableRpcServer):
         if new is not source:
             self._watch.stop()
             self._product = new
-            # The transition has completed: a failed close of the source is
-            # one diagnostic line, the response still reports success.
-            if not await release_source(source):
-                self._notice(CLOSE_FAILED)
+            released = await release_source(source)
             # The target's committed facts are the transition's baseline:
             # they are not written as events (``get_messages`` reads them),
             # and the keys of later events are the new session's.
@@ -438,6 +436,12 @@ class OrdinaryRpcServer(DurableRpcServer):
             self._events = CommittedEventWriter(self._writer, self._notice)
             self._baseline = True
             await self._attach()
+            if not released:
+                # The transition has completed: a failed close of the source
+                # is one best-effort diagnostic line after the rebinding;
+                # the response still reports success.
+                with contextlib.suppress(OSError, ValueError):
+                    self._notice(CLOSE_FAILED)
         data: dict[str, Any] = {"cancelled": False}
         if command == "fork":
             data["text"] = "Forked native session"

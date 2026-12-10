@@ -304,6 +304,16 @@ DE44c–g refusals below for file children, names, picker edits and switches.
   notice after its redraw. The picker draws on stderr again and `-r` opens
   it only when stdin, stdout and stderr are terminals, so `--mode json -r`
   keeps stdout for the result.
+- *Rebase review round 3 (repair delta).* Two accepted findings, both
+  from the round-2 repair, fixed without another round (self-inflicted
+  churn twice in a row): the close diagnostic is best-effort and written
+  after the rebinding (RPC wrote it to stderr before binding the target,
+  so a broken stderr pipe hid the completed transition; a raising SDK
+  `diagnostic_sink` made the completed transition raise). Disputed: under
+  `PIPY_DURABLE_DEFAULT=0` a JSONL `-r` with stderr redirected still goes
+  to the ordinary resolver, whose picker checks stdin and stdout and draws
+  on stdout; that is the ordinary CLI's unchanged behaviour, not this
+  slice's.
 
 Worker decisions (DE44a):
 

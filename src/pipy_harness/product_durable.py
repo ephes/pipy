@@ -33,6 +33,7 @@ tool stops.
 from __future__ import annotations
 
 import concurrent.futures
+import contextlib
 import threading
 import uuid
 from collections.abc import Callable, Mapping
@@ -584,7 +585,9 @@ class DurableBackedProductSession(ProductSession):
                 if sync._product is not before:
                     self._bind_view()
             if not released[0] and self._diagnostic is not None:
-                self._diagnostic(f"pipy: {CLOSE_FAILED}\n")
+                # Best effort: the transition has completed either way.
+                with contextlib.suppress(Exception):
+                    self._diagnostic(f"pipy: {CLOSE_FAILED}\n")
             return result
 
     def snapshot(self) -> CodingSessionResultSnapshot:

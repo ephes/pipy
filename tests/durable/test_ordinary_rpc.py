@@ -1069,3 +1069,44 @@ def test_rpc_fork_points_stop_at_the_first_tool_call(tmp_path, monkeypatch):
         ]
     finally:
         assert rpc.close() == 0
+
+
+def test_rpc_a_failed_close_diagnostic_does_not_hide_the_transition(
+    tmp_path, monkeypatch
+):
+    """A broken diagnostic stream after a failed source close neither fails
+    the completed transition nor the binding to its target (DE44a2 rebase
+    review 3)."""
+    from pipy_harness import durable_product_api, durable_rpc
+    from pipy_harness.ordinary_session_transition import CLOSE_FAILED
+
+    monkeypatch.setenv(ENV, "1")
+    use_wire(TextWire(), tmp_path)
+    original = durable_product_api.DurableProductSession.close
+    notice = durable_rpc.DurableRpcServer._notice
+    armed = []
+
+    async def close(self):
+        await original(self)
+        if armed:
+            armed.clear()
+            raise durable_product_api.DurableProductError("unavailable")
+
+    def broken(self, text):
+        if text == CLOSE_FAILED:
+            raise BrokenPipeError
+        notice(self, text)
+
+    monkeypatch.setattr(durable_product_api.DurableProductSession, "close", close)
+    monkeypatch.setattr(durable_rpc.DurableRpcServer, "_notice", broken)
+    rpc = Ordinary(tmp_path)
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "ROOT"})["success"]
+        rpc.until(ends(1))
+        parent = ask(rpc, {"id": "s", "type": "get_state"})["data"]
+        armed.append(True)
+        assert ask(rpc, {"id": "c", "type": "clone"})["success"]
+        child = ask(rpc, {"id": "s2", "type": "get_state"})
+        assert child["success"] and child["data"]["sessionId"] != parent["sessionId"]
+    finally:
+        assert rpc.close() == 0

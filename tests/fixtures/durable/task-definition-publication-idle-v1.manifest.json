@@ -3,7 +3,7 @@
   "phase": "task-definition-publication-idle-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "restart_policy_live": "dccbfe68cbac3348bae18faa3891f4024a6e545d1ea21a3249234d1d76dbbaba"
+    "restart_policy_live": "7788aba5f58fec04faba0bac2ac804d37403891445c5c57391937800a7cceff1"
   },
   "closure": {
     "CHANGELOG.md": "8ebe3ffb448e485adfdd03d79639a92d36916c2652a9ac1ef437874b6df627a4",
@@ -890,12 +890,12 @@
     "src/pipy_harness/native/durable/product_activity.py": "e2e04b0a9ffe98fa7c6f330c4e63280a6be6011520277592cfadee8610bf2862",
     "src/pipy_harness/native/session_selection.py": "f2af4a32fd6af7ff22cc2758281f84808a806dd8205941c2507695c603c383b8",
     "src/pipy_harness/durable_migrate.py": "ba726a09635ef0067d8c130158fc5b7657ecc5c7080ce01dc9c661e8fa004ca2",
-    "src/pipy_harness/product_durable.py": "42bf10132739403275881cee8a907f5c4867ffe94aacf081ae04738938adb104",
+    "src/pipy_harness/product_durable.py": "01da21ce7a79ebe93385d779c123ec2b8d7e9a913d366b7f5c3fb84cf2d1661b",
     "src/pipy_harness/durable_rpc_settings.py": "fc6bdd31307044c596ffbc8b07e7a72ed0ecc4e9f30d8a7bbcc1f6116b0fac06",
     "src/pipy_harness/native/durable/product_settings.py": "ba56668c7f0e39951e2c7521ed4a5864c291027e866aadf5cf6bde921bf9cbfd",
     "src/pipy_harness/native/durable/report_lines.py": "a3fb7c803ac12fb75d84c0751741dbfe12ec12c10c6e12b31658216727750b56",
     "src/pipy_harness/headless_durable.py": "4a6fcff122c26d42ec283f7f8a168957545111128399a9d297fbe920901dc6f6",
-    "src/pipy_harness/rpc_durable.py": "0bcda7cfeea2aa9fa095703b40bfd2c91ec0f44da3fc1c6e2e8dab77e1c4f3d4",
+    "src/pipy_harness/rpc_durable.py": "4bc78daadc547be5343bc97d0494fe4f4e53ce660f4d6ddfc6cd0bd9c5eb6e6f",
     "src/pipy_harness/tui_durable.py": "7e02b57da726e11711d563ca214d1798d4d65d78fe3deb580fa79d6bfb9bc378",
     "src/pipy_harness/native/durable/codemode_output.py": "2c87096bbb80d28fb83849cf899a0deb2ec7b8aab288651e7b7877a224feadd8",
     "src/pipy_harness/native/durable/tool_stops.py": "decf32b4cb78184150d6882548bc689ed28e2223a63fb90e71b7dffff26bb23e",

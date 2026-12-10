@@ -403,3 +403,38 @@ def test_a_failed_source_close_still_rebinds_the_view(tmp_path, monkeypatch):
         assert lines == ["pipy: the previous session did not close cleanly\n"]
         assert session.snapshot().messages == ()
         assert texts(session.submit("fresh").messages) == ["fresh", "done"]
+
+
+def test_a_raising_diagnostic_sink_keeps_the_completed_transition(
+    tmp_path, monkeypatch
+):
+    """The caller's sink failing on the close diagnostic does not turn the
+    completed transition into an error (DE44a2 rebase review 3)."""
+    from pipy_harness import durable_product_api
+
+    workspace = workspace_of(tmp_path)
+    source = born(tmp_path, workspace, "parent")
+    original = durable_product_api.DurableProductSession.close
+    armed = []
+
+    async def close(self):
+        await original(self)
+        if armed:
+            armed.clear()
+            raise durable_product_api.DurableProductError("unavailable")
+
+    def sink(_line):
+        raise OSError("sink closed")
+
+    monkeypatch.setattr(durable_product_api.DurableProductSession, "close", close)
+    with sdk.open_product_session(
+        workspace=workspace,
+        session_path=source,
+        provider=profile(workspace, Wire()),
+        tools={},
+        diagnostic_sink=sink,
+    ) as session:
+        session.submit("first")
+        armed.append(True)
+        assert session.new_session().status == "completed"
+        assert session.snapshot().messages == ()
