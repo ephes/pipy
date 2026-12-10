@@ -169,8 +169,10 @@ def test_escape_before_the_run_started_keeps_escape_armed(tmp_path, worker, same
     returns having marked nothing. The run then starts, and the next Escape
     must still reach it: read after the watcher woke for the returned
     abort, or read by the same watch the abort's return interrupted."""
-    release = threading.Event()
-    product = _Product()
+    release, gate = threading.Event(), threading.Event()
+    # The first abort stays pending until the second watch began, so that
+    # watch is the one its return ends.
+    product = _Product(hold=gate)
     recording = _Recording(worker)
 
     async def run():
@@ -182,7 +184,10 @@ def test_escape_before_the_run_started_keeps_escape_armed(tmp_path, worker, same
         return "aborted run" if product.aborts >= 2 else "completed run"
 
     def first_abort_returned():
-        done, _ = concurrent.futures.wait(recording.scheduled[:1], timeout=10)
+        (first,) = recording.scheduled
+        assert not first.done()
+        gate.set()
+        done, _ = concurrent.futures.wait((first,), timeout=10)
         assert done
         return "esc" if same_read else None
 
