@@ -3,7 +3,7 @@
   "phase": "task-definition-publication-idle-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "restart_policy_live": "0af578984e126a1c436dd7462c37cf1bddaf9c0e3236de81eb86fae2c9fc251f"
+    "restart_policy_live": "7af30af1b6489bb49da679bab2bd0b1310fbe51b5c03e5aebcecea2418cb58a8"
   },
   "closure": {
     "CHANGELOG.md": "4f29e983cef77759e505369273c0cc4e3d77a4c60050a7c031f8998cfd3b2f1c",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "51fa86fe7e74878e62e5d5c43c60907d58608d458ae07c6a6d458beaa2967629",
-    "docs/durable-tools.md": "d06d741115d84591db79cff480a40e945179f8a082e799db35eb276949e8f87d",
+    "docs/durable-tools.md": "5e8da561246bc13352ba292cbaee90caafee58416df3399d0ed16ce0a6ae0df9",
     "docs/evidence/2026-10-28-de14b2-live-restart-policy.md": "bf52efd58771c920f0517a5b6bc609417b56bee56a78e735212bcd127baa7baa",
     "docs/evidence/de14b3-definition-publication.md": "8728c98e034a584f0cc6f55983e1c82ce13632af04b7f2b27687905e2fe641d3",
     "docs/harness-spec.md": "5e7754a5e86d8f98c2b281aea8fb16194f3ef15d6c07d6f1cb533961e3093bd6",

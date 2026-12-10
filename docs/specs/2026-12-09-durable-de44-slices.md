@@ -1259,11 +1259,13 @@ stops stored; a PTY kill after an unsafe bash effect, continued with
   stop ends first.
 - *Malformed stop at round settlement.* The streak is computed from the
   generation's model-issued tool tasks in call order when a round
-  settles: a stored outcome with `malformed_arguments` adds one (the
-  Harness's validation or the tool's own `ToolArgumentError`, as the
-  ordinary loop counts), the Harness results `tool_unavailable`, `blocked`
-  and `budget_exhausted` are neutral (as an unauthorized or blocked call
-  in the ordinary loop), every other result resets it. At the limit the
+  settles, each call checked in this order: an interrupted ending resets
+  it; an unoffered call is neutral (the ordinary loop's unauthorized
+  call); a call-phase Harness result (receipt without intent) with one
+  error diagnostic `tool_unavailable`, `blocked` or `budget_exhausted` is
+  neutral; otherwise the stored `malformed_arguments` decides (the
+  Harness's validation or the tool's own `ToolArgumentError` add one, as
+  the ordinary loop counts; every other result resets it). At the limit the
   run ends like `turn_limit` (DE25b1): inputs `unanswered` with reason
   `tool_malformed` (new in `POLICY_REASONS`) and detail `3 consecutive
   malformed tool calls`, under `afterFailedRun`. Terminate takes
