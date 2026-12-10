@@ -3,7 +3,7 @@
   "phase": "product-session-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "inspection": "707e7b0f6d201705c4f704117b06318aab5fea7faa4ef75a8a38dad19c83f0b5"
+    "inspection": "3426d8c4ff54dc532f880dd962c83a6d8f68e915e9cfdd3dabdc822010c05320"
   },
   "closure": {
     "CHANGELOG.md": "4f29e983cef77759e505369273c0cc4e3d77a4c60050a7c031f8998cfd3b2f1c",
@@ -20,7 +20,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "51fa86fe7e74878e62e5d5c43c60907d58608d458ae07c6a6d458beaa2967629",
-    "docs/durable-tools.md": "5e8da561246bc13352ba292cbaee90caafee58416df3399d0ed16ce0a6ae0df9",
+    "docs/durable-tools.md": "6494d8d1ddd2c6b6d5bdb85d94969c12a5dbdfea6bb70c9b53285d84f8504b11",
     "docs/harness-spec.md": "5e7754a5e86d8f98c2b281aea8fb16194f3ef15d6c07d6f1cb533961e3093bd6",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "de3907c8399a45bb17ca8c33af648778494b09758393a398c3ca9e7aac4c9bf4",

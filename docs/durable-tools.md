@@ -693,27 +693,24 @@ behaviour.
   unoffered one too. The count is read in the call's first commit, so a
   call cut by a kill keeps its place.
 - **Malformed calls.** When a round settles, its run's model-issued calls
-  are read in call order, and each one is checked in this order:
-  1. a call that ended interrupted (killed, or cut off at the restart
-     limit, also an unoffered call cut off before it was refused) resets
-     the streak;
-  2. an unoffered call is neutral (the ordinary loop's unauthorized call),
-     whatever an `afterTool` hook made of its result;
-  3. a result the Harness decided in the call phase (its receipt has no
-     intent) with one error diagnostic `tool_unavailable`, `blocked` or
-     `budget_exhausted` is neutral;
-  4. otherwise the stored `malformed_arguments` decides: arguments the
-     Harness refused (`invalid_arguments`) or the tool's own
-     `ToolArgumentError` add one, also after a hook turned the result into
-     a success; every other result resets the streak (a diagnostic a tool
-     that ran reports changes nothing).
-
-  When the streak reaches `malformed` at any call, also before a valid
-  call later in the same round, the run ends like a failure: a product
-  run's inputs settle `unanswered` with reason `tool_malformed` and detail
-  `3 consecutive malformed tool calls`, under `afterFailedRun`, without
-  another request. Terminate takes precedence; the malformed stop takes
-  precedence over the turn limit.
+  are read in call order, and each one is checked in this order: (1) a
+  call that ended interrupted (killed, or cut off at the restart limit,
+  also an unoffered call cut off before it was refused) resets the
+  streak; (2) an unoffered call is neutral (the ordinary loop's
+  unauthorized call), whatever an `afterTool` hook made of its result;
+  (3) a result the Harness decided in the call phase (its receipt has no
+  intent) with one error diagnostic `tool_unavailable`, `blocked` or
+  `budget_exhausted` is neutral; (4) otherwise the stored
+  `malformed_arguments` decides: arguments the Harness refused
+  (`invalid_arguments`) or the tool's own `ToolArgumentError` add one,
+  also after a hook turned the result into a success, and every other
+  result resets the streak (a diagnostic a tool that ran reports changes
+  nothing). When the streak reaches `malformed` at any call, also before
+  a valid call later in the same round, the run ends like a failure: a
+  product run's inputs settle `unanswered` with reason `tool_malformed`
+  and detail `3 consecutive malformed tool calls`, under
+  `afterFailedRun`, without another request. Terminate takes precedence;
+  the malformed stop takes precedence over the turn limit.
 - **Declared difference from Pi.** Pi durable runs tools without these
   stops. pipy keeps them on the ordinary entry points because the
   ordinary loop has them: switching a user's session to the durable
