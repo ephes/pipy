@@ -62,6 +62,9 @@ PUBLICATION_ENTRY_BYTES = 65_536
 PUBLICATION_WARMUP = 1
 PUBLICATION_TIMED = 8
 PUBLICATION_SMALL_ITEMS = 16
+# Transcript items are {"n": <6 digits>, "pad": <54 digits>}.
+PUBLICATION_ITEM_DIGITS = 6
+PUBLICATION_PAD_DIGITS = 54
 REOPEN_WARMUP = 1
 REOPEN_TIMED = 10
 WAIT_S = 120.0
@@ -103,6 +106,8 @@ WORKLOADS: dict[str, dict[str, Any]] = {
         "warmup_publications": PUBLICATION_WARMUP,
         "timed_publications": PUBLICATION_TIMED,
         "publication_small_items": PUBLICATION_SMALL_ITEMS,
+        "item_digits": PUBLICATION_ITEM_DIGITS,
+        "pad_digits": PUBLICATION_PAD_DIGITS,
         "p95_of": "the timed publication commits",
         "also": ["acquire_s", "deliver_p95_s", "seed_s"],
     },
@@ -364,15 +369,20 @@ def publication(  # noqa: C901
         "initial",
         checkpoint_when=lambda *_: False,
     )
-    advanced = [0]
+    # Advances per view observer, so one observer's extra callback cannot
+    # stand in for another that never advanced.
+    advanced = [0] * PUBLICATION_WATCHERS
     # The newest publication seq each completed projection delivered.
     seen = [-1] * PUBLICATION_WATCHERS
     advanced_lock = threading.Condition()
 
     class Counting:
+        def __init__(self, index: int) -> None:
+            self.index = index
+
         def advance(self, call: Any, context: Any) -> None:
             with advanced_lock:
-                advanced[0] += 1
+                advanced[self.index] += 1
                 advanced_lock.notify_all()
 
         def end(self, end: Any) -> None:
@@ -387,7 +397,10 @@ def publication(  # noqa: C901
 
     def item(n: int, tag: int) -> dict[str, str]:
         # Fixed width, so every entry encodes to the same number of bytes.
-        return {"n": f"{n:06d}", "pad": f"{tag:054d}"}
+        return {
+            "n": str(n).zfill(PUBLICATION_ITEM_DIGITS),
+            "pad": str(tag).zfill(PUBLICATION_PAD_DIGITS),
+        }
 
     item_bytes = len(canonical(item(0, 0)))
     # A compact JSON list of k items takes k * (item + 1) + 1 bytes.
@@ -438,7 +451,7 @@ def publication(  # noqa: C901
             held.append(watch)
             await session.aobserve_doc(note, Quiet(), conversation_id=watched)
             await session.aobserve_conversation(
-                watched, Counting(), window=ConversationWindow(min=2, max=4)
+                watched, Counting(index), window=ConversationWindow(min=2, max=4)
             )
         await scheduler.aobserve_task_graph(Quiet())
         acquire_s = time.perf_counter() - started
@@ -448,7 +461,7 @@ def publication(  # noqa: C901
             completed projection delivered a capture of it and every view
             observer advanced; the next publication starts after both."""
             with advanced_lock:
-                target = advanced[0] + PUBLICATION_WATCHERS
+                views = list(advanced)
                 before = list(seen)
 
             def write(tx: Any) -> None:
@@ -461,7 +474,9 @@ def publication(  # noqa: C901
                 caught_up = all(
                     now > old for now, old in zip(seen, before, strict=True)
                 )
-                return caught_up and advanced[0] >= target
+                return caught_up and all(
+                    now > old for now, old in zip(advanced, views, strict=True)
+                )
 
             began = time.perf_counter()
             session.commit(write)

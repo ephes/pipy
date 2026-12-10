@@ -255,8 +255,8 @@ Decisions taken in DE45a2:
 5. **Frozen counts, one digest per cell.** A cell's digest covers the cell,
    its workload's numeric counts (not their prose) and the statistic: 32
    timed delta commits after a 16-delta warm-up document; 16 watchers of
-   each kind, 64 KiB transcript entries (fixed-width items, the encoded
-   payload bytes recorded), 16 items per timed publication, one warm-up and
+   each kind, 64 KiB transcript entries (items of 6- and 54-digit fields,
+   the encoded payload bytes recorded), 16 items per timed publication, one warm-up and
    eight timed publications; one warm-up and ten timed reopens of a fresh
    copy of the killed file. Adding a cell or workload (the WASI cells) keeps
    the samples of the others. DE45g samples the same cells with the same
@@ -264,12 +264,12 @@ Decisions taken in DE45a2:
 6. **Publication timing.** `p95_s` is the commit, which publishes on the
    Session line; `deliver_p95_s` runs until every completed projection
    delivered a capture of that publication (its `publication_seq`) and
-   every view observer advanced. The next publication starts only then, so
+   each of the 16 view observers advanced (counted per observer). The next publication starts only then, so
    no capture is coalesced into the next sample. **Eight timed
    publications.** On this build a completed projection
    rescans the watched conversation's whole transcript for every
    publication (the DE09 cost debt that DE28f bounded in thawed tokens on
-   the publishing thread, not in time). In the recorded (noisy) samples
+   the publishing thread, not in time). In noisy daytime samples
    the commit stays under 10 ms, while delivering one publication to the
    16 watchers takes about 2–4 s at 1 MiB, 9–15 s at 4 MiB and about 60 s
    at 16 MiB, with a peak RSS of about 3.8 GiB at 16 MiB. Eight timed

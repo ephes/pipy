@@ -178,13 +178,17 @@ def test_each_cell_has_its_own_workload_digest(monkeypatch: pytest.MonkeyPatch) 
     for cell, digest in before.items():
         changed = drv.cell_digest(cell) != digest
         assert changed == cell.startswith("de28f-publication/"), cell
-    # Prose is not part of a digest.
+    # Prose is not part of a digest; the payload format is.
+    cell = "de28f-publication/memory/1mib"
+    counted = drv.cell_digest(cell)
     monkeypatch.setitem(
         drv.WORKLOADS, "de28f-publication", {**publication, "procedure": "other"}
     )
-    assert drv.cell_digest("de28f-publication/memory/1mib") == drv.cell_digest(
-        "de28f-publication/memory/1mib"
+    assert drv.cell_digest(cell) == counted
+    monkeypatch.setitem(
+        drv.WORKLOADS, "de28f-publication", {**publication, "pad_digits": 10}
     )
+    assert drv.cell_digest(cell) != counted
 
 
 def test_the_sample_imports_this_checkouts_package_only(
@@ -298,3 +302,26 @@ def test_the_fanout_workload_completes_every_task_after_the_kill(
     result = drv.fanout_reopen(3, tmp_path)
     assert result["counts"] == {"tasks": 3, "reopens": 3, "completed": 3}
     assert len(result["latencies_s"]) == len(result["catchup_latencies_s"]) == 2
+
+
+def test_a_view_observer_that_never_advances_fails_the_publication_sample(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first observer is registered twice in place of the second, so the
+    callbacks add up to the watcher count while the second never advances."""
+    from pipy_harness.native.durable.session_core import Session
+
+    monkeypatch.setattr(drv, "PUBLICATION_WATCHERS", 2)
+    monkeypatch.setattr(drv, "PUBLICATION_TIMED", 1)
+    monkeypatch.setattr(drv, "WAIT_S", 2.0)
+    original = Session.aobserve_conversation
+    first: list[Any] = []
+
+    async def doubled(self: Any, cid: int, observer: Any, **kwargs: Any) -> Any:
+        if not first:
+            first.append(observer)
+        return await original(self, cid, first[0], **kwargs)
+
+    monkeypatch.setattr(Session, "aobserve_conversation", doubled)
+    with pytest.raises(RuntimeError, match="not delivered"):
+        drv.publication("memory", drv.PUBLICATION_ENTRY_BYTES, tmp_path)

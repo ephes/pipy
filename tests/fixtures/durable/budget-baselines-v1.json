@@ -129,7 +129,7 @@
    },
    "status": "pending-quiet",
    "workload": "de28f-publication",
-   "workload_digest": "sha256:758b7e1b619bde218033fbc09f82acd86c6f4d4e2530af23dced2a871b2e632e"
+   "workload_digest": "sha256:0f5c2777ac3649e6854572842ca8948f12a6bb952b7b587f20aae770e4eb5d69"
   },
   "de28f-publication/memory/1mib": {
    "backend": "memory",
@@ -144,7 +144,7 @@
    },
    "status": "pending-quiet",
    "workload": "de28f-publication",
-   "workload_digest": "sha256:95cf0057f6f195e76ef59b2335b0fb72605375c1d20d4af0d3a9340a5020dc2c"
+   "workload_digest": "sha256:40db61b9811244929ec9011e65c0100a173b0cba3e2c146e3fb27767488e52a6"
   },
   "de28f-publication/memory/4mib": {
    "backend": "memory",
@@ -159,22 +159,22 @@
    },
    "status": "pending-quiet",
    "workload": "de28f-publication",
-   "workload_digest": "sha256:ed75091b344d4879dda0d53bb3594def6ba7a4ac2d95a89312647e3912956172"
+   "workload_digest": "sha256:cd3916d36629a7daa31d5d9276e0fe486268031e5b5944e23da826600e4a8c68"
   },
   "de28f-publication/sqlite/16mib": {
    "backend": "sqlite",
    "baseline": null,
    "failed": 0,
-   "noisy": 1,
+   "noisy": 0,
    "quiet": 0,
-   "samples": 1,
+   "samples": 0,
    "size": {
     "transcript_mib": 16,
     "watchers": 16
    },
    "status": "pending-quiet",
    "workload": "de28f-publication",
-   "workload_digest": "sha256:65a21881795fc298e5d902eb7c95c64f2acd8daaf135bdc8caf02b78ef0492cc"
+   "workload_digest": "sha256:a68070f55ac403eef76463e127bb96e4f1785d5c66106726f5e2940b26664d17"
   },
   "de28f-publication/sqlite/1mib": {
    "backend": "sqlite",
@@ -189,7 +189,7 @@
    },
    "status": "pending-quiet",
    "workload": "de28f-publication",
-   "workload_digest": "sha256:8594b6c6f2affafb65b5ec9ddd51b18f85df700b9123e331c58ef350fc7b32fe"
+   "workload_digest": "sha256:3fe7ed64d6bba5068ae72663d33ba73d41bac8133ba46819aea74909379d7e1a"
   },
   "de28f-publication/sqlite/4mib": {
    "backend": "sqlite",
@@ -204,7 +204,7 @@
    },
    "status": "pending-quiet",
    "workload": "de28f-publication",
-   "workload_digest": "sha256:81001acf9531f9bdb273e38cd81c77d8d25f371e6560ffa02204d4d6f5c1edfa"
+   "workload_digest": "sha256:1bd426d7e8229c04de78216ea161a2d6ca90cee9a4f81da9aa0cdc42f4727180"
   },
   "fanout-reopen/sqlite/128": {
    "backend": "sqlite",
