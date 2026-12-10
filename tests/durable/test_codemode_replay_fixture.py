@@ -438,9 +438,12 @@ def test_the_journal_fixtures_differences_carry_over_unchanged():
 # modules, then runs every import statement (also one inside a function: the
 # fixture may call it) of each loaded module under ``tests``, in a copy of
 # that module's namespace, until nothing new loads; prints the loaded files
-# under ``tests``. Python itself decides what an import loads. A rerun import
-# that fails loaded nothing (an optional import behind ``except ImportError``);
-# the two first imports fail the test.
+# under ``tests``. Python itself decides what an import loads. It fails closed:
+# a rerun import may raise ``ImportError`` only inside a ``try`` that handles
+# it in the source (an optional import); any other failure, as of a lazy
+# import that needs what its function did first, fails the test until the
+# import is one the scan can repeat. Modules a failing import loaded before it failed
+# stay loaded and count.
 _LOADED = """
 import ast, json, sys
 from pathlib import Path
@@ -456,18 +459,36 @@ def ours():
         and Path(module.__file__).resolve().is_relative_to(tests)
     }
 
+HANDLES = {"ImportError", "ModuleNotFoundError", "Exception", "BaseException"}
+
+def guarded(tree):
+    inside = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Try, ast.TryStar)) and any(
+            handler.type is None
+            or any(
+                isinstance(name, ast.Name) and name.id in HANDLES
+                for name in ast.walk(handler.type)
+            )
+            for handler in node.handlers
+        ):
+            inside |= {id(child) for part in node.body for child in ast.walk(part)}
+    return inside
+
 done = set()
 while todo := {name: module for name, module in ours().items() if name not in done}:
     for name, module in todo.items():
         done.add(name)
         tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
+        optional = guarded(tree)
         for node in ast.walk(tree):
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 code = compile(ast.Module([node], []), module.__file__, "exec")
                 try:
                     exec(code, dict(vars(module)))
                 except ImportError:
-                    pass  # loaded nothing: a guarded or optional import
+                    if id(node) not in optional:
+                        raise
 print(json.dumps(sorted(str(Path(m.__file__).resolve()) for m in ours().values())))
 """
 
@@ -479,10 +500,10 @@ def _test_inputs() -> set[str]:
     loaded = subprocess.run(
         [sys.executable, "-c", _LOADED, str(tests), json.dumps(sys.path)],
         capture_output=True,
-        check=True,
         text=True,
         timeout=120,
     )
+    assert loaded.returncode == 0, loaded.stderr
     return {str(Path(path).relative_to(ROOT)) for path in json.loads(loaded.stdout)}
 
 

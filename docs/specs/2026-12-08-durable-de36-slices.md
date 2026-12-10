@@ -1203,11 +1203,15 @@ Without the change the fixture and its manifest do not exist.
     support); a test lets Python itself decide that set: a fresh
     interpreter on the `sys.path` pytest set up imports the two modules,
     runs every import statement of each loaded test module (also one
-    inside a function: the fixture may call it; one that raises
-    `ImportError` loaded nothing and is skipped) until nothing new loads,
+    inside a function: the fixture may call it) until nothing new loads,
     and the files under `tests` it loaded must equal the closure. Earlier
     rounds resolved imports by hand and each found another rule Python
-    has (review rounds 7 to 13).
+    has. The scan fails closed: a rerun import may raise `ImportError`
+    only inside a `try` that handles it in the source (an optional
+    import); any other failure, as of a lazy import that needs what its
+    function did first, fails the test until the import is one the scan
+    can repeat. Modules a failing import loaded before it failed count (review
+    rounds 7 to 14).
   - *The pinned comparison.* The guest is Python, so no Pi run is
     compared (DE35 decision 30); the manifest pins the four Pi sources at
     the reference commit, each scenario names its Pi case, and with
