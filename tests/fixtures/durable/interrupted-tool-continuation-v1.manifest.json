@@ -3,7 +3,7 @@
   "phase": "interrupted-tool-continuation-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "retained_reporting": "8b45fb833c41e86fbaedec9ae2a0c1c29d2339303f265c1ce1aff3237c38e3d3"
+    "retained_reporting": "30443c7d468eb77f6799f14ad7bddd45da0d1a3e1e0a9dfcf6946373ac704f70"
   },
   "closure": {
     "CHANGELOG.md": "76a09271a93764477f5e5a19101e7b433de9de5e8165085f9e39fb61f377a087",
@@ -668,7 +668,7 @@
     "tests/fixtures/durable/tool-details-legacy-strings-v1.json": "8a66bfed257e2574c8962ec91a54331c3e8f81fafaeecec4dc68755d989a2501",
     "tests/fixtures/durable/tool-details-legacy-v1.json": "41073915b0d2416a177ac755246490e81d714e1382cbd4a0ea3e1a8224a6060e",
     "tests/fixtures/durable/tools-input-v1.json": "995899e5da50d4d7f1d6be22b95a7d14db33e5d6e9f78b4ea9bafc2b075a9cdf",
-    "tests/test_architecture_archive_sdk_contracts.py": "1d3be0bbafcbf533a75c5dbb175d07e8b0cfa9f6a74bad560ad66256f19e25b7",
+    "tests/test_architecture_archive_sdk_contracts.py": "d48e28896d20ae323756919ec4a5b755f12a4a01dc59b81f7d2f36d7393358a0",
     "tests/test_cli_top_level_routing.py": "055036821484f281341e58e2ab648e167b4f7e2856b853fd60e33e8210d3d413",
     "tests/test_native_agent_loop.py": "214a2fcd439ccb7b918cb37b0affa438346dcdf36dcdca480a5e5104204b203d",
     "tests/test_native_agent_nested_calls.py": "c8d4dbbd906b73a7de37854d40b8d7312d8aac7025c9ba871f7be7c8a103b07d",
@@ -693,7 +693,7 @@
     "tests/test_native_tool_details_presence.py": "8b12f4b58ae4669733b3943ba95b16e522fd77c0c6c4a5ae76a0ad6d302d14d5",
     "tests/test_native_tool_details_versions.py": "441bcc5b3c73a21c3cf692de16665853c219690914f1cbf5382e6660da7d7ac2",
     "tests/test_native_ui_transcript.py": "054ed7f41f99e67598f1540a15a3e952dae291d88e5bffd482a3cf83e2442033",
-    "tests/test_sdk.py": "86a9f615fd8b6d251b485eb27451a56e93d2442390cf2a6e7bddbe9896792099",
+    "tests/test_sdk.py": "d0c80282750d2925ad5db4622908b31d46595115bc8d54b7db7a3573d8e8368a",
     "zensical.toml": "286c1037788d6f955c939eb24d9ee1467c0904571fb63b8f47aa322c687271a7",
     "docs/evidence/de14b3-definition-publication.md": "8728c98e034a584f0cc6f55983e1c82ce13632af04b7f2b27687905e2fe641d3",
     "docs/specs/de14b3-definition-publication.md": "48e41f17f1851c1c93fad592af347a3758a8ddbdd9145b93e93cad69bb06a695",

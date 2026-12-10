@@ -116,6 +116,7 @@ def test_sdk_surface_is_product_only() -> None:
         "DurableRunSelection",
         "UnsupportedDurableCapability",
         "DurableOrdinaryUnsupported",
+        "DurableConfiguration",
         "DurableCompaction",
         "HarnessSettings",
         "create_durable_product_session",
