@@ -584,3 +584,42 @@ def test_a_change_classified_before_a_rebind_commits_takes_the_rebind(tmp_path):
             assert (configured.model, configured.follow_up_mode) == ("gpt-test", "all")
 
     asyncio.run(asyncio.wait_for(run(), 30))
+
+
+def test_configure_calls_take_effect_in_call_order(tmp_path):
+    """A call naming the bound model A starts while a change to B is held
+    before its commit; once B commits, the pending call restores A with its
+    settings (two serial steps, in call order)."""
+
+    async def run():
+        wire = Script()
+        async with await create(tmp_path, wire) as product:
+            first = make_profile(tmp_path, wire)
+            held, release = asyncio.Event(), asyncio.Event()
+            commit = product._paused_commit
+
+            async def gated(change):
+                held.set()
+                await release.wait()
+                return await commit(change)
+
+            product._paused_commit = gated
+            to_b = asyncio.create_task(
+                product.configure(profile=make_profile(tmp_path, wire, OTHER))
+            )
+            try:
+                await held.wait()
+                back = asyncio.create_task(
+                    product.configure(profile=first, follow_up_mode="all")
+                )
+                await asyncio.sleep(0.05)
+                assert not back.done()
+            finally:
+                release.set()
+            await asyncio.gather(to_b, back)
+            configured = await product.configuration()
+            assert (configured.model, configured.follow_up_mode) == ("gpt-test", "all")
+            header = await product._read(product._header)
+            assert header["selection"][:2] == ["openai", "gpt-test"]
+
+    asyncio.run(asyncio.wait_for(run(), 30))
