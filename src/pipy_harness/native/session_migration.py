@@ -185,10 +185,12 @@ def _identity_of(source: Path, expected: str | None) -> str:
     return identity
 
 
-def _require_exact(given: Path) -> None:
-    """Under the fence: ``given`` is still the resolved path of its file
-    (no symbolic link replaced an entry on the way since it was selected)."""
-    if _source_path(given) != given:
+def _require_exact(given: Path, resolved: Path) -> None:
+    """``given`` is its own resolved path, so the operation reads, compares
+    and records exactly it. Checked when the call resolves it (the path it
+    uses throughout) and again under the fence (no entry on the way became
+    a symbolic link since it was selected)."""
+    if resolved != given:
         raise LegacyMigrationError("native session path is not the selected tree")
 
 
@@ -535,9 +537,11 @@ def validate_staged_session(
     source, destination, identity = _paths_of(
         source, destination, workspace, expected_identity
     )
+    if exact_source:
+        _require_exact(given, source)
     with claim_identity(identity, exclusive=True):
         if exact_source:
-            _require_exact(given)
+            _require_exact(given, _source_path(given))
         snapshot = _fenced_snapshot(source, identity, workspace)
         storage = _open_stage(destination)
         try:
@@ -622,10 +626,12 @@ def activate_staged_session(
     destination = _destination(destination)
     if not isinstance(workspace, Path):
         raise LegacyMigrationError("workspace must be a path")
+    if exact_source:
+        _require_exact(given, source)
     identity = _identity_of(source, expected_identity)
     with claim_identity(identity, exclusive=True):
         if exact_source:
-            _require_exact(given)
+            _require_exact(given, _source_path(given))
         current = _current_route(identity)
         if current is not None and current.store == "sqlite":
             if exact_source and current.source != str(source):

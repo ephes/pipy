@@ -944,3 +944,44 @@ def test_repeated_activation_needs_the_recorded_tree_itself(tmp_path, capsys):
             "Durable migration refused: refused: destination stages another source\n"
         )
     assert read_route(IDENTITY) == route
+
+
+@pytest.mark.parametrize("action", ["validate", "activate"])
+def test_link_seen_only_when_the_call_resolves_the_path_is_refused(
+    tmp_path, capsys, monkeypatch, action
+):
+    """The operation uses the path it checked: an entry that was a link to
+    an outside copy when the call resolved it, and is restored before the
+    fence, still refuses."""
+    import shutil
+
+    import pipy_harness.native.session_migration as migration
+
+    source, workspace = rich_in_bucket(tmp_path)
+    for step in ("stage", "validate"):
+        migrate(capsys, step, IDENTITY, workspace)
+    copy = tmp_path / "copy.jsonl"
+    shutil.copyfile(source, copy)
+    parked = tmp_path / "parked.jsonl"
+    real = migration._source_path
+    calls = []
+
+    def flicker(path):
+        if calls:
+            return real(path)
+        calls.append(path)
+        os.replace(source, parked)
+        source.symlink_to(copy)
+        try:
+            return real(path)
+        finally:
+            source.unlink()
+            os.replace(parked, source)
+
+    monkeypatch.setattr(migration, "_source_path", flicker)
+    refused = migrate(capsys, action, IDENTITY, workspace, expect=1)
+    assert refused["error"] == (
+        "Durable migration refused: refused: "
+        "native session path is not the selected tree\n"
+    )
+    assert read_route(IDENTITY) is None

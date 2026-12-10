@@ -443,7 +443,9 @@ Worker decisions (DE44b):
      is read as what the path then names. Only another process of this
      user writing its private sessions directory can do that (the class
      of DE44a limit 2); the identity checks still refuse another session.
-     *(Review round 4: the in-fence path check and the exact source on the
+     *(Review rounds 4–5: the path must equal its own resolution when the
+     DE41 call resolves it, which is the one path it reads, compares and
+     records, and again under the fence; the exact source also on the
      repeated activation; no descriptor-based reading was added.)*
   6. Only `select_legacy_session`, not the ordinary entry points, uses the
      new store; the ordinary TUI, RPC, SDK and headless adapters open it
