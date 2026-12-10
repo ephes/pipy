@@ -8,119 +8,136 @@
    "backend": "memory",
    "baseline": null,
    "failed": 0,
-   "noisy": 1,
+   "noisy": 0,
+   "overlapped": 0,
    "quiet": 0,
-   "samples": 1,
+   "samples": 6,
    "size": {
     "tail_deltas": 0
    },
    "status": "pending-quiet",
+   "superseded": 6,
    "workload": "de27f-write-tail",
-   "workload_digest": "sha256:4b226206e44ab16843d0063a96b5acbefb51c6c2c79c1ab8c9b90a025a60f2f4"
+   "workload_digest": "sha256:6fa6b4f0c7e78ee5fa37dc93043a02dd08f5af1b6a883e6e879a17fba4337f4b"
   },
   "de27f-write-tail/memory/1024": {
    "backend": "memory",
    "baseline": null,
    "failed": 0,
-   "noisy": 1,
+   "noisy": 0,
+   "overlapped": 0,
    "quiet": 0,
-   "samples": 1,
+   "samples": 6,
    "size": {
     "tail_deltas": 1024
    },
    "status": "pending-quiet",
+   "superseded": 6,
    "workload": "de27f-write-tail",
-   "workload_digest": "sha256:8e0050748511173a285fcea43875729173742b6d7f36b1f6826f1d1cd494b03d"
+   "workload_digest": "sha256:3026e5479adc207c983c0a5a89bfd5b7f9225316310dc5d1567694c3ffd9ead2"
   },
   "de27f-write-tail/memory/128": {
    "backend": "memory",
    "baseline": null,
    "failed": 0,
-   "noisy": 1,
+   "noisy": 0,
+   "overlapped": 0,
    "quiet": 0,
-   "samples": 1,
+   "samples": 6,
    "size": {
     "tail_deltas": 128
    },
    "status": "pending-quiet",
+   "superseded": 6,
    "workload": "de27f-write-tail",
-   "workload_digest": "sha256:9bf7f5cbd2885ab598ed44a7373a1cf43c686a606fd716b2877e883d4e1ad390"
+   "workload_digest": "sha256:07c9f083ebc4bcb94d8bbe47bf0039676690b91905ff029fc62d698557e97de5"
   },
   "de27f-write-tail/memory/16": {
    "backend": "memory",
    "baseline": null,
    "failed": 0,
-   "noisy": 1,
+   "noisy": 0,
+   "overlapped": 0,
    "quiet": 0,
-   "samples": 1,
+   "samples": 6,
    "size": {
     "tail_deltas": 16
    },
    "status": "pending-quiet",
+   "superseded": 6,
    "workload": "de27f-write-tail",
-   "workload_digest": "sha256:b32ee5e2c0ae8e515f5ac9b307455ae623a57e188f26553fd06872bc97d01a48"
+   "workload_digest": "sha256:f62bb9464ae7b67053a875a19aff6bcb08f12a0dc6d0df1b39e1d0310cb9cbe5"
   },
   "de27f-write-tail/sqlite/0": {
    "backend": "sqlite",
    "baseline": null,
    "failed": 0,
-   "noisy": 1,
+   "noisy": 0,
+   "overlapped": 0,
    "quiet": 0,
-   "samples": 1,
+   "samples": 6,
    "size": {
     "tail_deltas": 0
    },
    "status": "pending-quiet",
+   "superseded": 6,
    "workload": "de27f-write-tail",
-   "workload_digest": "sha256:21c712544cd1f5a2029bc95e7b82429739f6c0a66dae0d6d29c4f4d2601184f8"
+   "workload_digest": "sha256:8fd1f362353b8245292af82c46eb2ee7f9e26469e556d40abf6becaa85c8ff78"
   },
   "de27f-write-tail/sqlite/128": {
    "backend": "sqlite",
    "baseline": null,
    "failed": 0,
-   "noisy": 1,
+   "noisy": 0,
+   "overlapped": 0,
    "quiet": 0,
-   "samples": 1,
+   "samples": 6,
    "size": {
     "tail_deltas": 128
    },
    "status": "pending-quiet",
+   "superseded": 6,
    "workload": "de27f-write-tail",
-   "workload_digest": "sha256:f4b6820b26f41e9c00ce5c3b3d05595bf5e9b569533cd2fdfadacfe3934af434"
+   "workload_digest": "sha256:3a63a0b42c9794c1141d654ed544a26d3086800c3d5e7ce8e6e5fb2f2ccff5bd"
   },
   "de27f-write-tail/sqlite/16": {
    "backend": "sqlite",
    "baseline": null,
    "failed": 0,
-   "noisy": 1,
+   "noisy": 0,
+   "overlapped": 0,
    "quiet": 0,
-   "samples": 1,
+   "samples": 6,
    "size": {
     "tail_deltas": 16
    },
    "status": "pending-quiet",
+   "superseded": 6,
    "workload": "de27f-write-tail",
-   "workload_digest": "sha256:24a09212f27a28a4269f4dd640f66dda1ce913317a47a0153b5ed465be65889f"
+   "workload_digest": "sha256:9c7c6fc8ac97bbf1de50836c9a287cda9f22ec1e6d999d1c24b92938a0f72d27"
   },
   "de27f-write-tail/sqlite/512": {
    "backend": "sqlite",
    "baseline": null,
    "failed": 0,
-   "noisy": 1,
+   "noisy": 0,
+   "overlapped": 0,
    "quiet": 0,
-   "samples": 1,
+   "samples": 6,
    "size": {
     "tail_deltas": 512
    },
    "status": "pending-quiet",
+   "superseded": 6,
    "workload": "de27f-write-tail",
-   "workload_digest": "sha256:54dad2e7949cac9fc93832bc3102fb887e5e64bcfd13acbf3508883d6ac6244f"
+   "workload_digest": "sha256:6332578352c01e923803489af472a06f09ba07e0e544595b518f49e8c977f49b"
   },
   "de28f-publication/memory/16mib": {
    "backend": "memory",
    "baseline": null,
    "failed": 0,
    "noisy": 0,
+   "overlapped": 0,
    "quiet": 0,
    "samples": 0,
    "size": {
@@ -128,44 +145,50 @@
     "watchers": 16
    },
    "status": "pending-quiet",
+   "superseded": 0,
    "workload": "de28f-publication",
-   "workload_digest": "sha256:0f5c2777ac3649e6854572842ca8948f12a6bb952b7b587f20aae770e4eb5d69"
+   "workload_digest": "sha256:0caf10fd3f12e2784e445c6c7d64c2098465c397872e7c5f7ed101421efd628f"
   },
   "de28f-publication/memory/1mib": {
    "backend": "memory",
    "baseline": null,
    "failed": 0,
-   "noisy": 1,
+   "noisy": 0,
+   "overlapped": 0,
    "quiet": 0,
-   "samples": 1,
+   "samples": 7,
    "size": {
     "transcript_mib": 1,
     "watchers": 16
    },
    "status": "pending-quiet",
+   "superseded": 7,
    "workload": "de28f-publication",
-   "workload_digest": "sha256:40db61b9811244929ec9011e65c0100a173b0cba3e2c146e3fb27767488e52a6"
+   "workload_digest": "sha256:ce21246ada0b29c0e91872788bcc6d87d6fd0f3f3beaaf50c4ebeca4a2419e90"
   },
   "de28f-publication/memory/4mib": {
    "backend": "memory",
    "baseline": null,
    "failed": 0,
-   "noisy": 1,
+   "noisy": 0,
+   "overlapped": 0,
    "quiet": 0,
-   "samples": 1,
+   "samples": 2,
    "size": {
     "transcript_mib": 4,
     "watchers": 16
    },
    "status": "pending-quiet",
+   "superseded": 2,
    "workload": "de28f-publication",
-   "workload_digest": "sha256:cd3916d36629a7daa31d5d9276e0fe486268031e5b5944e23da826600e4a8c68"
+   "workload_digest": "sha256:30f4780df59f1a5b1a3b8b9ded94822c1e438c377143e8f3b6bc696d265fe8bd"
   },
   "de28f-publication/sqlite/16mib": {
    "backend": "sqlite",
    "baseline": null,
    "failed": 0,
    "noisy": 0,
+   "overlapped": 0,
    "quiet": 0,
    "samples": 0,
    "size": {
@@ -173,14 +196,16 @@
     "watchers": 16
    },
    "status": "pending-quiet",
+   "superseded": 0,
    "workload": "de28f-publication",
-   "workload_digest": "sha256:a68070f55ac403eef76463e127bb96e4f1785d5c66106726f5e2940b26664d17"
+   "workload_digest": "sha256:2cec7238a10524eb2b62edf39bf812454363189fd3da0f57fe1ef90c65f339d3"
   },
   "de28f-publication/sqlite/1mib": {
    "backend": "sqlite",
    "baseline": null,
    "failed": 0,
-   "noisy": 1,
+   "noisy": 0,
+   "overlapped": 0,
    "quiet": 0,
    "samples": 1,
    "size": {
@@ -188,14 +213,16 @@
     "watchers": 16
    },
    "status": "pending-quiet",
+   "superseded": 1,
    "workload": "de28f-publication",
-   "workload_digest": "sha256:3fe7ed64d6bba5068ae72663d33ba73d41bac8133ba46819aea74909379d7e1a"
+   "workload_digest": "sha256:63aae69b71fe5b5325bb4dd25a222c57335f85d1c9e784a6ca08ee837f2411fb"
   },
   "de28f-publication/sqlite/4mib": {
    "backend": "sqlite",
    "baseline": null,
    "failed": 0,
-   "noisy": 1,
+   "noisy": 0,
+   "overlapped": 0,
    "quiet": 0,
    "samples": 1,
    "size": {
@@ -203,36 +230,41 @@
     "watchers": 16
    },
    "status": "pending-quiet",
+   "superseded": 1,
    "workload": "de28f-publication",
-   "workload_digest": "sha256:1bd426d7e8229c04de78216ea161a2d6ca90cee9a4f81da9aa0cdc42f4727180"
+   "workload_digest": "sha256:5f280d5f834771fb6c35fb616dcbf9ef835343e5be4e80f2b3dcd53c48a1b9dd"
   },
   "fanout-reopen/sqlite/128": {
    "backend": "sqlite",
    "baseline": null,
    "failed": 0,
-   "noisy": 1,
+   "noisy": 0,
+   "overlapped": 0,
    "quiet": 0,
    "samples": 1,
    "size": {
     "tasks": 128
    },
    "status": "pending-quiet",
+   "superseded": 1,
    "workload": "fanout-reopen",
-   "workload_digest": "sha256:444e8ee96e5b32c9d766a0c6491aeb9a4285ffdc64a65b023e6e997d961fc5a6"
+   "workload_digest": "sha256:eef5b2d2cf13f776a0c566b5d0fadb102e172cd1ab034dff49a4139649121946"
   },
   "fanout-reopen/sqlite/32": {
    "backend": "sqlite",
    "baseline": null,
    "failed": 0,
-   "noisy": 1,
+   "noisy": 0,
+   "overlapped": 0,
    "quiet": 0,
    "samples": 1,
    "size": {
     "tasks": 32
    },
    "status": "pending-quiet",
+   "superseded": 1,
    "workload": "fanout-reopen",
-   "workload_digest": "sha256:ca8d0221fcc607aa8b72892de49c0eda2fcd6fb26881d7ff294e7e9a7cef545f"
+   "workload_digest": "sha256:045c2a423897b8e593da52412ba23cc5dbe096416a8da2eaa2b0f9a3aab6e1d4"
   }
  },
  "machine": {
@@ -263,5 +295,5 @@
  },
  "schema": 1,
  "slice": "DE45a2",
- "statistic": "median of the first 5 quiet samples (1-minute load at most 2.0 before and after) of p95 latency and peak RSS; DE45g fails above 1.25x"
+ "statistic": "median of the first 5 quiet samples (successful, 1-minute load at most 2.0 before and after, no other heavy-slot command beside it; superseded samples not used) of p95 latency and peak RSS; DE45g fails above 1.25x"
 }

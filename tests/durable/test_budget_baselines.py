@@ -53,6 +53,14 @@ def load(one: float) -> dict[str, Any]:
     return {"at": "t", "uptime": "u", "load_1m": one, "load_5m": 0.0, "load_15m": 0.0}
 
 
+QUIET_POOL: dict[str, Any] = {
+    "pool": "/pool",
+    "slot": "slot-0.lock",
+    "held_at_start": [],
+    "started_during": [],
+}
+
+
 def sample(
     cell: str,
     p95: float,
@@ -69,6 +77,8 @@ def sample(
     record = {
         "schema": drv.SCHEMA,
         "cell": cell,
+        "heavy_slot": QUIET_POOL,
+        "overlap": False,
         "build": {"commit": "c" * 40, "src_tree": "t" * 40},
         "workload_digest": drv.cell_digest(cell),
         "machine": {"platform": "test"},
@@ -113,6 +123,94 @@ def test_a_sample_is_noisy_when_the_one_minute_load_exceeds_two_at_either_point(
 
 
 CELL = "de27f-write-tail/sqlite/128"
+
+STATUS: dict[str, Any] = {
+    "slot_states": [
+        {"slot": "slot-0.lock", "state": "held", "holder": "pid 1 since: me"},
+        {"slot": "slot-1.lock", "state": "free"},
+        {"slot": "slot-2.lock", "state": "held", "holder": "pid 2 since: gate"},
+    ],
+    "exclusive": "pid 1 since: me",
+}
+
+
+def log_line(event: str, at: str, slot: str, label: str = "sh") -> str:
+    return json.dumps(
+        {
+            "event": event,
+            "t": f"2026-12-10T{at}+0100",
+            "slot": slot,
+            "label": label,
+            "run": "r",
+            "cmd": "c",
+            "exclusive": False,
+        }
+    )
+
+
+def test_overlap_is_every_other_holder_at_the_start_and_every_admission_during() -> (
+    None
+):
+    since = drv.local_stamp("2026-12-10T20:00:10+0100")
+    until = drv.local_stamp("2026-12-10T20:00:40+0100")
+    log = [
+        log_line("start", "19:59:00", "slot-1.lock", "ended-before"),
+        log_line("end", "20:00:20", "slot-1.lock", "ended-before"),
+        log_line("start", "20:00:09", "slot-0.lock", "me"),
+        log_line("start", "20:00:20", "slot-3.lock", "during"),
+        log_line("start", "20:00:41", "slot-1.lock", "after"),
+        "not json",
+    ]
+    found = drv.heavy_slot_overlap(STATUS, log, "slot-0.lock", since, until)
+    assert found["held_at_start"] == ["slot-2.lock: pid 2 since: gate"]
+    assert [s["label"] for s in found["started_during"]] == ["during"]
+    assert drv.overlapped({"slot": "slot-0.lock", **found})
+    quiet = drv.heavy_slot_overlap(
+        {"slot_states": STATUS["slot_states"][:2]},
+        log[:3],
+        "slot-0.lock",
+        since,
+        until,
+    )
+    assert quiet == {"held_at_start": [], "started_during": []}
+    assert not drv.overlapped({"slot": "slot-0.lock", **quiet})
+    # A sample outside any slot is never proven alone.
+    assert drv.overlapped({"slot": None, **quiet})
+
+
+def test_overlapped_and_unchecked_samples_do_not_count() -> None:
+    clean = [sample(CELL, 1.0, 10) for _ in range(4)]
+    crowded = {
+        **sample(CELL, 1.0, 10),
+        "heavy_slot": {**QUIET_POOL, "held_at_start": ["slot-2.lock: gate"]},
+        "overlap": True,
+    }
+    cell = drv.aggregate([*clean, crowded])["cells"][CELL]
+    assert cell["status"] == "pending-quiet"
+    assert (cell["quiet"], cell["overlapped"], cell["noisy"]) == (4, 1, 0)
+    hidden = {**crowded, "overlap": False}
+    with pytest.raises(ValueError, match="overlap"):
+        drv.aggregate([hidden])
+    unchecked = {k: v for k, v in sample(CELL, 1.0, 10).items() if k != "heavy_slot"}
+    with pytest.raises(ValueError, match="overlap"):
+        drv.aggregate([unchecked])
+
+
+def test_superseded_samples_are_kept_and_counted_but_never_used() -> None:
+    old = {
+        **sample(CELL, 0.1, 1),
+        "workload_digest": "sha256:old",
+        "superseded": "taken while the exclusive slot did not clear the host",
+    }
+    old.pop("heavy_slot")
+    old.pop("overlap")
+    samples = [old, *(sample(CELL, 2.0, 20) for _ in range(5))]
+    cell = drv.aggregate(samples)["cells"][CELL]
+    assert cell["status"] == "baseline"
+    assert (cell["samples"], cell["superseded"], cell["quiet"]) == (6, 1, 5)
+    assert cell["baseline"]["p95_s"] == 2.0
+    with pytest.raises(ValueError, match="superseded"):
+        drv.aggregate([{**old, "superseded": ""}])
 
 
 def test_the_baseline_is_the_median_of_the_first_five_quiet_samples() -> None:
@@ -217,6 +315,8 @@ def test_the_recorded_baselines_are_the_aggregate_of_the_recorded_samples() -> N
         for point in ("load_before", "load_after"):
             assert record[point]["free_pages"] is not None
         assert record["noisy"] == drv.noisy(record["load_before"], record["load_after"])
+        if "superseded" not in record:
+            assert record["overlap"] == drv.overlapped(record["heavy_slot"])
 
 
 def test_a_changed_sample_or_workload_fails_the_check(tmp_path: Path) -> None:
@@ -225,23 +325,34 @@ def test_a_changed_sample_or_workload_fails_the_check(tmp_path: Path) -> None:
     # A dropped sample changes its cell's counts.
     changed.write_text("".join(drv.canonical(s) + "\n" for s in samples[1:]))
     assert drv.check(changed, BASELINES)
-    # Quiet samples with other values change the statistic.
+    # Current quiet samples with other values change the statistic.
+    ran = [s for s in samples if s["exit"] == 0]
     quiet = [
-        dict(
-            s,
-            load_before=load(1.0),
-            load_after=load(1.0),
-            noisy=False,
-            peak_rss_bytes=s["peak_rss_bytes"] + n,
-        )
-        for n, s in enumerate(samples)
+        {
+            **{k: v for k, v in s.items() if k != "superseded"},
+            "workload_digest": drv.cell_digest(s["cell"]),
+            "load_before": load(1.0),
+            "load_after": load(1.0),
+            "noisy": False,
+            "heavy_slot": QUIET_POOL,
+            "overlap": False,
+            "peak_rss_bytes": s["peak_rss_bytes"] + n,
+        }
+        for n, s in enumerate(ran)
     ]
     changed.write_text("".join(drv.canonical(s) + "\n" for s in quiet))
     assert drv.check(changed, BASELINES)
-    # A flag that contradicts its load is reported, not raised.
-    flipped = [dict(s, noisy=not s["noisy"]) for s in samples]
-    changed.write_text("".join(drv.canonical(s) + "\n" for s in flipped))
-    assert any("noisy" in p for p in drv.check(changed, BASELINES))
+    # A flag that contradicts its load or its pool is reported, not raised.
+    for flag in ("noisy", "overlap"):
+        flipped = [dict(s, **{flag: True}) for s in quiet]
+        changed.write_text("".join(drv.canonical(s) + "\n" for s in flipped))
+        assert any(flag in p for p in drv.check(changed, BASELINES)), flag
+    # A superseded sample with its reason removed counts again and is refused
+    # under its old digest or checked like any other.
+    revived = [{k: v for k, v in s.items() if k != "superseded"} for s in samples]
+    changed.write_text("".join(drv.canonical(s) + "\n" for s in revived))
+    if any("superseded" in s for s in samples):
+        assert drv.check(changed, BASELINES)
     edited = tmp_path / "baselines.json"
     recorded = json.loads(BASELINES.read_text())
     recorded["cells"][CELL]["workload_digest"] = "sha256:0"
@@ -325,3 +436,23 @@ def test_a_view_observer_that_never_advances_fails_the_publication_sample(
     monkeypatch.setattr(Session, "aobserve_conversation", doubled)
     with pytest.raises(RuntimeError, match="not delivered"):
         drv.publication("memory", drv.PUBLICATION_ENTRY_BYTES, tmp_path)
+
+
+def test_measure_records_the_pool_beside_the_sample(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "samples.jsonl"
+    monkeypatch.delenv("HEAVY_SLOT_HELD", raising=False)
+    monkeypatch.delenv("HEAVY_SLOT_HELD_DIR", raising=False)
+    alone = drv.measure("de27f-write-tail/memory/0", "HEAD", out, 60.0)
+    assert alone["exit"] == 0
+    assert alone["heavy_slot"]["slot"] is None and alone["overlap"] is True
+    monkeypatch.setenv("HEAVY_SLOT_HELD", "slot-0.lock")
+    monkeypatch.setenv("HEAVY_SLOT_HELD_DIR", str(tmp_path))
+    monkeypatch.setattr(drv, "_pool_status", lambda pool: STATUS)
+    crowded = drv.measure("de27f-write-tail/memory/0", "HEAD", out, 60.0)
+    assert crowded["heavy_slot"]["pool"] == str(tmp_path)
+    assert crowded["heavy_slot"]["held_at_start"] == ["slot-2.lock: pid 2 since: gate"]
+    assert crowded["overlap"] is True
+    lines = drv.load_samples(out)
+    assert [line["overlap"] for line in lines] == [True, True]

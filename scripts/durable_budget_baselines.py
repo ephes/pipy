@@ -14,10 +14,14 @@ owns those workloads and records the baselines:
   ``sample`` child, takes the child's peak RSS from ``wait4`` and appends one
   raw line to ``FILE``. Run every call inside ``heavy-slot --exclusive --
   timeout N``. A sample is noisy when the 1-minute load was above 2 at either
-  point.
+  point. It also records every other heavy-slot holder of the pool when the
+  sample starts and every admission while it runs; a sample with any such
+  overlap (or outside a slot) is overlapped and does not count.
 * ``aggregate --samples FILE --out FILE`` writes the baseline per cell: the
   median of the first five quiet samples' p95 latency and peak RSS, or
-  ``pending-quiet`` while fewer than five quiet samples exist.
+  ``pending-quiet`` while fewer than five quiet samples exist. Quiet means
+  successful, not noisy and not overlapped; samples marked ``superseded``
+  stay in the raw file and are only counted.
 * ``check --samples FILE --baselines FILE`` recomputes the aggregate and the
   workload digest and exits 1 on any difference.
 
@@ -218,6 +222,7 @@ def cell_digest(cell_id: str) -> str:
         "statistic": {
             "samples": SAMPLES_PER_CELL,
             "noisy_load_1m_above": NOISY_LOAD,
+            "excludes_heavy_slot_overlap": True,
             "max_ratio": MAX_RATIO,
         },
     }
@@ -756,6 +761,86 @@ def noisy(before: dict[str, Any], after: dict[str, Any]) -> bool:
     return before["load_1m"] > NOISY_LOAD or after["load_1m"] > NOISY_LOAD
 
 
+def local_stamp(text: str) -> float:
+    """Seconds since the epoch of a heavy-slot log time (local, with offset)."""
+    return datetime.strptime(text, "%Y-%m-%dT%H:%M:%S%z").timestamp()
+
+
+def heavy_slot_overlap(
+    status: dict[str, Any],
+    log_lines: Iterable[str],
+    own_slot: str,
+    since: float,
+    until: float,
+) -> dict[str, Any]:
+    """Who shared the pool with the sample in ``own_slot``.
+
+    ``held_at_start``: every other held slot of ``status`` (``heavy-slot
+    --status --json`` read just before the sample). ``started_during``: every
+    admission (``start`` line of the pool's log) in another slot from one
+    second before ``since`` to ``until``. Together they cover every command
+    that ran beside the sample: one already running shows in the status, one
+    admitted later in the log, ended or not.
+    """
+    held = [
+        f"{slot['slot']}: {slot.get('holder', '')}".rstrip()
+        for slot in status.get("slot_states", [])
+        if slot.get("state") == "held" and slot.get("slot") != own_slot
+    ]
+    during = []
+    for line in log_lines:
+        try:
+            record = json.loads(line)
+            at = local_stamp(record["t"])
+        except (ValueError, KeyError, TypeError):
+            continue
+        if record.get("event") != "start" or record.get("slot") == own_slot:
+            continue
+        if since - 1 <= at <= until:
+            during.append(
+                {
+                    key: record.get(key)
+                    for key in ("t", "slot", "label", "run", "cmd", "exclusive")
+                }
+            )
+    return {"held_at_start": held, "started_during": during}
+
+
+def overlapped(heavy_slot: dict[str, Any]) -> bool:
+    """A sample shared the host unless it ran in a slot with nobody beside it."""
+    return (
+        not heavy_slot.get("slot")
+        or bool(heavy_slot["held_at_start"])
+        or bool(heavy_slot["started_during"])
+    )
+
+
+def _pool_status(pool: str | None) -> dict[str, Any] | None:
+    exe = shutil.which("heavy-slot")
+    if pool is None or exe is None:
+        return None
+    out = subprocess.run(
+        [exe, "--dir", pool, "--status", "--json"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    status: dict[str, Any] = json.loads(out)
+    return status
+
+
+def _pool_log(pool: str, since: float, until: float) -> list[str]:
+    days = sorted(
+        {datetime.fromtimestamp(at).strftime("%Y-%m-%d") for at in (since - 1, until)}
+    )
+    lines: list[str] = []
+    for day in days:
+        path = Path(pool) / "log" / f"{day}.jsonl"
+        if path.exists():
+            lines += path.read_text(encoding="utf-8", errors="replace").splitlines()
+    return lines
+
+
 def _now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -804,6 +889,11 @@ def measure(cell_id: str, ref: str, samples: Path, timeout: float) -> dict[str, 
     if cell_id not in CELL_IDS:
         raise SystemExit(f"unknown cell {cell_id}")
     build = build_identity(ref)
+    # heavy-slot names the slot and pool it admitted this command in.
+    own_slot = os.environ.get("HEAVY_SLOT_HELD") or None
+    pool = os.environ.get("HEAVY_SLOT_HELD_DIR") or None
+    pool_status = _pool_status(pool) if own_slot else None
+    since = time.time()
     before = host_load()
     # stderr goes to a file, so a chatty child cannot block on a full pipe.
     with tempfile.TemporaryFile() as errors:
@@ -830,9 +920,21 @@ def measure(cell_id: str, ref: str, samples: Path, timeout: float) -> dict[str, 
         err = errors.read()
     child.returncode = os.waitstatus_to_exitcode(status)
     after = host_load()
+    until = time.time()
+    heavy: dict[str, Any] = {"pool": pool, "slot": own_slot}
+    if pool_status is None or pool is None or own_slot is None:
+        heavy.update(slot=None, held_at_start=[], started_during=[])
+    else:
+        heavy.update(
+            heavy_slot_overlap(
+                pool_status, _pool_log(pool, since, until), own_slot, since, until
+            )
+        )
     record: dict[str, Any] = {
         "schema": SCHEMA,
         "cell": cell_id,
+        "heavy_slot": heavy,
+        "overlap": overlapped(heavy),
         "build": build,
         "workload_digest": cell_digest(cell_id),
         "machine": machine(),
@@ -860,6 +962,26 @@ def load_samples(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in lines if line.strip()]
 
 
+def _current(cell_id: str, samples: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The cell's samples that are not superseded, each checked against its
+    digest, its load and its pool."""
+    digest = cell_digest(cell_id)
+    current = []
+    for s in samples:
+        if "superseded" in s:
+            if not (isinstance(s["superseded"], str) and s["superseded"].strip()):
+                raise ValueError(f"{cell_id}: superseded sample without a reason")
+            continue
+        if s["workload_digest"] != digest:
+            raise ValueError(f"{cell_id}: sample of another workload digest")
+        if s["noisy"] != noisy(s["load_before"], s["load_after"]):
+            raise ValueError(f"{cell_id}: noisy flag contradicts the load")
+        if "heavy_slot" not in s or s.get("overlap") != overlapped(s["heavy_slot"]):
+            raise ValueError(f"{cell_id}: overlap flag missing or contradicts the pool")
+        current.append(s)
+    return current
+
+
 def aggregate(samples: list[dict[str, Any]]) -> dict[str, Any]:
     """Per cell: the median of the first five quiet, successful samples."""
     builds = {canonical(s["build"]) for s in samples}
@@ -870,25 +992,23 @@ def aggregate(samples: list[dict[str, Any]]) -> dict[str, Any]:
         raise ValueError("samples from more than one machine")
     cells: dict[str, Any] = {}
     for cell in CELLS:
-        mine = [s for s in samples if s["cell"] == cell["id"]]
+        everything = [s for s in samples if s["cell"] == cell["id"]]
+        mine = _current(cell["id"], everything)
         digest = cell_digest(cell["id"])
-        for s in mine:
-            if s["workload_digest"] != digest:
-                raise ValueError(f"{cell['id']}: sample of another workload digest")
-            if s["noisy"] != noisy(s["load_before"], s["load_after"]):
-                raise ValueError(f"{cell['id']}: noisy flag contradicts the load")
+        ran = [s for s in mine if s["exit"] == 0]
         failed = [s for s in mine if s["exit"] != 0]
-        quiet = [s for s in mine if s["exit"] == 0 and not s["noisy"]]
-        noisy_count = sum(1 for s in mine if s["exit"] == 0 and s["noisy"])
+        quiet = [s for s in ran if not s["noisy"] and not s["overlap"]]
         used = quiet[:SAMPLES_PER_CELL]
         entry: dict[str, Any] = {
             "workload_digest": digest,
             "workload": cell["workload"],
             "backend": cell["backend"],
             "size": cell["size"],
-            "samples": len(mine),
+            "samples": len(everything),
+            "superseded": len(everything) - len(mine),
             "quiet": len(quiet),
-            "noisy": noisy_count,
+            "noisy": sum(1 for s in ran if s["noisy"]),
+            "overlapped": sum(1 for s in ran if s["overlap"]),
             "failed": len(failed),
         }
         if len(used) < SAMPLES_PER_CELL:
@@ -917,9 +1037,10 @@ def aggregate(samples: list[dict[str, Any]]) -> dict[str, Any]:
         "build": first.get("build"),
         "machine": first.get("machine"),
         "statistic": (
-            f"median of the first {SAMPLES_PER_CELL} quiet samples (1-minute load "
-            f"at most {NOISY_LOAD} before and after) of p95 latency and peak RSS; "
-            f"DE45g fails above {MAX_RATIO}x"
+            f"median of the first {SAMPLES_PER_CELL} quiet samples (successful, "
+            f"1-minute load at most {NOISY_LOAD} before and after, no other "
+            "heavy-slot command beside it; superseded samples not used) of p95 "
+            f"latency and peak RSS; DE45g fails above {MAX_RATIO}x"
         ),
         "cells": cells,
         "pending": PENDING,
@@ -967,7 +1088,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "measure":
         record = measure(args.cell, args.build, args.samples, args.timeout)
         summary = {
-            k: record.get(k) for k in ("cell", "exit", "noisy", "peak_rss_bytes")
+            k: record.get(k)
+            for k in ("cell", "exit", "noisy", "overlap", "peak_rss_bytes")
         }
         summary["load_1m"] = [
             record["load_before"]["load_1m"],
