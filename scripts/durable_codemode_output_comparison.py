@@ -84,18 +84,39 @@ def manifest() -> dict[str, Any]:
 
 
 def verified_snapshot(reference: Path, sources: dict[str, str]) -> Path:
-    """The snapshot of a fresh, complete pinned reference run, attested as
-    the parent phases attest it (``durable_reference_acceptance.
+    """The snapshot of a fresh, complete pinned reference run. Both checks
+    apply: the parent phases' attestation (``durable_reference_acceptance.
     attest_reference``: every required case equal, the archive, the
-    inventories, the sources, the adapters and the installed dependencies),
-    whose source inventory lists this phase's ``sources`` at their digests."""
+    adapters, the installed dependencies), and the sibling phases' own (a
+    schema-2 receipt object, both inventories at the receipt's digests with
+    every listed file, dependencies included, at its digest). The source
+    inventory must list the parent manifest's pinned sources and this
+    phase's ``sources`` at their digests."""
 
     reference = reference.resolve()
-    o.acceptance.attest_reference(o, reference, o.manifest())
-    listed = o.load(reference / "source-sha256.json")
-    if any(listed.get(path) != digest for path, digest in sources.items()):
+    receipt = o.load(reference / "run.json")
+    if type(receipt) is not dict or receipt.get("schema_version") != 2:
+        raise o.EvidenceError("Verified pinned reference required")
+    parent = o.manifest()
+    o.acceptance.attest_reference(o, reference, parent)
+    snapshot = reference / "snapshot"
+    listed: dict[str, Any] = {}
+    for filename, field in [
+        ("source-sha256.json", "source_inventory_sha256"),
+        ("dependency-sha256.json", "dependency_inventory_sha256"),
+    ]:
+        inventory = reference / filename
+        if o.sha(inventory) != receipt.get(field):
+            raise o.EvidenceError("Reference inventory changed")
+        listed[filename] = o.load(inventory)
+        if type(listed[filename]) is not dict or not listed[filename]:
+            raise o.EvidenceError("Reference inventory is empty")
+        o.verify_sources(snapshot, listed[filename])
+    pinned = {**parent["reference"]["source_sha256"], **sources}
+    source = listed["source-sha256.json"]
+    if any(source.get(path) != digest for path, digest in pinned.items()):
         raise o.EvidenceError("Reference inventory does not cover the pinned sources")
-    return reference / "snapshot"
+    return snapshot
 
 
 _SURROGATE = re.compile("[\ud800-\udfff]")
@@ -216,7 +237,7 @@ def main() -> int:
     args = parser.parse_args()
     try:
         return run(args.reference, args.output)
-    except (o.EvidenceError, OSError, ValueError, KeyError) as error:
+    except (o.EvidenceError, OSError, ValueError, KeyError, TypeError) as error:
         print(str(error), file=sys.stderr)
         return 2
 

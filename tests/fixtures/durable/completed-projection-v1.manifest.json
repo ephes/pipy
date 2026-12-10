@@ -3,7 +3,7 @@
   "phase": "completed-projection-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "tools": "046a33e3df30a12cfd74da8f40e7c3b684c78a32804a9cf72ed6148ac07630b6"
+    "tools": "b4df391c5c47283b79490695b71367a51fe28a93f3ddc3c4f24f4fbe46da27a0"
   },
   "closure": {
     "CHANGELOG.md": "207709194c4e2d1f673d94ee94b185bf38c93b11a164be1f848da7d252c2cb91",
@@ -12,7 +12,7 @@
     "docs/durable-canonical-codec.md": "5a2056be22ae9b780f79b67bb8c68dd7befac759867af3965340d51a7c9628b6",
     "docs/durable-completed-projection.md": "2bc1e77ec2aa197a28596aa22771983e85e38512c873ec98394e1c4db4d1eb85",
     "docs/durable-generation.md": "d68ac2bf2b07b6c98986af5a1bcc55572dd479117784720801ca95cfc99d7ad6",
-    "docs/durable-reference.md": "42aeb4ec270feeeaf81142295a76fed843c70a55f0d0c2b0c3a85144b30f7aab",
+    "docs/durable-reference.md": "b5420a63139fbeea43e64be48ac8caf139aa04668fb116f0c45f83421d159c19",
     "docs/durable-restart-parking.md": "7a18102f2f39b9c5f74c4a66f4d76f59b4e03441525672c01efe5dc051f3a511",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",

@@ -7,6 +7,7 @@ manifest and its refusals with the child processes replaced.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import sys
@@ -77,16 +78,84 @@ def test_an_incomplete_reference_refuses(tmp_path, fields):
         m.verified_snapshot(tmp_path, {})
 
 
-def test_the_parents_attestation_runs_first(tmp_path, monkeypatch):
+def inventories(tmp_path, source, dependency):
+    """A schema-2 receipt naming the two inventories; ``a.ts`` in the
+    snapshot."""
+    snapshot = tmp_path / "snapshot"
+    snapshot.mkdir(exist_ok=True)
+    (snapshot / "a.ts").write_text("a")
+    (tmp_path / "source-sha256.json").write_text(json.dumps(source))
+    (tmp_path / "dependency-sha256.json").write_text(json.dumps(dependency))
+    run = {
+        "schema_version": 2,
+        "source_inventory_sha256": m.o.sha(tmp_path / "source-sha256.json"),
+        "dependency_inventory_sha256": m.o.sha(tmp_path / "dependency-sha256.json"),
+    }
+    (tmp_path / "run.json").write_text(json.dumps(run))
+    return m.o.sha(snapshot / "a.ts")
+
+
+@pytest.fixture(name="attested")
+def attested_fixture(monkeypatch):
+    """The parents' attestation passes (recorded) and pins no source."""
     seen = []
     monkeypatch.setattr(
         m.o.acceptance, "attest_reference", lambda *args: seen.append(args[1])
     )
-    (tmp_path / "source-sha256.json").write_text(json.dumps({"a.ts": "1" * 64}))
-    assert m.verified_snapshot(tmp_path, {"a.ts": "1" * 64}) == tmp_path / "snapshot"
-    assert seen == [tmp_path.resolve()]
+    parent = {"reference": {"source_sha256": {}}}
+    monkeypatch.setattr(m.o, "manifest", lambda: parent)
+    return seen
+
+
+def test_both_attestations_run(tmp_path, attested):
+    digest = inventories(tmp_path, {"a.ts": digest_of("a")}, {"a.ts": digest_of("a")})
+    assert m.verified_snapshot(tmp_path, {"a.ts": digest}) == tmp_path / "snapshot"
+    assert attested == [tmp_path.resolve()]
     with pytest.raises(m.o.EvidenceError, match="does not cover the pinned"):
         m.verified_snapshot(tmp_path, {"a.ts": "2" * 64})
+
+
+def test_every_dependency_file_is_checked(tmp_path, attested):
+    inventories(tmp_path, {"a.ts": digest_of("a")}, {"a.ts": "0" * 64})
+    with pytest.raises(m.o.EvidenceError, match="drift"):
+        m.verified_snapshot(tmp_path, {})
+
+
+def test_an_inventory_without_the_parents_pins_refuses(tmp_path, attested, monkeypatch):
+    inventories(tmp_path, {"a.ts": digest_of("a")}, {"a.ts": digest_of("a")})
+    parent = {"reference": {"source_sha256": {"b.ts": "1" * 64}}}
+    monkeypatch.setattr(m.o, "manifest", lambda: parent)
+    with pytest.raises(m.o.EvidenceError, match="does not cover the pinned"):
+        m.verified_snapshot(tmp_path, {})
+
+
+def test_an_empty_inventory_refuses(tmp_path, attested):
+    inventories(tmp_path, {}, {})
+    with pytest.raises(m.o.EvidenceError, match="inventory is empty"):
+        m.verified_snapshot(tmp_path, {})
+
+
+@pytest.mark.parametrize("raw", [b"[]", b'{"schema_version": 1}'])
+def test_a_malformed_receipt_is_invalid2(tmp_path, monkeypatch, raw):
+    (tmp_path / "reference").mkdir()
+    (tmp_path / "reference/run.json").write_bytes(raw)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            str(SCRIPT),
+            "--reference",
+            str(tmp_path / "reference"),
+            "--output",
+            str(tmp_path / "output"),
+        ],
+    )
+    assert m.main() == 2
+    assert not (tmp_path / "output").exists()
+
+
+def digest_of(text):
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def fake(monkeypatch, tmp_path, *, captured=None, raw=None):
