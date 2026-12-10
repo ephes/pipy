@@ -1098,7 +1098,7 @@ path asserts it on every mode.
 
 *Status (2026-12-10): DE44j implemented.*
 [Imported history on every view](../durable-legacy-migration.md#imported-history-on-every-view)
-One reader, `legacy_seed.imported_transcript(storage, header, draft)`,
+One reader, `legacy_seed.imported_transcript(storage, header, conversation, draft)`,
 serves the product's `imported_history()` (DE44f, now a thin call) and the
 new `DurableViewer.imported_history()`; `DurableSyncSession` forwards it.
 Tests: `tests/durable/test_imported_history_views.py` (SQLite, before and
