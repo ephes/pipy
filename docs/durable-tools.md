@@ -1229,12 +1229,12 @@ the drain that made it is committed, so every key an attempt admitted is
 at most its last recorded count. A rerun returns a stored outcome without
 a worker; another module version, a start without pinned limits or a
 passed deadline ends the call with a stored error. A rerun with journal
-entries replays them (DE36a, [recovery](#durable-codemode-recovery-de35c));
+entries replays them (DE36a, [recovery](#codemode-recovery-guide-de36d));
 once it caught up, or at a first run's acknowledgement without entries, it
 checks the calls it holds against those an earlier attempt admitted and
 goes on live (DE36b). Every outcome an
 attempt stores ends the call's live nested calls in the same commit
-(DE36a2, [the attempt's end](#durable-codemode-recovery-de35c)).
+(DE36a2, [the attempt's end](#codemode-recovery-guide-de36d)).
 Result details, images, output files and the durable store are DE37's.
 Tests: `tests/durable/test_durable_codemode_tool.py` (Memory, SQLite,
 reopen, SIGKILL before the first admission, after an admission before its
@@ -1242,7 +1242,60 @@ result's journal commit, after a journal commit before its delivery, after
 a delivery before the next count commit, after the outcome). See the
 [work order](specs/2026-12-08-durable-de35-slices.md#de35b-decisions-2026-12-08).
 
-## Durable codemode recovery (DE35c)
+## Codemode recovery guide (DE36d)
+
+A durable `codemode` call survives a restart by running its script again
+from the pinned start and handing it the results it got before. In short:
+
+- **What a rerun does.** It starts the worker from the stored start (clock,
+  seed, tools, limits, deadline), checks the sandbox's fingerprint, answers
+  every journaled call from the journal in the order the first attempt
+  delivered them, checks every count the first attempt recorded, then
+  checks the calls it holds against the keys an earlier attempt admitted
+  and goes on live. The script sees the same results, clock values and
+  random numbers as before, so it makes the same calls.
+- **What is never rerun.** A tool call whose result was journaled, or whose
+  nested call `c<id>` finished, is never run again: a replay reads the
+  stored result, and a held call reattaches to its key. Only a tool that
+  was running when the process died runs again on the reopen, as its own
+  replay policy says (as for any tool call). A stored outcome is returned
+  without a worker.
+- **What diverges, and what the model sees.** A rerun that makes another
+  number of calls, calls another tool or global, passes other arguments,
+  waits without a call it made before, ends where it went on before, or
+  runs under another sandbox fingerprint or code mode version ends the
+  call before any new effect. The model gets an error result: "The script
+  took a different path when resumed after a restart: <what differed>",
+  "The script cannot resume: the sandbox changed since it started (<old>
+  -> <new>)." or "The script cannot resume: it was started by an earlier
+  code mode.". Nothing the rerun would have done after that point runs,
+  and the nested calls an earlier attempt left running are ended in the
+  same commit.
+- **The limits of determinism.** A script is deterministic for its start
+  and results, with these declared exceptions (DE35 decision 8): file
+  metadata and directory order under `/lib` come from the host's copy of
+  the pinned runtime, and `time.sleep` sleeps in real time. A script that
+  depends on them, or on anything outside its start and results, is not
+  supported; the barrier ends its rerun with a divergence before any new
+  effect instead of letting it do something else.
+- **What to do after a divergence.** Run the script again: a new
+  `codemode` call has a new start and runs live. The tool calls the
+  diverged call already made are not undone, so a script whose calls have
+  effects should check what is already done before it repeats them. A
+  divergence is not repaired by editing the stored journal; when a script
+  diverges again, remove what it depends on beyond its start and results.
+
+Evidence: the restart stress test
+(`tests/durable/test_codemode_replay_stress.py`: three scripts that mix
+sequential and submitted tool calls, discovery globals, clock and
+randomness, SIGKILLed at 30 seeded points each on SQLite after a journal
+or count commit, a delivery, an admission or the outcome, and rerun after
+the reopen until the call settles; and seeded in-process reruns on Memory)
+ends every run with the uninterrupted output, each key admitted once and
+nothing admitted before the rerun's barrier passed. The native replay
+fixture `codemode-replay-v1` pins the rerun traces of Pi's restart and
+divergence cases on Memory and SQLite
+([the fixture](durable-reference.md#native-codemode-replay-fixture-de36d)).
 
 What a durable `codemode` call finds after its process dies depends on the
 last commit before the death. Every case ends without running a finished
@@ -1299,9 +1352,7 @@ launches. Otherwise the held calls launch, each once its count is
 committed, under their keys, so a key an earlier attempt admitted returns
 that call (its stored result, or the running call once it ends) instead
 of running the tool again; a key refusal at a launch diverges too. The
-call then goes on live: later calls are new. The recovery guide
-itself (the stress test, the replay fixture) follows with DE36d; P36 and
-P37 stay open until then. Tests:
+call then goes on live: later calls are new. Tests:
 `tests/durable/test_durable_codemode_release.py`.
 
 **Divergence and cleanup (DE36c).** Every way a rerun can differ from an
@@ -1408,6 +1459,24 @@ the result and store (DE37), error properties (DE37), model globals
 pinned comparison of the durable tool is DE38c's. See the
 [work order](specs/2026-12-08-durable-de35-slices.md#de35c-acceptance) and
 [the fixture](durable-reference.md#native-codemode-journal-fixture-de35c).
+
+The native replay fixture `codemode-replay-v1`
+(`tests/fixtures/durable/codemode-replay-v1.expected.json`, DE36d) pins
+what a rerun does after an in-process cut, on Memory and SQLite with one
+value each: replay in journal order, arrival order, globals from the
+journal, release of a rerun without entries, a count recorded on replay,
+and one rerun per divergence text (count, first run, a wait without a call,
+global arguments, target, an admitted key's arguments, fingerprint, ending
+too early), each with the journal it found, the rerun's calls, idles,
+deliveries, launches and admissions, the stored journal and outcome, the
+nested keys and the tool runs. Its manifest carries
+`codemode-journal-v1`'s declared differences and DE36's: globals without
+effects until DE38, a sandbox ended from outside (a bounded grace),
+`earlier` as one read, the keyed executor's stricter JSON equality, the
+journaled local refusal, live children ended in the closing commit, the
+pinned limits, argument previews cut to 200 characters and the `describe`
+spelling. See the
+[work order](specs/2026-12-08-durable-de36-slices.md#de36d-acceptance).
 
 ## The pinned tool-search comparison (DE34e)
 

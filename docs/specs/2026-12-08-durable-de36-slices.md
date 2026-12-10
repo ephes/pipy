@@ -136,7 +136,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 | DE36a2 | The rest of DE36a: decision 4 (a)–(e) and decision 16 — `DurableNestedCalls.stop` under the admission lock, `on_finished`, per-call admission reports and the closing commit that waits for them and the pump and runs `end_nested`, `_fail` as a decided outcome with the fixed text and the closing commit's failure handling, the scheduler's signal of a running invocation whose row another commit made terminal, `TaskSignal.claim()` and the port's `cancel_event`; DE36a acceptance's bullets "The guest's finish", "Stop against scheduling", "Closing after a held pump commit" (the wait; the guard is DE36a1's), "Reattachment errors" and "Children end with the attempt", and the manifests pinning the scheduler rehashed. | DE36a1 | Done (branch `durable-de36a2-1209`) |
 | DE36b | Release on a rerun: `earlier` for every held call in one read, reusing DE36a's `admitted_call` (decision 6), release after the replay caught up and, for a rerun without entries, at the first run's acknowledgement (decision 7); held calls that match launch and reattach by key; live continuation after the replay; the interim refusal and `INTERRUPTED` removed. | DE36a2 | Done (branch `durable-de36b-1209`) |
 | DE36c | The divergence and cleanup matrix: Pi's divergence cases (other count, other global arguments, other target, other arguments at an admitted key, every held call checked before any launch, no call of a diverging replay admitted), the end-too-early check (decision 8), a run ended from outside (decision 10), the cleanup cases of decisions 4 and 16 (calls running when the script ends, calls of an earlier attempt the rerun never made), no launch after the script ended (decision 4's boundary: a call launched before the end whose admission is still in flight is admitted and then ended in the closing commit), the module-version refusal of a rerun. | DE36b | Done (branch `durable-de36c-1209`) |
-| DE36d | Evidence and docs: restart stress with the real guest (decision 13), the native replay fixture `codemode-replay-v1` with its manifest and declared differences, the codemode recovery guide in [durable tools](../durable-tools.md) and [Python codemode](../codemode.md); P36 and P37 pass at branch level. | DE36c | Open |
+| DE36d | Evidence and docs: restart stress with the real guest (decision 13), the native replay fixture `codemode-replay-v1` with its manifest and declared differences, the codemode recovery guide in [durable tools](../durable-tools.md) and [Python codemode](../codemode.md); P36 and P37 pass at branch level. | DE36c | Done (branch `durable-de36d-1210`) |
 
 Order: a (a1, then a2), b, c, d, each after the one before; each is sized for about one
 worker run. The DE35 outline cut DE36 into three slices; this spec keeps
@@ -1133,6 +1133,69 @@ Without the change the fixture and its manifest do not exist.
     `_transport_seam` for "its reservation held": the owned drain reserves
     and dispatches the child right after its admission, so the hold is
     placed before its environment, as DE36a2's case does.
+- **DE36d decisions** (worker, 2026-12-10), each where the spec left it
+  open:
+  - *The stress clock.* Decision 13 compares every run with the
+    uninterrupted output, but a live result after a restart gets the
+    restart's clock value, so the stress pins the call's clock: the start
+    reads `STARTED_AT` and a result's `at` is `STARTED_AT + 1000 * id`
+    (the test replaces the attempt's `_Finished` constructor). A result
+    then has the same clock value whichever attempt made it, and the
+    scripts read the clock only where the last delivered result is fixed
+    (after a sequential call), since the arrival order of submitted calls
+    and a global may differ between runs.
+  - *Seeded kill points.* The kill points are the `_observe` events
+    `journal` (result and count commits), `delivered`, `admission` and
+    `result`. Seed `n`'s first attempt dies at the `(n mod E) + 1`-th of
+    the `E` points the uninterrupted run passes, so 30 seeds cover every
+    point of each script (each has fewer than 30); each later attempt dies
+    again with probability one in three at a point the seed's generator
+    picks, and the fourth never, so some seeds are killed two or three
+    times. An attempt whose chosen point lies beyond what it reaches
+    finishes.
+  - *"Running at the kill"* is a nested child whose row is not terminal
+    after the kill and whose tool run started; each such kill allows that
+    value one more run (`echo` is replay-safe). Every other value runs
+    exactly once over all attempts.
+  - *The barrier from the trace.* Each attempt writes its `_observe`
+    events to a file before an event can be its kill point; a rerun (a
+    stored start without `result`) must show no `launch` or `admission`
+    before an `idle` whose `seq` reaches the number of journal entries it
+    found, and the tool log must show no run, during that attempt, of a
+    call the found journal answered.
+  - *Memory.* Six seeded in-process cuts per script (any point but the
+    outcome's commit, after which an attempt returns its stored outcome),
+    on DE36a's in-process rerun harness; the host closing ends no child
+    there, so every tool runs exactly once.
+  - *The fixture's scenarios* use the in-process harness on both backends
+    (one value each). "Target" is the journaled-entry case (a global where
+    the journal has a tool call: "..., but was a tool call"), "first run"
+    an edited `firstIssued`, "ended too early" the within-journal case,
+    "admitted key" DE36b's release case; a rerun's `fingerprint` event
+    exists only when the check passed, so the fingerprint scenario's
+    expected text names the first attempt's fingerprint. A cut that counts
+    what it saw (`admitted_both`) is built per run.
+  - *The pinned comparison.* The guest is Python, so no Pi run is
+    compared (DE35 decision 30); the manifest pins the four Pi sources at
+    the reference commit, each scenario names its Pi case, and with
+    `PIPY_PI_SOURCE` the test checks the sources' hashes and that every
+    named case is in the pinned `codemode.test.ts`. The durable tool's
+    pinned comparison stays DE38c's.
+  - *Declared differences.* `codemode-journal-v1`'s twelve carry over word
+    for word (a test pins it), except `nested-calls-in-turn`'s native
+    text, which now points at the arrival-order scenario; added are the
+    four the acceptance lists (globals without effects, a sandbox ended
+    from outside, one read for `earlier` as DE36b left it, JSON equality)
+    and the other five of "Expected declared differences to Pi" (the
+    journaled local refusal, children ended in the closing commit, pinned
+    limits, argument previews, the `describe` spelling): 21 in all.
+  - *P36 and P37.* Their evidence ledger rows name the DE36d evidence and
+    stay `OPEN`, as `coverage.json` keeps them (source-only, as DE35c and
+    DE33g/DE32b7 left theirs): they close with the delivered revision's
+    `just test-full` and the pinned chain, which is the coordinator's.
+  - *No product change.* The stress and the fixture found no defect, so
+    DE36d changes tests, fixtures and docs only; `scheduler.py` and
+    `session_core.py` are untouched.
 - **Generic globals only with DE38** (coordinator, 2026-12-09). Pi's
   internal `options.globals` are not added to the prelude in DE36; that
   would change the fingerprint and rerun DE35c's matrix for test-only

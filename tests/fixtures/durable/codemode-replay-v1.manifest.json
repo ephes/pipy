@@ -1,0 +1,220 @@
+{
+  "schema_version": 1,
+  "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
+  "sources": {
+    "packages/durable/src/codemode/codemode.ts": "f3567c303df555599cb618ed2da46b0494a25d59abdf968f76a1e01d258f2a54",
+    "packages/durable/src/harness/tool.ts": "4f9e3f815cc02ff377fdfff3bc1192d7563a0ccf79bada390cd8b20d2b757852",
+    "packages/durable/test/codemode.test.ts": "5b176b07a22cb794b15dd5ea17cd59cc5fd7d68521a5fbbc85da0835bff1d417",
+    "packages/durable/test/harness-nested-tools-restart.test.ts": "cc501b613d2845d187c3b382fd967351b87d19326ce2dcf9761da67b76cfcb17"
+  },
+  "closure": {
+    "src/pipy_harness/native/codemode/deterministic.py": "9a96ad53cc4763030d0bc3f74eb1385b4821ea53ec2f3dc0d36d52321f2c6136",
+    "src/pipy_harness/native/codemode/host.py": "0983b0a7435ad75951ea7b03f631e311ed003e578d6c80885005b5c039c95b36",
+    "src/pipy_harness/native/codemode/outcome.py": "679dbef64dcf8eafc39afd8170853eaca5eb07971e7643b292b6662b2e193daf",
+    "src/pipy_harness/native/codemode/prelude.py": "7177ae0337e21c944cab78e2a1a96ba3bcdb631fae99131fca5f4fd58d3f6a43",
+    "src/pipy_harness/native/codemode/result.py": "5562b918ef431107441615b026bcd00f7eab242639db8f81b1f4018ef598aa38",
+    "src/pipy_harness/native/codemode/runtime.py": "c1d32b808d4243c2b532f83df2ef8fc4c4ef78e2ece28704cb3d6036c48748bd",
+    "src/pipy_harness/native/codemode/worker.py": "9866d8517f7f5501ab2db656b261adfe6773186ce3e5bf06cfe41d308d916288",
+    "src/pipy_harness/native/durable/codemode_discovery.py": "07bcc0a40ea0163580c97c5187f50511fb49a9f1b65f37cb97477a66784d8df1",
+    "src/pipy_harness/native/durable/codemode_docs.py": "b5971b42766cb35c53460054218215e4beff0d215df6c6ae530a51596dd02121",
+    "src/pipy_harness/native/durable/codemode_journal.py": "c1846ba742b63706e7019ee47e1721a13da98ef3bcac5f9a77442e4f4782b1cb",
+    "src/pipy_harness/native/durable/codemode_tool.py": "1dd3f73335c90a78cdfec34080d14161449afbd5a22b29f014c0f008b52ad91a",
+    "src/pipy_harness/native/durable/tool_nested.py": "de72d5a8d5547baed3a43138527146efc75d452d274bcbc52b7f49d71f95671f",
+    "tests/durable/test_codemode_replay_fixture.py": "db67650bd15dd3d6c0b8844f706178c6a64a0b5ad2bbc0b2ec2b18ce10485ce4",
+    "tests/durable/test_codemode_replay_stress.py": "958e473dd109e6ca852b58b52ca6f00edee26e8e0f62842b6bb59a044095f1c0",
+    "tests/durable/test_durable_codemode_release.py": "36545357c91c5487d59959c9d64f0cb27d8792e6e3b1b1bc0a3daf34df49d79d",
+    "tests/durable/test_durable_codemode_replay.py": "977220232996fd6b70484c37d369b4f1be5a192651f3afaadf0273efc52d3eb5",
+    "tests/fixtures/durable/codemode-replay-v1.expected.json": "e3f70b15d8f460eb636e1dfa7cf4da6febe3c8d4e09e324164b4713d3b98d270"
+  },
+  "declared_differences": [
+    {
+      "id": "guest-language",
+      "pi": {
+        "source": "packages/codemode/src/runtime/vm.ts",
+        "text": "Scripts are JavaScript in a QuickJS VM (quickjs-wasi)."
+      },
+      "native": "Scripts are Python in CPython 3.14.7 on WASI (the pinned runtime), so scripts, their output and the result text are Python's; the traces have Pi's shape, not Pi's values.",
+      "owner": "DE35 decision 8"
+    },
+    {
+      "id": "fingerprint",
+      "pi": {
+        "source": "packages/codemode/src/runtime/vm.ts",
+        "text": "`quickjs-wasi <v>, quickjs <v>, prelude <FNV-1a>, deterministic <v>, stack <n>, heap <n>, budget <n>`."
+      },
+      "native": "`cpython-wasi <runtime sha256>, wasmtime <v>, prelude <sha256, 16 hex>, deterministic <v>, memory <bytes>`; the fixture keeps the wasmtime version to its major version.",
+      "owner": "DE35 decision 7"
+    },
+    {
+      "id": "random-stream",
+      "pi": {
+        "source": "packages/codemode/src/runtime/vm.ts",
+        "text": "`random_get` draws from mulberry32 seeded with `seed ^ 0x9e3779b9`."
+      },
+      "native": "`random_get` reads a stream of SHA-256 blocks over the seed; the values differ from Pi's for the same seed (seed 1's first `random.random()` is 0.9969009425605475).",
+      "owner": "DE35 decisions 3, 17"
+    },
+    {
+      "id": "start-clock",
+      "pi": {
+        "source": "packages/codemode/src/runtime/vm.ts",
+        "text": "The clock while the engine starts is derived from the seed before it reads `startedAt`."
+      },
+      "native": "The clock reads `startedAt` from the first instruction: CPython seeds nothing from the clock.",
+      "owner": "DE35 decision 2"
+    },
+    {
+      "id": "weak-references",
+      "pi": {
+        "source": "packages/codemode/src/runtime/vm.ts",
+        "text": "`WeakRef` and `FinalizationRegistry` do not exist in the VM."
+      },
+      "native": "`weakref` and `gc` stay: CPython's collector is deterministic for the same allocations; the prelude keeps it off between `idle` and the next result.",
+      "owner": "DE35 decisions 4, 8"
+    },
+    {
+      "id": "declared-limits",
+      "pi": {
+        "source": "packages/codemode/src/runtime/vm.ts",
+        "text": "Only virtual time and the seeded PRNG reach the script."
+      },
+      "native": "File metadata and directory order under `/lib` come from the host's copy of the pinned runtime, and `time.sleep` sleeps in real time; a script that depends on them is unsupported and DE36's barrier ends its rerun before any new effect.",
+      "owner": "DE35 decision 8"
+    },
+    {
+      "id": "globals-keyword-arguments",
+      "pi": {
+        "source": "packages/durable/src/codemode/codemode.ts",
+        "text": "Globals take spread argument lists; `start.globals` entries are `{name, spread}`."
+      },
+      "native": "The globals are the discovery helpers with keyword arguments: a call's `args` and a journal entry's `global.args` are the dict of every parameter with its default; `start.globals` entries are `{name}`.",
+      "owner": "DE35 decisions 6, 25"
+    },
+    {
+      "id": "module-version",
+      "pi": {
+        "source": "packages/durable/src/codemode/codemode.ts",
+        "text": "`CODEMODE_MODULE_VERSION = 2`."
+      },
+      "native": "`CODEMODE_MODULE_VERSION = 1`, pipy's own counter of its result mapping, globals and start data.",
+      "owner": "DE35 decision 13"
+    },
+    {
+      "id": "result-and-store",
+      "pi": {
+        "source": "packages/durable/src/codemode/codemode.ts",
+        "text": "The outcome carries `details.calls`, output files and images (`output.ts`), and the store writes commit with it."
+      },
+      "native": "The stored outcome is the text of the ordinary result layout (with the real wall time) and `isError`; `start.store` is `{}` and `store()` writes are not kept.",
+      "owner": "DE37"
+    },
+    {
+      "id": "error-properties",
+      "pi": {
+        "source": "packages/durable/src/codemode/codemode.ts",
+        "text": "A rejected tool call carries the tool's `structuredOutput` as error properties."
+      },
+      "native": "A failed tool call raises `ToolError` with the tool's error text only.",
+      "owner": "DE37"
+    },
+    {
+      "id": "model-globals",
+      "pi": {
+        "source": "packages/durable/src/codemode/codemode.ts",
+        "text": "`models.*` catalog globals and internal `pi.codemode.*` tools (classify, generate images)."
+      },
+      "native": "No model globals and no internal tools.",
+      "owner": "DE38"
+    },
+    {
+      "id": "nested-calls-in-turn",
+      "pi": {
+        "source": "packages/durable/test/codemode.test.ts",
+        "text": "Nested calls run concurrently, so results may arrive out of call order (\"replays results in the order they arrived\")."
+      },
+      "native": "Tool tasks run one at a time until after DE26, so a script's nested calls run in turn; `replay-arrival-order` shows arrival order with a tool call and a discovery global answered while it runs (DE36 decision 12), and the rerun delivers in journal order.",
+      "owner": "DE25e"
+    },
+    {
+      "id": "globals-without-effects",
+      "pi": {
+        "source": "packages/durable/test/codemode.test.ts",
+        "text": "The tests pass internal globals with effects through `options.globals` (`next`, `pick`, `forever`): one that never finishes, and one whose result arrives after the script finished."
+      },
+      "native": "The guest's globals are the pure discovery helpers until DE38 adds model globals: the journal and divergence scenarios use them, a held journal commit stands in for a global that never finishes, and \"drops a global's result that arrives after the script finished\" is not ported.",
+      "owner": "DE38"
+    },
+    {
+      "id": "foreign-end",
+      "pi": {
+        "source": "packages/durable/src/codemode/codemode.ts",
+        "text": "A run the host aborted (not the call's own controller) waits for the call's abort signal, stores no outcome and throws, so a later attempt replays the script."
+      },
+      "native": "A worker ended by a signal the run did not send waits up to 2 s for the tool call's cancel event: when it fires, nothing is stored and the next attempt replays; otherwise the end is the script's sandbox failure (\"the worker ended by signal <n>\").",
+      "owner": "DE36 decision 10"
+    },
+    {
+      "id": "earlier-one-read",
+      "pi": {
+        "source": "packages/durable/src/codemode/codemode.ts",
+        "text": "`earlier` reads the `NestedCallDoc` snapshot and the task of each held call, one held call at a time."
+      },
+      "native": "One read commit checks every held call (`admitted_call` for each key, in call-id order) before any of them launches.",
+      "owner": "DE36 decision 6"
+    },
+    {
+      "id": "json-equality",
+      "pi": {
+        "source": "packages/durable/src/codemode/codemode.ts",
+        "text": "`sameJson`: structural equality, object key order does not matter, one number type."
+      },
+      "native": "Arguments compare with the keyed executor's `OwnedJson` equality, so object key order and `1` against `1.0` count: a check that passes is a reattachment that passes.",
+      "owner": "DE36 decision 5"
+    },
+    {
+      "id": "local-refusal",
+      "pi": {
+        "source": "packages/durable/src/codemode/codemode.ts",
+        "text": "No tool call is refused locally; a journaled tool call is answered through its nested-call key."
+      },
+      "native": "A tool call refused by its arguments alone is journaled with `refusal` (the tool and the text) and answered again on replay without any admission; an entry with neither a key nor a refusal diverges.",
+      "owner": "DE36 decision 2"
+    },
+    {
+      "id": "children-end-in-closing-commit",
+      "pi": {
+        "source": "packages/durable/src/harness/tool.ts",
+        "text": "Nested calls still running when the code mode call settles are aborted by its settlement (`abandonOnRestart` for an earlier attempt's)."
+      },
+      "native": "The attempt waits for its launches' admissions and its journal commit in flight, then ends every live child with `end_nested` in the commit that stores its outcome.",
+      "owner": "DE36 decision 4"
+    },
+    {
+      "id": "pinned-limits",
+      "pi": {
+        "source": "packages/durable/src/codemode/codemode.ts",
+        "text": "The VM's limits are fixed by the code; a start records an explicit deadline only."
+      },
+      "native": "The run's `ScriptLimits` and its effective deadline (or an explicit `null`) are pinned in the start record; a rerun runs under them whatever is configured now, and a start without them is refused.",
+      "owner": "DE36 decision 9"
+    },
+    {
+      "id": "argument-previews",
+      "pi": {
+        "source": "packages/durable/src/codemode/codemode.ts",
+        "text": "`describe` spells a call's arguments whole in a divergence text."
+      },
+      "native": "Each JSON in a divergence or refusal text is cut to 200 characters with `...`.",
+      "owner": "DE36 decision 5"
+    },
+    {
+      "id": "describe-spelling",
+      "pi": {
+        "source": "packages/durable/src/codemode/codemode.ts",
+        "text": "`describe`: JavaScript call syntax, `JSON.stringify` of the spread arguments."
+      },
+      "native": "`tools.<name>(<JSON>)` and `<global>(<JSON>)` with Python's compact JSON; a discovery global's keyword arguments are one JSON object.",
+      "owner": "DE35 decision 6"
+    }
+  ]
+}

@@ -641,6 +641,16 @@ session's codemode tool above does not.
   outcome (`killed_by`) with the sandbox error "the worker ended by signal
   <n>"; the durable tool then waits briefly for its call's cancel event
   and stores nothing when the host is closing (DE36c).
+- **After a restart.** The durable tool's rerun answers every result
+  the script got before from its journal, never running a finished tool
+  call again, and goes on live once it caught up. A rerun that takes
+  another path ends with an error that starts "The script took a
+  different path when resumed after a restart:" before it does anything
+  new; run the script again as a new call. What is replayed, what
+  diverges and what an operator does are in the
+  [codemode recovery guide](durable-tools.md#codemode-recovery-guide-de36d)
+  (DE36d: restart stress with the real guest and the native replay fixture
+  `codemode-replay-v1`).
 
 ## Nested evidence and availability
 

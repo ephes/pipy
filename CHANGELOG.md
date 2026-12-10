@@ -96,6 +96,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
   (`unresolved` otherwise); the exception's message and class name are
   never shown. `--format json`, RPC and the SDKs are unchanged. See
   `docs/durable-telemetry.md`.
+- The durable `codemode` tool has a recovery guide and its restart
+  evidence (DE36d): a stress test SIGKILLs scripts with sequential and
+  submitted tool calls, discovery globals, clock and randomness at 30
+  seeded points each and reruns them until the call settles, each ending
+  with the uninterrupted output and no tool run again for a finished
+  call; the native replay fixture `codemode-replay-v1` pins Pi's restart
+  and divergence cases on Memory and SQLite with the declared differences
+  to Pi. The guide in `docs/durable-tools.md` says what a rerun does, what
+  ends it with a divergence and what the model sees, what is never rerun,
+  the limits of determinism, and what to do after a divergence (run the
+  script again).
 - A durable `codemode` call that ends too early after a restart is a
   divergence (DE36c): a rerun whose script ends where an earlier attempt
   went on (it acknowledged that result, or made a later call) ends with the

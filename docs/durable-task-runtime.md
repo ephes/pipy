@@ -869,4 +869,4 @@ which fails once the signal is set and otherwise records the port's cancel
 event, which the signal then sets in the same locked step. A child ended
 before its port never runs its tool; one already in its port finds its
 `ToolContext.cancel_event` set by the time the publication returns. See
-[durable tools](durable-tools.md#durable-codemode-recovery-de35c).
+[durable tools](durable-tools.md#codemode-recovery-guide-de36d).

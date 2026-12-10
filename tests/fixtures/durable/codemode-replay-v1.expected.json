@@ -1,0 +1,2018 @@
+{
+  "schema_version": 1,
+  "startedAt": 1768471200000,
+  "seed": 1,
+  "scenarios": {
+    "count-recorded-on-replay": {
+      "found": {
+        "run": {
+          "start": {
+            "version": 1,
+            "startedAt": 1768471200000,
+            "seed": 1,
+            "deadline": null,
+            "tools": [
+              {
+                "name": "echo",
+                "jsName": "echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "mcp__github__echo",
+                "jsName": "mcp__github__echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "slow",
+                "jsName": "slow",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.slow(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "gate",
+                "jsName": "gate",
+                "description": "Wait until opened\n\ncodemode tool declaration:\n```python\ntools.gate(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              }
+            ],
+            "namespaces": [
+              {
+                "name": "github",
+                "description": "GitHub tools",
+                "instructions": "Use them.",
+                "tools": [
+                  "mcp__github__echo"
+                ]
+              }
+            ],
+            "globals": [
+              {
+                "name": "search_tools"
+              },
+              {
+                "name": "describe_tool"
+              },
+              {
+                "name": "describe_namespace"
+              }
+            ],
+            "maxOutputTokens": 10000,
+            "limits": {
+              "memory_bytes": 268435456,
+              "code_bytes": 262144,
+              "line_bytes": 1048576,
+              "reply_bytes": 16777216,
+              "output_chars": 16777216,
+              "output_messages": 100000,
+              "stderr_bytes": 65536,
+              "cpu_margin_seconds": 5.0
+            },
+            "store": {},
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+          }
+        },
+        "journal": {
+          "entries": [
+            {
+              "id": 1,
+              "at": 1768471201000
+            },
+            {
+              "id": 2,
+              "at": 1768471202000
+            }
+          ],
+          "firstIssued": 1
+        }
+      },
+      "foundKeys": [
+        "c1",
+        "c2"
+      ],
+      "calls": [
+        [
+          1,
+          "tool",
+          "echo",
+          {
+            "v": 1
+          }
+        ],
+        [
+          2,
+          "tool",
+          "echo",
+          {
+            "v": 2
+          }
+        ],
+        [
+          3,
+          "tool",
+          "echo",
+          {
+            "v": 3
+          }
+        ]
+      ],
+      "idles": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "delivered": [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          3
+        ]
+      ],
+      "launches": [
+        3
+      ],
+      "admissions": [
+        3
+      ],
+      "journal": {
+        "entries": [
+          {
+            "id": 1,
+            "at": 1768471201000,
+            "issuedAfter": 2
+          },
+          {
+            "id": 2,
+            "at": 1768471202000,
+            "issuedAfter": 3
+          },
+          {
+            "id": 3,
+            "at": 1768471204000
+          }
+        ],
+        "firstIssued": 1
+      },
+      "result": {
+        "output": [
+          {
+            "type": "text",
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1 echo 2 echo 3"
+          }
+        ],
+        "isError": false
+      },
+      "nestedKeys": [
+        "c1",
+        "c2",
+        "c3"
+      ],
+      "runs": [
+        "1",
+        "2",
+        "3"
+      ],
+      "gateRuns": []
+    },
+    "diverged-admitted-key": {
+      "found": {
+        "run": {
+          "start": {
+            "version": 1,
+            "startedAt": 1768471200000,
+            "seed": 1,
+            "deadline": null,
+            "tools": [
+              {
+                "name": "echo",
+                "jsName": "echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "mcp__github__echo",
+                "jsName": "mcp__github__echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "slow",
+                "jsName": "slow",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.slow(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "gate",
+                "jsName": "gate",
+                "description": "Wait until opened\n\ncodemode tool declaration:\n```python\ntools.gate(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              }
+            ],
+            "namespaces": [
+              {
+                "name": "github",
+                "description": "GitHub tools",
+                "instructions": "Use them.",
+                "tools": [
+                  "mcp__github__echo"
+                ]
+              }
+            ],
+            "globals": [
+              {
+                "name": "search_tools"
+              },
+              {
+                "name": "describe_tool"
+              },
+              {
+                "name": "describe_namespace"
+              }
+            ],
+            "maxOutputTokens": 10000,
+            "limits": {
+              "memory_bytes": 268435456,
+              "code_bytes": 262144,
+              "line_bytes": 1048576,
+              "reply_bytes": 16777216,
+              "output_chars": 16777216,
+              "output_messages": 100000,
+              "stderr_bytes": 65536,
+              "cpu_margin_seconds": 5.0
+            },
+            "store": {
+              "k": "other"
+            },
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+          }
+        },
+        "journal": {
+          "entries": [],
+          "firstIssued": 1
+        }
+      },
+      "foundKeys": [
+        "c1"
+      ],
+      "calls": [
+        [
+          1,
+          "tool",
+          "echo",
+          {
+            "v": "other"
+          }
+        ]
+      ],
+      "idles": [
+        [
+          0,
+          1
+        ]
+      ],
+      "delivered": [],
+      "launches": [],
+      "admissions": [],
+      "journal": {
+        "entries": [],
+        "firstIssued": 1
+      },
+      "result": {
+        "output": [
+          {
+            "type": "text",
+            "text": "The script took a different path when resumed after a restart: call 1 is tools.echo({\"v\":\"other\"}), but was tools.echo({\"v\":\"a\"})"
+          }
+        ],
+        "isError": true
+      },
+      "nestedKeys": [
+        "c1"
+      ],
+      "runs": [
+        "\"a\""
+      ],
+      "gateRuns": []
+    },
+    "diverged-count": {
+      "found": {
+        "run": {
+          "start": {
+            "version": 1,
+            "startedAt": 1768471200000,
+            "seed": 1,
+            "deadline": null,
+            "tools": [
+              {
+                "name": "echo",
+                "jsName": "echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "mcp__github__echo",
+                "jsName": "mcp__github__echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "slow",
+                "jsName": "slow",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.slow(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "gate",
+                "jsName": "gate",
+                "description": "Wait until opened\n\ncodemode tool declaration:\n```python\ntools.gate(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              }
+            ],
+            "namespaces": [
+              {
+                "name": "github",
+                "description": "GitHub tools",
+                "instructions": "Use them.",
+                "tools": [
+                  "mcp__github__echo"
+                ]
+              }
+            ],
+            "globals": [
+              {
+                "name": "search_tools"
+              },
+              {
+                "name": "describe_tool"
+              },
+              {
+                "name": "describe_namespace"
+              }
+            ],
+            "maxOutputTokens": 10000,
+            "limits": {
+              "memory_bytes": 268435456,
+              "code_bytes": 262144,
+              "line_bytes": 1048576,
+              "reply_bytes": 16777216,
+              "output_chars": 16777216,
+              "output_messages": 100000,
+              "stderr_bytes": 65536,
+              "cpu_margin_seconds": 5.0
+            },
+            "store": {},
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+          }
+        },
+        "journal": {
+          "entries": [
+            {
+              "id": 1,
+              "at": 1768471201000,
+              "issuedAfter": 5
+            },
+            {
+              "id": 2,
+              "at": 1768471202000
+            }
+          ],
+          "firstIssued": 1
+        }
+      },
+      "foundKeys": [
+        "c1",
+        "c2"
+      ],
+      "calls": [
+        [
+          1,
+          "tool",
+          "echo",
+          {
+            "v": 1
+          }
+        ],
+        [
+          2,
+          "tool",
+          "echo",
+          {
+            "v": 2
+          }
+        ]
+      ],
+      "idles": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "delivered": [
+        [
+          1,
+          1
+        ]
+      ],
+      "launches": [],
+      "admissions": [],
+      "journal": {
+        "entries": [
+          {
+            "id": 1,
+            "at": 1768471201000,
+            "issuedAfter": 5
+          },
+          {
+            "id": 2,
+            "at": 1768471202000
+          }
+        ],
+        "firstIssued": 1
+      },
+      "result": {
+        "output": [
+          {
+            "type": "text",
+            "text": "The script took a different path when resumed after a restart: after result 1 it had made 2 calls, where it had made 5"
+          }
+        ],
+        "isError": true
+      },
+      "nestedKeys": [
+        "c1",
+        "c2"
+      ],
+      "runs": [
+        "1",
+        "2"
+      ],
+      "gateRuns": []
+    },
+    "diverged-ended-early": {
+      "found": {
+        "run": {
+          "start": {
+            "version": 1,
+            "startedAt": 1768471200000,
+            "seed": 1,
+            "deadline": null,
+            "tools": [
+              {
+                "name": "echo",
+                "jsName": "echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "mcp__github__echo",
+                "jsName": "mcp__github__echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "slow",
+                "jsName": "slow",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.slow(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "gate",
+                "jsName": "gate",
+                "description": "Wait until opened\n\ncodemode tool declaration:\n```python\ntools.gate(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              }
+            ],
+            "namespaces": [
+              {
+                "name": "github",
+                "description": "GitHub tools",
+                "instructions": "Use them.",
+                "tools": [
+                  "mcp__github__echo"
+                ]
+              }
+            ],
+            "globals": [
+              {
+                "name": "search_tools"
+              },
+              {
+                "name": "describe_tool"
+              },
+              {
+                "name": "describe_namespace"
+              }
+            ],
+            "maxOutputTokens": 10000,
+            "limits": {
+              "memory_bytes": 268435456,
+              "code_bytes": 262144,
+              "line_bytes": 1048576,
+              "reply_bytes": 16777216,
+              "output_chars": 16777216,
+              "output_messages": 100000,
+              "stderr_bytes": 65536,
+              "cpu_margin_seconds": 5.0
+            },
+            "store": {
+              "stop": true
+            },
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+          }
+        },
+        "journal": {
+          "entries": [
+            {
+              "id": 1,
+              "at": 1768471201000,
+              "issuedAfter": 2
+            },
+            {
+              "id": 2,
+              "at": 1768471202000
+            }
+          ],
+          "firstIssued": 1
+        }
+      },
+      "foundKeys": [
+        "c1",
+        "c2"
+      ],
+      "calls": [
+        [
+          1,
+          "tool",
+          "echo",
+          {
+            "v": 1
+          }
+        ]
+      ],
+      "idles": [
+        [
+          0,
+          1
+        ]
+      ],
+      "delivered": [
+        [
+          1,
+          1
+        ]
+      ],
+      "launches": [],
+      "admissions": [],
+      "journal": {
+        "entries": [
+          {
+            "id": 1,
+            "at": 1768471201000,
+            "issuedAfter": 2
+          },
+          {
+            "id": 2,
+            "at": 1768471202000
+          }
+        ],
+        "firstIssued": 1
+      },
+      "result": {
+        "output": [
+          {
+            "type": "text",
+            "text": "The script took a different path when resumed after a restart: it ended after result 1, where it went on before"
+          }
+        ],
+        "isError": true
+      },
+      "nestedKeys": [
+        "c1",
+        "c2"
+      ],
+      "runs": [
+        "1",
+        "2"
+      ],
+      "gateRuns": []
+    },
+    "diverged-fingerprint": {
+      "found": {
+        "run": {
+          "start": {
+            "version": 1,
+            "startedAt": 1768471200000,
+            "seed": 1,
+            "deadline": null,
+            "tools": [
+              {
+                "name": "echo",
+                "jsName": "echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "mcp__github__echo",
+                "jsName": "mcp__github__echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "slow",
+                "jsName": "slow",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.slow(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "gate",
+                "jsName": "gate",
+                "description": "Wait until opened\n\ncodemode tool declaration:\n```python\ntools.gate(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              }
+            ],
+            "namespaces": [
+              {
+                "name": "github",
+                "description": "GitHub tools",
+                "instructions": "Use them.",
+                "tools": [
+                  "mcp__github__echo"
+                ]
+              }
+            ],
+            "globals": [
+              {
+                "name": "search_tools"
+              },
+              {
+                "name": "describe_tool"
+              },
+              {
+                "name": "describe_namespace"
+              }
+            ],
+            "maxOutputTokens": 10000,
+            "limits": {
+              "memory_bytes": 268435456,
+              "code_bytes": 262144,
+              "line_bytes": 1048576,
+              "reply_bytes": 16777216,
+              "output_chars": 16777216,
+              "output_messages": 100000,
+              "stderr_bytes": 65536,
+              "cpu_margin_seconds": 5.0
+            },
+            "store": {},
+            "fingerprint": "another sandbox"
+          }
+        },
+        "journal": {
+          "entries": [
+            {
+              "id": 1,
+              "at": 1768471201000
+            }
+          ],
+          "firstIssued": 1
+        }
+      },
+      "foundKeys": [
+        "c1"
+      ],
+      "calls": [],
+      "idles": [],
+      "delivered": [],
+      "launches": [],
+      "admissions": [],
+      "journal": {
+        "entries": [
+          {
+            "id": 1,
+            "at": 1768471201000
+          }
+        ],
+        "firstIssued": 1
+      },
+      "result": {
+        "output": [
+          {
+            "type": "text",
+            "text": "The script cannot resume: the sandbox changed since it started (another sandbox -> cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456)."
+          }
+        ],
+        "isError": true
+      },
+      "nestedKeys": [
+        "c1"
+      ],
+      "runs": [
+        "1"
+      ],
+      "gateRuns": []
+    },
+    "diverged-first-run": {
+      "found": {
+        "run": {
+          "start": {
+            "version": 1,
+            "startedAt": 1768471200000,
+            "seed": 1,
+            "deadline": null,
+            "tools": [
+              {
+                "name": "echo",
+                "jsName": "echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "mcp__github__echo",
+                "jsName": "mcp__github__echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "slow",
+                "jsName": "slow",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.slow(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "gate",
+                "jsName": "gate",
+                "description": "Wait until opened\n\ncodemode tool declaration:\n```python\ntools.gate(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              }
+            ],
+            "namespaces": [
+              {
+                "name": "github",
+                "description": "GitHub tools",
+                "instructions": "Use them.",
+                "tools": [
+                  "mcp__github__echo"
+                ]
+              }
+            ],
+            "globals": [
+              {
+                "name": "search_tools"
+              },
+              {
+                "name": "describe_tool"
+              },
+              {
+                "name": "describe_namespace"
+              }
+            ],
+            "maxOutputTokens": 10000,
+            "limits": {
+              "memory_bytes": 268435456,
+              "code_bytes": 262144,
+              "line_bytes": 1048576,
+              "reply_bytes": 16777216,
+              "output_chars": 16777216,
+              "output_messages": 100000,
+              "stderr_bytes": 65536,
+              "cpu_margin_seconds": 5.0
+            },
+            "store": {},
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+          }
+        },
+        "journal": {
+          "entries": [
+            {
+              "id": 1,
+              "at": 1768471201000,
+              "issuedAfter": 2
+            },
+            {
+              "id": 2,
+              "at": 1768471202000
+            }
+          ],
+          "firstIssued": 3
+        }
+      },
+      "foundKeys": [
+        "c1",
+        "c2"
+      ],
+      "calls": [
+        [
+          1,
+          "tool",
+          "echo",
+          {
+            "v": 1
+          }
+        ]
+      ],
+      "idles": [
+        [
+          0,
+          1
+        ]
+      ],
+      "delivered": [],
+      "launches": [],
+      "admissions": [],
+      "journal": {
+        "entries": [
+          {
+            "id": 1,
+            "at": 1768471201000,
+            "issuedAfter": 2
+          },
+          {
+            "id": 2,
+            "at": 1768471202000
+          }
+        ],
+        "firstIssued": 3
+      },
+      "result": {
+        "output": [
+          {
+            "type": "text",
+            "text": "The script took a different path when resumed after a restart: its first run made 1 calls, where it had made 3"
+          }
+        ],
+        "isError": true
+      },
+      "nestedKeys": [
+        "c1",
+        "c2"
+      ],
+      "runs": [
+        "1",
+        "2"
+      ],
+      "gateRuns": []
+    },
+    "diverged-global-arguments": {
+      "found": {
+        "run": {
+          "start": {
+            "version": 1,
+            "startedAt": 1768471200000,
+            "seed": 1,
+            "deadline": null,
+            "tools": [
+              {
+                "name": "echo",
+                "jsName": "echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "mcp__github__echo",
+                "jsName": "mcp__github__echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "slow",
+                "jsName": "slow",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.slow(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "gate",
+                "jsName": "gate",
+                "description": "Wait until opened\n\ncodemode tool declaration:\n```python\ntools.gate(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              }
+            ],
+            "namespaces": [
+              {
+                "name": "github",
+                "description": "GitHub tools",
+                "instructions": "Use them.",
+                "tools": [
+                  "mcp__github__echo"
+                ]
+              }
+            ],
+            "globals": [
+              {
+                "name": "search_tools"
+              },
+              {
+                "name": "describe_tool"
+              },
+              {
+                "name": "describe_namespace"
+              }
+            ],
+            "maxOutputTokens": 10000,
+            "limits": {
+              "memory_bytes": 268435456,
+              "code_bytes": 262144,
+              "line_bytes": 1048576,
+              "reply_bytes": 16777216,
+              "output_chars": 16777216,
+              "output_messages": 100000,
+              "stderr_bytes": 65536,
+              "cpu_margin_seconds": 5.0
+            },
+            "store": {
+              "tool": false,
+              "q": "github"
+            },
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+          }
+        },
+        "journal": {
+          "entries": [
+            {
+              "id": 1,
+              "at": 1768471201000,
+              "global": {
+                "name": "search_tools",
+                "args": {
+                  "query": "echo",
+                  "limit": 1,
+                  "namespace": null
+                },
+                "outcome": {
+                  "ok": true,
+                  "value": [
+                    {
+                      "name": "echo",
+                      "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "firstIssued": 1
+        }
+      },
+      "foundKeys": [],
+      "calls": [
+        [
+          1,
+          "global",
+          "search_tools",
+          {
+            "query": "github",
+            "limit": 1,
+            "namespace": null
+          }
+        ]
+      ],
+      "idles": [],
+      "delivered": [],
+      "launches": [],
+      "admissions": [],
+      "journal": {
+        "entries": [
+          {
+            "id": 1,
+            "at": 1768471201000,
+            "global": {
+              "name": "search_tools",
+              "args": {
+                "query": "echo",
+                "limit": 1,
+                "namespace": null
+              },
+              "outcome": {
+                "ok": true,
+                "value": [
+                  {
+                    "name": "echo",
+                    "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "firstIssued": 1
+      },
+      "result": {
+        "output": [
+          {
+            "type": "text",
+            "text": "The script took a different path when resumed after a restart: call 1 is search_tools({\"query\":\"github\",\"limit\":1,\"namespace\":null}), but was a call to search_tools"
+          }
+        ],
+        "isError": true
+      },
+      "nestedKeys": [],
+      "runs": [],
+      "gateRuns": []
+    },
+    "diverged-target": {
+      "found": {
+        "run": {
+          "start": {
+            "version": 1,
+            "startedAt": 1768471200000,
+            "seed": 1,
+            "deadline": null,
+            "tools": [
+              {
+                "name": "echo",
+                "jsName": "echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "mcp__github__echo",
+                "jsName": "mcp__github__echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "slow",
+                "jsName": "slow",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.slow(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "gate",
+                "jsName": "gate",
+                "description": "Wait until opened\n\ncodemode tool declaration:\n```python\ntools.gate(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              }
+            ],
+            "namespaces": [
+              {
+                "name": "github",
+                "description": "GitHub tools",
+                "instructions": "Use them.",
+                "tools": [
+                  "mcp__github__echo"
+                ]
+              }
+            ],
+            "globals": [
+              {
+                "name": "search_tools"
+              },
+              {
+                "name": "describe_tool"
+              },
+              {
+                "name": "describe_namespace"
+              }
+            ],
+            "maxOutputTokens": 10000,
+            "limits": {
+              "memory_bytes": 268435456,
+              "code_bytes": 262144,
+              "line_bytes": 1048576,
+              "reply_bytes": 16777216,
+              "output_chars": 16777216,
+              "output_messages": 100000,
+              "stderr_bytes": 65536,
+              "cpu_margin_seconds": 5.0
+            },
+            "store": {
+              "tool": false,
+              "q": "echo"
+            },
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+          }
+        },
+        "journal": {
+          "entries": [
+            {
+              "id": 1,
+              "at": 1768471201000
+            }
+          ],
+          "firstIssued": 1
+        }
+      },
+      "foundKeys": [
+        "c1"
+      ],
+      "calls": [
+        [
+          1,
+          "global",
+          "search_tools",
+          {
+            "query": "echo",
+            "limit": 1,
+            "namespace": null
+          }
+        ]
+      ],
+      "idles": [],
+      "delivered": [],
+      "launches": [],
+      "admissions": [],
+      "journal": {
+        "entries": [
+          {
+            "id": 1,
+            "at": 1768471201000
+          }
+        ],
+        "firstIssued": 1
+      },
+      "result": {
+        "output": [
+          {
+            "type": "text",
+            "text": "The script took a different path when resumed after a restart: call 1 is search_tools({\"query\":\"echo\",\"limit\":1,\"namespace\":null}), but was a tool call"
+          }
+        ],
+        "isError": true
+      },
+      "nestedKeys": [
+        "c1"
+      ],
+      "runs": [
+        "1"
+      ],
+      "gateRuns": []
+    },
+    "diverged-waits-without-call": {
+      "found": {
+        "run": {
+          "start": {
+            "version": 1,
+            "startedAt": 1768471200000,
+            "seed": 1,
+            "deadline": null,
+            "tools": [
+              {
+                "name": "echo",
+                "jsName": "echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "mcp__github__echo",
+                "jsName": "mcp__github__echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "slow",
+                "jsName": "slow",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.slow(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "gate",
+                "jsName": "gate",
+                "description": "Wait until opened\n\ncodemode tool declaration:\n```python\ntools.gate(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              }
+            ],
+            "namespaces": [
+              {
+                "name": "github",
+                "description": "GitHub tools",
+                "instructions": "Use them.",
+                "tools": [
+                  "mcp__github__echo"
+                ]
+              }
+            ],
+            "globals": [
+              {
+                "name": "search_tools"
+              },
+              {
+                "name": "describe_tool"
+              },
+              {
+                "name": "describe_namespace"
+              }
+            ],
+            "maxOutputTokens": 10000,
+            "limits": {
+              "memory_bytes": 268435456,
+              "code_bytes": 262144,
+              "line_bytes": 1048576,
+              "reply_bytes": 16777216,
+              "output_chars": 16777216,
+              "output_messages": 100000,
+              "stderr_bytes": 65536,
+              "cpu_margin_seconds": 5.0
+            },
+            "store": {},
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+          }
+        },
+        "journal": {
+          "entries": [
+            {
+              "id": 1,
+              "at": 1768471201000
+            },
+            {
+              "id": 99,
+              "at": 1768471201000
+            }
+          ],
+          "firstIssued": 1
+        }
+      },
+      "foundKeys": [
+        "c1"
+      ],
+      "calls": [
+        [
+          1,
+          "tool",
+          "echo",
+          {
+            "v": 1
+          }
+        ],
+        [
+          2,
+          "tool",
+          "echo",
+          {
+            "v": 2
+          }
+        ]
+      ],
+      "idles": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "delivered": [
+        [
+          1,
+          1
+        ]
+      ],
+      "launches": [],
+      "admissions": [],
+      "journal": {
+        "entries": [
+          {
+            "id": 1,
+            "at": 1768471201000
+          },
+          {
+            "id": 99,
+            "at": 1768471201000
+          }
+        ],
+        "firstIssued": 1
+      },
+      "result": {
+        "output": [
+          {
+            "type": "text",
+            "text": "The script took a different path when resumed after a restart: it waits without making call 99, which it made before"
+          }
+        ],
+        "isError": true
+      },
+      "nestedKeys": [
+        "c1"
+      ],
+      "runs": [
+        "1"
+      ],
+      "gateRuns": []
+    },
+    "replay-arrival-order": {
+      "found": {
+        "run": {
+          "start": {
+            "version": 1,
+            "startedAt": 1768471200000,
+            "seed": 1,
+            "deadline": null,
+            "tools": [
+              {
+                "name": "echo",
+                "jsName": "echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "mcp__github__echo",
+                "jsName": "mcp__github__echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "slow",
+                "jsName": "slow",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.slow(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "gate",
+                "jsName": "gate",
+                "description": "Wait until opened\n\ncodemode tool declaration:\n```python\ntools.gate(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              }
+            ],
+            "namespaces": [
+              {
+                "name": "github",
+                "description": "GitHub tools",
+                "instructions": "Use them.",
+                "tools": [
+                  "mcp__github__echo"
+                ]
+              }
+            ],
+            "globals": [
+              {
+                "name": "search_tools"
+              },
+              {
+                "name": "describe_tool"
+              },
+              {
+                "name": "describe_namespace"
+              }
+            ],
+            "maxOutputTokens": 10000,
+            "limits": {
+              "memory_bytes": 268435456,
+              "code_bytes": 262144,
+              "line_bytes": 1048576,
+              "reply_bytes": 16777216,
+              "output_chars": 16777216,
+              "output_messages": 100000,
+              "stderr_bytes": 65536,
+              "cpu_margin_seconds": 5.0
+            },
+            "store": {},
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+          }
+        },
+        "journal": {
+          "entries": [
+            {
+              "id": 2,
+              "at": 1768471201000,
+              "global": {
+                "name": "search_tools",
+                "args": {
+                  "query": "echo",
+                  "limit": 1,
+                  "namespace": null
+                },
+                "outcome": {
+                  "ok": true,
+                  "value": [
+                    {
+                      "name": "echo",
+                      "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+                    }
+                  ]
+                }
+              },
+              "issuedAfter": 2
+            },
+            {
+              "id": 1,
+              "at": 1768471202000
+            }
+          ],
+          "firstIssued": 2
+        }
+      },
+      "foundKeys": [
+        "c1"
+      ],
+      "calls": [
+        [
+          1,
+          "tool",
+          "slow",
+          {
+            "v": 1
+          }
+        ],
+        [
+          2,
+          "global",
+          "search_tools",
+          {
+            "query": "echo",
+            "limit": 1,
+            "namespace": null
+          }
+        ]
+      ],
+      "idles": [
+        [
+          0,
+          2
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "delivered": [
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "launches": [],
+      "admissions": [],
+      "journal": {
+        "entries": [
+          {
+            "id": 2,
+            "at": 1768471201000,
+            "global": {
+              "name": "search_tools",
+              "args": {
+                "query": "echo",
+                "limit": 1,
+                "namespace": null
+              },
+              "outcome": {
+                "ok": true,
+                "value": [
+                  {
+                    "name": "echo",
+                    "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+                  }
+                ]
+              }
+            },
+            "issuedAfter": 2
+          },
+          {
+            "id": 1,
+            "at": 1768471202000
+          }
+        ],
+        "firstIssued": 2
+      },
+      "result": {
+        "output": [
+          {
+            "type": "text",
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho echo 1"
+          }
+        ],
+        "isError": false
+      },
+      "nestedKeys": [
+        "c1"
+      ],
+      "runs": [
+        "1"
+      ],
+      "gateRuns": []
+    },
+    "replay-globals": {
+      "found": {
+        "run": {
+          "start": {
+            "version": 1,
+            "startedAt": 1768471200000,
+            "seed": 1,
+            "deadline": null,
+            "tools": [
+              {
+                "name": "echo",
+                "jsName": "echo",
+                "description": "EDITED Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "mcp__github__echo",
+                "jsName": "mcp__github__echo",
+                "description": "EDITED Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "slow",
+                "jsName": "slow",
+                "description": "EDITED Echo a value back\n\ncodemode tool declaration:\n```python\ntools.slow(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "gate",
+                "jsName": "gate",
+                "description": "EDITED Wait until opened\n\ncodemode tool declaration:\n```python\ntools.gate(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              }
+            ],
+            "namespaces": [
+              {
+                "name": "github",
+                "description": "GitHub tools",
+                "instructions": "Use them.",
+                "tools": [
+                  "mcp__github__echo"
+                ]
+              }
+            ],
+            "globals": [
+              {
+                "name": "search_tools"
+              },
+              {
+                "name": "describe_tool"
+              },
+              {
+                "name": "describe_namespace"
+              }
+            ],
+            "maxOutputTokens": 10000,
+            "limits": {
+              "memory_bytes": 268435456,
+              "code_bytes": 262144,
+              "line_bytes": 1048576,
+              "reply_bytes": 16777216,
+              "output_chars": 16777216,
+              "output_messages": 100000,
+              "stderr_bytes": 65536,
+              "cpu_margin_seconds": 5.0
+            },
+            "store": {},
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+          }
+        },
+        "journal": {
+          "entries": [
+            {
+              "id": 1,
+              "at": 1768471201000,
+              "global": {
+                "name": "search_tools",
+                "args": {
+                  "query": "github echo",
+                  "limit": 1,
+                  "namespace": null
+                },
+                "outcome": {
+                  "ok": true,
+                  "value": [
+                    {
+                      "name": "mcp__github__echo",
+                      "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+                    }
+                  ]
+                }
+              },
+              "issuedAfter": 2
+            },
+            {
+              "id": 2,
+              "at": 1768471202000,
+              "global": {
+                "name": "describe_namespace",
+                "args": {
+                  "name": "nope"
+                },
+                "outcome": {
+                  "ok": true,
+                  "value": null
+                }
+              },
+              "issuedAfter": 3
+            },
+            {
+              "id": 3,
+              "at": 1768471203000
+            }
+          ],
+          "firstIssued": 1
+        }
+      },
+      "foundKeys": [
+        "c3"
+      ],
+      "calls": [
+        [
+          1,
+          "global",
+          "search_tools",
+          {
+            "query": "github echo",
+            "limit": 1,
+            "namespace": null
+          }
+        ],
+        [
+          2,
+          "global",
+          "describe_namespace",
+          {
+            "name": "nope"
+          }
+        ],
+        [
+          3,
+          "tool",
+          "echo",
+          {
+            "v": 1
+          }
+        ]
+      ],
+      "idles": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "delivered": [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          3
+        ]
+      ],
+      "launches": [],
+      "admissions": [],
+      "journal": {
+        "entries": [
+          {
+            "id": 1,
+            "at": 1768471201000,
+            "global": {
+              "name": "search_tools",
+              "args": {
+                "query": "github echo",
+                "limit": 1,
+                "namespace": null
+              },
+              "outcome": {
+                "ok": true,
+                "value": [
+                  {
+                    "name": "mcp__github__echo",
+                    "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+                  }
+                ]
+              }
+            },
+            "issuedAfter": 2
+          },
+          {
+            "id": 2,
+            "at": 1768471202000,
+            "global": {
+              "name": "describe_namespace",
+              "args": {
+                "name": "nope"
+              },
+              "outcome": {
+                "ok": true,
+                "value": null
+              }
+            },
+            "issuedAfter": 3
+          },
+          {
+            "id": 3,
+            "at": 1768471203000
+          }
+        ],
+        "firstIssued": 1
+      },
+      "result": {
+        "output": [
+          {
+            "type": "text",
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\nEcho True echo 1"
+          }
+        ],
+        "isError": false
+      },
+      "nestedKeys": [
+        "c3"
+      ],
+      "runs": [
+        "1"
+      ],
+      "gateRuns": []
+    },
+    "replay-sequential": {
+      "found": {
+        "run": {
+          "start": {
+            "version": 1,
+            "startedAt": 1768471200000,
+            "seed": 1,
+            "deadline": null,
+            "tools": [
+              {
+                "name": "echo",
+                "jsName": "echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "mcp__github__echo",
+                "jsName": "mcp__github__echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "slow",
+                "jsName": "slow",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.slow(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "gate",
+                "jsName": "gate",
+                "description": "Wait until opened\n\ncodemode tool declaration:\n```python\ntools.gate(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              }
+            ],
+            "namespaces": [
+              {
+                "name": "github",
+                "description": "GitHub tools",
+                "instructions": "Use them.",
+                "tools": [
+                  "mcp__github__echo"
+                ]
+              }
+            ],
+            "globals": [
+              {
+                "name": "search_tools"
+              },
+              {
+                "name": "describe_tool"
+              },
+              {
+                "name": "describe_namespace"
+              }
+            ],
+            "maxOutputTokens": 10000,
+            "limits": {
+              "memory_bytes": 268435456,
+              "code_bytes": 262144,
+              "line_bytes": 1048576,
+              "reply_bytes": 16777216,
+              "output_chars": 16777216,
+              "output_messages": 100000,
+              "stderr_bytes": 65536,
+              "cpu_margin_seconds": 5.0
+            },
+            "store": {},
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+          }
+        },
+        "journal": {
+          "entries": [
+            {
+              "id": 1,
+              "at": 1768471201000
+            }
+          ],
+          "firstIssued": 1
+        }
+      },
+      "foundKeys": [
+        "c1"
+      ],
+      "calls": [
+        [
+          1,
+          "tool",
+          "echo",
+          {
+            "v": 1
+          }
+        ],
+        [
+          2,
+          "tool",
+          "echo",
+          {
+            "v": 2
+          }
+        ]
+      ],
+      "idles": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "delivered": [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "launches": [
+        2
+      ],
+      "admissions": [
+        2
+      ],
+      "journal": {
+        "entries": [
+          {
+            "id": 1,
+            "at": 1768471201000,
+            "issuedAfter": 2
+          },
+          {
+            "id": 2,
+            "at": 1768471203000
+          }
+        ],
+        "firstIssued": 1
+      },
+      "result": {
+        "output": [
+          {
+            "type": "text",
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\n1768471200.0 0.9969009425605475 1768471201.0 0.9236890487612223 1768471203.0 0.4369863211509053 echo 1 echo 2"
+          }
+        ],
+        "isError": false
+      },
+      "nestedKeys": [
+        "c1",
+        "c2"
+      ],
+      "runs": [
+        "1",
+        "2"
+      ],
+      "gateRuns": []
+    },
+    "rerun-without-journal": {
+      "found": {
+        "run": {
+          "start": {
+            "version": 1,
+            "startedAt": 1768471200000,
+            "seed": 1,
+            "deadline": null,
+            "tools": [
+              {
+                "name": "echo",
+                "jsName": "echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "mcp__github__echo",
+                "jsName": "mcp__github__echo",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "slow",
+                "jsName": "slow",
+                "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.slow(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              },
+              {
+                "name": "gate",
+                "jsName": "gate",
+                "description": "Wait until opened\n\ncodemode tool declaration:\n```python\ntools.gate(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+              }
+            ],
+            "namespaces": [
+              {
+                "name": "github",
+                "description": "GitHub tools",
+                "instructions": "Use them.",
+                "tools": [
+                  "mcp__github__echo"
+                ]
+              }
+            ],
+            "globals": [
+              {
+                "name": "search_tools"
+              },
+              {
+                "name": "describe_tool"
+              },
+              {
+                "name": "describe_namespace"
+              }
+            ],
+            "maxOutputTokens": 10000,
+            "limits": {
+              "memory_bytes": 268435456,
+              "code_bytes": 262144,
+              "line_bytes": 1048576,
+              "reply_bytes": 16777216,
+              "output_chars": 16777216,
+              "output_messages": 100000,
+              "stderr_bytes": 65536,
+              "cpu_margin_seconds": 5.0
+            },
+            "store": {
+              "v": 1,
+              "two": true
+            },
+            "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+          }
+        },
+        "journal": {
+          "entries": [],
+          "firstIssued": 2
+        }
+      },
+      "foundKeys": [
+        "c1",
+        "c2"
+      ],
+      "calls": [
+        [
+          1,
+          "tool",
+          "gate",
+          {
+            "v": 1
+          }
+        ],
+        [
+          2,
+          "tool",
+          "gate",
+          {
+            "v": 2
+          }
+        ]
+      ],
+      "idles": [
+        [
+          0,
+          2
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "delivered": [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "launches": [
+        1,
+        2
+      ],
+      "admissions": [
+        1,
+        2
+      ],
+      "journal": {
+        "entries": [
+          {
+            "id": 1,
+            "at": 1768471202000,
+            "issuedAfter": 2
+          },
+          {
+            "id": 2,
+            "at": 1768471203000
+          }
+        ],
+        "firstIssued": 2
+      },
+      "result": {
+        "output": [
+          {
+            "type": "text",
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\ngate 1 gate 2"
+          }
+        ],
+        "isError": false
+      },
+      "nestedKeys": [
+        "c1",
+        "c2"
+      ],
+      "runs": [],
+      "gateRuns": [
+        "1",
+        "2"
+      ]
+    }
+  }
+}

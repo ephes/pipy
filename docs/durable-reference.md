@@ -2200,6 +2200,39 @@ fixture after an intended change, run the file serially with
 the manifests. The pinned comparison of the durable tool with Pi is
 DE38c's ([work order](specs/2026-12-08-durable-de35-slices.md#de35c-acceptance)).
 
+## Native codemode replay fixture (DE36d)
+
+`tests/fixtures/durable/codemode-replay-v1.expected.json` pins the rerun
+traces of the durable code mode (DE36) for Pi's restart and divergence
+cases (`test/codemode.test.ts` at the pin; the test names the Pi case of
+each scenario): replay in journal order, arrival order, globals from the
+journal, release of a rerun without entries, a count recorded on replay,
+and one scenario per divergence text. Each runs on Memory and SQLite
+through an in-process rerun and must equal its one value. The manifest
+`codemode-replay-v1.manifest.json` has the same fields as
+`codemode-journal-v1`'s; its `declared_differences` carry
+`codemode-journal-v1`'s and DE36's own (globals without effects, a sandbox
+ended from outside, one read for `earlier`, JSON equality, the journaled
+local refusal, children ended in the closing commit, pinned limits,
+argument previews, the `describe` spelling). The restart stress test
+belongs to the same evidence:
+
+```sh
+uv run pytest -q tests/durable/test_codemode_replay_fixture.py
+PIPY_PI_SOURCE=/Users/jochen/src/pi-mono \
+  uv run pytest -q tests/durable/test_codemode_replay_fixture.py \
+  -k pi_sources
+uv run pytest -q -n 2 tests/durable/test_codemode_replay_stress.py
+```
+
+The second command checks the `sources` pins and that every scenario's Pi
+case exists in the pinned `codemode.test.ts`. The stress test prints each
+seed and has it in the test id (`[<script>-<seed>]`), so a failing seed
+reruns with `-k`. To rewrite the fixture after an intended change, run its
+file serially with `PIPY_CODEMODE_REPLAY_FIXTURE=write`, run it again
+without it, and rehash the manifests
+([work order](specs/2026-12-08-durable-de36-slices.md#de36d-acceptance)).
+
 ## Coding tools comparison (DE33g)
 
 Phase `coding-tools-v1` reruns Pi durable 1.5.0's `createCodingTools`
