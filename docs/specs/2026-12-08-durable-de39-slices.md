@@ -446,7 +446,8 @@ records why.
 12. **Pi's values, captured, normalized.** As earlier phases: scenario
     scripts under `scripts/durable_reference/cases/` run Pi's test bodies
     over `InMemoryTelemetryContext` and the faux provider on MemoryStorage
-    and Node SQLite; the capture records spans (name, parent and link
+    and Node SQLite (revised in DE39f: Pi's own test files on the storage
+    they open; native on Memory and SQLite); the capture records spans (name, parent and link
     relations as relative positions, attributes with IDs remapped to
     first-seen order, events, status), measurements (sum per name and
     attributes) and reports (kind and fields, error class). Durations and
@@ -884,8 +885,10 @@ committed fixture (0 equal, 1 mismatch, 2 invalid).
 
 - **Scenarios.** Every case of `harness-telemetry.test.ts` (except the
   codemode journal case until DE36), `harness-telemetry-options.test.ts`
-  and `harness-reports.test.ts` as scripted steps on MemoryStorage and
-  Node SQLite; native runs the same steps through the durable host on
+  and `harness-reports.test.ts` as Pi runs them (revised in DE39f, see
+  its decisions: Pi's own test files on the storage they open,
+  MemoryStorage, rather than rewritten scripts on MemoryStorage and Node
+  SQLite); native runs the same steps through the durable host on
   Memory and SQLite; normalized traces, measurements and reports are
   equal except the declared differences, each pinned per case with
   both expected values (Pi's and native's), not masked: for example
@@ -929,7 +932,16 @@ delivered revision's gates.
   So decision 12's "MemoryStorage and Node SQLite" holds for native, whose
   Memory and SQLite runs must equal the same capture; Pi's own Memory and
   SQLite storage agreement is the storage phases' evidence
-  (`storage-memory-v1`, `storage-sqlite-v1`).
+  (`storage-memory-v1`, `storage-sqlite-v1`). The acceptance's scenario
+  bullet and decision 12 are revised accordingly (review 2): Pi's SQLite
+  telemetry is not captured.
+- **A complete reference** (review 2): the reference receipt must be the
+  complete, verified run of this repository's reference manifest (every
+  required case equal, its manifest and adapters), and its source,
+  dependency and adapter inventories must list exactly the snapshot's
+  files, each verified, so nothing Vitest imports is unverified. Vitest's
+  results must name the three files under the snapshot's
+  `packages/durable`.
 - **Native runs each case's steps** (`telemetry_comparison_native.py`),
   where native has the mechanism, on Memory and SQLite; Memory and SQLite
   give the same normalized result. The reopen case runs on SQLite for both
@@ -937,7 +949,8 @@ delivered revision's gates.
   Pi-only until DE36.
 - **Comparison as fact multisets** (decision 12): span facts (name,
   attributes with remapped IDs, parent and link descriptors, events,
-  status; spans sharing a descriptor are numbered in start order),
+  status; spans sharing a descriptor are numbered in start order, in
+  their own facts and as targets),
   measurement sums and report facts. Reports compare kind, fields and the
   exception's class name (decision 12; Pi's are `Error`, native's Python
   classes, pinned as `error-class`), not its message.

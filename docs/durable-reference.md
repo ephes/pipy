@@ -2437,9 +2437,11 @@ durability claims and the full list of differences are in
 ## Telemetry comparison (DE39f)
 
 Phase `telemetry-v1` attests the Pi side:
-`scripts/durable_telemetry_comparison.py` copies the recording setup file
+`scripts/durable_telemetry_comparison.py` takes a complete, verified
+reference run of this repository's reference manifest whose inventories
+list every snapshot file (each verified), copies the recording setup file
 `scripts/durable_reference/telemetry_setup.ts` and its Vitest config into
-a verified reference snapshot, runs Pi durable's own
+its snapshot, runs Pi durable's own
 `harness-telemetry.test.ts`, `harness-telemetry-options.test.ts` and
 `harness-reports.test.ts` with the faux provider (every test must pass and
 record exactly one line under its file and title: its in-memory recorders'
@@ -2458,8 +2460,9 @@ uv run python scripts/durable_telemetry_comparison.py \
 Normalization: `pi.ai.*` spans and measurements are removed and counted;
 record IDs become `<namespace>#<n>` in first-seen order; a span's parent
 and links name the related span by its descriptor (name and start
-attributes, numbered in start order when spans share one); durations and carriers are dropped; measurements are summed
-per name and labels (histograms: count); an `onWake` report counts once,
+attributes, numbered in start order when spans share one, the number also
+in the span's own fact); durations and carriers are dropped; measurements
+are summed per name and labels (histograms: count); an `onWake` report counts once,
 since how often a failing wake is offered again depends on timing. The
 manifest pins Pi's `harness/telemetry.ts`, `harness.ts`, `submissions.ts`,
 `scheduler.ts`, `tool.ts`, `types.ts`, `session/session.ts`, pi-telemetry's

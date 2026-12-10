@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import runpy
 import sys
 from pathlib import Path
@@ -147,21 +148,51 @@ def manifest() -> dict[str, Any]:
 RUNNER = "node_modules/vitest/vitest.mjs"
 
 
-def verified_snapshot(reference: Path, sources: dict[str, str]) -> Path:
-    """The snapshot of a verified pinned reference run: its receipt, runtime
-    and inventories, which must be complete: the pinned Pi sources at the
-    manifest's digests and the Vitest runner among the dependencies, every
-    listed file at its digest."""
-
-    reference = reference.resolve()
+def _receipt(reference: Path) -> dict[str, Any]:
+    """The reference run's receipt, refused unless it is the complete,
+    verified run of the parent manifest: every required case ran and was
+    equal, under this repository's reference manifest and adapters."""
     receipt = o.load(reference / "run.json")
+    parent = o.manifest()
+    required = [case["id"] for case in parent["cases"]]
+    cases = receipt.get("cases") if type(receipt) is dict else None
     if (
         type(receipt) is not dict
+        or receipt.get("schema_version") != 2
         or receipt.get("status") != "reference-verified"
-        or receipt.get("reference") != o.manifest()["reference"]
+        or receipt.get("complete") is not True
+        or receipt.get("reference") != parent["reference"]
         or receipt.get("runtime") != o.contract.RUNTIME
+        or receipt.get("manifest_sha256") != o.sha(o.FIXTURES / "manifest.json")
+        or receipt.get("adapters") != parent["adapters"]
+        or receipt.get("required_cases") != required
+        or type(cases) is not list
+        or [case.get("id") if type(case) is dict else None for case in cases]
+        != required
+        or any(case.get("equal") is not True for case in cases)
     ):
         raise o.EvidenceError("Verified pinned reference required")
+    return receipt
+
+
+def _files(snapshot: Path) -> set[str]:
+    """Every file in the snapshot (symlinked directories not followed)."""
+    found = set()
+    for root, _dirs, names in os.walk(snapshot):
+        for name in names:
+            found.add(str((Path(root) / name).relative_to(snapshot)))
+    return found
+
+
+def verified_snapshot(reference: Path, sources: dict[str, str]) -> Path:
+    """The snapshot of a complete, verified pinned reference run whose
+    inventories (sources, installed dependencies, the reference adapters)
+    list every file the snapshot holds, the pinned Pi sources at the
+    manifest's digests and the Vitest runner among them, each verified at
+    its digest: nothing a test run can import is unverified."""
+
+    reference = reference.resolve()
+    receipt = _receipt(reference)
     snapshot = reference / "snapshot"
     inventories = []
     for filename, field in [
@@ -173,14 +204,18 @@ def verified_snapshot(reference: Path, sources: dict[str, str]) -> Path:
             raise o.EvidenceError("Reference inventory changed")
         inventories.append(o.load(inventory))
     source, dependency = inventories
+    adapters = {
+        entry["destination"]: entry["sha256"] for entry in receipt["adapters"].values()
+    }
     if (
         type(source) is not dict
         or type(dependency) is not dict
         or any(source.get(name) != digest for name, digest in sources.items())
         or RUNNER not in dependency
+        or _files(snapshot) != set(source) | set(dependency) | set(adapters)
     ):
         raise o.EvidenceError("Reference inventory incomplete")
-    for inventory in inventories:
+    for inventory in (source, dependency, adapters):
         o.verify_sources(snapshot, inventory)
     return snapshot
 
@@ -274,13 +309,15 @@ def _line(value: Any) -> bool:
     )
 
 
-def _identities(report: Any) -> list[tuple[str, str]]:
+def _identities(report: Any, package: Path) -> list[tuple[str, str]]:
     """Each Pi test of the Vitest report as (file, title): every pinned
-    file once, each with at least one test, every test passed."""
+    file of ``package`` (the snapshot's ``packages/durable``) once, each with
+    at least one test, every test passed."""
     files = report["testResults"]
     expected = []
     for test_file in TEST_FILES:
-        (found,) = [f for f in files if f["name"].endswith("/" + test_file)]
+        target = (package / test_file).resolve()
+        (found,) = [f for f in files if Path(f["name"]).resolve() == target]
         if found["status"] != "passed" or not found["assertionResults"]:
             raise o.EvidenceError("Invalid telemetry output")
         for test in found["assertionResults"]:
@@ -296,7 +333,7 @@ def _identities(report: Any) -> list[tuple[str, str]]:
     return expected
 
 
-def parse(capture: bytes, results: bytes) -> dict[str, Any]:
+def parse(capture: bytes, results: bytes, package: Path) -> dict[str, Any]:
     """Pi's normalized cases, refused unless every test of the three files
     passed and recorded exactly one line under its own file and title.
 
@@ -307,7 +344,7 @@ def parse(capture: bytes, results: bytes) -> dict[str, Any]:
     v = values()
     try:
         report = json.loads(results, object_pairs_hook=o._pairs)
-        expected = _identities(report)
+        expected = _identities(report, package)
         lines = [
             json.loads(line, object_pairs_hook=o._pairs, parse_constant=o._constant)
             for line in capture.decode().splitlines()
@@ -406,7 +443,9 @@ def run(reference: Path, output: Path) -> int:
     finally:
         for target in staged:
             target.unlink(missing_ok=True)
-    cases = parse(capture.read_bytes(), results.read_bytes())
+    cases = parse(
+        capture.read_bytes(), results.read_bytes(), snapshot / "packages/durable"
+    )
     captured = {"pin": o.PIN, "node": node, "cases": cases}
     o.dump(output / "capture.json", captured)
     equal = same(captured, o.load(EXPECTED))

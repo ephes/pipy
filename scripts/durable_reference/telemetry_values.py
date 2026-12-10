@@ -15,7 +15,8 @@ order per namespace (the attributes of every span in recorder and start
 order, by name; then every span's events; then the measurements; then the
 reports); a span's parent and links name the related span by its
 descriptor (name and start attributes, a submission's ID too; ``#<n>`` in
-start order when several spans share it), ``foreign`` for a carrier no
+start order when several spans share it, which each such span's fact
+carries as ``occurrence``), ``foreign`` for a carrier no
 recorder of the case issued; durations and carriers are dropped. A case is
 then three multisets: span facts, measurement sums (counters and up-down
 counters: count and sum per name and attributes; histograms: count) and
@@ -133,9 +134,12 @@ def _span_facts(spans: list[dict[str, Any]], ids: _Ids) -> list[str]:
     totals = Counter(named)
     seen: Counter[str] = Counter()
     descriptors = {}
+    occurrences: list[int | None] = []
     for span, name in zip(spans, named, strict=True):
         seen[name] += 1
-        shown_name = name if totals[name] == 1 else f"{name} #{seen[name]}"
+        occurrence = None if totals[name] == 1 else seen[name]
+        occurrences.append(occurrence)
+        shown_name = name if occurrence is None else f"{name} #{occurrence}"
         descriptors[_key(span["context"])] = shown_name
 
     def related(carrier: Any) -> str | None:
@@ -144,7 +148,9 @@ def _span_facts(spans: list[dict[str, Any]], ids: _Ids) -> list[str]:
         return descriptors.get(_key(carrier), "foreign")
 
     facts = []
-    for span, shown, recorded in zip(spans, attributes, events, strict=True):
+    for span, shown, recorded, occurrence in zip(
+        spans, attributes, events, occurrences, strict=True
+    ):
         fact: dict[str, Any] = {
             "name": span["name"],
             "attributes": shown,
@@ -156,6 +162,9 @@ def _span_facts(spans: list[dict[str, Any]], ids: _Ids) -> list[str]:
             "events": recorded,
             "status": _status(span["status"]),
         }
+        if occurrence is not None:
+            # The span's own number, as its relatives name it.
+            fact["occurrence"] = occurrence
         if not span["settled"]:
             fact["settled"] = False
         facts.append(_canonical(fact))

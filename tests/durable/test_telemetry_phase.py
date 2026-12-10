@@ -61,55 +61,104 @@ def test_an_unverified_reference_refuses(tmp_path):
         m.verified_snapshot(tmp_path, {})
 
 
-def _reference(tmp_path, source, dependency):
-    """A reference whose receipt holds the given inventories."""
-    (tmp_path / "snapshot").mkdir()
+def _receipt(tmp_path, **changes):
+    """The receipt of a complete, verified reference run of the parent
+    manifest, with ``changes``."""
+    parent = m.o.manifest()
+    required = [case["id"] for case in parent["cases"]]
+    return {
+        "schema_version": 2,
+        "status": "reference-verified",
+        "complete": True,
+        "required_cases": required,
+        "cases": [{"id": case, "equal": True} for case in required],
+        "reference": parent["reference"],
+        "runtime": m.o.contract.RUNTIME,
+        "manifest_sha256": m.o.sha(m.o.FIXTURES / "manifest.json"),
+        "adapters": parent["adapters"],
+        "source_inventory_sha256": m.o.sha(tmp_path / "source-sha256.json"),
+        "dependency_inventory_sha256": m.o.sha(tmp_path / "dependency-sha256.json"),
+        **changes,
+    }
+
+
+def _reference(tmp_path, source, dependency, *, extra=(), **changes):
+    """A reference whose snapshot holds the inventories' files, the
+    adapters and ``extra``, and whose receipt holds the inventories."""
+    snapshot = tmp_path / "snapshot"
+    adapters = [a["destination"] for a in m.o.manifest()["adapters"].values()]
+    for name in [*source, *dependency, *adapters, *extra]:
+        (snapshot / name).parent.mkdir(parents=True, exist_ok=True)
+        (snapshot / name).write_text("")
     for name, value in (
         ("source-sha256.json", source),
         ("dependency-sha256.json", dependency),
     ):
         (tmp_path / name).write_text(json.dumps(value))
-    (tmp_path / "run.json").write_text(
-        json.dumps(
-            {
-                "status": "reference-verified",
-                "reference": m.o.manifest()["reference"],
-                "runtime": m.o.contract.RUNTIME,
-                "source_inventory_sha256": m.o.sha(tmp_path / "source-sha256.json"),
-                "dependency_inventory_sha256": m.o.sha(
-                    tmp_path / "dependency-sha256.json"
-                ),
-            }
-        )
-    )
+    (tmp_path / "run.json").write_text(json.dumps(_receipt(tmp_path, **changes)))
     return tmp_path
 
 
+SOURCE, DEPENDENCY = {"a.ts": "1" * 64}, {m.RUNNER: "1" * 64}
+
+
 @pytest.mark.parametrize(
-    ("source", "dependency"),
+    "changes",
     [
-        # Empty inventories attest nothing.
-        ({}, {}),
-        # The pinned sources at the manifest's digests, but no runner.
-        ({"a.ts": "1" * 64}, {}),
-        # The runner, but a pinned source missing or at another digest.
-        ({}, {m.RUNNER: "1" * 64}),
-        ({"a.ts": "2" * 64}, {m.RUNNER: "1" * 64}),
+        {"complete": False},
+        {"schema_version": 1},
+        {"cases": []},
+        {"cases": "all"},
+        {"required_cases": []},
+        {"manifest_sha256": "0" * 64},
+        {"adapters": {}},
+        {"runtime": {"node": "v0.0.0"}},
     ],
 )
-def test_an_incomplete_reference_inventory_refuses(tmp_path, source, dependency):
-    reference = _reference(tmp_path, source, dependency)
+def test_an_incomplete_or_foreign_reference_run_refuses(tmp_path, changes):
+    reference = _reference(tmp_path, SOURCE, DEPENDENCY, **changes)
+    with pytest.raises(m.o.EvidenceError, match="Verified pinned reference required"):
+        m.verified_snapshot(reference, SOURCE)
+
+
+def test_a_reference_run_with_an_unequal_case_refuses(tmp_path):
+    reference = _reference(tmp_path, SOURCE, DEPENDENCY)
+    receipt = json.loads((reference / "run.json").read_text())
+    receipt["cases"][-1]["equal"] = False
+    (reference / "run.json").write_text(json.dumps(receipt))
+    with pytest.raises(m.o.EvidenceError, match="Verified pinned reference required"):
+        m.verified_snapshot(reference, SOURCE)
+
+
+@pytest.mark.parametrize(
+    ("source", "dependency", "extra"),
+    [
+        # Empty inventories attest nothing.
+        ({}, {}, ()),
+        # The pinned sources at the manifest's digests, but no runner.
+        (SOURCE, {}, ()),
+        # The runner, but a pinned source missing or at another digest.
+        ({}, DEPENDENCY, ()),
+        ({"a.ts": "2" * 64}, DEPENDENCY, ()),
+        # A snapshot file no inventory lists (code a run could import).
+        (SOURCE, DEPENDENCY, ("node_modules/vitest/dist/unlisted.js",)),
+    ],
+)
+def test_an_incomplete_reference_inventory_refuses(tmp_path, source, dependency, extra):
+    reference = _reference(tmp_path, source, dependency, extra=extra)
     with pytest.raises(m.o.EvidenceError, match="Reference inventory incomplete"):
-        m.verified_snapshot(reference, {"a.ts": "1" * 64})
+        m.verified_snapshot(reference, SOURCE)
 
 
 def test_a_complete_reference_inventory_verifies_each_file(tmp_path, monkeypatch):
     checked = []
     monkeypatch.setattr(m.o, "verify_sources", lambda _, listed: checked.append(listed))
-    source, dependency = {"a.ts": "1" * 64}, {m.RUNNER: "1" * 64}
-    reference = _reference(tmp_path, source, dependency)
-    assert m.verified_snapshot(reference, source) == reference.resolve() / "snapshot"
-    assert checked == [source, dependency]
+    reference = _reference(tmp_path, SOURCE, DEPENDENCY)
+    assert m.verified_snapshot(reference, SOURCE) == reference.resolve() / "snapshot"
+    adapters = {
+        a["destination"]: a["sha256"] for a in m.o.manifest()["adapters"].values()
+    }
+    assert checked == [SOURCE, DEPENDENCY, adapters]
 
 
 # -- a synthetic Vitest run --------------------------------------------------------
@@ -177,6 +226,10 @@ def lines() -> list[dict[str, Any]]:
     ]
 
 
+# Replaced by the fake run's snapshot path.
+SNAPSHOT = "@SNAPSHOT@"
+
+
 def results(status: str = "passed", success: bool = True) -> dict[str, Any]:
     """Vitest's report of the synthetic run: one test per file, titled as
     ``lines`` records it."""
@@ -184,7 +237,7 @@ def results(status: str = "passed", success: bool = True) -> dict[str, Any]:
         "success": success,
         "testResults": [
             {
-                "name": f"/snapshot/packages/durable/{test_file}",
+                "name": f"{SNAPSHOT}/packages/durable/{test_file}",
                 "status": status,
                 "assertionResults": [{"status": status, "title": f"case {index}"}],
             }
@@ -233,7 +286,9 @@ def fake(monkeypatch, tmp_path, *, capture=None, report=None):
         )
         target = next(a for a in command if a.startswith("--outputFile="))
         report_value = results() if report is None else report
-        Path(target.split("=", 1)[1]).write_text(json.dumps(report_value))
+        Path(target.split("=", 1)[1]).write_text(
+            json.dumps(report_value).replace(SNAPSHOT, str(snapshot))
+        )
         return b""
 
     monkeypatch.setattr(m.o, "run", execute)
@@ -336,6 +391,24 @@ def test_an_edited_capture_is_a_mismatch(monkeypatch, tmp_path, edited):
                 for line in lines()
             ],
             None,
+        ),
+        # A pinned file's results from another package.
+        (
+            None,
+            {
+                "success": True,
+                "testResults": [
+                    {
+                        **file,
+                        "name": file["name"].replace(
+                            "packages/durable", "packages/other"
+                        ),
+                    }
+                    if index == 2
+                    else file
+                    for index, file in enumerate(results()["testResults"])
+                ],
+            },
         ),
         # A file without tests, or with a test outside the capture.
         (

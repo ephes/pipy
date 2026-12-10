@@ -229,3 +229,24 @@ def test_spans_sharing_a_descriptor_stay_distinct_targets():
     moved = json.loads(json.dumps(raw))
     moved["recorders"][0]["spans"][2]["parentContext"] = twin["context"]
     assert V["difference"](V["normalize"](raw), V["normalize"](moved))
+
+
+def test_a_shared_descriptor_numbers_the_span_itself():
+    """Swapping the results of two spans sharing a descriptor, while a child
+    stays with the first, is a difference: each span's fact carries the
+    number its relatives name it by."""
+    raw = _raw()
+    first = raw["recorders"][0]["spans"][0]
+    twin = json.loads(json.dumps(first))
+    twin["id"] = "3"
+    twin["context"] = {**twin["context"], "pi-memory-span": "3"}
+    first["attributes"]["outcome"] = "done"
+    twin["attributes"]["outcome"] = "waiting"
+    raw["recorders"][0]["spans"].insert(1, twin)
+    swapped = json.loads(json.dumps(raw))
+    spans = swapped["recorders"][0]["spans"]
+    spans[0]["attributes"]["outcome"], spans[1]["attributes"]["outcome"] = (
+        "waiting",
+        "done",
+    )
+    assert V["difference"](V["normalize"](raw), V["normalize"](swapped))
