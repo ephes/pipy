@@ -81,7 +81,13 @@
         "P18",
         "P19"
       ],
-      "scope": "U61: Usage.cost.totalFromProvider, the LiteLLM overflow pattern, the Zhipu non-retryable usage-limit error, layered SDK retry counts; tool usage settlement"
+      "scope": "U61: Usage.cost.totalFromProvider, the LiteLLM overflow pattern, the Zhipu non-retryable usage-limit error, layered SDK retry counts; tool usage settlement",
+      "status": "repaired",
+      "commits": [
+        "4d889ecaebef44b9911aefa70901c92cb660623e",
+        "6bb406ad49d84b74e1ead5af6874ada416b0ea55",
+        "62970533ccabfc1db04bace723233e1e932879f8"
+      ]
     },
     {
       "id": "DE45c-R3",
@@ -96,6 +102,14 @@
         "P25"
       ],
       "scope": "U45: afterTool on abort results; U47 compaction exclusion evidence"
+    },
+    {
+      "id": "DE45c-R5",
+      "rows": [
+        "P18",
+        "P19"
+      ],
+      "scope": "limits left by DE45c-R2: inner SDK retries from frozen stream options; usage reported by extension tools"
     }
   ],
   "cuts": [
@@ -362,25 +376,27 @@
       {
         "aspect": "provider-reported costs",
         "tests": [
-          "test_product_profiles::test_prepared_recovery_keeps_saved_options_and_actual_price_once"
-        ],
-        "gap": "Usage.cost.totalFromProvider is not carried natively (P19, DE45c-R2)"
+          "test_product_profiles::test_prepared_recovery_keeps_saved_options_and_actual_price_once",
+          "test_de45c_r2_provider_totals::test_a_durable_answer_stores_the_billed_total"
+        ]
       },
       {
         "aspect": "retry limits",
         "tests": [
           "test_de17_generation::test_retry_provider_error_until_budget",
-          "test_ordinary_headless::test_the_ordinary_retry_policy_bounds_the_generation"
+          "test_ordinary_headless::test_the_ordinary_retry_policy_bounds_the_generation",
+          "test_de45c_r2_classifiers::test_every_transport_call_is_one_stored_attempt"
         ],
-        "gap": "inner SDK retries are not counted at the transport (P18, DE45c-R2)"
+        "gap": "inner SDK retries are not applied inside one attempt (P18, DE45c-R5)"
       },
       {
         "aspect": "overflow",
         "tests": [
           "test_compaction_overflow::test_compacts_and_retries_with_the_same_attempt_without_the_error",
-          "test_compaction_overflow::test_treats_a_length_stop_and_silent_overflow_as_ordinary_answers"
-        ],
-        "gap": "the LiteLLM overflow pattern of U61 is not classified (P18, DE45c-R2)"
+          "test_compaction_overflow::test_treats_a_length_stop_and_silent_overflow_as_ordinary_answers",
+          "test_de45c_r2_classifiers::test_overflow_text_matches_the_pinned_cases",
+          "test_de45c_r2_classifiers::test_a_litellm_overflow_compacts_and_retries"
+        ]
       },
       {
         "aspect": "cache/session identity",
@@ -447,6 +463,13 @@
         "wire_attempts": 3,
         "possible_charges": "3: the killed attempt is paid uncertainty; prepares stay 2",
         "observation": "providers 3 for provider-inflight and response-before-receipt, 2 for every other cut"
+      },
+      {
+        "case": "ordinary durable print run under retry.provider.maxRetries (Memory, SQLite with reopen)",
+        "test": "test_de45c_r2_classifiers::test_every_transport_call_is_one_stored_attempt",
+        "wire_attempts": "1 + retries",
+        "possible_charges": "1 + retries",
+        "observation": "every transport call is one stored attempt; no inner retry layer"
       }
     ],
     "live_path": {
@@ -986,6 +1009,14 @@
             "memory",
             "sqlite"
           ]
+        },
+        {
+          "module": "test_de45c_r2_classifiers",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
         }
       ],
       "checks": [
@@ -1016,6 +1047,22 @@
             "test_de17_attempts::test_classification_matches_observed_reopen",
             "test_de17_generation::test_abort_cancels_original_deferred_response"
           ]
+        },
+        {
+          "item": "U61 classifiers: Zhipu usage limit non-retryable, LiteLLM and HTTP 413 overflow (pinned pi-ai 1.5.0 cases)",
+          "tests": [
+            "test_de45c_r2_classifiers::test_overflow_text_matches_the_pinned_cases",
+            "test_de45c_r2_classifiers::test_retry_text_matches_the_pinned_cases",
+            "test_de45c_r2_classifiers::test_the_adapter_keeps_the_label_and_not_the_prose",
+            "test_de45c_r2_classifiers::test_a_durable_generation_takes_no_retry",
+            "test_de45c_r2_classifiers::test_a_litellm_overflow_compacts_and_retries"
+          ]
+        },
+        {
+          "item": "retries counted at the transport: every call is one stored attempt under retry.provider.maxRetries",
+          "tests": [
+            "test_de45c_r2_classifiers::test_every_transport_call_is_one_stored_attempt"
+          ]
         }
       ],
       "differences": [
@@ -1027,16 +1074,10 @@
       ],
       "gaps": [
         {
-          "item": "U61 classifiers: LiteLLM context-overflow pattern and the non-retryable Zhipu usage-limit error",
+          "item": "inner SDK retries (Pi streamOptions.maxRetries) inside one durable attempt",
           "kind": "behavior",
-          "owner": "DE45c-R2",
-          "detail": "Neither pattern is in the native classifiers (provider_retry.py, generation_overflow.py)"
-        },
-        {
-          "item": "layered SDK retries counted at the transport",
-          "kind": "evidence",
-          "owner": "DE45c-R2",
-          "detail": "No test enables an inner provider retry (retry.provider.maxRetries > 0) and counts transport calls"
+          "owner": "DE45c-R5",
+          "detail": "Native resolves the stream settings but applies none and the durable transport makes one attempt; honouring them needs the frozen stream options in the request checkpoint shape"
         }
       ],
       "bridge": [
@@ -1064,6 +1105,10 @@
         {
           "path": "packages/durable/test/spec-usage.test.ts",
           "sha256": "b4fc2d6f2c57ea699054f986ca4028d5f1ea6e362720ea1840470b7c7bc2d49f"
+        },
+        {
+          "path": "packages/durable/test/harness-inbox.test.ts",
+          "sha256": "5984492ab01441be6b2ee26053d148bcda06c8d9e722b164beb153944eea934d"
         }
       ],
       "pi_phases": [
@@ -1117,6 +1162,22 @@
             "sqlite",
             "sqlite-reopen"
           ]
+        },
+        {
+          "module": "test_de45c_r2_provider_totals",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
+        },
+        {
+          "module": "test_de45c_r2_tool_usage",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
         }
       ],
       "checks": [
@@ -1152,21 +1213,33 @@
           "tests": [
             "test_de45c_fork_usage::test_a_fork_starts_with_empty_buckets_and_keeps_its_own_spend"
           ]
+        },
+        {
+          "item": "provider-reported total (Usage.cost.totalFromProvider, U61): OpenRouter billed cost on the answer, in session JSON and in pi.usage",
+          "tests": [
+            "test_de45c_r2_provider_totals::test_openrouter_accounting_matches_the_pinned_cases",
+            "test_de45c_r2_provider_totals::test_canonical_version_5_carries_the_flag_and_estimates_keep_older_bytes",
+            "test_de45c_r2_provider_totals::test_pi_usage_keeps_the_flag_of_a_keys_first_record",
+            "test_de45c_r2_provider_totals::test_a_durable_answer_stores_the_billed_total"
+          ]
+        },
+        {
+          "item": "tool usage settlement: the result carries it and pi.usage.tools adds it per tool in the same commit (harness-inbox.test.ts)",
+          "tests": [
+            "test_de45c_r2_tool_usage::test_tool_usage_is_stored_on_the_result_and_in_the_tools_bucket",
+            "test_de45c_r2_tool_usage::test_two_results_of_one_tool_add_up",
+            "test_de45c_r2_tool_usage::test_after_tool_replaces_the_usage",
+            "test_de45c_r2_tool_usage::test_the_session_file_saves_and_reloads_the_usage"
+          ]
         }
       ],
       "differences": [],
       "gaps": [
         {
-          "item": "provider-reported total (Usage.cost.totalFromProvider, U61)",
+          "item": "usage reported by extension tools",
           "kind": "behavior",
-          "owner": "DE45c-R2",
-          "detail": "No native field or test carries the provider-reported total"
-        },
-        {
-          "item": "tool usage settlement into pi.usage.tools",
-          "kind": "behavior",
-          "owner": "DE45c-R2",
-          "detail": "No native writer records tool usage; test_de45c_fork_usage seeds the tools bucket directly, as Pi's case records it with synthetic charges"
+          "owner": "DE45c-R5",
+          "detail": "The extension tool result has no usage field, so an extension tool cannot report its own spend; native tools and afterTool hooks carry it"
         }
       ],
       "bridge": [

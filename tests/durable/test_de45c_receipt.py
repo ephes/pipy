@@ -145,10 +145,12 @@ def test_verdict_is_open_exactly_when_a_gap_is_listed(pid):
 def test_every_repair_belongs_to_its_rows():
     for repair in REPAIRS.values():
         for pid in repair["rows"]:
-            assert any(gap["owner"] == repair["id"] for gap in ROWS[pid]["gaps"]), (
-                repair["id"],
-                pid,
-            )
+            owned = any(gap["owner"] == repair["id"] for gap in ROWS[pid]["gaps"])
+            # A repaired slice owns no gap any more and names its commits.
+            assert owned == (repair.get("status") != "repaired"), (repair["id"], pid)
+        if repair.get("status") == "repaired":
+            assert repair["commits"], repair
+            assert all(re.fullmatch(r"[0-9a-f]{40}", c) for c in repair["commits"])
 
 
 @pytest.mark.parametrize("pid", list(ROWS))

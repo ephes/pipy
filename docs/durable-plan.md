@@ -229,6 +229,10 @@ owned gaps (three Pi phases invalid on this host, U61, U49, afterTool on
 abort results, overlapping parallel tools, the pending live path), and the
 effect cuts after the intent and after the receipt recover on SQLite and
 JSONL.
+DE45c-R2 repaired P18/P19's behaviour gaps: pi-ai 1.5.0's U61 classifiers
+(labelled at the HTTP edge), retries counted at the transport, provider-
+reported cost totals and tool usage settled into `pi.usage.tools`; inner
+SDK retries and extension-tool usage stay open as DE45c-R5.
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md)
 DE42 has started: `pipy durable tui` drives one store from the ordinary
 terminal UI, painting committed facts through the existing reducer and
