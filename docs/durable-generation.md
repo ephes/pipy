@@ -251,9 +251,9 @@ workspace's settings getter: global settings, plus the project's when the
 saved trust or `defaultProjectTrust` admits it (headless, nothing asks).
 A user message's images (a durable RPC input, DE44n) are sent as the
 ordinary loop sends an `@image:` turn: prepare derives the request's
-attachments from the user message entries that end the context (those
-after the newest answer or tool result entry, a failed or aborted answer
-included), within the per-turn budget, so they ride the turn's first request and a recovered or
+attachments from the user messages that end the final history and are
+inputs placed in the request's run (matched from the end, so an earlier
+run's input sends nothing), within the per-turn budget, so they ride the turn's first request and a recovered or
 retried prepare sends the same ones; a next round's seed carries none, so
 a tool round or a continuation sends only its own. A seed's explicit
 attachments take precedence over the derived ones. Image input is read from

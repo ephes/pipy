@@ -43,7 +43,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from pipy_harness.native.agent.content import ImageContent
-    from pipy_harness.native.agent.messages import AgentUserMessage
+    from pipy_harness.native.agent.messages import AgentMessage, AgentUserMessage
 
 MAX_IMAGE_ATTACHMENTS_PER_TURN: int = 4
 MAX_IMAGE_ATTACHMENT_BYTES: int = 5 * 1024 * 1024
@@ -450,13 +450,24 @@ def image_block_attachments(
 
 
 def turn_image_attachments(
-    inputs: Sequence[AgentUserMessage],
+    history: Sequence[AgentMessage], placed: Sequence[AgentUserMessage]
 ) -> tuple[ProviderImageAttachment, ...]:
     """The attachments of a durable request's turn (DE44n): the images of
-    the turn's ``inputs``, in order, within the ordinary per-turn budget (an
-    image over it is skipped, as the ``@image:`` loader skips a reference).
-    The ordinary loop sends a turn's images with the turn's first request,
-    riding on the latest user message."""
+    the user messages that end ``history`` and are inputs ``placed`` in the
+    request's run, matched from the end (an earlier run's input stops the
+    match, also an equal one), in order, within the ordinary per-turn budget
+    (an image over it is skipped, as the ``@image:`` loader skips a
+    reference). The ordinary loop sends a turn's images with the turn's
+    first request, riding on the latest user message; a tool round and a
+    later turn end with no such message."""
+    from pipy_harness.native.agent.messages import AgentUserMessage
+
+    pool, inputs = list(placed), list[AgentUserMessage]()
+    for message in reversed(tuple(history)):
+        if type(message) is not AgentUserMessage or message not in pool:
+            break
+        pool.remove(message)
+        inputs.insert(0, message)
     kept: list[ProviderImageAttachment] = []
     total = 0
     for message in inputs:

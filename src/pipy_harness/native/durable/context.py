@@ -144,19 +144,18 @@ def _tree(entry: EntryRecord) -> dict[str, Any]:
     return cast(dict[str, Any], entry.to_tree())
 
 
-def turn_inputs(view: ContextView) -> tuple[AgentUserMessage, ...]:
-    """The user messages of the inputs that end ``view`` (DE44n): back to
-    the newest answer or tool result entry, a failed or aborted answer
-    included, though it contributes no message. Their images ride the
-    turn's first request."""
-    found: list[AgentUserMessage] = []
-    for entry, contributed in zip(
-        reversed(view.entries), reversed(view.contributions), strict=True
-    ):
-        if _tree(entry)["kind"] in ("pi.assistant", "pi.tool-result"):
-            break
-        found[:0] = [m for m in contributed if type(m) is AgentUserMessage]
-    return tuple(found)
+def placed_users(
+    view: ContextView, entries: frozenset[int]
+) -> tuple[AgentUserMessage, ...]:
+    """The user messages ``view``'s ``entries`` contribute (DE44n: a run's
+    placed inputs)."""
+    return tuple(
+        message
+        for entry, contributed in zip(view.entries, view.contributions, strict=True)
+        if entry.id in entries
+        for message in contributed
+        if type(message) is AgentUserMessage
+    )
 
 
 def decode_messages(value: object) -> tuple[AgentTranscriptMessage, ...]:

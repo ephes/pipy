@@ -2280,12 +2280,13 @@ session form`), and the updated refusals in `test_ordinary_rpc.py` and
   only as the current turn's `attachments`, riding on the latest user
   message (the ordinary `@image:` route), and the ordinary loop sends them
   with the turn's first request only. Prepare now derives a request's
-  attachments from the user message entries that end its context: those
-  after the newest answer or tool result entry, a failed or aborted answer
-  included (a failed run's answer adds no message to the context, so its
-  input would otherwise ride the next prompt; review round 1; round 2
-  replaced a comparison with the run seed's message, which an equal later
-  input of the same run defeated), within the ordinary per-turn budget (4 images, 16 MiB; an
+  attachments from the user messages that end the final request history
+  and are inputs placed in the request's run (its run document's
+  submissions, a retry's the retried run's), matched from the end, so an
+  earlier run's input stops the match even when equal (a failed or aborted
+  run may leave no answer in the context; review rounds 1–3, simplified in
+  round 4 from walking the context entries), within the ordinary per-turn
+  budget (4 images, 16 MiB; an
   image over it is skipped, as the `@image:` loader skips a reference;
   review round 1), and a next round's seed (tool round, continuation)
   carries none. So the frozen request
@@ -2342,13 +2343,20 @@ session form`), and the updated refusals in `test_ordinary_rpc.py` and
      ordinary loop sends a turn's images, where they were resent on every
      round before (review round 1, kept: `durable-generation.md` already
      promised the ordinary loop's behaviour).
+  7. A generation without a run (a `define_generation` caller outside a
+     product store) derives no user images; product routes always have one.
 - *Review (gpt-6.2-sol, high).* Round 1 (base fb101435): 3 Critical,
   5 Warning; 6 accepted and repaired (a failed run's images resent, the
   blocked images in the hook request, the budget across several inputs,
   decoding before the count, overlong text answering `unavailable`, the
   codec doc), 2 disputed (limit 6; `images: null` is no image, as Pi). Round 2: 1 Critical accepted (equal
   inputs in one run), repaired with the entry boundary above and a
-  regression test.
+  regression test. Round 3: 4 Critical, all accepted (an abort before any
+  content leaves no answer entry; a retry or an overflow compaction stops
+  at its own failed answer entry; an application's assistant message; a
+  history refreshed by agent rendering), repaired with the simpler rule
+  above (the run's own inputs, matched against the final history) and
+  regression tests.
 
 *DE44h blockers after DE44n:*
 

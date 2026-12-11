@@ -285,7 +285,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `get_messages` show them, and the provider receives them as the ordinary
   loop sends an `@image:` turn: as the attachments of the turn's first
   request, so a recovered or retried request sends the same images and a
-  tool round or a later turn sends none. The ordinary image limits refuse
+  tool round, a later turn or the prompt after a failed or aborted run
+  sends none. The ordinary image limits refuse
   before admission (`images: unsupported_or_non_image_type`,
   `images: oversized_image`, `images: attachment_budget_exhausted`;
   malformed blocks `invalid_request`); `images.blockImages` sends the

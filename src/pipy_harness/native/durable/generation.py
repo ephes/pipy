@@ -93,8 +93,8 @@ from .context import (
     ContextView,
     RunCut,
     derive_context,
+    placed_users,
     run_range,
-    turn_inputs,
 )
 from .documents import Doc, define_doc
 from .execution_support import ExecutionSupport
@@ -417,7 +417,7 @@ def _with_system(
     anchors: tuple[ProviderSystemMessage, ...],
     initial: ProviderRequest,
     suffix: str = "",
-    inputs: tuple[AgentUserMessage, ...] = (),
+    placed: tuple[AgentUserMessage, ...] = (),
 ) -> ProviderRequest:
     """Prompt state from this prepare's context, never from an earlier round.
 
@@ -429,8 +429,8 @@ def _with_system(
     ``history`` and are checked against this request's authorized tools like
     transcript anchors (DE21). ``suffix`` is the compaction summary of an
     active imported history (DE41), appended as the ordinary loop does. The
-    images of the turn's ``inputs`` ride as attachments (DE44n), unless the
-    seed has its own.
+    images of the run's ``placed`` inputs that end ``history`` ride as
+    attachments (DE44n), unless the seed has its own.
     """
 
     if anchors:
@@ -451,7 +451,7 @@ def _with_system(
         system_prompt=prompt + suffix,
         messages=history,
         system_messages=anchors,
-        attachments=request.attachments or turn_image_attachments(inputs),
+        attachments=request.attachments or turn_image_attachments(history, placed),
     )
 
 
@@ -471,8 +471,7 @@ def context_request(
     history, anchors, _cutoff, view = _history(tuple(ascending), head)
     if not _answerable(history):
         _fail()
-    summary, inputs = legacy_summary(view), turn_inputs(view)
-    return _with_system(request, history, anchors, request, summary, inputs)
+    return _with_system(request, history, anchors, request, legacy_summary(view))
 
 
 def check_seed_anchors(request: ProviderRequest) -> None:
@@ -1132,6 +1131,10 @@ class _Generation:
             seed, history, anchors, cutoff, view = await _context(
                 tx, initial_seed, current, product=self.catalog is not None
             )
+            from .submissions import run_input_entries
+
+            cid, task_id = current["conversationId"], current["id"]
+            placed = placed_users(view, await run_input_entries(tx._tx, cid, task_id))
             stop = await self._before_request(
                 tx, current, frame, history, view, seed_blocking
             )
@@ -1143,12 +1146,15 @@ class _Generation:
             chosen.extend(
                 (seed, history, anchors, cutoff, session_id, view, state, authority)
             )
+            chosen.append(placed)
             return None
 
         await runtime.commit(capture)
         if not chosen:
             return
-        seed, history, anchors, cutoff, session_id, view, state, authority = chosen
+        seed, history, anchors, cutoff, session_id, view, state, authority, placed = (
+            chosen
+        )
         request, fallback = seed.request, initial_seed.request
         if registry is not None:
             assert source is not None
@@ -1174,7 +1180,7 @@ class _Generation:
                 anchors,
                 fallback,
                 legacy_summary(view),
-                turn_inputs(view),
+                placed,
             ),
             messages=history,
         )

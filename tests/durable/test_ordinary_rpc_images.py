@@ -335,6 +335,39 @@ def test_a_prompt_after_a_failed_image_run_sends_no_earlier_image(
     assert last_user(again) == [{"type": "text", "text": "again"}]
 
 
+def test_a_prompt_after_an_aborted_image_run_sends_none(tmp_path, monkeypatch):
+    """Review round 3: an abort before the provider answers leaves no
+    answer entry; the next run's text-only prompt still sends no image."""
+    monkeypatch.setenv(ENV, "1")
+    wire = VisionWire()
+    use_vision(wire, tmp_path)
+    wire.release.clear()
+    rpc = Ordinary(tmp_path, *BASE, "--no-session")
+    try:
+        prompt = {
+            "id": "p",
+            "type": "prompt",
+            "message": "look",
+            "images": [image(PNG)],
+        }
+        assert ask(rpc, prompt)["success"]
+        assert wire.entered.wait(10)
+        # The abort answers after its run's agent_end.
+        assert ask(rpc, {"id": "a", "type": "abort"})["success"] is True
+        wire.release.set()
+        assert ask(rpc, {"id": "q", "type": "prompt", "message": "again"})["success"]
+        rpc.until(lambda r: r.get("type") == "agent_end")
+        messages = ask(rpc, {"id": "m", "type": "get_messages"})["data"]["messages"]
+    finally:
+        wire.release.set()
+        assert rpc.close() == 0
+    assert [m["role"] for m in messages][:1] == ["user"]
+    aborted, again = wire.calls
+    assert sent_images(aborted) == [sent_image(PNG, "image/png")]
+    assert sent_images(again) == []
+    assert last_user(again) == [{"type": "text", "text": "again"}]
+
+
 def test_inputs_placed_together_keep_the_per_turn_budget(tmp_path, monkeypatch):
     """Review round 1: a steer and a follow-up of four images each start one
     run; as the ordinary loader skips references over the budget, the
@@ -505,6 +538,46 @@ def test_blocked_history_carries_no_user_image():
     assert without_blocked_images((message,)) == (
         AgentUserMessage(ProductContent("look")),
     )
+
+
+def _user(text, *datas):
+    from pipy_harness.native.agent.content import ImageContent, ProductContent
+    from pipy_harness.native.agent.messages import AgentUserMessage
+
+    blocks = tuple(ImageContent(d, "image/png") for d in datas)
+    return AgentUserMessage(ProductContent(text), blocks)
+
+
+@pytest.mark.parametrize(
+    ("history", "placed", "sent"),
+    [
+        # A retried request: a failed answer adds no message.
+        ((("p", PNG),), [("p", PNG)], 1),
+        # An application's answer ends the earlier input's turn.
+        ((("look", PNG), "answer", ("next",)), [("next",)], 0),
+        # An earlier run's equal input, after an abort left no answer.
+        ((("look", PNG), ("look", PNG)), [("look", PNG)], 1),
+        # A run's earlier input before its tool round sends nothing.
+        ((("look", PNG), "answer"), [("look", PNG)], 0),
+    ],
+    ids=["retry", "application-answer", "earlier-equal-input", "tool-round"],
+)
+def test_a_turn_sends_the_images_of_its_runs_inputs_that_end_it(history, placed, sent):
+    """Review round 3: the run's own placed inputs that end the final
+    history, matched from the end."""
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import AgentAssistantMessage
+    from pipy_harness.native.image_attachment import turn_image_attachments
+
+    def message(value):
+        if isinstance(value, str):
+            return AgentAssistantMessage(ProductContent(value))
+        return _user(*value)
+
+    attachments = turn_image_attachments(
+        tuple(message(v) for v in history), tuple(_user(*v) for v in placed)
+    )
+    assert len(attachments) == sent
 
 
 def test_an_overlong_text_with_images_refuses_as_without(tmp_path, monkeypatch):
