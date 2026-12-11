@@ -54,7 +54,7 @@ domains survive. Missing structured content is the canonical
 
 ## Format and validation
 
-The envelope has exactly `codec_version` (known versions 1 to 5) and a nonempty `nodes` array. Node
+The envelope has exactly `codec_version` (known versions 1 to 6) and a nonempty `nodes` array. Node
 zero is the root. Nodes carry closed tags and either scalar values or ordered
 child references. Each reference names a strictly later node and every nonroot
 node has exactly one incoming reference. Unknown versions, tags, fields,
@@ -341,3 +341,14 @@ V5 also adds `AgentToolResultMessage.usage`, Pi `ToolResultMessage.usage`
 `AgentMessageUsage` key present only when set (a stored `null` is refused).
 A result that carries one requires V5; every other result keeps its oldest
 lossless version.
+
+## V6 user message images
+
+`AgentUserMessage.images` is the image blocks of Pi's user `content: [text,
+...images]` (DE44n, a durable RPC input with `images`). V6 adds it to the
+user message schema as a list of `ImageContent` present only when the
+message has an image; a stored empty list is refused. A message with
+images, or any value holding one (a frozen request, an entry), requires
+V6, and forcing V1–V5 refuses rather than dropping them. Every other user
+message keeps its oldest lossless bytes and stored V1–V5 messages decode
+without images; no old arena is rewritten. V6 inherits every V5 field.

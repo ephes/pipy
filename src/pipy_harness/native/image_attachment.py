@@ -381,9 +381,7 @@ def checked_image_blocks(
     """
     from pipy_harness.native.agent.content import ImageContent
 
-    decoded = _decoded_blocks(value)
-    if len(decoded) > max_attachments:
-        raise ImageBlocksRefused(_BUDGET_REASON)
+    decoded = _decoded_blocks(value, max_attachments, max_attachment_bytes)
     total = 0
     for _, mime_type, data in decoded:
         if len(data) > max_attachment_bytes:
@@ -397,12 +395,18 @@ def checked_image_blocks(
     return tuple(ImageContent(text, mime_type) for text, mime_type, _ in decoded)
 
 
-def _decoded_blocks(value: object) -> list[tuple[str, str, bytes]]:
-    """Each block's base64 text, declared type and decoded bytes."""
+def _decoded_blocks(
+    value: object, max_attachments: int, max_attachment_bytes: int
+) -> list[tuple[str, str, bytes]]:
+    """Each block's base64 text, declared type and decoded bytes; the count
+    and a text too long for ``max_attachment_bytes`` refuse before any
+    decoding."""
     if value is None:
         return []
     if type(value) is not list:
         raise ImageBlocksRefused(None)
+    if len(value) > max_attachments:
+        raise ImageBlocksRefused(_BUDGET_REASON)
     decoded: list[tuple[str, str, bytes]] = []
     for block in value:
         if (
@@ -413,6 +417,8 @@ def _decoded_blocks(value: object) -> list[tuple[str, str, bytes]]:
             or type(block["mimeType"]) is not str
         ):
             raise ImageBlocksRefused(None)
+        if len(block["data"]) > 4 * (max_attachment_bytes // 3 + 1):
+            raise ImageBlocksRefused(_OVERSIZED_REASON)
         try:
             data = base64.b64decode(block["data"], validate=True)
         except ValueError:
@@ -444,28 +450,39 @@ def image_block_attachments(
 
 
 def turn_image_attachments(
-    history: Sequence[AgentMessage],
+    history: Sequence[AgentMessage], run: Sequence[AgentMessage] = ()
 ) -> tuple[ProviderImageAttachment, ...]:
     """The attachments of a durable request's turn (DE44n): the images of
-    the user messages that end ``history`` as a provider sees it (failed or
-    aborted answers skipped), in order. The ordinary loop sends a turn's
-    images with the turn's first request, riding on the latest user
-    message; a tool round and a later turn send none."""
-    from pipy_harness.native.agent.messages import (
-        AgentUserMessage,
-        provider_replay_messages,
-    )
+    the user messages that end ``history``, in order, within the ordinary
+    per-turn budget (an image over it is skipped, as the ``@image:`` loader
+    skips a reference). ``run`` is the run seed's messages: when its input
+    is among them, the messages before it belong to an earlier run (one
+    that failed leaves no answer in the history) and send nothing. The
+    ordinary loop sends a turn's images with the turn's first request,
+    riding on the latest user message; a tool round and a later turn send
+    none."""
+    from pipy_harness.native.agent.messages import AgentUserMessage
 
     trailing: list[AgentUserMessage] = []
-    for message in reversed(provider_replay_messages(tuple(history))):
+    for message in reversed(tuple(history)):
         if type(message) is not AgentUserMessage:
             break
         trailing.insert(0, message)
-    return tuple(
-        attachment
-        for message in trailing
-        for attachment in image_block_attachments(message.images)
-    )
+    first = run[-1] if run else None
+    if type(first) is AgentUserMessage and first in trailing:
+        # The last equal message: an earlier run may have sent the same.
+        trailing = trailing[len(trailing) - 1 - trailing[::-1].index(first) :]
+    kept: list[ProviderImageAttachment] = []
+    total = 0
+    for message in trailing:
+        for attachment in image_block_attachments(message.images):
+            if (
+                len(kept) < MAX_IMAGE_ATTACHMENTS_PER_TURN
+                and total + attachment.byte_count <= MAX_TOTAL_IMAGE_ATTACHMENT_BYTES
+            ):
+                kept.append(attachment)
+                total += attachment.byte_count
+    return tuple(kept)
 
 
 def _display_label(raw: str) -> str:

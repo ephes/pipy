@@ -73,9 +73,11 @@ class VisionWire:
     """An Anthropic Messages fixture wire; ``tool_first`` answers the first
     request with one ``ls`` call."""
 
-    def __init__(self, *, tool_first: bool = False) -> None:
+    def __init__(self, *, tool_first: bool = False, fail_first: int = 0) -> None:
         self.calls: list[dict] = []
         self.tool_first = tool_first
+        # The first request answers this HTTP status (0: none).
+        self.fail_first = fail_first
         self.entered = threading.Event()
         self.release = threading.Event()
         self.release.set()
@@ -84,6 +86,9 @@ class VisionWire:
         self.calls.append(json.loads(json.dumps(kwargs["body"])))
         self.entered.set()
         assert self.release.wait(10)
+        if self.fail_first and len(self.calls) == 1:
+            error = {"type": "error", "error": {"type": "x", "message": "fixture"}}
+            return JsonResponse(self.fail_first, error)
         if self.tool_first and len(self.calls) == 1:
             content = [{"type": "tool_use", "id": "toolu_1", "name": "ls", "input": {}}]
             stop = "tool_use"
@@ -281,6 +286,85 @@ def test_steer_and_follow_up_keep_their_images(tmp_path, monkeypatch, flags):
     ]
 
 
+def test_a_retried_request_sends_the_images_again(tmp_path, monkeypatch):
+    """A retryable failure re-sends the turn's request with its images."""
+    monkeypatch.setenv(ENV, "1")
+    wire = VisionWire(fail_first=503)
+    use_vision(wire, tmp_path)
+    rpc = Ordinary(tmp_path, *BASE, "--no-session")
+    try:
+        prompt = {
+            "id": "p",
+            "type": "prompt",
+            "message": "look",
+            "images": [image(PNG)],
+        }
+        assert ask(rpc, prompt)["success"]
+        rpc.until(lambda r: r.get("type") == "agent_end" and not r["willRetry"])
+    finally:
+        assert rpc.close() == 0
+    failed, retried = wire.calls
+    assert sent_images(failed) == sent_images(retried) == [sent_image(PNG, "image/png")]
+
+
+def test_a_prompt_after_a_failed_image_run_sends_no_earlier_image(
+    tmp_path, monkeypatch
+):
+    """Review round 1: the failed answer is skipped on the wire, but the
+    images belong to the failed run's turn, not to the next prompt."""
+    monkeypatch.setenv(ENV, "1")
+    wire = VisionWire(fail_first=400)
+    use_vision(wire, tmp_path)
+    rpc = Ordinary(tmp_path, *BASE, "--no-session")
+    try:
+        prompt = {
+            "id": "p",
+            "type": "prompt",
+            "message": "look",
+            "images": [image(PNG)],
+        }
+        assert ask(rpc, prompt)["success"]
+        rpc.until(lambda r: r.get("type") == "agent_end")
+        assert ask(rpc, {"id": "q", "type": "prompt", "message": "again"})["success"]
+        rpc.until(lambda r: r.get("type") == "agent_end")
+    finally:
+        assert rpc.close() == 0
+    failed, again = wire.calls
+    assert sent_images(failed) == [sent_image(PNG, "image/png")]
+    assert sent_images(again) == []
+    assert last_user(again) == [{"type": "text", "text": "again"}]
+
+
+def test_inputs_placed_together_keep_the_per_turn_budget(tmp_path, monkeypatch):
+    """Review round 1: a steer and a follow-up of four images each start one
+    run; as the ordinary loader skips references over the budget, the
+    request carries the first four."""
+    monkeypatch.setenv(ENV, "1")
+    wire = VisionWire()
+    use_vision(wire, tmp_path)
+    wire.release.clear()
+    rpc = Ordinary(tmp_path, *BASE, "--no-session")
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "first"})["success"]
+        assert wire.entered.wait(10)
+        for kind, data in (("steer", PNG), ("follow_up", JPEG)):
+            mime = "image/png" if data == PNG else "image/jpeg"
+            command = {
+                "id": kind,
+                "type": kind,
+                "message": kind,
+                "images": [image(data, mime)] * 4,
+            }
+            assert ask(rpc, command)["data"]["disposition"] == "queued"
+        wire.release.set()
+        rpc.until(ends(2))
+    finally:
+        wire.release.set()
+        assert rpc.close() == 0
+    _first, placed = wire.calls
+    assert sent_images(placed) == [sent_image(PNG, "image/png")] * 4
+
+
 TOO_LARGE = base64.b64encode(
     PNG_BYTES + bytes(MAX_IMAGE_ATTACHMENT_BYTES - len(PNG_BYTES) + 1)
 ).decode()
@@ -297,6 +381,7 @@ NEAR_LIMIT = base64.b64encode(
         ([{"type": "text", "text": "x"}], "invalid_request"),
         ([{"type": "image", "data": PNG}], "invalid_request"),
         ([image("%%%not base64%%%")], "invalid_request"),
+        ([image(PNG)] * 50, "images: attachment_budget_exhausted"),
         ([image(PNG, "image/jpeg")], "images: unsupported_or_non_image_type"),
         ([image("aGk=")], "images: unsupported_or_non_image_type"),
         (
@@ -360,6 +445,39 @@ def test_block_images_sends_the_placeholder_and_stores_the_images(
         {"type": "text", "text": f"look\n{BLOCKED_IMAGE_PLACEHOLDER}"}
     ]
     assert user_messages(messages) == [[{"type": "text", "text": "look"}, image(PNG)]]
+
+
+def test_blocked_history_carries_no_user_image():
+    """Review round 1: with ``images.blockImages`` the request the hooks see
+    holds no user image block either."""
+    from pipy_harness.native.agent.content import ImageContent, ProductContent
+    from pipy_harness.native.agent.messages import (
+        AgentUserMessage,
+        without_blocked_images,
+    )
+
+    message = AgentUserMessage(
+        ProductContent("look"), (ImageContent(PNG, "image/png"),)
+    )
+    assert without_blocked_images((message,)) == (
+        AgentUserMessage(ProductContent("look")),
+    )
+
+
+def test_an_overlong_text_with_images_refuses_as_without(tmp_path, monkeypatch):
+    """Review round 1: the same refusal with and without images."""
+    monkeypatch.setenv(ENV, "1")
+    wire = VisionWire()
+    use_vision(wire, tmp_path)
+    rpc = Ordinary(tmp_path, *BASE, "--no-session")
+    long = "x" * (256 * 1024 + 1)
+    try:
+        for images in ([], [image(PNG)]):
+            command = {"id": "p", "type": "prompt", "message": long, "images": images}
+            assert ask(rpc, command)["error"] == "invalid_request"
+    finally:
+        assert rpc.close() == 0
+    assert wire.calls == []
 
 
 def test_inspection_and_reports_carry_no_image_data(tmp_path, monkeypatch, capsys):

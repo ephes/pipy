@@ -2251,7 +2251,10 @@ as `[text, image, image]`, the Anthropic wire's user message carries both
 after the text, a later turn sends none and a reopened store replays the
 same keyed rows without a provider call; a tool round's request carries
 none; a steer and a follow-up keep their images and, placed at one
-boundary, both ride the run's latest user message; eleven malformed or
+boundary, both ride the run's latest user message, within the per-turn
+budget; a retryable failure sends the images again with the retried
+request, a prompt after a failed image run sends none; an overlong text
+refuses `invalid_request` with or without images; twelve malformed or
 over-limit values refuse on `prompt`, `steer` and `follow_up` before
 admission and an empty list is no image; `images.blockImages` sends the
 placeholder line and keeps the stored images; `pipy durable inspect`
@@ -2277,9 +2280,13 @@ session form`), and the updated refusals in `test_ordinary_rpc.py` and
   only as the current turn's `attachments`, riding on the latest user
   message (the ordinary `@image:` route), and the ordinary loop sends them
   with the turn's first request only. Prepare now derives a request's
-  attachments from the user messages that end its context (failed and
-  aborted answers skipped, as the adapters skip them), and a next round's
-  seed (tool round, continuation) carries none. So the frozen request
+  attachments from the user messages that end its context, from the run
+  seed's input on when it is among them (a failed run leaves no answer in
+  the context, so its input would otherwise ride the next prompt; review
+  round 1), within the ordinary per-turn budget (4 images, 16 MiB; an
+  image over it is skipped, as the `@image:` loader skips a reference;
+  review round 1), and a next round's seed (tool round, continuation)
+  carries none. So the frozen request
   holds the images, a recovered or retried prepare derives the same ones,
   and nothing is resent on a tool round or a later turn. Pi instead keeps
   user images in every later request's history; sending them there would
@@ -2292,8 +2299,10 @@ session form`), and the updated refusals in `test_ordinary_rpc.py` and
   skips one bad reference, an RPC input is refused whole with the loader's
   label (`images: <label>`; a value that is no list of blocks, or not
   strict base64, `invalid_request`), so nothing is admitted that is not
-  sent. Pi resizes prompt images (`processImage`) and turns a failure into
-  a hint; pipy's ordinary route has no such step, so none is added.
+  sent. The count and a base64 text too long for 5 MiB refuse before any
+  decoding (review round 1). Pi resizes prompt images (`processImage`)
+  and turns a failure into a hint; pipy's ordinary route has no such
+  step, so none is added. `images: null` is no image, as in Pi.
 - *Both durable RPC routes.* The check lives in the shared
   `DurableRpcServer`, so `pipy durable rpc` admits images too. A resend of
   a committed string `id` skips the check, as the other input checks.
@@ -2304,6 +2313,9 @@ session form`), and the updated refusals in `test_ordinary_rpc.py` and
   (the `@image:` turn's attachments after the text, Anthropic shape
   asserted on the wire). `automation-rpc.md` now says so; forwarding them
   on the non-durable server is ordinary-RPC work outside DE44.
+- *`images.blockImages`* also leaves the user messages' image blocks out
+  of the request the `beforeProviderRequest` hooks and a deferred provider
+  see (review round 1), besides the turn's placeholder line.
 - *Privacy (DE39).* Inspection stays metadata-only and report lines
   content-free (asserted for the image bytes, their base64 and its hex
   form); `get_messages`, events and the viewer carry the base64 as Pi's
@@ -2312,7 +2324,8 @@ session form`), and the updated refusals in `test_ordinary_rpc.py` and
 - *Limits (documented, not handled).*
   1. The images of several inputs that start one run (a steer and a
      follow-up placed at one boundary) all ride its latest user message,
-     in order; Pi sends each with its own message.
+     in order, at most the per-turn budget (the rest are stored but not
+     sent); Pi sends each with its own message.
   2. Adapters that render no user attachments (OpenAI Completions and the
      others the ordinary `@image:` route does not reach) send the text
      only, as the ordinary route; a model whose catalog row has no image
@@ -2322,6 +2335,11 @@ session form`), and the updated refusals in `test_ordinary_rpc.py` and
      `submit` (async also `steer`/`follow_up`) without the RPC's limits
      check; the terminal shows such a message's text only.
   5. A store holding a user image cannot be reverse migrated.
+  6. A seed's explicit attachments (`define_generation` callers; no
+     product route sets them) now ride the first round only, as the
+     ordinary loop sends a turn's images, where they were resent on every
+     round before (review round 1, kept: `durable-generation.md` already
+     promised the ordinary loop's behaviour).
 
 *DE44h blockers after DE44n:*
 

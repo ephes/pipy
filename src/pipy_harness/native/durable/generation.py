@@ -448,7 +448,8 @@ def _with_system(
         messages=history,
         system_messages=anchors,
         # DE44n: a turn's images ride its first request, as the ordinary loop.
-        attachments=request.attachments or turn_image_attachments(history),
+        attachments=request.attachments
+        or turn_image_attachments(history, initial.messages),
     )
 
 

@@ -572,14 +572,18 @@ def without_blocked_images(
 
     In every tool result each image becomes the text
     :data:`BLOCKED_IMAGE_PLACEHOLDER`, and of consecutive text blocks with
-    that text only the first is kept (also a text the tool wrote). The
-    stored history is not changed.
+    that text only the first is kept (also a text the tool wrote). A user
+    message's image blocks (DE44n) are left out: its turn's attachments
+    carry them, and their placeholder line is the turn's
+    (:func:`with_user_images_blocked`). The stored history is not changed.
     """
 
     blocked = tuple(
         _with_images_blocked(message)
         if isinstance(message, AgentToolResultMessage)
         and tool_result_images(message.blocks)
+        else replace(message, images=())
+        if isinstance(message, AgentUserMessage) and message.images
         else message
         for message in messages
     )

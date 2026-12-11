@@ -522,9 +522,14 @@ class DurableRpcServer:
             return
         else:
             # DE44n: Pi's ``content: [text, ...images]``.
-            content = (
-                AgentUserMessage(ProductContent(message), images) if images else message
-            )
+            content: str | AgentUserMessage = message
+            if images:
+                try:
+                    content = AgentUserMessage(ProductContent(message), images)
+                except (TypeError, ValueError):
+                    # As the product refuses the same text without images.
+                    self._respond_error(cid, command, "invalid_request")
+                    return
             if command == "prompt":
                 self._call(
                     lambda: self._prompt(

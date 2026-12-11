@@ -140,9 +140,10 @@ The user message stores the images after its text, as Pi does: events and
 "data", "mimeType"}, ...]`, and a queued input keeps them in its inbox
 item. The provider receives them as the ordinary loop sends an `@image:`
 turn: as the attachments of the turn's first request, riding on its
-latest user message; a tool round and a later turn send none, and the
-images of several inputs that start one run (a steer and a follow-up
-placed at one boundary) all ride the latest one, in order. A request is
+latest user message; a tool round and a later turn send none (also after
+a failed run), and the images of several inputs that start one run (a
+steer and a follow-up placed at one boundary) all ride the latest one, in
+order, up to the per-turn budget of 4 images and 16 MiB. A request is
 derived from the stored context, so a recovered or retried request sends
 the same images once. With `images.blockImages` the request carries the
 placeholder line instead; the stored message keeps its images. Inspection
