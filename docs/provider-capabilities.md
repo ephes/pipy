@@ -60,7 +60,12 @@ JSON `POST <baseUrl>/systemone` per call, buffered, no retry, redirects
 refused, cancellation through the shared cancellable opener; offline
 evidence in `tests/test_native_system_one_classifier.py` (recorded wire
 requests and local HTTP servers), no live proof yet. Image generation:
-not yet (DE38b3). See [durable tools](durable-tools.md#classifier-transport-de38b2).
+OpenRouter only, API `openrouter-images`, one JSON `POST
+<baseUrl>/chat/completions` per call with image output, buffered, no
+retry, redirects refused, the same cancellation; offline evidence in
+`tests/test_native_openrouter_images.py`, no live proof yet. See
+[durable tools](durable-tools.md#classifier-transport-de38b2) and
+[image transport](durable-tools.md#image-transport-de38b3).
 
 ## Evidence index
 

@@ -144,14 +144,16 @@ def test_the_three_types_and_their_rows():
     assert judge().reference == "acme/judge"
 
 
-def test_the_builtin_catalog_has_openrouters_classifier_row_and_no_image_rows_yet(
-    tmp_path,
-):
-    """b2 adds OpenRouter's System One row; b3 adds the image rows, the
-    reads already answer the empty list. Without OpenRouter auth the
-    classifier row is not available."""
+def test_the_builtin_catalog_has_openrouters_classifier_and_image_rows(tmp_path):
+    """b2 adds OpenRouter's System One row, b3 its image-generating rows.
+    Without OpenRouter auth neither is available."""
     value = TypedModelCatalog(real_state(tmp_path))
-    assert value.models_of_type("image") == []
+    assert [row.reference for row in value.models_of_type("image")] == [
+        "openrouter/black-forest-labs/flux.2-pro",
+        "openrouter/google/gemini-2.5-flash-image",
+        "openrouter/google/gemini-3-pro-image",
+        "openrouter/openai/gpt-5-image",
+    ]
     assert [row.reference for row in value.models_of_type("classifier")] == [
         "openrouter/~typesafe/jev-latest"
     ]

@@ -6,7 +6,8 @@ assigns implementation and evidence. DE38a1 is done
 ([decisions](#de38a1-decisions-2026-12-11)), DE38a2 is done
 ([decisions](#de38a2-decisions-2026-12-11)), DE38b1 is done on its branch
 ([decisions](#de38b1-decisions-2026-12-11)), DE38b2 is done on its branch
-([decisions](#de38b2-decisions-2026-12-11)), DE38b4 is done on its branch
+([decisions](#de38b2-decisions-2026-12-11)), DE38b3 is done on its branch
+([decisions](#de38b3-decisions-2026-12-11)), DE38b4 is done on its branch
 ([decisions](#de38b4-decisions-2026-12-11)), DE38b5 is done on its branch
 ([decisions](#de38b5-decisions-2026-12-11)); the other slices are OPEN.
 See the [DE38 work order](2026-10-19-durable-execution-plan.md#milestone-c-full-workflows-python-codemode-and-host-facilities),
@@ -76,7 +77,7 @@ assignment and starts OPEN.
 | DE38a2 | Typed model catalog, public projection and three read globals | a1 | Done (branch `durable-de38a2-1211`) |
 | DE38b1 | Classifier and image operations through a typed host port, validation and injected provider | a2 | Done (branch `durable-de38b1-1211`) |
 | DE38b2 | Native classifier transport and typed rows for capable OpenRouter models | b1 | Done (branch `durable-de38b2-1211`) |
-| DE38b3 | Native image-generation transport and typed rows for capable OpenRouter models | b1 | OPEN |
+| DE38b3 | Native image-generation transport and typed rows for capable OpenRouter models | b1 | Done (branch `durable-de38b3-1211`) |
 | DE38b4 | Execution usage in the nested receipt and conversation ledger | DE24/25 keyed settlement, b1 result contract | Done (branch `durable-de38b4-1211`) |
 | DE38b5 | Route the two paid globals to hidden children, with shared admission, concurrent owned-child dispatch and cancellation | a1, b1, b4, DE36, DE37 result mapping | Done (branch `durable-de38b5-1211`) |
 | DE38b6 | Recovery cuts, call details and generated-image note through the real guest | b5, DE37 atomic result and output | OPEN |
@@ -843,6 +844,129 @@ has both; a limit) and, again, the `models.json` load failure (host
 semantics). Stopped after round 6: the remaining findings are contrived
 spellings outside the threat model or host semantics, so returns have
 diminished.
+
+## DE38b3 decisions (2026-12-11)
+
+DE38b3 delivers the image half of decision 4: the OpenRouter image
+transport (`providers/openrouter_images.py`, Pi pi-ai
+`api/openrouter-images.ts`), its registration in the host's port
+(`model_operation_hosts.py`, Pi `providers/openrouter.ts`
+`images: {"openrouter-images"}`) and the registered OpenRouter image rows
+(`catalog_types.BUILTIN_IMAGE_MODEL_ROWS`). No durable host binding (c1).
+Decisions the worker took:
+
+1. **Four registered rows, apart from chat rows.** `black-forest-labs/flux.2-pro`
+   (images only), `google/gemini-2.5-flash-image`,
+   `google/gemini-3-pro-image` and `openai/gpt-5-image` (images and text),
+   api `openrouter-images`, base URL `https://openrouter.ai/api/v1`, in Pi's
+   catalog order with the input/output modalities and costs of Pi's
+   generated OpenRouter catalog (the pin carries no generated data; the
+   values are those of the hydrated `openrouter.json`, whose System One row
+   matches b2's). Hand-authored and smaller than Pi's table, as b2's
+   classifier row: FLUX.2 Pro and Gemini 3 Pro Image are the rows Pi's own
+   tests name. They are `NativeImageModelSpec` rows of the image type; a
+   chat row that accepts images stays a chat row (`image-model-data.test.ts`),
+   so `models.generate_images` with a chat id is the lookup error and a
+   classifier call with an image id too, before any request. Pi's
+   `inputLimits` (image resizing for the conversation model's `read`
+   tool) is not part of an image row here.
+2. **Shared, not duplicated (simpler design for b2 and b3).** Everything
+   besides wire shape and parsing moved from `providers/system_one.py` to
+   `model_operation_replies.py` unchanged, parameterized by the
+   transport's error label: the request headers from the host's auth
+   (Pi's order), the one POST (`post_json`), the reply checks
+   (`reply_object`: redirect refused, `formatProviderError` text, JSON
+   object), the single credential-echo rule of b2 decision 6
+   (`credential_forms`, `canonical`, `carries`, `refuse_echo`), the error
+   texts and the token count. `model_operation_hosts._ConfiguredEndpoint`
+   now serves both operations from one endpoint/key snapshot per call
+   (b2 decision 3); OpenRouter is registered for both. The one behaviour
+   added to the shared code: `post_json` sends nothing when the call is
+   already cancelled (Pi's SDK refuses an aborted signal before fetching;
+   until now only the port checked it, a transport used alone sent).
+3. **Request as Pi's `buildParams`.** `POST <baseUrl>/chat/completions`
+   (the OpenAI SDK's path; the base URL is the trusted row's or the
+   provider's `models.json`/registered `baseUrl`, never the script's) with
+   `{model, messages: [{role: "user", content}], stream: false,
+   modalities}`: the input in order, text parts with unpaired surrogates
+   dropped (`sanitizeSurrogates`), images as `image_url` data URLs;
+   `["image", "text"]` when the row's output holds text, else `["image"]`.
+   Headers are b2's (identity, bearer key, content type, configured and
+   model headers).
+4. **Output as Pi's parse.** The first choice's non-empty string `content`
+   is a text block, then each `images` entry whose URL (a string or
+   `{url}`) fully matches `data:([^;]+);base64,(.+)` is an image block
+   `{type, mimeType, data}`, in reply order; other URLs are skipped. `id`
+   becomes `responseId`; `usage` (Pi `parseUsage`: cached tokens are
+   cache reads, less the reported cache writes; input is the rest of the
+   prompt; priced from the row's base rates; `totalFromProvider` false).
+   Response id and usage are set before the choices are read, as in Pi,
+   so a malformed reply keeps the billed usage. No first choice (or a
+   falsy one), `images` absent or `null` (or a string, which Pi iterates
+   by character) is an empty success. Where Pi's read throws (no
+   `choices` list, a first choice that is not an object or has no message
+   object, `images` that cannot be iterated) the result is the error
+   `OpenRouter Images API returned an unexpected response`.
+5. **Errors, redirect, retry, cancellation: b2's.** `OpenRouter Images API
+   error (<status>): <trimmed body>` (or `redirect refused`, or
+   `... returned <status>`), `OpenRouter Images API returned invalid
+   JSON`, `OpenRouter Images API request failed: <reason>`, `This
+   operation was aborted`; `aborted` once the call's `cancel` is set. One
+   POST: a 429, 5xx or dropped connection is an error result, never sent
+   again, and the transport is not a `ProviderPort`, so no chat retry path
+   can repeat it (b2 decision 8). The echo rule covers every text the
+   result keeps: the text block, each image's MIME type and data (base64
+   has no backslash, so the check stays one linear scan of each), the
+   response id and the usage.
+6. **Declared differences.** No retry (Pi's `retryProviderRequest`); a
+   600-second socket timeout per operation (the OpenAI SDK's default
+   request timeout, which Pi keeps; b2's 300 seconds would cut a slow
+   image model Pi waits for); error texts with the label and the trimmed
+   body (Pi composes the SDK's error object: `<status>: <error JSON>` or
+   the SDK's message); a token count must be a whole number (Pi coerces
+   `"12"` and keeps fractions; native counts 0); an `images` entry that is
+   not an object and a `url` that is not a string are skipped (Pi throws
+   on a null entry and on a non-string `url`); a `usage` that is not an
+   object is none (Pi prices a truthy non-object as zero usage). Pi's
+   `onPayload`/`onResponse` hooks have no native counterpart.
+7. **Fixtures.** The two new modules are product sources: every comparison
+   closure that lists `providers/system_one.py` lists them; the manifests
+   are rehashed. No codemode module version bump: nothing in the guest,
+   start or journal changed.
+
+### Pi's cases and the native tests
+
+All in `tests/test_native_openrouter_images.py`, through
+`generate_images_call` and the host's port with the registered rows where
+the case allows (fake `OperationHTTP` recording every request), the
+transport alone for rows the catalog does not hold, and local HTTP
+servers through `UrllibOperationHTTP` for redirect, cancellation and
+single dispatch. The fakes and servers are shared with b2's tests
+(`tests/model_operation_http_support.py`). b3 has no storage-backed path;
+Memory/SQLite and crash cuts of a paid child are b5/b6's.
+
+| Pi case or contract | Native test |
+| --- | --- |
+| `openrouter-images.test.ts` returns text plus images in final output (`stream: false`, both modalities, text part) | `test_the_output_is_text_then_images_in_reply_order`, `test_the_real_transport_posts_once_and_parses_the_images` |
+| image-only models must not request text output | `test_an_image_only_model_asks_for_images_only` |
+| passes through abort signal and returns aborted result | `test_a_call_already_cancelled_sends_nothing`, `test_a_cancel_during_the_request_aborts_it`, `test_a_cancel_after_the_reply_still_aborts`, `test_a_cancel_closes_the_real_request_while_the_server_holds_it` |
+| `provider-error-body-passthrough.test.ts` (images): status and body reason surface | `test_provider_errors_are_error_results_after_exactly_one_request` (8) |
+| `image-model-data.test.ts` / `images-models.test.ts`: image rows apart from chat rows, one id with both | `test_the_registered_openrouter_image_rows`, `test_image_rows_stay_apart_from_chat_rows_that_accept_images`, `tests/test_native_catalog_types.py::test_the_builtin_catalog_has_openrouters_classifier_and_image_rows` |
+| `buildParams` (mixed input in order, data URLs, trusted endpoint, `sanitizeSurrogates`, headers) | `test_mixed_text_and_image_input_goes_out_as_one_user_message_in_order` (forged URL/headers/API ignored), `test_lone_surrogates_are_dropped_from_text_parts`, `test_configured_and_resolved_headers_go_out_after_the_auth_header` |
+| output parse (MIME/base64, order, skipped URLs, empty choices) | `test_only_well_formed_data_urls_become_images_in_order`, `test_no_choice_or_no_images_is_an_empty_success` (4), `test_extra_choices_are_ignored` |
+| `parseUsage` | `test_usage_is_parsed_as_pi_does`, `test_absent_or_malformed_usage` (5), `test_a_malformed_payload_keeps_the_billed_usage` |
+| malformed payload | `test_a_malformed_payload_is_an_error_result` (8) |
+| cross-origin redirect refused, target gets no request; no duplicate dispatch | `test_a_redirect_reply_is_a_provider_error` (5), `test_a_cross_origin_redirect_is_refused_and_its_target_gets_no_request` (5), `test_a_retryable_status_is_never_sent_again` (4), `test_a_dropped_connection_is_never_sent_again` (b2's equivalents in `tests/test_native_system_one_classifier.py`) |
+| configured auth, credentials | `test_absent_auth_sends_nothing`, `test_a_configured_provider_whose_key_does_not_resolve_sends_nothing`, `test_the_key_comes_from_the_host_auth_store_at_each_call`, `test_a_configured_base_url_moves_the_endpoint_with_its_credentials`, `test_no_credential_reaches_any_outcome` (11 outcomes), `test_an_echo_in_the_output_keeps_the_billed_usage` |
+| unsupported provider or API | `test_an_unsupported_provider_gets_the_ports_error_without_a_request`, `test_a_row_of_another_image_api_is_refused_before_sending`, `test_a_row_without_a_base_url_is_refused_before_sending` |
+
+Limits: no live provider call (c2's probe); four built-in rows and no
+`models.json` way to add another (DE38a2 decision 4); the durable host
+does not bind the port yet (c1); no retry by design; image bytes are not
+decoded or checked (Pi keeps the data URL's text as it is); the reply is
+read whole without a size bound, as chat replies are; a cancel during a
+stalled connect or TLS handshake waits for the socket timeout; the
+credential-echo rule's limits are b2's (decision 6 and its limits).
 
 ## DE38b4 decisions (2026-12-11)
 

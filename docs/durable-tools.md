@@ -1560,9 +1560,9 @@ models.get_model_of_type("image", "openrouter", "some/model")  # or None
   Chat rows are the merged catalog's rows (built-in, `models.json`,
   extension providers); image-generation and classifier rows are their
   own types (`NativeImageModelSpec`, `NativeClassifierModelSpec`), so a
-  chat model that accepts images stays a chat row. No built-in image or
-  classifier row exists yet: DE38b2/b3 add the OpenRouter ones, and until
-  then those lists are empty.
+  chat model that accepts images stays a chat row. The built-in rows are
+  OpenRouter's: one classifier row (DE38b2) and four image-generating
+  rows (DE38b3).
 - **Reads.** Lists keep catalog order. `provider` filters and the lookup
   match provider and id exactly (the CLI's model lookup folds case; these
   reads do not). Available means the provider has configured auth (a
@@ -1607,7 +1607,8 @@ context)` are the two paid model operations of durable codemode scripts
 what each one runs below its hidden child (DE38b5 routes the two globals
 to hidden children, see [paid model calls](#paid-model-calls-de38b5);
 DE38b2 adds the OpenRouter classifier transport, see
-[classifier transport](#classifier-transport-de38b2), b3 the image one;
+[classifier transport](#classifier-transport-de38b2), DE38b3 the image
+one, see [image transport](#image-transport-de38b3);
 a child's usage is charged under
 its internal name when it settles, see
 [nested call usage](#nested-call-usage-de38b4)):
@@ -1741,10 +1742,66 @@ result = classify_call(
   `Provider <name> does not support classification` without a request.
 
 The HTTP boundary (`model_operation_http.py`: `OperationHTTP`, the
-redirect-refusing `UrllibOperationHTTP`) is shared with the image
-transport (DE38b3); tests inject a recording fake. Tests:
+redirect-refusing `UrllibOperationHTTP`) and the request, reply,
+credential and error rules (`model_operation_replies.py`) are shared with
+the image transport (DE38b3); tests inject a recording fake. Tests:
 `tests/test_native_system_one_classifier.py`. See the
 [work order](specs/2026-12-09-durable-de38-slices.md#de38b2-decisions-2026-12-11).
+
+## Image transport (DE38b3)
+
+The host's model operations port generates images through OpenRouter's
+chat completions endpoint with image output (Pi pi-ai
+`api/openrouter-images.ts` and `providers/openrouter.ts`). The built-in
+typed catalog holds four image rows, available when OpenRouter has
+configured auth: `openrouter/black-forest-labs/flux.2-pro` (images
+only), `openrouter/google/gemini-2.5-flash-image`,
+`openrouter/google/gemini-3-pro-image` and `openrouter/openai/gpt-5-image`
+(images and text). They are image rows, not chat rows: an OpenRouter chat
+model that accepts images is still only a chat model, and
+`models.generate_images` cannot reach it.
+
+```python
+operations = host_model_operations(catalog_state, identity=client_identity)
+result = generate_images_call(
+    {"provider": "openrouter", "id": "google/gemini-3-pro-image"},
+    {"input": [{"type": "text", "text": "A dog"},
+               {"type": "image", "data": "<base64>", "mimeType": "image/png"}]},
+    catalog=TypedModelCatalog(catalog_state),
+    operations=operations,
+    options=ModelCallOptions(cancel=cancel_event),
+)
+```
+
+- **One request.** `POST <baseUrl>/chat/completions` with one user
+  message whose content is the input in order (text parts, images as
+  `image_url` data URLs), `stream: false` and `modalities` `["image",
+  "text"]` (or `["image"]` for a row that only returns images).
+- **The output.** The first choice's text, then each image whose URL is
+  a `data:<mime>;base64,<data>` URL, in reply order, as `{type: "text",
+  text}` and `{type: "image", mimeType, data}` blocks; other URLs are
+  skipped. The reply's `id` is `responseId`; `usage` is priced from the
+  row (cached tokens as cache reads, `totalFromProvider` false) and kept
+  when the rest of the reply is malformed, as the call was billed. A
+  reply without `choices`, with a first choice that has no message or
+  with `images` that are not a list is `OpenRouter Images API returned an
+  unexpected response`.
+- **Shared with the classifier.** Credentials from the host's auth at
+  each call (a `models.json` or registered OpenRouter `baseUrl` moves the
+  endpoint with its key), the one credential-echo rule (over the text,
+  each image's MIME type and data, the response id and the usage), no
+  redirect (`OpenRouter Images API error (302): redirect refused`, its
+  target gets no request), exactly one request (a 429, 5xx or dropped
+  connection is an error result; Pi retries, a paid call is not
+  replay-safe), Pi-shaped error texts with the `OpenRouter Images API`
+  label, cancellation that closes the socket (`aborted`), and a call
+  cancelled before it is sent sends nothing. Each socket operation times
+  out after 600 seconds (the OpenAI SDK's request timeout). Every
+  provider but OpenRouter gets `Provider <name> does not support image
+  generation` without a request.
+
+Tests: `tests/test_native_openrouter_images.py`. See the
+[work order](specs/2026-12-09-durable-de38-slices.md#de38b3-decisions-2026-12-11).
 
 ## Paid model calls (DE38b5)
 

@@ -6,9 +6,10 @@ host's catalog state: auth availability from
 ``ProviderCatalogState.provider_configured`` (DE38a2) and, per provider, the
 operations pipy implements natively. Pi's ``openrouterProvider`` registers
 ``classifiers: {"typesafe-system-one"}`` (DE38b2, :mod:`providers.system_one`)
-and ``images: {"openrouter-images"}`` (DE38b3). Every other provider has
-neither, so the port answers ``Provider <name> does not support
-classification`` without a request.
+and ``images: {"openrouter-images"}`` (DE38b3,
+:mod:`providers.openrouter_images`). Every other provider has neither, so
+the port answers ``Provider <name> does not support classification`` (or
+``image generation``) without a request.
 
 :func:`catalog_request_auth` resolves a row's credential at each call with
 the existing request-auth resolution (``auth_store.resolve_request_auth``:
@@ -20,7 +21,8 @@ store replaces whole mappings when it reloads. A ``models.json`` entry for
 the provider that sets ``baseUrl`` moves the typed row's endpoint too, as
 it moves the provider's chat rows (Pi's provider override), so a key or
 header configured for a gateway is only ever sent to that gateway (review
-round 1). c1 binds the result into the durable host. See ``docs/specs/2026-12-09-durable-de38-slices.md`` (DE38b2).
+round 1). c1 binds the result into the durable host. See
+``docs/specs/2026-12-09-durable-de38-slices.md`` (DE38b2, DE38b3).
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
-from typing import Any
+from typing import Any, TypeVar
 
 from pipy_harness.native.auth_store import (
     ProviderAuthRequestConfig,
@@ -36,11 +38,18 @@ from pipy_harness.native.auth_store import (
     resolve_request_auth,
 )
 from pipy_harness.native.catalog_state import ProviderCatalogState
-from pipy_harness.native.catalog_types import NativeClassifierModelSpec
+from pipy_harness.native.catalog_types import (
+    NativeClassifierModelSpec,
+    NativeImageModelSpec,
+)
 from pipy_harness.native.client_identity import ClientIdentity
 from pipy_harness.native.model_operation_http import OperationHTTP, UrllibOperationHTTP
 from pipy_harness.native.model_operations import ModelCallOptions, ModelOperations
+from pipy_harness.native.providers.openrouter_images import OpenRouterImages
 from pipy_harness.native.providers.system_one import SystemOneClassifier
+
+_Row = TypeVar("_Row", NativeClassifierModelSpec, NativeImageModelSpec)
+_Transport = TypeVar("_Transport", SystemOneClassifier, OpenRouterImages)
 
 
 def _now_ms() -> int:
@@ -119,14 +128,25 @@ def catalog_request_auth(
 
 @dataclass(frozen=True, slots=True)
 class _ConfiguredEndpoint:
-    """A classifier whose row's base URL follows the provider's
-    ``models.json`` ``baseUrl``. The endpoint and the configured
-    credentials come from one snapshot of the provider's entry per call,
-    so a reload in between cannot pair a new gateway's key with the old
-    endpoint (review round 2)."""
+    """The transports of one provider, each row's base URL following the
+    provider's ``models.json`` ``baseUrl``. The endpoint and the
+    configured credentials come from one snapshot of the provider's entry
+    per call, so a reload in between cannot pair a new gateway's key with
+    the old endpoint (DE38b2 review round 2); both operations share it
+    (DE38b3)."""
 
     state: ProviderCatalogState
     classifier: SystemOneClassifier
+    images: OpenRouterImages
+
+    def _bind(self, model: _Row, transport: _Transport) -> tuple[_Row, _Transport]:
+        entry = _provider_entry(self.state, model.provider_name)
+        base_url = _base_url(entry)
+        if base_url is not None:
+            model = replace(model, base_url=base_url)
+        return model, replace(
+            transport, auth=lambda row: _resolve(self.state, row, entry)
+        )
 
     def classify(
         self,
@@ -134,14 +154,17 @@ class _ConfiguredEndpoint:
         context: dict[str, Any],
         options: ModelCallOptions,
     ) -> Any:
-        entry = _provider_entry(self.state, model.provider_name)
-        base_url = _base_url(entry)
-        if base_url is not None:
-            model = replace(model, base_url=base_url)
-        classifier = replace(
-            self.classifier, auth=lambda row: _resolve(self.state, row, entry)
-        )
+        model, classifier = self._bind(model, self.classifier)
         return classifier.classify(model, context, options)
+
+    def generate_images(
+        self,
+        model: NativeImageModelSpec,
+        context: dict[str, Any],
+        options: ModelCallOptions,
+    ) -> Any:
+        model, images = self._bind(model, self.images)
+        return images.generate_images(model, context, options)
 
 
 def host_model_operations(
@@ -154,19 +177,16 @@ def host_model_operations(
     """The port with the native transports registered per provider."""
 
     transport = http if http is not None else UrllibOperationHTTP()
+    auth = catalog_request_auth(state)
+    openrouter = _ConfiguredEndpoint(
+        state,
+        SystemOneClassifier(auth=auth, http=transport, identity=identity, clock=clock),
+        OpenRouterImages(auth=auth, http=transport, identity=identity, clock=clock),
+    )
     return ModelOperations(
         provider_configured=state.provider_configured,
-        classifiers={
-            "openrouter": _ConfiguredEndpoint(
-                state,
-                SystemOneClassifier(
-                    auth=catalog_request_auth(state),
-                    http=transport,
-                    identity=identity,
-                    clock=clock,
-                ),
-            )
-        },
+        classifiers={"openrouter": openrouter},
+        images={"openrouter": openrouter},
         clock=clock,
     )
 

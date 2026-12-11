@@ -21,13 +21,19 @@ import http.server
 import json
 import threading
 import time
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 import pytest
+from model_operation_http_support import (
+    FakeHTTP,
+    Reply,
+    Seen,
+    ok,
+    send,
+    server,
+)
 
 from pipy_harness.native.auth_store import AuthStore, ResolvedRequestAuth
 from pipy_harness.native.cancellation import CancelToken
@@ -103,59 +109,6 @@ ANSWERS: dict[str, Any] = {
     "satisfaction": {"type": "score", "score": 2, "confidence": 0.7},
     "approved": {"type": "bool", "probability": 0.95},
 }
-
-
-# -- the injected HTTP transport -----------------------------------------------------
-
-
-@dataclass
-class Sent:
-    url: str
-    headers: dict[str, str]
-    body: bytes
-    timeout_seconds: float | None
-
-    @property
-    def json(self) -> Any:
-        return json.loads(self.body)
-
-    def header(self, name: str) -> str | None:
-        found = [v for k, v in self.headers.items() if k.lower() == name.lower()]
-        assert len(found) <= 1, self.headers
-        return found[0] if found else None
-
-
-Reply = OperationReply | BaseException | Callable[[CancelToken], OperationReply]
-
-
-@dataclass
-class FakeHTTP:
-    """Records every outgoing request and answers from a script."""
-
-    replies: list[Reply] = field(default_factory=list)
-    sent: list[Sent] = field(default_factory=list)
-
-    def post(
-        self,
-        url: str,
-        *,
-        headers: Any,
-        body: bytes,
-        timeout_seconds: float | None,
-        cancel_token: CancelToken,
-    ) -> OperationReply:
-        self.sent.append(Sent(url, dict(headers), body, timeout_seconds))
-        reply = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
-        if isinstance(reply, BaseException):
-            raise reply
-        if callable(reply):
-            return reply(cancel_token)
-        return reply
-
-
-def ok(body: Any, status: int = 200) -> OperationReply:
-    payload = body if isinstance(body, bytes) else json.dumps(body).encode()
-    return OperationReply(status=status, body=payload)
 
 
 # -- host state ----------------------------------------------------------------------
@@ -274,7 +227,11 @@ def test_the_registered_openrouter_system_one_row(tmp_path):
     with_key = TypedModelCatalog(host_state(tmp_path))
     assert with_key.available_of_type("classifier") == [registered]
     assert with_key.model_of_type("classifier", "openrouter", ROW_ID) == registered
-    assert with_key.models_of_type("image") == []  # b3
+    # b3's image rows are another type: never a classifier row.
+    assert all(
+        with_key.model_of_type("classifier", "openrouter", image.model_id) is None
+        for image in with_key.models_of_type("image")
+    )
     without = tmp_path / "nokey"
     without.mkdir()
     assert (
@@ -876,7 +833,7 @@ def test_a_chat_only_provider_stays_unsupported(tmp_path):
         "Provider anthropic does not support classification"
     )
     assert sorted(h.operations.classifiers) == ["openrouter"]
-    assert dict(h.operations.images) == {}  # b3
+    assert sorted(h.operations.images) == ["openrouter"]  # b3
 
 
 # -- cancellation --------------------------------------------------------------------
@@ -917,58 +874,6 @@ def test_a_cancel_after_the_reply_still_aborts(tmp_path):
 
 
 # -- the real urllib transport against local servers ----------------------------------
-
-
-@dataclass
-class Seen:
-    path: str
-    headers: dict[str, str]
-
-
-@contextmanager
-def server(
-    respond: Callable[[http.server.BaseHTTPRequestHandler, list[Seen]], None],
-) -> Iterator[tuple[str, list[Seen]]]:
-    seen: list[Seen] = []
-
-    class Handler(http.server.BaseHTTPRequestHandler):
-        def do_POST(self) -> None:  # noqa: N802 - http.server's name
-            length = int(self.headers.get("Content-Length") or 0)
-            self.rfile.read(length)
-            seen.append(Seen(self.path, {k: v for k, v in self.headers.items()}))
-            respond(self, seen)
-
-        def do_GET(self) -> None:  # noqa: N802
-            seen.append(Seen(self.path, {k: v for k, v in self.headers.items()}))
-            respond(self, seen)
-
-        def log_message(self, *args: Any) -> None:
-            pass
-
-    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    httpd.daemon_threads = True
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    thread.start()
-    try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}", seen
-    finally:
-        httpd.shutdown()
-        httpd.server_close()
-        thread.join(10)
-
-
-def send(
-    handler: http.server.BaseHTTPRequestHandler,
-    status: int,
-    body: bytes,
-    **headers: str,
-) -> None:
-    handler.send_response(status)
-    for name, value in headers.items():
-        handler.send_header(name.replace("_", "-"), value)
-    handler.send_header("Content-Length", str(len(body)))
-    handler.end_headers()
-    handler.wfile.write(body)
 
 
 def real(base_url: str) -> SystemOneClassifier:
