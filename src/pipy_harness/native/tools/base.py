@@ -757,6 +757,12 @@ class NestedToolResult:
     Harness's reason first, if any, then the error diagnostics' messages;
     ``script_text`` the result's text without its images under its stored
     output limits (``None``: ``content``).
+
+    ``usage`` is the nested execution's own spend (Pi
+    ``nestedResult.usage``), ``None`` when it reported none. The durable
+    route has already charged it to the conversation under the nested
+    tool's name when the call settled; it is never part of the calling
+    tool's own spend.
     """
 
     content: str
@@ -772,10 +778,13 @@ class NestedToolResult:
     disposition: Literal["ok", "error", "harness"] | None = None
     error_messages: tuple[str, ...] = ()
     script_text: str | None = None
+    usage: AgentMessageUsage | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "details", copy_tool_details(self.details))
         validate_nested_evidence(self.details, self.nested_call_evidence)
+        if self.usage is not None and not isinstance(self.usage, AgentMessageUsage):
+            raise ValueError("NestedToolResult.usage must be AgentMessageUsage")
 
 
 class NestedToolCalls(Protocol):

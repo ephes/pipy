@@ -1488,7 +1488,8 @@ context)` are the two paid model operations of durable codemode scripts
 (Pi durable `codemode/models.ts`, `createModelTools`). DE38b1 delivers
 what each one runs below its hidden child; scripts cannot call them yet
 (DE38b5 routes the two globals to hidden children, DE38b2/b3 add the
-OpenRouter transports, DE38b4 settles the spend):
+OpenRouter transports; a child's usage is charged under its internal name
+when it settles, see [nested call usage](#nested-call-usage-de38b4)):
 
 ```python
 from pipy_harness.native.model_operations import ModelCallOptions, ModelOperations
@@ -2013,4 +2014,34 @@ a counter above `2**53 - 1` or a cost component above `2**53` dollars,
 makes the result the error `extension tool error: invalid result usage`.
 The ordinary loop's `tool_result` handlers see it as
 `ToolResultEvent.usage` and replace it with `ToolResultTransform.usage`.
-Usage of nested calls belongs to DE38b4.
+
+## Nested call usage (DE38b4)
+
+A [nested call](#nested-keyed-calls-de24b) settles its execution usage the
+way Pi durable's `settle` does: the usage its result holds after its
+`afterTool` hooks is stored with the result in the caller's
+`pi.tool.nested-call` document (the receipt's full fact) and, in the same
+commit, added to the conversation's `pi.usage.tools` under the nested
+tool's name, with the bounds above. The result and the charge are
+published together or not at all, and only once: a receipt stored before a
+crash is published and charged when the call settles, a reattaching caller
+reads the stored result without charging again, and a second settlement of
+the same key is refused.
+
+Each depth settles its own: a call two levels down is charged once under
+its own name, and a calling tool's own result carries only the usage it
+reported itself, so neither the caller's entry nor the chat (`models`)
+bucket takes a nested call's spend. A failed call that reports usage is
+charged; a result without usage (an interrupted call without a receipt, or
+a receipt stored before this change) charges nothing; a zero usage is a
+record of zeros. The calling tool gets the usage as
+`NestedToolResult.usage` (Pi `nestedResult.usage`), and the caller's live
+slot for the call shows it in `NestedToolSummary.usage` (Pi
+`summaryOf`). Codemode's hidden model children
+(`pi_codemode__models_classify`, `pi_codemode__models_generate_images`,
+DE38b5) are charged this way under those names.
+
+The ordinary (non-durable) loop's nested result carries the usage too, but
+that loop adds nothing to the calling tool's spend and keeps no ledger
+(DEV-13 in the [MCP parity plan](specs/2026-10-12-mcp-parity-plan.md)).
+See the [work order](specs/2026-12-09-durable-de38-slices.md#de38b4-decisions-2026-12-11).

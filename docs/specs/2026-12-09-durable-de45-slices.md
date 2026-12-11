@@ -527,7 +527,7 @@ The native side ran the 68 modules the receipt names once.
 | **P20** | holds, declared projection | tool | — (U49 closed by DE45c-R3) |
 | **P21** | holds | interrupted, `tool-recovery-v1` | — |
 | **P22** | open | `harness-round-v1` | overlapping parallel execution (owner decision DE25e) |
-| **P23** | open | — (ported Pi cases) | usage of nested calls (DE38b4) |
+| **P23** | holds | — (ported Pi cases) | — (usage of nested calls closed by DE38b4, `test_de38b4_nested_usage`) |
 | **P24** | open | — (ported Pi cases) | model selection through a changed registration (DE45h) |
 | **P25** | holds, declared difference | — (ported Pi cases) | — (U45 abort results and U47 closed by DE45c-R4; nested calls a caller ends in its own commit settle without afterTool, DE24c) |
 | **P26** | open | definition publication, env conformance, `env-conformance-v1` | in-flight generation handover evidence (DE45h) |

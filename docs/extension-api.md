@@ -1222,7 +1222,9 @@ Later handlers see what earlier ones left. A handler that returns nothing,
 raises, or returns a field of the wrong kind changes nothing. A call whose
 arguments failed validation, or that a `tool_call` handler blocked, reaches no
 `tool_result` handler, as in Pi. Usage of nested calls is not added to the
-calling tool's (DEV-13).
+calling tool's (DEV-13); a nested result carries its own as
+`NestedToolResult.usage`, and the durable route charges it under the
+nested tool's name when the call settles (DE38b4).
 
 **Listing tools.** `ctx.get_all_tools()` returns a `ToolInfo` for every
 registered tool, built-in and extension, active or not (the built-in

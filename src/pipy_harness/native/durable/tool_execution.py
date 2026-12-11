@@ -98,6 +98,7 @@ from .tool_values import (
     intent,
     match_result,
     native_tool_output,
+    read_native_tool_output,
     receipt,
     refuse,
 )
@@ -1821,7 +1822,9 @@ async def _store_nested(tx: TaskTx, current: Tree, saved: Tree) -> Tree:
     """Write a nested call's result into its caller's document (Pi
     ``settle``). A caller ends its live nested calls before it settles
     (DE24c), so this refuses unless the caller still lists this task under
-    the key without a result."""
+    the key without a result. The execution's spend, as the stored result
+    holds it, is added to ``pi.usage.tools`` under the nested tool's name
+    in the same commit (DE38b4); the caller's own result never carries it."""
     value = current["input"]
     document = await tx._tx.doc(
         NESTED_CALL_DOC, task_id=value["parent"], key=value["key"], seed=None
@@ -1830,6 +1833,12 @@ async def _store_nested(tx: TaskTx, current: Tree, saved: Tree) -> Tree:
     if state.get("taskId") != current["id"] or "result" in state:
         refuse()
     document.update({"result": nested_result(current["id"], saved)})
+    _, outcome = read_native_tool_output(saved["nativeToolOutput"])
+    if outcome.result.usage is not None:
+        ledger = await tx.doc(USAGE_DOC)
+        add_usage(
+            ledger, outcome.result.tool_name, usage_tree(outcome.result.usage), "tools"
+        )
     return {"kind": "nested"}
 
 

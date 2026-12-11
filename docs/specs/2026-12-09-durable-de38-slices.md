@@ -5,7 +5,8 @@
 assigns implementation and evidence. DE38a1 is done
 ([decisions](#de38a1-decisions-2026-12-11)), DE38a2 is done
 ([decisions](#de38a2-decisions-2026-12-11)), DE38b1 is done on its branch
-([decisions](#de38b1-decisions-2026-12-11)); the other slices are OPEN.
+([decisions](#de38b1-decisions-2026-12-11)), DE38b4 is done on its branch
+([decisions](#de38b4-decisions-2026-12-11)); the other slices are OPEN.
 See the [DE38 work order](2026-10-19-durable-execution-plan.md#milestone-c-full-workflows-python-codemode-and-host-facilities),
 [P39 gap](2026-11-30-durable-parity-gap.md), [evidence ledger](2026-10-19-durable-execution-evidence.md#parity-status)
 and [DE35 handoff](2026-12-08-durable-de35-slices.md#how-de36de38-follow-on-de35).
@@ -74,7 +75,7 @@ assignment and starts OPEN.
 | DE38b1 | Classifier and image operations through a typed host port, validation and injected provider | a2 | Done (branch `durable-de38b1-1211`) |
 | DE38b2 | Native classifier transport and typed rows for capable OpenRouter models | b1 | OPEN |
 | DE38b3 | Native image-generation transport and typed rows for capable OpenRouter models | b1 | OPEN |
-| DE38b4 | Execution usage in the nested receipt and conversation ledger | DE24/25 keyed settlement, b1 result contract | OPEN |
+| DE38b4 | Execution usage in the nested receipt and conversation ledger | DE24/25 keyed settlement, b1 result contract | Done (branch `durable-de38b4-1211`) |
 | DE38b5 | Route the two paid globals to hidden children, with shared admission, concurrent owned-child dispatch and cancellation | a1, b1, b4, DE36, DE37 result mapping | OPEN |
 | DE38b6 | Recovery cuts, call details and generated-image note through the real guest | b5, DE37 atomic result and output | OPEN |
 | DE38c1 | Durable host installation, MCP exposure and product options | a2, b2, b3, b6, DE34d | OPEN |
@@ -576,6 +577,90 @@ whose `items()` serves another mapping encodes as `{}` on the C encoder,
 declined: contexts come from the guest's JSON and provider results from
 the transports' JSON parsing, both plain dicts, so the case cannot occur
 in operation. No further round: no behaviour finding remained.
+
+## DE38b4 decisions (2026-12-11)
+
+DE38b4 delivers decision 8 for every nested call, the two paid children
+included: `durable/tool_execution.py` (`_store_nested`),
+`durable/tool_nested.py` (`returned`), `durable/live_tools.py`
+(`NestedToolSummary.usage`), `tools/base.py` (`NestedToolResult.usage`)
+and `agent/nested_calls.py` (the ordinary route's nested result). Pi
+durable `harness/tool.ts` `settle` (`recordUsage(tx, conversationId,
+"tools", call.name, nested.usage)` in the commit that writes the caller's
+`NestedCallDoc`), `nestedResult` and `summaryOf`. Decisions the worker
+took:
+
+1. **One place charges.** Every path that publishes a nested result (the
+   settle phase from a receipt, an abort or interruption the Harness
+   writes, a caller ending its earlier attempt's calls, DE24c/DE25d) goes
+   through `_store_nested`, which writes the caller's document; the charge
+   is added there, in the same commit, under the stored result's tool name
+   (the registered nested tool, for the paid children the native internal
+   name of decision 5). What is charged is read back from the stored
+   output, so it is the usage after the `afterTool` hooks (Pi
+   `afterHarnessResult` keeps and records `usage`), a receipt saved
+   before a crash charges exactly what it stored, and a stored result
+   without usage charges nothing.
+2. **Exactly once.** The document write refuses a key that already has a
+   result, so the charge cannot repeat with it; a reattaching caller reads
+   the stored result in a commit that charges nothing; concurrent
+   settlements are separate commits on the session's line, and
+   `add_usage` sums them field by field with DE45c-R5's caps (`2**53 - 1`
+   per counter, the largest finite float per cost). A first record's
+   `totalFromProvider` stays, as Pi's `addUsage`.
+3. **Nothing to the caller or the chat bucket.** Pi durable does not add a
+   nested call's usage to the calling tool's result; the caller's own
+   result keeps only what it reported, and is charged under its own name
+   when it settles. Adding the nested spend there too would charge it
+   twice. The caller gets the usage as `NestedToolResult.usage` (Pi
+   `nestedResult.usage`) and the live slot as `NestedToolSummary.usage`
+   (Pi `summaryOf`); the RPC nested `tool_execution_end` already carries
+   the stored result with its usage.
+4. **No new stored field, version or fixture.** The receipt has held the
+   execution's usage since DE45c-R2 (canonical codec V5, `usage` only when
+   set), so a receipt from before this change reads unchanged and one
+   without usage settles without a charge; nothing in the codemode start,
+   guest protocol or journal changes, so the module version stays and the
+   manifests change only their closure pins (rehashed).
+5. **DEV-13 does not close (owner-free decision).** DEV-13 is the ordinary
+   (non-durable) loop's Pi coding-agent behaviour,
+   `packages/coding-agent/src/core/nested-tool-calls.ts`: the nested
+   results' usage summed onto the model-issued call's tool result message,
+   which then counts toward the session cost. The durable mechanism is Pi
+   durable's, a ledger charge per nested call; the ordinary loop keeps no
+   ledger, and doing what the coding agent does there would change its
+   result messages and session files, a slice of its own. The shared part
+   lands here: the ordinary route's nested result carries the usage too.
+   The DEV-13 row says so.
+6. **The DE45c receipt's P23 row holds.** Its one gap ("ordered usage of
+   nested calls", owner DE38b4) is what this slice delivers: the gap is
+   removed, the row gets a check and `test_de38b4_nested_usage` (Memory,
+   SQLite, reopened SQLite), and no repair entry or commit is pinned (a
+   worker branch commit is not on main). `coverage.json` keeps the row
+   `OPEN` until DE45h.
+
+### Pi's cases and the native tests
+
+All in `tests/durable/test_de38b4_nested_usage.py`.
+
+| Pi case or contract | Native test |
+| --- | --- |
+| `harness-nested-tools.test.ts` "records a nested call's usage under its tool" | `test_pis_nested_call_usage_is_recorded_under_its_tool` (Memory, SQLite) |
+| `codemode-models.test.ts` "classifies through an internal tool: a nested call with its usage" (the cost: once, under the internal tool, by the Harness) | `test_pis_hidden_classify_child_is_counted_once_under_its_name` (DE38b1's `classify_call` with a fake classifier reporting Pi's `USAGE`, below a hidden child named `pi_codemode__models_classify`; the guest half is b5/b6's) |
+| `harness-nested-tools.test.ts` slot summaries with `usage` (`summaryOf`) | `test_a_sigkill_between_the_childs_settlement_and_the_callers_charges_once` (the caller's live slot at the cut) |
+| `settle`: two keys under one name, every counter, `cacheWrite1h`/`reasoning`, fractional costs, the first record's flag (`addUsage`) | `test_two_child_keys_under_one_tool_name_add_up_once_each` (Memory, SQLite, reopened twice) |
+| absent vs zero usage | `test_absent_usage_charges_nothing_and_zero_usage_is_a_record` |
+| a failed call with reported usage; no charge to the parent or chat ledger | `test_a_failed_call_with_reported_usage_is_charged_to_its_own_key`, `test_the_chat_bucket_is_the_same_with_and_without_nested_spend`, `test_a_nested_caller_does_not_take_its_calls_spend` (two levels) |
+| concurrent settlement | `test_calls_settling_at_the_same_time_are_each_charged` (two caller threads) |
+| `afterHarnessResult` keeps the hooks' `usage` | `test_after_tool_replaces_a_nested_calls_usage` |
+| recovery after the receipt, before publication; the no-usage receipt | `test_a_sigkill_after_the_receipt_publishes_it_and_charges_once` (SIGKILL right after the receipt commit: neither result nor charge; resume publishes once without a second execution; reopened twice; with and without usage) |
+| a cut between the child's settlement and the caller's | `test_a_sigkill_between_the_childs_settlement_and_the_callers_charges_once` (result and charge present together at the cut; the safe caller reattaches, no second execution or charge; reopened twice) |
+| `nestedResult.usage` on both routes | `test_the_ordinary_route_hands_a_nested_calls_usage_to_its_caller`, `test_a_nested_result_refuses_a_usage_of_another_kind` |
+
+Limits: the ordinary loop adds no nested usage to the session cost (DEV-13,
+decision 5); an interrupted call without a receipt charges nothing, as in
+Pi (decision 8 above: no invented cost); the guest half of the classify
+case is b5/b6's.
 
 ## Review decisions
 
