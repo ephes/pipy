@@ -1017,3 +1017,28 @@ def test_a_tool_search_extension_without_tools_refuses(root, monkeypatch):
     code, streams = run(monkeypatch, root, "-p", "hi")
     assert code == 2 and "'tool-search' is reserved" in streams.stderr
     assert session_files(root) == [] and wire.calls == []
+
+
+def test_every_round_renders_the_system_prompt_once(root, monkeypatch):
+    """A tool round's request renders the run's template again (review
+    round 2): the deferred server's section is not repeated inside the
+    previous round's prompt."""
+    import sqlite3
+    from contextlib import closing
+
+    monkeypatch.setenv(ENV, "1")
+    _rewrite_server(root, entry={"exposure": "deferred"})
+    use_wire(root, monkeypatch, calls=("greet",))
+    code, streams = run(
+        monkeypatch, root, "-p", "--exclude-tools", "mcp__srv__coded", "hello"
+    )
+    assert (code, streams.stdout) == (0, "done\n"), streams.stderr
+    with closing(sqlite3.connect(root / "effects.sqlite")) as db:
+        bodies = [json.loads(b) for (b,) in db.execute("SELECT body FROM providers")]
+    systems = [
+        [m["content"] for m in body["messages"] if m["role"] in ("system", "developer")]
+        for body in bodies
+    ]
+    assert len(systems) == 2 and systems[0] and systems[1] == systems[0]
+    assert json.dumps(systems[1]).count("srv") == json.dumps(systems[0]).count("srv")
+    assert json.dumps(systems[0]).count("srv") >= 1

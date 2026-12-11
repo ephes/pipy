@@ -147,14 +147,9 @@ async def prepare_transition(
         )
         path, sid = child.path, child.session_id
     assert path is not None and sid
-    opened = await _replacement(
+    opened, active = await _replacement(
         product, path, sid, profile, tools=tools, on_report=on_report, start=start
     )
-    try:
-        active = await opened._read(lambda: target(opened, idle=True))
-    except BaseException:
-        await opened.close()
-        raise
     return opened, ProductSessionTransitionResult(
         operation, "completed", active, previous, None
     )
@@ -169,7 +164,11 @@ async def _replacement(
     tools: Mapping[str, ToolRegistration] | None,
     on_report: OnReport | None,
     start: OrdinaryStart | None,
-) -> DurableProductSession:
+) -> tuple[DurableProductSession, ProductSessionTarget]:
+    """The opened replacement and its idle target. The lifetime's start
+    (DE44m) is stored once the target proved idle: an ordinary transition
+    runs the new session under the process's prompt and tool budget, and a
+    refused one writes nothing."""
     opened = await _open_session(
         path,
         workspace=product._workspace,
@@ -181,11 +180,14 @@ async def _replacement(
         require_projection=True,
         expected_binding=(sid, None),
     )
-    if start is None:
-        return opened
-    # The lifetime's start (DE44m): an ordinary transition runs the new
-    # session under the process's prompt and tool budget.
-    return await configured(opened, start)
+    try:
+        active = await opened._read(lambda: target(opened, idle=True))
+    except BaseException:
+        await opened.close()
+        raise
+    if start is not None:
+        opened = await configured(opened, start)
+    return opened, active
 
 
 async def _child_context(

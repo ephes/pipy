@@ -2038,9 +2038,10 @@ no diagnostic). Worker decisions (DE44m):
   with any other configured field; an equal value writes nothing. A run
   seeded before keeps its template through the header's `bindings`
   (DE43c5), so recovery sends what it was seeded with; with an agent its
-  system section renders that seed (`PromptInput.seed`). An open
-  scheduler is rebound to the new header (its recovery catalog), and a
-  prompt change while it runs work refuses `busy`. The ordinary session recomposes its prompt at every start; so
+  system section renders that template in every round
+  (`PromptInput.seed`). A prompt change commits under the product's
+  control: an open scheduler is rebound to the new header (its recovery
+  catalog), and a change while it runs work refuses `busy`. The ordinary session recomposes its prompt at every start; so
   does each durable start, also when continuing (the refusals of the
   prompt flags on an existing store are gone).
 - *Tool budget per start.* `--tool-budget` writes the `pipy.tool-stops`
@@ -2101,6 +2102,23 @@ no diagnostic). Worker decisions (DE44m):
   terminal line a skill cannot run passed through without the file
   reference check. (9) the extension command name ended at any
   whitespace; it ends at the first space, as the ordinary dispatcher's.
+- *Review round 2 (gpt-6.2-sol, cumulative): 4 Critical, 1 Warning, all
+  accepted*, each with a test that fails on the round-1 repair commit:
+  (1) `PromptInput.seed` was the round's seed, which after a tool call
+  holds the previous rendered prompt, so a section (the deferred MCP
+  servers') was sent twice; it is the run's template (the generation's
+  input) in every round. (2) the prompt commit and the scheduler's
+  catalog were not serialized with run startup: a first `resume()` could
+  capture the old header and install its scheduler after the change, and
+  the next run refused `incompatible`; a prompt change now commits under
+  the product's control (`_restart`), as a model change does, re-checking
+  `busy` there. (3) a transition stored the start before the target's
+  idle check, so a `busy` switch overwrote the target's prompt and
+  budget; the start is stored once the target proved idle. (4) RPC's
+  model list counted the runtime key for every provider; it counts it for
+  the starting provider alone (`provider_configured`). (5) the session
+  selection doc and the CHANGELOG distinguish a child's initial tool
+  stops from the budget a transition then stores.
 - *Limits (documented, not handled).*
   1. A retry (`authorize_retry`) of a run seeded before a prompt change
      refuses `incompatible`, as after a model change (DE43c5): the

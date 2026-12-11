@@ -289,7 +289,9 @@ async def prepare_agent(
         await prompt_env(runtime),
         MappingProxyType(dict(shown)),
         runtime._scheduler._session,
-        seed,
+        # The run's template (the generation's input), not this round's
+        # seed: a later round's seed holds the previous rendered prompt.
+        initial,
     )
     desired = await render_sections(agent.sections, prompt, shown, failed, cancelled)
     return PreparedAgent(

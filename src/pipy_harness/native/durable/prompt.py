@@ -52,8 +52,9 @@ class PromptInput:
     when the builder raised), ``shown`` the sections in effect after
     replaying the active transcript and ``read`` the Session for committed
     reads. Native addition (DE44m): ``seed`` is the request template the
-    run was seeded from (``None`` outside a generation), so a section can
-    render what the run was seeded with."""
+    run was seeded from (the generation's input, the same in every round;
+    ``None`` outside a generation), so a section can render what the run
+    was seeded with."""
 
     conversation_id: int
     agent: Any

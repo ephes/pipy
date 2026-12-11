@@ -2575,7 +2575,10 @@ class DurableProductSession:
         # One shielded operation: a cancelled caller withdraws neither the
         # decision nor the rebind it hands to.
         # The start (DE44m) commits with the settings or with the rebind, so
-        # a refusal leaves the whole configuration untouched.
+        # a refusal leaves the whole configuration untouched. A prompt
+        # change, like a model change, commits under the control: a run
+        # starting meanwhile captures its catalog before or after it,
+        # never between the commit and the scheduler's rebinding.
         start = (system_prompt, tool_budget)
 
         async def apply() -> None:
@@ -2585,8 +2588,8 @@ class DurableProductSession:
             if outcome == "rebind":
                 assert profile is not None
                 await self._owned(lambda: self._rebind_model(profile, fields, start))
-            elif outcome == "restarted":
-                await self._follow_catalog()
+            elif outcome == "restart":
+                await self._owned(lambda: self._restart(fields, start))
 
         await asyncio.shield(self._spawn(apply))
 
@@ -2629,32 +2632,57 @@ class DurableProductSession:
         selection: tuple[str, ...] | None,
         start: tuple[str | None, int | None] = (None, None),
     ) -> str:
-        """One commit: ``"stored"`` (``fields`` and the ``start``'s prompt
-        and budget written; ``"restarted"`` when the prompt changed the
-        header) when ``selection`` is none or the header's; for another model
-        nothing is written and it is ``"busy"`` while any task is live, else
-        ``"rebind"``. A prompt change while the open scheduler runs work is
-        ``"busy"`` with nothing written: its catalog identity holds the
-        header (DE44m)."""
+        """One commit: ``"stored"`` (``fields`` and the ``start``'s budget
+        written) when ``selection`` is none or the header's and the prompt
+        is unchanged; for another model nothing is written and it is
+        ``"busy"`` while any task is live, else ``"rebind"``. A prompt
+        change (DE44m) writes nothing here: ``"busy"`` while the open
+        scheduler runs work (its catalog identity holds the header), else
+        ``"restart"`` for :meth:`_restart` under the control."""
         from .native.durable.start_configuration import prompt_changes, store_start
 
         async def write(tx: AsyncTx) -> str:
             value = self._header()
             if selection is not None and value["selection"] != list(selection):
                 return "busy" if self._live_tasks() else "rebind"
-            if prompt_changes(value, start[0]) and self._scheduler_runs():
-                return "busy"
+            if prompt_changes(value, start[0]):
+                return "busy" if self._scheduler_runs() else "restart"
             if fields:
                 await self._write_settings(tx, fields)
-            storage = self._session._owner.storage
-            changed = await store_start(tx, storage, value, *start)
-            return "restarted" if changed else "stored"
+            changed = await store_start(tx, self._session._owner.storage, value, *start)
+            assert not changed
+            return "stored"
 
         try:
             outcome: str = await self._session.acommit(write)
         except Exception as error:  # noqa: BLE001 - payload-free refusals
             raise self._product_error(error) from None
         return outcome
+
+    async def _restart(
+        self, fields: Tree, start: tuple[str | None, int | None]
+    ) -> None:
+        """Under the control (DE44m): one commit stores ``fields`` and the
+        ``start`` whose prompt changes the header, ``busy`` with nothing
+        written while the open scheduler runs work; then the open
+        scheduler follows the new recovery catalog. No run captures a
+        catalog meanwhile: each starts under the control."""
+        from .native.durable.start_configuration import store_start
+
+        async def write(tx: AsyncTx) -> bool:
+            if self._scheduler_runs():
+                raise DurableProductError("busy")
+            if fields:
+                await self._write_settings(tx, fields)
+            storage = self._session._owner.storage
+            return await store_start(tx, storage, self._header(), *start)
+
+        try:
+            changed: bool = await self._session.acommit(write)
+        except Exception as error:  # noqa: BLE001 - payload-free refusals
+            raise self._product_error(error) from None
+        if changed:
+            await self._follow_catalog()
 
     async def _rebind_model(
         self,
@@ -2669,6 +2697,7 @@ class DurableProductSession:
         change) only stores ``fields`` and the start, like the same profile
         again."""
         from .native.durable.start_configuration import (
+            prompt_changes,
             store_budget,
             store_start,
             with_prompt,
@@ -2698,6 +2727,8 @@ class DurableProductSession:
         async def rebind(tx: AsyncTx) -> str:
             value = self._header()
             if value["selection"] == list(profile._selection):
+                if prompt_changes(value, start[0]) and self._scheduler_runs():
+                    raise DurableProductError("busy")
                 if fields:
                     await self._write_settings(tx, fields)
                 changed = await store_start(tx, storage, value, *start)

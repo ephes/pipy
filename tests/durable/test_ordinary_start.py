@@ -626,7 +626,11 @@ def test_rpc_cycles_the_scoped_models(tmp_path, workspace):
         SimpleNamespace(provider_name="a", model_id="two"),
         SimpleNamespace(provider_name="b", model_id="three"),
     ]
-    models._catalog = SimpleNamespace(get_available=lambda: specs)
+    models._catalog = SimpleNamespace(
+        get_all=lambda: specs,
+        provider_configured=lambda _provider: True,
+        filter_account_models=lambda rows: rows,
+    )
     assert models.available() == [("a", "one"), ("a", "two"), ("b", "three")]
     assert models.scoped is False
     scoped = SettingsManager.for_workspace(
@@ -1070,3 +1074,104 @@ def test_an_extension_command_name_ends_at_the_first_space(tmp_path, workspace):
     with pytest.raises(DurableOrdinaryUnsupported) as refused:
         expand_prompt("/hello there", resources, commands, "x")
     assert refused.value.capability == "commands"
+
+
+# -- review round 2 ---------------------------------------------------------------
+
+
+def test_a_prompt_change_racing_the_first_run_keeps_the_next_run(tmp_path):
+    """A prompt change while the first run starts commits under the
+    control: the run's scheduler captures one header, so the next run runs
+    with the new prompt instead of refusing ``incompatible``."""
+    import asyncio
+
+    from test_inbox_boundaries import Script
+    from test_product_configure import create
+    from test_sync_product_session import texts
+
+    async def run():
+        wire = Script()
+        async with await create(tmp_path, wire) as product:
+            await product.submit("first")
+            real = product._scheduler_for_run
+            reached, release = asyncio.Event(), asyncio.Event()
+
+            async def held(*args, **kwargs):
+                reached.set()
+                await release.wait()
+                return await real(*args, **kwargs)
+
+            product._scheduler_for_run = held  # type: ignore[method-assign]
+            first = asyncio.create_task(product.resume())
+            await reached.wait()
+            change = asyncio.create_task(
+                product.configure(system_prompt="Raced preamble.")
+            )
+            await asyncio.sleep(0.2)
+            release.set()
+            await first
+            await change
+            await product.submit("second")
+            second = await product.resume()
+            assert texts(second.completed)[-2:] == ["second", "done"]
+        assert "Raced preamble." not in _system(wire.bodies[0])
+        assert _system(wire.bodies[-1]) == "Raced preamble."
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+
+
+def test_a_refused_switch_stores_no_start(tmp_path, workspace, monkeypatch, wire):
+    """A switch to a store with a pending run refuses ``busy`` and leaves
+    that store's prompt and tool budget as they were."""
+    import asyncio
+
+    from test_ordinary_rpc import ask, ends
+
+    monkeypatch.setenv(ENV, "1")
+    code, streams = run(monkeypatch, workspace, "-p", "-ne", "first")
+    assert code == 0, streams.stderr
+    (earlier,) = stores(tmp_path)
+    before = (stored_prompt(header(earlier, workspace)), stops(earlier))
+
+    async def pending():
+        product = await sdk.open_durable_product_session(earlier, workspace=workspace)
+        try:
+            await product.submit("pending")
+        finally:
+            await product.close()
+
+    asyncio.run(asyncio.wait_for(pending(), 30))
+    rpc = _rpc(tmp_path, "-ne", "--tool-budget", "7", "--system-prompt", "Moved.")
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "go"})["success"]
+        rpc.until(ends(1))
+        reply = ask(
+            rpc,
+            {"id": "w", "type": "switch_session", "sessionPath": str(earlier)},
+        )
+        assert not reply["success"], reply
+    finally:
+        assert rpc.close() == 0
+    assert (stored_prompt(header(earlier, workspace)), stops(earlier)) == before
+
+
+def test_the_runtime_key_authenticates_its_provider_alone(workspace, monkeypatch):
+    """``--api-key`` adds the starting provider's models to the RPC model
+    list and no other provider's (review round 2)."""
+    from types import SimpleNamespace
+
+    from pipy_harness.durable_rpc_settings import CatalogModels
+
+    settings = SettingsManager.for_workspace(workspace, project_trusted=False)
+
+    def providers(key):
+        args = SimpleNamespace(
+            native_provider="openai",
+            native_model="gpt-test",
+            thinking=None,
+            api_key=key,
+        )
+        models = CatalogModels(SimpleNamespace(workspace=workspace), args, settings)
+        return {provider for provider, _model in models.available()}
+
+    assert providers("k-runtime") - providers(None) <= {"openai"}

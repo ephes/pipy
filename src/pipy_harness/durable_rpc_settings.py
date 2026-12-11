@@ -130,9 +130,15 @@ class CatalogModels:
     def available(self) -> list[tuple[str, str]]:
         from pipy_harness.native.scoped_models import filter_scoped_references
 
+        state = self._state()
+        # ``--api-key`` counts for its provider alone (``provider_configured``,
+        # Pi ``setRuntimeApiKey``): another provider's models get no key.
+        rows = [
+            s for s in state.get_all() if state.provider_configured(s.provider_name)
+        ]
         found = [
             (spec.provider_name, spec.model_id)
-            for spec in self._state().get_available()
+            for spec in state.filter_account_models(rows)
         ]
         patterns = [] if self._settings is None else self._settings.get_enabled_models()
         kept = set(filter_scoped_references([f"{p}/{m}" for p, m in found], patterns))

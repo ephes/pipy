@@ -240,10 +240,12 @@ change refuses `incompatible`. `configure(system_prompt=…, tool_budget=…)`
 same commit as the other fields (or the rebind): the template's system
 prompt seeds runs from then on (a run seeded before keeps its template in
 `bindings`, also on recovery; with an agent its system section renders the
-run's seed) and the budget of `pipy.tool-stops` holds from the next call
-decision. An equal value writes nothing; a prompt change while the open
-scheduler runs work refuses `busy` without a write, and after one the open
-scheduler is rebound to the new header as after a model change. A retry of
+run's template in every tool round) and the budget of `pipy.tool-stops` holds from the next call
+decision. An equal value writes nothing. A prompt change commits under the
+product's control, like a model change: a run starting meanwhile is
+waited for, the change refuses `busy` without a write while the open
+scheduler runs work, and after it the open scheduler is rebound to the new
+header (its recovery catalog). A retry of
 a run seeded before a prompt change refuses `incompatible`.
 `configuration()` returns the effective
 `DurableConfiguration`: provider and model from the header, the stored
