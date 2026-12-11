@@ -106,6 +106,17 @@ PI_SUM = {
     "cacheWrite1h": 2,
 }
 ZERO = AgentMessageUsage()
+# Nonzero in every field FIRST has, no optional counter and no flag, so a sum
+# with FIRST is the same in either order and a skipped or doubled charge
+# shows.
+THIRD = AgentMessageUsage(
+    input=7,
+    output=1,
+    cache_read=2,
+    cache_write=5,
+    total_tokens=15,
+    cost=AgentUsageCost(0.01, 0.02, 0.03, 0.04, 0.1),
+)
 # ``harness-nested-tools.test.ts`` "records a nested call's usage under its
 # tool": the paid tool's ``usage``.
 PI_NESTED = AgentMessageUsage(
@@ -153,6 +164,7 @@ USAGES: dict[int, AgentMessageUsage | None] = {
     2: SECOND,
     3: ZERO,
     4: PI_NESTED,
+    5: THIRD,
 }
 # Pi's case: ``USAGE`` of ``codemode-models.test.ts``.
 PI_CLASSIFY_TOTAL = 0.0012
@@ -310,7 +322,7 @@ def _parallel(nested: Any) -> list[Any]:
 
     threads = [
         threading.Thread(target=run, args=("a", 1)),
-        threading.Thread(target=run, args=("b", 3)),
+        threading.Thread(target=run, args=("b", 5)),
     ]
     for thread in threads:
         thread.start()
@@ -532,9 +544,48 @@ def test_calls_settling_at_the_same_time_are_each_charged(backend, tmp_path):
     try:
         found = ledger(session, conversation)
         paid = found["tools"]["paid"]
-        # FIRST + ZERO in either order.
-        assert paid == {**PI_FIRST, "cost": {**PI_FIRST["cost"]}}
+        # FIRST + THIRD (float addition is commutative, so either order).
+        assert paid == {
+            "input": 17,
+            "output": 3,
+            "cacheRead": 5,
+            "cacheWrite": 9,
+            "totalTokens": 34,
+            "cost": {
+                "input": 0.001 + 0.01,
+                "output": 0.0002 + 0.02,
+                "cacheRead": 0.0003 + 0.03,
+                "cacheWrite": 0.0004 + 0.04,
+                "total": 0.0019 + 0.1,
+            },
+            "reasoning": 1,
+            "cacheWrite1h": 2,
+        }
         assert len(nested_rows(rows)) == 2 and len(calls(tmp_path)) == 2
+    finally:
+        session.close(timeout=10)
+
+
+def test_the_charge_takes_the_calls_name_not_the_stored_results(monkeypatch, tmp_path):
+    """A stored result that names another tool (a receipt the abort path
+    publishes without the settle phase's identity check) is charged under
+    the name the call was made with, as Pi's ``settle`` uses ``call.name``
+    (review round 1)."""
+    from pipy_harness.native.durable import tool_execution
+
+    isolated(monkeypatch, tmp_path)
+    real = tool_execution.read_native_tool_output
+
+    def renamed(value):
+        tree, outcome = real(value)
+        result = replace(outcome.result, tool_name="free")
+        return tree, replace(outcome, result=result)
+
+    monkeypatch.setattr(tool_execution, "read_native_tool_output", renamed)
+    session, conversation, _ = run(tmp_path, "memory", "one")
+    try:
+        tools = ledger(session, conversation)["tools"]
+        assert tools == {"paid": PI_FIRST, "caller": PI_OWN}
     finally:
         session.close(timeout=10)
 
@@ -720,7 +771,7 @@ def test_a_sigkill_after_the_receipt_publishes_it_and_charges_once(
     assert after["tools"] == expected
     assert result.usage == OWN
     # The caller got the usage the receipt holds; a receipt without usage
-    # (as every nested receipt stored before this change) reads as None.
+    # reads as None and charges nothing.
     assert seen(tmp_path)[-1][3] == (None if usage is None else [19, 0.0019])
     assert reopened(tmp_path, conversation) == after
     assert reopened(tmp_path, conversation) == after

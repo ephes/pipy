@@ -594,9 +594,12 @@ took:
    settle phase from a receipt, an abort or interruption the Harness
    writes, a caller ending its earlier attempt's calls, DE24c/DE25d) goes
    through `_store_nested`, which writes the caller's document; the charge
-   is added there, in the same commit, under the stored result's tool name
-   (the registered nested tool, for the paid children the native internal
-   name of decision 5). What is charged is read back from the stored
+   is added there, in the same commit, under the name the call was made
+   with (Pi's `call.name`; for the paid children the native internal name
+   of decision 5), not the name the stored result carries: the abort path
+   publishes a receipt without the settle phase's identity check, so a
+   stored result naming another tool must not redirect the charge (review
+   round 1, Critical). What is charged is read back from the stored
    output, so it is the usage after the `afterTool` hooks (Pi
    `afterHarnessResult` keeps and records `usage`), a receipt saved
    before a crash charges exactly what it stored, and a stored result
@@ -618,8 +621,11 @@ took:
    the stored result with its usage.
 4. **No new stored field, version or fixture.** The receipt has held the
    execution's usage since DE45c-R2 (canonical codec V5, `usage` only when
-   set), so a receipt from before this change reads unchanged and one
-   without usage settles without a charge; nothing in the codemode start,
+   set), so a receipt from before this change reads unchanged: one still
+   waiting to settle is charged when it settles after the upgrade, one
+   without usage settles without a charge, and a nested result published
+   before the upgrade is not charged afterwards (no retroactive pass over
+   settled calls; review round 1); nothing in the codemode start,
    guest protocol or journal changes, so the module version stays and the
    manifests change only their closure pins (rehashed).
 5. **DEV-13 does not close (owner-free decision).** DEV-13 is the ordinary
@@ -651,14 +657,16 @@ All in `tests/durable/test_de38b4_nested_usage.py`.
 | `settle`: two keys under one name, every counter, `cacheWrite1h`/`reasoning`, fractional costs, the first record's flag (`addUsage`) | `test_two_child_keys_under_one_tool_name_add_up_once_each` (Memory, SQLite, reopened twice) |
 | absent vs zero usage | `test_absent_usage_charges_nothing_and_zero_usage_is_a_record` |
 | a failed call with reported usage; no charge to the parent or chat ledger | `test_a_failed_call_with_reported_usage_is_charged_to_its_own_key`, `test_the_chat_bucket_is_the_same_with_and_without_nested_spend`, `test_a_nested_caller_does_not_take_its_calls_spend` (two levels) |
-| concurrent settlement | `test_calls_settling_at_the_same_time_are_each_charged` (two caller threads) |
+| concurrent settlement | `test_calls_settling_at_the_same_time_are_each_charged` (two caller threads, two nonzero amounts; at this revision the scheduler drives owned children one at a time, decision 7, so their settlements are successive commits; b5's concurrent dispatch keeps them separate commits on the session line) |
+| the charge's key | `test_the_charge_takes_the_calls_name_not_the_stored_results` (review round 1) |
 | `afterHarnessResult` keeps the hooks' `usage` | `test_after_tool_replaces_a_nested_calls_usage` |
 | recovery after the receipt, before publication; the no-usage receipt | `test_a_sigkill_after_the_receipt_publishes_it_and_charges_once` (SIGKILL right after the receipt commit: neither result nor charge; resume publishes once without a second execution; reopened twice; with and without usage) |
 | a cut between the child's settlement and the caller's | `test_a_sigkill_between_the_childs_settlement_and_the_callers_charges_once` (result and charge present together at the cut; the safe caller reattaches, no second execution or charge; reopened twice) |
 | `nestedResult.usage` on both routes | `test_the_ordinary_route_hands_a_nested_calls_usage_to_its_caller`, `test_a_nested_result_refuses_a_usage_of_another_kind` |
 
 Limits: the ordinary loop adds no nested usage to the session cost (DEV-13,
-decision 5); an interrupted call without a receipt charges nothing, as in
+decision 5); truly simultaneous settlements of owned children wait for
+b5's concurrent dispatch (b5 repeats the sum check there); an interrupted call without a receipt charges nothing, as in
 Pi (decision 8 above: no invented cost); the guest half of the classify
 case is b5/b6's.
 

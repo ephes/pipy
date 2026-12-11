@@ -2021,8 +2021,9 @@ A [nested call](#nested-keyed-calls-de24b) settles its execution usage the
 way Pi durable's `settle` does: the usage its result holds after its
 `afterTool` hooks is stored with the result in the caller's
 `pi.tool.nested-call` document (the receipt's full fact) and, in the same
-commit, added to the conversation's `pi.usage.tools` under the nested
-tool's name, with the bounds above. The result and the charge are
+commit, added to the conversation's `pi.usage.tools` under the name the
+call was made with (never a name the stored result claims), with the
+bounds above. The result and the charge are
 published together or not at all, and only once: a receipt stored before a
 crash is published and charged when the call settles, a reattaching caller
 reads the stored result without charging again, and a second settlement of
@@ -2032,9 +2033,11 @@ Each depth settles its own: a call two levels down is charged once under
 its own name, and a calling tool's own result carries only the usage it
 reported itself, so neither the caller's entry nor the chat (`models`)
 bucket takes a nested call's spend. A failed call that reports usage is
-charged; a result without usage (an interrupted call without a receipt, or
-a receipt stored before this change) charges nothing; a zero usage is a
-record of zeros. The calling tool gets the usage as
+charged; a result without usage (an interrupted call without a receipt)
+charges nothing; a zero usage is a record of zeros. Nested receipts have
+held the usage since DE45c-R2: one still waiting to settle when pipy is
+upgraded is charged when it settles, while a nested result published
+before the upgrade is not charged afterwards. The calling tool gets the usage as
 `NestedToolResult.usage` (Pi `nestedResult.usage`), and the caller's live
 slot for the call shows it in `NestedToolSummary.usage` (Pi
 `summaryOf`). Codemode's hidden model children

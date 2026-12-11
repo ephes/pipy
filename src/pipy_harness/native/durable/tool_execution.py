@@ -1823,8 +1823,10 @@ async def _store_nested(tx: TaskTx, current: Tree, saved: Tree) -> Tree:
     ``settle``). A caller ends its live nested calls before it settles
     (DE24c), so this refuses unless the caller still lists this task under
     the key without a result. The execution's spend, as the stored result
-    holds it, is added to ``pi.usage.tools`` under the nested tool's name
-    in the same commit (DE38b4); the caller's own result never carries it."""
+    holds it, is added to ``pi.usage.tools`` in the same commit under the
+    name the call was made with (Pi ``settle``'s ``call.name``), never a
+    name the stored result claims (DE38b4); the caller's own result never
+    carries it."""
     value = current["input"]
     document = await tx._tx.doc(
         NESTED_CALL_DOC, task_id=value["parent"], key=value["key"], seed=None
@@ -1837,7 +1839,7 @@ async def _store_nested(tx: TaskTx, current: Tree, saved: Tree) -> Tree:
     if outcome.result.usage is not None:
         ledger = await tx.doc(USAGE_DOC)
         add_usage(
-            ledger, outcome.result.tool_name, usage_tree(outcome.result.usage), "tools"
+            ledger, value["call"]["name"], usage_tree(outcome.result.usage), "tools"
         )
     return {"kind": "nested"}
 
