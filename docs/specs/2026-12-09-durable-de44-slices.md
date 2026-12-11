@@ -1312,6 +1312,19 @@ account, request or session identifier.
   earlier rules (a request at or before its open), which match the new
   count when no open fails, and the paths record no failed open; these
   checks were added after the runs.
+- *Review round 4 (one Critical, three Warnings accepted, one
+  disputed).* The clone run's cache-key lookup still read the old
+  outcome name and would have failed after its calls (now a helper,
+  with an offline check of all the helpers against the wrapper's rows
+  in `test_de44g_live_receipt.py`); a hold now also counts tool calls
+  streamed before the terminal event and needs a message; the resend
+  check counts deliveries, not attempts (a websocket that fails to open
+  before an SSE fallback is one more attempt, not one more delivery);
+  and the writer checks each path's run against the ledger (same path,
+  same calls). Disputed: the painted-answer check is a supplement to
+  the committed answer in the store, the answers are one short line,
+  and a reasoning row equal to the whole answer line is not a case
+  worth more matching code.
 - *Runs and budget.* 67 provider calls in seven runs, over the planned 40:
   29 went to four runs stopped by test defects (a hold that drained a
   websocket which stays open after its terminal event; an exact call list

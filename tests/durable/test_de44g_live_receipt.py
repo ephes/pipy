@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -139,3 +140,36 @@ def test_cache_and_session_identity_on_the_wire():
     assert states["cache_key_kept_across_processes"] is True
     assert states["cache_key_new_per_child_and_ephemeral_session"] is True
     assert states["session_header_equals_cache_key"] is True
+
+
+def test_live_helpers_read_the_wrapper_outcomes(tmp_path):
+    # The live wrapper notes every request handed to the transport as
+    # ``attempt`` (with its cache key and session header) and its first
+    # event or error status as ``delivered``; the live checks must read
+    # those rows, or a live run fails after spending its calls.
+    import test_adoption_rehearsal_live as live
+
+    rows = [
+        ("A", 0, 3, "websocket", "attempt", "k1", "k1"),
+        ("A", 0, 3, "websocket", "delivered", None, None),
+        ("A", 1, 5, "websocket", "attempt", "k1", "k1"),
+        ("A", 1, 5, "websocket", "delivered", None, None),
+        ("A", 1, 5, "websocket", "held", None, None),
+        # The resume: a websocket that fails to open, then SSE delivers.
+        ("A", 1, 5, "websocket", "attempt", "k1", "k1"),
+        ("A", 1, 5, "sse", "attempt", "k1", "k1"),
+        ("A", 1, 5, "sse", "delivered", None, None),
+        ("B", 0, 7, "sse", "attempt", "k2", "k2"),
+    ]
+    with sqlite3.connect(tmp_path / "effects.sqlite") as db:
+        db.execute(
+            "CREATE TABLE calls (word TEXT, after INT, items INT, transport TEXT, "
+            "outcome TEXT, pid INT, key TEXT, header TEXT)"
+        )
+        db.executemany("INSERT INTO calls VALUES (?, ?, ?, ?, ?, 1, ?, ?)", rows)
+    db.close()
+
+    assert live.provider_calls(tmp_path) == ["A", "A+", "A+", "A+", "B"]
+    assert live.resent_once(tmp_path, "A")
+    assert live.cache_keys(tmp_path) == {"A": [1, 1, 1, 1], "B": [2]}
+    assert live.first_key(tmp_path, "B") == "k2"

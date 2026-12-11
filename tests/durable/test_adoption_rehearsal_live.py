@@ -211,19 +211,23 @@ def wrapped(transport, original):
         if hold and word == hold and after:
             # The whole live answer, up to its terminal event (a websocket
             # stays open after it); only a completed answer is held.
-            received, last = [], None
+            received, last, kinds = [], None, set()
             for event in events:
                 received.append(event)
                 get = getattr(event, "get", dict().get)
+                if get("type") == "response.output_item.done":
+                    kinds.add(getattr(get("item"), "get", dict().get)("type"))
                 if get("type") in TERMINAL:
                     response = getattr(get("response"), "get", dict().get)
-                    calls = [i for i in response("output") or ()
-                        if getattr(i, "get", dict().get)("type") == "function_call"]
-                    # A completed final answer, not another tool round.
-                    last = (get("type"), response("status"), bool(calls))
+                    kinds.update(getattr(i, "get", dict().get)("type")
+                        for i in response("output") or ())
+                    # A completed final answer: a message and no tool call,
+                    # streamed or in the terminal response.
+                    final = "message" in kinds and "function_call" not in kinds
+                    last = (get("type"), response("status"), final)
                     break
-            if last in (("response.completed", "completed", False),
-                    ("response.done", "completed", False)):
+            if last in (("response.completed", "completed", True),
+                    ("response.done", "completed", True)):
                 note(*tag, "held")
                 say("inflight", word=word)
                 if command() != "release":
@@ -337,7 +341,7 @@ def calls(root: Path) -> list[tuple[str, int, str, str]]:
 
 
 def cache_keys(root: Path) -> dict[str, list[int]]:
-    """Per tag, the cache-key class of each sent request (0 for none, then
+    """Per tag, the cache-key class of each attempted request (0 for none, then
     1, 2, ... in order of first use) and whether the session header carried
     the same key; the keys themselves stay in the test directory."""
     with closing(sqlite3.connect(root / "effects.sqlite")) as db:
@@ -351,6 +355,17 @@ def cache_keys(root: Path) -> dict[str, list[int]]:
         label = 0 if key is None else classes.setdefault(key, len(classes) + 1)
         by_word.setdefault(word, []).append(label)
     return by_word
+
+
+def first_key(root: Path, word: str) -> str | None:
+    """The cache key of the first request of ``word`` (compared in the test
+    directory, never written to the receipt)."""
+    with closing(sqlite3.connect(root / "effects.sqlite")) as db:
+        row = db.execute(
+            "SELECT key FROM calls WHERE word = ? AND outcome = 'attempt'", (word,)
+        ).fetchone()
+    assert row is not None, f"no request of {word}"
+    return row[0]
 
 
 def turns(messages: list[dict]) -> list[dict[str, Any]]:
@@ -409,7 +424,9 @@ def resent_once(root: Path, word: str) -> bool:
     with closing(sqlite3.connect(root / "effects.sqlite")) as db:
         rows = list(db.execute("SELECT word, after, items, outcome FROM calls"))
     (held,) = [r[:3] for r in rows if r[0] == word and r[3] == "held"]
-    return sum(1 for r in rows if r[:3] == held and r[3] == "attempt") == 2
+    # Deliveries, not attempts: a resume whose websocket fails to open and
+    # falls back to SSE makes one more attempt but the same delivery.
+    return sum(1 for r in rows if r[:3] == held and r[3] == "delivered") == 2
 
 
 def provider_calls(root: Path) -> list[str]:
@@ -602,9 +619,11 @@ class Receipt:
         # Only this format is extended: numbered runs and each path naming
         # the run that supplied it.
         assert [r.get("id") for r in before] == list(range(1, len(before) + 1))
-        assert all(
-            type(p.get("run")) is int for p in existing.get("paths", {}).values()
-        ), "receipt paths name no supplying run"
+        for name, facts in existing.get("paths", {}).items():
+            supplier = [r for r in before if r["id"] == facts.get("run")]
+            assert len(supplier) == 1, f"{name} names no run of the ledger"
+            assert supplier[0].get("path") == name, f"{name} names another run"
+            assert supplier[0].get("provider_calls") == facts.get("provider_calls")
         runs = [*before]
         for number, entry in enumerate(self.runs, len(before) + 1):
             runs.append({"id": number, **entry})
@@ -1178,11 +1197,7 @@ def test_live_clone_fork_and_memory(live):
     assert keys["K"] == keys["P"]
     distinct = {keys["K"][0], keys["L"][0], keys["M"][0], keys["N"][0]}
     assert len(distinct) == 4 and set(keys["N"]) == {keys["N"][0]}, keys
-    with closing(sqlite3.connect(root / "effects.sqlite")) as db:
-        (first_key,) = db.execute(
-            "SELECT key FROM calls WHERE word = 'K' AND outcome = 'sent'"
-        ).fetchone()
-    key_is_session_id = first_key == parent["sessionId"]
+    key_is_session_id = first_key(root, "K") == parent["sessionId"]
 
     RECEIPT_FACTS.path(
         "clone_fork_memory",
