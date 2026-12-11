@@ -3,10 +3,10 @@
   "phase": "headless-cli-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "product": "5338ebe0a31e1c078cd558fd3ea3387d0acf790b24e26d0d99c70f8e356a2bb3"
+    "product": "7367b86cf4c8f3006b81146e9cffd5e52d5aeb0b95597e39d57841bd74d6b473"
   },
   "closure": {
-    "CHANGELOG.md": "8e08c15a42fbcb7d5d150abbfc5d5e3a01b6e329ea9f8fab3a479f3baf503b5b",
+    "CHANGELOG.md": "c5807b19c7095186f64bd510b1c114ae13aa03016390468e25f08fec9bc1ec86",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "51fa86fe7e74878e62e5d5c43c60907d58608d458ae07c6a6d458beaa2967629",
-    "docs/durable-tools.md": "f46375fcb42580d1109d92e12ad3cb066f07e7a26cfe11821d60a43ea367883c",
+    "docs/durable-tools.md": "b8ce76b39a108e9b0c355115fa6061bf1cb8d786566f5abbc7885956a1ea50a3",
     "docs/harness-spec.md": "5e7754a5e86d8f98c2b281aea8fb16194f3ef15d6c07d6f1cb533961e3093bd6",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "87a1941a38b19627e91b7c9ad6dcf1620a869654c3a521621afb31b5adee99d4",
@@ -199,7 +199,7 @@
     "src/pipy_harness/native/durable/env/line_scan.py": "94c3422c5982b36d5480cfb69ff76b5de2ada1fdf00d8574af459c9155e29012",
     "src/pipy_harness/native/durable/execution_support.py": "2c9ea609c83faf61f04050a6b575e01dd9b059b17322421ed1b247dbde5595df",
     "src/pipy_harness/native/durable/generation.py": "45b8ded6b21dde215129c849029fe4a43fa5e6ed38c7a28de03203ae0456f5e1",
-    "src/pipy_harness/native/durable/generation_tasks.py": "12237ad7dd97aa13de067e832d61c5d218671c568adfc36ad39b2ff8e91d2695",
+    "src/pipy_harness/native/durable/generation_tasks.py": "2ea20e3d6566a259056ba5182484780194b7bd441674335cb82d6719bed2bb6c",
     "src/pipy_harness/native/durable/generation_transport.py": "aadbe713ff20c3ab2ea4d54242e8df9484d1289e5431f6e35194f6a417079828",
     "src/pipy_harness/native/durable/inspection.py": "9e0537f244b3e615f9d15f2de574070bc95cf8715aa2b1eebef2a80fd4ba2e54",
     "src/pipy_harness/native/durable/inspection_read.py": "6a66e789fce0a180c29b8a561327a5c16a2e0ed34df7b9fbf88e6493497f080a",
@@ -230,7 +230,7 @@
     "src/pipy_harness/native/durable/storage.py": "4cbd9c13bf287d3a636241ea9509445a0001f6e1d4d218840ceb00e4fd25b92e",
     "src/pipy_harness/native/durable/task_values.py": "a2d464280af7377cfae6e33158b4d99fd332ae73ba3c5e4c836a8152ca0f25fb",
     "src/pipy_harness/native/durable/tasks.py": "a74e2c57b1de7ba41ad8be03435b4657cf62f1d9e1348697179fb9b9faf5b941",
-    "src/pipy_harness/native/durable/tool_execution.py": "a41ae44c0b1d3829d5a45378f28bddf0b86c76a719a94a28e14711983c011a08",
+    "src/pipy_harness/native/durable/tool_execution.py": "afda45f48062a28c82b4716fdabb9f12b9158fefaccd7dfb5efd972772a027d0",
     "src/pipy_harness/native/durable/tool_graph.py": "21a8246436dbcca7f34d9e5afe9f5c3b8d4fa126d0f7818b24ec26bff1339251",
     "src/pipy_harness/native/durable/tool_history.py": "577c1f0e1aa0738798cb0708aa902f5e495c136efa9055024bff742fef229fbd",
     "src/pipy_harness/native/durable/tool_output_values.py": "b1145d4fcde3a93bd59b47acd8c3e1a11abf1d75b5c44ab5b458e1b0744c22b9",

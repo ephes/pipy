@@ -1487,11 +1487,88 @@ async def _append_saved(tx: TaskTx, saved: Tree, outcome: ToolExecutionOutcome) 
     return {"kind": "model", "entryId": entry.id}
 
 
-async def settle_aborted_tool(tx: TaskTx, current: Tree) -> Tree:
-    """An abort never reissues a tool. Preserve its receipt or execution
-    uncertainty; a nested call always leaves its caller a result (DE25d)."""
+@dataclass(frozen=True)
+class _AbortEnding:
+    """The result an aborted call without a receipt settles with (Pi's tool
+    ``abort`` handler, ``fromSlot``), before the ``afterTool`` hooks."""
+
+    state: Tree
+    call: Any
+    code: str
+    message: str
+    arguments: Callable[[], object]
+    outcome: ToolExecutionOutcome
+    build: Callable[[ToolExecutionOutcome, bool], Tree]
+
+
+async def abort_tool_task(
+    record: Tree, runtime: TaskRuntime, context: TaskContext
+) -> None:
+    """Pi's tool ``abort`` handler (DE45c-R4, U45). A call with a receipt,
+    or under verified settlement, ends as before (``settle_aborted_tool``);
+    one without settles its ``aborted``, ``interrupted``, ``abandoned`` or
+    ``tool_unavailable`` result through ``afterTool``, unless the attempt
+    is the last the restart limit allows: the hooks may be what cuts it
+    off. A model-issued call appends its result entry, a nested call stores
+    its result for its caller."""
+
+    found: list[_AbortEnding | None] = []
+
+    async def read(tx: TaskTx, current: Tree) -> None:
+        found.append(await _abort_ending(tx, current))
+
+    await runtime.commit(read, context)
+    ending = found[0]
+    if ending is None:
+        await runtime.commit(settle_aborted_tool, context)
+        return
+    hooks = None
+    if _hooks_may_run(runtime, record):
+        hooks = await phase_hooks(
+            scheduler_source(runtime), runtime, context, TOOL_NAME
+        )
+        if is_nested(record):
+            value = record["input"]
+            hooks.parent = ToolHookParent(value["parent"], value["parentCallId"])
+    settled = await after_tool(
+        hooks,
+        ending.call,
+        ending.arguments,
+        ending.outcome,
+        ending.code,
+        ending.build,
+        message=ending.message,
+    )
+
+    async def store(tx: TaskTx, current: Tree) -> Tree:
+        if OwnedJson(current["state"]) != OwnedJson(ending.state):
+            refuse()
+        return await settle_aborted_tool(tx, current, settled)
+
+    await runtime.commit(store, context)
+
+
+def _hooks_may_run(runtime: TaskRuntime, record: Tree) -> bool:
+    """Pi: ``(task.restarts ?? 0) < restartLimit - 1``. The scheduler runs
+    an abort handler only below the limit, so its last attempt skips the
+    hooks."""
+    scheduler = runtime._scheduler
+    with scheduler._guard:
+        limit = scheduler._restart_policy.limit
+    return limit is None or record.get("restarts", 0) < limit - 1
+
+
+async def settle_aborted_tool(
+    tx: TaskTx,
+    current: Tree,
+    settled: tuple[ToolExecutionOutcome, Tree] | None = None,
+) -> Tree:
+    """An abort never reissues a tool. Preserve its receipt or verified
+    settlement; otherwise settle the result Pi's abort handler writes:
+    ``settled`` after the hooks, else as built (a nested call its settling
+    caller ends in its own commit, DE24c). A nested call always leaves its
+    caller a result (DE25d)."""
     frame = checkpoint(current["state"]["checkpoint"])
-    terminal: Tree = {"status": "aborted"}
     if REFERENCE in current.get("memos", {}) or "failure" in frame:
         from .verified_settlement import settle
 
@@ -1503,19 +1580,52 @@ async def settle_aborted_tool(tx: TaskTx, current: Tree) -> Tree:
             key = frame.get("key") or (frame.get("intent") or {}).get("key")
             if saved["key"] != key or saved["call"] != current["input"]:
                 refuse()
-            terminal["result"] = await (
+            result = await (
                 _store_nested(tx, current, saved)
                 if is_nested(current)
                 else _aborted_model_receipt(tx, current, saved, outcome)
             )
-            return {"status": "terminal", "outcome": terminal}
-        elif _may_have_run(frame, current):
-            terminal["reason"] = "interrupted"
-    if is_nested(current):
-        # Its caller still gets a result for the key (DE25d).
-        terminal["result"] = await _store_ended(
-            tx, current, terminal.get("reason") == "interrupted"
+            return {
+                "status": "terminal",
+                "outcome": {"status": "aborted", "result": result},
+            }
+    ending = await _abort_ending(tx, current)
+    if ending is None:
+        refuse()
+    assert ending is not None
+    if settled is None:
+        settled = await after_tool(
+            None,
+            ending.call,
+            ending.arguments,
+            ending.outcome,
+            ending.code,
+            ending.build,
         )
+    outcome, output = settled
+    if is_nested(current):
+        result = await _store_nested(tx, current, {"nativeToolOutput": output})
+    else:
+        intent = frame.get("intent")
+        key = (
+            frame.get("key")
+            or (intent or {}).get("key")
+            or current.get("memos", {}).get("pi.tool.call-key")
+            or "pipy-tool-" + uuid4().hex
+        )
+        saved = {
+            "version": output["version"],
+            "intent": intent,
+            "call": current["input"],
+            "key": key,
+            "nativeToolOutput": output,
+        }
+        receipt(saved)
+        result = await _aborted_model_receipt(tx, current, saved, outcome)
+    terminal: Tree = {"status": "aborted", "result": result}
+    if frame["phase"] != "call" and _may_have_run(frame, current):
+        # The execution uncertainty stays on the outcome (DE25d).
+        terminal["reason"] = "interrupted"
     return {"status": "terminal", "outcome": terminal}
 
 
@@ -1523,6 +1633,13 @@ async def _aborted_model_receipt(
     tx: TaskTx, current: Tree, saved: Tree, outcome: ToolExecutionOutcome
 ) -> Tree:
     """An aborted model-issued call's receipt becomes its result entry."""
+    match_result(outcome.result, await _round_call(tx, current))
+    return await _append_saved(tx, saved, outcome)
+
+
+async def _round_call(tx: TaskTx, current: Tree) -> Any:
+    """An aborted model-issued call as its generation's round holds it,
+    whether or not the generation is marked as well."""
     from .scheduler import _tasks
     from .tool_graph import owned_child, round_context
 
@@ -1533,16 +1650,15 @@ async def _aborted_model_receipt(
     if parent_record is None:
         refuse()
     parent = cast(Tree, parent_record.to_tree())
-    value, assistant, _ = await round_context(tx._tx, parent, aborting=True)
+    value, assistant, _ = await round_context(
+        tx._tx, parent, aborting=parent["abortRequested"]
+    )
     rows = await _tasks(tx._tx)
     for call, slot in zip(assistant.tool_calls, value["slots"], strict=True):
         if slot.get("taskId") == current["id"]:
             owned_child(parent, value["assistant"], call, slot, rows)
-            match_result(outcome.result, call)
-            break
-    else:
-        refuse()
-    return await _append_saved(tx, saved, outcome)
+            return call
+    refuse()
 
 
 def _may_have_run(frame: Tree, current: Tree) -> bool:
@@ -1554,19 +1670,31 @@ def _may_have_run(frame: Tree, current: Tree) -> bool:
     )
 
 
-async def _store_ended(tx: TaskTx, current: Tree, uncertain: bool) -> Tree:
-    """The result of a nested call that ended without a receipt (Pi's tool
-    ``abort`` handler and ``fromSlot``): an error with the details and
-    diagnostics it reported so far and the Harness's ``aborted``,
-    ``interrupted`` (abandoned after a restart, it may have run) or
-    ``abandoned`` (not started) diagnostic. Its output is not kept: only the
-    model reads output."""
+async def _abort_ending(tx: TaskTx, current: Tree) -> _AbortEnding | None:
+    """The result Pi's tool ``abort`` handler builds from the call's slot
+    (``fromSlot``), or ``None`` when a receipt or verified settlement ends
+    the call. The code: ``tool_unavailable`` for an unoffered call,
+    ``aborted`` for an abort that is not a restart, else ``interrupted``
+    (it may have run) or ``abandoned`` (not started). The result has the
+    output (model-issued calls only: only the model reads output), details
+    and diagnostics the call reported so far and the code's diagnostic; a
+    nested call's output also records it as ``ended`` (DE37b)."""
     from .tool_graph import nested_agent_call
     from .tool_structured import harness_diagnostic
 
+    frame = checkpoint(current["state"]["checkpoint"])
+    if REFERENCE in current.get("memos", {}) or "failure" in frame:
+        return None
+    if frame["phase"] != "call" and (await tx.doc(RECEIPT_DOC)).snapshot().thaw():
+        return None
+    nested = is_nested(current)
     value = current["input"]
-    name = value["call"]["name"]
-    if current.get("abortReason") != "restart":
+    call = nested_agent_call(value) if nested else await _round_call(tx, current)
+    name = call.tool_name
+    uncertain = frame["phase"] != "call" and _may_have_run(frame, current)
+    if not nested and unoffered(value):
+        code, message = "tool_unavailable", f"Tool {name} is not available"
+    elif current.get("abortReason") != "restart":
         code, message = "aborted", f"Tool {name} was aborted"
     elif uncertain:
         code = "interrupted"
@@ -1580,7 +1708,8 @@ async def _store_ended(tx: TaskTx, current: Tree, uncertain: bool) -> Tree:
         refuse()
     reported = [] if retained is None else retained["diagnostics"]
     added = harness_diagnostic(code, message, reported)
-    result = ToolExecutor({}).error_result(nested_agent_call(value), "")
+    text = "" if nested or retained is None else retained["output"]
+    result = ToolExecutor({}).error_result(call, text)
     outcome = ToolExecutionOutcome(
         replace(
             result,
@@ -1590,14 +1719,32 @@ async def _store_ended(tx: TaskTx, current: Tree, uncertain: bool) -> Tree:
         ),
         execution_seconds=None,
     )
-    output = native_tool_output(
+    # The reason whole, also when the diagnostic had no room (DE37b).
+    cause = {"code": code, "message": message} if nested else None
+
+    def build(value: ToolExecutionOutcome, erred: bool) -> Tree:
+        return native_tool_output(
+            value,
+            datetime.now(timezone.utc),
+            diagnostics=[
+                *reported,
+                *([added] if erred and added is not None else []),
+            ],
+            ended=cause if erred else None,
+        )
+
+    intent = frame.get("intent")
+    return _AbortEnding(
+        cast(Tree, OwnedJson(current["state"]).thaw()),
+        call,
+        code,
+        message,
+        stored_arguments(intent["arguments"])
+        if intent is not None
+        else raw_arguments(call),
         outcome,
-        datetime.now(timezone.utc),
-        diagnostics=[*reported, *([] if added is None else [added])],
-        # The reason whole, also when the diagnostic had no room (DE37b).
-        ended={"code": code, "message": message},
+        build,
     )
-    return await _store_nested(tx, current, {"nativeToolOutput": output})
 
 
 async def _store_nested(tx: TaskTx, current: Tree, saved: Tree) -> Tree:

@@ -377,7 +377,7 @@ diagnostic with the result's code.
 | `tool_unavailable` | an unoffered model-issued call, or a call that does not resolve | `Tool <name> is not available` |
 | `invalid_arguments` | arguments refused before or after `beforeTool`, or that the intent cannot store | Pi's `Validation failed for tool "<name>":` text ([argument validation](#argument-validation-as-pi-de45c-r3)) |
 | `blocked` | a `beforeTool` block or throw | `Tool call blocked: <reason>` |
-| `aborted` | a call an abort ended before it started, or a started call aborted without a result that cannot have run | `Tool <name> was aborted` |
+| `aborted` | a call an abort ended before it started, or a started call its tool task's abort settles without a receipt (DE45c-R4) | `Tool <name> was aborted` |
 | `budget_exhausted` | pipy only: a call past the [ordinary tool budget](#ordinary-tool-stops-de44i) of a store that stores it | `tool budget exhausted (limit <n>)` |
 
 - **Stored.** The tool task stores version 2 output: an empty outcome text
@@ -412,17 +412,20 @@ diagnostic with the result's code.
   a later hook returns an error (native hooks cannot change diagnostics,
   and a success keeps no error code); the hooks after it see no `message`,
   while `code` still names the Harness's result.
-- **Generation-written results.** The generation's abort closure writes the
-  `aborted` and `tool_unavailable` results of calls without a task result
-  as `<harness>` blocks too; their `details` keep `{"code": ...}`, by which
-  the round's checks know them. A started call that may have run keeps
-  native's `interrupted` text, another ending its `Tool call ended without
-  a result`.
+- **Abort results.** A started call's tool task settles its own abort
+  result through `afterTool` (Pi's tool `abort` handler, DE45c-R4; see
+  [hooks](durable-hooks.md)), with the output it reported before the
+  block. The generation's abort closure writes the `aborted` and
+  `tool_unavailable` results of calls without a task result (never
+  started, or ended by an older pipy) as `<harness>` blocks too; their
+  `details` keep `{"code": ...}`, by which the round's checks know them. A
+  stored call that may have run keeps native's `interrupted` text there,
+  another ending its `Tool call ended without a result`.
 
 Not adapted: `interrupted`, `restart_limit`, `abandoned` and a nested
 call's `faulted`/`orphaned` fallback keep their DE13b/DE25d texts; Pi's
-`afterTool` does not run on the generation-written `aborted` results (as
-before). Tests: `tests/durable/test_tool_harness_results.py`,
+`afterTool` does not run on the generation-written results (Pi writes
+those of calls never started without hooks too). Tests: `tests/durable/test_tool_harness_results.py`,
 `tests/durable/test_tool_callers_structured.py`.
 [Work orders](specs/2026-12-02-durable-de24-slices.md#de24e2d-decisions)
 
@@ -537,12 +540,16 @@ key (bridge U06 counts them below); any other caller never runs again.
   restart once it may have run: `… was interrupted by a restart and may
   have partially run`) or `abandoned` (`… was not started: its caller ended
   with a restart`). Its output is not kept; only the model reads output.
+  Since DE45c-R4 the result passes `afterTool` when the task's abort
+  handler writes it; one its settling caller ends in its own commit does
+  not (declared difference).
 - **A caller marked while a nested call runs.** A tool task with an abort
   mark never resumes the nested calls it awaited in memory: they are marked
   with it, stop before their next phase, and end deepest first with an
   `aborted` result before their caller. A model-issued caller with a plain
-  mark has its cleanup authority from it (DE43c4) and ends `aborted`
-  without a result; its generation's abort closes the round. A call it
+  mark has its cleanup authority from it (DE43c4) and ends `aborted` with
+  its own `aborted` result entry, written through `afterTool` (DE45c-R4);
+  its generation's abort closes the round with it. A call it
   tries to make after the mark is refused, and nothing is left `running`.
 - **The per-call signal.** `execute(..., signal=event)` stops only the
   caller's wait when the event is set: it raises `NestedWaitCancelled`, the

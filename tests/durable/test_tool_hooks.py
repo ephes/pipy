@@ -57,12 +57,14 @@ def hooked(
     schema=None,
     options=None,
     output=None,
+    barrier=None,
+    cut="",
 ):
     """Generation and tool task sharing one agent source whose registry
     offers ``keyed`` and installs ``extensions`` after it."""
 
     database(root)
-    port = Keyed(root, "keyed", schema=schema, output=output)
+    port = Keyed(root, "keyed", barrier, cut, schema=schema, output=output)
     declared = ToolDefinition(
         port.definition.name, port.definition.description, port.definition.input_schema
     )

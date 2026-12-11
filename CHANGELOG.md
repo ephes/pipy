@@ -17,6 +17,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
   output is reported with pi-schema's first error. The tool runs with the
   arguments the call committed, without a second check. The ordinary loop
   is unchanged. See `docs/durable-tools.md#argument-validation-as-pi-de45c-r3`.
+- An aborted durable tool call settles its result through `afterTool`, as
+  Pi 1.5.0's tool abort handler does (DE45c-R4, U45): `aborted`,
+  `interrupted`, `abandoned` or `tool_unavailable`, with what the call
+  reported so far, skipped only at the last attempt the restart limit
+  allows. A model-issued call writes its own result entry, so an aborted
+  call that may have run now reads `Tool <name> was aborted` instead of
+  the uncertain-result text. See `docs/durable-hooks.md`.
 
 ### Tests
 

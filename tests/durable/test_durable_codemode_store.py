@@ -547,10 +547,13 @@ def test_an_abort_between_the_result_and_the_receipt_changes_no_value(
     assert record.to_tree()["state"]["outcome"]["status"] == "aborted"
     from test_durable_codemode_tool import codemode_task
 
-    assert codemode_task(steps.session)["state"] == {
-        "status": "terminal",
-        "outcome": {"status": "aborted", "reason": "interrupted"},
-    }
+    state = codemode_task(steps.session)["state"]
+    assert state["status"] == "terminal"
+    # Its abort settles its own ``aborted`` result (Pi's abort handler,
+    # DE45c-R4); the outcome keeps that it may have run.
+    outcome = state["outcome"]
+    assert (outcome["status"], outcome["reason"]) == ("aborted", "interrupted")
+    assert outcome["result"]["kind"] == "model"
     assert store_values(steps.session, cid) == SEED
     assert runs(steps.root) == ["1"]
 

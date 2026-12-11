@@ -97,7 +97,9 @@
       "rows": [
         "P25"
       ],
-      "scope": "U45: afterTool on abort results; U47 compaction exclusion evidence"
+      "scope": "U45: afterTool on abort results; U47 compaction exclusion evidence",
+      "status": "landed",
+      "evidence": "test_de45c_abort_hooks (aborted calls before and while they run, nested calls, the restart limit, a compaction request; Memory and SQLite)"
     }
   ],
   "cuts": [
@@ -1854,6 +1856,14 @@
             "sqlite",
             "sqlite-reopen"
           ]
+        },
+        {
+          "module": "test_de45c_abort_hooks",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
         }
       ],
       "checks": [
@@ -1873,10 +1883,11 @@
           ]
         },
         {
-          "item": "beforeProviderRequest on every round (U47)",
+          "item": "beforeProviderRequest on every round, not for a compaction request (U47, DE45c-R4)",
           "tests": [
             "test_generation_hooks::test_before_provider_request_composes_for_one_request",
-            "test_generation_hooks::test_every_round_runs_the_hook"
+            "test_generation_hooks::test_every_round_runs_the_hook",
+            "test_de45c_abort_hooks::test_before_provider_request_does_not_run_for_a_compaction_request"
           ]
         },
         {
@@ -1900,23 +1911,24 @@
             "test_durable_hooks::test_hook_reads_see_raw_history_of_the_task_conversation",
             "test_after_run::test_a_hook_reads_the_runs_history"
           ]
-        }
-      ],
-      "differences": [],
-      "gaps": [
-        {
-          "item": "afterTool on the results of an abort (aborted, interrupted, abandoned; U45)",
-          "kind": "behavior",
-          "owner": "DE45c-R4",
-          "detail": "docs/durable-hooks.md records an open parity gap: the generation's abort closure writes those results without the hooks"
         },
         {
-          "item": "beforeProviderRequest does not run for compaction requests (U47)",
-          "kind": "evidence",
-          "owner": "DE45c-R4",
-          "detail": "No test installs the hook and checks that the summarizer request is untouched"
+          "item": "afterTool on the results of an abort, skipped at the restart limit (U45, DE45c-R4)",
+          "tests": [
+            "test_de45c_abort_hooks::test_a_call_aborted_before_it_ran_settles_through_after_tool",
+            "test_de45c_abort_hooks::test_a_caller_aborted_during_its_nested_call_settles_through_after_tool",
+            "test_de45c_abort_hooks::test_the_last_attempt_the_restart_limit_allows_skips_the_hooks"
+          ]
         }
       ],
+      "differences": [
+        {
+          "source": "src/pipy_harness/native/durable/tool_nested.py#end_nested",
+          "reason": "Nested calls a settling or restarted caller ends in its own commit (DE24c) settle their aborted or abandoned result as built, without afterTool; Pi's settle aborts them through their abort handler, which runs the hooks",
+          "owner": "DE24c (declared: one caller commit)"
+        }
+      ],
+      "gaps": [],
       "bridge": [
         "U43",
         "U45",
@@ -1924,7 +1936,7 @@
         "U48",
         "U60"
       ],
-      "verdict": "open",
+      "verdict": "holds-with-declared-differences",
       "deferred": []
     },
     {

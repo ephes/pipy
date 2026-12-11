@@ -347,7 +347,7 @@ the 68 modules the receipt names once.
 | **P22** | open | `harness-round-v1` | overlapping parallel execution (owner decision DE25e) |
 | **P23** | open | — (ported Pi cases) | usage of nested calls (DE38b4) |
 | **P24** | open | — (ported Pi cases) | model selection through a changed registration (DE45h) |
-| **P25** | open | — (ported Pi cases) | afterTool on abort results, U47 compaction evidence (DE45c-R4) |
+| **P25** | holds, declared difference | — (ported Pi cases) | — (U45 abort results and U47 closed by DE45c-R4; nested calls a caller ends in its own commit settle without afterTool, DE24c) |
 | **P26** | open | definition publication, env conformance, `env-conformance-v1` | in-flight generation handover evidence (DE45h) |
 | **P30** | holds, declared projection | — (DE29i comparison in pytest) | — |
 | **P31** | holds, documented contract | — (ported Pi cases) | — |
@@ -479,6 +479,40 @@ Decided by the worker:
    ordinary executor's check: Pi's `run` executes what `validate` returned,
    and a second check by other rules refused or changed values the `call`
    phase had accepted (review round 1).
+
+**DE45c-R4 (P25, U45, U47): landed on branch evidence (2026-12-11).** The
+tool task's abort handler (`abort_tool_task`) settles a call without a
+receipt as Pi's tool `abort` handler does: `tool_unavailable` for an
+unoffered call, `aborted` for an abort that is not a restart, else
+`interrupted` (it may have run) or `abandoned`, built from what the call
+reported (`fromSlot`), through `afterTool` unless the attempt is the last
+the restart limit allows (`restarts < limit - 1`). A model-issued call
+appends its result entry itself; the generation's abort keeps it and writes
+results only for calls never started. `test_de45c_abort_hooks.py` aborts a
+call before and while it runs, a caller while its nested call runs and an
+attempt at the restart limit on Memory and SQLite (reread after reopen), and shows
+that a `pi.generation` extension's `beforeProviderRequest` is not asked for
+a compaction's summarizer request (U47: Pi's compaction task runs only
+`beforeCompact`). Decided by the worker:
+
+1. **Pi's codes and text for model-issued calls too.** An aborted
+   model-issued call that may have run now reads `Tool <name> was aborted`
+   with the output it reported, as in Pi, instead of native's generation
+   text `Tool execution interrupted; result is uncertain.`; the outcome
+   keeps `reason: "interrupted"` as before. Nested calls already used
+   Pi's codes (DE25d).
+2. **A receipt still wins.** A call whose receipt committed before the
+   abort mark (its own result passed `afterTool` then) settles with it, as
+   before: the receipt is native's first winner, where Pi's settling
+   commit has already ended the task.
+3. **Nested calls a caller ends in its own commit stay without hooks**
+   (declared difference): `end_nested` ends the calls a settling or
+   restarted caller leaves in the caller's commit (DE24c), where no hook
+   can run; Pi aborts them through their abort handler. Running hooks
+   there would need a phase before the caller's settling commit.
+4. **The generation's results for calls without a task result stay**
+   for stored rounds of an older pipy and for calls never started (Pi
+   writes those without hooks too).
 
 ## Process, wire and privacy evidence (b–e)
 

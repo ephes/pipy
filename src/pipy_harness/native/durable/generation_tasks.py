@@ -237,9 +237,9 @@ def _initial(value: object) -> dict[str, object]:
 async def abort_tool(
     record: dict[str, Any], runtime: TaskRuntime, context: TaskContext
 ) -> None:
-    from .tool_execution import settle_aborted_tool
+    from .tool_execution import abort_tool_task
 
-    await runtime.commit(settle_aborted_tool, context)
+    await abort_tool_task(record, runtime, context)
 
 
 TOOL_TASK: Task[Any, Any, Any] = define_task(
