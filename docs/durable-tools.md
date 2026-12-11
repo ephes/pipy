@@ -1334,7 +1334,9 @@ in its `pi.tool` task, which retire with it (`durable.codemode_docs`):
   `timeout_ms` when set, else plus the configured `wall_seconds`, else
   `null` for no time limit, DE36a), the DE34c discovery record's `tools`
   and `namespaces`, the globals (each discovery helper's `{name}`, then
-  each declared host global's `{name, spread}`, DE38a1), `maxOutputTokens`, the script `limits`
+  the three `models` reads' `{name, spread}` when the tool has a catalog,
+  DE38a2, then each declared host global's `{name, spread}`, DE38a1),
+  `maxOutputTokens`, the script `limits`
   (every `ScriptLimits` field but `wall_seconds`, DE36a) and `store` (the
   durable store's values as that commit read them, DE37a, below). The worker starts from exactly that
   record, and the sandbox's fingerprint is committed into it before any
@@ -1423,6 +1425,59 @@ executor runs. Tests: `tests/test_native_codemode_host_globals.py`
 SQLite, SIGKILL between a global's journal commit and its delivery and
 inside an executor, reopened SQLite). See the
 [work order](specs/2026-12-09-durable-de38-slices.md#de38a1-decisions-2026-12-11).
+
+## Model catalog reads (DE38a2)
+
+With a typed model catalog (`CodemodeToolOptions(models=TypedModelCatalog(
+catalog_state))`, `catalog_types.py`) a durable script reads Pi's model
+catalog (Pi durable `codemode/models.ts`, `CATALOG_GLOBALS`):
+
+```python
+models.get_models_of_type("classifier")          # every classifier row
+models.get_available_of_type("chat", "openrouter")  # configured auth only
+models.get_model_of_type("image", "openrouter", "some/model")  # or None
+```
+
+- **Types and rows.** `type` is `"chat"`, `"image"` or `"classifier"`.
+  Chat rows are the merged catalog's rows (built-in, `models.json`,
+  extension providers); image-generation and classifier rows are their
+  own types (`NativeImageModelSpec`, `NativeClassifierModelSpec`), so a
+  chat model that accepts images stays a chat row. No built-in image or
+  classifier row exists yet: DE38b2/b3 add the OpenRouter ones, and until
+  then those lists are empty.
+- **Reads.** Lists keep catalog order. `provider` filters and the lookup
+  match provider and id exactly (the CLI's model lookup folds case; these
+  reads do not). Available means the provider has configured auth, plus,
+  for chat rows, the account filter (Copilot's model list). The lookup
+  takes provider and id as two strings and answers `None` on a miss,
+  also for a row of another type. An unknown type, a provider that is not
+  a string or a lookup without two strings raises `ValueError` with Pi's
+  text in Python spelling.
+- **What a script sees.** Each row is a new dict in Pi's keys: `id`,
+  `name`, `api`, `provider`, `type`, `input`, `cost` (`input`, `output`,
+  `cacheRead`, `cacheWrite`, `tiers` when set), then for chat `reasoning`,
+  `thinkingLevelMap` (when set), `contextWindow`, `maxTokens`, for image
+  `output`, for classifier `contextWindow`. The base URL, headers,
+  compatibility data and anything of the auth state are never in it (Pi
+  drops only `headers`), so they never reach the guest, the journal, a
+  nested call's input, the output or inspection.
+- **Snapshot and replay.** The three reads are the `models` namespace's
+  declared globals (spread arguments, before the host's own globals; no
+  host global may use `models`). The start pins their declarations, never
+  the catalog. A live read answers from the catalog as it is then and is
+  journaled before the script sees it; a replay answers from the journal
+  without reading the catalog; a read after the catch-up may see a changed
+  catalog or auth. An availability read stops when the call is cancelled.
+  A catalog read has no call row.
+
+Without `models` the tool declares no `models` namespace (DE38c1 binds the
+host's catalog by default and adds the product option). The paid
+`models.classify` and `models.generate_images` are DE38b. Tests:
+`tests/test_native_catalog_types.py` and
+`tests/durable/test_durable_codemode_models.py` (Memory, SQLite, a cut
+between an answer's journal commit and its delivery, a SIGKILL there and
+reopened SQLite, planted credentials). See the
+[work order](specs/2026-12-09-durable-de38-slices.md#de38a2-decisions-2026-12-11).
 
 ## The durable codemode store (DE37a)
 

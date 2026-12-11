@@ -16,7 +16,8 @@ nested calls in the commit that stores its outcome (DE36a2).
 Host functions the script calls as globals (``options.globals``, DE38a1)
 are declared in the start and journaled with their outcome
 (``codemode/host_globals.py``); their names are checked when the tool is
-made.
+made. With a model catalog (``options.models``, DE38a2) the tool declares
+the ``models`` catalog reads before them (``codemode_models.py``).
 
 Nothing installs the extension by default, and importing this module
 imports no ``wasmtime``: codemode stays opt-in, and a host without the
@@ -35,6 +36,7 @@ from typing import TYPE_CHECKING, Any
 
 from pipy_harness.native.agent.system_messages import tool_declaration
 from pipy_harness.native.agent.tool_details import NO_TOOL_DETAILS
+from pipy_harness.native.catalog_types import ModelCatalogPort
 from pipy_harness.native.codemode.host_globals import CodemodeGlobal, check_globals
 from pipy_harness.native.codemode.outcome import ScriptLimits
 from pipy_harness.native.codemode.result import DEFAULT_MAX_OUTPUT_TOKENS
@@ -55,6 +57,7 @@ from .codemode_discovery import (
 )
 from .codemode_docs import apply_store_writes, result_blocks, result_text
 from .codemode_journal import CodemodeCall, CodemodeCallSetup
+from .codemode_models import catalog_globals
 from .prompt import PromptInput, PromptSection
 from .registry import Extension
 
@@ -99,13 +102,16 @@ class CodemodeToolOptions:
     ``inline_budget`` is the section's token budget; ``paths`` and
     ``limits`` configure the sandbox (default: the installed runtime and
     pipy's default limits); ``globals`` are host functions scripts call as
-    globals (Pi's internal ``globals``, DE38a1)."""
+    globals (Pi's internal ``globals``, DE38a1); ``models`` is the typed
+    model catalog the ``models`` reads answer from (DE38a2; none: no
+    ``models`` namespace; DE38c1 binds the host's catalog by default)."""
 
     namespaces: Sequence[CodemodeNamespace] = ()
     inline_budget: float = DEFAULT_CODEMODE_INLINE_BUDGET
     paths: CodemodePaths | None = None
     limits: ScriptLimits | None = None
     globals: Sequence[CodemodeGlobal] = ()
+    models: ModelCatalogPort | None = None
 
 
 def _error(message: str, request: Any, context: Any) -> ToolExecutionResult:
@@ -130,9 +136,16 @@ class DurableCodemodeTool:
         self.options = options or CodemodeToolOptions()
         # Taken once and checked before any script starts (``ValueError``):
         # a later change to the options' sequence pins nothing (review
-        # round 1).
-        self.globals: tuple[CodemodeGlobal, ...] = tuple(self.options.globals)
-        check_globals(item.declaration for item in self.globals)
+        # round 1). The host's globals may not use the ``models``
+        # namespace; the catalog reads come first, as Pi's model globals
+        # come before the host's (DE38a2).
+        host = tuple(self.options.globals)
+        check_globals(item.declaration for item in host)
+        models = self.options.models
+        self.globals: tuple[CodemodeGlobal, ...] = (
+            *(() if models is None else catalog_globals(models)),
+            *host,
+        )
 
     def invoke(self, request: Any, context: Any) -> ToolExecutionResult:
         api = getattr(context, "api", None)

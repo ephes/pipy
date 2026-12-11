@@ -88,6 +88,7 @@ SOURCES = {
     "packages/durable/test/harness-nested-tools-restart.test.ts",
 }
 CLOSURE = {
+    "src/pipy_harness/native/catalog_types.py",
     "src/pipy_harness/native/codemode/deterministic.py",
     "src/pipy_harness/native/codemode/host.py",
     "src/pipy_harness/native/codemode/host_globals.py",
@@ -99,6 +100,7 @@ CLOSURE = {
     "src/pipy_harness/native/durable/codemode_discovery.py",
     "src/pipy_harness/native/durable/codemode_docs.py",
     "src/pipy_harness/native/durable/codemode_journal.py",
+    "src/pipy_harness/native/durable/codemode_models.py",
     "src/pipy_harness/native/durable/codemode_output.py",
     "src/pipy_harness/native/durable/codemode_tool.py",
     "src/pipy_harness/native/durable/tool_nested.py",

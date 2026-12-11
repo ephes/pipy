@@ -2,8 +2,9 @@
 
 **Target.** Pi durable 1.5.0, commit `f9a26365568127461c47a07a37dcb42c140a3ac5`.
 **Starting point.** Pipy `41f30c72540b`. DE38 and P39 are OPEN. This specification
-assigns implementation and evidence. DE38a1 is done on its branch
-([decisions](#de38a1-decisions-2026-12-11)); the other slices are OPEN.
+assigns implementation and evidence. DE38a1 is done
+([decisions](#de38a1-decisions-2026-12-11)), DE38a2 is done on its branch
+([decisions](#de38a2-decisions-2026-12-11)); the other slices are OPEN.
 See the [DE38 work order](2026-10-19-durable-execution-plan.md#milestone-c-full-workflows-python-codemode-and-host-facilities),
 [P39 gap](2026-11-30-durable-parity-gap.md), [evidence ledger](2026-10-19-durable-execution-evidence.md#parity-status)
 and [DE35 handoff](2026-12-08-durable-de35-slices.md#how-de36de38-follow-on-de35).
@@ -68,7 +69,7 @@ assignment and starts OPEN.
 | Slice | Deliverable | Requires | Status |
 | --- | --- | --- | --- |
 | DE38a1 | Generic host globals from declaration to Python guest, journal and replay | DE35, DE36 replay, DE37 (module version base) | Done (branch `durable-de38a1-1211`) |
-| DE38a2 | Typed model catalog, public projection and three read globals | a1 | OPEN |
+| DE38a2 | Typed model catalog, public projection and three read globals | a1 | Done (branch `durable-de38a2-1211`) |
 | DE38b1 | Classifier and image operations through a typed host port, validation and injected provider | a2 | OPEN |
 | DE38b2 | Native classifier transport and typed rows for capable OpenRouter models | b1 | OPEN |
 | DE38b3 | Native image-generation transport and typed rows for capable OpenRouter models | b1 | OPEN |
@@ -343,6 +344,89 @@ trace.
 
 Limits: the executor gets no durable API by design (decision 1); an
 executor that ignores `cancel` holds the attempt's end until it returns.
+
+## DE38a2 decisions (2026-12-11)
+
+DE38a2 delivers decision 3 and the catalog half of decisions 2, 4 and 5:
+the typed catalog and its projection (`catalog_types.py`), the three
+reads (`durable/codemode_models.py`), the built-in `models` names
+(`codemode/host_globals.py`, `MODEL_GLOBALS`) and
+`CodemodeToolOptions.models` (`durable/codemode_tool.py`). Decisions the
+worker took:
+
+1. **The catalog is injected through the tool's options.** Pi reads
+   `api.models` from the Harness; pipy's `DurableToolApi` has no model
+   service, and host installation is c1's. `CodemodeToolOptions.models`
+   takes a `ModelCatalogPort` (`TypedModelCatalog(catalog_state)` in a
+   host, a fake offline); without one the tool declares no `models`
+   namespace. c1 binds the host's `ProviderCatalogState` by default and
+   adds the `models=False` option (decision 9).
+2. **The reads are generic declared globals.** The three
+   `CodemodeGlobal`s (spread, Pi's order, after the discovery helpers and
+   before the host's globals) run DE38a1's path unchanged: start pin,
+   executor thread, journal before delivery, replay without a catalog
+   read, divergence on a changed name or argument. `check_globals(...,
+   builtin=True)` admits exactly `MODEL_GLOBALS` in a run's pinned
+   declarations (`start_script`); a host's `globals` never may use
+   `models`. b5 adds the two paid names to that tuple.
+3. **No module version bump.** Neither the guest protocol, the prelude
+   (the `models` namespace is the generic `GlobalNamespace`) nor the start
+   format changed: a start without a catalog is the DE38a1 start, and one
+   with the three declarations exists only from this code, so an undecided
+   version-3 start reruns as it was pinned. The two codemode fixtures are
+   unchanged but for their closure pins.
+4. **Typed rows.** Image and classifier rows are their own dataclasses
+   (`NativeImageModelSpec` with `output`, `NativeClassifierModelSpec` with
+   `context_window` and `compat`), held next to the merged chat catalog;
+   the built-in tables are empty until b2/b3. `models.json` has no `type`
+   field, so a custom image or classifier row cannot be configured yet.
+5. **The projection.** One explicit serializer per type in Pi's keys:
+   `id`, `name`, `api`, `provider`, `type`, `input`, `cost` (`tiers` when
+   set), then chat `reasoning`, `thinkingLevelMap` (when set),
+   `contextWindow`, `maxTokens`; image `output`; classifier
+   `contextWindow`. `type` is always present (Pi's chat rows usually leave
+   it out; a declared difference for c2). Pi's `baseUrl` and any
+   `compat` are left out (decision 3); `inputLimits`, `promptCache` and the
+   sampling defaults do not exist on pipy rows.
+6. **Availability.** A read checks each provider's configured auth once,
+   in catalog order, and a chat row also against the account filter
+   (`model_availability_reason`: Copilot's list); a non-chat row of an
+   authenticated provider is available, as Pi's `getAllAvailable` without
+   `filterAllModels`. The call's `cancel` is checked before each
+   provider's check and before answering, so a read ends once the script
+   or host stops the call; a provider check already running is local and
+   synchronous and is not interrupted (Pi races its auth promise against
+   the abort signal).
+7. **Error texts.** Pi's messages in Python spelling: an unknown type
+   shows a string as JSON and anything else described (`None`, `an int`,
+   `a list`, `{ id, provider }`); the lookup's hint names
+   `models.get_model_of_type("classifier", "typesafe", "jev-latest")`.
+   Pi's `undefined` and `null` are both `None`.
+8. **Threads.** The executor reads the catalog state on its own thread.
+   These are reads (rows, provider auth, the Copilot filter); the auth
+   store and the `models.json` catalog replace whole mappings when they
+   reload, so a read sees the state before or after a refresh. c1 binds
+   the live host state and keeps its refreshes where they are.
+9. **Instructions.** Pi's `MODELS_DESCRIPTION` describes all five
+   functions together, so the codemode section does not list the reads
+   yet; c1 adds it when it installs the unit ("the public instructions
+   track the option").
+
+### Pi's cases and the native tests
+
+| Pi case | Native test |
+| --- | --- |
+| `codemode-models.test.ts` reads the model catalog without credentials in headers | `test_a_script_reads_the_typed_catalog_through_the_tool` (Memory, SQLite: all three reads per type, provider filter, auth filter, exact-case misses, empty list, missing id, invalid shapes, detached values, submit, a row in a tool's input; planted header, URL, key and stored-credential markers absent from answers, start, journal, nested inputs, output, inspection and the SQLite files) |
+| `codemode.test.ts` journals globals with their results and hands a replay the recorded ones (the snapshot half) | `test_a_replay_answers_the_journaled_snapshot_and_a_later_read_is_fresh` (Memory, SQLite: cut between the answer's journal commit and its delivery, catalog and auth changed, old answer replayed without a read, fresh answer after the catch-up), `test_a_sigkill_after_the_answers_journal_commit_replays_the_old_snapshot` (reopened SQLite, task documents inspected while live) |
+| `models.ts` `getAvailableOfType` with the abort signal | `test_an_availability_read_ends_with_the_script`, `test_an_availability_read_stops_when_cancelled` |
+
+The unit cases (types, order, exact matching, availability, projection,
+error texts, the `models` reservation) are in
+`tests/test_native_catalog_types.py`. c2 owns the pinned comparison.
+
+Limits: no built-in image or classifier row (b2/b3) and no `models.json`
+way to add one; the codemode section does not describe `models` yet (c1);
+a provider auth check already running is not interrupted by a cancel.
 
 ## Review decisions
 

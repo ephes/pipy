@@ -1,0 +1,273 @@
+"""The typed model catalog: chat, image and classifier rows (DE38a2).
+
+Pi pi-ai (pin ``f9a26365``) ``src/types.ts`` (``BaseModel``, ``Model``,
+``ImageModel``, ``ClassifierModel``, ``ModelType``), ``src/models.ts``
+(``getModelsOfType``, ``getModelOfType``, ``getAvailableOfType``,
+``getAllAvailable``) and ``src/utils/model-operations.ts``
+(``isModelType``):
+
+- A row has one **type**. Chat rows are the merged catalog's
+  :class:`~pipy_harness.native.catalog.NativeModelSpec` rows
+  (``catalog_state.ProviderCatalogState``); image-generation and classifier
+  rows are their own types (:class:`NativeImageModelSpec`,
+  :class:`NativeClassifierModelSpec`). A chat row that accepts images is
+  still a chat row. The built-in tables of the other two types are empty
+  until DE38b2/b3 add the OpenRouter rows.
+- **Reads** keep catalog order. A provider filter and a lookup match the
+  provider and the id exactly (DE38 decision 2; the CLI's lookup folds
+  case). *Available* means the provider has configured auth, and for a
+  chat row also the account filter (Pi ``filterModels``: Copilot's model
+  list); a non-chat row of an authenticated provider is available, as in
+  Pi's ``getAllAvailable`` without ``filterAllModels``. An availability
+  read checks each provider once and stops with
+  :class:`ModelCatalogCancelled` once its ``cancel`` is set.
+- The **public projection** (:func:`public_model_info`) is an explicit
+  serializer per type: identity, name, API, type, modalities, public
+  costs, limits and chat capabilities. It never carries the base URL,
+  headers, compatibility data or anything of the auth state (DE38
+  decision 3; Pi drops only ``headers``).
+
+See ``docs/specs/2026-12-09-durable-de38-slices.md`` (DE38a2).
+"""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Final, Literal, Protocol
+
+from pipy_harness.native.catalog import NativeModelCost, NativeModelSpec
+
+ModelType = Literal["chat", "image", "classifier"]
+MODEL_TYPES: Final[tuple[ModelType, ...]] = ("chat", "image", "classifier")
+
+
+@dataclass(frozen=True, slots=True)
+class NativeImageModelSpec:
+    """An image-generation row (Pi ``ImageModel``): usable only to
+    generate images. ``output`` always holds ``"image"``; ``"text"`` means
+    the model can also return text."""
+
+    provider_name: str
+    model_id: str
+    display_name: str
+    api: str
+    base_url: str | None = None
+    input: tuple[str, ...] = ("text",)
+    output: tuple[str, ...] = ("image",)
+    cost: NativeModelCost = field(default_factory=NativeModelCost)
+    headers: Mapping[str, str] | None = None
+
+    @property
+    def reference(self) -> str:
+        return f"{self.provider_name}/{self.model_id}"
+
+
+@dataclass(frozen=True, slots=True)
+class NativeClassifierModelSpec:
+    """A structured classifier row (Pi ``ClassifierModel``): usable only
+    to classify."""
+
+    provider_name: str
+    model_id: str
+    display_name: str
+    api: str
+    context_window: int
+    base_url: str | None = None
+    input: tuple[str, ...] = ("text",)
+    cost: NativeModelCost = field(default_factory=NativeModelCost)
+    headers: Mapping[str, str] | None = None
+    compat: Any | None = None
+
+    @property
+    def reference(self) -> str:
+        return f"{self.provider_name}/{self.model_id}"
+
+
+AnyModelSpec = NativeModelSpec | NativeImageModelSpec | NativeClassifierModelSpec
+
+# The built-in image and classifier rows: none until DE38b2 (classifier)
+# and DE38b3 (image) add the capable OpenRouter models.
+BUILTIN_IMAGE_MODEL_ROWS: Final[tuple[NativeImageModelSpec, ...]] = ()
+BUILTIN_CLASSIFIER_MODEL_ROWS: Final[tuple[NativeClassifierModelSpec, ...]] = ()
+
+
+def model_type_of(row: AnyModelSpec) -> ModelType:
+    """Pi ``getModelType``."""
+
+    if isinstance(row, NativeImageModelSpec):
+        return "image"
+    if isinstance(row, NativeClassifierModelSpec):
+        return "classifier"
+    return "chat"
+
+
+class ModelCatalogCancelled(Exception):
+    """An availability read stopped because its call was cancelled."""
+
+
+class CatalogStateView(Protocol):
+    """What the typed catalog reads of the merged catalog state
+    (``catalog_state.ProviderCatalogState``)."""
+
+    def get_all(self) -> list[NativeModelSpec]: ...
+
+    def provider_available(self, provider: str) -> bool: ...
+
+    def model_availability_reason(self, row: NativeModelSpec) -> str | None: ...
+
+
+class ModelCatalogPort(Protocol):
+    """The typed reads codemode's catalog globals answer from (Pi
+    ``Models``' ``*OfType`` accessors)."""
+
+    def models_of_type(
+        self, model_type: ModelType, provider: str | None = None
+    ) -> list[AnyModelSpec]: ...
+
+    def model_of_type(
+        self, model_type: ModelType, provider: str, model_id: str
+    ) -> AnyModelSpec | None: ...
+
+    def available_of_type(
+        self,
+        model_type: ModelType,
+        provider: str | None = None,
+        *,
+        cancel: threading.Event | None = None,
+    ) -> list[AnyModelSpec]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class TypedModelCatalog:
+    """The merged catalog state's chat rows plus the image and classifier
+    rows, read as they are at each call (nothing is cached or refreshed
+    here)."""
+
+    state: CatalogStateView
+    image_rows: Sequence[NativeImageModelSpec] = BUILTIN_IMAGE_MODEL_ROWS
+    classifier_rows: Sequence[NativeClassifierModelSpec] = BUILTIN_CLASSIFIER_MODEL_ROWS
+
+    def _rows(self, model_type: ModelType) -> list[AnyModelSpec]:
+        if model_type == "chat":
+            return list(self.state.get_all())
+        if model_type == "image":
+            return list(self.image_rows)
+        if model_type == "classifier":
+            return list(self.classifier_rows)
+        raise ValueError(f"Unknown model type {model_type!r}")
+
+    def models_of_type(
+        self, model_type: ModelType, provider: str | None = None
+    ) -> list[AnyModelSpec]:
+        rows = self._rows(model_type)
+        if provider is None:
+            return rows
+        return [row for row in rows if row.provider_name == provider]
+
+    def model_of_type(
+        self, model_type: ModelType, provider: str, model_id: str
+    ) -> AnyModelSpec | None:
+        return next(
+            (
+                row
+                for row in self.models_of_type(model_type, provider)
+                if row.model_id == model_id
+            ),
+            None,
+        )
+
+    def available_of_type(
+        self,
+        model_type: ModelType,
+        provider: str | None = None,
+        *,
+        cancel: threading.Event | None = None,
+    ) -> list[AnyModelSpec]:
+        authed: dict[str, bool] = {}
+        available: list[AnyModelSpec] = []
+        for row in self.models_of_type(model_type, provider):
+            name = row.provider_name
+            if name not in authed:
+                _check(cancel)
+                authed[name] = self.state.provider_available(name)
+            if not authed[name]:
+                continue
+            if (
+                isinstance(row, NativeModelSpec)
+                and self.state.model_availability_reason(row) is not None
+            ):
+                continue
+            available.append(row)
+        _check(cancel)
+        return available
+
+
+def _check(cancel: threading.Event | None) -> None:
+    if cancel is not None and cancel.is_set():
+        raise ModelCatalogCancelled("The model catalog read was cancelled")
+
+
+def _cost(cost: NativeModelCost) -> dict[str, Any]:
+    value: dict[str, Any] = {
+        "input": cost.input,
+        "output": cost.output,
+        "cacheRead": cost.cache_read,
+        "cacheWrite": cost.cache_write,
+    }
+    if cost.tiers:
+        value["tiers"] = [
+            {
+                "inputTokensAbove": tier.input_tokens_above,
+                "input": tier.input,
+                "output": tier.output,
+                "cacheRead": tier.cache_read,
+                "cacheWrite": tier.cache_write,
+            }
+            for tier in cost.tiers
+        ]
+    return value
+
+
+def public_model_info(row: AnyModelSpec) -> dict[str, Any]:
+    """A row as scripts see it, in Pi's JSON keys: a new value each call,
+    without base URL, headers, compatibility data or auth state."""
+
+    info: dict[str, Any] = {
+        "id": row.model_id,
+        "name": row.display_name,
+        "api": row.api,
+        "provider": row.provider_name,
+        "type": model_type_of(row),
+        "input": list(row.input),
+        "cost": _cost(row.cost),
+    }
+    if isinstance(row, NativeImageModelSpec):
+        info["output"] = list(row.output)
+    elif isinstance(row, NativeClassifierModelSpec):
+        info["contextWindow"] = row.context_window
+    else:
+        info["reasoning"] = row.reasoning
+        if row.thinking_level_map:
+            info["thinkingLevelMap"] = dict(row.thinking_level_map)
+        info["contextWindow"] = row.context_window
+        info["maxTokens"] = row.max_tokens
+    return info
+
+
+__all__ = [
+    "BUILTIN_CLASSIFIER_MODEL_ROWS",
+    "BUILTIN_IMAGE_MODEL_ROWS",
+    "MODEL_TYPES",
+    "AnyModelSpec",
+    "CatalogStateView",
+    "ModelCatalogCancelled",
+    "ModelCatalogPort",
+    "ModelType",
+    "NativeClassifierModelSpec",
+    "NativeImageModelSpec",
+    "TypedModelCatalog",
+    "model_type_of",
+    "public_model_info",
+]

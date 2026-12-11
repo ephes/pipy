@@ -10,7 +10,9 @@ Pi pi-codemode (pin ``f9a26365``) ``src/runtime/execution.ts``
   do not start with ``_``. A function or namespace name may not be a
   binding the prelude makes (:data:`RESERVED_GLOBALS`, the built-in
   ``models`` namespace included). Duplicates and a function that is also a
-  namespace are refused (:func:`check_globals`). A Python built-in such as
+  namespace are refused (:func:`check_globals`). Only the durable tool
+  declares the ``models`` members, the catalog reads of
+  :data:`MODEL_GLOBALS` (DE38a2, ``durable/codemode_models.py``). A Python built-in such as
   ``next`` may be declared: it shadows the built-in in the script's
   namespace only, as the script's own assignment would (Pi's counter
   global is ``next``).
@@ -50,6 +52,13 @@ _PART = re.compile(r"[A-Za-z][A-Za-z0-9_]*\Z")
 # Function and namespace names a declaration may not take: the prelude's
 # bindings and the ``models`` namespace DE38a2 adds.
 RESERVED_GLOBALS: Final[frozenset[str]] = frozenset(GUEST_BINDINGS) | {"models"}
+# The members of ``models`` the durable tool itself declares (Pi
+# ``CATALOG_GLOBALS`` in Python spelling, DE38 decision 5), in Pi's order.
+MODEL_GLOBALS: Final[tuple[str, ...]] = (
+    "models.get_models_of_type",
+    "models.get_available_of_type",
+    "models.get_model_of_type",
+)
 
 
 class _NoArgument:
@@ -114,9 +123,13 @@ def _valid_part(part: str, *, top: bool) -> bool:
     return not top or part not in RESERVED_GLOBALS
 
 
-def check_globals(declarations: Iterable[DeclaredGlobal]) -> None:
+def check_globals(
+    declarations: Iterable[DeclaredGlobal], *, builtin: bool = False
+) -> None:
     """Refuse an invalid set of declarations with ``ValueError`` (Pi
-    ``checkGlobals``)."""
+    ``checkGlobals``). ``builtin`` admits the tool's own
+    :data:`MODEL_GLOBALS`: a run's pinned declarations hold them, a host's
+    ``globals`` never do."""
 
     names: set[str] = set()
     functions: set[str] = set()
@@ -126,8 +139,10 @@ def check_globals(declarations: Iterable[DeclaredGlobal]) -> None:
         if type(declared.spread) is not bool:
             raise ValueError(f'Global "{name}": spread must be a bool')
         parts = name.split(".") if type(name) is str else []
+        own = builtin and name in MODEL_GLOBALS
         if not 1 <= len(parts) <= 2 or not all(
-            _valid_part(part, top=index == 0) for index, part in enumerate(parts)
+            _valid_part(part, top=index == 0 and not own)
+            for index, part in enumerate(parts)
         ):
             raise ValueError(f'Invalid global name "{name}"')
         if name in names:
@@ -147,6 +162,7 @@ def executor_arguments(args: Sequence[Any], *, spread: bool) -> Any:
 
 
 __all__ = [
+    "MODEL_GLOBALS",
     "NO_ARGUMENT",
     "RESERVED_GLOBALS",
     "CodemodeGlobal",

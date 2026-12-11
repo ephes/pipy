@@ -138,6 +138,24 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Model catalog reads for durable `codemode` scripts (DE38a2, Pi
+  durable's `CATALOG_GLOBALS`): with `CodemodeToolOptions(models=
+  TypedModelCatalog(catalog_state))` a script calls
+  `models.get_models_of_type(type, provider=None)`,
+  `models.get_available_of_type(type, provider=None)` and
+  `models.get_model_of_type(type, provider, id)` for `"chat"`, `"image"`
+  and `"classifier"` rows. The new typed catalog (`catalog_types.py`)
+  reads the merged chat catalog plus image and classifier rows (none
+  built in until DE38b2/b3), matches provider and id exactly, filters
+  availability by configured auth and the account filter, and stops an
+  availability read when the call is cancelled. Rows reach scripts as an
+  explicit public projection in Pi's keys, without base URL, headers,
+  compatibility data or auth state. The reads are declared globals
+  (spread, pinned in the start before the host's own); each answer is
+  journaled before delivery, a replay answers from the journal, a read
+  after the catch-up sees the current catalog. Host globals may not use
+  the `models` namespace. See
+  `docs/durable-tools.md#model-catalog-reads-de38a2`.
 - Declared host globals for the durable `codemode` tool (DE38a1, Pi's
   internal `CodemodeToolOptions.globals`): `CodemodeGlobal(name, execute,
   spread=False)` gives scripts a host function as `name(...)` or

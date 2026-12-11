@@ -478,6 +478,12 @@ A durable code mode host can declare further globals of its own, functions
 such as `next()` or namespace members such as `lookup.all(...)`; they take
 positional arguments, raise `ValueError` on an error and have a `.submit()`
 form (see [declared host globals](durable-tools.md#declared-host-globals-de38a1)).
+A durable host with a model catalog also gives scripts
+`models.get_models_of_type(type, provider=None)`,
+`models.get_available_of_type(type, provider=None)` and
+`models.get_model_of_type(type, provider, id)` for `"chat"`, `"image"` and
+`"classifier"` rows, without base URLs, headers or credentials (see
+[model catalog reads](durable-tools.md#model-catalog-reads-de38a2)).
 The ordinary `codemode` tool declares none.
 
 The callable tools are fixed when the script starts, after the `tool_call`

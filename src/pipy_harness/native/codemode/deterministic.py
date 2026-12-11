@@ -292,7 +292,8 @@ def start_script(
     (the durable store's pinned texts, DE37a).
 
     ``globals`` are the run's declared host globals (DE38a1), checked
-    with :func:`.host_globals.check_globals` (``ValueError``); each call
+    with :func:`.host_globals.check_globals` (``ValueError``; the durable
+    tool's own ``models`` members are admitted, DE38a2); each call
     of one is ``on_call(HostCall(id, "global", name, positional list))``.
     """
 
@@ -309,7 +310,7 @@ def start_script(
         raise ValueError("seed must be a 32-bit unsigned integer")
     records = _tool_records(tools)
     declared = list(globals)
-    check_globals(declared)
+    check_globals(declared, builtin=True)
     limits = limits or ScriptLimits()
     cancel = cancel or threading.Event()
     run = ScriptRun(limits)
