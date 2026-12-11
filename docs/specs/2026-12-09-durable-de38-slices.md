@@ -242,14 +242,19 @@ worker took:
    attempt diverged, so a waiting executor can return. The attempt's end
    waits for its running executors, as it waits for its nested waits, so
    an executor must honour `cancel`. The executor's thread checks the stop
-   and the host's cancellation right before it starts the executor, so a
-   call queued before the attempt stopped starts nothing (review round 1).
+   and the host's cancellation right before it starts the executor, under
+   a lock the attempt also sets its stop under, so a call queued before
+   the attempt stopped starts nothing and an executor starts before the
+   stop or never; one let start before it runs to its end and its answer
+   is dropped, the boundary a nested call admitted before the end has
+   (DE36 decision 4; review rounds 1 and 2).
    `DurableCodemodeTool` takes the options' globals once, checks and keeps
    that tuple: a later change to a mutable sequence is neither checked late
    nor pinned (review round 1).
 2. **Outcomes.** A value is detached (`OwnedJson`) and journaled as
    `{"ok": true, "value"}`; an exception's text, or `<name>() failed`
-   when it has none, as `{"ok": false, "message"}`; any `BaseException`
+   when it has none or its text cannot be formatted (review round 2), as
+   `{"ok": false, "message"}`; any `BaseException`
    counts, a cancellation the executor raises itself included, which would
    otherwise end the attempt's task without a reply (review round 1), which raises
    `ValueError` in the guest, as a discovery helper's error does (Pi

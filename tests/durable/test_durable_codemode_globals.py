@@ -689,6 +689,51 @@ def test_an_executors_own_cancellation_is_its_failure(rig, tmp_path, error):
     }
 
 
+@needs_runtime
+def test_an_executor_starts_before_the_stop_or_never(rig, tmp_path, monkeypatch):
+    """Review round 2: the attempt is stopped while the executor is being
+    let start; the stop waits until the executor was let start, so it
+    cannot land between the check and the start. The executor admitted
+    before the stop runs, its answer is dropped and the rerun runs it
+    again."""
+    port: GlobalAttempts
+    landed: list[bool] = []
+
+    def stop_now() -> None:
+        if port.phase != "first":
+            return
+        port.cut_now()
+        assert port.current is not None
+        # Without the gate the stop lands here, before the executor starts.
+        landed.append(port.current._stop.wait(0.5))
+
+    monkeypatch.setattr(codemode_journal, "_before_executor", stop_now)
+    port = GlobalAttempts(tmp_path, never, [counter(tmp_path)])
+    result = rig.run(COUNTER, port)
+    assert not result.is_error, result.content.value
+    assert port.first_cut
+    assert landed == [False]
+    assert port.of("first", "delivered") == []
+    assert json.loads(output_of(result)) == [2, "echo 1", 3]
+    assert calls_of(tmp_path, "next") == ["ABSENT", "ABSENT", "ABSENT"]
+
+
+@needs_runtime
+@pytest.mark.parametrize("text", [10**5000, ""], ids=["unformattable", "empty"])
+def test_an_executor_error_without_usable_text_is_name_failed(rig, tmp_path, text):
+    """Review round 2: an exception whose text cannot be formatted or is
+    empty answers ``<name>() failed``."""
+
+    def execute(args: Any, call: GlobalCall) -> Any:
+        raise RuntimeError(text)
+
+    port = GlobalAttempts(tmp_path, never, [CodemodeGlobal("fetch", execute)])
+    code = "try:\n    fetch()\nexcept ValueError as error:\n    text(str(error))\n"
+    result = rig.run(code, port)
+    assert not result.is_error, result.content.value
+    assert output_of(result) == "fetch() failed"
+
+
 # -- declarations at the tool ----------------------------------------------------------
 
 

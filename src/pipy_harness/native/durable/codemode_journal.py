@@ -156,6 +156,9 @@ DIVERGED = "The script took a different path when resumed after a restart: "
 FAILED = "Code mode failed: an internal error ended the script."
 # What a declared global's executor gives when it never started.
 _NOT_STARTED: Any = object()
+# Test seam (DE38a1): runs on a declared global's executor thread under the
+# executor gate, after the stop check, right before the executor starts.
+_before_executor: Callable[[], None] | None = None
 # Pi ``ARGS_PREVIEW_CHARS``: arguments in a message are cut to this length.
 PREVIEW_CHARS = 200
 # Pi's cut of a call row's error text (decision 8).
@@ -269,6 +272,10 @@ class CodemodeCall:
         # Set when the call ends: waits for nested calls stop, and calls not
         # admitted yet are not admitted.
         self._stop = threading.Event()
+        # Held while the stop is set and while a declared global's executor
+        # is let start (DE38a1, review round 2): an executor starts before
+        # the stop or never.
+        self._executor_gate = threading.Lock()
         self._tasks: set[asyncio.Task[Any]] = set()
 
     # -- the blocking task API, from the loop ------------------------------------
@@ -539,8 +546,9 @@ class CodemodeCall:
         """Set the stop under the nested calls' admission lock (decision 4
         (a)); from any thread."""
 
-        if not self._stop.is_set():
-            self._setup.stop(self._stop)
+        with self._executor_gate:
+            if not self._stop.is_set():
+                self._setup.stop(self._stop)
 
     @property
     def _stopped(self) -> bool:
@@ -1232,20 +1240,27 @@ class CodemodeCall:
         arguments = executor_arguments(
             cast(list[Any], OwnedJson(call.args).thaw()), spread=spread
         )
-        stop, cancel = self._stop, self._setup.cancel
+        stop, cancel, gate = self._stop, self._setup.cancel, self._executor_gate
 
         def run() -> tuple[bool, Any]:
-            # On the executor's thread, right before it starts: a call
-            # queued before the attempt stopped starts nothing (review
-            # round 1). Every exception, a cancellation of the executor's
-            # own included, is the executor's failure (``asyncio`` would
-            # otherwise end this task without a reply).
-            if stop.is_set() or cancel.is_set():
-                return False, _NOT_STARTED
+            # On the executor's thread, under the gate ``_halt`` sets the
+            # stop under: a call queued before the attempt stopped starts
+            # nothing (review rounds 1 and 2); one let start before the
+            # stop runs to its end and its answer is dropped, as a nested
+            # call admitted before the end is (DE36 decision 4). Every
+            # exception, a cancellation of the executor's own included, is
+            # the executor's failure (``asyncio`` would otherwise end this
+            # task without a reply).
+            with gate:
+                if stop.is_set() or cancel.is_set():
+                    return False, _NOT_STARTED
+                seam = _before_executor
+                if seam is not None:
+                    seam()
             try:
                 return True, executor.execute(arguments, GlobalCall(cancel=stop))
             except BaseException as error:  # noqa: BLE001 - answered to the script
-                return False, str(error) or f"{call.name}() failed"
+                return False, _failure_text(error, call.name)
 
         ok, value = await _in_thread(run)
         if value is _NOT_STARTED or self._stopped or cancel.is_set():
@@ -1368,6 +1383,20 @@ def _argument_refusal(arguments: object) -> str | None:
     if type(arguments) is not dict:
         return "Nested call arguments must be an object"
     return _json_refusal(arguments)
+
+
+def _failure_text(error: BaseException, name: str) -> str:
+    """An executor's exception as the script's error: its text, or
+    ``<name>() failed`` when it has none, cannot be formatted or is not
+    durable JSON (review round 2; a lone surrogate is durable JSON)."""
+
+    try:
+        text = str(error)
+    except BaseException:  # noqa: BLE001 - any formatting failure
+        text = ""
+    if not text or _json_refusal(text) is not None:
+        return f"{name}() failed"
+    return text
 
 
 def _json_refusal(value: object) -> str | None:
