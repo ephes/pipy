@@ -904,7 +904,7 @@ Decisions the worker took:
    so a malformed reply keeps the billed usage; each is checked for an
    echo on its own, so an echo in one keeps the other (review rounds 1
    and 2). No first choice (or a
-   falsy one), `images` absent or `null` (or a string, which Pi iterates
+   falsy one: `null`, `false`, `0`, `""`), `images` absent or `null` (or a string, which Pi iterates
    by character) is an empty success. Where Pi's read throws (no
    `choices` list, a first choice that is not an object or has no message
    object, `images` that cannot be iterated) the result is the error
@@ -914,8 +914,10 @@ Decisions the worker took:
    `... returned <status>`), `OpenRouter Images API returned invalid
    JSON`, `OpenRouter Images API request failed: <reason>`, `This
    operation was aborted`; a failure is `aborted` once the call's `cancel`
-   is set (a cancel while the request or its body is open ends it so; a
-   valid reply already returned stays `stop`, as in Pi). One
+   is set (a cancel during the header wait or the body read ends it so;
+   one during connect or the TLS handshake waits until the handshake ends
+   or the socket timeout fires, decision 9; a valid reply already
+   returned stays `stop`, as in Pi). One
    POST: a 429, 5xx or dropped connection is an error result, never sent
    again, and the transport is not a `ProviderPort`, so no chat retry path
    can repeat it (b2 decision 8). The echo rule covers every text the
@@ -1001,7 +1003,15 @@ lock over `ProviderCatalogState`'s reload and every request snapshot,
 host work outside this slice (recorded under the limits above). No
 further round: the remaining accepted finding was a self-inflicted
 repair of round 1 on an informational field, fixed with its regression
-test, and the rest is documentation.
+test, and the rest is documentation. Round 3 (baseline 671a37d2, the
+round-2 repair; ISSUES, one Critical, two Warning): the round-2 repair
+held (no finding on it). The Critical is the combined-reload
+endpoint/stored-key pairing once more, declined as in rounds 1 and 2 (a
+recorded limit). The two Warnings were documentation, fixed: the guide
+and decision 4 list every falsy first choice (`false`, `0`, `""` as well
+as `null`), and the guide and decision 5 say a cancel during connect or
+the TLS handshake waits for the handshake or the socket timeout
+(decision 9). No further round: no behaviour finding was accepted.
 
 ## DE38b4 decisions (2026-12-11)
 

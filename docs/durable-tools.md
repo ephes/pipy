@@ -1783,13 +1783,17 @@ result = generate_images_call(
   skipped. The reply's `id` is `responseId`; `usage` is priced from the
   row (cached tokens as cache reads, `totalFromProvider` false) and kept
   when the rest of the reply is malformed or echoes a credential, as the
-  call was billed. No choice (or a `null` one), or `images` absent,
-  `null` or a string (Pi iterates its characters), is a success without
-  image blocks; a reply without a `choices` list, with a first choice
-  that is some other non-object or has no message object, or with
+  call was billed. No choice (or a falsy one: `null`, `false`, `0`,
+  `""`), or `images` absent, `null` or a string (Pi iterates its
+  characters), is a success without image blocks; a reply without a
+  `choices` list, with a first choice that is some other non-object or
+  has no message object, or with
   `images` of another kind is `OpenRouter Images API returned an
-  unexpected response`. A cancel that lands while the request or its
-  body is still open aborts it (`aborted`); a valid reply the transport
+  unexpected response`. A cancel that lands while the request waits for
+  its response or reads the body aborts it (`aborted`); during connect
+  and the TLS handshake the socket is not yet registered, so a cancel
+  there takes effect once the handshake ends or the 300-second socket
+  timeout fires; a valid reply the transport
   had already returned when the cancel lands stays `stop`, as in Pi, and
   a failure after it is `aborted`.
 - **Shared with the classifier.** Credentials from the host's auth at

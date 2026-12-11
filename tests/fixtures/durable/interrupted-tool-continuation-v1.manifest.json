@@ -3,7 +3,7 @@
   "phase": "interrupted-tool-continuation-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "retained_reporting": "5ac2801ef5290aa0d240942d81fc798aa5ef5ed083d637d47ba9ca6b907f03cc"
+    "retained_reporting": "e39f88033dbdb5d9539378dedfbf956ccaaa5f43b636adf02c4dd4084229f87a"
   },
   "closure": {
     "CHANGELOG.md": "52194416b90f591ef498d680e3c7fd0c30d7ce43abb0ae9ff995cba16725d8dc",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "51fa86fe7e74878e62e5d5c43c60907d58608d458ae07c6a6d458beaa2967629",
-    "docs/durable-tools.md": "6562bf500fd8534527a899ed372f7c8bbc053d7a46c4116213f44e0e8fb516e5",
+    "docs/durable-tools.md": "a7ec314c35e12d73c38c73e6daf516275d1d91312d0f868f68baff50b757f290",
     "docs/harness-spec.md": "5e7754a5e86d8f98c2b281aea8fb16194f3ef15d6c07d6f1cb533961e3093bd6",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "2b18b12b3875a64128f773278a203bf71a32e97520ff4e90fea1f3f1e817f038",
