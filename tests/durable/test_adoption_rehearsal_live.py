@@ -102,7 +102,7 @@ RPC_PLAIN = [*RPC_TOOLS, "--no-tools"]
 WAIT = 240.0
 
 LIVE = r"""
-import sqlite3, threading, time
+import sqlite3, threading, time, urllib.error
 from contextlib import closing
 from pathlib import Path
 from pipy_harness.native import openai_codex_provider as codex
@@ -141,6 +141,22 @@ def shape(body):
     after = bool(items) and items[-1].get("type") == "function_call_output"
     return (words[-1] if words else ""), after, len(items)
 
+# A websocket's events; the request counts as sent at its first read.
+class Sending:
+    def __init__(self, inner, sent):
+        self.inner, self.sent, self.counted = inner, sent, False
+    def __iter__(self):
+        return self
+    def __next__(self):
+        if not self.counted:
+            self.counted = True
+            note(*self.sent)
+        return next(self.inner)
+    def close(self):
+        close = getattr(self.inner, "close", None)
+        if close is not None:
+            close()
+
 class Stalled:
     def __init__(self, inner, token, tag):
         self.inner, self.token, self.tag, self.waited = inner, token, tag, False
@@ -178,29 +194,40 @@ def wrapped(transport, original):
             raise codex.OpenAICodexHTTPStatusError(
                 "OpenAI Codex request failed with HTTP status 503.",
                 metadata={"http_status": 503})
+        session = headers.get("session-id") or headers.get("session_id")
+        sent = (*tag, "sent", body.get("prompt_cache_key"), session)
         try:
             result = original(self, url, headers=headers, body=body,
                 cancel_token=cancel_token, **kwargs)
+        except urllib.error.HTTPError:
+            # The POST was sent and answered with an error status.
+            note(*sent)
+            raise
         except BaseException:
             # Not opened: no request reached the provider.
             note(*tag, "not-opened")
             raise
-        # Opened: the request goes out (a websocket sends it on its first
-        # read).
-        session = headers.get("session-id") or headers.get("session_id")
-        note(*tag, "sent", body.get("prompt_cache_key"), session)
-        events = result.event_stream if transport == "sse" else result
+        if transport == "sse":
+            # The POST went out with the open.
+            note(*sent)
+            events = result.event_stream
+        else:
+            # A websocket sends the request on its first read.
+            events = Sending(result, sent)
         if hold and word == hold and after:
             # The whole live answer, up to its terminal event (a websocket
             # stays open after it); only a completed answer is held.
             received, last = [], None
             for event in events:
                 received.append(event)
-                kind = getattr(event, "get", dict().get)("type")
-                if kind in TERMINAL:
-                    last = kind
+                get = getattr(event, "get", dict().get)
+                if get("type") in TERMINAL:
+                    response = get("response")
+                    status = getattr(response, "get", dict().get)("status")
+                    last = (get("type"), status)
                     break
-            if last in ("response.completed", "response.done"):
+            if last in (("response.completed", "completed"),
+                    ("response.done", "completed")):
                 note(*tag, "held")
                 say("inflight", word=word)
                 if command() != "release":
@@ -234,8 +261,8 @@ def live_profile(workspace):
 def report(session):
     snapshot = session.snapshot()
     say("snapshot",
-        messages=[[type(m).__name__, getattr(m.content, "value", "")]
-            for m in snapshot.messages],
+        messages=[[type(m).__name__, getattr(m.content, "value", ""),
+            bool(getattr(m, "is_error", False))] for m in snapshot.messages],
         usage={"input": snapshot.usage.input_tokens,
             "output": snapshot.usage.output_tokens,
             "cacheRead": snapshot.usage.cache_read_tokens},
@@ -324,7 +351,7 @@ def cache_keys(root: Path) -> dict[str, list[int]]:
     classes: dict[str, int] = {}
     by_word: dict[str, list[int]] = {}
     for word, key, header in rows:
-        assert header in (None, key), "session header differs from the cache key"
+        assert key and header == key, "the session header is not the cache key"
         label = 0 if key is None else classes.setdefault(key, len(classes) + 1)
         by_word.setdefault(word, []).append(label)
     return by_word
@@ -343,6 +370,30 @@ def turns(messages: list[dict]) -> list[dict[str, Any]]:
             result[-1]["stop"] = message.get("stopReason")
             result[-1]["text"] = bool(rpc_texts([message]))
     return result
+
+
+def answer_of(messages: list[dict], tag: str) -> str:
+    """The text of the last assistant row after the user row with ``tag``."""
+    (start,) = [
+        i
+        for i, m in enumerate(messages)
+        if m["role"] == "user" and tag in rpc_texts([m])[0]
+    ]
+    text = ""
+    for message in messages[start + 1 :]:
+        if message["role"] == "user":
+            break
+        if message["role"] == "assistant" and rpc_texts([message]):
+            text = rpc_texts([message])[0]
+    return text
+
+
+def assert_painted_after(lines: list[str], tag: str, answer: str) -> None:
+    """The terminal shows the committed ``answer`` below the prompt ``tag``."""
+    first = answer.strip().splitlines()[0].strip()[:30]
+    assert first, "no committed answer"
+    row = once(lines, tag)
+    assert [line for line in lines[row + 1 :] if first in line], (tag, first)
 
 
 def assert_answered(turn: dict[str, Any], *, tool: bool) -> None:
@@ -512,6 +563,9 @@ class Receipt:
                 "result": "pass" if passed else "failed",
             }
         )
+        if passed:
+            # The run that supplies the path's facts (numbered on write).
+            self.paths[PATH_OF[test]]["run"] = len(self.runs)
 
     def path(self, name: str, root: Path, **facts: Any) -> None:
         records = calls(root)
@@ -542,8 +596,13 @@ class Receipt:
         target = Path(RECEIPT)
         if target.exists():
             existing = json.loads(target.read_text())
+        before = existing.get("runs", [])
+        runs = [*before]
+        for number, entry in enumerate(self.runs, len(before) + 1):
+            runs.append({"id": number, **entry})
+        for facts in self.paths.values():
+            facts["run"] += len(before)
         paths = {**existing.get("paths", {}), **self.paths}
-        runs = [*existing.get("runs", []), *self.runs]
         # Hand-kept sections (findings, not_live) stay as they are.
         value = {
             "findings": [],
@@ -624,7 +683,7 @@ def test_live_fresh_store_handed_forward(live):
     diagnostics.append(err)
     assert resent_once(root, "A")
     assert provider_calls(root)[:4] == ["A", "A+", "A+", "B"]
-    print_answered = answered("B", out)
+    print_answered = answered("B", out.splitlines())
 
     # 3. RPC holds C after its tool round; a steered D is queued.
     writer = mode(root, workspace, [*RPC_TOOLS, "-c"], PIPY_TEST_HOLD="C")
@@ -768,6 +827,8 @@ def test_live_fresh_store_handed_forward(live):
     by_word = dict(zip("ABCDEFGH", turns(messages), strict=True))
     for word in "ABCEFG":
         assert_answered(by_word[word], tool=True)
+    # The terminal painted G's committed answer below its prompt.
+    assert_painted_after(lines, shown_tag("G"), answer_of(messages, shown_tag("G")))
     assert by_word["D"]["stop"] is None
     assert by_word["H"]["stop"] in (None, "aborted") and by_word["H"]["ok"] == 0
     assert stores(root) == [store]
@@ -942,6 +1003,7 @@ def test_live_migrated_session_handed_back(live):
     by_word = dict(zip("ABCDER", turns(messages[len(imported) :]), strict=True))
     for word in "ABCDE":
         assert_answered(by_word[word], tool=True)
+    assert_painted_after(lines, shown_tag("E"), answer_of(messages, shown_tag("E")))
     assert_answered(by_word["R"], tool=False)
     # JSON's answers carry the committed samples.
     final_usage = usage_tuples(messages)
@@ -1090,6 +1152,10 @@ def test_live_clone_fork_and_memory(live):
     kinds = [m[0] for m in snapshot["messages"]]
     memory_tools = kinds.count("AgentToolResultMessage")
     assert snapshot["turns"] == 1 and memory_tools >= 1
+    # Each ``ls`` call succeeded.
+    assert not [
+        m for m in snapshot["messages"] if m[0] == "AgentToolResultMessage" and m[2]
+    ]
     assert kinds[-1] == "AgentAssistantMessage" and snapshot["messages"][-1][1]
     assert snapshot["usage"]["output"] > 0
     assert len(stores(root)) == 3

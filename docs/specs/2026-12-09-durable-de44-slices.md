@@ -1240,17 +1240,17 @@ account, request or session identifier.
   cancelled, and inject a 503 before sending. A held answer is charged by
   the provider and never committed, so resume sends that request again:
   each cut cost one extra call, as DE17 says.
-- *Cache and session identity on the wire.* Every request carried a
-  `prompt_cache_key`, and its session header the same value. One key per
-  session: the parent's key is the same in the RPC process and in the
-  later print process; the clone, the fork and the ephemeral session each
-  get a new one. The key is the durable store's provider session ID
-  (`_provider_session`: a random ID stored once in the provider document
-  at the first prepare, as Pi durable keeps its own), not the public
-  session ID, so a migrated session's first durable request uses a new
-  cache key where the legacy executor used the tree's ID (one cache miss;
-  recorded, not changed). Cached prompt tokens are read on later requests
-  of every path (receipt usage).
+- *Cache and session identity on the wire (run 7 only).* Each request
+  of the clone, fork, reopen and Memory run carried a `prompt_cache_key`,
+  and its session header the same value. One key per session: the
+  parent's key is the same in the RPC process and in the later print
+  process; the clone, the fork and the ephemeral session each get a new
+  one. The fresh and migrated runs did not record keys. From the code, not
+  measured: the key is the durable store's provider session ID
+  (`_provider_session`, a random ID stored once in the provider document
+  at the first prepare), not the public session ID, so a migrated
+  session's first durable request cannot reuse the cache key the legacy
+  executor used (the tree's ID). Recorded, not changed.
 - *Finding DE44g-L1 (fixed here, small and local).* Every live answer of the
   reasoning model records the level its request asked for
   (`thinking_level`, U50); the native session record had no
@@ -1284,6 +1284,21 @@ account, request or session identifier.
   migrated runs also pass); the wire-level cache and session identity was
   not evidenced (added with one more clone, fork and reopen run); and the
   docs said replay reads neither thinking field.
+- *Review round 2 (eight Warnings, all accepted, harness only).* A
+  websocket request now counts at its first read (when it is sent) and an
+  SSE POST answered with an HTTP error counts as sent; a hold needs a
+  terminal event whose response status is `completed`; each path's facts
+  name the run that supplied them (`run`, the validator matches that run,
+  so a failed rerun keeps the receipt valid); the print marker reads
+  lines; the terminal must paint the committed answer below its prompt
+  (G on the fresh path, E on the migrated one); the Memory turn's tool
+  results must be successes; every request must carry the session header
+  equal to its cache key; and the cache claims above are limited to what
+  run 7 recorded. Rechecked on the retained artifacts where they exist
+  (run 7's keys and headers, the turn checks on runs 5 and 6); the
+  painted-answer and Memory tool-success checks were added after the
+  runs and have not run live yet (run 4's terminal dump showed G's answer
+  below its prompt).
 - *Runs and budget.* 67 provider calls in seven runs, over the planned 40:
   29 went to four runs stopped by test defects (a hold that drained a
   websocket which stays open after its terminal event; an exact call list

@@ -77,12 +77,15 @@ def test_call_counts_add_up():
     assert VALUE["provider_calls"] == sum(p["provider_calls"] for p in paths)
     for path in paths:
         assert sum(path["transports"].values()) == path["provider_calls"]
-    # Every live run counts against the budget, failed ones too.
+    # Every live run counts against the budget, failed ones too, and each
+    # path's facts come from one numbered run of that path.
     runs = VALUE["runs"]
+    assert [r["id"] for r in runs] == list(range(1, len(runs) + 1))
     assert VALUE["provider_calls_total"] == sum(r["provider_calls"] for r in runs)
     for name in PATHS:
-        last = [r for r in runs if r["path"] == name][-1]
-        assert last["provider_calls"] == VALUE["paths"][name]["provider_calls"]
+        (supplier,) = [r for r in runs if r["id"] == VALUE["paths"][name]["run"]]
+        assert supplier["path"] == name
+        assert supplier["provider_calls"] == VALUE["paths"][name]["provider_calls"]
 
 
 def test_usage_totals_are_their_sums():
