@@ -52,7 +52,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from pipy_harness.durable_codemode import CodemodeChoice, runtime_available
+from pipy_harness.durable_codemode import CodemodeChoice
 from pipy_harness.durable_host_agent import HostAgent, McpOffer, open_host_agent
 from pipy_harness.native.durable.prompt import PromptSection
 from pipy_harness.native.durable.tool_execution import (
@@ -124,16 +124,10 @@ def cli_catalog(
     (``-e``, ``-ne``, ``--no-mcp``, extension flags) and ``settings``."""
     from pipy_harness.cli import (
         _resource_options_from_args,
-        _settings_str,
         _tool_filter_options_from_args,
     )
     from pipy_harness.native.session_builtins import CodemodeOptions
 
-    # ``--api-key`` belongs to the starting provider, as in the provider
-    # profile (``headless_durable.headless_profile``).
-    provider = getattr(args, "native_provider", None) or _settings_str(
-        settings.merged_file_settings(), "defaultProvider"
-    )
     catalog = bind_catalog(
         workspace,
         settings,
@@ -144,7 +138,6 @@ def cli_catalog(
         offer_tool_search=True,
         # The command line offers code mode under its settings.
         codemode=CodemodeOptions(),
-        runtime_key=(getattr(args, "api_key", None), provider),
     )
     catalog.settings = settings
     return catalog
@@ -163,7 +156,6 @@ def bind_catalog(
     notify: Callable[[str], None] | None = None,
     offer_tool_search: bool,
     codemode: CodemodeOptions | None = None,
-    runtime_key: tuple[str | None, str | None] = (None, None),
 ) -> OrdinaryCatalog:
     """Activate the extensions and start the MCP servers the ordinary
     session would, and bind the tools its selection offers.
@@ -174,9 +166,7 @@ def bind_catalog(
     whether MCP starts (the SDK's ``mcp`` argument). ``offer_tool_search``
     says whether the ordinary session offers ``tool_search``; ``codemode``
     whether it offers code mode, and with which options (``None``: it
-    does not, as the ordinary SDK without its ``codemode`` option);
-    ``runtime_key`` is the session's runtime key and its provider, which
-    the scripts' ``models`` use as the session does."""
+    does not, as the ordinary SDK without its ``codemode`` option)."""
     registrations = dict(builtin_registrations() if builtins is None else builtins)
     if options.no_tools:
         # Nothing is registered: the extensions still activate (their hooks
@@ -209,10 +199,23 @@ def bind_catalog(
         mcp_extension=MCP_EXTENSION,
         codemode=None
         if codemode is None
-        else CodemodeChoice(codemode.models, codemode.inline_budget, *runtime_key),
+        else CodemodeChoice(codemode.models, codemode.inline_budget),
     )
     try:
         _refuse_hooks(host, suffix)
+        if host.codemode and select.scripted:
+            # Scripts call every registered code-mode or deferred tool the
+            # filters keep (Pi ``_getCallableTools``), the resource tools
+            # too, once the host installed code mode.
+            raise _refuse(
+                "mcp_resources",
+                "exclude "
+                + ", ".join(sorted(select.scripted))
+                + " with --exclude-tools, or disable the server's resources "
+                "(MCP resource tools are not bound, and code-mode scripts "
+                "could call them)",
+                suffix,
+            )
         tools = select.builtins(None)
         ports: dict[str, ToolPort] = {n: r.port for n, r in tools.items()}
         if host.agent is not None:
@@ -255,6 +258,7 @@ class _Selector:
         self._offer_tool_search = offer_tool_search
         self._codemode = codemode
         self.declared: frozenset[str] = frozenset()
+        self.scripted: frozenset[str] = frozenset()
 
     def __call__(
         self,
@@ -328,17 +332,16 @@ class _Selector:
                 self._suffix,
             )
         reachable = declared | loadable
-        scripted = {
+        # The resource tools scripts could call: refused by the catalog
+        # once the host installed code mode (``bind_catalog``).
+        self.scripted = frozenset(
             n
             for n, port in offer.resource_ports.items()
-            if n in kept and port.definition.exposure in ("codemode", "deferred")
-        }
-        if codemode and scripted and runtime_available(lambda _text: None):
-            # Scripts call every registered code-mode or deferred tool the
-            # filters keep, the resource tools too (Pi ``_getCallableTools``),
-            # once code mode runs (without the runtime the host installs
-            # none and reports it).
-            reachable |= scripted
+            if codemode
+            and n in kept
+            and n not in others
+            and port.definition.exposure in ("codemode", "deferred")
+        )
         if {n for n in offer.resource_ports if n in reachable and n not in others}:
             # The ordinary session offers them; the durable binding has no
             # registry form for them, so dropping them would change the

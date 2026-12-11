@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Collection, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from pipy_harness.native.durable.codemode_model_tools import (
@@ -60,36 +60,24 @@ class CodemodeChoice:
     """The host's options for the unit (Pi ``CodemodeExtensionOptions``
     without ``mode``): ``models`` gives scripts the ``models`` functions
     (default on), ``inline_budget`` replaces the ``codemode.inlineBudget``
-    setting (``None``: the setting). ``api_key`` is the session's runtime
-    key (``--api-key``, an SDK profile's ``runtime_api_key``), which the
-    scripts' catalog and paid calls use for ``api_key_provider`` alone, as
-    the session's own catalog does; it is never shown."""
+    setting (``None``: the setting)."""
 
     models: bool = True
     inline_budget: float | None = None
-    api_key: str | None = field(default=None, repr=False)
-    api_key_provider: str | None = None
 
 
-def model_services(
-    api_key: str | None = None, api_key_provider: str | None = None
-) -> tuple[ModelCatalogPort, ModelOperationsPort]:
+def model_services() -> tuple[ModelCatalogPort, ModelOperationsPort]:
     """The host's typed catalog and model operations port over one
-    ``ProviderCatalogState`` of the process environment and the session's
-    runtime key for its provider (DE38a2 decision 1, DE38b1 decision 1).
+    ``ProviderCatalogState`` of the process environment and auth store
+    (DE38a2 decision 1, DE38b1 decision 1). The session's runtime key
+    (``--api-key``, an SDK profile's) is not given to it: the key belongs
+    to the session's model endpoint, the scripts' rows name their own.
     Tests replace this function."""
     from pipy_harness.native.catalog_state import ProviderCatalogState
     from pipy_harness.native.catalog_types import TypedModelCatalog
     from pipy_harness.native.model_operation_hosts import host_model_operations
 
-    state = ProviderCatalogState(env=dict(os.environ), runtime_api_key=api_key or None)
-    if api_key and api_key_provider:
-        # The catalog's spelling of the provider, as the session resolves
-        # its startup row (provider names match without case).
-        rows = state.models_for(api_key_provider)
-        state.runtime_api_key_provider = (
-            rows[0].provider_name if rows else api_key_provider
-        )
+    state = ProviderCatalogState(env=dict(os.environ))
     return TypedModelCatalog(state), host_model_operations(state)
 
 
@@ -163,11 +151,7 @@ def codemode_unit(
         codemode_extension,
     )
 
-    catalog, operations = (
-        model_services(choice.api_key, choice.api_key_provider)
-        if choice.models
-        else (None, None)
-    )
+    catalog, operations = model_services() if choice.models else (None, None)
     budget = (
         settings.get_codemode_inline_budget()
         if choice.inline_budget is None

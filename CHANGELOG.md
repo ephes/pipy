@@ -147,9 +147,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `codemode` tools while `autoEnableCodemode` is on), and `pipy durable
   start`/`resume`/`tui`/`rpc` install it for such a server. Scripts get
   the five `models` functions from the host's model catalog and native
-  transports (with `--api-key` for the starting provider only; the SDK
-  profile's key is not given to scripts), and the tool's description
-  names them;
+  transports (credentials from the environment and auth store; the
+  session's `--api-key` or SDK profile key is not given to scripts), and
+  the tool's description names them;
   `CodemodeOptions(models=False)` leaves them out. Without the optional
   runtime nothing is installed (`codemode unavailable: ...`); a workspace
   tool or extension with one of the unit's names keeps it and the unit is
@@ -162,7 +162,7 @@ entries oldest-first, and a version bump shows the new entries at startup.
   it, or `--tools tool_search`) is now searchable through the durable
   `tool_search` instead of refusing `codemode`, with or without code
   mode; MCP resource tools that only scripts could call refuse
-  `mcp_resources` while code mode runs. See
+  `mcp_resources` when code mode is installed. See
   `docs/durable-tools.md#durable-code-mode-in-the-hosts-de38c1`.
 
 - OpenRouter image generation for codemode's `models.generate_images`

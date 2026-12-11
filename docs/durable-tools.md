@@ -1982,14 +1982,15 @@ another revision of the `codemode` tool). The MCP servers' namespaces
   `codemode=CodemodeOptions(...)`. With code mode the ordinary routes
   also bind the code-mode and deferred tools the filters keep, which
   scripts reach; MCP resource tools scripts could call refuse
-  `mcp_resources` (no registry form) when the runtime is available. `--no-tools` installs nothing and
+  `mcp_resources` (no registry form) once the host installed code mode. `--no-tools` installs nothing and
   probes nothing.
 - **Credentials.** The scripts' catalog and paid calls read the process
-  environment and auth store, with `--api-key` for the starting
-  provider alone (the catalog's spelling of the name), as the session's
-  own catalog does. The SDK profile's `runtime_api_key` is not given to
-  scripts (the profile's endpoint is the caller's, the scripts' come
-  from the catalog); the explicit hosts have no runtime key.
+  environment and auth store only. The session's runtime key
+  (`--api-key`, an SDK profile's `runtime_api_key`) belongs to the
+  session's model endpoint, and a script row of the same provider name
+  may name another (a gateway or `baseUrl` override), so it is never
+  given to scripts; the ordinary session gives `--api-key` to its
+  scripts' starting provider (a declared difference).
 - **Models off.** `CodemodeOptions(models=False)` (SDK) or
   `CodemodeChoice(models=False)` (`open_host_agent`) installs the tool
   without the `models` functions, their hidden tools and their

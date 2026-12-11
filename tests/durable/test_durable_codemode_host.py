@@ -167,12 +167,12 @@ def absent_everywhere(root: Path) -> None:
 @pytest.fixture
 def services(monkeypatch):
     """The injected catalog and operations (fake transports, counted; each
-    binding records the runtime key and provider it was given)."""
+    binding records the arguments it was given)."""
     found = setup()
-    calls: list[tuple[str | None, str | None]] = []
+    calls: list[tuple[object, ...]] = []
 
-    def model_services(api_key=None, api_key_provider=None):
-        calls.append((api_key, api_key_provider))
+    def model_services(*args):
+        calls.append(args)
         return found.catalog, found.operations
 
     monkeypatch.setattr(durable_codemode, "model_services", model_services)
@@ -252,8 +252,7 @@ def test_a_code_mode_server_installs_the_unit_with_its_model_tools(host_root, se
         assert tools["codemode"].callers == ("model",)
         # The public instructions describe ``models`` with the option on.
         assert MODELS_LINE in tools["codemode"].definition.description
-        # An explicit host has no runtime key.
-        assert services.bound == [(None, None)]
+        assert services.bound == [()]
     finally:
         agent.close()
     assert notes == [] or all("codemode" not in n for n in notes)
@@ -582,12 +581,11 @@ def test_a_code_mode_server_auto_enables_codemode(ordinary, monkeypatch, service
         assert server_calls(ordinary) == [("coded", {"x": 1})]
 
 
-def test_the_scripts_models_get_the_runtime_key_of_its_provider(
-    ordinary, monkeypatch, services
-):
-    """``--api-key`` is the starting provider's runtime key: the scripts'
-    catalog and paid calls see it for that provider, as the session's own
-    catalog does (review round 1)."""
+def test_the_scripts_models_never_get_the_runtime_key(ordinary, monkeypatch, services):
+    """``--api-key`` belongs to the session's model endpoint; a script row
+    of the same provider name may name another endpoint (a gateway, a
+    ``baseUrl`` override), so the scripts' catalog and paid calls never
+    see the key (review rounds 1-3)."""
     headless(ordinary, monkeypatch, "text(1)")
     code, streams = run(
         monkeypatch,
@@ -604,7 +602,7 @@ def test_the_scripts_models_get_the_runtime_key_of_its_provider(
         "hi",
     )
     assert code == 0, streams.stderr
-    assert services.bound == [("fixture-runtime-key", "openai")]
+    assert services.bound == [()]
 
 
 def _mcp_config(root: Path, **changes) -> None:
@@ -684,21 +682,6 @@ def test_tool_search_loads_code_mode_tools_beside_codemode(
     assert server_calls(ordinary) == [("coded", {"x": 1})]
 
 
-def test_the_runtime_key_follows_the_catalogs_provider_spelling(ordinary, monkeypatch):
-    """``--native-provider OpenAI`` selects the ``openai`` rows; the key
-    is bound to the catalog's spelling, as the session binds it to its
-    resolved selection (review round 2)."""
-    from pipy_harness.native import catalog_types, model_operation_hosts
-
-    states: list[Any] = []
-    monkeypatch.setattr(catalog_types, "TypedModelCatalog", states.append)
-    monkeypatch.setattr(model_operation_hosts, "host_model_operations", repr)
-    durable_codemode.model_services("fixture-runtime-key", "OpenAI")
-    (state,) = states
-    assert state.runtime_api_key_for("openai") == "fixture-runtime-key"
-    assert state.runtime_api_key_for("anthropic") is None
-
-
 def _resource_server(root: Path) -> None:
     """``srv`` behind code mode, with one resource, auto-enabled."""
     _mcp_config(root, entry={"exposure": "codemode"}, autoEnableCodemode=True)
@@ -721,6 +704,22 @@ def test_a_missing_runtime_does_not_refuse_script_only_resources(
     code, streams = run(monkeypatch, ordinary, "-p", "--no-session", "hi")
     assert code == 0, streams.stderr
     assert "codemode unavailable" in streams.stderr
+    assert "codemode" not in declared(bodies(ordinary)[0])
+    assert services.bound == []
+
+
+def test_an_extension_named_codemode_does_not_refuse_script_only_resources(
+    ordinary, monkeypatch, services
+):
+    """An extension named ``codemode`` keeps its place, so no code mode is
+    installed and no script could call the resource tools: nothing refuses
+    (review round 3)."""
+    _resource_server(ordinary)
+    _extension(ordinary, "codemode", _tool("other"))
+    headless(ordinary, monkeypatch, "text(1)")
+    code, streams = run(monkeypatch, ordinary, "-p", "--no-session", "hi")
+    assert code == 0, streams.stderr
+    assert "codemode is not installed" in streams.stderr
     assert "codemode" not in declared(bodies(ordinary)[0])
     assert services.bound == []
 
@@ -853,8 +852,8 @@ def test_the_sdk_codemode_option_with_models_off(ordinary, monkeypatch, services
     on = sdk_declared(ordinary, monkeypatch, codemode=CodemodeOptions())
     assert MODELS_LINE in on["codemode"]
     # Never the profile's runtime key: its endpoint is the caller's, the
-    # scripts resolve theirs from the catalog (review round 2).
-    assert services.bound == [(None, None)]
+    # scripts resolve theirs from the catalog (review rounds 2, 3).
+    assert services.bound == [()]
 
 
 def test_the_sdk_without_the_codemode_option_binds_none(
