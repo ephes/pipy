@@ -568,7 +568,14 @@ self-inflicted round in a row, so the copy was replaced by the simpler
 design above (the JSON round trip with a duplicate-key hook, every read
 failure inside the guard) and the test pins the digit limit; regression
 tests at 1500 nesting levels (red on the old copy on Python 3.15 too)
-and for the dead proxy.
+and for the dead proxy. Round 4 (ISSUES, one Critical, one Warning): the
+nesting test's 1500 levels exceed Python 3.11's encoder (fixed: 900
+levels below 3.12, where a recursive copy already fails, 1500 from 3.12,
+probed on 3.11 to 3.15); a dict subclass whose own storage is empty and
+whose `items()` serves another mapping encodes as `{}` on the C encoder,
+declined: contexts come from the guest's JSON and provider results from
+the transports' JSON parsing, both plain dicts, so the case cannot occur
+in operation. No further round: no behaviour finding remained.
 
 ## Review decisions
 

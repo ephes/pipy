@@ -1127,6 +1127,12 @@ def nested_lists(depth: int) -> Any:
     return value
 
 
+# Deep enough to break a recursive copy, shallow enough for the JSON
+# encoder: on Python 3.11 the encoder takes about 990 levels and a recursive
+# copy fails before 600; from 3.12 the encoder takes 1500 and the copy fails.
+DEPTH = 900 if sys.version_info < (3, 12) else 1500
+
+
 def test_nested_lists_the_json_encoder_accepts_pass_both_ways() -> None:
     s = setup()
     s.classifier.result = {
@@ -1134,14 +1140,14 @@ def test_nested_lists_the_json_encoder_accepts_pass_both_ways() -> None:
         "stopReason": "stop",
         "timestamp": 1,
         "usage": USAGE,
-        "extra": nested_lists(1500),
+        "extra": nested_lists(DEPTH),
     }
-    context = classifier_context(state={"deep": nested_lists(1500)})
+    context = classifier_context(state={"deep": nested_lists(DEPTH)})
     result = classify(s, {"provider": "test", "id": "judge"}, context)
     assert result.is_error is False
     assert result.usage is not None
-    assert result.structured_output["extra"] == nested_lists(1500)
-    assert s.classifier.calls[0].context["state"]["deep"] == nested_lists(1500)
+    assert result.structured_output["extra"] == nested_lists(DEPTH)
+    assert s.classifier.calls[0].context["state"]["deep"] == nested_lists(DEPTH)
 
 
 class Holder(dict):  # type: ignore[type-arg]
