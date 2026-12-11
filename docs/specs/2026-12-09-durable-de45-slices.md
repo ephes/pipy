@@ -809,8 +809,8 @@ a compaction's summarizer request (U47: Pi's compaction task runs only
 
 ### DE45c-R5 — inner SDK retries and extension-tool usage (P18, P19)
 
-**Status: landed on branch evidence (2026-12-11).** The two limits
-DE45c-R2 left. The receipt marks DE45c-R5 `landed` with its evidence, P18
+**Status: repaired (2026-12-11).** The two limits DE45c-R2 left. The
+receipt marks DE45c-R5 `repaired` with its four commits and evidence, P18
 `holds-with-declared-differences` and P19 `holds`, and its wire compare list
 names no gap; `coverage.json` keeps the rows `OPEN` until DE45h.
 

@@ -116,13 +116,19 @@
     },
     {
       "id": "DE45c-R5",
-      "status": "landed",
+      "status": "repaired",
       "rows": [
         "P18",
         "P19"
       ],
       "scope": "limits left by DE45c-R2: inner SDK retries from frozen stream options; usage reported by extension tools",
-      "evidence": "test_de45c_r5_inner_retries (stream.maxRetries frozen with the request and retried inside one attempt as pi-ai's retryProviderRequest; generation and compaction; Memory, SQLite and reopened SQLite); test_de45c_r5_extension_tool_usage (an extension tool's ToolResult.usage stored and charged per tool; Memory, SQLite and reopened SQLite)"
+      "evidence": "test_de45c_r5_inner_retries (stream.maxRetries frozen with the request and retried inside one attempt as pi-ai's retryProviderRequest; generation and compaction; Memory, SQLite and reopened SQLite); test_de45c_r5_extension_tool_usage (an extension tool's ToolResult.usage stored and charged per tool; Memory, SQLite and reopened SQLite)",
+      "commits": [
+        "7411d4a62829d7bb3491baabd333b9c52d411467",
+        "717b602bdd6506ff3338ebecead835c7f33fce89",
+        "eb253b0de9ef65078695069d4649fb1ab95ba772",
+        "6d1af0320dc9d844c3c7d7b91bde531afe6968dc"
+      ]
     }
   ],
   "cuts": [
