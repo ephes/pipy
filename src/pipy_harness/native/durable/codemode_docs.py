@@ -8,8 +8,9 @@ terminal tasks retire their documents):
 
 - ``pi.codemode.run``: ``start``, written once in the call's first commit
   (the module version, ``startedAt``, ``seed``, ``deadline``, the tools and
-  namespaces of the DE34c discovery record, the globals,
-  ``maxOutputTokens``, the pinned script ``limits`` and the store's values
+  namespaces of the DE34c discovery record, the globals (each discovery
+  helper's ``{name}``, then each declared host global's ``{name, spread}``,
+  DE38a1), ``maxOutputTokens``, the pinned script ``limits`` and the store's values
   as the first commit read them from ``pi.codemode.store``;
   ``fingerprint`` once the sandbox reported it, before any call is
   admitted), ``result``, the
@@ -23,7 +24,10 @@ terminal tasks retire their documents):
   global's ``global``: name, arguments and outcome, and a tool call the
   attempt refused by its arguments alone, ``refusal``: the tool's name and
   the refusal's text), and ``firstIssued``, the count after the script's
-  first run.
+  first run. A discovery helper's ``args`` are its arguments by parameter
+  name, a declared global's its positional list (``[]`` when the script
+  passed none); a call whose arguments are not durable JSON has no
+  ``args``.
 
 ``pi.codemode.store`` (DE37a) belongs to the conversation: ``values``
 maps each key a script stored to the JSON text ``store()`` wrote, as the
@@ -57,6 +61,7 @@ from pipy_harness.native.agent.content import (
     TextContent,
     ToolResultBlock,
 )
+from pipy_harness.native.codemode.host_globals import DeclaredGlobal
 from pipy_harness.native.codemode.outcome import ScriptLimits, StoreWrites
 from pipy_harness.native.codemode.prelude import DISCOVERY_NAMES
 
@@ -67,7 +72,8 @@ Tree = dict[str, Any]
 # pipy's own counter of what turns stored results into what a script sees
 # (result mapping, globals, start data; DE35 decision 13). 2: DE37b's
 # result mapping (error properties, Pi's message order, DE37 decision 5).
-CODEMODE_MODULE_VERSION = 2
+# 3: DE38a1's declared host globals (start, guest protocol, journal).
+CODEMODE_MODULE_VERSION = 3
 
 RUN_DOC: Doc[Tree] = define_doc(
     "pi.codemode.run",
@@ -98,8 +104,8 @@ STORE_DOC: Doc[Tree] = define_doc(
     checkpoint_when=lambda _value, _ops, info: info.deltas_since_base >= 64,
 )
 
-# The run's globals: the discovery helpers, keyword arguments kept
-# (decision 6); DE38 adds the ``models`` globals.
+# The run's discovery helpers, keyword arguments kept (decision 6); the
+# host's declared globals follow them in a start (DE38a1).
 GLOBALS: tuple[str, ...] = tuple(DISCOVERY_NAMES)
 
 # The ``ScriptLimits`` fields a start pins; the time limit is its deadline.
@@ -117,10 +123,12 @@ def start_value(
     max_output_tokens: int,
     store: Mapping[str, Any],
     limits: ScriptLimits,
+    declared: Sequence[DeclaredGlobal] = (),
 ) -> Tree:
     """The ``start`` a first attempt pins (Pi ``Start``): ``record`` is the
     DE34c discovery record of the call's agent; ``limits`` the configured
-    script limits, pinned with the effective ``deadline`` (DE36 decision 9)."""
+    script limits, pinned with the effective ``deadline`` (DE36 decision 9);
+    ``declared`` the host's globals, their declarations only (DE38a1)."""
 
     if timeout_ms is not None:
         deadline: int | None = started_at + timeout_ms
@@ -136,7 +144,9 @@ def start_value(
     }
     start["tools"] = list(record["tools"])
     start["namespaces"] = list(record["namespaces"])
-    start["globals"] = [{"name": name} for name in GLOBALS]
+    start["globals"] = [{"name": name} for name in GLOBALS] + [
+        {"name": item.name, "spread": item.spread} for item in declared
+    ]
     start["maxOutputTokens"] = max_output_tokens
     start["limits"] = {name: _durable(getattr(limits, name)) for name in LIMIT_FIELDS}
     start["store"] = dict(store)
@@ -156,6 +166,17 @@ def _durable(value: float) -> float:
     if isinstance(value, int):
         return min(int(value), _MAX_SAFE)
     return float(value)
+
+
+def declared_globals(start: Mapping[str, Any]) -> list[DeclaredGlobal]:
+    """The host globals a start declared: its ``globals`` entries with a
+    ``spread`` (a discovery helper's has none)."""
+
+    return [
+        DeclaredGlobal(entry["name"], entry["spread"])
+        for entry in start.get("globals", [])
+        if "spread" in entry
+    ]
 
 
 def pinned_limits(start: Mapping[str, Any]) -> ScriptLimits | None:
@@ -242,6 +263,7 @@ __all__ = [
     "RUN_DOC",
     "STORE_DOC",
     "apply_store_writes",
+    "declared_globals",
     "pending_writes",
     "pinned_limits",
     "result_blocks",

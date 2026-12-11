@@ -254,7 +254,7 @@ def test_the_tool_is_pis_model_only_replay_safe_and_opt_in():
     assert tool.definition.input_schema == CODEMODE_SCHEMA
     # The options line is part of the description.
     assert "// @options:" in tool.definition.description
-    assert CODEMODE_MODULE_VERSION == 2
+    assert CODEMODE_MODULE_VERSION == 3
     assert (RUN_DOC.kind, RUN_DOC.scope, RUN_DOC.version) == (
         "pi.codemode.run",
         "task",
@@ -765,12 +765,12 @@ def test_a_rerun_refuses_another_module_version_and_a_passed_deadline(
     if refusal == "version-1":
         assert run["start"]["version"] == 1
         expected = (
-            "The script cannot resume: it started under code mode version 1, this is 2."
+            "The script cannot resume: it started under code mode version 1, this is 3."
         )
     elif refusal == "version":
-        monkeypatch.setattr(codemode_journal, "CODEMODE_MODULE_VERSION", 3)
+        monkeypatch.setattr(codemode_journal, "CODEMODE_MODULE_VERSION", 4)
         expected = (
-            "The script cannot resume: it started under code mode version 2, this is 3."
+            "The script cannot resume: it started under code mode version 3, this is 4."
         )
     else:
         deadline = run["start"]["deadline"]

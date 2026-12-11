@@ -501,6 +501,8 @@ class _Launch:
     tool_stop: threading.Event | None
     # What ``load()`` reads: each key's value as JSON text.
     snapshot: dict[str, str]
+    # The declared globals a deterministic run answers (DE38a1).
+    global_names: frozenset[str] = frozenset()
 
     @property
     def done_line_bytes(self) -> int:
@@ -1213,18 +1215,18 @@ class _Channel:
             raise _violation(f"a guest line exceeded {self._limits.line_bytes} bytes")
         if self._text_open and kind != "text":
             raise _violation("a text message in pieces was not continued")
-        if kind == "text":
-            self._on_text(message)
-        elif kind == "image":
-            self._on_image(message)
-        elif kind == "call":
-            self._on_call(message)
-        elif kind == "discover":
-            self._on_discover(message)
-        elif kind == "done":
-            self._on_done(message)
-        else:
+        handlers: dict[str, Callable[[dict[str, Any]], None]] = {
+            "text": self._on_text,
+            "image": self._on_image,
+            "call": self._on_call,
+            "discover": self._on_discover,
+            "global": self._on_global,
+            "done": self._on_done,
+        }
+        handler = handlers.get(kind) if isinstance(kind, str) else None
+        if handler is None:
             raise _violation("the guest sent a message of unknown type")
+        handler(message)
 
     def _on_text(self, message: dict[str, Any]) -> None:
         value = message.get("value")
@@ -1314,10 +1316,18 @@ class _Channel:
         self._next_id += 1
         self._handoffs.append(_Discovery(call_id, name, args))
 
+    def _on_global(self, message: dict[str, Any]) -> None:
+        """A declared global's call: only a deterministic run declares any
+        (DE38a1)."""
+
+        raise _violation("the guest sent a message of unknown type")
+
     def _request(
-        self, message: dict[str, Any], kind: str
-    ) -> tuple[int, str, dict[str, Any]]:
-        """The id, name and arguments of a ``call`` or ``discover`` message."""
+        self, message: dict[str, Any], kind: str, arguments: type = dict
+    ) -> tuple[int, str, Any]:
+        """The id, name and arguments of a ``call``, ``discover`` or
+        ``global`` message; ``arguments`` is the type its ``args`` must
+        have."""
 
         if not self._ready:
             raise _violation(f"a {kind} call arrived before the worker was ready")
@@ -1326,7 +1336,7 @@ class _Channel:
         args = message.get("args")
         if type(call_id) is not int or call_id != self._next_id:
             raise _violation(f"a {kind} call had an unexpected id")
-        if not isinstance(name, str) or not isinstance(args, dict):
+        if not isinstance(name, str) or not isinstance(args, arguments):
             raise _violation(f"a {kind} call was malformed")
         if len(self._awaiting) + self._unwritten >= MAX_PENDING_REQUESTS:
             raise _violation(

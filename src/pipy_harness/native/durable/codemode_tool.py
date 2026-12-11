@@ -13,6 +13,11 @@ before the script sees it (``codemode_journal.py``, documents in
 admitted, and goes on live (DE36b). Every attempt ends the call's live
 nested calls in the commit that stores its outcome (DE36a2).
 
+Host functions the script calls as globals (``options.globals``, DE38a1)
+are declared in the start and journaled with their outcome
+(``codemode/host_globals.py``); their names are checked when the tool is
+made.
+
 Nothing installs the extension by default, and importing this module
 imports no ``wasmtime``: codemode stays opt-in, and a host without the
 runtime gets the sandbox's failure as the script's outcome. See
@@ -30,6 +35,7 @@ from typing import TYPE_CHECKING, Any
 
 from pipy_harness.native.agent.system_messages import tool_declaration
 from pipy_harness.native.agent.tool_details import NO_TOOL_DETAILS
+from pipy_harness.native.codemode.host_globals import CodemodeGlobal, check_globals
 from pipy_harness.native.codemode.outcome import ScriptLimits
 from pipy_harness.native.codemode.result import DEFAULT_MAX_OUTPUT_TOKENS
 from pipy_harness.native.codemode.runtime import CodemodePaths
@@ -92,12 +98,14 @@ class CodemodeToolOptions:
     group tools by name prefix for the section and ``search_tools``;
     ``inline_budget`` is the section's token budget; ``paths`` and
     ``limits`` configure the sandbox (default: the installed runtime and
-    pipy's default limits)."""
+    pipy's default limits); ``globals`` are host functions scripts call as
+    globals (Pi's internal ``globals``, DE38a1)."""
 
     namespaces: Sequence[CodemodeNamespace] = ()
     inline_budget: float = DEFAULT_CODEMODE_INLINE_BUDGET
     paths: CodemodePaths | None = None
     limits: ScriptLimits | None = None
+    globals: Sequence[CodemodeGlobal] = ()
 
 
 def _error(message: str, request: Any, context: Any) -> ToolExecutionResult:
@@ -120,6 +128,11 @@ class DurableCodemodeTool:
 
     def __init__(self, options: CodemodeToolOptions | None = None) -> None:
         self.options = options or CodemodeToolOptions()
+        # Taken once and checked before any script starts (``ValueError``):
+        # a later change to the options' sequence pins nothing (review
+        # round 1).
+        self.globals: tuple[CodemodeGlobal, ...] = tuple(self.options.globals)
+        check_globals(item.declaration for item in self.globals)
 
     def invoke(self, request: Any, context: Any) -> ToolExecutionResult:
         api = getattr(context, "api", None)
@@ -145,6 +158,7 @@ class DurableCodemodeTool:
             stop=nested.stop,
             fail=api.runtime._scheduler._session.fail,
             env=getattr(context, "env", None),
+            globals=self.globals,
         )
         stored = asyncio.run(
             CodemodeCall(setup).execute(
@@ -199,6 +213,7 @@ def codemode_extension(
     write scripts; DE38c installs it in the durable host."""
 
     chosen = options or CodemodeToolOptions()
+    tool = codemode_tool(chosen)
 
     async def render(input: PromptInput) -> str | None:
         return codemode_section(
@@ -209,7 +224,7 @@ def codemode_extension(
 
     return Extension(
         CODEMODE_EXTENSION,
-        tools=(codemode_tool(chosen),),
+        tools=(tool,),
         sections=(PromptSection(CODEMODE_SECTION, render),),
     )
 

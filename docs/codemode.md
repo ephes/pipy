@@ -474,6 +474,12 @@ the default), `search_tools() namespace must be a string`, `describe_tool() expe
 a tool name` and `describe_namespace() expects a namespace name`. An argument
 that is not JSON raises `TypeError`.
 
+A durable code mode host can declare further globals of its own, functions
+such as `next()` or namespace members such as `lookup.all(...)`; they take
+positional arguments, raise `ValueError` on an error and have a `.submit()`
+form (see [declared host globals](durable-tools.md#declared-host-globals-de38a1)).
+The ordinary `codemode` tool declares none.
+
 The callable tools are fixed when the script starts, after the `tool_call`
 hooks of the `codemode` call have run: pipy takes one snapshot of the tools that
 are registered and active at that moment. A change made while the script runs

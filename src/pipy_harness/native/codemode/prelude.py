@@ -9,10 +9,13 @@ Wire protocol (JSON, one object per line; spike result §4.1). The guest's
 stdin and stdout carry it:
 
 - host -> guest, first line: ``{"type": "run", "code": str, "tools": [{"name":
-  str, "id": str, "description": str}], "store": {str: str}}``: the callable
-  tools in order, each with its own name, the identifier scripts write and
-  its ``ALL_TOOLS`` description; and what ``load()`` reads, each key's value
-  as JSON text (``store`` may be left out: an empty store)
+  str, "id": str, "description": str}], "store": {str: str}, "globals":
+  [{"name": str, "spread": bool}]}``: the callable tools in order, each with
+  its own name, the identifier scripts write and its ``ALL_TOOLS``
+  description; what ``load()`` reads, each key's value as JSON text
+  (``store`` may be left out: an empty store); and the host's declared
+  globals (DE38a1), a function ``name`` or a namespace member ``ns.name``
+  (``globals`` may be left out: none)
 - guest -> host: ``{"type": "call", "id": int, "name": str, "args": object}``;
   ids count up from 1. The guest may send further messages before the
   reply, with at most :data:`MAX_PENDING_REQUESTS` requests whose reply it
@@ -30,6 +33,11 @@ stdin and stdout carry it:
 - host -> guest: ``{"type": "result", "id": int, "ok": true, "value": <JSON>}``
   (the helper returns the value) or ``{"type": "result", "id": int, "ok":
   false, "error": str}`` (the helper raises ``ValueError``)
+- guest -> host: ``{"type": "global", "id": int, "name": str, "args":
+  [<JSON>, ...]}`` for a declared global: its positional arguments, all of
+  them for a ``spread`` global, else the first one (``[]`` when the script
+  passed none); ids continue the same sequence and the reply is a
+  discovery helper's (DE38a1)
 - guest -> host: ``{"type": "text", "value": str}``, one per ``text()`` call,
   and ``{"type": "text", "value": str, "console": true}``, one per
   ``print()`` call or direct write to ``sys.stdout``/``sys.stderr`` (Pi's
@@ -90,6 +98,18 @@ EXIT_PROTOCOL = 3
 MAX_LISTED_TOOLS = 20
 MAX_CLOSE_MATCHES = 5
 DISCOVERY_NAMES = ("search_tools", "describe_tool", "describe_namespace")
+# Every name the prelude binds for a script; a declared global may not take
+# one (``host_globals.RESERVED_GLOBALS``).
+GUEST_BINDINGS = (
+    "tools",
+    "ALL_TOOLS",
+    "text",
+    "image",
+    "ToolError",
+    "store",
+    "load",
+    *DISCOVERY_NAMES,
+)
 DEFAULT_SEARCH_LIMIT = 8
 # Requests the guest may have made whose reply it has not read. The host
 # counts a request until its reply is written in full and treats one more as
@@ -275,38 +295,41 @@ def _bound_tool(
 
 
 class PendingCall:
-    """A tool call that runs while the script goes on: what
-    ``tools.<name>.submit(args)`` returns."""
+    """A call that runs while the script goes on: what
+    ``tools.<name>.submit(args)`` and a declared global's ``.submit(...)``
+    return. ``label`` is how the call is named (``tools.<name>`` or the
+    global's name); a tool's error is a ``ToolError``, a global's a
+    ``ValueError``."""
 
-    __slots__ = ("_name", "_outcome", "_wait")
+    __slots__ = ("_label", "_outcome", "_wait")
 
-    def __init__(self, name: str, wait: Callable[[], Any]) -> None:
-        self._name = name
+    def __init__(self, label: str, wait: Callable[[], Any]) -> None:
+        self._label = label
         self._wait = wait
         self._outcome: tuple[bool, Any] | None = None
 
     def result(self) -> Any:
-        """Wait for the call; return what ``tools.<name>(args)`` would
-        return, or raise its ``ToolError``."""
+        """Wait for the call; return what the call itself would return, or
+        raise its error again."""
 
         if self._outcome is None:
             try:
                 self._outcome = (True, self._wait())
-            except ToolError as exc:
+            except (ToolError, ValueError) as exc:
                 output = getattr(exc, "structured_output", _NO_OUTPUT)
-                self._outcome = (False, (str(exc), output))
+                self._outcome = (False, (type(exc), str(exc), output))
         ok, value = self._outcome
         if ok:
             return value
-        message, output = value
-        error = ToolError(message)
+        kind, message, output = value
+        error = kind(message)
         if output is not _NO_OUTPUT:
-            error.structured_output = output  # type: ignore[attr-defined]
+            error.structured_output = output  # type: ignore[union-attr]
         raise error
 
     def __repr__(self) -> str:
         state = "pending" if self._outcome is None else "settled"
-        return f"<{state} call of tools.{self._name}>"
+        return f"<{state} call of {self._label}>"
 
 
 class Tools:
@@ -407,6 +430,124 @@ def discovery_helpers(
         "describe_tool": describe_tool,
         "describe_namespace": describe_namespace,
     }
+
+
+def _bound_global(
+    name: str,
+    spread: bool,
+    call: Callable[[str, list[Any]], Any],
+    submit: Callable[[str, list[Any]], Any],
+) -> Callable[..., Any]:
+    """A declared global: positional arguments only, all of them sent when
+    ``spread``, else the first (DE38a1)."""
+
+    def sent(label: str, args: tuple[Any, ...], kwargs: dict[str, Any]) -> list[Any]:
+        if kwargs:
+            raise TypeError(f"{label}() takes positional arguments only")
+        return list(args) if spread else list(args[:1])
+
+    def function(*args: Any, **kwargs: Any) -> Any:
+        return call(name, sent(name, args, kwargs))
+
+    def submit_call(*args: Any, **kwargs: Any) -> Any:
+        """Start the call and return at once; ``.result()`` waits for it."""
+
+        return submit(name, sent(f"{name}.submit", args, kwargs))
+
+    member = name.rpartition(".")[2]
+    function.__name__ = member
+    function.__qualname__ = name
+    submit_call.__name__ = "submit"
+    submit_call.__qualname__ = f"{name}.submit"
+    function.submit = submit_call  # type: ignore[attr-defined]
+    return function
+
+
+def unknown_member_message(namespace: str, name: str, members: list[str]) -> str:
+    """Pi's text for a namespace member that does not exist: the members
+    equal but for case and punctuation, else those that contain the wanted
+    name or are contained in it, else all of them (up to 20)."""
+
+    wanted = _comparable(name)
+    close = [m for m in members if _comparable(m) == wanted]
+    if not close and wanted:
+        close = [
+            m
+            for m in members
+            if (known := _comparable(m)) and (wanted in known or known in wanted)
+        ]
+    message = f"{namespace}.{name} does not exist."
+    if close:
+        listed = ", ".join(f"{namespace}.{m}" for m in close[:MAX_CLOSE_MATCHES])
+        message += f" Did you mean {listed}?"
+    elif len(members) <= MAX_LISTED_TOOLS:
+        message += f" Available: {', '.join(members)}."
+    return f'{message} Check for a member with "{name}" in {namespace}.'
+
+
+class GlobalNamespace:
+    """A namespace of declared globals (``lookup.first``): its members as
+    attributes, in declaration order; nothing else can be read or set."""
+
+    __slots__ = ("_state",)
+
+    def __init__(self, name: str, members: dict[str, Callable[..., Any]]) -> None:
+        object.__setattr__(self, "_state", (name, dict(members)))
+
+    def __getattribute__(self, name: str) -> Any:
+        if is_interpreter_attribute(name):
+            return object.__getattribute__(self, name)
+        try:
+            namespace, members = object.__getattribute__(self, "_state")
+        except AttributeError:
+            raise AttributeError(name) from None
+        if name in members:
+            return members[name]
+        raise AttributeError(
+            unknown_member_message(namespace, name, list(members)),
+            name=None,
+            obj=None,
+        )
+
+    def __setattr__(self, name: str, value: object) -> None:
+        raise AttributeError(f"{self!r} cannot be changed")
+
+    def __delattr__(self, name: str) -> None:
+        raise AttributeError(f"{self!r} cannot be changed")
+
+    def __reduce__(self) -> Any:
+        return type(self), object.__getattribute__(self, "_state")
+
+    def __dir__(self) -> list[str]:
+        return list(object.__getattribute__(self, "_state")[1])
+
+    def __repr__(self) -> str:
+        namespace, members = object.__getattribute__(self, "_state")
+        return f"<{namespace}: {', '.join(members)}>"
+
+
+def bind_globals(
+    declarations: Iterable[dict[str, Any]],
+    call: Callable[[str, list[Any]], Any],
+    submit: Callable[[str, list[Any]], Any],
+) -> dict[str, Any]:
+    """The script bindings of the declared globals: a function by its name,
+    a namespace's members grouped into one :class:`GlobalNamespace`. The
+    host checked the names (``host_globals.check_globals``)."""
+
+    bound: dict[str, Any] = {}
+    namespaces: dict[str, dict[str, Callable[..., Any]]] = {}
+    for declared in declarations:
+        name, spread = declared["name"], declared["spread"]
+        function = _bound_global(name, spread, call, submit)
+        namespace, dot, member = name.partition(".")
+        if dot:
+            namespaces.setdefault(namespace, {})[member] = function
+        else:
+            bound[name] = function
+    for namespace, members in namespaces.items():
+        bound[namespace] = GlobalNamespace(namespace, members)
+    return bound
 
 
 def text_value(value: object) -> str:
@@ -1013,7 +1154,9 @@ class Wire:
         call_id = self._request(
             {"type": "call", "name": name, "args": args}, f"tools.{name}.submit"
         )
-        return PendingCall(name, lambda: self._call_value(name, self._reply(call_id)))
+        return PendingCall(
+            f"tools.{name}", lambda: self._call_value(name, self._reply(call_id))
+        )
 
     def _call_value(self, name: str, reply: dict[str, Any]) -> Any:
         ok = reply.get("ok")
@@ -1034,12 +1177,28 @@ class Wire:
 
     def discover(self, name: str, args: dict[str, Any]) -> Any:
         reply = self._exchange({"type": "discover", "name": name, "args": args}, name)
+        return self._global_value(reply)
+
+    def global_call(self, name: str, args: list[Any]) -> Any:
+        """A declared global's call (DE38a1); answered as a discovery
+        helper's."""
+
+        reply = self._exchange({"type": "global", "name": name, "args": args}, name)
+        return self._global_value(reply)
+
+    def submit_global(self, name: str, args: list[Any]) -> PendingCall:
+        call_id = self._request(
+            {"type": "global", "name": name, "args": args}, f"{name}.submit"
+        )
+        return PendingCall(name, lambda: self._global_value(self._reply(call_id)))
+
+    def _global_value(self, reply: dict[str, Any]) -> Any:
         ok = reply.get("ok")
         if ok is True and "value" in reply:
             return reply["value"]
         if ok is False and isinstance(reply.get("error"), str):
             raise ValueError(reply["error"])
-        protocol_failure("the host sent a malformed discovery result")
+        protocol_failure("the host sent a malformed global result")
 
 
 def protocol_failure(reason: str) -> NoReturn:
@@ -1051,10 +1210,11 @@ def protocol_failure(reason: str) -> NoReturn:
 
 def _run_request(
     message: dict[str, Any],
-) -> tuple[str, list[dict[str, Any]], dict[str, str]]:
+) -> tuple[str, list[dict[str, Any]], dict[str, str], list[dict[str, Any]]]:
     code = message.get("code")
     records = message.get("tools")
     snapshot = message.get("store", {})
+    declared = message.get("globals", [])
     if (
         message.get("type") != "run"
         or not isinstance(code, str)
@@ -1069,16 +1229,23 @@ def _run_request(
         )
         or not isinstance(snapshot, dict)
         or not all(isinstance(text, str) for text in snapshot.values())
+        or not isinstance(declared, list)
+        or not all(
+            isinstance(entry, dict)
+            and isinstance(entry.get("name"), str)
+            and isinstance(entry.get("spread"), bool)
+            for entry in declared
+        )
     ):
         protocol_failure("the first host message is not a run request")
-    return code, records, snapshot
+    return code, records, snapshot, declared
 
 
 def main() -> None:
     deterministic = sys.argv[1:] == ["deterministic"]
     del sys.argv[1:]
     wire = Wire(deterministic=deterministic)
-    code, records, snapshot = _run_request(wire.receive())
+    code, records, snapshot, declared = _run_request(wire.receive())
     keys, all_tools = tool_table(records)
     stream = TextStream(wire.console)
     empty = io.StringIO()
@@ -1114,6 +1281,7 @@ def main() -> None:
         "store": script_store.store,
         "load": script_store.load,
         **discovery_helpers(wire.discover),
+        **bind_globals(declared, wire.global_call, wire.submit_global),
     }
     done = run_script(code, namespace)
     # Pi: only a script that succeeded (an early ``sys.exit()`` included)

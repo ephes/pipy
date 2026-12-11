@@ -806,5 +806,6 @@ def test_a_replay_hands_the_script_the_same_values(tmp_path, monkeypatch, script
 # -- the module version -----------------------------------------------------------------------
 
 
-def test_the_module_version_is_2():
-    assert CODEMODE_MODULE_VERSION == 2
+def test_the_module_version_is_3():
+    """DE37b raised it to 2, DE38a1 to 3 (declared host globals)."""
+    assert CODEMODE_MODULE_VERSION == 3
