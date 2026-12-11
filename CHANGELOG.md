@@ -19,11 +19,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   is unchanged. See `docs/durable-tools.md#argument-validation-as-pi-de45c-r3`.
 - An aborted durable tool call settles its result through `afterTool`, as
   Pi 1.5.0's tool abort handler does (DE45c-R4, U45): `aborted`,
-  `interrupted`, `abandoned` or `tool_unavailable`, with what the call
-  reported so far, skipped only at the last attempt the restart limit
-  allows. A model-issued call writes its own result entry, so an aborted
-  call that may have run now reads `Tool <name> was aborted` instead of
-  the uncertain-result text. See `docs/durable-hooks.md`.
+  `interrupted`, `abandoned` or `tool_unavailable`, skipped only at the
+  last attempt the restart limit allows. A model-issued call's result
+  carries what the call reported so far; a nested call's result discards
+  it (and reports no cut of it). The result, also a hook's replacement, is
+  bounded by the tool's output limits. A model-issued call writes its own
+  result entry, so an aborted call that may have run now reads
+  `Tool <name> was aborted` instead of the uncertain-result text. See
+  `docs/durable-hooks.md`.
 
 ### Tests
 
