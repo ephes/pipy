@@ -94,6 +94,7 @@ from .context import (
     RunCut,
     derive_context,
     run_range,
+    turn_inputs,
 )
 from .documents import Doc, define_doc
 from .execution_support import ExecutionSupport
@@ -416,6 +417,7 @@ def _with_system(
     anchors: tuple[ProviderSystemMessage, ...],
     initial: ProviderRequest,
     suffix: str = "",
+    inputs: tuple[AgentUserMessage, ...] = (),
 ) -> ProviderRequest:
     """Prompt state from this prepare's context, never from an earlier round.
 
@@ -426,7 +428,9 @@ def _with_system(
     anchors came from an earlier context); its anchors must still fit
     ``history`` and are checked against this request's authorized tools like
     transcript anchors (DE21). ``suffix`` is the compaction summary of an
-    active imported history (DE41), appended as the ordinary loop does.
+    active imported history (DE41), appended as the ordinary loop does. The
+    images of the turn's ``inputs`` ride as attachments (DE44n), unless the
+    seed has its own.
     """
 
     if anchors:
@@ -447,9 +451,7 @@ def _with_system(
         system_prompt=prompt + suffix,
         messages=history,
         system_messages=anchors,
-        # DE44n: a turn's images ride its first request, as the ordinary loop.
-        attachments=request.attachments
-        or turn_image_attachments(history, initial.messages),
+        attachments=request.attachments or turn_image_attachments(inputs),
     )
 
 
@@ -469,7 +471,8 @@ def context_request(
     history, anchors, _cutoff, view = _history(tuple(ascending), head)
     if not _answerable(history):
         _fail()
-    return _with_system(request, history, anchors, request, legacy_summary(view))
+    summary, inputs = legacy_summary(view), turn_inputs(view)
+    return _with_system(request, history, anchors, request, summary, inputs)
 
 
 def check_seed_anchors(request: ProviderRequest) -> None:
@@ -1171,6 +1174,7 @@ class _Generation:
                 anchors,
                 fallback,
                 legacy_summary(view),
+                turn_inputs(view),
             ),
             messages=history,
         )

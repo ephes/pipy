@@ -43,7 +43,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from pipy_harness.native.agent.content import ImageContent
-    from pipy_harness.native.agent.messages import AgentMessage
+    from pipy_harness.native.agent.messages import AgentUserMessage
 
 MAX_IMAGE_ATTACHMENTS_PER_TURN: int = 4
 MAX_IMAGE_ATTACHMENT_BYTES: int = 5 * 1024 * 1024
@@ -450,31 +450,16 @@ def image_block_attachments(
 
 
 def turn_image_attachments(
-    history: Sequence[AgentMessage], run: Sequence[AgentMessage] = ()
+    inputs: Sequence[AgentUserMessage],
 ) -> tuple[ProviderImageAttachment, ...]:
     """The attachments of a durable request's turn (DE44n): the images of
-    the user messages that end ``history``, in order, within the ordinary
-    per-turn budget (an image over it is skipped, as the ``@image:`` loader
-    skips a reference). ``run`` is the run seed's messages: when its input
-    is among them, the messages before it belong to an earlier run (one
-    that failed leaves no answer in the history) and send nothing. The
-    ordinary loop sends a turn's images with the turn's first request,
-    riding on the latest user message; a tool round and a later turn send
-    none."""
-    from pipy_harness.native.agent.messages import AgentUserMessage
-
-    trailing: list[AgentUserMessage] = []
-    for message in reversed(tuple(history)):
-        if type(message) is not AgentUserMessage:
-            break
-        trailing.insert(0, message)
-    first = run[-1] if run else None
-    if type(first) is AgentUserMessage and first in trailing:
-        # The last equal message: an earlier run may have sent the same.
-        trailing = trailing[len(trailing) - 1 - trailing[::-1].index(first) :]
+    the turn's ``inputs``, in order, within the ordinary per-turn budget (an
+    image over it is skipped, as the ``@image:`` loader skips a reference).
+    The ordinary loop sends a turn's images with the turn's first request,
+    riding on the latest user message."""
     kept: list[ProviderImageAttachment] = []
     total = 0
-    for message in trailing:
+    for message in inputs:
         for attachment in image_block_attachments(message.images):
             if (
                 len(kept) < MAX_IMAGE_ATTACHMENTS_PER_TURN

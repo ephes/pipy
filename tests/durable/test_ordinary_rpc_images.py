@@ -365,6 +365,49 @@ def test_inputs_placed_together_keep_the_per_turn_budget(tmp_path, monkeypatch):
     assert sent_images(placed) == [sent_image(PNG, "image/png")] * 4
 
 
+@pytest.mark.parametrize(
+    ("steered", "followed", "expected"),
+    [
+        # Two equal inputs: each sends its image.
+        ([PNG], [PNG], [PNG, PNG]),
+        # The steer's image is sent when an equal text-only follow-up joins it.
+        ([JPEG], [], [JPEG]),
+    ],
+    ids=["equal-inputs", "equal-text-only-follow-up"],
+)
+def test_equal_inputs_of_one_run_each_send_their_images(
+    tmp_path, monkeypatch, steered, followed, expected
+):
+    """Review round 2: the run's inputs are found by their entries, not by
+    comparing messages, so an equal later input does not hide an earlier
+    one's images."""
+    monkeypatch.setenv(ENV, "1")
+    wire = VisionWire()
+    use_vision(wire, tmp_path)
+    wire.release.clear()
+    rpc = Ordinary(tmp_path, *BASE, "--no-session")
+
+    def blocks(datas):
+        return [image(d, "image/png" if d == PNG else "image/jpeg") for d in datas]
+
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "first"})["success"]
+        assert wire.entered.wait(10)
+        for kind, datas in (("steer", steered), ("follow_up", followed)):
+            command = {"id": kind, "type": kind, "message": "same"}
+            command["images"] = blocks(datas)
+            assert ask(rpc, command)["data"]["disposition"] == "queued"
+        wire.release.set()
+        rpc.until(ends(2))
+    finally:
+        wire.release.set()
+        assert rpc.close() == 0
+    _first, placed = wire.calls
+    assert sent_images(placed) == [
+        sent_image(d, "image/png" if d == PNG else "image/jpeg") for d in expected
+    ]
+
+
 TOO_LARGE = base64.b64encode(
     PNG_BYTES + bytes(MAX_IMAGE_ATTACHMENT_BYTES - len(PNG_BYTES) + 1)
 ).decode()
