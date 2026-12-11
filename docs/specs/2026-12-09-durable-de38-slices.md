@@ -2,7 +2,8 @@
 
 **Target.** Pi durable 1.5.0, commit `f9a26365568127461c47a07a37dcb42c140a3ac5`.
 **Starting point.** Pipy `41f30c72540b`. DE38 and P39 are OPEN. This specification
-assigns implementation and evidence. It does not record an implementation run.
+assigns implementation and evidence. DE38a1 is done on its branch
+([decisions](#de38a1-decisions-2026-12-11)); the other slices are OPEN.
 See the [DE38 work order](2026-10-19-durable-execution-plan.md#milestone-c-full-workflows-python-codemode-and-host-facilities),
 [P39 gap](2026-11-30-durable-parity-gap.md), [evidence ledger](2026-10-19-durable-execution-evidence.md#parity-status)
 and [DE35 handoff](2026-12-08-durable-de35-slices.md#how-de36de38-follow-on-de35).
@@ -54,25 +55,28 @@ Paths here are relative to `src/pipy_harness/native/` unless indicated otherwise
 
 ## Slices, order and dependencies
 
-The DE36 and DE37 slice documents are absent from this main revision.
-DE36 owns matching, catch-up, keyed reattachment and child cleanup. DE37
-owns successful store/result atomicity, structured result mapping, details,
-image output and stable spill paths. Use their integrated interfaces when
-available. The following units subdivide DE35's a/b/c outline. Each row
-is one worker assignment and starts OPEN.
+The DE36 and DE37 slice documents were absent from the revision this
+specification was written at; they are on main now
+([DE36](2026-12-08-durable-de36-slices.md),
+[DE37](2026-12-08-durable-de37-slices.md)) and DE38a1 builds on their
+integrated interfaces. DE36 owns matching, catch-up, keyed reattachment
+and child cleanup. DE37 owns successful store/result atomicity, structured
+result mapping, details, image output and stable spill paths. The
+following units subdivide DE35's a/b/c outline. Each row is one worker
+assignment and starts OPEN.
 
-| Slice | Deliverable | Requires |
-| --- | --- | --- |
-| DE38a1 | Generic host globals from declaration to Python guest, journal and replay | DE35, DE36 replay, DE37 (module version base) |
-| DE38a2 | Typed model catalog, public projection and three read globals | a1 |
-| DE38b1 | Classifier and image operations through a typed host port, validation and injected provider | a2 |
-| DE38b2 | Native classifier transport and typed rows for capable OpenRouter models | b1 |
-| DE38b3 | Native image-generation transport and typed rows for capable OpenRouter models | b1 |
-| DE38b4 | Execution usage in the nested receipt and conversation ledger | DE24/25 keyed settlement, b1 result contract |
-| DE38b5 | Route the two paid globals to hidden children, with shared admission, concurrent owned-child dispatch and cancellation | a1, b1, b4, DE36, DE37 result mapping |
-| DE38b6 | Recovery cuts, call details and generated-image note through the real guest | b5, DE37 atomic result and output |
-| DE38c1 | Durable host installation, MCP exposure and product options | a2, b2, b3, b6, DE34d |
-| DE38c2 | Pinned comparison, capability documentation and P39 evidence | all above, integrated DE37 |
+| Slice | Deliverable | Requires | Status |
+| --- | --- | --- | --- |
+| DE38a1 | Generic host globals from declaration to Python guest, journal and replay | DE35, DE36 replay, DE37 (module version base) | Done (branch `durable-de38a1-1211`) |
+| DE38a2 | Typed model catalog, public projection and three read globals | a1 | OPEN |
+| DE38b1 | Classifier and image operations through a typed host port, validation and injected provider | a2 | OPEN |
+| DE38b2 | Native classifier transport and typed rows for capable OpenRouter models | b1 | OPEN |
+| DE38b3 | Native image-generation transport and typed rows for capable OpenRouter models | b1 | OPEN |
+| DE38b4 | Execution usage in the nested receipt and conversation ledger | DE24/25 keyed settlement, b1 result contract | OPEN |
+| DE38b5 | Route the two paid globals to hidden children, with shared admission, concurrent owned-child dispatch and cancellation | a1, b1, b4, DE36, DE37 result mapping | OPEN |
+| DE38b6 | Recovery cuts, call details and generated-image note through the real guest | b5, DE37 atomic result and output | OPEN |
+| DE38c1 | Durable host installation, MCP exposure and product options | a2, b2, b3, b6, DE34d | OPEN |
+| DE38c2 | Pinned comparison, capability documentation and P39 evidence | all above, integrated DE37 | OPEN |
 
 Land a1 then a2. b2, b3 and b4 can proceed independently from b1 with
 operation-specific transport files. b5/b6 can exercise injected providers
@@ -216,6 +220,108 @@ public catalog, effective nested model arguments, internal names, native
 providers and the DE35/37 guest/output differences. It must still detect
 different outcomes, spend, visibility and admission. Close P39 only on the
 integrated implementation with this evidence. DE39 and DE45 consume that receipt.
+
+## DE38a1 decisions (2026-12-11)
+
+DE38a1 delivers decision 1 and the module-version part of decision 2:
+`codemode/host_globals.py` (declaration, checks, executor contract), the
+guest's bindings and `global` wire message (`codemode/prelude.py`,
+`codemode/host.py`, `codemode/deterministic.py`), the start pin and the
+journal (`durable/codemode_docs.py`, `durable/codemode_journal.py`) and
+`CodemodeToolOptions.globals` (`durable/codemode_tool.py`). No model
+global, catalog or paid operation is declared yet (a2, b*). Decisions the
+worker took:
+
+1. **The executor contract.** `CodemodeGlobal(name, execute, spread=False)`;
+   `execute(args, call)` is a blocking host function that returns a JSON
+   value (`None` included) and runs on a thread of its own, like every
+   blocking wait of the attempt. `args` is a spread global's positional
+   list, else the first argument or `NO_ARGUMENT`. `call` is a
+   `GlobalCall` whose only field is `cancel`, the attempt's stop event:
+   it is set when the script ended, the host stopped the call or the
+   attempt diverged, so a waiting executor can return. The attempt's end
+   waits for its running executors, as it waits for its nested waits, so
+   an executor must honour `cancel`.
+2. **Outcomes.** A value is detached (`OwnedJson`) and journaled as
+   `{"ok": true, "value"}`; an exception's text, or `<name>() failed`
+   when it has none, as `{"ok": false, "message"}`, which raises
+   `ValueError` in the guest, as a discovery helper's error does (Pi
+   rejects with an `Error`). A value that is not durable JSON (NaN, an
+   integer beyond 2^53) is the script's error too: storing it would fail
+   the journal commit and with it the whole call. An executor that ends
+   after the attempt stopped, with a value or an exception, answers
+   nothing and leaves no entry (Pi: a host abort propagates, a result after
+   the end has nowhere to go); a later attempt runs it again.
+3. **The guest binding.** Positional arguments only (keywords raise
+   `TypeError` before anything is sent); a plain global sends only its
+   first argument, as Pi's `args[0]` does, extra ones are dropped.
+   `name.submit(...)` returns the same `PendingCall` as a tool's
+   `.submit`, and `.result()` raises the same `ValueError` again. A
+   namespace is a `GlobalNamespace`: members as attributes in declaration
+   order, nothing can be set or deleted, and reading a missing member
+   raises `AttributeError` with Pi's guard text (members equal but for
+   case and punctuation, else containing or contained, else up to 20
+   listed); unlike the `tools` message no `difflib` fallback, as Pi.
+4. **The wire.** A declared global's call is its own guest message,
+   `{"type": "global", "id", "name", "args": [...]}`, with the tool
+   calls' id sequence and a discovery helper's reply; the run request
+   lists `globals` (`{name, spread}`) only when there are any. A
+   `global` line naming a global the run did not declare, or whose `args`
+   is not a list, and a `discover` line naming a declared global, are
+   protocol violations (sandbox error); the ordinary (non-durable) host
+   refuses every `global` line.
+5. **Names.** `check_globals` refuses, before any worker starts (in
+   `DurableCodemodeTool`, `codemode_extension` and `start_script`), names
+   that are not one ASCII identifier or one namespace plus member, Python
+   keywords, names starting with `_`, the prelude's bindings
+   (`prelude.GUEST_BINDINGS`) and `models` as a function or namespace,
+   duplicates and a function that is also a namespace. Python built-ins
+   are **not** reserved: Pi's counter global is `next`, and a declared
+   global shadows a built-in only in the script's namespace, as the
+   script's own assignment would (Pi's JavaScript built-ins are frozen,
+   so its VM cannot shadow them: a declared difference).
+6. **The start and the journal.** `start.globals` keeps each discovery
+   helper's `{name}` (DE35 decision 25) and appends each declared
+   global's `{name, spread}`; the run binds exactly those, whatever the
+   host declares now. A journal entry's `global.args` is the positional
+   list (`[]`, `[null]`, ...) and is left out when the arguments are not
+   durable JSON (DE35 decision 29), so replay tells the three apart with
+   the existing equality (DE36 decision 5); a list never equals a
+   discovery helper's object. A live call of a global the start declared
+   but the host no longer has answers `Unknown global <name>`, as Pi's.
+   `describe` spells a declared global's call `name(<JSON>, <JSON>)`.
+7. **Version and fingerprint.** `CODEMODE_MODULE_VERSION` is 3: the start,
+   the guest protocol and the journal changed, so an undecided start of
+   version 2 gets the existing refusal before any executor, spend or
+   child. The prelude changed, so the fingerprint did: the
+   `codemode-journal-v1` and `codemode-replay-v1` fixtures are rewritten
+   and their `globals-keyword-arguments` and `module-version` differences
+   restated.
+
+### Pi's cases and the native tests
+
+| Pi case | Native test |
+| --- | --- |
+| `codemode.test.ts` journals globals with their results and hands a replay the recorded ones | `test_a_replay_answers_a_journaled_global_and_a_new_call_runs_the_new_executor` (Memory, SQLite), `test_a_sigkill_between_a_globals_journal_commit_and_delivery_replays_it` (reopened SQLite) |
+| `codemode.test.ts` ends the call when a resumed script calls a global with other arguments | `test_a_changed_historical_name_or_arguments_diverge_before_any_effect` (five edits) |
+| `codemode.test.ts` keeps a global's undefined result undefined, live and replayed | `test_absent_null_unjournalable_and_failed_calls_replay_as_they_ran` (`None`) |
+| `codemode.test.ts` drops a global's result that arrives after the script finished | `test_a_globals_result_after_the_script_ended_is_dropped` |
+| `codemode.test.ts` ends the call when a rerun makes a global call where an earlier attempt made a tool call | DE36c's discovery-global port (the check does not depend on the global's kind) |
+| `sandbox.test.ts` exposes globals as top-level functions without recording them as calls | `test_globals_share_the_id_sequence_with_tools_and_discovery` |
+| `sandbox.test.ts` groups namespaced globals and spreads arguments on request | `test_spread_sends_the_positional_list_and_plain_sends_the_first` |
+| `sandbox.test.ts` names the members of a namespace when a script reads one that does not exist | `test_a_namespace_names_its_members_and_cannot_be_changed` |
+| `sandbox.test.ts` rejects invalid and reserved global names | `test_invalid_and_reserved_names_are_refused`, `test_duplicates_and_namespace_conflicts_are_refused` |
+
+The guest tests are in `tests/test_native_codemode_host_globals.py`, the
+durable ones in `tests/durable/test_durable_codemode_globals.py` (Memory
+and SQLite through an in-process rerun; SQLite reopened after a SIGKILL
+between a global's journal commit and its delivery and after a SIGKILL
+inside the executor). DE38a1 adds no Pi comparison phase; c2 owns the
+pinned `codemode-models-v1` comparison and its generic-global restart
+trace.
+
+Limits: the executor gets no durable API by design (decision 1); an
+executor that ignores `cancel` holds the attempt's end until it returns.
 
 ## Review decisions
 

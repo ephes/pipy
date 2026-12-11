@@ -124,6 +124,21 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Declared host globals for the durable `codemode` tool (DE38a1, Pi's
+  internal `CodemodeToolOptions.globals`): `CodemodeGlobal(name, execute,
+  spread=False)` gives scripts a host function as `name(...)` or
+  `namespace.member(...)`, blocking or with `.submit(...)`, in the tool
+  calls' id sequence. Names are checked before the guest starts; the start
+  pins the `{name, spread}` declarations, never the executors; each live
+  call's name, positional arguments (`[]` for an omitted argument,
+  `[null]` for `None`, none when they are not durable JSON) and outcome
+  are journaled before the script sees the answer, and a replay answers
+  from the journal without calling an executor. An executor gets a
+  cancel event and no durable API: one killed before its journal commit
+  runs again. The guest protocol gains a `global` message, so the
+  sandbox fingerprint changes; the codemode module version is 3, and an
+  undecided start of version 2 is refused on a rerun. See
+  `docs/durable-tools.md#declared-host-globals-de38a1`.
 - Provider retries inside one durable attempt (Pi `stream.maxRetries`,
   DE45c-R5, P18): the host's `stream.maxRetries` and `stream.maxRetryDelayMs`
   are frozen with the prepared request (`stream` in the prepared provider

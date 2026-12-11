@@ -8,27 +8,28 @@
     "packages/durable/test/harness-nested-tools-restart.test.ts": "cc501b613d2845d187c3b382fd967351b87d19326ce2dcf9761da67b76cfcb17"
   },
   "closure": {
-    "src/pipy_harness/native/codemode/deterministic.py": "da6fd8e314f2019a6a1d314a597247cf38d528656943436a262598eea7a0d552",
-    "src/pipy_harness/native/codemode/host.py": "b38c4e3fba56c23fd5a37e2df56a0e7adce7d3dc6ed091465eef0718c6ef11c7",
+    "src/pipy_harness/native/codemode/deterministic.py": "f9d47024ebf2a75824f52c635ce41dc175d81ad3ab9802a13ca83beaf4c4fe48",
+    "src/pipy_harness/native/codemode/host.py": "e42d31e8c21d670b1643c8d86f2f75e305acc5227728ea227751f32b9f88ae86",
+    "src/pipy_harness/native/codemode/host_globals.py": "14bcd17919fb3e6abbd3c217ea645098896d69e38eeb7e3d0a5469e70e63a849",
     "src/pipy_harness/native/codemode/outcome.py": "4187360fd3f518e6b89db6f451688400bfb8488b2a4a4a16dd48d334cd9bf200",
-    "src/pipy_harness/native/codemode/prelude.py": "8459d74e3c5362e33155f7002276de37674bf6e688deac23d0f6cf83f2aad2e8",
+    "src/pipy_harness/native/codemode/prelude.py": "17dca929dd8cdc8694e1c3ae16a55f34e88a9f7cb26e89da0bda63292b7be99d",
     "src/pipy_harness/native/codemode/result.py": "5562b918ef431107441615b026bcd00f7eab242639db8f81b1f4018ef598aa38",
     "src/pipy_harness/native/codemode/runtime.py": "c1d32b808d4243c2b532f83df2ef8fc4c4ef78e2ece28704cb3d6036c48748bd",
     "src/pipy_harness/native/codemode/worker.py": "9866d8517f7f5501ab2db656b261adfe6773186ce3e5bf06cfe41d308d916288",
     "src/pipy_harness/native/durable/codemode_discovery.py": "07bcc0a40ea0163580c97c5187f50511fb49a9f1b65f37cb97477a66784d8df1",
-    "src/pipy_harness/native/durable/codemode_docs.py": "38618bce066dd9d919acdd42c739282b70fae9cdfadb501db0ad982b41b33cd1",
-    "src/pipy_harness/native/durable/codemode_journal.py": "9523f2612fd590ef9ed3ec29d146f844a45d4a3e740e23a65e5e7a24e1880ffd",
+    "src/pipy_harness/native/durable/codemode_docs.py": "b1270ef540368e29d8291d3bd0b3ce72e4ff333f425d485df8c7ae384bb81c49",
+    "src/pipy_harness/native/durable/codemode_journal.py": "5d81a827c54584063754de430a4e20989cd6b69e2215f02c2e8bd75ac1ab73dd",
     "src/pipy_harness/native/durable/codemode_output.py": "2c87096bbb80d28fb83849cf899a0deb2ec7b8aab288651e7b7877a224feadd8",
-    "src/pipy_harness/native/durable/codemode_tool.py": "d6159647977b2ae5ce3b31d1a01f5bfebc85afa047b00ffd4bac2d9c2d5a8ffa",
+    "src/pipy_harness/native/durable/codemode_tool.py": "29511da9ad87b8deff7bae8aeecf870eec2e0466208b336392da92020bdecc36",
     "src/pipy_harness/native/durable/tool_nested.py": "89d3585d01ef48803f37100b3af4d8953767eddcf49800ae5943e5ea236530fb",
-    "tests/durable/test_codemode_replay_fixture.py": "01ebf5b9476e0a573b4055326c8cc56f890723bb64c33ff3510d9f1bd6b7ec05",
+    "tests/durable/test_codemode_replay_fixture.py": "f73fa51ef62a8ab28d3a9941bf441cb8f09776ff3c321a54411918a57874cd5a",
     "tests/durable/test_codemode_replay_stress.py": "c67d0e8881ec5c0a6b95d43c367637ef588d2bbf74c9a41547ff02279289aede",
     "tests/durable/test_durable_codemode_release.py": "baca883f114fba756c52f0c0a9f2d7c72eaf682d4670185b99534b3c2202dd1b",
     "tests/durable/test_durable_codemode_replay.py": "73998d8871200b704a432180eab04e6e828498c4025c72a4fc9f8b15e7e8ca9e",
-    "tests/fixtures/durable/codemode-replay-v1.expected.json": "a9831d6e278bd4b5b7132eeee32777bdad27af2ca9d8eedc2294468d38e03173",
-    "tests/durable/test_codemode_journal_fixture.py": "cf894791f0b9984696a0216cfc0e12eaafc73646dd69694b3d5463d27549ba33",
+    "tests/fixtures/durable/codemode-replay-v1.expected.json": "b8f266330f88f1e96043e4136e0eb84c5e48c4a755096c36306e3d84d11281fd",
+    "tests/durable/test_codemode_journal_fixture.py": "6ac48ea284732e21344199bb72923b9a16fe6b007e67403d90a006fac2f4ae6a",
     "tests/durable/test_durable_codemode_divergence.py": "4d4c726ee685229c65c314b8e4f10c7adff7c86443e6f8ec9b94c1a1816a2b6a",
-    "tests/durable/test_durable_codemode_tool.py": "e9cee6bb30237c8f9aab05344061a5e35cde6b47147aefbf9cd871d0562026b6",
+    "tests/durable/test_durable_codemode_tool.py": "b27890602a5d6bdc0a44aa950ffb83a0ced0b3b4cd38e0271ff06e138677e1eb",
     "tests/durable/test_durable_tool_search.py": "4533a5cebb126828d67ece47000719c096a67be39124b314e1422a71995a8c38",
     "tests/codemode_driver.py": "c3ac7a2c419a452714144db4b231fb6c4005efa278cb45584f5f34bf484f95a0",
     "tests/durable/generation_support.py": "30bf61c1ce35c0179ef8d6f2b57d5e58e5e7c2e3c0735f4c4b04ba9359beb872",
@@ -98,8 +99,8 @@
         "source": "packages/durable/src/codemode/codemode.ts",
         "text": "Globals take spread argument lists; `start.globals` entries are `{name, spread}`."
       },
-      "native": "The globals are the discovery helpers with keyword arguments: a call's `args` and a journal entry's `global.args` are the dict of every parameter with its default; `start.globals` entries are `{name}`.",
-      "owner": "DE35 decisions 6, 25"
+      "native": "The discovery helpers take keyword arguments: a call's `args` and a journal entry's `global.args` are the dict of every parameter with its default, and their `start.globals` entries are `{name}`. Declared host globals (DE38a1) are `{name, spread}` entries after them and journal their positional list (`[]` for an omitted argument); a Python built-in may be declared and shadows it in the script only.",
+      "owner": "DE38a"
     },
     {
       "id": "module-version",
@@ -107,8 +108,8 @@
         "source": "packages/durable/src/codemode/codemode.ts",
         "text": "`CODEMODE_MODULE_VERSION = 2`."
       },
-      "native": "`CODEMODE_MODULE_VERSION = 2`, pipy's own counter of its result mapping, globals and start data; DE37b raised it for its result mapping (error properties, Pi's message order), and that it equals Pi's is a coincidence.",
-      "owner": "DE37b"
+      "native": "`CODEMODE_MODULE_VERSION = 3`, pipy's own counter of its result mapping, globals and start data; DE37b raised it to 2 for its result mapping, DE38a1 to 3 for declared host globals (start, guest protocol, journal).",
+      "owner": "DE38a"
     },
     {
       "id": "store-text-form",

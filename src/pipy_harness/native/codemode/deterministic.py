@@ -42,6 +42,7 @@ from typing import Any, Literal
 
 from pipy_harness.native.codemode import host
 from pipy_harness.native.codemode.declarations import to_codemode_identifier
+from pipy_harness.native.codemode.host_globals import DeclaredGlobal, check_globals
 from pipy_harness.native.codemode.outcome import (
     CallStatus,
     During,
@@ -77,13 +78,14 @@ MAX_SEED = 0xFFFFFFFF
 @dataclass(frozen=True, slots=True)
 class HostCall:
     """A call the script made (Pi ``CodemodeHostCall``): ``id`` counts
-    tools and globals together from 1; ``args`` is the JSON object the guest
-    sent (a global's arguments by parameter name)."""
+    tools and globals together from 1; ``args`` is what the guest sent: a
+    tool's JSON object, a discovery helper's arguments by parameter name,
+    a declared global's positional list (DE38a1)."""
 
     id: int
     target: Literal["tool", "global"]
     name: str
-    args: dict[str, Any]
+    args: Any
 
 
 @dataclass(frozen=True, slots=True)
@@ -262,6 +264,7 @@ def start_script(
     on_idle: Callable[[int, int], None] | None = None,
     on_finished: Callable[[], None] | None = None,
     tools: Iterable[ScriptTool | DeclaredTool] = (),
+    globals: Iterable[DeclaredGlobal] = (),
     store: Mapping[str, Any] | None = None,
     store_texts: Mapping[str, str] | None = None,
     limits: ScriptLimits | None = None,
@@ -287,6 +290,10 @@ def start_script(
     ``store`` is the store's JSON values; ``store_texts``, when given, is
     the store as the JSON text of each value, handed to the guest unchanged
     (the durable store's pinned texts, DE37a).
+
+    ``globals`` are the run's declared host globals (DE38a1), checked
+    with :func:`.host_globals.check_globals` (``ValueError``); each call
+    of one is ``on_call(HostCall(id, "global", name, positional list))``.
     """
 
     if (
@@ -301,6 +308,8 @@ def start_script(
     if type(seed) is not int or not 0 <= seed <= MAX_SEED:
         raise ValueError("seed must be a 32-bit unsigned integer")
     records = _tool_records(tools)
+    declared = list(globals)
+    check_globals(declared)
     limits = limits or ScriptLimits()
     cancel = cancel or threading.Event()
     run = ScriptRun(limits)
@@ -318,9 +327,17 @@ def start_script(
         if store_texts is not None
         else host._store_snapshot(store or {})
     )
-    body = host._encode(
-        {"type": "run", "code": code, "tools": records, "store": snapshot}
-    ).rstrip(b"\n")
+    request: dict[str, Any] = {
+        "type": "run",
+        "code": code,
+        "tools": records,
+        "store": snapshot,
+    }
+    if declared:
+        request["globals"] = [
+            {"name": item.name, "spread": item.spread} for item in declared
+        ]
+    body = host._encode(request).rstrip(b"\n")
     try:
         status_read, status_write = os.pipe()
     except OSError as exc:
@@ -354,6 +371,7 @@ def start_script(
         cancel=cancel,
         tool_stop=None,
         snapshot=snapshot,
+        global_names=frozenset(item.name for item in declared),
     )
     callbacks = _Callbacks(on_call, on_started, on_idle)
     thread = threading.Thread(
@@ -728,6 +746,12 @@ class _DeterministicChannel(host._Channel):
         call_id, name, args = self._request(message, "discovery")
         if name not in DISCOVERY_NAMES:
             raise host._violation("a discovery call named an unknown helper")
+        self._issue(HostCall(call_id, "global", name, args))
+
+    def _on_global(self, message: dict[str, Any]) -> None:
+        call_id, name, args = self._request(message, "global", list)
+        if name not in self._launch.global_names:
+            raise host._violation("a global call named a global the run does not have")
         self._issue(HostCall(call_id, "global", name, args))
 
     def _issue(self, call: HostCall) -> None:

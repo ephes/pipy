@@ -1322,17 +1322,19 @@ the discovery helpers. The tool is model-only (`callers=("model",)`) and
 replay-safe. Nothing installs it: codemode stays opt-in, and the modules
 import no `wasmtime` (a host without the runtime gets the sandbox's
 failure as the script's result). `CodemodeToolOptions` take the
-namespaces, the section's token budget, the runtime paths and the limits.
+namespaces, the section's token budget, the runtime paths, the limits and
+the host's declared globals ([below](#declared-host-globals-de38a1)).
 
 A call runs the script deterministically (DE35a) and keeps two documents
 in its `pi.tool` task, which retire with it (`durable.codemode_docs`):
 
 - **`pi.codemode.run`.** The call's first commit pins `start`: the module
-  version (`CODEMODE_MODULE_VERSION = 2` since DE37b), `startedAt` (the call's clock,
+  version (`CODEMODE_MODULE_VERSION = 3` since DE38a1), `startedAt` (the call's clock,
   whole ms), a 32-bit `seed`, the effective `deadline` (`startedAt` plus
   `timeout_ms` when set, else plus the configured `wall_seconds`, else
   `null` for no time limit, DE36a), the DE34c discovery record's `tools`
-  and `namespaces`, the globals, `maxOutputTokens`, the script `limits`
+  and `namespaces`, the globals (each discovery helper's `{name}`, then
+  each declared host global's `{name, spread}`, DE38a1), `maxOutputTokens`, the script `limits`
   (every `ScriptLimits` field but `wall_seconds`, DE36a) and `store` (the
   durable store's values as that commit read them, DE37a, below). The worker starts from exactly that
   record, and the sandbox's fingerprint is committed into it before any
@@ -1344,7 +1346,9 @@ in its `pi.tool` task, which retire with it (`durable.codemode_docs`):
 - **`pi.codemode.journal`.** One entry per delivered result, in delivery
   order: the call `id`, the clock value `at`, `issuedAfter` (the calls the
   script had made after processing it, once acknowledged) and, for a
-  discovery global, its name, arguments and outcome, and for a tool call
+  global, its name, arguments (a discovery helper's object, a declared
+  global's positional list, none when they are not durable JSON) and
+  outcome, and for a tool call
   refused by its arguments alone, `refusal`: the tool's name and the text
   the script got (DE36a); `firstIssued` is the
   count after the script's first run. A tool call's result is its nested
@@ -1370,6 +1374,52 @@ reopen, SIGKILL before the first admission, after an admission before its
 result's journal commit, after a journal commit before its delivery, after
 a delivery before the next count commit, after the outcome). See the
 [work order](specs/2026-12-08-durable-de35-slices.md#de35b-decisions-2026-12-08).
+
+## Declared host globals (DE38a1)
+
+A host gives durable scripts functions of its own as globals (Pi's
+internal `CodemodeToolOptions.globals`): `CodemodeToolOptions(globals=
+(CodemodeGlobal("next", execute), CodemodeGlobal("lookup.all", execute,
+spread=True)))` (`codemode/host_globals.py`). The script calls them as
+`next()` or `lookup.all(1, "x")`, blocking or with `.submit(...)`, in the
+tool calls' id sequence; keyword arguments raise `TypeError`, an error
+raises `ValueError`.
+
+- **Declarations.** A name is a function or one namespace plus member,
+  ASCII identifiers; keywords, names starting with `_`, the prelude's
+  bindings and `models` are refused, as are duplicates and a function
+  that is also a namespace, when the tool is made (`ValueError`). A Python
+  built-in such as `next` may be declared and shadows it in the script
+  only.
+- **Arguments.** A spread global sends every positional argument, any
+  other its first one; both are journaled as the positional list, so an
+  omitted argument (`[]`), `None` (`[null]`) and arguments that are not
+  durable JSON (no `args`, the call raises) stay apart. The executor,
+  `execute(args, call)`, gets a spread global's list, else the first
+  argument or `NO_ARGUMENT`.
+- **Journal and replay.** The start pins each declaration
+  (`{name, spread}`), never the executor. A live call runs the host's
+  executor on a thread and journals name, arguments and outcome before
+  the script sees the answer; a replay answers a journaled call from the
+  journal and calls no executor; a new call after the catch-up runs the
+  executor the host has now, or answers `Unknown global <name>` when it
+  has none. A changed historical name or argument diverges before any new
+  effect (DE36).
+- **What an executor may do.** An executor killed before its journal
+  commit runs again on the rerun, and the script sees only that answer.
+  It is therefore a journaled read or an idempotent host action; it gets
+  no durable API, and irreversible work belongs in a tool. `call.cancel`
+  is set when the answer has nowhere to go (script ended, call stopped,
+  divergence): an executor that ends after it answers nothing and leaves
+  no entry. The attempt's end waits for running executors, so one must
+  honour `cancel`.
+
+Starts of module version 2 or earlier get the version refusal before any
+executor runs. Tests: `tests/test_native_codemode_host_globals.py`
+(guest) and `tests/durable/test_durable_codemode_globals.py` (Memory,
+SQLite, SIGKILL between a global's journal commit and its delivery and
+inside an executor, reopened SQLite). See the
+[work order](specs/2026-12-09-durable-de38-slices.md#de38a1-decisions-2026-12-11).
 
 ## The durable codemode store (DE37a)
 

@@ -106,6 +106,7 @@ SOURCES = {
 CLOSURE = {
     "src/pipy_harness/native/codemode/deterministic.py",
     "src/pipy_harness/native/codemode/host.py",
+    "src/pipy_harness/native/codemode/host_globals.py",
     "src/pipy_harness/native/codemode/outcome.py",
     "src/pipy_harness/native/codemode/prelude.py",
     "src/pipy_harness/native/codemode/result.py",

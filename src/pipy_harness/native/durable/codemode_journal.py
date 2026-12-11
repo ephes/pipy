@@ -27,6 +27,13 @@ Pi durable 1.5.0 (pin ``f9a26365``) ``codemode/codemode.ts``
 - **The new-effect gate.** A call launches only once the count of the drain
   that made it is committed (``launch_covered``), so every key an attempt
   admitted is at most its last recorded count.
+- **Declared host globals (DE38a1).** The start pins each global's
+  declaration (``{name, spread}``), never its executor. A live call runs
+  the executor the host has now, on a thread of its own, and journals the
+  name, the positional arguments and the outcome before the result is
+  delivered; a replay answers a journaled call from the journal without
+  any executor. An executor that ends after the attempt stopped leaves no
+  entry (a later attempt runs it again).
 - **The run's limits are pinned.** The start holds the effective deadline
   and the script limits; every attempt runs with those, whatever is
   configured now (DE36 decision 9).
@@ -73,7 +80,7 @@ import math
 import secrets
 import threading
 import time
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, TypeVar, cast
 
@@ -84,6 +91,11 @@ from pipy_harness.native.codemode.deterministic import (
     Outcome,
     ScriptRun,
     start_script,
+)
+from pipy_harness.native.codemode.host_globals import (
+    CodemodeGlobal,
+    GlobalCall,
+    executor_arguments,
 )
 from pipy_harness.native.codemode.outcome import (
     CPU_SECONDS_MAX,
@@ -108,6 +120,7 @@ from .codemode_docs import (
     JOURNAL_DOC,
     RUN_DOC,
     STORE_DOC,
+    declared_globals,
     pending_writes,
     pinned_limits,
     stored_result,
@@ -187,6 +200,9 @@ class CodemodeCallSetup:
     fail: Callable[[BaseException], None] | None = None
     # The call's environment: the output files are written there (DE37c).
     env: ExecutionEnv | None = None
+    # The host's declared globals (DE38a1): a first attempt pins their
+    # declarations; a live call runs the executor of its name.
+    globals: Sequence[CodemodeGlobal] = ()
 
 
 @dataclass(slots=True)
@@ -353,6 +369,7 @@ class CodemodeCall:
             started_at=start["startedAt"],
             seed=start["seed"],
             tools=_declared(start),
+            globals=declared_globals(start),
             store_texts=start["store"],
             limits=limits,
             paths=setup.paths,
@@ -1035,7 +1052,7 @@ class CodemodeCall:
             if call.target == "tool":
                 outcome, refusal = await self._call_tool(call)
             else:
-                outcome, global_ = self._call_global(call)
+                outcome, global_ = await self._call_global(call)
         except NestedWaitCancelled:
             return  # the call ended meanwhile
         except NestedCallRefused as error:
@@ -1170,28 +1187,65 @@ class CodemodeCall:
             for tool in self._start["tools"]
         )
 
-    def _call_global(self, call: HostCall) -> tuple[Outcome, Tree]:
-        """The discovery helpers, answered from the start record, and the
-        call's journal entry. Arguments that are not durable JSON fail the
-        script's call and are not journaled (decision 29)."""
+    async def _call_global(self, call: HostCall) -> tuple[Outcome, Tree]:
+        """A global's outcome and its journal entry: a discovery helper
+        answered from the start record, a declared global by the host's
+        executor of that name (DE38a1). Arguments that are not durable JSON
+        fail the script's call and are not journaled (decision 29)."""
 
         entry: Tree = {"name": call.name}
-        refusal = _argument_refusal(call.args)
+        refusal = _json_refusal(call.args)
         if refusal is not None:
             outcome = Outcome.error(
                 f"{call.name}() arguments are not durable JSON: {refusal}"
             )
         else:
             entry["args"] = call.args
-            if call.name not in GLOBALS:
-                outcome = Outcome.error(f"Unknown global {call.name}")
-            else:
+            if call.name in GLOBALS:
                 try:
                     outcome = Outcome.of(discover(self._start, call.name, call.args))
                 except DiscoveryError as error:
                     outcome = Outcome.error(str(error))
+            else:
+                outcome = await self._call_declared(call)
         entry["outcome"] = _outcome_tree(outcome)
         return outcome, entry
+
+    async def _call_declared(self, call: HostCall) -> Outcome:
+        """Run the host's executor of a declared global (Pi ``callGlobal``):
+        its value, or its exception's text, is the outcome; a value that is
+        not durable JSON fails the script's call. An executor that ends
+        after the call stopped answers nothing (Pi: host abort propagates)."""
+
+        executor = next(
+            (item for item in self._setup.globals if item.name == call.name), None
+        )
+        if executor is None:
+            # Pinned by the start but gone from the host: as Pi.
+            return Outcome.error(f"Unknown global {call.name}")
+        spread = any(
+            item.name == call.name and item.spread
+            for item in declared_globals(self._start)
+        )
+        arguments = executor_arguments(
+            cast(list[Any], OwnedJson(call.args).thaw()), spread=spread
+        )
+        try:
+            value = await _in_thread(
+                executor.execute, arguments, GlobalCall(cancel=self._stop)
+            )
+        except Exception as error:  # noqa: BLE001 - the executor's failure is the script's
+            if self._stopped or self._setup.cancel.is_set():
+                raise NestedWaitCancelled(f"Global call {call.id}") from None
+            return Outcome.error(str(error) or f"{call.name}() failed")
+        if self._stopped or self._setup.cancel.is_set():
+            raise NestedWaitCancelled(f"Global call {call.id}")
+        refusal = _json_refusal(value)
+        if refusal is not None:
+            return Outcome.error(
+                f"{call.name}() returned a value that is not durable JSON: {refusal}"
+            )
+        return Outcome.of(OwnedJson(value).thaw())
 
     async def _pump(self) -> None:
         """Journal finished calls and acknowledged counts in one commit,
@@ -1301,8 +1355,16 @@ def _argument_refusal(arguments: object) -> str | None:
 
     if type(arguments) is not dict:
         return "Nested call arguments must be an object"
+    return _json_refusal(arguments)
+
+
+def _json_refusal(value: object) -> str | None:
+    """Why ``value`` is not strict durable JSON, or ``None``: a global's
+    arguments (a discovery helper's object, a declared global's list) and
+    a declared global's answer (DE38a1)."""
+
     try:
-        OwnedJson(arguments)
+        OwnedJson(value)
     except (ValueError, TypeError, RecursionError, OverflowError) as error:
         return str(error)
     return None
@@ -1360,6 +1422,7 @@ def _start_of(
         max_output_tokens=max_output_tokens,
         store=store,
         limits=setup.limits,
+        declared=[item.declaration for item in setup.globals],
     )
 
 
@@ -1414,9 +1477,10 @@ def _outcome_from(tree: Mapping[str, Any]) -> Outcome:
 
 def _same_global_arguments(arguments: object, global_: Mapping[str, Any]) -> bool:
     """The executor's equality (decision 5); a journaled global without
-    ``args`` matches only arguments that fail the same check."""
+    ``args`` matches only arguments that fail the same check. A declared
+    global's list never equals a discovery helper's object (DE38a1)."""
 
-    refusal = _argument_refusal(arguments)
+    refusal = _json_refusal(arguments)
     if "args" not in global_:
         return refusal is not None
     return refusal is None and OwnedJson(arguments) == OwnedJson(global_["args"])
@@ -1465,9 +1529,25 @@ def _spelled(name: str, arguments: object) -> str:
 
 def describe(call: HostCall) -> str:
     """A call as messages name it (Pi ``describe``): ``tools.<name>(<JSON>)``
-    or ``<global>(<JSON>)``, the JSON cut to 200 characters."""
+    or ``<global>(<JSON>)``, the JSON cut to 200 characters; a declared
+    global's positional arguments are spelled as a call's,
+    ``<global>(<JSON>, <JSON>)`` (DE38a1)."""
 
+    if call.target == "global" and type(call.args) is list:
+        return f"{call.name}({_cut(_positional(call.args), PREVIEW_CHARS)})"
     return _spelled(("tools." if call.target == "tool" else "") + call.name, call.args)
+
+
+def _positional(arguments: list[Any]) -> str:
+    """Each argument's compact JSON, comma separated."""
+
+    try:
+        return ", ".join(
+            json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+            for value in arguments
+        )
+    except (TypeError, ValueError, RecursionError):
+        return "?"
 
 
 def _fingerprint_changed(recorded: str, fingerprint: str) -> str:

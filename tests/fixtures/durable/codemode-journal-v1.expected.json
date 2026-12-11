@@ -6,7 +6,7 @@
     "cut/admission": {
       "run": {
         "start": {
-          "version": 2,
+          "version": 3,
           "startedAt": 1768471200000,
           "seed": 1,
           "deadline": null,
@@ -55,7 +55,7 @@
             "cpu_margin_seconds": 5.0
           },
           "store": {},
-          "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 8459d74e3c5362e3, deterministic 1, memory 268435456"
+          "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
         }
       },
       "journal": {
@@ -113,7 +113,7 @@
     "cut/delivered": {
       "run": {
         "start": {
-          "version": 2,
+          "version": 3,
           "startedAt": 1768471200000,
           "seed": 1,
           "deadline": null,
@@ -162,7 +162,7 @@
             "cpu_margin_seconds": 5.0
           },
           "store": {},
-          "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 8459d74e3c5362e3, deterministic 1, memory 268435456"
+          "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
         }
       },
       "journal": {
@@ -230,7 +230,7 @@
     "cut/journal": {
       "run": {
         "start": {
-          "version": 2,
+          "version": 3,
           "startedAt": 1768471200000,
           "seed": 1,
           "deadline": null,
@@ -279,7 +279,7 @@
             "cpu_margin_seconds": 5.0
           },
           "store": {},
-          "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 8459d74e3c5362e3, deterministic 1, memory 268435456"
+          "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
         }
       },
       "journal": {
@@ -347,7 +347,7 @@
     "cut/result": {
       "run": {
         "start": {
-          "version": 2,
+          "version": 3,
           "startedAt": 1768471200000,
           "seed": 1,
           "deadline": null,
@@ -396,7 +396,7 @@
             "cpu_margin_seconds": 5.0
           },
           "store": {},
-          "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 8459d74e3c5362e3, deterministic 1, memory 268435456"
+          "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
         },
         "result": {
           "output": [
@@ -469,7 +469,7 @@
     },
     "durable/clock-and-randomness": {
       "start": {
-        "version": 2,
+        "version": 3,
         "startedAt": 1768471200000,
         "seed": 1,
         "deadline": null,
@@ -518,7 +518,7 @@
           "cpu_margin_seconds": 5.0
         },
         "store": {},
-        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 8459d74e3c5362e3, deterministic 1, memory 268435456"
+        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
       },
       "calls": [
         [
@@ -620,7 +620,7 @@
     },
     "durable/failing": {
       "start": {
-        "version": 2,
+        "version": 3,
         "startedAt": 1768471200000,
         "seed": 1,
         "deadline": null,
@@ -669,7 +669,7 @@
           "cpu_margin_seconds": 5.0
         },
         "store": {},
-        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 8459d74e3c5362e3, deterministic 1, memory 268435456"
+        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
       },
       "calls": [
         [
@@ -772,7 +772,7 @@
     },
     "durable/globals": {
       "start": {
-        "version": 2,
+        "version": 3,
         "startedAt": 1768471200000,
         "seed": 1,
         "deadline": null,
@@ -821,7 +821,7 @@
           "cpu_margin_seconds": 5.0
         },
         "store": {},
-        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 8459d74e3c5362e3, deterministic 1, memory 268435456"
+        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
       },
       "calls": [
         [
@@ -1004,7 +1004,7 @@
     },
     "durable/no-calls": {
       "start": {
-        "version": 2,
+        "version": 3,
         "startedAt": 1768471200000,
         "seed": 1,
         "deadline": 1768471260000,
@@ -1053,7 +1053,7 @@
           "cpu_margin_seconds": 5.0
         },
         "store": {},
-        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 8459d74e3c5362e3, deterministic 1, memory 268435456"
+        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
       },
       "calls": [],
       "idles": [],
@@ -1083,7 +1083,7 @@
     },
     "durable/refused-arguments": {
       "start": {
-        "version": 2,
+        "version": 3,
         "startedAt": 1768471200000,
         "seed": 1,
         "deadline": null,
@@ -1132,7 +1132,7 @@
           "cpu_margin_seconds": 5.0
         },
         "store": {},
-        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 8459d74e3c5362e3, deterministic 1, memory 268435456"
+        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
       },
       "calls": [
         [
@@ -1266,7 +1266,7 @@
     },
     "durable/sequential": {
       "start": {
-        "version": 2,
+        "version": 3,
         "startedAt": 1768471200000,
         "seed": 1,
         "deadline": null,
@@ -1315,7 +1315,7 @@
           "cpu_margin_seconds": 5.0
         },
         "store": {},
-        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 8459d74e3c5362e3, deterministic 1, memory 268435456"
+        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
       },
       "calls": [
         [
@@ -1417,7 +1417,7 @@
     },
     "durable/store-image-cut": {
       "start": {
-        "version": 2,
+        "version": 3,
         "startedAt": 1768471200000,
         "seed": 1,
         "deadline": null,
@@ -1466,7 +1466,7 @@
           "cpu_margin_seconds": 5.0
         },
         "store": {},
-        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 8459d74e3c5362e3, deterministic 1, memory 268435456"
+        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
       },
       "calls": [
         [
@@ -1547,7 +1547,7 @@
       }
     },
     "probes": {
-      "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 8459d74e3c5362e3, deterministic 1, memory 268435456",
+      "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456",
       "calls": [
         [
           1,
@@ -1664,43 +1664,43 @@
           ],
           [
             19,
-            18,
-            0,
-            21,
-            28,
+            4,
+            6,
+            15,
             5,
-            29,
-            17,
-            7,
-            20,
-            30,
-            1,
+            25,
+            13,
+            3,
+            0,
             26,
             31,
-            15,
-            4,
-            13,
-            27,
-            14,
-            6,
-            8,
-            2,
-            25,
+            21,
+            17,
+            20,
             10,
-            22,
-            9,
+            24,
             16,
-            12,
+            18,
+            7,
             11,
+            9,
+            29,
+            27,
+            12,
+            2,
+            14,
             23,
-            3,
-            24
+            1,
+            8,
+            22,
+            30,
+            28
           ],
           [
-            128,
-            512,
-            912,
-            1920
+            480,
+            3856,
+            3760,
+            464
           ]
         ],
         "imports": [
@@ -1820,37 +1820,37 @@
           0.9236890487612223,
           [
             19,
-            18,
-            0,
-            21,
-            28,
+            4,
+            6,
+            15,
             5,
-            29,
-            17,
-            7,
-            20,
-            30,
-            1,
+            25,
+            13,
+            3,
+            0,
             26,
             31,
-            15,
-            4,
-            13,
-            27,
-            14,
-            6,
-            8,
-            2,
-            25,
+            21,
+            17,
+            20,
             10,
-            22,
-            9,
+            24,
             16,
-            12,
+            18,
+            7,
             11,
+            9,
+            29,
+            27,
+            12,
+            2,
+            14,
             23,
-            3,
-            24
+            1,
+            8,
+            22,
+            30,
+            28
           ]
         ]
       }
