@@ -488,8 +488,11 @@ transport (b2/b3), no child, admission or routing (b5), no settlement
    trusts its providers' results; here the result becomes the child's
    durable structured output and, with b4, a ledger increment, so the
    port requires a plain JSON object (string keys, finite numbers, no
-   other types; a key collision such as `1` and `"1"` is not coerced,
-   review round 1) with `stopReason`
+   other types, encodable by `json`, so an integer too long for the
+   encoder fails; a key collision such as `1` and `"1"` is not coerced,
+   review round 1; any nesting depth the interpreter copies, and a value
+   whose own methods raise while it is read is malformed, review round 2)
+   with `stopReason`
    `stop`/`error`/`aborted`, `answers` (classifier, an object) or
    `output` (image, a list), a numeric `timestamp`, a string
    `errorMessage` when present and a `usage` that `usage_from_json`
@@ -538,12 +541,24 @@ storage-backed path, so Memory/SQLite and crash cuts are b5/b6's.
 | `checkImagesContext` accepts an image-only input; all three question kinds | `test_an_image_only_input_is_accepted_as_pi_does`, `test_all_three_question_kinds_with_their_own_instructions_pass` |
 | pi-ai `Models.classify`/`generateImages` never reject (no operation, no auth, image input, abort, transport error) | `test_a_provider_without_the_operation_gives_an_error_result_without_transport`, `test_an_unconfigured_provider_gives_an_error_result_without_transport`, `test_classifier_images_need_a_model_that_accepts_them`, `test_a_cancelled_call_is_aborted_before_any_transport`, `test_a_transport_exception_is_an_error_result_or_aborted_when_cancelled` |
 | `modelResult` (whole result, summary, usage, error row) | `test_a_successful_tool_result`, `test_classify_resolves_a_forged_model_against_the_trusted_row` (cancel and telemetry identity, usage) |
-| pipy additions | `test_a_malformed_provider_result_is_an_error_result` (7 shapes), `test_a_malformed_image_result_is_an_error_result`, `test_the_provider_gets_a_detached_context`; review round 1: `test_a_result_with_colliding_non_string_keys_is_malformed`, `test_a_usage_with_an_overflowing_cost_is_malformed_not_raised`, `test_a_cancel_while_the_context_is_copied_sends_nothing`, `test_a_read_only_mapping_context_reaches_the_provider_as_plain_json`, `test_an_error_whose_text_cannot_be_tested_keeps_a_message`, `test_a_huge_provider_error_keeps_its_value_and_usage_with_a_bounded_summary` |
+| pipy additions | `test_a_malformed_provider_result_is_an_error_result` (7 shapes), `test_a_malformed_image_result_is_an_error_result`, `test_the_provider_gets_a_detached_context`; review round 1: `test_a_result_with_colliding_non_string_keys_is_malformed`, `test_a_usage_with_an_overflowing_cost_is_malformed_not_raised`, `test_a_cancel_while_the_context_is_copied_sends_nothing`, `test_a_read_only_mapping_context_reaches_the_provider_as_plain_json`, `test_an_error_whose_text_cannot_be_tested_keeps_a_message`, `test_a_huge_provider_error_keeps_its_value_and_usage_with_a_bounded_summary`, review round 2: `test_an_integer_json_cannot_encode_is_malformed_not_raised`, `test_deeply_nested_values_pass_both_ways`, `test_a_result_mapping_that_fails_to_read_is_malformed` |
 
 Limits: scripts cannot call the operations before b5; no transport or
 built-in row before b2/b3; the provider receives no credential from the
 port (the transport resolves it from the host's auth, b2/b3); the
 telemetry span is b5's to bind.
+
+Review: Codex `gpt-6.2-sol` high. Round 1 (ISSUES, four Critical, two
+Warning): integer keys coerced into a colliding string key, an
+overflowing cost escaping as `OverflowError` after the paid call, a
+cancel landing while the context was copied still sending, an unbounded
+summary failing the tool result, read-only mappings refused, an error
+text whose truth test raises; all fixed with regression tests. Round 2
+(ISSUES, two Critical, one Warning, all caused by round 1's copy): an
+integer the JSON encoder refuses passed the port, a depth cutoff refused
+valid nested values, a mapping raising while read escaped; fixed by
+dropping the cutoff, encoding the copy and treating any read failure as
+malformed, with regression tests.
 
 ## Review decisions
 

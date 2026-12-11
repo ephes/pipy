@@ -1048,3 +1048,57 @@ def test_a_huge_provider_error_keeps_its_value_and_usage_with_a_bounded_summary(
     assert tool.output_text.startswith("classify test/judge error: xxx")
     assert len(tool.output_text) <= SUMMARY_MAX_LENGTH
     assert tool.output_text.endswith("…")
+
+
+# -- review round 2 regressions ---------------------------------------------
+
+
+def nested(depth: int) -> Any:
+    value: Any = "leaf"
+    for _ in range(depth):
+        value = {"in": value}
+    return value
+
+
+def test_an_integer_json_cannot_encode_is_malformed_not_raised() -> None:
+    s = setup()
+    s.classifier.result = {
+        "answers": {},
+        "stopReason": "stop",
+        "timestamp": 1,
+        "usage": USAGE,
+        "extra": 10**5000,
+    }
+    result = classify(s, {"provider": "test", "id": "judge"}, classifier_context())
+    assert result.is_error is True
+    assert "malformed classifier result" in result.structured_output["errorMessage"]
+    assert result.tool_result("pipy-tool-4").is_error is True
+
+
+def test_deeply_nested_values_pass_both_ways() -> None:
+    s = setup()
+    s.classifier.result = {
+        "answers": {},
+        "stopReason": "stop",
+        "timestamp": 1,
+        "extra": nested(300),
+    }
+    context = classifier_context(state={"deep": nested(300)})
+    result = classify(s, {"provider": "test", "id": "judge"}, context)
+    assert result.is_error is False
+    assert result.structured_output["extra"] == nested(300)
+    assert s.classifier.calls[0].context["state"]["deep"] == nested(300)
+    assert result.tool_result("pipy-tool-5").structured_content["extra"] == nested(300)
+
+
+class BrokenMapping(dict):  # type: ignore[type-arg]
+    def items(self):  # type: ignore[override]
+        raise KeyError("gone")
+
+
+def test_a_result_mapping_that_fails_to_read_is_malformed() -> None:
+    s = setup()
+    s.classifier.result = BrokenMapping(answers={}, stopReason="stop", timestamp=1)
+    result = classify(s, {"provider": "test", "id": "judge"}, classifier_context())
+    assert result.is_error is True
+    assert "malformed classifier result" in result.structured_output["errorMessage"]

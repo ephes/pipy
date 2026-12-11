@@ -42,6 +42,7 @@ See ``docs/specs/2026-12-09-durable-de38-slices.md`` (DE38b1).
 
 from __future__ import annotations
 
+import json
 import math
 import threading
 import time
@@ -254,14 +255,20 @@ class _NotJson(ValueError):
     pass
 
 
-def _plain(value: Any, depth: int = 0) -> Any:
+def _plain(value: Any) -> Any:
     """A new plain JSON value equal to ``value``: mappings with string keys
     become dicts, lists and tuples lists; finite numbers, strings, bools
-    and ``None`` stay. Anything else (a non-string key, NaN, another
-    type, nesting deeper than 200) raises :class:`_NotJson`."""
+    and ``None`` stay, and the copy must encode as JSON (an integer too
+    long for the encoder fails). Anything else (a non-string key, NaN,
+    another type) raises; so does whatever the value's own methods raise
+    while it is read (review round 2)."""
 
-    if depth > 200:
-        raise _NotJson("nested too deeply")
+    plain = _copy(value)
+    json.dumps(plain, allow_nan=False)
+    return plain
+
+
+def _copy(value: Any) -> Any:
     if value is None or type(value) in (str, int, bool):
         return value
     if type(value) is float:
@@ -273,10 +280,10 @@ def _plain(value: Any, depth: int = 0) -> Any:
         for key, item in value.items():
             if type(key) is not str:
                 raise _NotJson(f"a non-string key {type(key).__name__}")
-            plain[key] = _plain(item, depth + 1)
+            plain[key] = _copy(item)
         return plain
     if isinstance(value, (list, tuple)):
-        return [_plain(item, depth + 1) for item in value]
+        return [_copy(item) for item in value]
     raise _NotJson(f"a value of type {type(value).__name__}")
 
 
@@ -308,8 +315,8 @@ def _checked(operation: Operation, returned: Any) -> dict[str, Any]:
         raise _Malformed("not an object")
     try:
         result: dict[str, Any] = _plain(returned)
-    except _NotJson as error:
-        raise _Malformed(f"not JSON ({error})") from None
+    except Exception as error:  # noqa: BLE001 - any failure to read it is malformed
+        raise _Malformed(f"not JSON ({_message(error)})") from None
     problem = _shape_problem(operation, result)
     if problem is not None:
         raise _Malformed(problem)
