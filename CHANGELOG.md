@@ -149,9 +149,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   state), answers, catalog-priced usage and error texts; the key comes
   from the host's auth at each call, and every text the result would
   keep (error message, whole error body, parsed answers and usage) that
-  carries a credential of 8 or more letters and digits, compared by
-  letters and digits with JSON escapes decoded at any depth, is withheld
-  or makes the call an error; a
+  carries a credential (the key at any length, a configured header value
+  or token of 8 or more letters and digits), compared by letters and
+  digits with JSON escapes decoded at any depth, is withheld or makes the
+  call an error; a
   redirect is refused without contacting its target, a failed request
   is never sent again (Pi retries twice; a declared difference) and each
   socket operation times out after 300 seconds. An OpenRouter `baseUrl`

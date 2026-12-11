@@ -340,7 +340,13 @@ def _secrets(resolved: ResolvedRequestAuth) -> set[str]:
                 form for form in _canonical(part) if len(form) >= _HEADER_SECRET_LENGTH
             )
     if resolved.api_key:
-        found.update(form for form in _canonical(resolved.api_key) if form)
+        forms = {form for form in _canonical(resolved.api_key) if form}
+        # A key without letters or digits is compared as it stands, padded
+        # and trimmed (review round 5).
+        found.update(
+            forms
+            or {key for key in (resolved.api_key, resolved.api_key.strip()) if key}
+        )
     return found
 
 
@@ -349,29 +355,37 @@ _CONTROL_ESCAPES: Final = frozenset("bfnrt")
 _NOT_ALNUM = re.compile(r"[\W_]+")
 
 
-def _decoded_escapes(text: str) -> str:
+def _decoded_escapes(text: str, *, drop_controls: bool) -> str:
     """``text`` with every ``\\uXXXX`` escape decoded until none is left,
     however deep it is nested or however its backslash is itself spelled
-    (``\\u005c``), and every control escape (``\\n``) dropped as the
-    separator it stands for; surrogate pairs join. An escape is found where
-    it ends, on a stack, so the work stays linear in the text."""
+    (``\\u005c``); surrogate pairs join. With ``drop_controls`` a control
+    escape (``\\n``, also one that decoding produces) is dropped as the
+    separator it stands for. An escape is found where it ends, on a stack,
+    so the work stays linear in the text."""
 
     if "\\" not in text:
         return text
     out: list[str] = []
     for char in text:
-        if char in _CONTROL_ESCAPES and out and out[-1] == "\\":
-            out.pop()
-            continue
         out.append(char)
-        # A backslash, ``u`` and four hex digits at the top. Backslashes
-        # before it (a deeper escape's) stay: they are no letter or digit.
-        while (
-            len(out) >= 6
-            and out[-6] == "\\"
-            and out[-5] == "u"
-            and all(digit in _HEX_DIGITS for digit in out[-4:])
-        ):
+        while True:
+            if (
+                drop_controls
+                and len(out) >= 2
+                and out[-2] == "\\"
+                and out[-1] in _CONTROL_ESCAPES
+            ):
+                del out[-2:]
+                break
+            # A backslash, ``u`` and four hex digits on top. Backslashes
+            # before it (a deeper escape's) stay: they are no letter or digit.
+            if not (
+                len(out) >= 6
+                and out[-6] == "\\"
+                and out[-5] == "u"
+                and all(digit in _HEX_DIGITS for digit in out[-4:])
+            ):
+                break
             code = int("".join(out[-4:]), 16)
             del out[-6:]
             if 0xDC00 <= code <= 0xDFFF and out and 0xD800 <= ord(out[-1]) <= 0xDBFF:
@@ -380,25 +394,29 @@ def _decoded_escapes(text: str) -> str:
     return "".join(out)
 
 
-def _canonical(text: str) -> tuple[str, str]:
+def _canonical(text: str) -> tuple[str, str, str]:
     """The one form credentials and provider texts are compared in: only
-    letters and digits, taken from the text as it stands and from it with
-    every escape decoded. Separators, line breaks, quoting, a number's
+    letters and digits, taken from the text as it stands, with every escape
+    decoded and control escapes dropped, and with every escape decoded and
+    control escapes kept as letters (a ``\\n`` may be a line break or a
+    backslash and an ``n``). Separators, line breaks, quoting, a number's
     point and exponent sign and every JSON escape drop out, so no spelling
     of these kinds hides a credential (review round 5)."""
 
     return (
         _NOT_ALNUM.sub("", text),
-        _NOT_ALNUM.sub("", _decoded_escapes(text)),
+        _NOT_ALNUM.sub("", _decoded_escapes(text, drop_controls=True)),
+        _NOT_ALNUM.sub("", _decoded_escapes(text, drop_controls=False)),
     )
 
 
 def _carries(text: str, secrets: set[str]) -> bool:
-    """Whether ``text`` carries a credential (given as canonical forms)."""
+    """Whether ``text`` carries a credential (given as canonical forms, a
+    key without letters or digits as it stands)."""
 
     if not secrets:
         return False
-    views = _canonical(text)
+    views = (text, *_canonical(text))
     return any(secret in view for view in views for secret in secrets)
 
 

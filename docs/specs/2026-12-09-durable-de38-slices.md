@@ -667,12 +667,15 @@ took:
    value, and each whitespace-separated part of one (the token of a
    configured `Authorization: Bearer` override), with at least 8 letters
    and digits; shorter ones such as `on` would match ordinary text (round
-   3 asked for them too; declined, a limit). Every text that would enter
-   the result is compared with them in one canonical form: its letters
-   and digits only, once as it stands and once with every `\uXXXX`
-   escape decoded to a fixed point (any nesting depth, a backslash itself
-   spelled `\u005c`; one linear pass on a stack) and control escapes
-   (`\n`) dropped as separators. Separators, line breaks, quoting,
+   3 asked for them too; declined, a limit). The key counts at any
+   length; a key without any letter or digit is compared as it stands,
+   padded and trimmed. Every text that would enter the result is compared
+   with them in one canonical form: its letters and digits only, taken
+   as it stands, with every `\uXXXX` escape decoded to a fixed point (any
+   nesting depth, a backslash itself spelled `\u005c`; one linear pass on
+   a stack) and control escapes (`\n`, also one decoding produces)
+   dropped as separators, and decoded with control escapes kept as
+   letters (a `\n` may be a backslash before an `n`). Separators, line breaks, quoting,
    padding, a number's point and exponent sign and all JSON escaping fall
    out of that form, so none of them hides a credential, and no
    spelling-specific check remains. The texts are the ones the result
@@ -755,7 +758,7 @@ cuts of a paid child are b5/b6's.
 | chat-only provider unsupported | `test_a_chat_only_provider_stays_unsupported` |
 | cancellation (`signal.aborted`) | `test_a_cancel_during_the_request_aborts_it`, `test_a_cancel_after_the_reply_still_aborts`, `test_a_cancel_closes_the_real_request_while_the_server_holds_it`, `test_a_call_already_cancelled_sends_nothing_through_the_port` |
 | b3 row: cross-origin redirect refused, target gets no request; no duplicate dispatch | `test_a_cross_origin_redirect_is_refused_and_its_target_gets_no_request` (5 statuses), `test_a_retryable_status_is_never_sent_again` (4), `test_a_dropped_connection_is_never_sent_again`, `test_the_real_transport_posts_once_and_parses_the_answer` |
-| review rounds 1 to 5 | `test_a_credential_escaped_any_number_of_times_is_found`, `test_a_credential_broken_by_separators_is_found`, `test_a_large_exponent_that_spells_a_credential_is_an_error`, `test_an_escaped_credential_behind_many_backslashes_is_found`, `test_a_parsed_answer_that_spells_a_credential_is_an_error`, `test_a_transport_error_that_echoes_a_credential_is_withheld`, `test_a_padded_key_is_protected_trimmed_too`, `test_a_refresh_in_progress_keeps_the_gateway_endpoint`, `test_a_dynamically_registered_openrouter_entry_moves_endpoint_and_key`, `test_an_escaped_credential_is_found_in_any_json_shape`, `test_the_token_of_a_configured_authorization_header_is_a_credential`, `test_usage_that_carries_a_credential_is_not_kept`, `test_a_successful_answer_that_echoes_a_credential_is_an_error`, `test_an_echoed_credential_withholds_the_error_body_in_any_spelling`, `test_a_configured_base_url_moves_the_endpoint_with_its_credentials`, `test_the_endpoint_and_its_credentials_come_from_one_config_snapshot`, `test_a_stalled_error_body_reports_the_timeout`, `test_bare_nan_or_infinity_is_not_json`, `test_a_redirect_whose_body_never_comes_is_refused_at_once`, `test_a_malformed_location_is_still_a_refused_redirect` (each red on the code before its round) |
+| review rounds 1 to 5 | `test_a_credential_escaped_any_number_of_times_is_found`, `test_a_credential_broken_by_separators_is_found`, `test_a_large_exponent_that_spells_a_credential_is_an_error`, `test_a_control_escape_spelled_with_unicode_escapes_is_found`, `test_a_key_without_letters_or_digits_is_still_protected`, `test_an_escaped_credential_behind_many_backslashes_is_found`, `test_a_parsed_answer_that_spells_a_credential_is_an_error`, `test_a_transport_error_that_echoes_a_credential_is_withheld`, `test_a_padded_key_is_protected_trimmed_too`, `test_a_refresh_in_progress_keeps_the_gateway_endpoint`, `test_a_dynamically_registered_openrouter_entry_moves_endpoint_and_key`, `test_an_escaped_credential_is_found_in_any_json_shape`, `test_the_token_of_a_configured_authorization_header_is_a_credential`, `test_usage_that_carries_a_credential_is_not_kept`, `test_a_successful_answer_that_echoes_a_credential_is_an_error`, `test_an_echoed_credential_withholds_the_error_body_in_any_spelling`, `test_a_configured_base_url_moves_the_endpoint_with_its_credentials`, `test_the_endpoint_and_its_credentials_come_from_one_config_snapshot`, `test_a_stalled_error_body_reports_the_timeout`, `test_bare_nan_or_infinity_is_not_json`, `test_a_redirect_whose_body_never_comes_is_refused_at_once`, `test_a_malformed_location_is_still_a_refused_redirect` (each red on the code before its round) |
 | catalog row | `test_the_registered_openrouter_system_one_row`, `tests/test_native_catalog_types.py::test_the_builtin_catalog_has_openrouters_classifier_row_and_no_image_rows_yet` |
 
 Limits: no live provider call (c2's probe); one built-in row and no
@@ -766,8 +769,12 @@ header credential with fewer than 8 letters and digits is not
 recognised in a reply; an echo in an encoding other than JSON's (base64,
 percent, HTML) is out of scope (threat model in decision 6); a raw
 backslash right before a credential that itself contains `u` and four
-hex digits can hide it from the decoded view (the raw view still sees
-the credential unless it is also escaped); a combined catalog and auth reload can pair the new endpoint with
+hex digits can hide it from the decoded views (the raw view still sees
+the credential unless it is also escaped); a `models.json` that fails to
+load drops its OpenRouter `baseUrl`, so the call goes to the built-in
+endpoint with the stored key, as chat rows do and as Pi's registry
+falls back to its built-ins (review round 5 asked to keep the last
+valid routing; declined, host semantics shared with chat); a combined catalog and auth reload can pair the new endpoint with
 the old stored key for one call (shared with chat).
 
 Review: Codex `gpt-6.2-sol` high. Round 1 (ISSUES, three Critical, five
@@ -811,7 +818,16 @@ one wrapped across lines or with changed separators, a score
 `7.3915824e17` spelling a numeric credential; the success case of
 `test_an_escaped_credential_is_found_in_any_json_shape` now asserts that
 a credential in an unkept field reaches nothing and that one escaped
-twice inside a kept answer is an error).
+twice inside a kept answer is an error). Round 5 (ISSUES, three
+Critical, two Warning): a control escape produced by decoding
+(`\u005c\u006e`) was kept as an `n`, and a key without letters or
+digits had no canonical form; both fixed with regression tests (a third
+view keeps a decoded `n` after a literal backslash as a letter). The
+guide promised more than the decoded-view limit, and the release note
+applied the 8-character minimum to the key; both fixed. Declined: keep
+the last valid routing config when `models.json` fails to load (host
+semantics shared with chat and Pi, see the limits). No further round:
+the repairs are local to the canonical form and carry their tests.
 
 ## DE38b4 decisions (2026-12-11)
 

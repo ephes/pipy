@@ -3,10 +3,10 @@
   "phase": "task-ordinary-owned-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_migration": "739878402f5853aad32c52a32a66315eafd9e697dc1cda3724ac63fc6521a7db"
+    "orphan_missing_migration": "097f44eb756536d024c8752ae1dae1c27edf4769443b06c89ce2aaf5689e91e6"
   },
   "closure": {
-    "CHANGELOG.md": "b1c1dce80f87e91118334fb347f79e84ce473f7bb58dc9bb55f9da7e69f11dd9",
+    "CHANGELOG.md": "a8b7da68039fbd984a4e0cc114eff76211bd6286b4690c1535674f4f1d05c0dc",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "51fa86fe7e74878e62e5d5c43c60907d58608d458ae07c6a6d458beaa2967629",
-    "docs/durable-tools.md": "26fee4c7de5ac438b9bac5147db80d3bfef6e18a013b25d6e222c4e8bde93dc5",
+    "docs/durable-tools.md": "d634e8b169f80e8c78beeee369006272749ff35a4d98e9cebd046a3426aeb914",
     "docs/evidence/2026-10-28-de14b2-live-restart-policy.md": "bf52efd58771c920f0517a5b6bc609417b56bee56a78e735212bcd127baa7baa",
     "docs/evidence/de14b3-definition-publication.md": "8728c98e034a584f0cc6f55983e1c82ce13632af04b7f2b27687905e2fe641d3",
     "docs/evidence/de14b4-orphan-missing-definition.md": "7aeb37069f8e707ea1a4ee70969216a8d5568aa836b5ce4ac21738b13f4fc127",
@@ -980,7 +980,7 @@
     "src/pipy_harness/native/durable/codemode_model_tools.py": "168623d0cd935e8466b17e1b0bd80b73385ae6f8e490242989a627041a206721",
     "src/pipy_harness/native/model_operation_hosts.py": "ff5f232d822af7962baf80c2ddef8dd581cc8769df7a6305443149e15d86ecd6",
     "src/pipy_harness/native/model_operation_http.py": "8b68c6a17d59ba5b3da8ef3e05746430ec776ac35c1e84d6f3fdad73a24b4703",
-    "src/pipy_harness/native/providers/system_one.py": "dfc3aeaeb8f82b723071a3c81d4be4de1c7af257b3c9af114ba275258ad894b9"
+    "src/pipy_harness/native/providers/system_one.py": "41a55af3922b7185b2290de969d4b964cad40e5327a915b9f7faca5b30057f6a"
   },
   "reference_sources": {
     "packages/durable/src/errors.ts": "69e92283781e2cccbb0d5f567b3b2213c862a429a1ca2e9a3c991344a492b52b",

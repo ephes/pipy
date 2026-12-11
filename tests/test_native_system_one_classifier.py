@@ -1530,3 +1530,34 @@ def test_a_large_exponent_that_spells_a_credential_is_an_error(tmp_path):
         "System One API returned a reply that echoes a request credential"
     )
     assert output["answers"] == {}
+
+
+def test_a_control_escape_spelled_with_unicode_escapes_is_found(tmp_path):
+    """Review round 5: ``\\u005c\\u006e`` decodes to ``\\n``, a line
+    break one level down, and drops out like a written ``\\n``; a decoded
+    ``n`` after a literal backslash (``\\\\u006e``) still counts as the
+    letter."""
+    tenant = f"{MARK}-tenant"
+    providers = {"openrouter": {"headers": {"X-Tenant": tenant}}}
+    bodies = [
+        f"rejected: {tenant[:9]}\\u005c\\u006e{tenant[9:]}",
+        "rejected: " + tenant.replace("tenant", "te\\\\u006eant"),
+    ]
+    for index, body in enumerate(bodies):
+        root = tmp_path / str(index)
+        root.mkdir()
+        h = host(root, OperationReply(400, body.encode()), providers=providers)
+        assert classify(h).structured_output["errorMessage"] == WITHHELD_400, (
+            index,
+            body,
+        )
+
+
+def test_a_key_without_letters_or_digits_is_still_protected(tmp_path):
+    """Review round 5: a key with no letter or digit has no canonical
+    form; it is compared as it stands."""
+    key = "~!@#$%^&*()+"
+    h = host(tmp_path, OperationReply(401, f"token {key} rejected".encode()), key=key)
+    result = classify(h).structured_output
+    assert h.http.sent[0].header("Authorization") == f"Bearer {key}"
+    assert key not in json.dumps(result), result

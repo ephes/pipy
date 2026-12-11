@@ -3,10 +3,10 @@
   "phase": "normal-details-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "headless": "326651565bc672599c38c203296bd7db1cfd96e1c6b7a64f6fa449c9eb10064e"
+    "headless": "f46fa4fcfe7c5b4d9e9782ac314bbdc82de2b0c693f562290e6564fb4f8b8c6f"
   },
   "closure": {
-    "CHANGELOG.md": "b1c1dce80f87e91118334fb347f79e84ce473f7bb58dc9bb55f9da7e69f11dd9",
+    "CHANGELOG.md": "a8b7da68039fbd984a4e0cc114eff76211bd6286b4690c1535674f4f1d05c0dc",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "51fa86fe7e74878e62e5d5c43c60907d58608d458ae07c6a6d458beaa2967629",
-    "docs/durable-tools.md": "26fee4c7de5ac438b9bac5147db80d3bfef6e18a013b25d6e222c4e8bde93dc5",
+    "docs/durable-tools.md": "d634e8b169f80e8c78beeee369006272749ff35a4d98e9cebd046a3426aeb914",
     "docs/harness-spec.md": "5e7754a5e86d8f98c2b281aea8fb16194f3ef15d6c07d6f1cb533961e3093bd6",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "2b18b12b3875a64128f773278a203bf71a32e97520ff4e90fea1f3f1e817f038",
@@ -853,7 +853,7 @@
     "src/pipy_harness/native/durable/codemode_model_tools.py": "168623d0cd935e8466b17e1b0bd80b73385ae6f8e490242989a627041a206721",
     "src/pipy_harness/native/model_operation_hosts.py": "ff5f232d822af7962baf80c2ddef8dd581cc8769df7a6305443149e15d86ecd6",
     "src/pipy_harness/native/model_operation_http.py": "8b68c6a17d59ba5b3da8ef3e05746430ec776ac35c1e84d6f3fdad73a24b4703",
-    "src/pipy_harness/native/providers/system_one.py": "dfc3aeaeb8f82b723071a3c81d4be4de1c7af257b3c9af114ba275258ad894b9"
+    "src/pipy_harness/native/providers/system_one.py": "41a55af3922b7185b2290de969d4b964cad40e5327a915b9f7faca5b30057f6a"
   },
   "reference_sources": {
     "packages/ai/src/api/openai-codex-responses.ts": "2c9c21a87387e3547ab1095eed73ff3b8cfe43fc26c5964128eb65de9162fdc5",

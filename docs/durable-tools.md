@@ -1719,9 +1719,12 @@ result = classify_call(
   escaping hide nothing; a text that carries one is withheld whole, or
   the call is an error, never rewritten. Limits: a header value or token
   with fewer than 8 letters and digits is not treated as a credential (it
-  would match ordinary text), and encodings other than JSON's (base64,
-  percent or HTML escapes) are out of scope: the rule guards against an
-  accidental echo by the provider, which holds the key anyway.
+  would match ordinary text; the key counts at any length); a raw
+  backslash right before a credential that itself contains `u` and four
+  hex digits can hide an escaped copy of it; and encodings other than
+  JSON's (base64, percent or HTML escapes) are out of scope: the rule
+  guards against an accidental echo by the provider, which holds the key
+  anyway.
 - **No redirect, no retry.** A 3xx is refused (`System One API error
   (302): redirect refused`) and nothing is sent to its target; a 429, 5xx
   or broken connection is an error result after exactly one request (Pi

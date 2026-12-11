@@ -3,10 +3,10 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "c3595712d7c1e89118fea2d0acc86d86cafd9e53610532fb11b4a1c4227b6a9a"
+    "canonical-checkpoint": "8c86ee5aed937a50159fa3f4440137d57a0686e5c2e0aedcdcb1b4428d8e9549"
   },
   "closure": {
-    "CHANGELOG.md": "b1c1dce80f87e91118334fb347f79e84ce473f7bb58dc9bb55f9da7e69f11dd9",
+    "CHANGELOG.md": "a8b7da68039fbd984a4e0cc114eff76211bd6286b4690c1535674f4f1d05c0dc",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-canonical-codec.md": "6c8e0e3b117c9b26defa3638ac9edf6913157bc0434b05d6ca8963e07ca4642f",
@@ -732,7 +732,7 @@
     "src/pipy_harness/native/durable/codemode_model_tools.py": "168623d0cd935e8466b17e1b0bd80b73385ae6f8e490242989a627041a206721",
     "src/pipy_harness/native/model_operation_hosts.py": "ff5f232d822af7962baf80c2ddef8dd581cc8769df7a6305443149e15d86ecd6",
     "src/pipy_harness/native/model_operation_http.py": "8b68c6a17d59ba5b3da8ef3e05746430ec776ac35c1e84d6f3fdad73a24b4703",
-    "src/pipy_harness/native/providers/system_one.py": "dfc3aeaeb8f82b723071a3c81d4be4de1c7af257b3c9af114ba275258ad894b9"
+    "src/pipy_harness/native/providers/system_one.py": "41a55af3922b7185b2290de969d4b964cad40e5327a915b9f7faca5b30057f6a"
   },
   "reference_sources": {
     "packages/ai/src/api/anthropic-messages.ts": "f1348f1919aa9c4d2ed69767e4f64727e29df0455e8998a7da55773197fce48b",
