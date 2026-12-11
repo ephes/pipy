@@ -71,6 +71,10 @@ class McpOffer:
     resource_ports: Mapping[str, ToolPort] = field(default_factory=dict)
     exposures: frozenset[str] = frozenset()
     auto_enable_codemode: bool = True
+    # The ports of the extensions' ``hidden`` tools: never bound or
+    # declared, but registered in the ordinary composition, where their
+    # names shadow other tools of the same name.
+    hidden_ports: Mapping[str, ToolPort] = field(default_factory=dict)
 
 
 # The ordinary selection (DE44l): given the extension tools by extension
@@ -163,7 +167,10 @@ def open_host_agent(
         registry: Registry[DurableTool] = Registry()
         taken: set[str] = set()
         groups: list[tuple[str, tuple[DurableTool, ...]]] = []
-        for name, tools in _extension_tools(runtime, settings, stream, resources):
+        hidden: dict[str, ToolPort] = {}
+        for name, tools in _extension_tools(
+            runtime, settings, stream, resources, hidden
+        ):
             fresh = _fresh(tools, taken)
             if fresh:
                 groups.append((name, fresh))
@@ -177,8 +184,11 @@ def open_host_agent(
         search: bool | None = None
         kept: frozenset[str] | None = None
         if select is not None:
-            for name, _tools in groups:
-                if name in (BUILTIN_EXTENSION, mcp_extension):
+            from pipy_harness.native.durable.tool_search import TOOL_SEARCH_EXTENSION
+
+            reserved_names = (BUILTIN_EXTENSION, mcp_extension, TOOL_SEARCH_EXTENSION)
+            for name in {r.extension for r in runtime.tools}:
+                if name in reserved_names:
                     # The ordinary routes' own groups: refused, not replaced.
                     raise ValueError(f"extension name {name!r} is reserved")
             offer = McpOffer(
@@ -186,6 +196,7 @@ def open_host_agent(
                 _resource_ports(ports),
                 frozenset() if manager is None else manager.configured_exposures(),
                 manager is None or manager.auto_enable_codemode,
+                hidden,
             )
             kept, search = select(groups, offer)
             groups = [
@@ -361,6 +372,7 @@ def _extension_tools(
     settings: SettingsManager,
     stream: Callable[[str], None],
     resources: RuntimeResourceOptions | None = None,
+    hidden: dict[str, ToolPort] | None = None,
 ) -> list[tuple[str, list[DurableTool]]]:
     from pipy_harness.native.durable.tool_adapters import extension_tool
     from pipy_harness.native.extensions.flag_tokens import (
@@ -390,6 +402,8 @@ def _extension_tools(
         tool = extension_tool(registered, port)
         if tool is not None:
             grouped.setdefault(registered.extension, []).append(tool)
+        elif hidden is not None:
+            hidden.setdefault(port.definition.name, port)
     return list(grouped.items())
 
 

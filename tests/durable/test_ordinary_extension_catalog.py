@@ -196,7 +196,11 @@ def test_print_binds_extension_and_mcp_tools_and_calls_each_once(
         (["-ne", "-e", "builtin:mcp"], [*BUILTIN, "mcp__srv__echo"]),
         (["--no-mcp"], [*BUILTIN, "greet"]),
         (["--no-tools"], []),
-        (["--tools", "*"], [*BUILTIN, *CALLS, "tool_search"]),
+        # ``tool_search`` could load ``coded``, which refuses (round 3).
+        (
+            ["--tools", "*", "--exclude-tools", "mcp__srv__coded"],
+            [*BUILTIN, *CALLS, "tool_search"],
+        ),
     ],
 )
 def test_json_binds_the_ordinary_tool_selection(root, monkeypatch, argv, expected):
@@ -703,7 +707,7 @@ def test_a_deferred_server_brings_tool_search_as_the_ordinary_discovery_does(
     ``tool_search`` for a deferred server; the durable route binds it and
     reaches the deferred tool through it."""
     monkeypatch.setenv(ENV, "1")
-    _rewrite_server(root, entry={"exposure": "deferred"})
+    _rewrite_server(root, entry={"exposure": "deferred", "toolExposure": {}})
     use_wire(root, monkeypatch, calls=())
     code, streams = run(monkeypatch, root, "-p", "--no-session", "hi")
     assert code == 0, streams.stderr
@@ -838,3 +842,134 @@ def test_the_rpc_profile_reads_the_catalogs_settings(root, monkeypatch):
     finally:
         assert rpc.close() == 0
     assert trusted == [True]
+
+
+# -- review round 3 -----------------------------------------------------------------
+
+
+def _extension(root: Path, name: str, body: str) -> None:
+    (root / "PIPY_CONFIG_HOME" / "extensions" / f"{name}.py").write_text(
+        "from pipy_harness.extensions import ExtensionTool, ToolResult\n"
+        "def activate(api):\n" + body,
+        encoding="utf-8",
+    )
+
+
+def _tool(name: str, extra: str = "") -> str:
+    return (
+        f"    api.register_tool(ExtensionTool(name={name!r}, description='x',\n"
+        f"        input_schema={{'type': 'object'}}{extra},\n"
+        "        handler=lambda ctx, a: ToolResult('x')))\n"
+    )
+
+
+def test_code_mode_tools_tool_search_could_load_refuse(root, monkeypatch):
+    """With a deferred server ``tool_search`` is active, and the ordinary
+    search loads code-mode tools too (``coded``, with ``autoEnableCodemode``
+    off): the durable binding has no search route for them, so it refuses
+    ``codemode`` naming them, and binds once they are excluded."""
+    monkeypatch.setenv(ENV, "1")
+    _rewrite_server(root, entry={"exposure": "deferred"})
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "hi")
+    assert code == 2 and "codemode is not supported" in streams.stderr
+    assert "mcp__srv__coded" in streams.stderr
+    assert session_files(root) == [] and wire.calls == []
+    code, streams = run(
+        monkeypatch,
+        root,
+        "-p",
+        "--no-session",
+        "--exclude-tools",
+        "mcp__srv__coded",
+        "hi",
+    )
+    assert code == 0, streams.stderr
+    assert "tool_search" in offered(root)[0]
+
+
+def test_an_extension_named_tool_search_refuses(root, monkeypatch):
+    monkeypatch.setenv(ENV, "1")
+    _extension(root, "tool-search", _tool("other"))
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "hi")
+    assert code == 2 and "'tool-search' is reserved" in streams.stderr
+    assert session_files(root) == [] and wire.calls == []
+
+
+def test_a_hidden_extension_tool_search_keeps_the_builtin_off(root, monkeypatch):
+    """A ``hidden`` extension tool named ``tool_search`` owns the name in
+    the ordinary composition: no built-in search for a deferred server."""
+    monkeypatch.setenv(ENV, "1")
+    _rewrite_server(root, entry={"exposure": "deferred", "toolExposure": {}})
+    _extension(root, "shadow", _tool("tool_search", ", exposure='hidden'"))
+    use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "--no-session", "hi")
+    assert code == 0, streams.stderr
+    assert sorted(offered(root)[0]) == sorted([*BUILTIN, "greet"])
+
+
+def test_direct_resource_tools_search_cannot_load_do_not_refuse(root, monkeypatch):
+    """``--tools tool_search`` with a direct resource server: the ordinary
+    search cannot load the resource tools, so nothing refuses."""
+    monkeypatch.setenv(ENV, "1")
+    _rewrite_server(
+        root,
+        resources=[{"uri": "file:///a.txt", "name": "a"}],
+        capabilities={"tools": {}, "resources": {}},
+    )
+    use_wire(root, monkeypatch, calls=())
+    code, streams = run(
+        monkeypatch,
+        root,
+        "-p",
+        "--no-session",
+        "--tools",
+        "tool_search",
+        "--exclude-tools",
+        "mcp__srv__coded",
+        "hi",
+    )
+    assert code == 0, streams.stderr
+
+
+def test_an_extension_codemode_tool_keeps_a_code_mode_server_bindable(
+    root, monkeypatch
+):
+    """An extension tool named ``codemode`` owns the name: the built-in is
+    never registered, so a code-mode server does not refuse."""
+    monkeypatch.setenv(ENV, "1")
+    _auto_codemode(root, True)
+    _extension(root, "mine", _tool("codemode"))
+    use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "--no-session", "hi")
+    assert code == 0, streams.stderr
+    assert "codemode" in offered(root)[0]
+
+
+def test_the_selection_never_probes_code_mode(root, monkeypatch):
+    """A wildcard allowlist does not start the code-mode self-test."""
+    from pipy_harness.native.codemode import selftest
+
+    probes: list[int] = []
+
+    def probe(*_a, **_k):
+        probes.append(1)
+        raise AssertionError("probed")
+
+    monkeypatch.setattr(selftest, "availability", probe)
+    monkeypatch.setenv(ENV, "1")
+    use_wire(root, monkeypatch, calls=())
+    code, streams = run(
+        monkeypatch,
+        root,
+        "-p",
+        "--no-session",
+        "--tools",
+        "*",
+        "--exclude-tools",
+        "mcp__srv__coded",
+        "hi",
+    )
+    assert code == 0, streams.stderr
+    assert probes == []

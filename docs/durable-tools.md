@@ -810,11 +810,18 @@ extension tools are registry tools of their extension, MCP tools of the
 `pipy.mcp` extension, and the built-in `tool_search` (the `tool-search`
 extension, DE34d) is bound exactly when the ordinary selection declares
 it, after the ordinary MCP discovery activated it for a `deferred` server;
-a deferred MCP tool is bound only then. A server with `codemode` tools,
-for which the ordinary session activates code mode (`autoEnableCodemode`,
-the default, while the filters keep `codemode`), refuses `codemode`; with
-`autoEnableCodemode: false` or `--exclude-tools codemode` its code-mode
-tools stay unreachable, as in the ordinary session, and are not bound. With any extension or MCP tool the selected built-in tools are
+a deferred tool is bound when that `tool_search` can load it (the
+ordinary `loadable_tools`). A tool named `tool_search` of an SDK caller or
+an extension (also a `hidden` one) owns the name, so the built-in is not
+bound. A server with `codemode` tools, for which the ordinary session
+activates code mode (`autoEnableCodemode`, the default, while the
+`codemode` built-in extension is on, the filters keep `codemode` and no
+other tool owns the name), refuses `codemode`, decided without the
+runtime probe; with `autoEnableCodemode: false` or `--exclude-tools
+codemode` its code-mode tools stay unreachable, as in the ordinary
+session, and are not bound, unless `tool_search` could load them (a
+deferred server beside them, or `--tools tool_search`), which refuses
+`codemode` naming them (exclude them with `--exclude-tools`). With any extension or MCP tool the selected built-in tools are
 registry tools of a first `pipy.builtin` extension, which also carries the
 ordinary system prompt as a prompt section (with an agent the generation
 offers the registry's tools only and sends the agent's prompt), and the
@@ -869,11 +876,11 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   code mode waits for DE36), an activated
   extension that registers hooks (`extension_hooks`; the durable routes
   take only tools from extensions), MCP resource tools the selection
-  declares or `tool_search` could load (`mcp_resources`; exclude
+  declares or `tool_search` can load (`mcp_resources`; exclude
   `list_mcp_resources`, `list_mcp_resource_templates` and
   `read_mcp_resource`; a built-in, caller or extension tool of that name
   wins as in the ordinary session and refuses nothing), an extension
-  named `pipy.builtin` or `pipy.mcp`, an unknown extension flag (status
+  named `pipy.builtin`, `pipy.mcp` or `tool-search`, an unknown extension flag (status
   2, as the ordinary command), and in the SDK `tool_search=True`,
   `codemode` and `settings`.
 - **Limits.** Extension commands (a prompt starting with `/`) stay

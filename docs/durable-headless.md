@@ -299,7 +299,7 @@ session yet; …`): `tools` (a store created with another catalog, or by
 `defaultTools` setting, or activated for a code-mode MCP server),
 `extension_hooks` (an activated extension that
 registers hooks), `mcp_resources` (MCP resource tools the selection
-declares), `tool_budget` (a `--tool-budget` other than 50), `api_key`,
+declares or `tool_search` can load), `tool_budget` (a `--tool-budget` other than 50), `api_key`,
 `provider` (no catalog model, or the fake provider), a
 prompt that starts with `/` (`commands`) or holds an `@path`/`@image:`
 reference (`file_references`), and `--system-prompt`,

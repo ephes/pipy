@@ -157,8 +157,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `defaultTools`, an extension that registers hooks (`extension_hooks`),
   MCP resource tools (`mcp_resources`), extension commands, and in the SDK
   `tool_search=True`, `codemode` and `settings`; a code-mode MCP server
-  refuses `codemode` while `autoEnableCodemode` is on, and its code-mode
-  tools are not bound otherwise. A session bound with extension or MCP tools does not fork,
+  refuses `codemode` while `autoEnableCodemode` is on, as do code-mode
+  tools the built-in `tool_search` could load; otherwise they are not
+  bound. A session bound with extension or MCP tools does not fork,
   clone or (migrated) reverse yet.
   Reverse export writes a tool result without its structured content, as
   the native session file holds it. See

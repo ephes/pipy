@@ -230,8 +230,33 @@ class _Selector:
         workspace, settings, options, resources = self._inputs
         found = (*[t for _, tools in groups for t in tools], *offer.tools)
         owned = {name: r.port for name, r in self._registrations.items()}
-        extension_ports = {t.name: _port(t) for _, tools in groups for t in tools}
-        selection = _ordinary_selection(
+        # Every extension tool, ``hidden`` ones included: in the ordinary
+        # composition each owns its name against the built-in optional
+        # tools and the MCP tools.
+        extension_ports = {
+            **offer.hidden_ports,
+            **{t.name: _port(t) for _, tools in groups for t in tools},
+        }
+        others = owned.keys() | extension_ports.keys()
+        if (
+            self._offer_tool_search
+            and CODEMODE in offer.exposures
+            and offer.auto_enable_codemode
+            and CODEMODE not in others
+            and _codemode_eligible(settings, options, resources)
+        ):
+            # The ordinary MCP discovery registers and activates the
+            # built-in code mode for this server (when its runtime is
+            # available, which is not probed here).
+            raise _refuse(
+                "codemode",
+                "a configured MCP server exposes tools through code mode, which "
+                "the ordinary session activates (autoEnableCodemode); set "
+                "autoEnableCodemode to false or exclude codemode with "
+                "--exclude-tools (durable code mode waits for DE36)",
+                self._suffix,
+            )
+        declared, loadable = _ordinary_selection(
             workspace,
             settings,
             options,
@@ -241,37 +266,17 @@ class _Selector:
             extension_ports,
             {**{t.name: _port(t) for t in offer.tools}, **offer.resource_ports},
             self._offer_tool_search,
-            offer,
+            offer.exposures,
         )
-        if selection.codemode:
-            raise _refuse(
-                "codemode",
-                "a configured MCP server exposes tools through code mode, which "
-                "the ordinary session activates (autoEnableCodemode); set "
-                "autoEnableCodemode to false or exclude codemode with "
-                "--exclude-tools (durable code mode waits for DE36)",
-                self._suffix,
-            )
-        declared, kept = selection.declared, selection.kept
-        # ``tool_search`` as the ordinary selection decides: offered when it
-        # declares the built-in one (a caller or extension tool of that name
-        # is an ordinary tool of its own, which reaches nothing), never
-        # otherwise.
-        search = (
-            TOOL_SEARCH in declared
-            and TOOL_SEARCH not in owned
-            and TOOL_SEARCH not in extension_ports
-        )
-        # A resource tool the model can reach (declared, or loadable through
-        # ``tool_search``) and not shadowed by a built-in, caller or
-        # extension tool of its name.
-        reachable = declared | (kept if search else frozenset())
-        resources_reached = {
-            name
-            for name in offer.resource_ports
-            if name in reachable and name not in owned and name not in extension_ports
-        }
-        if resources_reached:
+        # The built-in ``tool_search`` as the ordinary selection decides:
+        # bound when it declares it and no other tool owns the name (a
+        # caller's or extension's ``tool_search`` is its own tool, which
+        # reaches nothing).
+        search = TOOL_SEARCH in declared and TOOL_SEARCH not in others
+        if not search:
+            loadable = frozenset()
+        reachable = declared | loadable
+        if {n for n in offer.resource_ports if n in reachable and n not in others}:
             # The ordinary session offers them; the durable binding has no
             # registry form for them, so dropping them would change the
             # offer silently.
@@ -282,20 +287,26 @@ class _Selector:
                 "server's resources (MCP resource tools are not bound)",
                 self._suffix,
             )
-        self.declared = declared
-        # A tool the model calls directly is kept when declared, a deferred
-        # one when the filters keep it and ``tool_search`` reaches it; a
-        # code-mode tool never (code mode is not bound, so nothing could
-        # call it).
+        # A tool the model calls directly is kept when declared, one
+        # ``tool_search`` can load when the binding can load it too (a
+        # deferred tool); a code-mode tool it could load refuses, since the
+        # binding has no search route for it.
         reached = {
             t.name
             for t in found
-            if (
-                t.name in declared
-                if _direct(t)
-                else t.deferred and search and t.name in kept
-            )
+            if (t.name in declared if _direct(t) else t.deferred and t.name in loadable)
         }
+        unreached = loadable - reached - owned.keys()
+        if unreached:
+            raise _refuse(
+                "codemode",
+                "tool_search could load code-mode tools ("
+                + ", ".join(sorted(unreached))
+                + "), which a durable session cannot bind yet; exclude them "
+                "with --exclude-tools (durable code mode waits for DE36)",
+                self._suffix,
+            )
+        self.declared = declared
         return frozenset(reached), search
 
     def builtins(self, _kept: frozenset[str] | None) -> dict[str, ToolRegistration]:
@@ -368,13 +379,20 @@ def _wants_codemode(
     return "codemode" in selected
 
 
-@dataclass(frozen=True, slots=True)
-class _Selection:
-    declared: frozenset[str]
-    kept: frozenset[str]
-    # Whether the ordinary session would activate code mode for the MCP
-    # servers' code-mode tools.
-    codemode: bool
+def _codemode_eligible(
+    settings: SettingsManager,
+    options: ToolFilterOptions,
+    resources: RuntimeResourceOptions,
+) -> bool:
+    """Whether the ordinary ``pipy`` session could register its built-in
+    ``codemode`` (the ``codemode`` built-in extension is on and the filters
+    keep it), decided without the runtime probe."""
+    from pipy_harness.native.tool_capabilities import _filters_keep_codemode
+
+    enabled = resources.builtin_extension_enabled(
+        CODEMODE, configured=settings.builtin_extension_enabled(CODEMODE)
+    )
+    return enabled and _filters_keep_codemode(options)
 
 
 def _ordinary_selection(
@@ -387,20 +405,15 @@ def _ordinary_selection(
     extension_ports: Mapping[str, ToolPort],
     mcp_ports: Mapping[str, ToolPort],
     offer_tool_search: bool,
-    offer: McpOffer,
-) -> _Selection:
-    """The names the ordinary session declares and those its filters keep
-    registered, from its own capability composition, after its MCP
-    discovery (Pi ``ensureDiscoveryActive``) activated ``tool_search`` for
-    deferred tools. Code mode is offered with ``tool_search`` (the ``pipy``
-    command's built-in extensions; the SDK offers neither) and is not
-    probed: whether the ordinary session would activate it for a code-mode
-    server is decided from the configuration and the filters."""
+    exposures: frozenset[str],
+) -> tuple[frozenset[str], frozenset[str]]:
+    """The names the ordinary session declares and those its ``tool_search``
+    may load (``loadable_tools``), from its own capability composition after
+    its MCP discovery (Pi ``ensureDiscoveryActive``) activated
+    ``tool_search`` for deferred tools. Code mode is not offered to it (the
+    caller decides it without the probe a registration would run)."""
     from pipy_harness.native.mcp.discovery import McpDiscovery
-    from pipy_harness.native.tool_capabilities import (
-        NativeToolCapabilities,
-        _kept_names,
-    )
+    from pipy_harness.native.tool_capabilities import NativeToolCapabilities
     from pipy_harness.native.tools.registry import ProductionToolRegistry
 
     registry: dict[str, ToolPort] = (
@@ -413,7 +426,7 @@ def _ordinary_selection(
         filter_options=options,
         cancel_join_timeout_seconds=1.0,
         default_tools=settings.get_default_tools,
-        optional_builtins=frozenset({TOOL_SEARCH, CODEMODE})
+        optional_builtins=frozenset({TOOL_SEARCH})
         if offer_tool_search
         else frozenset(),
         builtin_extension_enabled=lambda name: resources.builtin_extension_enabled(
@@ -422,24 +435,15 @@ def _ordinary_selection(
     )
     capabilities.publish(capabilities.prepare_extensions(extension_ports))
     capabilities.publish_mcp_tools(mcp_ports)
-    codemode = (
-        CODEMODE in offer.exposures
-        and offer.auto_enable_codemode
-        and capabilities.codemode_selectable()
-    )
-    # Only ``tool_search``: code mode is decided above, without the probe
-    # ``register_codemode`` would run.
     McpDiscovery(
-        configured_exposures=lambda: offer.exposures - {CODEMODE},
+        configured_exposures=lambda: exposures - {CODEMODE},
         auto_enable_codemode=False,
         tools=capabilities,
         notify=lambda _level, _message: None,
     ).ensure_active()
-    state = capabilities.state
-    return _Selection(
+    return (
         frozenset(capabilities.declared_tool_names()),
-        frozenset(_kept_names(state)),
-        codemode,
+        frozenset(d.name for d in capabilities.loadable_tools()),
     )
 
 

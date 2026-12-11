@@ -3,10 +3,10 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "2279c4b308b0bdcef151ee5870648395fe1b86fd377b8207347984670e2ff310"
+    "task-runtime": "dd576c5471ba73721faf6713576e8f018cccd615c491e5b140ebfdbdfe34d197"
   },
   "closure": {
-    "CHANGELOG.md": "e81e1bdfa75d39fcb61e2df277f7091619763d6f00c01dd32e926189ae86e9b1",
+    "CHANGELOG.md": "cf411674eb1a0970fe4339937b85819d43f5b4fc075da69ccc60e18a9f348703",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-canonical-codec.md": "6c8e0e3b117c9b26defa3638ac9edf6913157bc0434b05d6ca8963e07ca4642f",
@@ -608,8 +608,8 @@
     "src/pipy_harness/native/durable/compaction_task.py": "81068f26980ef9748d204bc73a2177419a49a3ca3432853f05056a2fa515e906",
     "src/pipy_harness/native/durable/conversation_views.py": "f50ee5e702394c332c952c06849904cf93c6198b03d3d1243c942f1edc96847d",
     "src/pipy_harness/native/durable/compaction_placement.py": "23fa9da06ce24b63fba589e61979d3ba1725722afff542978cdb60c97bd5202a",
-    "src/pipy_harness/durable_host_agent.py": "57bb3c6efc47318df305b30e726395251a982b6b71ed11d979dfe436d1b2149c",
-    "src/pipy_harness/ordinary_catalog.py": "015a1466d18fa0a68567ed2349029f564ecc2481400b925a4a0f761e9b40af23",
+    "src/pipy_harness/durable_host_agent.py": "29c4b35e08ab44c6337690ede5313906a8aff2f4d1369385009218dcbb75239e",
+    "src/pipy_harness/ordinary_catalog.py": "65908853341fee092e26f857dca04c41a3ad44221bff9227abf90d4473ccc241",
     "src/pipy_harness/native/durable/conversation_watches.py": "2a219e4b33adac6fc5836dc24ae4cf2b8254ec9a1b1ba4ca93ff380d4db5d256",
     "src/pipy_harness/native/durable/conversation_transcript.py": "e39516e6faaf6d13ab331b1914f6d7490c4851db0631f5e88327c1cb05360b51",
     "src/pipy_harness/native/durable/compaction_recovery.py": "d206ed5805e700c423b8b00aefce246867f957e74e2101ef7b6d7b7d9be69a09",

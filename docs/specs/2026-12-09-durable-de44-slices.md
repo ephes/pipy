@@ -1881,6 +1881,24 @@ reverses as before). Worker decisions (DE44l):
   DE44f limit 5 resolves the terminal's trust headlessly (no startup
   question); giving hooks a terminal UI before the durable terminal
   paints is the same open decision, recorded there (limit 8).
+- *Review round 3 (gpt-6.2-sol, base ed5cc08a): 3 Critical, 4 Warning,
+  all accepted; simpler design.* The selection now takes what the
+  ordinary `tool_search` can load from the ordinary capability value
+  (`loadable_tools`) instead of reconstructing it, and sees every
+  extension tool name, `hidden` ones included. Repairs, each with a test
+  failing on the round-2 commit: (1) code-mode tools the ordinary search
+  can load (beside a deferred server, or with `--tools tool_search`) were
+  dropped; they refuse `codemode` naming them. (2) an extension named
+  `tool-search` suppressed the built-in search; the name is reserved on
+  the ordinary routes. (3) a `hidden` extension `tool_search` owns the
+  name in the ordinary registry; it keeps the built-in off. (4) a direct
+  resource server under `--tools tool_search` refused although the search
+  cannot load its tools; the check uses `loadable_tools`. (5) an extension
+  or caller tool named `codemode` owns the name, so a code-mode server
+  does not refuse. (6) offering `codemode` to the capability value probed
+  the runtime for `--tools '*'`; code mode is no longer offered to it, its
+  eligibility is decided from the built-in extension setting and the
+  filters. (7) the route guides name the loadable resource case.
 - *Limits (documented, not handled).*
   1. Catalog drift: a store opens only with its catalog, so continuing a
      session with other tool flags, without an MCP server it was created
