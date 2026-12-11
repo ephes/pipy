@@ -36,6 +36,7 @@ from pipy_harness.native.catalog_types import (
     public_model_info,
 )
 from pipy_harness.native.codemode.host_globals import (
+    CATALOG_GLOBALS,
     MODEL_GLOBALS,
     NO_ARGUMENT,
     DeclaredGlobal,
@@ -424,11 +425,17 @@ def test_invalid_arguments_raise_actionable_errors(name, args, message):
 def test_the_catalog_globals_are_the_models_namespace_and_spread():
     value, _ = catalog()
     declared = catalog_globals(value)
-    assert [g.name for g in declared] == list(MODEL_GLOBALS)
-    assert MODEL_GLOBALS == (
+    assert [g.name for g in declared] == list(CATALOG_GLOBALS)
+    assert CATALOG_GLOBALS == (
         "models.get_models_of_type",
         "models.get_available_of_type",
         "models.get_model_of_type",
+    )
+    # DE38b5: the two paid calls follow the reads, as Pi's ``MODEL_CALLS``.
+    assert MODEL_GLOBALS == (
+        *CATALOG_GLOBALS,
+        "models.classify",
+        "models.generate_images",
     )
     assert all(g.spread for g in declared)
     # The executor reads the catalog as it is at the call.
@@ -449,7 +456,7 @@ def test_only_the_tool_may_declare_the_models_namespace():
     ):
         check_globals([DeclaredGlobal("models.get_models_of_type", True)])
     check_globals([DeclaredGlobal(name, True) for name in MODEL_GLOBALS], builtin=True)
-    for name in ("models", "models.list", "models.classify"):
+    for name in ("models", "models.list", "models.generateImages"):
         with pytest.raises(ValueError, match="Invalid global name"):
             check_globals([DeclaredGlobal(name, True)], builtin=True)
 

@@ -313,8 +313,10 @@ def test_every_held_call_is_checked_before_any_of_them_launches(rig, tmp_path):
     assert key_tasks(rig) == seen["keys"]
     assert port.of("rerun", "launch") == []
     assert_children_ended(rig.session)
-    # The earlier attempt's calls run in turn and the gate never opens.
-    assert len(gate_runs(tmp_path)) <= 1
+    # The earlier attempt's calls run side by side (DE38b5), each at most
+    # once, and the gate never opens.
+    started = gate_runs(tmp_path)
+    assert len(started) == len(set(started)) and set(started) <= {"1", "2", "3"}
 
 
 @needs_runtime

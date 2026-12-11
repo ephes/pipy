@@ -9,7 +9,7 @@ and ``src/codemode/codemode.ts`` (``callGlobal``), in Python spelling
   ``models.get_available_of_type(type, provider=None)`` and
   ``models.get_model_of_type(type, provider, id)`` are declared globals of
   the ``models`` namespace with spread arguments
-  (:data:`~pipy_harness.native.codemode.host_globals.MODEL_GLOBALS`). The
+  (:data:`~pipy_harness.native.codemode.host_globals.CATALOG_GLOBALS`). The
   durable tool declares them, after the discovery helpers and before the
   host's globals, when its options carry a catalog
   (``CodemodeToolOptions.models``).
@@ -43,12 +43,12 @@ from pipy_harness.native.catalog_types import (
     public_model_info,
 )
 from pipy_harness.native.codemode.host_globals import (
-    MODEL_GLOBALS,
+    CATALOG_GLOBALS,
     CodemodeGlobal,
     GlobalCall,
 )
 
-GET_MODELS_OF_TYPE, GET_AVAILABLE_OF_TYPE, GET_MODEL_OF_TYPE = MODEL_GLOBALS
+GET_MODELS_OF_TYPE, GET_AVAILABLE_OF_TYPE, GET_MODEL_OF_TYPE = CATALOG_GLOBALS
 _ABSENT = object()
 
 
@@ -132,7 +132,7 @@ def catalog_globals(models: ModelCatalogPort) -> tuple[CodemodeGlobal, ...]:
 
     return tuple(
         CodemodeGlobal(name, partial(_execute, name, models), spread=True)
-        for name in MODEL_GLOBALS
+        for name in CATALOG_GLOBALS
     )
 
 

@@ -169,12 +169,11 @@ def admitted_both(*ids: int) -> Any:
     return cut
 
 
-def assert_one_gate_at_most(root: Path) -> None:
-    """The first attempt's two calls run in turn and the gate never opens:
-    the one admitted first (either: the launches admit in either order) may
-    start, before or after the cut, until the divergence's commit ends it;
-    the other never does (review round 1)."""
-    assert len(gate_runs(root)) <= 1
+def assert_each_gate_once_at_most(root: Path) -> None:
+    """The first attempt's two calls run side by side (DE38b5) and the gate
+    never opens: each admitted call may start once, before or after the
+    cut, until the divergence's commit ends it (review round 1)."""
+    assert len(gate_runs(root)) <= 2
 
 
 def key_tasks(rig: Rig) -> dict[str, int]:
@@ -297,7 +296,7 @@ def test_a_rerun_without_entries_releases_at_its_first_acknowledgement(
         else 'call 1 is tools.gate({"v":5}), but was tools.gate({"v":1})'
     )
     assert port.of("rerun", "launch") == []
-    assert_one_gate_at_most(tmp_path)
+    assert_each_gate_once_at_most(tmp_path)
 
 
 @needs_runtime
@@ -440,7 +439,7 @@ def test_a_held_call_differing_only_in_json_spelling_diverges(
     )
     assert port.of("rerun", "launch") == []
     assert key_tasks(rig) == seen["keys"]
-    assert_one_gate_at_most(tmp_path)
+    assert_each_gate_once_at_most(tmp_path)
 
 
 # -- what the attempt checks before a launch ------------------------------------------------

@@ -138,6 +138,24 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Durable codemode scripts call the two paid model operations (DE38b5, Pi
+  durable's `asToolCall`, `callTool`, `modelSlot` and `createModelTools`):
+  with a typed catalog and a model operations port
+  (`CodemodeToolOptions.operations`), `models.classify(model, context)` and
+  `models.generate_images(model, context)` are declared after the catalog
+  reads and the `codemode` extension installs their hidden tools
+  `pi_codemode__models_classify` and `pi_codemode__models_generate_images`
+  (open parameters, any structured output, callable only by tools, the
+  default `unsafe` replay policy, absent from every listing). Each call
+  becomes a call of its hidden tool with the same id, `{model, context}`
+  (a missing argument `None`, the model reduced to its provider and id),
+  keyed `c<id>`: a row under the public name, replay by reattachment,
+  usage charged under the hidden name when the child settles. At most four
+  paid calls of one script run at once; the others wait in issue order,
+  and a waiter that gets its slot after the script ended admits nothing.
+  A durable tool's nested calls now run side by side (ordinary tools
+  included), and a paid call whose admission commit comes after the
+  script ended creates no child and sends no request. See `docs/durable-tools.md#paid-model-calls-de38b5`.
 - Durable nested calls settle their execution usage (DE38b4, Pi durable's
   `settle` with `recordUsage`): the usage a nested call's result holds
   after its `afterTool` hooks is stored with the result in the caller's

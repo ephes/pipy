@@ -295,11 +295,14 @@ class ModelCallResult:
     is_error: bool
     usage: AgentMessageUsage | None
 
-    def tool_result(self, tool_request_id: str) -> ToolExecutionResult:
+    def tool_result(
+        self, tool_request_id: str, provider_correlation_id: str | None = None
+    ) -> ToolExecutionResult:
         """The hidden child's tool result (DE38b5)."""
 
         return ToolExecutionResult(
             tool_request_id=tool_request_id,
+            provider_correlation_id=provider_correlation_id,
             output_text=self.output_text,
             is_error=self.is_error,
             structured_content=self.structured_output,

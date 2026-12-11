@@ -1558,6 +1558,12 @@ class TaskScheduler(TaskGraphViewing):
         owner.owned_wake.set()
 
     async def _drive_owned(self, owner: _Invocation) -> None:
+        # The owner's nested tool calls run side by side (DE38b5): each is
+        # reserved under the end and seal checks below and runs inside the
+        # drain's failure boundary (``_run_owned``); other owned work runs
+        # one at a time, as before. The drain ends only once none of its
+        # calls runs, so a later request is never left without a driver.
+        running: set[asyncio.Task[None]] = set()
         try:
             while True:
                 owner.owned_wake.clear()
@@ -1568,18 +1574,39 @@ class TaskScheduler(TaskGraphViewing):
                 if child is None:
                     with self._guard:
                         pending = owned_pending(owner)
-                    if not pending:
+                    if not pending and not running:
                         return
                     await owner.owned_wake.wait()
-                else:
+                    continue
+                with self._guard:
+                    nested = child.task_id in owner.nested_requests
+                if not nested:
                     await self._execute(child)
+                    continue
+                task = asyncio.create_task(self._run_owned(owner, child))
+                running.add(task)
+                task.add_done_callback(running.discard)
         except SessionClosedError:
             return
         except BaseException as error:  # noqa: BLE001 - identical failure boundary to the main drain
             self._session.fail(error)
         finally:
+            if running:
+                await asyncio.gather(*running, return_exceptions=True)
             self._owned_drains.pop(owner, None)
             self._wake.set()
+
+    async def _run_owned(self, owner: _Invocation, child: _Invocation) -> None:
+        """One nested call of ``owner`` beside its others, with the drain's
+        failure boundary; its end wakes the drain."""
+        try:
+            await self._execute(child)
+        except SessionClosedError:
+            pass
+        except BaseException as error:  # noqa: BLE001 - identical failure boundary to the main drain
+            self._session.fail(error)
+        finally:
+            owner.owned_wake.set()
 
     def _owned_candidates(
         self,
