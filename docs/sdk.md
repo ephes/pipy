@@ -421,9 +421,12 @@ holding an `@path`/`@image:` reference (`file_references`). `settings`
 and every `resources` option are the ordinary SDK's (DE44m): the session
 composes the ordinary system prompt under them, a `/name` text a skill,
 prompt template or custom command claims is submitted as its expansion,
-and opening a store stores this session's system prompt (an equal one
-writes nothing; a run seeded before keeps its prompt) and keeps the
-store's tool budget. Persistent ordinary sessions support
+opening a store (also with `load_context_files`) stores this session's
+system prompt (an equal one writes nothing; a run seeded before keeps its
+prompt) and keeps the store's tool budget, `images.blockImages` of the
+settings is read at each request beside the profile's own image policy,
+and a session transition stores the same start in its replacement.
+Persistent ordinary sessions support
 `fork`, `clone`, `new_session` and exact-path `switch_session` for
 [these sources and targets](durable-session-selection.md#children-and-picker-edits-de44a2).
 Observer events arrive once the submission settles,

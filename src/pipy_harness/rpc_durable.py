@@ -328,6 +328,7 @@ def _serve(
     )
     server.on_report = on_report
     server.tools = tools
+    server.start = start
     return server.run()
 
 
@@ -335,6 +336,8 @@ class OrdinaryRpcServer(DurableRpcServer):
     on_report: OnReport
     # The route's tools (DE44i): a transition's child binds them too.
     tools: dict[str, ToolRegistration] | None
+    # The route's start (DE44m): a transition's replacement stores it.
+    start: OrdinaryStart | None = None
     # The next projection is a transition's baseline (DE44a2).
     _baseline = False
 
@@ -427,6 +430,7 @@ class OrdinaryRpcServer(DurableRpcServer):
             entry_id=entry,
             path=self._workspace / path if path else None,
             on_report=self.on_report,
+            start=self.start,
         )
         if result.refusal:
             self._respond_error(

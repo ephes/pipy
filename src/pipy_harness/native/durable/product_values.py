@@ -309,6 +309,24 @@ class DurableProviderProfile:
             queue_modes=queue_modes,
         )
 
+    def _blocking_images(self, blocked: Callable[[], bool]) -> DurableProviderProfile:
+        """This profile, also blocking images when ``blocked()`` says so at a
+        dispatch (DE44m: the ordinary SDK reads ``images.blockImages`` from
+        its settings at each request). A non-bool value faults the dispatch
+        as the profile's own getter does."""
+        own = self._driver.block_images
+
+        def either() -> bool:
+            value = own if type(own) is bool else own()
+            return value if value is not False else blocked()
+
+        driver = replace(self._driver, block_images=either)
+        copy = object.__new__(DurableProviderProfile)
+        object.__setattr__(copy, "_driver", driver)
+        object.__setattr__(copy, "_definition", _generation_definition(driver))
+        object.__setattr__(copy, "_selection", self._selection)
+        return copy
+
     def _agent_definition(self, agent: bool) -> Task[Any, Any, Any]:
         """The unbound definition inspection compares, reading an agent
         when the product has an agent source (DE25c)."""

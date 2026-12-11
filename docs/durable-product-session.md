@@ -235,7 +235,17 @@ is live it refuses `busy` without a write; a product opened without a
 profile refuses `profile_required`. Afterwards the store opens only with a
 profile for the new selection (`incompatible` otherwise; pipy versions
 before DE43c5 refuse a rebound store), and a retry of a run from before the
-change refuses `incompatible`. `configuration()` returns the effective
+change refuses `incompatible`. `configure(system_prompt=…, tool_budget=…)`
+(DE44m, Pi's `instructions` and `maxTurns`) stores an ordinary start in the
+same commit as the other fields (or the rebind): the template's system
+prompt seeds runs from then on (a run seeded before keeps its template in
+`bindings`, also on recovery; with an agent its system section renders the
+run's seed) and the budget of `pipy.tool-stops` holds from the next call
+decision. An equal value writes nothing; a prompt change while the open
+scheduler runs work refuses `busy` without a write, and after one the open
+scheduler is rebound to the new header as after a model change. A retry of
+a run seeded before a prompt change refuses `incompatible`.
+`configuration()` returns the effective
 `DurableConfiguration`: provider and model from the header, the stored
 settings over the host's (thinking `off` when neither sets one).
 

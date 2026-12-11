@@ -129,7 +129,7 @@ def _refuse_terminal_flags(args: Any) -> None:
 
 
 def _refuse_initial(
-    text: str, resource: Callable[[str], tuple[str | None, str | None] | None]
+    text: str, resource: Callable[[str], tuple[str | None, str | None, bool] | None]
 ) -> None:
     """The positional prompt is dispatched as a typed line, which strips
     it to recognise commands and ``!`` lines: refuse those the durable
@@ -143,7 +143,12 @@ def _refuse_initial(
             "the durable session)",
         )
     if stripped.startswith("/"):
-        if resource(text) is not None:
+        found = resource(text)
+        if found is not None and found[2]:
+            return
+        if found is not None:
+            # Passed through as an ordinary turn: its file references count.
+            refuse_unbound_text(text, _NEXT)
             return
         raise _refuse(
             "commands",
@@ -378,23 +383,25 @@ class _Notices:
 
 def _resource_line(
     resources: WorkspaceResources,
-) -> Callable[[str], tuple[str | None, str | None] | None]:
+) -> Callable[[str], tuple[str | None, str | None, bool] | None]:
     """A typed line's skill, prompt template or custom command, as the
     ordinary TUI resolves it after its built-ins (``dispatch_resource_command``
-    without ``prompt``): the expansion to send and the message; a skill that
-    cannot run sends the line as it stands, an empty expansion sends
-    nothing (DE44m)."""
+    without ``prompt``): the text to send, the message and whether the text
+    is an expansion (sent as it is) rather than the line itself (an
+    ordinary turn: its file references are checked); a skill that cannot
+    run sends the line as it stands, an empty expansion sends nothing
+    (DE44m)."""
     from pipy_harness.native.resources import dispatch_resource_command
 
-    def resolve(text: str) -> tuple[str | None, str | None] | None:
+    def resolve(text: str) -> tuple[str | None, str | None, bool] | None:
         found = dispatch_resource_command(text, resources)
         if found is None:
             return None
         if found.is_run:
-            return found.provider_text or "", found.message or None
+            return found.provider_text or "", found.message or None, True
         if found.is_pass_through:
-            return text, found.message or None
-        return None, found.message or None
+            return text, found.message or None, False
+        return None, found.message or None, True
 
     return resolve
 
@@ -497,6 +504,7 @@ def _binding(
         outer_sessions=True,
         tools=tools,
         resource=resource,
+        start=start,
     ), catalog
 
 

@@ -2034,10 +2034,13 @@ no diagnostic). Worker decisions (DE44m):
   stored through `DurableProductSession.configure(system_prompt=,
   tool_budget=)` (`native/durable/start_configuration.py`), Pi's
   `configure` with `instructions` and `maxTurns`: one plain commit when
-  the store opens (no scheduler pause, which hung an RPC `-c`); an equal
-  value writes nothing. A run seeded before keeps its template through
-  the header's `bindings` (DE43c5), so recovery sends what it was seeded
-  with. The ordinary session recomposes its prompt at every start; so
+  the store opens (no scheduler pause, which hung an RPC `-c`), together
+  with any other configured field; an equal value writes nothing. A run
+  seeded before keeps its template through the header's `bindings`
+  (DE43c5), so recovery sends what it was seeded with; with an agent its
+  system section renders that seed (`PromptInput.seed`). An open
+  scheduler is rebound to the new header (its recovery catalog), and a
+  prompt change while it runs work refuses `busy`. The ordinary session recomposes its prompt at every start; so
   does each durable start, also when continuing (the refusals of the
   prompt flags on an existing store are gone).
 - *Tool budget per start.* `--tool-budget` writes the `pipy.tool-stops`
@@ -2063,15 +2066,41 @@ no diagnostic). Worker decisions (DE44m):
   thinking level. `--models` becomes the settings' `enabledModels`
   (`_build_runtime_settings`) and scopes `cycle_model` (`isScoped`),
   and a model switch resolves through the same function. The SDK uses
-  the caller's `SettingsManager` for its catalog and start.
+  the caller's `SettingsManager` for its catalog, its start and
+  `images.blockImages` (read at each request beside the profile's own
+  policy).
 - *`--api-key` as a runtime key.* As in the ordinary run it is the
   starting model's provider's key (`runtime_api_key_for`): the profile
   carries it in memory only and the store records only that a runtime
-  key was used (the provider checkpoint's `runtime_override`).
+  key was used (the provider checkpoint's `runtime_override`); RPC's
+  model list counts that provider's models as authenticated.
 - *Themes.* The terminal applies the settings theme as the ordinary
   terminal does (`_apply_settings_theme_env`); print, JSON and RPC
   compose theme resources as the ordinary routes do, without a visible
   effect.
+- *Transitions.* A session transition (RPC `new_session`,
+  `switch_session`, `fork`, `clone`; the terminal's `/new`, `/resume`,
+  `/fork`, `/clone`; the SDK's) stores the lifetime's start in its
+  replacement, as an ordinary transition runs under the process's prompt
+  and budget (review round 1).
+- *Review round 1 (gpt-6.2-sol, base c62728bd): 5 Critical, 4 Warning,
+  all accepted*, each repaired with a test in `test_ordinary_start.py`
+  that fails on the round-1 commit: (1) with an agent the system section
+  rendered the header's current template, so a run recovered after a
+  later start sent the new prompt; `PromptInput` gained `seed` (native
+  addition) and the section renders the run's seed. (2) the header is
+  part of the recovery catalog, so after a prompt change an open
+  scheduler refused the next run `incompatible`; it is rebound as after a
+  model change, and a prompt change while it runs work refuses `busy`.
+  (3) a refused model change had already stored the start; the start
+  now commits with the settings or the rebind. (4) the SDK reopen dropped
+  `load_context_files`. (5) the SDK's `images.blockImages` did not reach
+  the provider; the profile reads it at each request
+  (`settings_images`). (6) RPC's model list ignored `--api-key`. (7)
+  transitions opened the replacement without the start (above). (8) a
+  terminal line a skill cannot run passed through without the file
+  reference check. (9) the extension command name ended at any
+  whitespace; it ends at the first space, as the ordinary dispatcher's.
 - *Limits (documented, not handled).*
   1. A retry (`authorize_retry`) of a run seeded before a prompt change
      refuses `incompatible`, as after a model change (DE43c5): the

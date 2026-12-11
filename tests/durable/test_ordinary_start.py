@@ -832,3 +832,241 @@ def test_a_kill_after_the_start_was_stored_recovers_with_the_seeded_prompt(
         )
         assert users == expected
     assert len(seen) == 1 + len(recovered)
+
+
+# -- review round 1 ---------------------------------------------------------------
+
+
+def test_the_agents_system_section_renders_the_runs_seed(workspace):
+    """With an agent (DE44l) the prompt is the agent's section: it renders
+    the template the run was seeded from, not a later start's."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from pipy_harness.native.agent.request import snapshot_provider_request
+    from pipy_harness.native.durable.canonical_codec import encode_canonical
+    from pipy_harness.native.durable.prompt import PromptInput
+    from pipy_harness.native.models import ProviderRequest
+    from pipy_harness.ordinary_catalog import system_prompt_section
+
+    def template(prompt):
+        return snapshot_provider_request(
+            ProviderRequest(prompt, "", "openai", "gpt-test", workspace.resolve())
+        )
+
+    current = {"template": encode_canonical(template("Later preamble."))}
+
+    class Read:
+        async def asnapshot(self, _key):
+            return SimpleNamespace(value=SimpleNamespace(thaw=lambda: current))
+
+    render = system_prompt_section().render
+    seeded = PromptInput(1, None, None, {}, Read(), template("Seeded preamble."))
+    assert asyncio.run(render(seeded)) == "Seeded preamble."
+    unseeded = PromptInput(1, None, None, {}, Read())  # type: ignore[arg-type]
+    assert asyncio.run(render(unseeded)) == "Later preamble."
+
+
+def _system(body):
+    return "".join(
+        m["content"] if isinstance(m["content"], str) else json.dumps(m["content"])
+        for m in body["messages"]
+        if m["role"] in ("system", "developer")
+    )
+
+
+def test_a_start_after_a_finished_run_runs_its_prompt(tmp_path):
+    """The prompt is part of the recovery catalog: an open scheduler is
+    rebound to it, so the next run runs (with the new prompt) instead of
+    refusing ``incompatible``."""
+    import asyncio
+
+    from test_inbox_boundaries import Script
+    from test_product_configure import create
+    from test_sync_product_session import texts
+
+    async def run():
+        wire = Script()
+        async with await create(tmp_path, wire) as product:
+            await product.submit("first")
+            await product.resume()
+            await product.configure(system_prompt="Later preamble.", tool_budget=9)
+            await product.submit("second")
+            second = await product.resume()
+            assert texts(second.completed)[-2:] == ["second", "done"]
+        assert "Later preamble." not in _system(wire.bodies[0])
+        assert _system(wire.bodies[1]) == "Later preamble."
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+
+
+def test_a_refused_configuration_stores_no_start(tmp_path):
+    """A model change refused ``busy`` leaves the start unwritten too, and a
+    prompt change refuses ``busy`` while the scheduler runs work."""
+    import asyncio
+
+    from test_inbox_boundaries import Script
+    from test_product_configure import OTHER, create, make_profile
+
+    async def run():
+        wire = Script()
+        async with await create(tmp_path, wire) as product:
+            await product.submit("first")
+            before = await product._read(product._header)
+            with pytest.raises(sdk.DurableProductError, match="busy"):
+                await product.configure(
+                    profile=make_profile(tmp_path, wire, OTHER),
+                    system_prompt="Refused preamble.",
+                )
+            assert await product._read(product._header) == before
+            wire.gate.clear()
+            running = asyncio.create_task(product.resume())
+            try:
+                assert await asyncio.to_thread(wire.reached.wait, 5)
+                with pytest.raises(sdk.DurableProductError, match="busy"):
+                    await product.configure(system_prompt="Refused preamble.")
+            finally:
+                wire.gate.set()
+            await running
+            after = await product._read(product._header)
+            assert after["template"] == before["template"]
+            assert "bindings" not in after
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+
+
+@pytest.mark.parametrize("load", [True, False])
+def test_the_sdk_reopen_takes_load_context_files(
+    tmp_path, workspace, monkeypatch, wire, load
+):
+    monkeypatch.setenv(ENV, "1")
+    assert run(monkeypatch, workspace, "-p", *BASE, "first")[0] == 0
+    (store,) = stores(tmp_path)
+    (workspace / "AGENTS.md").write_text("Context marker for the reopen.\n")
+    seen = record_requests(monkeypatch)
+    with sdk.open_product_session(
+        workspace=workspace,
+        session_path=store,
+        provider=profile(tmp_path, Wire()),
+        tools={},
+        load_context_files=load,
+    ) as session:
+        session.submit("again")
+    assert ("Context marker for the reopen." in seen[0].system_prompt) is load
+
+
+@pytest.mark.parametrize("blocked", [True, False])
+@pytest.mark.parametrize("opening", [False, True], ids=["create", "open"])
+def test_the_sdk_settings_block_images(
+    tmp_path, workspace, monkeypatch, wire, blocked, opening
+):
+    """``images.blockImages`` of the SDK's settings is read at each request,
+    as the ordinary session reads it."""
+    monkeypatch.setenv(ENV, "1")
+    settings = SettingsManager.for_workspace(
+        workspace, project_trusted=False, overrides={"images": {"blockImages": blocked}}
+    )
+    arguments = {
+        "workspace": workspace,
+        "provider": profile(tmp_path, Wire()),
+        "tools": {},
+        "settings": settings,
+    }
+    if opening:
+        assert run(monkeypatch, workspace, "-p", *BASE, "first")[0] == 0
+        (store,) = stores(tmp_path)
+        session = sdk.open_product_session(session_path=store, **arguments)
+    else:
+        session = sdk.create_product_session(**arguments)
+    with session:
+        getter = session._sync._product._profile._driver.block_images  # type: ignore[attr-defined]
+        assert getter() is blocked
+
+
+def test_the_rpc_model_list_takes_the_runtime_key(tmp_path, workspace, monkeypatch):
+    """``--api-key`` authenticates the starting provider's models for
+    ``cycle_model`` as in the ordinary model list."""
+    import os
+    from types import SimpleNamespace
+
+    from pipy_harness.durable_rpc_settings import CatalogModels
+
+    for name in list(os.environ):
+        if "OPENAI" in name:
+            monkeypatch.delenv(name)
+    settings = SettingsManager.for_workspace(workspace, project_trusted=False)
+
+    def providers(key):
+        args = SimpleNamespace(
+            native_provider="openai",
+            native_model="gpt-test",
+            thinking=None,
+            api_key=key,
+        )
+        models = CatalogModels(SimpleNamespace(workspace=workspace), args, settings)
+        return {provider for provider, _model in models.available()}
+
+    assert "openai" not in providers(None)
+    assert "openai" in providers("k-runtime")
+
+
+def test_rpc_transitions_store_the_lifetimes_start(
+    tmp_path, workspace, monkeypatch, wire
+):
+    """A new session and a switched-to store take the route's start, as an
+    ordinary transition runs under the process's prompt and budget."""
+    from test_ordinary_rpc import ask, ends
+
+    monkeypatch.setenv(ENV, "1")
+    code, streams = run(monkeypatch, workspace, "-p", "-ne", "first")
+    assert code == 0, streams.stderr
+    (earlier,) = stores(tmp_path)
+    assert stops(earlier)["budget"] == 50
+    rpc = _rpc(tmp_path, "-ne", "--tool-budget", "7", "--system-prompt", "Moved.")
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "go"})["success"]
+        rpc.until(ends(1))
+        assert ask(rpc, {"id": "n", "type": "new_session"})["success"]
+        fresh = ask(rpc, {"id": "s", "type": "get_state"})["data"]["sessionFile"]
+        assert ask(
+            rpc,
+            {"id": "w", "type": "switch_session", "sessionPath": str(earlier)},
+        )["success"]
+    finally:
+        assert rpc.close() == 0
+    assert stops(Path(fresh))["budget"] == 7
+    assert stops(earlier)["budget"] == 7
+    assert stored_prompt(header(earlier, workspace)).startswith("Moved.")
+
+
+def test_a_passed_through_resource_line_is_an_ordinary_turn(tmp_path, workspace):
+    """A typed or initial line a skill cannot run passes through as an
+    ordinary turn, so its file references are checked."""
+    from pipy_harness import tui_durable
+    from pipy_harness.product_durable import ordinary_resources
+
+    resources = ordinary_resources(
+        workspace, SettingsManager.for_workspace(workspace, project_trusted=False), None
+    )
+    resolve = tui_durable._resource_line(resources)
+    text = "/skill:missing read @notes.txt"
+    assert resolve(text) == (text, "pipy: no skill named 'missing'.", False)
+    with pytest.raises(DurableOrdinaryUnsupported) as refused:
+        tui_durable._refuse_initial(text, resolve)
+    assert refused.value.capability == "file_references"
+    tui_durable._refuse_initial("/skill:missing plain", resolve)
+
+
+def test_an_extension_command_name_ends_at_the_first_space(tmp_path, workspace):
+    """As the ordinary extension dispatcher: ``/hello`` then a tab is not
+    the command ``hello``."""
+    from pipy_harness.product_durable import expand_prompt, ordinary_resources
+
+    resources = ordinary_resources(
+        workspace, SettingsManager.for_workspace(workspace, project_trusted=False), None
+    )
+    commands = frozenset({"hello"})
+    assert expand_prompt("/hello\tthere", resources, commands, "x") == "/hello\tthere"
+    with pytest.raises(DurableOrdinaryUnsupported) as refused:
+        expand_prompt("/hello there", resources, commands, "x")
+    assert refused.value.capability == "commands"

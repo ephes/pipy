@@ -15,8 +15,11 @@ in one commit before its input is admitted.
   is kept in ``bindings`` up to the newest task, as a model change keeps it
   (DE43c5), so every run keeps the template it was seeded from (also on
   reopen and recovery); runs seeded later get the new one. With an agent
-  (DE44l) the prompt is the agent's section, which renders the header's
-  current template at each generation, as Pi re-renders its sections.
+  (DE44l) the prompt is the agent's section, which renders the template
+  its run was seeded from (``PromptInput.seed``). The header is part of
+  the recovery catalog's identity, so an open scheduler is rebound to it
+  after the commit, as after a model change; while it runs work the
+  change refuses ``busy`` before any write.
 * *Tool budget.* ``pipy.tool-stops`` takes the new budget; it is read at each
   call decision, so it holds from the next call on, as Pi reads ``maxTurns``.
   A store without stops (the explicit SDK's) is left without them.
@@ -52,6 +55,36 @@ def check_start(system_prompt: object, tool_budget: object) -> None:
         raise DurableProductError("invalid_request")
 
 
+def prompt_changes(value: Tree, system_prompt: str | None) -> bool:
+    """Whether storing ``system_prompt`` changes the header's template."""
+    if system_prompt is None:
+        return False
+    return bool(_template(value).request.system_prompt != system_prompt)
+
+
+def with_prompt(snapshot: Any, system_prompt: str | None) -> Any:
+    """``snapshot`` with ``system_prompt`` (``None``: unchanged)."""
+    if system_prompt is None:
+        return snapshot
+    return replace(
+        snapshot, request=replace(snapshot.request, system_prompt=system_prompt)
+    )
+
+
+async def store_budget(tx: AsyncTx, storage: Storage, tool_budget: int | None) -> None:
+    """The start's tool budget where it differs from the stored one; a store
+    without stops (the explicit SDK's) is left without them."""
+    from .tool_stops import TOOL_STOPS, stored
+
+    if tool_budget is None:
+        return
+    stops = stored(storage)
+    if stops is not None and stops["budget"] != tool_budget:
+        (await tx.doc(TOOL_STOPS)).update(
+            {"budget": tool_budget, "malformed": stops["malformed"]}
+        )
+
+
 async def store_start(
     tx: AsyncTx,
     storage: Storage,
@@ -60,43 +93,39 @@ async def store_start(
     tool_budget: int | None,
 ) -> bool:
     """Write the start's system prompt and tool budget where they differ from
-    the committed ones; whether anything was written."""
-    from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
-
+    the committed ones; whether the header (its template) changed."""
     from .inspection_read import tasks
     from .recovery_catalog import HEADER
-    from .tool_stops import TOOL_STOPS, stored
 
-    written = False
-    if system_prompt is not None:
-        current = decode_canonical(value["template"])
-        if type(current) is not AgentProviderRequestSnapshot:
-            raise DurableProductError("incompatible")
-        if current.request.system_prompt != system_prompt:
-            header = await tx.doc(HEADER)
-            kept = list(value.get("bindings", ()))
-            newest = max((int(row["id"]) for row in tasks(storage)), default=0)
-            if newest > (kept[-1]["through"] if kept else 0):
-                # A run was seeded from the template being replaced.
-                kept.append(
-                    {
-                        "through": newest,
-                        "selection": value["selection"],
-                        "template": value["template"],
-                    }
-                )
-                header["bindings"] = kept
-            request = replace(current.request, system_prompt=system_prompt)
-            header["template"] = encode_canonical(replace(current, request=request))
-            written = True
-    if tool_budget is not None:
-        stops = stored(storage)
-        if stops is not None and stops["budget"] != tool_budget:
-            (await tx.doc(TOOL_STOPS)).update(
-                {"budget": tool_budget, "malformed": stops["malformed"]}
+    changed = prompt_changes(value, system_prompt)
+    if changed:
+        header = await tx.doc(HEADER)
+        kept = list(value.get("bindings", ()))
+        newest = max((int(row["id"]) for row in tasks(storage)), default=0)
+        if newest > (kept[-1]["through"] if kept else 0):
+            # A run was seeded from the template being replaced.
+            kept.append(
+                {
+                    "through": newest,
+                    "selection": value["selection"],
+                    "template": value["template"],
+                }
             )
-            written = True
-    return written
+            header["bindings"] = kept
+        header["template"] = encode_canonical(
+            with_prompt(_template(value), system_prompt)
+        )
+    await store_budget(tx, storage, tool_budget)
+    return changed
+
+
+def _template(value: Tree) -> Any:
+    from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
+
+    current = decode_canonical(value["template"])
+    if type(current) is not AgentProviderRequestSnapshot:
+        raise DurableProductError("incompatible")
+    return current
 
 
 def stored_start(storage: Storage, value: Tree) -> tuple[str, int | None]:
@@ -108,4 +137,11 @@ def stored_start(storage: Storage, value: Tree) -> tuple[str, int | None]:
     return template.request.system_prompt, None if stops is None else stops["budget"]
 
 
-__all__ = ["check_start", "store_start", "stored_start"]
+__all__ = [
+    "check_start",
+    "prompt_changes",
+    "store_budget",
+    "store_start",
+    "stored_start",
+    "with_prompt",
+]

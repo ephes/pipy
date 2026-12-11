@@ -33,6 +33,7 @@ from .native.session_discovery import _named_id
 
 if TYPE_CHECKING:
     from .durable_tui_tree import ForkChoice
+    from .native.durable.product_values import DurableProviderProfile
     from .product_durable import OrdinaryStart
 
 Operation = Literal["fork", "clone", "switch", "new"]
@@ -91,6 +92,7 @@ async def prepare_transition(
     entry_id: str | None = None,
     path: Path | None = None,
     on_report: OnReport | None = None,
+    start: OrdinaryStart | None = None,
 ) -> tuple[DurableProductSession, ProductSessionTransitionResult]:
     """Open and validate the replacement before the caller releases its source.
 
@@ -144,17 +146,9 @@ async def prepare_transition(
             )
         )
         path, sid = child.path, child.session_id
-    assert path is not None
-    opened = await _open_session(
-        path,
-        workspace=workspace,
-        profile=profile,
-        tools=tools,
-        agent=product._agent,
-        on_report=on_report,
-        require_bound_tools=True,
-        require_projection=True,
-        expected_binding=(sid, None),
+    assert path is not None and sid
+    opened = await _replacement(
+        product, path, sid, profile, tools=tools, on_report=on_report, start=start
     )
     try:
         active = await opened._read(lambda: target(opened, idle=True))
@@ -164,6 +158,34 @@ async def prepare_transition(
     return opened, ProductSessionTransitionResult(
         operation, "completed", active, previous, None
     )
+
+
+async def _replacement(
+    product: DurableProductSession,
+    path: Path,
+    sid: str,
+    profile: DurableProviderProfile,
+    *,
+    tools: Mapping[str, ToolRegistration] | None,
+    on_report: OnReport | None,
+    start: OrdinaryStart | None,
+) -> DurableProductSession:
+    opened = await _open_session(
+        path,
+        workspace=product._workspace,
+        profile=profile,
+        tools=tools,
+        agent=product._agent,
+        on_report=on_report,
+        require_bound_tools=True,
+        require_projection=True,
+        expected_binding=(sid, None),
+    )
+    if start is None:
+        return opened
+    # The lifetime's start (DE44m): an ordinary transition runs the new
+    # session under the process's prompt and tool budget.
+    return await configured(opened, start)
 
 
 async def _child_context(

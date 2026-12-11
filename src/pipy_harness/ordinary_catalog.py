@@ -361,14 +361,20 @@ def system_prompt_section() -> PromptSection:
 
     With an agent the durable generation sends no system prompt of the
     request template's, only the agent's sections (Pi). The section renders
-    the system prompt of the store's current request template, which the
-    creating route composed as the ordinary session does (DE44d), so a
-    reopened store keeps the prompt it was created with."""
+    the system prompt of the template the run was seeded from (``seed``),
+    which the route composed as the ordinary session does (DE44d) and stored
+    with its start (DE44m), so a run keeps its prompt across a later start
+    and its recovery, as without an agent; without a seed it renders the
+    store's current template."""
+    from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
     from pipy_harness.native.durable.canonical_codec import decode_canonical
     from pipy_harness.native.durable.prompt import PromptInput
     from pipy_harness.native.durable.recovery_catalog import HEADER
 
     async def render(prompt: PromptInput) -> str | None:
+        seed = prompt.seed
+        if isinstance(seed, AgentProviderRequestSnapshot):
+            return seed.request.system_prompt or None
         found = await prompt.read.asnapshot(HEADER)
         if found is None:
             return None

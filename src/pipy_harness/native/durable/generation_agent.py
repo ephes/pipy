@@ -289,6 +289,7 @@ async def prepare_agent(
         await prompt_env(runtime),
         MappingProxyType(dict(shown)),
         runtime._scheduler._session,
+        seed,
     )
     desired = await render_sections(agent.sections, prompt, shown, failed, cancelled)
     return PreparedAgent(

@@ -67,6 +67,7 @@ from typing import TYPE_CHECKING, TypeVar
 
 if TYPE_CHECKING:
     from .ordinary_session_transition import Operation
+    from .product_durable import OrdinaryStart
 
 from pipy_harness.durable_host_agent import HostAgent
 from pipy_harness.durable_product_api import (
@@ -167,7 +168,9 @@ class TerminalBinding:
     # A typed ``/`` line's resource (DE44m): ``None`` when the line names no
     # skill, prompt template or custom command, else the text to send
     # (``None``: nothing is sent) and the notice to show.
-    resource: Callable[[str], tuple[str | None, str | None] | None] | None = None
+    resource: Callable[[str], tuple[str | None, str | None, bool] | None] | None = None
+    # The start a transition's replacement stores (DE44m).
+    start: OrdinaryStart | None = None
 
 
 def command_binding(command: DurableCommand) -> TerminalBinding:
@@ -360,6 +363,7 @@ class DurableTerminalSession:
             entry_id=None if entry is None else str(entry),
             path=path,
             on_report=report_sink(self.notice),
+            start=self._binding.start,
         )
         if result.refusal:
             reason = {
@@ -564,11 +568,13 @@ class DurableTerminalSession:
         if found is None:
             self._transcript.add_notice(COMMANDS_UNAVAILABLE)
             return
-        send, notice = found
+        send, notice, expanded = found
         if notice:
             self._transcript.add_notice(notice)
         if send is not None:
-            self.prompt(send, expanded=True)
+            # A passed-through line is an ordinary turn (its file references
+            # are checked); an expansion is sent as it is.
+            self.prompt(send, expanded=expanded)
 
     def prompt(self, text: str, *, expanded: bool = False) -> None:
         self._view_refused()

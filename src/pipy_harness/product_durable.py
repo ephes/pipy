@@ -310,7 +310,8 @@ def expand_prompt(
     from pipy_harness.native.resources import dispatch_resource_command
 
     if content.startswith("/"):
-        name = content[1:].split(None, 1)[0] if content[1:].strip() else ""
+        # The extension dispatcher's split: the name ends at the first space.
+        name = content[1:].partition(" ")[0]
         if name in commands:
             raise DurableOrdinaryUnsupported(
                 "commands",
@@ -508,11 +509,14 @@ class DurableBackedProductSession(ProductSession):
         tools: Mapping[str, ToolRegistration] | None,
         catalog: OrdinaryCatalog | None = None,
         expand: Callable[[str], str] | None = None,
+        start: OrdinaryStart | None = None,
     ) -> None:
         # The lifetime is the durable product's; no native lifetime is built.
         self._thread = threading.current_thread()
         # The input a prompt admits (DE44m, ``expand_prompt``).
         self._expand = expand or _text_only
+        # The start a transition's replacement stores (DE44m).
+        self._start = start
         # The extensions and MCP servers of the bound catalog (DE44l),
         # closed after the store.
         self._catalog = catalog
@@ -738,7 +742,12 @@ class DurableBackedProductSession(ProductSession):
             async def move() -> ProductSessionTransitionResult:
                 source = sync._product
                 replacement, result = await prepare_transition(
-                    source, operation, tools=self._tools, entry_id=entry_id, path=path
+                    source,
+                    operation,
+                    tools=self._tools,
+                    entry_id=entry_id,
+                    path=path,
+                    start=self._start,
                 )
                 if replacement is not source:
                     if sync._watch is not None:
@@ -900,6 +909,7 @@ def create_ephemeral(
     )
     manager = settings if isinstance(settings, SettingsManager) else None
     catalog = sdk_catalog(workspace, registrations, resources, mcp, _CREATE, manager)
+    profile = settings_images(profile, catalog)
     try:
         start = ordinary_start(
             workspace,
@@ -928,7 +938,19 @@ def create_ephemeral(
         tools=catalog.tools,
         catalog=catalog,
         expand=start.expander(_CREATE, _diagnostic(diagnostic_sink)),
+        start=start,
     )
+
+
+def settings_images(
+    profile: DurableProviderProfile, catalog: OrdinaryCatalog
+) -> DurableProviderProfile:
+    """``profile`` under the catalog's settings' ``images.blockImages``, read
+    at each request as the ordinary session reads it (DE44m)."""
+    settings = catalog.settings
+    if settings is None:
+        return profile
+    return profile._blocking_images(settings.get_block_images)
 
 
 def _options(resources: object) -> RuntimeResourceOptions | None:
@@ -990,6 +1012,7 @@ def open_store(
     manager = settings if isinstance(settings, SettingsManager) else None
     if catalog is None:
         catalog = sdk_catalog(workspace, registrations, resources, mcp, _OPEN, manager)
+    profile = settings_images(profile, catalog)
     try:
         composed = (
             start(catalog, profile)
@@ -1040,6 +1063,7 @@ def open_store(
         tools=catalog.tools,
         catalog=catalog,
         expand=expand or composed.expander(_OPEN, _diagnostic(diagnostic_sink)),
+        start=composed,
     )
 
 

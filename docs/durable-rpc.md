@@ -83,10 +83,13 @@ Settings and resources (DE44m) resolve as in the ordinary `--mode rpc`:
 the profile is the print route's (the CLI's provider and model, else the
 settings' defaults, under the trust `--approve`/`--no-approve` and a
 global extension's decision resolve), `--api-key` is the starting
-model's runtime key (never stored), `--models` scopes `cycle_model`
-(`isScoped`), and the start's system prompt (prompt flags, context
-files, skills, `--skill`) and `--tool-budget` are stored when the store
-opens, also when continuing one; a run seeded before keeps its prompt.
+model's runtime key (never stored; it also authenticates that provider's
+models for `cycle_model`), `--models` scopes `cycle_model` (`isScoped`),
+and the start's system prompt (prompt flags, context files, skills,
+`--skill`) and `--tool-budget` are stored when the store opens, also when
+continuing one, and in the replacement of `new_session`,
+`switch_session`, `fork` and `clone`; a run seeded before keeps its
+prompt.
 
 Ordinary RPC accepts `--fork` and `--name`. On an idle store, `clone`,
 `fork` with an `entryId` from `get_fork_messages`, and `new_session`

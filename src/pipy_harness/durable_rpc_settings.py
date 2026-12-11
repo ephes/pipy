@@ -75,8 +75,21 @@ class CatalogModels:
 
             from pipy_harness.native.catalog_state import ProviderCatalogState
 
-            self._catalog = ProviderCatalogState(env=dict(os.environ))
+            # ``--api-key`` authenticates the starting provider's models, as
+            # in the ordinary model list (DE44m).
+            key = getattr(self._args, "api_key", None)
+            self._catalog = ProviderCatalogState(
+                env=dict(os.environ),
+                runtime_api_key=key,
+                runtime_api_key_provider=self._started() if key else None,
+            )
         return self._catalog
+
+    def _started(self) -> str | None:
+        started = getattr(self._args, "native_provider", None)
+        if started is None and self._settings is not None:
+            started = self._settings.get_default_provider()
+        return started
 
     def profile(self, provider: str, model: str) -> DurableProviderProfile | None:
         from pipy_harness import durable_cli
@@ -101,15 +114,11 @@ class CatalogModels:
         assert self._settings is not None and self._command.workspace is not None
         # Pi gives ``--api-key`` to the starting model's provider alone.
         key = getattr(args, "api_key", None)
-        started = (
-            getattr(args, "native_provider", None)
-            or self._settings.get_default_provider()
-        )
         chosen = SimpleNamespace(
             native_provider=provider,
             native_model=model,
             thinking=getattr(args, "thinking", None),
-            api_key=key if provider == started else None,
+            api_key=key if provider == self._started() else None,
         )
         try:
             return headless_durable.headless_profile(
