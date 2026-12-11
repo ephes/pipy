@@ -1757,6 +1757,14 @@
             "sqlite",
             "sqlite-reopen"
           ]
+        },
+        {
+          "module": "test_de38b4_nested_usage",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
         }
       ],
       "checks": [
@@ -1805,23 +1813,26 @@
           "tests": [
             "test_tool_nested::test_a_nested_control_does_not_reach_the_caller"
           ]
+        },
+        {
+          "item": "usage of nested calls: each child's execution usage settled once under its tool name with its result, never in the caller's or the chat bucket (DE38b4)",
+          "tests": [
+            "test_de38b4_nested_usage::test_two_child_keys_under_one_tool_name_add_up_once_each",
+            "test_de38b4_nested_usage::test_a_failed_call_with_reported_usage_is_charged_to_its_own_key",
+            "test_de38b4_nested_usage::test_a_sigkill_after_the_receipt_publishes_it_and_charges_once",
+            "test_de38b4_nested_usage::test_a_sigkill_between_the_childs_settlement_and_the_callers_charges_once",
+            "test_de38b4_nested_usage::test_pis_hidden_classify_child_is_counted_once_under_its_name"
+          ]
         }
       ],
       "differences": [],
-      "gaps": [
-        {
-          "item": "ordered usage of nested calls",
-          "kind": "behavior",
-          "owner": "DE38b4",
-          "detail": "Native tool results carry no usage yet; DE38b4 owns execution usage in the nested receipt and the conversation ledger. Only the foreground subagent keeps parent and child usage apart (test_subagent_tool)"
-        }
-      ],
+      "gaps": [],
       "bridge": [
         "U06",
         "U45",
         "U60"
       ],
-      "verdict": "open",
+      "verdict": "holds",
       "deferred": []
     },
     {

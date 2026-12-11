@@ -436,6 +436,7 @@ def nested_tool_result(outcome: NestedToolCallOutcome) -> NestedToolResult:
         duration_ms=None
         if outcome.status is NestedCallStatus.REFUSED
         else outcome.duration_seconds * 1000,
+        usage=result.usage,
     )
 
 

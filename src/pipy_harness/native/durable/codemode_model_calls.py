@@ -20,8 +20,8 @@ spelling (DE38 decision 5):
   any transport: the script's call rejects with an actionable message.
 - Everything the port returns resolves (:func:`model_result`): the whole
   detached provider result is the structured output, a short text
-  summarizes it, optional usage is the execution spend (DE38b4 settles
-  it), and only ``stopReason`` ``"stop"`` is a success; a provider-declared
+  summarizes it, optional usage is the execution spend (charged under the
+  child's name when it settles, DE38b4), and only ``stopReason`` ``"stop"`` is a success; a provider-declared
   failure resolves with its value and marks the call's row as an error.
 
 See ``docs/specs/2026-12-09-durable-de38-slices.md`` (DE38b1).

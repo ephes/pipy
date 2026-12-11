@@ -138,6 +138,20 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Durable nested calls settle their execution usage (DE38b4, Pi durable's
+  `settle` with `recordUsage`): the usage a nested call's result holds
+  after its `afterTool` hooks is stored with the result in the caller's
+  `pi.tool.nested-call` document and added to the conversation's
+  `pi.usage.tools` under the nested tool's name in the same commit, once
+  per call at every depth, a failed call's reported usage included. The
+  calling tool's own entry and the chat bucket never take it. A receipt
+  stored before a crash is published and charged once when the call
+  settles; a reattaching caller charges nothing again. The calling tool
+  gets the usage as `NestedToolResult.usage` (also on the ordinary loop)
+  and the caller's live slot shows it as `NestedToolSummary.usage`. The
+  DE45c receipt's P23 row now holds. The ordinary loop still adds no
+  nested usage to the session cost (DEV-13). See
+  `docs/durable-tools.md#nested-call-usage-de38b4`.
 - The typed host port for codemode's two paid model operations (DE38b1,
   Pi durable's `resolveModel`, `checkClassifierContext`,
   `checkImagesContext` and `modelResult`, pi-ai's `Models.classify` and

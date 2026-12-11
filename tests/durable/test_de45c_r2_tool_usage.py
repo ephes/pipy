@@ -10,8 +10,8 @@ return ``{output: [], usage: spent}`` and observes ``usage.tools ==
 {hold: spent}`` and ``result.usage == spent``. Native runs the same
 observation through the durable generation and tool tasks on Memory, SQLite
 and reopened SQLite, and the second case's ``afterTool`` that replaces the
-usage (``afterResult.usage ?? result.usage``). Usage of nested calls stays
-with DE38b4.
+usage (``afterResult.usage ?? result.usage``). Usage of nested calls is
+DE38b4's (``test_de38b4_nested_usage.py``).
 """
 
 from __future__ import annotations

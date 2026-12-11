@@ -20,7 +20,7 @@ writes nothing.
 - A nested call's slot exists while its caller has not settled (Pi removes
   a call's nested slots when it settles), in task order (a caller before
   its calls). Once done it has a ``summary`` (error flag, run time, up to
-  500 characters of error text) and the stored result native keeps for its
+  500 characters of error text, the usage its result reports) and the stored result native keeps for its
   caller, which RPC writes as the nested ``tool_execution_end``.
 - A progress document's output is the retained running output (bounded as
   every committed progress is, ``tool_progress_values``) and ``details``
@@ -32,6 +32,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any, Literal, cast
+
+from pipy_harness.native.agent.messages import AgentMessageUsage
 
 from .codec import OwnedJson
 from .records import DocumentId
@@ -80,12 +82,13 @@ class ToolSlot:
 
 @dataclass(frozen=True, slots=True)
 class NestedToolSummary:
-    """Pi ``NestedToolSummary``: how a nested call ended. Native tool
-    results carry no usage, so there is no ``usage``."""
+    """Pi ``NestedToolSummary``: how a nested call ended, with the usage
+    its stored result reports (``None`` when it reports none; DE38b4)."""
 
     is_error: bool
     duration_ms: float | None = None
     error: str | None = None
+    usage: AgentMessageUsage | None = None
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -284,6 +287,7 @@ def _summary(stored: Tree | None, row: Tree) -> NestedToolSummary:
         message.is_error,
         None if seconds is None else seconds * 1000,
         message.content.value[:SUMMARY_ERROR_CHARACTERS] if message.is_error else None,
+        message.usage,
     )
 
 

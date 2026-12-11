@@ -113,6 +113,9 @@ def returned(
         script_text=bound_text(
             outcome.result.content.value, tree.get("limits")
         ).content,
+        # Pi ``nestedResult.usage``: the call's own spend, already charged
+        # under its name when it settled (DE38b4).
+        usage=message.usage,
     )
 
 
