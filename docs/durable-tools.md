@@ -1473,12 +1473,87 @@ models.get_model_of_type("image", "openrouter", "some/model")  # or None
 
 Without `models` the tool declares no `models` namespace (DE38c1 binds the
 host's catalog by default and adds the product option). The paid
-`models.classify` and `models.generate_images` are DE38b. Tests:
+`models.classify` and `models.generate_images` are DE38b
+([model operations](#model-operations-de38b1)). Tests:
 `tests/test_native_catalog_types.py` and
 `tests/durable/test_durable_codemode_models.py` (Memory, SQLite, a cut
 between an answer's journal commit and its delivery, a SIGKILL there and
 reopened SQLite, planted credentials). See the
 [work order](specs/2026-12-09-durable-de38-slices.md#de38a2-decisions-2026-12-11).
+
+## Model operations (DE38b1)
+
+`models.classify(model, context)` and `models.generate_images(model,
+context)` are the two paid model operations of durable codemode scripts
+(Pi durable `codemode/models.ts`, `createModelTools`). DE38b1 delivers
+what each one runs below its hidden child; scripts cannot call them yet
+(DE38b5 routes the two globals to hidden children, DE38b2/b3 add the
+OpenRouter transports, DE38b4 settles the spend):
+
+```python
+from pipy_harness.native.model_operations import ModelCallOptions, ModelOperations
+from pipy_harness.native.durable.codemode_model_calls import classify_call
+
+operations = ModelOperations(
+    provider_configured=catalog_state.provider_configured,
+    classifiers={"openrouter": classifier_transport},  # b2
+    images={"openrouter": image_transport},  # b3
+)
+result = classify_call(
+    {"provider": "openrouter", "id": "some/judge"},
+    {"state": {...}, "questions": {...}},
+    catalog=TypedModelCatalog(catalog_state),
+    operations=operations,
+    options=ModelCallOptions(cancel=cancel_event, telemetry=span),
+)
+result.tool_result(tool_request_id)  # structured output, usage, error flag
+```
+
+- **The model.** Only the script model's `provider` and `id` count: they
+  resolve, exactly, against the trusted typed catalog (Pi
+  `resolveModel`). A URL, headers, an API or anything else the script put
+  on the model is ignored, so the transport only ever sees the host's
+  row. A model that is not an object with two string fields, an unknown
+  model and a row of another type raise `ModelCallError` (a `ValueError`)
+  with Pi's text in Python spelling, for example `"openrouter/x" is a
+  chat model, not a classifier model. List the classifier models you can
+  use with models.get_available_of_type("classifier").`
+- **The context.** Checked after the model, before any request (Pi
+  `checkClassifierContext`, `checkImagesContext`). A classifier context
+  is `{state: {...}, images?: [image blocks], questions: {<id>:
+  question}}`; a question has string `instructions` and is a `choice`
+  (criteria map each label to a string), a `score` (a non-empty list of
+  string levels, lowest first) or a `bool` (`{true: string, false:
+  string}`). An image context is `{input: [...]}`, a non-empty list of
+  `{type: "text", text}` and `{type: "image", data, mimeType}` blocks; an
+  image-only input is accepted, as in Pi. A wrong shape raises
+  `ModelCallError` naming the path (`context.questions.q1.instructions
+  must be a string`) and the expected context.
+- **The port.** `ModelOperations` (`model_operations.py`, Pi
+  `Models.classify` and `generateImages`) takes the trusted row, the
+  checked context and `ModelCallOptions(cancel, telemetry)` and calls the
+  provider's injected implementation with a detached copy of the
+  context. It never raises for an ordinary failure: a provider without
+  the operation (`Provider x does not support classification`),
+  unconfigured auth (`Provider is not configured: x`), a call already
+  cancelled, classifier images for a model without image input, a
+  transport exception and a malformed provider result (not JSON, an
+  unknown `stopReason`, no `answers`/`output`, a bad `usage`) become an
+  error result in Pi's shape (`stopReason` `error`, or `aborted` once the
+  call is cancelled, with `errorMessage` and the time), the first four
+  without any request. Resolving the credential is the transport's job,
+  from the host's auth.
+- **The result.** Everything the port returns resolves (Pi
+  `modelResult`): the structured output is the whole detached provider
+  result (answers or output, `stopReason`, `errorMessage`, `usage`,
+  `timestamp`, ...), the text is `classify <provider>/<id> done` or
+  `... <stopReason>: <errorMessage>`, the usage is the execution's spend,
+  and only `stopReason` `stop` is a success: a provider-declared failure
+  resolves with its value and marks the call's row as an error.
+
+Tests: `tests/durable/test_codemode_model_calls.py` (fake classifier and
+image transports with their own counters). See the
+[work order](specs/2026-12-09-durable-de38-slices.md#de38b1-decisions-2026-12-11).
 
 ## The durable codemode store (DE37a)
 

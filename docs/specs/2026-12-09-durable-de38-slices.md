@@ -3,8 +3,9 @@
 **Target.** Pi durable 1.5.0, commit `f9a26365568127461c47a07a37dcb42c140a3ac5`.
 **Starting point.** Pipy `41f30c72540b`. DE38 and P39 are OPEN. This specification
 assigns implementation and evidence. DE38a1 is done
-([decisions](#de38a1-decisions-2026-12-11)), DE38a2 is done on its branch
-([decisions](#de38a2-decisions-2026-12-11)); the other slices are OPEN.
+([decisions](#de38a1-decisions-2026-12-11)), DE38a2 is done
+([decisions](#de38a2-decisions-2026-12-11)), DE38b1 is done on its branch
+([decisions](#de38b1-decisions-2026-12-11)); the other slices are OPEN.
 See the [DE38 work order](2026-10-19-durable-execution-plan.md#milestone-c-full-workflows-python-codemode-and-host-facilities),
 [P39 gap](2026-11-30-durable-parity-gap.md), [evidence ledger](2026-10-19-durable-execution-evidence.md#parity-status)
 and [DE35 handoff](2026-12-08-durable-de35-slices.md#how-de36de38-follow-on-de35).
@@ -70,7 +71,7 @@ assignment and starts OPEN.
 | --- | --- | --- | --- |
 | DE38a1 | Generic host globals from declaration to Python guest, journal and replay | DE35, DE36 replay, DE37 (module version base) | Done (branch `durable-de38a1-1211`) |
 | DE38a2 | Typed model catalog, public projection and three read globals | a1 | Done (branch `durable-de38a2-1211`) |
-| DE38b1 | Classifier and image operations through a typed host port, validation and injected provider | a2 | OPEN |
+| DE38b1 | Classifier and image operations through a typed host port, validation and injected provider | a2 | Done (branch `durable-de38b1-1211`) |
 | DE38b2 | Native classifier transport and typed rows for capable OpenRouter models | b1 | OPEN |
 | DE38b3 | Native image-generation transport and typed rows for capable OpenRouter models | b1 | OPEN |
 | DE38b4 | Execution usage in the nested receipt and conversation ledger | DE24/25 keyed settlement, b1 result contract | OPEN |
@@ -441,6 +442,102 @@ attempt's stop is dropped anyway (DE38a1 decision 2).
 Limits: no built-in image or classifier row (b2/b3) and no `models.json`
 way to add one; the codemode section does not describe `models` yet (c1);
 a provider auth check already running is not interrupted by a cancel.
+
+## DE38b1 decisions (2026-12-11)
+
+DE38b1 delivers the request and result half of decisions 4 and 6 below
+the hidden children: the port (`model_operations.py`, Pi pi-ai
+`Models.classify`/`generateImages` with `utils/model-operations.ts`) and
+what each child runs (`durable/codemode_model_calls.py`, Pi durable
+`codemode/models.ts` `resolveModel`, `checkClassifierContext`,
+`checkImagesContext`, `modelResult` and the two `execute` bodies). No
+transport (b2/b3), no child, admission or routing (b5), no settlement
+(b4). Decisions the worker took:
+
+1. **Two modules, one injected port.** `ModelOperations(provider_configured,
+   classifiers, images, clock)` keys each operation's implementation by
+   provider name (Pi `Provider.classify`/`generateImages`); a provider
+   serving several APIs dispatches on `model.api` itself. b2/b3 register
+   the OpenRouter transports there, tests inject fakes, b5 binds the port
+   through the durable invocation and c1 builds it from the host's
+   catalog state. `classify_call`/`generate_images_call` take the
+   script's `model` and `context` (b5 maps Pi's `{model, context}` tool
+   arguments, missing ones as `None`), the typed catalog, the port and
+   `ModelCallOptions(cancel, telemetry)`.
+2. **What rejects and what resolves, as in Pi.** A model that is not an
+   object with string `provider` and `id`, an unknown model, a row of
+   another type and a context of the wrong shape raise `ModelCallError`
+   (a `ValueError`; b5 turns it into the script's rejection), model first,
+   then context, before the port is called. A provider without the
+   operation, unconfigured auth (Pi `applyAuth`'s `Provider is not
+   configured`) and classifier images for a model without image input
+   are, as in Pi's `Models`, error **results** (`stopReason` `error`,
+   `errorMessage`, empty `answers`/`output`): the call resolves, the row
+   is an error, and no request is sent. The acceptance row's "actionable
+   errors with zero transport calls" holds through the message, which
+   names the provider and the operation.
+3. **The port never raises for an ordinary failure.** A transport
+   exception becomes an error result with its text (its type name when it
+   has none), `aborted` instead of `error` once the call's `cancel` is set
+   (Pi `signal.aborted`). `cancel` is also checked after the auth check,
+   right before the transport: a cancelled call sends nothing. A
+   `BaseException` that is not an `Exception` propagates. Error results
+   take the injected clock's milliseconds.
+4. **A provider result is checked and detached (pipy addition).** Pi
+   trusts its providers' results; here the result becomes the child's
+   durable structured output and, with b4, a ledger increment, so the
+   port requires a JSON object (no NaN, string keys) with `stopReason`
+   `stop`/`error`/`aborted`, `answers` (classifier, an object) or
+   `output` (image, a list), a numeric `timestamp`, a string
+   `errorMessage` when present and a `usage` that `usage_from_json`
+   reads when present; anything else is the error result `Provider x
+   returned a malformed <type> result: <reason>`, without usage. The
+   transport gets a detached copy of the context, so it cannot change the
+   child's stored input.
+5. **The result contract (Pi `modelResult`).** `ModelCallResult` holds the
+   text (`classify <provider>/<id> done`, else `... <stopReason>:
+   <errorMessage or empty>`), the whole detached result as structured
+   output, `is_error` for every `stopReason` but `stop`, and the usage as
+   `AgentMessageUsage` (a failed call keeps reported usage; b4 settles
+   it). `tool_result(id)` is the child's `ToolExecutionResult`
+   (`structured_content`, `usage`, `is_error`).
+6. **Telemetry.** `ModelCallOptions.telemetry` reaches the implementation
+   unchanged. A durable tool context has no telemetry field at this
+   revision; b5 passes the child call's span.
+7. **Python spelling (declared differences for c2).** Public names
+   `models.classify` and `models.generate_images` (the summary label is
+   `generate_images`), hints name `models.get_available_of_type` and
+   `models.get_model_of_type() returns None`, `describe_value` is a2's
+   (`None`, `a string`, `a list`, `an empty list`, `{ keys }`), a
+   question's bad `type` shows as JSON with `None`/`True`/`False`, and
+   Pi's "array" is "list" (`context.input must be a non-empty list of
+   blocks`).
+8. **No module version bump, no fixture rewrite.** Nothing in the
+   codemode tool, guest, start or journal imports or changes; the
+   comparison closures that list every source file (task runtime and its
+   descendants) list the two new modules and are rehashed. The codemode
+   journal and replay closures are unchanged.
+
+### Pi's cases and the native tests
+
+All in `tests/durable/test_codemode_model_calls.py`, with fake classifier
+and image transports that count their calls separately. b1 has no
+storage-backed path, so Memory/SQLite and crash cuts are b5/b6's.
+
+| Pi case or contract | Native test |
+| --- | --- |
+| `codemode-models.test.ts` resolves a model call that failed with its result | `test_a_provider_declared_failure_resolves_with_its_value_and_marks_the_row`, `test_an_aborted_result_without_a_message_keeps_pis_text` |
+| `codemode-models.test.ts` rejects a bad classifier context with the expected shape, before any request | `test_a_bad_classifier_context_rejects_with_the_expected_shape_before_any_request` (21 shapes: state, images, questions, each kind's criteria, nested paths), `test_a_bad_images_context_rejects_with_the_expected_shape_before_any_request` |
+| `models.ts` `resolveModel` (provider and id only, wrong type, undefined hint) | `test_classify_resolves_a_forged_model_against_the_trusted_row`, `test_generate_images_resolves_the_trusted_row_and_returns_the_whole_output`, `test_an_unknown_or_wrong_model_rejects_before_any_request`, `test_an_image_call_names_the_image_type`, `test_the_model_is_resolved_before_the_context_is_checked` |
+| `checkImagesContext` accepts an image-only input; all three question kinds | `test_an_image_only_input_is_accepted_as_pi_does`, `test_all_three_question_kinds_with_their_own_instructions_pass` |
+| pi-ai `Models.classify`/`generateImages` never reject (no operation, no auth, image input, abort, transport error) | `test_a_provider_without_the_operation_gives_an_error_result_without_transport`, `test_an_unconfigured_provider_gives_an_error_result_without_transport`, `test_classifier_images_need_a_model_that_accepts_them`, `test_a_cancelled_call_is_aborted_before_any_transport`, `test_a_transport_exception_is_an_error_result_or_aborted_when_cancelled` |
+| `modelResult` (whole result, summary, usage, error row) | `test_a_successful_tool_result`, `test_classify_resolves_a_forged_model_against_the_trusted_row` (cancel and telemetry identity, usage) |
+| pipy additions | `test_a_malformed_provider_result_is_an_error_result` (7 shapes), `test_a_malformed_image_result_is_an_error_result`, `test_the_provider_gets_a_detached_context` |
+
+Limits: scripts cannot call the operations before b5; no transport or
+built-in row before b2/b3; the provider receives no credential from the
+port (the transport resolves it from the host's auth, b2/b3); the
+telemetry span is b5's to bind.
 
 ## Review decisions
 

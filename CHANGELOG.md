@@ -138,6 +138,26 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- The typed host port for codemode's two paid model operations (DE38b1,
+  Pi durable's `resolveModel`, `checkClassifierContext`,
+  `checkImagesContext` and `modelResult`, pi-ai's `Models.classify` and
+  `generateImages`): `model_operations.ModelOperations` hands a trusted
+  classifier or image row, a checked context and the call's
+  cancellation and telemetry to an injected per-provider implementation
+  and never raises for an ordinary failure (a provider without the
+  operation, unconfigured auth, a cancelled call, classifier images for
+  a text-only model, a transport exception or a malformed provider
+  result become an error result in Pi's shape, the first four without
+  any transport). `durable/codemode_model_calls.py` resolves the
+  script's model by provider and id only (a URL, headers or API on it
+  are ignored), rejects an unknown or wrong-type model and a context of
+  the wrong shape with Pi's actionable texts in Python spelling before
+  any request, and resolves everything else with the whole detached
+  provider result, a short summary, the optional usage and an error flag
+  for every `stopReason` but `stop`. Scripts cannot call the two
+  operations yet (DE38b5 routes them to hidden children; DE38b2/b3 add
+  the OpenRouter transports). See
+  `docs/durable-tools.md#model-operations-de38b1`.
 - Model catalog reads for durable `codemode` scripts (DE38a2, Pi
   durable's `CATALOG_GLOBALS`): with `CodemodeToolOptions(models=
   TypedModelCatalog(catalog_state))` a script calls
