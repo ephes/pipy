@@ -886,14 +886,16 @@ Decided by the worker:
    from `pipy_harness.native.agent` (`AgentMessageUsage`,
    `AgentUsageCost`); `pipy_harness.extensions` keeps its guarded 122 names.
 8. **A usage of another kind.** A tool result whose `usage` is not an
-   `AgentMessageUsage`, or has a counter above `2**53 - 1` (the checkpoint
-   codec stores safe integers only) or a cost component above `2**53`
+   `AgentMessageUsage`, or has a counter above `2**53 - 1` (Pi's
+   `Number.MAX_SAFE_INTEGER`; beyond it integers are no longer guaranteed
+   exact and the checkpoint codec may refuse them) or a cost component above `2**53`
    dollars (pipy's reported-cost bound), becomes the error `extension tool
    error: invalid result usage`, as invalid blocks do; a `tool_result`
    transform with one changes nothing, as a field of the wrong kind does.
-   A sum in `pi.usage` stops at `2**53 - 1` per counter, so several calls
-   that each fit never fault the settlement; Pi's sum is no longer exact
-   there either.
+   A sum in `pi.usage` stops at `2**53 - 1` per counter and at the largest
+   finite float per cost component (an `afterTool` hook may report any
+   finite cost), so results that each fit never fault the settlement; Pi's
+   sum is no longer exact there either.
 9. **The response-opened marker.** Telling a broken stream from a failed
    request needs the phase, which only the transport knows; the Responses
    stream and the shared JSON client add `provider_response_opened: true`

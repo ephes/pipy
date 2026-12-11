@@ -21,6 +21,7 @@ non-negative, every settlement an entry ID, a positive safe integer) refuses the
 from __future__ import annotations
 
 import math
+import sys
 from typing import Any, cast
 
 from pipy_harness.native.agent.messages import AgentMessageUsage
@@ -66,7 +67,8 @@ def usage_tree(usage: AgentMessageUsage) -> Tree:
 def add_usage(ledger: Any, key: str, usage: Tree, bucket: str = "models") -> None:
     """Pi ``recordUsage`` into ``pi.usage.<bucket>``, field by field; an
     optional counter is added once either side reports it, a counter
-    stopping at ``2**53 - 1``. A key's first
+    stopping at ``2**53 - 1`` and a cost at the largest finite float. A
+    key's first
     record is copied whole; Pi ``addUsage`` then sums ``cost.total`` and
     leaves ``totalFromProvider`` as that first record set it."""
     entries = ledger[bucket]
@@ -78,7 +80,13 @@ def add_usage(ledger: Any, key: str, usage: Tree, bucket: str = "models") -> Non
         if field == "cost":
             for component, amount in value.items():
                 if component != FROM_PROVIDER:
-                    total["cost"][component] += amount
+                    # Any accepted cost is finite; a sum past the float
+                    # range stops at the largest finite one, which the
+                    # checkpoint stores (Pi's would be ``Infinity``).
+                    summed = total["cost"][component] + amount
+                    total["cost"][component] = (
+                        summed if math.isfinite(summed) else sys.float_info.max
+                    )
         else:
             # A counter stops at Pi's ``Number.MAX_SAFE_INTEGER``: past it
             # Pi's sum is no longer exact and the checkpoint cannot store it.

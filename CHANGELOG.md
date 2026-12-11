@@ -140,7 +140,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - Extension tools report usage (Pi `AgentToolResult.usage`, DE45c-R5, P19):
   `ToolResult(..., usage=AgentMessageUsage(...))` is stored with the result
   and, on the durable route, added to `pi.usage.tools` under the tool's
-  name (a tool's total stops at `2**53 - 1` per counter); another kind of
+  name (a total stops at `2**53 - 1` per counter and at the largest finite
+  float per cost); another kind of
   value, a counter past the safe integers or a cost component above `2**53`
   dollars makes the result the error `extension tool error: invalid result
   usage`. `tool_result` handlers see

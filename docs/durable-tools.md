@@ -1812,8 +1812,9 @@ V5) and, in the commit that appends the result, adds it to the
 conversation's `pi.usage.tools` under the tool's name, as Pi durable's
 `appendToolResult` does with `recordUsage`. Several results of one tool add
 up, each counter stopping at `2**53 - 1` (Pi's `Number.MAX_SAFE_INTEGER`,
-beyond which its sum is inexact and the checkpoint cannot store it); a
-result without usage charges nothing. An `afterTool` hook replaces
+beyond which an integer sum is no longer guaranteed exact and the checkpoint
+codec may refuse it) and each cost at the largest finite float; a result
+without usage charges nothing. An `afterTool` hook replaces
 it by returning an `AgentToolResultTransform` with `usage`; one without
 keeps the result's, as Pi's `afterResult.usage ?? result.usage` does.
 Session JSON and the automation event stream carry it as Pi's `usage`. A

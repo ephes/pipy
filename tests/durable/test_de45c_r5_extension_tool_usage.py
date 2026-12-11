@@ -18,6 +18,7 @@ The ordinary loop's ``tool_result`` hooks are checked in
 
 from __future__ import annotations
 
+import sys
 from typing import Any
 
 import pytest
@@ -104,7 +105,10 @@ def test_a_tool_total_past_the_safe_integers_stays_storable(session, tmp_path): 
         session.close(timeout=10)
         reopened = Session(open_sqlite_storage(str(path), mode="open"))
         try:
-            assert tool_results(reopened, conversation) == results
+            again = tool_results(reopened, conversation)
+            assert again == results
+            # Message equality leaves usage out: compare it explicitly.
+            assert [r.usage.input for r in again] == [2**53 - 1, 2]
             assert tools_bucket(reopened, conversation)["spend"]["input"] == 2**53 - 1
         finally:
             reopened.close(timeout=10)
@@ -142,3 +146,43 @@ def test_usage_of_another_kind_is_the_tools_error(tmp_path, usage):
     )
     assert result.is_error is True and result.usage is None
     assert result.output_text == "extension tool error: invalid result usage"
+
+
+@pytest.mark.parametrize("backend", ["memory", "sqlite"])
+def test_a_cost_sum_past_the_float_range_stays_storable(tmp_path, backend, monkeypatch):
+    """An ``afterTool`` hook may report any finite cost; two of them whose
+    sum overflows keep both results and the tool's total at the largest
+    finite float, which the checkpoint can store."""
+
+    from test_de45c_r2_tool_usage import observed
+    from test_de45c_r2_tool_usage import run as hold_run
+    from test_tool_boundaries import isolated
+
+    from pipy_harness.native.agent.loop_policy import AgentToolResultTransform
+    from pipy_harness.native.durable.registry import Extension, Hook
+
+    isolated(monkeypatch, tmp_path)
+    huge = AgentMessageUsage(cost=AgentUsageCost(1e308, 0, 0, 0, 1e308))
+
+    def spend(call, result, api, context):
+        return AgentToolResultTransform(result.content, usage=huge)
+
+    hooks = Extension("audit", hooks=(Hook("pi.tool", {"afterTool": spend}),))
+    session, path, conversation = hold_run(
+        tmp_path, backend, None, hooks, calls=("hold", "hold")
+    )
+    try:
+        ledger, results = observed(session, conversation)
+        assert [r.usage.cost.total for r in results] == [1e308, 1e308]
+        assert ledger["tools"]["hold"]["cost"]["total"] == sys.float_info.max
+        assert ledger["tools"]["hold"]["cost"]["input"] == sys.float_info.max
+    finally:
+        session.close(timeout=10)
+    if backend == "sqlite":
+        reopened = Session(open_sqlite_storage(str(path), mode="open"))
+        try:
+            ledger, results = observed(reopened, conversation)
+            assert [r.usage.cost.total for r in results] == [1e308, 1e308]
+            assert ledger["tools"]["hold"]["cost"]["total"] == sys.float_info.max
+        finally:
+            reopened.close(timeout=10)
