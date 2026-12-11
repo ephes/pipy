@@ -15,11 +15,12 @@ Pi pi-ai (pin ``f9a26365``) ``src/types.ts`` (``BaseModel``, ``Model``,
   until DE38b2/b3 add the OpenRouter rows.
 - **Reads** keep catalog order. A provider filter and a lookup match the
   provider and the id exactly (DE38 decision 2; the CLI's lookup folds
-  case). *Available* means the provider has configured auth, and for a
-  chat row also the account filter (Pi ``filterModels``: Copilot's model
-  list); a non-chat row of an authenticated provider is available, as in
-  Pi's ``getAllAvailable`` without ``filterAllModels``. An availability
-  read checks each provider once and stops with
+  case). *Available* means the provider has configured auth (a runtime
+  ``--api-key`` counts only for its own provider, as Pi's runtime key),
+  and for a chat row also the account filter (Pi ``filterModels``:
+  Copilot's model list); a non-chat row of an authenticated provider is
+  available, as in Pi's ``getAllAvailable`` without ``filterAllModels``.
+  An availability read checks each provider's auth once and stops with
   :class:`ModelCatalogCancelled` once its ``cancel`` is set.
 - The **public projection** (:func:`public_model_info`) is an explicit
   serializer per type: identity, name, API, type, modalities, public
@@ -113,9 +114,11 @@ class CatalogStateView(Protocol):
 
     def get_all(self) -> list[NativeModelSpec]: ...
 
-    def provider_available(self, provider: str) -> bool: ...
+    def provider_configured(self, provider: str) -> bool: ...
 
-    def model_availability_reason(self, row: NativeModelSpec) -> str | None: ...
+    def filter_account_models(
+        self, rows: list[NativeModelSpec]
+    ) -> list[NativeModelSpec]: ...
 
 
 class ModelCatalogPort(Protocol):
@@ -191,17 +194,15 @@ class TypedModelCatalog:
             name = row.provider_name
             if name not in authed:
                 _check(cancel)
-                authed[name] = self.state.provider_available(name)
-            if not authed[name]:
-                continue
-            if (
-                isinstance(row, NativeModelSpec)
-                and self.state.model_availability_reason(row) is not None
-            ):
-                continue
-            available.append(row)
+                authed[name] = self.state.provider_configured(name)
+            if authed[name]:
+                available.append(row)
         _check(cancel)
-        return available
+        if model_type != "chat":
+            return available
+        # Chat rows only; the account filter keeps their order.
+        chat = [row for row in available if isinstance(row, NativeModelSpec)]
+        return list(self.state.filter_account_models(chat))
 
 
 def _check(cancel: threading.Event | None) -> None:

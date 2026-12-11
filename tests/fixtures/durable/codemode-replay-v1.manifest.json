@@ -37,7 +37,7 @@
     "tests/durable/test_tool_boundaries.py": "884e3be48dedaef130f5d06b341332f7d1ea3743a030aa4b074f176ba552e527",
     "tests/durable/test_tool_execution.py": "c00df98c4606e7704e18862487e265fe750a2752559f2e1433e4e37b43307068",
     "tests/durable/tool_support.py": "8b170f8924a5dea5c436945abb193d8a32eb0823aee77d6fa41535675de1a5bc",
-    "src/pipy_harness/native/catalog_types.py": "6ab614e80d4ff7e48fd4066da57fe446cc3a760fbb040a77b5034fda5b260ec8",
+    "src/pipy_harness/native/catalog_types.py": "02e7179537bb1c128d1354e570369c732aa8e751ae0b9f6c958912505f1b9146",
     "src/pipy_harness/native/durable/codemode_models.py": "d4caaab94a621607defac4a45aa23eff3261f313547491b0627bf34f1c85a952"
   },
   "declared_differences": [
@@ -182,7 +182,7 @@
         "source": "packages/durable/src/codemode/codemode.ts",
         "text": "`models.*` catalog globals and internal `pi.codemode.*` tools (classify, generate images)."
       },
-      "native": "No model globals and no internal tools.",
+      "native": "The fixture's tool has no model catalog, so no `models` globals; with `CodemodeToolOptions.models` the tool declares the three catalog reads (DE38a2). No internal tools (DE38b).",
       "owner": "DE38"
     },
     {

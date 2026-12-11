@@ -21,7 +21,6 @@ import json
 import subprocess
 import sys
 import threading
-import time
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -62,6 +61,7 @@ from pipy_harness.native.catalog_types import (
     NativeClassifierModelSpec,
     NativeImageModelSpec,
     TypedModelCatalog,
+    public_model_info,
 )
 from pipy_harness.native.codemode.host_globals import CodemodeGlobal
 from pipy_harness.native.durable import codemode_journal
@@ -174,6 +174,10 @@ def typed_catalog(state: Any) -> TypedModelCatalog:
                 headers={"authorization": f"{MARK}-ch"},
                 compat={"secret": f"{MARK}-compat"},
             ),
+            # A built-in provider without auth.
+            NativeClassifierModelSpec(
+                "xai", "grader", "Grader", "test-classifier", 500
+            ),
         ),
     )
 
@@ -209,6 +213,7 @@ out["chat_all"] = len(models.get_models_of_type("chat")) > 10
 out["image"] = ids(models.get_models_of_type("image"))
 out["classifier"] = ids(models.get_models_of_type("classifier", None))
 out["available_image"] = ids(models.get_available_of_type("image"))
+out["available_classifier"] = ids(models.get_available_of_type("classifier"))
 out["available_chat_acme"] = ids(models.get_available_of_type("chat", "acme"))
 out["available_chat_xai"] = ids(models.get_available_of_type("chat", "xai"))
 out["empty"] = models.get_models_of_type("classifier", "nobody")
@@ -310,8 +315,9 @@ def test_a_script_reads_the_typed_catalog_through_the_tool(
     assert out["chat_acme"] == ["acme/Acme-One", "acme/acme-two"]
     assert out["chat_all"] is True
     assert out["image"] == ["acme/painter", "zeta/brush"]
-    assert out["classifier"] == ["acme/judge"]
+    assert out["classifier"] == ["acme/judge", "xai/grader"]
     assert out["available_image"] == ["acme/painter"]
+    assert out["available_classifier"] == ["acme/judge"]
     assert out["available_chat_acme"] == ["acme/Acme-One", "acme/acme-two"]
     assert out["available_chat_xai"] == []
     assert out["empty"] == []
@@ -449,43 +455,49 @@ def test_a_replay_answers_the_journaled_snapshot_and_a_later_read_is_fresh(
 
 @needs_runtime
 def test_an_availability_read_ends_with_the_script(rig, tmp_path):
-    """A read waiting on a slow auth check returns once the script's
-    deadline stops the call: the attempt ends with the timeout, the next
-    provider is not checked and nothing is journaled."""
+    """Review round 1: a read waiting in the first provider's auth check
+    when the attempt is cut returns once the call is stopped; the next
+    provider is not checked and nothing is journaled. The rerun reads
+    again."""
     state = catalog_state(tmp_path)
-    checked: list[str] = []
+    checked: list[tuple[str, str]] = []
     cancels: list[threading.Event] = []
 
-    class Slow(TypedModelCatalog):
+    class Watched(TypedModelCatalog):
         def available_of_type(
             self, *args: Any, cancel: Any = None, **kwargs: Any
         ) -> Any:
             cancels.append(cancel)
             return super().available_of_type(*args, cancel=cancel, **kwargs)
 
-    real = state.provider_available
+    real = state.provider_configured
+    stopped: list[bool] = []
 
-    def provider_available(provider: str) -> bool:
-        checked.append(provider)
-        if provider == "acme":
-            assert cancels[-1].wait(30)
+    def provider_configured(provider: str) -> bool:
+        checked.append((port.phase, provider))
+        if port.phase == "first" and provider == "acme":
+            port.cut_now()
+            stopped.append(cancels[-1].wait(30))
         return real(provider)
 
-    state.provider_available = provider_available  # type: ignore[method-assign]
-    port = GlobalAttempts(tmp_path, lambda _e, _v: False, catalog_globals(Slow(state)))
-    code = (
-        '// @options: {"timeout_ms": 300}\n'
-        'text(models.get_available_of_type("image"))\n'
-    )
-    began = time.monotonic()
-    result = rig.run(code, port)
-    assert time.monotonic() - began < 20
-    assert result.is_error
-    assert "timed out" in result.content.value.lower() or "timeout" in (
-        result.content.value.lower()
-    )
-    assert "zeta" not in checked
+    state.provider_configured = provider_configured  # type: ignore[method-assign]
+    rows = typed_catalog(state)
+    watched = Watched(state, rows.image_rows, rows.classifier_rows)
+    port = GlobalAttempts(tmp_path, lambda _e, _v: False, catalog_globals(watched))
+    result = rig.run('text(models.get_available_of_type("image"))\n', port)
+    assert not result.is_error, result.content.value
+    assert port.first_cut
+    assert stopped == [True]
+    # The first attempt stopped inside the read: one check, no answer.
+    assert [p for p in checked if p[0] == "first"] == [("first", "acme")]
     assert all(not value["entries"] for value in port.of("first", "journal"))
+    assert port.of("first", "delivered") == []
+    # The rerun read the catalog again and answered.
+    assert [p for p in checked if p[0] == "rerun"] == [
+        ("rerun", "acme"),
+        ("rerun", "zeta"),
+    ]
+    assert json.loads(output_of(result)) == [public_model_info(rows.image_rows[0])]
 
 
 # -- SIGKILL between the answer's journal commit and its delivery (SQLite) ---------------

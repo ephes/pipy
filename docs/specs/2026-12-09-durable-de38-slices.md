@@ -389,8 +389,12 @@ worker took:
    `compat` are left out (decision 3); `inputLimits`, `promptCache` and the
    sampling defaults do not exist on pipy rows.
 6. **Availability.** A read checks each provider's configured auth once,
-   in catalog order, and a chat row also against the account filter
-   (`model_availability_reason`: Copilot's list); a non-chat row of an
+   in catalog order (`ProviderCatalogState.provider_configured`: a runtime
+   `--api-key` counts only for the provider it belongs to, as Pi's
+   runtime key; the CLI's `provider_available` keeps counting it for
+   every provider, review round 1), then applies the account filter to
+   the chat rows (`filter_account_models`: Copilot's list) without a
+   second auth check (review round 1); a non-chat row of an
    authenticated provider is available, as Pi's `getAllAvailable` without
    `filterAllModels`. The call's `cancel` is checked before each
    provider's check and before answering, so a read ends once the script
@@ -418,7 +422,8 @@ worker took:
 | --- | --- |
 | `codemode-models.test.ts` reads the model catalog without credentials in headers | `test_a_script_reads_the_typed_catalog_through_the_tool` (Memory, SQLite: all three reads per type, provider filter, auth filter, exact-case misses, empty list, missing id, invalid shapes, detached values, submit, a row in a tool's input; planted header, URL, key and stored-credential markers absent from answers, start, journal, nested inputs, output, inspection and the SQLite files) |
 | `codemode.test.ts` journals globals with their results and hands a replay the recorded ones (the snapshot half) | `test_a_replay_answers_the_journaled_snapshot_and_a_later_read_is_fresh` (Memory, SQLite: cut between the answer's journal commit and its delivery, catalog and auth changed, old answer replayed without a read, fresh answer after the catch-up), `test_a_sigkill_after_the_answers_journal_commit_replays_the_old_snapshot` (reopened SQLite, task documents inspected while live) |
-| `models.ts` `getAvailableOfType` with the abort signal | `test_an_availability_read_ends_with_the_script`, `test_an_availability_read_stops_when_cancelled` |
+| `models.ts` `getAvailableOfType` with the abort signal | `test_an_availability_read_ends_with_the_script` (Memory, SQLite: the attempt cut inside the first provider's auth check), `test_an_availability_read_stops_when_cancelled` |
+| `models.ts` `getAvailableOfType` with configured auth | `test_a_runtime_api_key_makes_only_its_own_provider_available`, `test_one_auth_check_per_provider_on_the_real_state`, `test_the_typed_catalog_reads_the_merged_catalog_and_auth` |
 
 The unit cases (types, order, exact matching, availability, projection,
 error texts, the `models` reservation) are in

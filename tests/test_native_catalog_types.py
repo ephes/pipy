@@ -97,16 +97,16 @@ class FakeState:
     def get_all(self) -> list[NativeModelSpec]:
         return list(self.rows)
 
-    def provider_available(self, provider: str) -> bool:
+    def provider_configured(self, provider: str) -> bool:
         self.checked.append(provider)
         if self.inside is not None:
             self.inside(provider)
         return provider in self.authed
 
-    def model_availability_reason(self, row: NativeModelSpec) -> str | None:
-        if row.provider_name not in self.authed:
-            return "auth-missing"
-        return "not-in-account" if row.model_id in self.not_in_account else None
+    def filter_account_models(
+        self, rows: list[NativeModelSpec]
+    ) -> list[NativeModelSpec]:
+        return [row for row in rows if row.model_id not in self.not_in_account]
 
 
 def catalog(
@@ -474,6 +474,43 @@ def real_state(root: Path, env: dict[str, str] | None = None) -> ProviderCatalog
         env=env or {},
         openai_codex_auth_path=root / "codex.json",
     )
+
+
+@pytest.mark.parametrize("owner", ["anthropic", None])
+def test_a_runtime_api_key_makes_only_its_own_provider_available(tmp_path, owner):
+    """Review round 1: Pi gives ``--api-key`` to the starting model's
+    provider alone; it is no auth for any other provider, and for none
+    before the starting model is known."""
+    state = real_state(tmp_path)
+    state.runtime_api_key = f"{MARK}-runtime"
+    state.runtime_api_key_provider = owner
+    value = TypedModelCatalog(state)
+    assert run("models.get_available_of_type", "chat", "xai", value=value) == []
+    anthropic = run("models.get_available_of_type", "chat", "anthropic", value=value)
+    assert bool(anthropic) is (owner == "anthropic")
+    # The CLI's own availability keeps its rule (not this slice's).
+    assert state.provider_available("xai")
+
+
+def test_one_auth_check_per_provider_on_the_real_state(tmp_path):
+    """Review round 1: the account filter does not check auth again for
+    each chat row."""
+    state = real_state(tmp_path)
+    checks: list[str] = []
+    real = state._provider_available
+
+    def counted(provider: str, **kwargs: Any) -> bool:
+        checks.append(provider)
+        return real(provider, **kwargs)
+
+    state._provider_available = counted  # type: ignore[method-assign]
+    (tmp_path / "auth.json").write_text(
+        json.dumps({"xai": {"type": "api_key", "key": f"{MARK}-stored"}})
+    )
+    state.refresh()
+    rows = TypedModelCatalog(state).available_of_type("chat", "xai")
+    assert len(rows) > 1
+    assert checks == ["xai"]
 
 
 def test_the_typed_catalog_reads_the_merged_catalog_and_auth(tmp_path):

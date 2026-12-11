@@ -95,7 +95,7 @@
     "src/pipy_harness/native/cancellation.py": "48bee067c2516e5e7f8f1a0e2869c34ec4ae4655d2e82bbe740d4dc018dd4aac",
     "src/pipy_harness/native/catalog.py": "76e19e158927b93b86c2977f6de011697f789480f1fd4ecb4feeb5573d711f7a",
     "src/pipy_harness/native/catalog_data.py": "5a2b3ad32b847f8c4bbe07729df7b667d728abba012ad75870ffff08ba8ecd24",
-    "src/pipy_harness/native/catalog_state.py": "1ab41a787213595b621e5276c79608c79ebb76b44af3150cc9eb6cba3a870a39",
+    "src/pipy_harness/native/catalog_state.py": "93def077e50841ed69631b9fb5445dd829c066e0123d9c1ae5366ad8a7ee67d5",
     "src/pipy_harness/native/changelog.py": "ca054c04e0cdc1480b898f8de6751e5bbaf471af048de9fdfb617b37db3ebaff",
     "src/pipy_harness/native/chrome.py": "335f939bdd1a2b112a597adf0c043e61d7277a7e39b1e0c4182c1768d051f7dd",
     "src/pipy_harness/native/clipboard.py": "04693391cfc7c700543d1c5580c6cb0a36357e6923b9cccf615c9f6b88dd8094",
@@ -680,7 +680,7 @@
     "src/pipy_harness/native/session_picker_actions.py": "4589604192b7e945db56c76470a9bed2e799113afe10b917e85d2ea38bbb45ba",
     "src/pipy_harness/ordinary_session_transition.py": "269a5eecf9d587de170381dc6d740291d98c0814f1476f24580b530de4de7023",
     "src/pipy_harness/native/tools/pi_schema.py": "a970bb6cf8392013d639095d3e60b0465a504768f056d7f1e0808a8fc6b3406c",
-    "src/pipy_harness/native/catalog_types.py": "6ab614e80d4ff7e48fd4066da57fe446cc3a760fbb040a77b5034fda5b260ec8",
+    "src/pipy_harness/native/catalog_types.py": "02e7179537bb1c128d1354e570369c732aa8e751ae0b9f6c958912505f1b9146",
     "src/pipy_harness/native/durable/codemode_models.py": "d4caaab94a621607defac4a45aa23eff3261f313547491b0627bf34f1c85a952"
   },
   "reference_sources": {

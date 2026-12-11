@@ -1447,7 +1447,8 @@ models.get_model_of_type("image", "openrouter", "some/model")  # or None
   then those lists are empty.
 - **Reads.** Lists keep catalog order. `provider` filters and the lookup
   match provider and id exactly (the CLI's model lookup folds case; these
-  reads do not). Available means the provider has configured auth, plus,
+  reads do not). Available means the provider has configured auth (a
+  runtime `--api-key` counts only for the provider it belongs to), plus,
   for chat rows, the account filter (Copilot's model list). The lookup
   takes provider and id as two strings and answers `None` on a miss,
   also for a row of another type. An unknown type, a provider that is not

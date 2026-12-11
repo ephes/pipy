@@ -449,6 +449,24 @@ class ProviderCatalogState:
         )
 
     def provider_available(self, provider: str) -> bool:
+        return self._provider_available(provider, scoped_runtime_key=False)
+
+    def provider_configured(self, provider: str) -> bool:
+        """:meth:`provider_available` with ``--api-key`` counted only for
+        the provider it belongs to (:meth:`runtime_api_key_for`; Pi
+        ``setRuntimeApiKey``): the typed catalog's availability (DE38a2)."""
+
+        return self._provider_available(provider, scoped_runtime_key=True)
+
+    def filter_account_models(
+        self, rows: list[NativeModelSpec]
+    ) -> list[NativeModelSpec]:
+        """Pi ``filterModels`` alone, for rows whose provider auth is
+        already known: a Copilot login limits Copilot to its models."""
+
+        return self._filter_copilot_models(rows)
+
+    def _provider_available(self, provider: str, *, scoped_runtime_key: bool) -> bool:
         auth_store = self.auth_store
         if auth_store is None:
             return False
@@ -463,7 +481,11 @@ class ProviderCatalogState:
         if provider == "openai-codex":
             if self._openai_codex_logged_in():
                 return True
-        if self.runtime_api_key:
+        if (
+            self.runtime_api_key_for(provider)
+            if scoped_runtime_key
+            else self.runtime_api_key
+        ):
             return True
         return _auth_provider_available(
             provider,
