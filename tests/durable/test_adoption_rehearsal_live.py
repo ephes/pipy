@@ -141,17 +141,18 @@ def shape(body):
     after = bool(items) and items[-1].get("type") == "function_call_output"
     return (words[-1] if words else ""), after, len(items)
 
-# A websocket's events; the request counts as sent at its first read.
-class Sending:
-    def __init__(self, inner, sent):
-        self.inner, self.sent, self.counted = inner, sent, False
+# The live events; the first one proves the request was delivered.
+class Delivered:
+    def __init__(self, inner, tag):
+        self.inner, self.tag, self.seen = inner, tag, False
     def __iter__(self):
         return self
     def __next__(self):
-        if not self.counted:
-            self.counted = True
-            note(*self.sent)
-        return next(self.inner)
+        event = next(self.inner)
+        if not self.seen:
+            self.seen = True
+            note(*self.tag, "delivered")
+        return event
     def close(self):
         close = getattr(self.inner, "close", None)
         if close is not None:
@@ -194,26 +195,19 @@ def wrapped(transport, original):
             raise codex.OpenAICodexHTTPStatusError(
                 "OpenAI Codex request failed with HTTP status 503.",
                 metadata={"http_status": 503})
+        # Every request handed to the transport counts against the budget
+        # (an upper bound); a response event or an error status proves it
+        # was delivered.
         session = headers.get("session-id") or headers.get("session_id")
-        sent = (*tag, "sent", body.get("prompt_cache_key"), session)
+        note(*tag, "attempt", body.get("prompt_cache_key"), session)
         try:
             result = original(self, url, headers=headers, body=body,
                 cancel_token=cancel_token, **kwargs)
-        except urllib.error.HTTPError:
-            # The POST was sent and answered with an error status.
-            note(*sent)
+        except (urllib.error.HTTPError, codex.OpenAICodexHTTPStatusError):
+            note(*tag, "delivered")
             raise
-        except BaseException:
-            # Not opened: no request reached the provider.
-            note(*tag, "not-opened")
-            raise
-        if transport == "sse":
-            # The POST went out with the open.
-            note(*sent)
-            events = result.event_stream
-        else:
-            # A websocket sends the request on its first read.
-            events = Sending(result, sent)
+        events = Delivered(
+            result.event_stream if transport == "sse" else result, tag)
         if hold and word == hold and after:
             # The whole live answer, up to its terminal event (a websocket
             # stays open after it); only a completed answer is held.
@@ -222,12 +216,14 @@ def wrapped(transport, original):
                 received.append(event)
                 get = getattr(event, "get", dict().get)
                 if get("type") in TERMINAL:
-                    response = get("response")
-                    status = getattr(response, "get", dict().get)("status")
-                    last = (get("type"), status)
+                    response = getattr(get("response"), "get", dict().get)
+                    calls = [i for i in response("output") or ()
+                        if getattr(i, "get", dict().get)("type") == "function_call"]
+                    # A completed final answer, not another tool round.
+                    last = (get("type"), response("status"), bool(calls))
                     break
-            if last in (("response.completed", "completed"),
-                    ("response.done", "completed")):
+            if last in (("response.completed", "completed", False),
+                    ("response.done", "completed", False)):
                 note(*tag, "held")
                 say("inflight", word=word)
                 if command() != "release":
@@ -346,7 +342,7 @@ def cache_keys(root: Path) -> dict[str, list[int]]:
     the same key; the keys themselves stay in the test directory."""
     with closing(sqlite3.connect(root / "effects.sqlite")) as db:
         rows = list(
-            db.execute("SELECT word, key, header FROM calls WHERE outcome = 'sent'")
+            db.execute("SELECT word, key, header FROM calls WHERE outcome = 'attempt'")
         )
     classes: dict[str, int] = {}
     by_word: dict[str, list[int]] = {}
@@ -390,10 +386,12 @@ def answer_of(messages: list[dict], tag: str) -> str:
 
 def assert_painted_after(lines: list[str], tag: str, answer: str) -> None:
     """The terminal shows the committed ``answer`` below the prompt ``tag``."""
-    first = answer.strip().splitlines()[0].strip()[:30]
+    first = answer.strip().splitlines()[0].strip()
     assert first, "no committed answer"
     row = once(lines, tag)
-    assert [line for line in lines[row + 1 :] if first in line], (tag, first)
+    # The answer's own row: the whole line, not a mention in a reasoning or
+    # tool row.
+    assert [line for line in lines[row + 1 :] if line.strip() == first], (tag, first)
 
 
 def assert_answered(turn: dict[str, Any], *, tool: bool) -> None:
@@ -411,16 +409,16 @@ def resent_once(root: Path, word: str) -> bool:
     with closing(sqlite3.connect(root / "effects.sqlite")) as db:
         rows = list(db.execute("SELECT word, after, items, outcome FROM calls"))
     (held,) = [r[:3] for r in rows if r[0] == word and r[3] == "held"]
-    return sum(1 for r in rows if r[:3] == held and r[3] == "sent") == 2
+    return sum(1 for r in rows if r[:3] == held and r[3] == "attempt") == 2
 
 
 def provider_calls(root: Path) -> list[str]:
-    """Every request that reached the live provider, in order: the tag, with
+    """Every request handed to the live transport, in order: the tag, with
     ``+`` for a request after a tool result."""
     return [
         word + ("+" if after else "")
         for word, after, _, outcome in calls(root)
-        if outcome == "sent"
+        if outcome == "attempt"
     ]
 
 
@@ -571,12 +569,16 @@ class Receipt:
         records = calls(root)
         self.paths[name] = {
             **facts,
-            "provider_calls": sum(1 for r in records if r[3] == "sent"),
+            "provider_calls": sum(1 for r in records if r[3] == "attempt"),
             "transports": dict(
-                sorted(Counter(r[2] for r in records if r[3] == "sent").items())
+                sorted(Counter(r[2] for r in records if r[3] == "attempt").items())
             ),
             "transport_events": dict(
-                sorted(Counter(r[3] for r in records if r[3] != "sent").items())
+                sorted(
+                    Counter(
+                        r[3] for r in records if r[3] not in ("attempt", "delivered")
+                    ).items()
+                )
             ),
         }
 
@@ -597,6 +599,12 @@ class Receipt:
         if target.exists():
             existing = json.loads(target.read_text())
         before = existing.get("runs", [])
+        # Only this format is extended: numbered runs and each path naming
+        # the run that supplied it.
+        assert [r.get("id") for r in before] == list(range(1, len(before) + 1))
+        assert all(
+            type(p.get("run")) is int for p in existing.get("paths", {}).values()
+        ), "receipt paths name no supplying run"
         runs = [*before]
         for number, entry in enumerate(self.runs, len(before) + 1):
             runs.append({"id": number, **entry})
@@ -984,7 +992,7 @@ def test_live_migrated_session_handed_back(live):
     assert code == 0, err
     diagnostics.append(err)
     retry_tail = [o for o in outcomes(root) if o[0] == "R"]
-    assert retry_tail[:2] == [("R", "injected-503"), ("R", "sent")], retry_tail
+    assert retry_tail[:2] == [("R", "injected-503"), ("R", "attempt")], retry_tail
 
     # 7. A completed reopen.
     replayed, messages, stats = final_reopen(

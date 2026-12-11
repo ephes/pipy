@@ -1299,6 +1299,19 @@ account, request or session identifier.
   painted-answer and Memory tool-success checks were added after the
   runs and have not run live yet (run 4's terminal dump showed G's answer
   below its prompt).
+- *Review round 3 (five Warnings, all accepted, harness only).* Two
+  round-2 repairs were wrong: the SSE client turns an HTTP error into
+  its own status error before the wrapper sees it, and a websocket's
+  first read is not where it sends. The counting is now simpler: every
+  request handed to the transport counts (`attempt`, an upper bound),
+  and its first event or error status marks it `delivered`. A hold also
+  needs a final answer, not a completed response that asks for another
+  tool; the painted answer must be its own terminal line; and the
+  receipt writer extends only a receipt whose runs are numbered and
+  whose paths name their run. The receipt's runs were counted with the
+  earlier rules (a request at or before its open), which match the new
+  count when no open fails, and the paths record no failed open; these
+  checks were added after the runs.
 - *Runs and budget.* 67 provider calls in seven runs, over the planned 40:
   29 went to four runs stopped by test defects (a hold that drained a
   websocket which stays open after its terminal event; an exact call list
