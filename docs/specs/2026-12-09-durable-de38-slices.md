@@ -966,7 +966,24 @@ does not bind the port yet (c1); no retry by design; image bytes are not
 decoded or checked (Pi keeps the data URL's text as it is); the reply is
 read whole without a size bound, as chat replies are; a cancel during a
 stalled connect or TLS handshake waits for the socket timeout; the
-credential-echo rule's limits are b2's (decision 6 and its limits).
+credential-echo rule's limits are b2's (decision 6 and its limits); a
+base URL with a query string gets the path appended after the query, as
+Pi's SDK (`baseURL + path`) and pipy's chat providers build it; a
+combined catalog and auth reload can pair the new endpoint with the old
+stored key for one call (b2's limit, shared with chat).
+
+Review: Codex `gpt-6.2-sol` high. Round 1 (baseline 850a1211, ISSUES, two
+Critical, three Warning): an echo in the response id dropped the billed
+usage (fixed: the usage is kept first; regression test
+`test_an_echoed_response_id_keeps_the_billed_usage`, red before); the
+guide called every non-list `images` an error (fixed, with the empty
+successes and the cancel rule). Declined: the endpoint and the stored
+key read from two publishes of a combined reload (b2 round 3's decision,
+host semantics shared with chat); a base URL with a query string (Pi's
+SDK and the chat path append the same way); a valid reply after a
+cancel staying `stop` (Pi resolves it; `signal.aborted` decides only a
+failure's stop reason; the images were paid for), now pinned in
+`test_a_cancel_after_the_reply_still_aborts`.
 
 ## DE38b4 decisions (2026-12-11)
 

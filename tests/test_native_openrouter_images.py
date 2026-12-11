@@ -759,6 +759,23 @@ def test_an_echo_in_the_output_keeps_the_billed_usage(tmp_path):
     assert result["usage"]["input"] == 3
 
 
+def test_an_echoed_response_id_keeps_the_billed_usage(tmp_path):
+    """Review round 1: the usage is kept before the response id is
+    checked, so an echo in the id still carries the charge."""
+    reply = ok(
+        {
+            "id": f"resp {KEY}",
+            "usage": {"prompt_tokens": 40, "completion_tokens": 6},
+            "choices": [{"message": {"content": "x"}}],
+        }
+    )
+    result = generate(host(tmp_path, reply)).structured_output
+    assert result["stopReason"] == "error"
+    assert "responseId" not in result
+    assert result["usage"]["totalTokens"] == 46
+    assert MARK not in json.dumps(result)
+
+
 # -- providers without the operation -------------------------------------------------
 
 
@@ -812,17 +829,22 @@ def test_a_cancel_during_the_request_aborts_it(tmp_path):
 
 
 def test_a_cancel_after_the_reply_still_aborts(tmp_path):
-    """Pi: ``signal.aborted`` decides the stop reason; a cancel that lands
-    while the reply is parsed aborts the call."""
-    cancel = threading.Event()
+    """Pi: ``signal.aborted`` decides the stop reason of a failure; a
+    cancel that lands after the reply arrived aborts a reply that then
+    fails to parse. A valid reply is the paid answer and stays ``stop``,
+    as in Pi, where the request has resolved (review round 1, declined)."""
+    for reply, reason in ((ok({"choices": None}), "aborted"), (ok(REPLY), "stop")):
+        cancel = threading.Event()
 
-    def answered(token: CancelToken) -> OperationReply:
-        cancel.set()
-        assert token.event.wait(10)
-        return ok({"choices": None})
+        def answered(
+            token: CancelToken, reply: OperationReply = reply
+        ) -> OperationReply:
+            cancel.set()
+            assert token.event.wait(10)
+            return reply
 
-    result = generate(host(tmp_path, answered), cancel=cancel).structured_output
-    assert result["stopReason"] == "aborted"
+        result = generate(host(tmp_path, answered), cancel=cancel).structured_output
+        assert result["stopReason"] == reason
 
 
 def test_a_call_already_cancelled_sends_nothing(tmp_path):

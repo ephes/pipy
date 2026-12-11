@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "bf012b56a5d7e33703f0a57f0590e26c8dc5a764201843bcb8534a5eee4d9a24"
+    "definition_publication": "e21e9dbbe09d6f799631aa5a723d71ab8df96780b451ba529428a9a476e7c6e8"
   },
   "closure": {
     "CHANGELOG.md": "52194416b90f591ef498d680e3c7fd0c30d7ce43abb0ae9ff995cba16725d8dc",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "51fa86fe7e74878e62e5d5c43c60907d58608d458ae07c6a6d458beaa2967629",
-    "docs/durable-tools.md": "242da8cef0ec5957f98754549869ff017c2e7c1b59db398513d5691b9e6c2979",
+    "docs/durable-tools.md": "18d3fd33daf53d931614c5a1f1b0f0209df7ba65b641cda65248fd9484ec6b94",
     "docs/evidence/2026-10-28-de14b2-live-restart-policy.md": "bf52efd58771c920f0517a5b6bc609417b56bee56a78e735212bcd127baa7baa",
     "docs/evidence/de14b3-definition-publication.md": "8728c98e034a584f0cc6f55983e1c82ce13632af04b7f2b27687905e2fe641d3",
     "docs/evidence/de14b4-orphan-missing-definition.md": "7aeb37069f8e707ea1a4ee70969216a8d5568aa836b5ce4ac21738b13f4fc127",
@@ -930,7 +930,7 @@
     "src/pipy_harness/native/model_operation_http.py": "8b68c6a17d59ba5b3da8ef3e05746430ec776ac35c1e84d6f3fdad73a24b4703",
     "src/pipy_harness/native/providers/system_one.py": "8f615260bac8375e16a584e94b46686f097c5979f0e42d0f69a38b4b66a59db5",
     "src/pipy_harness/native/model_operation_replies.py": "54a1531f1920e7a4a7288e987e262c993339d9356764869f83ba778a20b2f92c",
-    "src/pipy_harness/native/providers/openrouter_images.py": "441603fa1d633b94b78a7c2702c34f615b743699e12d3b7703a538bb6551d572"
+    "src/pipy_harness/native/providers/openrouter_images.py": "7a24fa292fba1f3c55bd19512b866341405b3918e447efc862e006e2407acd82"
   },
   "reference_sources": {
     "packages/durable/src/harness/tool.ts": "4f9e3f815cc02ff377fdfff3bc1192d7563a0ccf79bada390cd8b20d2b757852",

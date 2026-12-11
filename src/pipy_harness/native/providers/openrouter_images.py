@@ -130,15 +130,17 @@ class OpenRouterImages:
             )
             result = reply_object(LABEL, reply, secrets)
             # Pi sets the response id and the usage before it reads the
-            # choices, so a malformed choice keeps the billed usage.
-            response_id = result.get("id")
-            if isinstance(response_id, str):
-                refuse_echo(LABEL, response_id, secrets)
-                output["responseId"] = response_id
+            # choices, so a malformed choice keeps the billed usage; the
+            # usage goes first, so an echo in the id keeps it too (review
+            # round 1).
             usage = _usage(result.get("usage"), model.cost)
             if usage is not None:
                 refuse_echo(LABEL, usage, secrets)
                 output["usage"] = usage
+            response_id = result.get("id")
+            if isinstance(response_id, str):
+                refuse_echo(LABEL, response_id, secrets)
+                output["responseId"] = response_id
             blocks = _blocks(result.get("choices"))
             for block in blocks:
                 refuse_echo(LABEL, block, secrets)
