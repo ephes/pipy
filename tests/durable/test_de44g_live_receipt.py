@@ -84,6 +84,7 @@ def test_call_counts_add_up():
     assert [r["id"] for r in runs] == list(range(1, len(runs) + 1))
     assert VALUE["provider_calls_total"] == sum(r["provider_calls"] for r in runs)
     for name in PATHS:
+        assert type(VALUE["paths"][name]["run"]) is int, name
         (supplier,) = [r for r in runs if r["id"] == VALUE["paths"][name]["run"]]
         assert supplier["path"] == name
         assert supplier["provider_calls"] == VALUE["paths"][name]["provider_calls"]

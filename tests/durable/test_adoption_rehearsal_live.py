@@ -620,7 +620,8 @@ class Receipt:
         # the run that supplied it.
         assert [r.get("id") for r in before] == list(range(1, len(before) + 1))
         for name, facts in existing.get("paths", {}).items():
-            supplier = [r for r in before if r["id"] == facts.get("run")]
+            assert type(facts.get("run")) is int, f"{name} names no run id"
+            supplier = [r for r in before if r["id"] == facts["run"]]
             assert len(supplier) == 1, f"{name} names no run of the ledger"
             assert supplier[0].get("path") == name, f"{name} names another run"
             assert supplier[0].get("provider_calls") == facts.get("provider_calls")

@@ -1325,6 +1325,14 @@ account, request or session identifier.
   the committed answer in the store, the answers are one short line,
   and a reasoning row equal to the whole answer line is not a case
   worth more matching code.
+- *Review round 5 (three Warnings: one accepted, two disputed; the
+  last round).* A path's run must be an integer ID (writer and
+  validator). Disputed: the order checks count attempts, so a websocket
+  that fails to open before an SSE fallback would fail the run, not pass
+  it wrongly, and every live request went over the websocket; a hold
+  on an empty message or on a tool call announced only by
+  `response.output_item.added` would still fail the turn checks after
+  resume (a final answer with text, a successful tool result).
 - *Runs and budget.* 67 provider calls in seven runs, over the planned 40:
   29 went to four runs stopped by test defects (a hold that drained a
   websocket which stays open after its terminal event; an exact call list
