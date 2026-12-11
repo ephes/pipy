@@ -13,9 +13,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `PIPY_LIVE_PROVIDER=openai-codex`) runs the rehearsal's workflows once
   against the live provider with `PIPY_DURABLE_DEFAULT=1`: print, JSON,
   RPC, the ordinary SDK on SQLite and Memory, the terminal in a PTY, resume
-  after a SIGKILL cut, RPC clone and fork, a migrated session with reverse,
-  a live cancel mid-stream and a retry after an injected 503. Every mode
-  held live. The content-free receipt
+  after a SIGKILL cut, RPC clone and fork, a reopen in another process, a
+  migrated session with reverse, a live cancel mid-stream, a retry after an
+  injected 503, and one cache key per session on the wire (kept across
+  processes, new per child). Every mode held live. The content-free receipt
   `tests/fixtures/durable/de44g-live-receipt-v1.json` (no prompts, answers,
   credentials or identifiers; checked by `test_de44g_live_receipt.py`)
   records the outcomes, durable states, usage and every provider call,

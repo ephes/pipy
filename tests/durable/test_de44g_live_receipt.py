@@ -49,6 +49,7 @@ PATHS = {
         "rpc_new_store",
         "rpc_clone_answers",
         "rpc_fork_answers",
+        "print_reopen_by_id",
         "sdk_memory_ephemeral_with_tools",
     },
 }
@@ -122,3 +123,16 @@ def test_content_free():
     assert not re.search(
         r"(resp|req|sess|acct|user)[-_][A-Za-z]*\d[A-Za-z0-9]{6,}", TEXT
     )
+
+
+def test_cache_and_session_identity_on_the_wire():
+    """One cache key per session, kept across processes and new for each
+    child and ephemeral session; the session header carries it."""
+    states = VALUE["paths"]["clone_fork_memory"]["durable_states"]
+    classes = states["cache_key_classes"]
+    assert classes["K"] == classes["P"]
+    firsts = [classes[w][0] for w in "KLMN"]
+    assert len(set(firsts)) == 4 and 0 not in firsts
+    assert states["cache_key_kept_across_processes"] is True
+    assert states["cache_key_new_per_child_and_ephemeral_session"] is True
+    assert states["session_header_equals_cache_key"] is True

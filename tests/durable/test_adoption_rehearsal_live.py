@@ -113,14 +113,18 @@ fail = os.environ.get("PIPY_TEST_FAIL", "")
 TERMINAL = {"response.cancelled", "response.completed", "response.done",
     "response.failed", "response.incomplete", "error"}
 
-def note(word, after, items, transport, outcome):
-    # Content-free: the prompt's tag letter, the request's place and length
-    # (input items), the transport and what happened to the call.
+def note(word, after, items, transport, outcome, key=None, header=None):
+    # The prompt's tag letter, the request's place and length (input items),
+    # the transport, what happened to the call and, for a sent request, its
+    # cache key and session header. The keys stay in this private test
+    # directory; the receipt records only which requests share one.
     with closing(sqlite3.connect(root / "effects.sqlite", timeout=30)) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS calls (word TEXT, after INT, "
-            "items INT, transport TEXT, outcome TEXT, pid INT)")
-        db.execute("INSERT INTO calls VALUES (?, ?, ?, ?, ?, ?)",
-            (word, int(after), items, transport, outcome, os.getpid()))
+            "items INT, transport TEXT, outcome TEXT, pid INT, key TEXT, "
+            "header TEXT)")
+        db.execute("INSERT INTO calls VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (word, int(after), items, transport, outcome, os.getpid(), key,
+                header))
 
 def shape(body):
     items = [i for i in body.get("input") or () if isinstance(i, dict)]
@@ -164,7 +168,7 @@ class Stalled:
             close()
 
 def wrapped(transport, original):
-    def call(self, url, *, body, cancel_token=None, **kwargs):
+    def call(self, url, *, headers, body, cancel_token=None, **kwargs):
         word, after, items = shape(body)
         tag = (word, after, items, transport)
         marker = root / ("failed-" + word)
@@ -174,21 +178,35 @@ def wrapped(transport, original):
             raise codex.OpenAICodexHTTPStatusError(
                 "OpenAI Codex request failed with HTTP status 503.",
                 metadata={"http_status": 503})
-        note(*tag, "sent")
-        result = original(self, url, body=body, cancel_token=cancel_token, **kwargs)
+        try:
+            result = original(self, url, headers=headers, body=body,
+                cancel_token=cancel_token, **kwargs)
+        except BaseException:
+            # Not opened: no request reached the provider.
+            note(*tag, "not-opened")
+            raise
+        # Opened: the request goes out (a websocket sends it on its first
+        # read).
+        session = headers.get("session-id") or headers.get("session_id")
+        note(*tag, "sent", body.get("prompt_cache_key"), session)
         events = result.event_stream if transport == "sse" else result
         if hold and word == hold and after:
             # The whole live answer, up to its terminal event (a websocket
-            # stays open after it).
-            received = []
+            # stays open after it); only a completed answer is held.
+            received, last = [], None
             for event in events:
                 received.append(event)
-                if getattr(event, "get", dict().get)("type") in TERMINAL:
+                kind = getattr(event, "get", dict().get)("type")
+                if kind in TERMINAL:
+                    last = kind
                     break
-            note(*tag, "held")
-            say("inflight", word=word)
-            if command() != "release":
-                threading.Event().wait()
+            if last in ("response.completed", "response.done"):
+                note(*tag, "held")
+                say("inflight", word=word)
+                if command() != "release":
+                    threading.Event().wait()
+            else:
+                note(*tag, "hold-incomplete")
             events = iter(received)
         elif stall and word == stall:
             events = Stalled(events, cancel_token, tag)
@@ -278,9 +296,13 @@ def tui_turn(child: TuiChild, ready: int, text: str) -> int:
     return child.wait_for(test_tui_process.READY, after=submitted, timeout=WAIT)
 
 
-def answered(word: str, text: str) -> bool:
-    text = text.lower()
-    return f"done-{word}".lower() in text or f"done, hyphen, {word}".lower() in text
+def answered(word: str, lines: list[str]) -> bool:
+    """A shown answer line with ``word``'s marker, not its prompt line."""
+    markers = (f"done-{word}".lower(), f"done, hyphen, {word}".lower())
+    return any(
+        any(m in line.lower() for m in markers) and "only:" not in line
+        for line in lines
+    )
 
 
 def calls(root: Path) -> list[tuple[str, int, str, str]]:
@@ -289,6 +311,47 @@ def calls(root: Path) -> list[tuple[str, int, str, str]]:
         return []
     with closing(sqlite3.connect(path)) as db:
         return list(db.execute("SELECT word, after, transport, outcome FROM calls"))
+
+
+def cache_keys(root: Path) -> dict[str, list[int]]:
+    """Per tag, the cache-key class of each sent request (0 for none, then
+    1, 2, ... in order of first use) and whether the session header carried
+    the same key; the keys themselves stay in the test directory."""
+    with closing(sqlite3.connect(root / "effects.sqlite")) as db:
+        rows = list(
+            db.execute("SELECT word, key, header FROM calls WHERE outcome = 'sent'")
+        )
+    classes: dict[str, int] = {}
+    by_word: dict[str, list[int]] = {}
+    for word, key, header in rows:
+        assert header in (None, key), "session header differs from the cache key"
+        label = 0 if key is None else classes.setdefault(key, len(classes) + 1)
+        by_word.setdefault(word, []).append(label)
+    return by_word
+
+
+def turns(messages: list[dict]) -> list[dict[str, Any]]:
+    """Each user turn: its successful and failed tool results and its last
+    assistant row's stop reason and whether it has text."""
+    result: list[dict[str, Any]] = []
+    for message in messages:
+        if message["role"] == "user":
+            result.append({"ok": 0, "errors": 0, "stop": None, "text": False})
+        elif result and message["role"] == "toolResult":
+            result[-1]["errors" if message.get("isError") else "ok"] += 1
+        elif result and message["role"] == "assistant":
+            result[-1]["stop"] = message.get("stopReason")
+            result[-1]["text"] = bool(rpc_texts([message]))
+    return result
+
+
+def assert_answered(turn: dict[str, Any], *, tool: bool) -> None:
+    """The turn ended with a successful answer, after a successful tool call
+    when it asked for one."""
+    assert turn["stop"] == "stop" and turn["text"], turn
+    assert turn["errors"] == 0, turn
+    if tool:
+        assert turn["ok"] >= 1, turn
 
 
 def resent_once(root: Path, word: str) -> bool:
@@ -424,11 +487,31 @@ def final_reopen(
     return keys, listed, stats
 
 
+# The receipt's path of each live test.
+PATH_OF = {
+    "test_live_fresh_store_handed_forward": "fresh_store",
+    "test_live_migrated_session_handed_back": "migrated_session",
+    "test_live_clone_fork_and_memory": "clone_fork_memory",
+}
+
+
 class Receipt:
-    """The content-free facts of one live run."""
+    """The content-free facts of the live runs. A passing run replaces its
+    path's facts; every run, a failed one too, is added to ``runs`` with its
+    provider calls, so the budget counts them all."""
 
     def __init__(self) -> None:
         self.paths: dict[str, dict[str, Any]] = {}
+        self.runs: list[dict[str, Any]] = []
+
+    def run(self, test: str, root: Path, passed: bool) -> None:
+        self.runs.append(
+            {
+                "path": PATH_OF[test],
+                "provider_calls": len(provider_calls(root)),
+                "result": "pass" if passed else "failed",
+            }
+        )
 
     def path(self, name: str, root: Path, **facts: Any) -> None:
         records = calls(root)
@@ -460,9 +543,14 @@ class Receipt:
         if target.exists():
             existing = json.loads(target.read_text())
         paths = {**existing.get("paths", {}), **self.paths}
-        # Hand-kept sections (runs, findings) stay as they are.
+        runs = [*existing.get("runs", []), *self.runs]
+        # Hand-kept sections (findings, not_live) stay as they are.
         value = {
+            "findings": [],
+            "not_live": {},
             **existing,
+            "runs": runs,
+            "provider_calls_total": sum(r["provider_calls"] for r in runs),
             "schema_version": 1,
             "slice": "DE44g-live",
             "provider": PROVIDER,
@@ -474,13 +562,15 @@ class Receipt:
             "provider_calls": sum(p["provider_calls"] for p in paths.values()),
         }
         target.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n")
+        self.paths.clear()
+        self.runs.clear()
 
 
 RECEIPT_FACTS = Receipt()
 
 
 @pytest.fixture
-def live(tmp_path, monkeypatch):
+def live(tmp_path, monkeypatch, request):
     tmp_path = tmp_path.resolve()
     for name in ("home", "config", "state"):
         (tmp_path / name).mkdir()
@@ -492,7 +582,12 @@ def live(tmp_path, monkeypatch):
     monkeypatch.setattr(rehearsal_module, "PROGRAM", PROGRAM)
     monkeypatch.setattr(test_tui_process, "ROWS", 200)
     assert (AUTH / "openai-codex.json").exists(), "no openai-codex credentials"
+    failed = request.session.testsfailed
     yield tmp_path, workspace
+    passed = request.session.testsfailed == failed
+    RECEIPT_FACTS.run(request.node.originalname, tmp_path, passed)
+    if not passed:
+        RECEIPT_FACTS.paths.clear()
     RECEIPT_FACTS.write()
 
 
@@ -618,7 +713,7 @@ def test_live_fresh_store_handed_forward(live):
     painted = [once(lines, SENTINEL)]
     painted += [once(lines, tags[w]) for w in "BCDEFG"]
     assert painted == sorted(painted)
-    tui_answered = answered("G", "\n".join(lines))
+    tui_answered = answered("G", lines)
 
     # 7. RPC: H is aborted mid-stream (live cancel). RPC answers ``abort``
     #    once the run's cleanup has retired, after its ``agent_end``
@@ -668,6 +763,13 @@ def test_live_fresh_store_handed_forward(live):
     }
     results = tool_results(messages)
     aborted = [m for m in assistants(messages) if m.get("stopReason") == "aborted"]
+    # Each turn answered after a successful tool call; D's turn is E's run,
+    # H was aborted before any answer.
+    by_word = dict(zip("ABCDEFGH", turns(messages), strict=True))
+    for word in "ABCEFG":
+        assert_answered(by_word[word], tool=True)
+    assert by_word["D"]["stop"] is None
+    assert by_word["H"]["stop"] in (None, "aborted") and by_word["H"]["ok"] == 0
     assert stores(root) == [store]
     assert not list(root.rglob("*.jsonl"))
     assert_private(root, store, *diagnostics)
@@ -684,7 +786,7 @@ def test_live_fresh_store_handed_forward(live):
             "json_kill_switch_recovery": "pass",
             "sdk_sqlite_exact_open": "pass",
             "tui_reopen": "pass",
-            "rpc_cancel_mid_stream": "pass" if aborted else "cancelled, no aborted row",
+            "rpc_cancel_mid_stream": "pass",
             "completed_reopen": "pass",
         },
         durable_states=dict(
@@ -836,9 +938,11 @@ def test_live_migrated_session_handed_back(live):
     assert len(users) == 6  # A–E and R
     calls_before_reverse = provider_calls(root)
     assert resent_once(root, "B")
-    # R was answered after its retry.
-    (last_user,) = [i for i, m in enumerate(messages) if m is users[-1]]
-    assert assistants(messages[last_user:])
+    # Each turn answered after a successful tool call, R after its retry.
+    by_word = dict(zip("ABCDER", turns(messages[len(imported) :]), strict=True))
+    for word in "ABCDE":
+        assert_answered(by_word[word], tool=True)
+    assert_answered(by_word["R"], tool=False)
     # JSON's answers carry the committed samples.
     final_usage = usage_tuples(messages)
     position = 0
@@ -942,21 +1046,69 @@ def test_live_clone_fork_and_memory(live):
         child.close()
     assert code == 0 and SENTINEL not in err, err
     assert provider_calls(root) == ["K", "L", "M"]
+
+    # The parent reopened by ID in another process answers P.
+    code, out, err = run(
+        root,
+        workspace,
+        [
+            "-p",
+            "--session",
+            parent["sessionId"],
+            *TOOLS,
+            "--no-tools",
+            prompt("P", tool=False),
+        ],
+    )
+    assert code == 0 and out.strip(), err
     parent_texts = viewer_texts(Path(parent["sessionFile"]), workspace)
     clone_texts = viewer_texts(Path(clone["sessionFile"]), workspace)
     fork_texts = viewer_texts(Path(fork["sessionFile"]), workspace)
-    assert parent_texts[0] == prompt("K", tool=False) and len(parent_texts) == 2
-    assert clone_texts[:2] == parent_texts and len(clone_texts) == 4
+    assert parent_texts[0] == prompt("K", tool=False) and len(parent_texts) == 4
+    assert parent_texts[2] == prompt("P", tool=False)
+    assert clone_texts[:2] == parent_texts[:2] and len(clone_texts) == 4
     assert fork_texts[-2] == prompt("M", tool=False)
     assert len(stores(root)) == 3
+    for path, words in (
+        (parent["sessionFile"], "KP"),
+        (clone["sessionFile"], "KL"),
+        (fork["sessionFile"], "M"),
+    ):
+        messages = [
+            r
+            for r in viewer_rpc(
+                root, Path(path), workspace, [{"id": "m", "type": "get_messages"}]
+            )
+            if r.get("type") == "response"
+        ][0]["data"]["messages"]
+        shown = turns(messages)[-len(words) :]
+        for turn in shown:
+            assert_answered(turn, tool=False)
 
     # The ordinary SDK's ephemeral session: Memory, with the built-in tools.
     snapshot = sdk(root, workspace, ["sdk-memory", prompt("N")])
-    memory_tools = [m[0] for m in snapshot["messages"]].count("AgentToolResultMessage")
+    kinds = [m[0] for m in snapshot["messages"]]
+    memory_tools = kinds.count("AgentToolResultMessage")
     assert snapshot["turns"] == 1 and memory_tools >= 1
+    assert kinds[-1] == "AgentAssistantMessage" and snapshot["messages"][-1][1]
     assert snapshot["usage"]["output"] > 0
     assert len(stores(root)) == 3
-    assert provider_calls(root)[3:5] == ["N", "N+"]
+    assert provider_calls(root)[4:6] == ["N", "N+"]
+
+    # Cache and session identity on the wire: one cache key per session,
+    # kept across processes (P reopens K's store) and new for each child and
+    # for the ephemeral session; the session header carries the same key
+    # (``cache_keys`` checks it).
+    keys = cache_keys(root)
+    assert all(label > 0 for labels in keys.values() for label in labels), keys
+    assert keys["K"] == keys["P"]
+    distinct = {keys["K"][0], keys["L"][0], keys["M"][0], keys["N"][0]}
+    assert len(distinct) == 4 and set(keys["N"]) == {keys["N"][0]}, keys
+    with closing(sqlite3.connect(root / "effects.sqlite")) as db:
+        (first_key,) = db.execute(
+            "SELECT key FROM calls WHERE word = 'K' AND outcome = 'sent'"
+        ).fetchone()
+    key_is_session_id = first_key == parent["sessionId"]
 
     RECEIPT_FACTS.path(
         "clone_fork_memory",
@@ -965,12 +1117,18 @@ def test_live_clone_fork_and_memory(live):
             "rpc_new_store": "pass",
             "rpc_clone_answers": "pass",
             "rpc_fork_answers": "pass",
+            "print_reopen_by_id": "pass",
             "sdk_memory_ephemeral_with_tools": "pass",
         },
         durable_states={
             "identities": 3,
             "fork_message_count_after_answer": fork_after["messageCount"],
             "memory_store_files": 0,
+            "cache_key_classes": {w: keys[w] for w in "KLMPN"},
+            "cache_key_kept_across_processes": True,
+            "cache_key_new_per_child_and_ephemeral_session": True,
+            "cache_key_is_the_public_session_id": key_is_session_id,
+            "session_header_equals_cache_key": True,
         },
         tool_results=memory_tools,
         requests=len(provider_calls(root)),

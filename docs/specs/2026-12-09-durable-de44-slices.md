@@ -1226,7 +1226,8 @@ account, request or session identifier.
   the live request); completed reopen; reverse; afterwards `-c` asks for
   the legacy choice and the retained store refuses a writer. RPC clone and
   fork of a tool-free store, each child answering under its own identity,
-  and the ordinary SDK's ephemeral Memory session with one `ls` call.
+  the parent reopened by ID in another process (print), and the ordinary
+  SDK's ephemeral Memory session with one `ls` call.
   Every mode that sent a prompt ran one `ls` call (the steered D and E
   shared one run).
 - *Transport.* No profile or HTTP client is injected: the ordinary Codex
@@ -1239,6 +1240,17 @@ account, request or session identifier.
   cancelled, and inject a 503 before sending. A held answer is charged by
   the provider and never committed, so resume sends that request again:
   each cut cost one extra call, as DE17 says.
+- *Cache and session identity on the wire.* Every request carried a
+  `prompt_cache_key`, and its session header the same value. One key per
+  session: the parent's key is the same in the RPC process and in the
+  later print process; the clone, the fork and the ephemeral session each
+  get a new one. The key is the durable store's provider session ID
+  (`_provider_session`: a random ID stored once in the provider document
+  at the first prepare, as Pi durable keeps its own), not the public
+  session ID, so a migrated session's first durable request uses a new
+  cache key where the legacy executor used the tree's ID (one cache miss;
+  recorded, not changed). Cached prompt tokens are read on later requests
+  of every path (receipt usage).
 - *Finding DE44g-L1 (fixed here, small and local).* Every live answer of the
   reasoning model records the level its request asked for
   (`thinking_level`, U50); the native session record had no
@@ -1248,7 +1260,8 @@ account, request or session identifier.
   rehearsal never saw it. `session_tree` now writes and reads Pi's
   `thinkingLevel` on assistant messages beside `providerThinkingLevel`
   (the ordinary loop does not set `thinking_level`, so the trees it
-  writes are unchanged; replay reads neither field). Tests:
+  writes are unchanged; replay never reads `thinkingLevel`, while Anthropic
+  replay keeps reading `providerThinkingLevel`). Tests:
   `test_legacy_reverse_export.py::test_a_requested_thinking_level_is_exported_losslessly`
   (Memory and SQLite) and
   `test_native_session_tree_core.py::test_requested_thinking_level_round_trips_in_the_tree`,
@@ -1257,7 +1270,21 @@ account, request or session identifier.
   `agent_end` before the `abort` response and the run keeps the prompt
   without an assistant row (DE43c4). Live answers vary: the receipt records
   structure (counts, keys, usage sums, bindings), not text.
-- *Runs and budget.* 61 provider calls in six runs, over the planned 40:
+- *Review round 1 (gpt-6.2-sol, five Warnings, all accepted).* The
+  wrapper counted a request before its transport opened (now recorded
+  once opened; a failed open is `not-opened`) and held an answer without
+  checking that it completed (now only after `response.completed` or
+  `response.done`, else the step fails); the receipt writer did not keep
+  the run ledger the validator requires (it now appends every run, a
+  failed one too, and keeps the hand-written findings); three checks could
+  pass without the result (a terminal answer marker matching its own
+  prompt line, a retry answered by a failed row, tool results counted in
+  aggregate; each turn now needs a successful tool result and a final
+  `stop` answer with text, which the retained stores of the fresh and
+  migrated runs also pass); the wire-level cache and session identity was
+  not evidenced (added with one more clone, fork and reopen run); and the
+  docs said replay reads neither thinking field.
+- *Runs and budget.* 67 provider calls in seven runs, over the planned 40:
   29 went to four runs stopped by test defects (a hold that drained a
   websocket which stays open after its terminal event; an exact call list
   where a steered run made two tool rounds; a terminal wait for an answer
@@ -1265,7 +1292,9 @@ account, request or session identifier.
   `abort`), each fixed in the test. To stay near the budget, the fresh
   path's completed reopen and the migrated path's reverse (with its
   checks) ran afterwards on the retained stores of the last runs (no
-  provider call); the receipt marks both as continuations.
+  provider call); the receipt marks both as continuations. The seventh
+  run (6 calls) replaced the first clone and fork run to add the reopen
+  and the cache-key evidence.
 - *Not live.* A provider failure that triggers the retry (injected);
   streamed text on screen (answers appear when committed, DE44f limit 4).
   Other providers' live paths stay an explicit limit (offline wire per
