@@ -816,15 +816,16 @@ it, after the ordinary MCP discovery activated it for a `deferred` server;
 a deferred tool is bound when that `tool_search` can load it (the
 ordinary `loadable_tools`). A tool named `tool_search` of an SDK caller or
 an extension (also a `hidden` one) owns the name, so the built-in is not
-bound. A server with `codemode` tools, for which the ordinary session
-activates code mode (`autoEnableCodemode`, the default, while the
-`codemode` built-in extension is on, the filters keep `codemode` and no
-other tool owns the name), refuses `codemode`, decided without the
-runtime probe; with `autoEnableCodemode: false` or `--exclude-tools
-codemode` its code-mode tools stay unreachable, as in the ordinary
-session, and are not bound, unless `tool_search` could load them (a
-deferred server beside them, or `--tools tool_search`), which refuses
-`codemode` naming them (exclude them with `--exclude-tools`). With any extension or MCP tool the selected built-in tools are
+bound. Code mode is bound where the ordinary session registers it
+(DE38c1, [below](#durable-code-mode-in-the-hosts-de38c1)): a selection
+naming `codemode`, or a server with `codemode` tools while
+`autoEnableCodemode` is on; then the code-mode tools are bound for
+scripts. With `autoEnableCodemode: false` or `--exclude-tools codemode`
+they stay unreachable, as in the ordinary session, and are not bound,
+unless `tool_search` could load them (a deferred server beside them, or
+`--tools tool_search`), which refuses `codemode` naming them (the
+durable `tool_search` loads deferred tools only; exclude them with
+`--exclude-tools`). With any extension or MCP tool the selected built-in tools are
 registry tools of a first `pipy.builtin` extension, which also carries the
 ordinary system prompt as a prompt section (with an agent the generation
 offers the registry's tools only and sends the agent's prompt), and the
@@ -874,9 +875,8 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   ran with extension or MCP tools refuses (see the limits); a tool result
   is exported without its structured content, which Pi leaves out of the
   message it stores.
-- **Refused by name before any write:** `codemode` in `--tools` or the
-  `defaultTools` setting, or activated for a code-mode MCP server (durable
-  code mode waits for DE36), an activated
+- **Refused by name before any write:** code mode under `codemode.mode`
+  `"only"` (`codemode`), an activated
   extension that registers hooks (`extension_hooks`; the durable routes
   take only tools from extensions), MCP resource tools the selection
   declares or `tool_search` can load (`mcp_resources`; exclude
@@ -1437,9 +1437,10 @@ optionally after Pi's options line
 (`// @options: {"max_output_tokens": ..., "timeout_ms": ...}`); the
 script calls the conversation's callable tools as `tools.<name>(args)` and
 the discovery helpers. The tool is model-only (`callers=("model",)`) and
-replay-safe. Nothing installs it: codemode stays opt-in, and the modules
-import no `wasmtime` (a host without the runtime gets the sandbox's
-failure as the script's result). `CodemodeToolOptions` take the
+replay-safe. The durable hosts install it since DE38c1
+([below](#durable-code-mode-in-the-hosts-de38c1)); the modules import no
+`wasmtime` (a runtime that fails after the host's probe gives the
+sandbox's failure as the script's result). `CodemodeToolOptions` take the
 namespaces, the section's token budget, the runtime paths, the limits and
 the host's declared globals ([below](#declared-host-globals-de38a1)).
 
@@ -1952,6 +1953,76 @@ reopened SQLite, each resumed twice; three historical mismatches on
 both; declared failures and refusals, seven note cases and a cut output
 through the guest on Memory and SQLite). See the
 [work order](specs/2026-12-09-durable-de38-slices.md#de38b6-decisions-2026-12-11).
+
+## Durable code mode in the hosts (DE38c1)
+
+The durable hosts install durable code mode as one unit
+(`durable_codemode.codemode_unit`, Pi durable `createCodemodeExtension`):
+the `codemode` tool, its two hidden model tools and the `codemode`
+section, after the extension and MCP tools and before `tool-search`.
+Scripts get the five `models` functions, answered from the host's model
+catalog (`TypedModelCatalog` over `ProviderCatalogState`, DE38a2) and run
+through its native transports (`host_model_operations`, DE38b2/b3); the
+tool's description then names them (Pi `codemodeDescription(models)`,
+another revision of the `codemode` tool). The MCP servers' namespaces
+(`mcp__<server>`) group their tools for the section and `search_tools`.
+
+- **When.** The explicit hosts (`pipy durable start`, `resume`, `tui`,
+  `rpc`) install it when an MCP tool is reachable only from scripts
+  (`codemode` exposure) while `autoEnableCodemode` and the `codemode`
+  built-in extension are on, as they install `tool-search` for a
+  deferred tool. The ordinary routes under `PIPY_DURABLE_DEFAULT=1`
+  install it where the ordinary session registers its code mode: the
+  selection names `codemode` (`--tools`, a `+codemode` modifier,
+  `defaultTools`; a pattern such as `*` does not) or a `codemode` server
+  activates it (`autoEnableCodemode`), the built-in extension is on and
+  the filters keep it; the ordinary SDK only with
+  `codemode=CodemodeOptions(...)`. With code mode the ordinary routes
+  also bind the code-mode and deferred tools the filters keep, which
+  scripts reach. `--no-tools` installs nothing and probes nothing.
+- **Models off.** `CodemodeOptions(models=False)` (SDK) or
+  `CodemodeChoice(models=False)` (`open_host_agent`) installs the tool
+  without the `models` functions, their hidden tools and their
+  description; no catalog or operations port is built.
+- **Not installed.** A workspace tool named `codemode`,
+  `pi_codemode__models_classify` or `pi_codemode__models_generate_images`,
+  or an extension named `codemode`, keeps its name and the unit is not
+  installed (`pipy: codemode is not installed: the workspace already has
+  ...`), decided before any probe or port. Without the optional runtime
+  the ordinary session's probe fails and nothing is installed
+  (`pipy: codemode unavailable: ...`), so the model is offered no
+  `codemode` and no script can reach a provider; a runtime that fails
+  after the probe ends the script before its first call.
+  `codemode.mode: "only"` refuses `codemode` on the ordinary routes (the
+  durable unit offers the other tools to the model too).
+- **Hidden.** The two internal tools are in no model declaration, not in
+  `tools`, `ALL_TOOLS`, `search_tools`, `describe_tool` or the prompt
+  section; they are in the store's catalog (implementations
+  `pi.codemode.models.classify`, `pi.codemode.models.generateImages`).
+- **The catalog belongs to the store.** Installing, removing or
+  switching `models` changes the bound catalog, so a store created with
+  code mode and opened without it (runtime gone, `models=False`,
+  `autoEnableCodemode` off), or a store created before DE38c1 that a code
+  mode server now changes, follows the existing refusal (`incompatible`
+  on the explicit hosts, `tools` on the ordinary routes) before any
+  provider call.
+- **MCP exposure.** An MCP tool port remembers the exposure it was
+  published with (`McpToolPort.mcp_exposure`), so a tool bound without its
+  server's configuration keeps `codemode` apart from `deferred`.
+
+Tests: `tests/durable/test_durable_codemode_host.py` (explicit host:
+code-mode server, auto-enable off, built-in extension off, models off,
+missing runtime, name and extension collisions, mixed
+direct/deferred/codemode/hidden exposures, the port-only exposure,
+`--no-tools`; a script through `pipy durable start` and `pipy durable
+rpc` with the injected catalog and classifier, reopened on SQLite with
+nothing rerun; another catalog refused before a provider call; a missing
+or failing runtime makes no provider call; ordinary routes: `--tools
+read,codemode` without MCP continued by a second print, `defaultTools`,
+auto-enable on and off, missing runtime, `codemode.mode: "only"`,
+`--no-tools`, an extension `codemode`; the SDK with and without
+`CodemodeOptions`, `models=False` and `mode="only"`). See the
+[work order](specs/2026-12-09-durable-de38-slices.md#de38c1-decisions-2026-12-11).
 
 ## The durable codemode store (DE37a)
 

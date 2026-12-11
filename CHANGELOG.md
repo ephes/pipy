@@ -138,6 +138,26 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- The durable hosts install durable code mode (DE38c1, Pi durable's
+  `createCodemodeExtension` and `codemodeDescription(models)`): under
+  `PIPY_DURABLE_DEFAULT=1` the ordinary routes (`pipy -p`, `--mode json`,
+  `--mode rpc`, the ordinary SDK with `codemode=CodemodeOptions(...)`)
+  install the `codemode` tool where the ordinary session registers code
+  mode (`--tools ...,codemode`, `defaultTools`, or an MCP server with
+  `codemode` tools while `autoEnableCodemode` is on), and `pipy durable
+  start`/`resume`/`tui`/`rpc` install it for such a server. Scripts get
+  the five `models` functions from the host's model catalog and native
+  transports, and the tool's description names them;
+  `CodemodeOptions(models=False)` leaves them out. Without the optional
+  runtime nothing is installed (`codemode unavailable: ...`); a workspace
+  tool or extension with one of the unit's names keeps it and the unit is
+  not installed; `codemode.mode: "only"` refuses `codemode`. The two
+  hidden model tools appear in no declaration, listing, search or
+  prompt. An MCP tool port keeps the exposure it was published with, so
+  a code-mode tool bound without its server's configuration stays
+  reachable only from scripts. See
+  `docs/durable-tools.md#durable-code-mode-in-the-hosts-de38c1`.
+
 - OpenRouter image generation for codemode's `models.generate_images`
   (DE38b3, pi-ai's `openrouter-images` API): the built-in typed catalog
   has four OpenRouter image rows (`black-forest-labs/flux.2-pro`,

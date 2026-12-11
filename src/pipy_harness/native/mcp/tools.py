@@ -713,6 +713,7 @@ class McpToolPort:
         )
         self._server = server
         self._tool = str(tool["name"])
+        self._exposure = exposure
         self._timeout_ms = timeout_ms
         self._get_caller = get_caller
         self._readable_resources = readable_resources
@@ -731,6 +732,13 @@ class McpToolPort:
         """The tool's name on its server."""
 
         return self._tool
+
+    @property
+    def mcp_exposure(self) -> str:
+        """The MCP exposure the port was published with (``codemode`` and
+        ``deferred`` both declare ``deferred``; DE38c1 keeps them apart)."""
+
+        return self._exposure
 
     @property
     def label(self) -> str:

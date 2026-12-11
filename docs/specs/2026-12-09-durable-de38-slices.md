@@ -10,7 +10,8 @@ assigns implementation and evidence. DE38a1 is done
 ([decisions](#de38b3-decisions-2026-12-11)), DE38b4 is done on its branch
 ([decisions](#de38b4-decisions-2026-12-11)), DE38b5 is done on its branch
 ([decisions](#de38b5-decisions-2026-12-11)), DE38b6 is done on its branch
-([decisions](#de38b6-decisions-2026-12-11)); the other slices are OPEN.
+([decisions](#de38b6-decisions-2026-12-11)), DE38c1 is done on its branch
+([decisions](#de38c1-decisions-2026-12-11)); DE38c2 is OPEN.
 See the [DE38 work order](2026-10-19-durable-execution-plan.md#milestone-c-full-workflows-python-codemode-and-host-facilities),
 [P39 gap](2026-11-30-durable-parity-gap.md), [evidence ledger](2026-10-19-durable-execution-evidence.md#parity-status)
 and [DE35 handoff](2026-12-08-durable-de35-slices.md#how-de36de38-follow-on-de35).
@@ -82,7 +83,7 @@ assignment and starts OPEN.
 | DE38b4 | Execution usage in the nested receipt and conversation ledger | DE24/25 keyed settlement, b1 result contract | Done (branch `durable-de38b4-1211`) |
 | DE38b5 | Route the two paid globals to hidden children, with shared admission, concurrent owned-child dispatch and cancellation | a1, b1, b4, DE36, DE37 result mapping | Done (branch `durable-de38b5-1211`) |
 | DE38b6 | Recovery cuts, call details and generated-image note through the real guest | b5, DE37 atomic result and output | Done (branch `durable-de38b6-1211`) |
-| DE38c1 | Durable host installation, MCP exposure and product options | a2, b2, b3, b6, DE34d | OPEN |
+| DE38c1 | Durable host installation, MCP exposure and product options | a2, b2, b3, b6, DE34d | Done (branch `durable-de38c1-1211`) |
 | DE38c2 | Pinned comparison, capability documentation and P39 evidence | all above, integrated DE37 | OPEN |
 
 Land a1 then a2. b2, b3 and b4 can proceed independently from b1 with
@@ -1406,6 +1407,114 @@ Limits: the note's text keeps Pi's `models.generateImages()` spelling
 (decision 1); a SIGKILL inside a slot wait and between admission and
 settlement stay DE38b5's tests; the cut copies on Memory stand in for a
 process death, which Memory cannot survive in operation.
+
+## DE38c1 decisions (2026-12-11)
+
+DE38c1 delivers decision 9 and the host halves of decisions 4, 5 and 7:
+the unit (`durable_codemode.py`: `codemode_unit`, `explicit_wanted`,
+`model_services`, `CodemodeChoice`), its installation in
+`durable_host_agent.open_host_agent`, the ordinary routes' selection
+(`ordinary_catalog.py`), the SDK option (`CodemodeOptions.models`,
+`product_durable.py`), the public instructions
+(`codemode_tool.MODELS_DESCRIPTION`, `CODEMODE_MODELS_TOOL`,
+`MODELS_REVISION`; Pi `codemodeDescription(models)`) and the MCP port's
+exposure (`McpToolPort.mcp_exposure`). Decisions the worker took:
+
+1. **One unit, one place.** `open_host_agent` installs the unit after the
+   extension and MCP groups and before `tool-search` for both host kinds;
+   who wants it differs. The explicit hosts follow their `tool-search`
+   rule (decision 9's "MCP auto-enable"): an MCP tool reachable only from
+   scripts while `autoEnableCodemode` and the `codemode` built-in
+   extension are on. They read no `defaultTools` (they bind every
+   built-in), so their explicit selection is the ordinary routes' and
+   the SDK's. The ordinary routes decide as the ordinary session
+   registers code mode: a named selection (`--tools`, a modifier,
+   `defaultTools`) or a `codemode` server with `autoEnableCodemode`, the
+   built-in extension on (the SDK: its `codemode` option), the filters
+   keeping it, no other tool owning the name. A pattern such as `*` does
+   not install it (DE44l's no-probe rule for patterns stays; limit 1).
+2. **The host's services by default, injected in tests.** `model_services`
+   builds `TypedModelCatalog` and `host_model_operations` over one
+   `ProviderCatalogState` of the process environment when the unit is
+   installed (DE38a2 decision 1, DE38b1 decision 1); with `models` off
+   nothing is built. Tests replace the function: no live call.
+3. **Workspace precedence, reported, nothing partial.** A tool named
+   `codemode` or one of the two internal names, or an extension named
+   `codemode` (which `Registry.install` would replace), keeps its place;
+   the unit is not installed and one notice says why, before the runtime
+   probe or any port. On the ordinary routes a tool named `codemode`
+   already owns the name (DE44l round 3), so the selection does not want
+   the built-in at all.
+4. **The runtime probe decides, as in the ordinary session.** The unit
+   is installed only when `selftest.availability()` passes; otherwise the
+   probe's warning (`codemode unavailable: ...`) goes to the host's
+   notices and no `codemode` is offered, so no script runs and no paid
+   call can be made. A runtime that fails after the probe ends the
+   script before the guest's first call (the sandbox failure). The
+   explicit selection is dropped the same way (Pi's coding agent too
+   registers no tool without its runtime).
+5. **Public instructions.** With the `models` functions the tool's
+   description inserts `MODELS_DESCRIPTION` (Pi's in Python spelling,
+   with the `.submit` form and the limit of four) after the globals, as
+   Pi's `codemodeDescription(models)`. The two descriptions have two
+   revisions (`REVISION` unchanged for the tool without models), so the
+   recovery catalog tells them apart. No module version bump: the start,
+   journal and guest protocol are unchanged.
+6. **`codemode.mode: "only"` refuses.** Pi durable has no mode; the
+   coding agent's `only` hides the other tools from the model. A durable
+   unit would offer them, so the ordinary routes and the SDK refuse
+   `codemode` by name (DE44l's "refused, not approximated"). The
+   explicit hosts never read the setting.
+7. **Code-mode and deferred tools for scripts.** With the unit, the
+   ordinary routes also keep the tools the ordinary filters keep
+   registered that only scripts reach (`codemode` exposure, deferred
+   tools without `tool_search`). The ordinary system prompt lists the
+   ordinary `codemode` port (`CodemodeTool`), as the ordinary session
+   lists its built-in.
+8. **The port keeps its MCP exposure.** `McpToolPort.mcp_exposure` is the
+   exposure the port was published with, and `mcp_tool(port)` uses it
+   when the host passes none, so the port-only path no longer turns
+   `codemode` into `deferred` (decision 9).
+9. **The saved catalog.** The unit and the `models` switch are part of
+   the bound catalog, so a store created with code mode and opened
+   without it (or the reverse, also a store from before DE38c1 that a
+   code-mode server now changes) follows the existing compatibility
+   refusal before any provider call; nothing new is needed.
+10. **DE44h.** DE44l limit 4's "codemode and code-mode MCP tools" is
+    lifted; `codemode.mode: "only"` and patterns stay unbound (limits).
+
+### Acceptance and the native tests
+
+All in `tests/durable/test_durable_codemode_host.py` (injected catalog
+and fake classifier of `test_codemode_model_calls.py`; real MCP child
+process; the real guest where a script runs).
+
+| Acceptance (c1) | Native test |
+| --- | --- |
+| explicit selection without MCP | `test_an_explicit_selection_without_mcp_runs_a_script` (JSON route, `--no-mcp --tools read,codemode`, a script, continued by a second print), `test_a_default_tools_setting_with_codemode_binds_it`, `test_the_sdk_codemode_option_with_models_off` |
+| MCP codemode-only auto-enable | `test_a_code_mode_server_installs_the_unit_with_its_model_tools`, `test_a_code_mode_server_auto_enables_codemode` |
+| auto-enable off | `test_auto_enable_off_installs_no_codemode`, `test_auto_enable_off_binds_no_codemode_on_the_ordinary_route`, `test_the_codemode_builtin_extension_off_installs_no_codemode` |
+| mixed direct/deferred/hidden | `test_mixed_exposures_bind_as_declared`, `test_the_port_only_path_keeps_the_code_mode_exposure` |
+| optional WASI runtime missing | `test_a_missing_runtime_installs_no_codemode_and_says_so`, `test_a_missing_runtime_drops_an_explicit_selection`, `test_a_missing_runtime_cannot_reach_a_provider`, `test_a_runtime_that_fails_at_run_time_makes_no_provider_call` |
+| name collisions | `test_a_workspace_tool_keeps_its_name_and_the_unit_is_not_installed` (`codemode`, an internal name), `test_an_extension_named_codemode_keeps_its_place`, `test_an_extension_codemode_tool_wins_over_the_selection` |
+| models off | `test_models_off_keeps_codemode_without_models`, `test_the_sdk_codemode_option_with_models_off` |
+| tools disabled | `test_no_tools_binds_no_codemode`, `test_tools_disabled_bind_no_codemode_on_the_ordinary_route` |
+| a script through headless and RPC, SQLite reopened | `test_a_script_runs_through_headless_and_the_reopen_reruns_nothing`, `test_a_script_runs_through_rpc_and_reopens` |
+| hidden names absent (declaration, `tools`, `ALL_TOOLS`, search, describe, prompt) | the two script tests (`absent_everywhere`, the script's own report) |
+| instructions track the option | the models-on/off tests (`MODELS_LINE` in the declared description) |
+| incompatible saved catalog | `test_a_store_bound_with_codemode_refuses_another_catalog` |
+| `codemode.mode: "only"` | `test_codemode_mode_only_refuses_by_name`, `test_the_sdk_refuses_codemode_mode_only` |
+
+Review: see below.
+
+Limits: (1) a `--tools` pattern (`*`) that keeps `codemode` does not
+install it, where the ordinary session would after its probe (DE44l's
+rule; DE44h keeps it as a named difference); (2) `codemode.mode:
+"only"` is refused, not bound; (3) the explicit hosts install the unit
+only for a code-mode MCP server and keep their DE44l limit 5 (with an
+agent the built-in tools are not offered, so scripts there reach the
+extension and MCP tools only); (4) the runtime probe runs once per host
+open (cached by the self-test).
 
 ## Review decisions
 

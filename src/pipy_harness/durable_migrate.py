@@ -201,11 +201,13 @@ def _stage(
     routes bind with their default flags (DE44l): the built-in tools, the
     workspace's extension tools and its MCP servers' tools, as an ordinary
     reopen of the migrated session binds them (none with ``--no-tools``).
-    What the ordinary binding refuses (an extension with hooks, a
-    ``defaultTools`` setting with ``codemode``) refuses the stage."""
+    With them durable code mode where the ordinary routes install it
+    (DE38c1). What the ordinary binding refuses (an extension with hooks,
+    ``codemode.mode`` ``"only"``) refuses the stage."""
     from . import durable_cli
     from .headless_durable import resolved_settings
     from .native.resource_loading import RuntimeResourceOptions
+    from .native.session_builtins import CodemodeOptions
     from .native.session_migration import stage_legacy_session
     from .native.tool_capabilities import ToolFilterOptions
     from .ordinary_catalog import bind_catalog
@@ -236,6 +238,7 @@ def _stage(
         RuntimeResourceOptions(),
         "stage again without them",
         offer_tool_search=True,
+        codemode=CodemodeOptions(),
     )
     try:
         stage_legacy_session(

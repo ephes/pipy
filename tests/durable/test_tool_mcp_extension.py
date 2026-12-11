@@ -149,9 +149,10 @@ def test_mcp_exposures_decide_who_may_call_the_tool(session, tmp_path):
     assert mapped["hidden"] is None
     assert mapped["codemode"].callers == ("tools",)
     assert mapped["deferred"].deferred is True
-    # Without the MCP exposure the port's own: codemode reads as deferred.
-    assert mcp_tool(ports["codemode"]).deferred is True
-    assert mcp_tool(ports["codemode"]).callers is None
+    # Without the MCP exposure the one the port was published with
+    # (DE38c1): codemode stays reachable only from scripts.
+    assert mcp_tool(ports["codemode"]).deferred is False
+    assert mcp_tool(ports["codemode"]).callers == ("tools",)
     assert mcp_tool(ports["hidden"]) is None
     tools = [t for t in mapped.values() if t is not None]
     names = [f"srv_{e}" for e in exposures]

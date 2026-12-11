@@ -55,8 +55,8 @@ def root(tmp_path, monkeypatch):
     for name, value in host_workspace(tmp_path).items():
         monkeypatch.setenv(name, value)
     # ``coded`` stays unreachable, as in the ordinary session with this
-    # setting; with it on the ordinary session activates code mode, which a
-    # durable session refuses (``test_a_code_mode_server_refuses_codemode``).
+    # setting; with it on the durable route installs code mode as the
+    # ordinary session activates it (DE38c1, test_durable_codemode_host.py).
     _auto_codemode(tmp_path, False)
     monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", str(tmp_path / "locks"))
     monkeypatch.delenv(ENV, raising=False)
@@ -281,8 +281,7 @@ HOOKED = (
 @pytest.mark.parametrize(
     ("argv", "capability"),
     [
-        (["-p", "--tools", "read,codemode", "hello"], "codemode"),
-        (["-p", "--tools", "+codemode", "hello"], "codemode"),
+        # Code mode binds since DE38c1 (test_durable_codemode_host.py).
         (["-p", "HOOKED", "hello"], "extension_hooks"),
         (["--mode", "json", "HOOKED", "hello"], "extension_hooks"),
     ],
@@ -304,17 +303,6 @@ def test_unbound_parts_of_the_catalog_refuse_by_name_before_any_file(
     assert wire.calls == [] and greeted(root) == []
     # Extensions and MCP servers the refusal opened are closed again.
     assert server_closed(root) or server_calls(root) == []
-
-
-def test_a_default_tools_setting_with_codemode_refuses(root, monkeypatch):
-    monkeypatch.setenv(ENV, "1")
-    (root / "PIPY_CONFIG_HOME" / "settings.json").write_text(
-        json.dumps({"defaultTools": ["read", "codemode"]})
-    )
-    wire = use_wire(root, monkeypatch, calls=())
-    code, streams = run(monkeypatch, root, "-p", "hi")
-    assert code == 2 and "codemode is not supported" in streams.stderr
-    assert session_files(root) == [] and wire.calls == []
 
 
 @pytest.mark.parametrize(
@@ -709,22 +697,6 @@ def test_a_deferred_server_brings_tool_search_as_the_ordinary_discovery_does(
     code, streams = run(monkeypatch, root, "-p", "--no-session", "hi")
     assert code == 0, streams.stderr
     assert sorted(offered(root)[0]) == sorted([*BUILTIN, "greet", "tool_search"])
-
-
-def test_a_code_mode_server_refuses_codemode(root, monkeypatch):
-    """With ``autoEnableCodemode`` on (the default) the ordinary session
-    activates code mode for ``coded``: the durable route refuses by name
-    before any file, and binds without it when ``codemode`` is excluded."""
-    monkeypatch.setenv(ENV, "1")
-    _auto_codemode(root, True)
-    wire = use_wire(root, monkeypatch, calls=())
-    code, streams = run(monkeypatch, root, "-p", "hi")
-    assert code == 2 and "codemode is not supported" in streams.stderr
-    assert session_files(root) == [] and wire.calls == []
-    code, streams = run(
-        monkeypatch, root, "-p", "--no-session", "--exclude-tools", "codemode", "hi"
-    )
-    assert code == 0, streams.stderr
 
 
 def test_a_callers_tool_search_is_its_own_tool(root, monkeypatch):

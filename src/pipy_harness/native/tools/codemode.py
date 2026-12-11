@@ -87,6 +87,22 @@ CODEMODE_DESCRIPTION = "\n\n".join(
 )
 
 
+def codemode_description(globals_text: str | None = None) -> str:
+    """The description with ``globals_text`` after the globals (Pi
+    ``codemodeDescription``: durable code mode adds its ``models``
+    functions there, DE38c1); without it :data:`CODEMODE_DESCRIPTION`."""
+    if globals_text is None:
+        return CODEMODE_DESCRIPTION
+    return "\n\n".join(
+        (
+            _DESCRIPTION_INTRO,
+            _DESCRIPTION_GLOBALS,
+            globals_text,
+            _DESCRIPTION_READ_GUIDANCE,
+        )
+    )
+
+
 def codemode_definition() -> ToolDefinition:
     """Return an independent normal schema shared with composite validation."""
     return ToolDefinition(

@@ -31,6 +31,15 @@ pass the command line's resource options (``-e``, ``-ne``, ``--no-mcp``,
 extension flags) and a ``select`` that narrows the tools to the ordinary
 selection (``--tools``, ``--exclude-tools``, ``--no-builtin-tools``,
 ``defaultTools``); the explicit hosts pass neither and bind every tool.
+
+Durable codemode (DE38c1, ``durable_codemode``): the ``codemode`` extension
+(the tool, its hidden model tools unless the host's choice turns ``models``
+off, its section) is installed after the MCP tools when ``select`` wants it
+(the ordinary selection) or, on the explicit hosts, when an MCP tool is
+reachable only from scripts while ``autoEnableCodemode`` and the
+``codemode`` built-in extension are on. A workspace tool or extension with
+one of its names keeps it and the unit is not installed; neither is it
+without the optional runtime. Both are reported to ``notify``.
 """
 
 from __future__ import annotations
@@ -42,6 +51,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
+from pipy_harness.durable_codemode import (
+    CodemodeChoice,
+    codemode_unit,
+    explicit_wanted,
+)
 from pipy_harness.native.durable.generation_agent import AgentSource, DurableTool
 from pipy_harness.native.durable.prompt import PromptSection
 from pipy_harness.native.durable.registry import Extension, Registry
@@ -78,13 +92,14 @@ class McpOffer:
 
 
 # The ordinary selection (DE44l): given the extension tools by extension
-# and the MCP offer, the names of those the binding keeps and whether the
+# and the MCP offer, the names of those the binding keeps, whether the
 # ``tool-search`` extension is installed whatever is deferred (the ordinary
-# selection declares ``tool_search``) or not at all (it does not); ``None``
-# keeps the explicit hosts' rule (installed when a kept tool is deferred).
+# selection declares ``tool_search``) or not at all (it does not; ``None``
+# keeps the explicit hosts' rule: installed when a kept tool is deferred),
+# and whether the ordinary session registers code mode (DE38c1).
 Select = Callable[
     [list[tuple[str, tuple[DurableTool, ...]]], McpOffer],
-    tuple[frozenset[str], bool | None],
+    tuple[frozenset[str], bool | None, bool],
 ]
 
 
@@ -98,6 +113,8 @@ class HostAgent:
     _lock: threading.Lock = field(default_factory=threading.Lock)
     # Whether the built-in MCP (and its ``/mcp`` command) is on (DE44m).
     _mcp_on: bool = False
+    # Whether the ``codemode`` extension is installed (DE38c1).
+    codemode: bool = False
 
     def command_names(self) -> frozenset[str]:
         """The names of the activated extensions' commands and, with MCP on,
@@ -143,6 +160,7 @@ def open_host_agent(
     sections: tuple[PromptSection, ...] = (),
     reserved: tuple[str, ...] | None = None,
     mcp_extension: str = MCP_EXTENSION,
+    codemode: CodemodeChoice | None = None,
 ) -> HostAgent:
     """Activate the workspace's extensions and start its MCP servers, and
     return the agent source over their tools (``None`` when there is none).
@@ -169,7 +187,9 @@ def open_host_agent(
     built-in tools; the ordinary SDK's caller tools are its own), and
     ``mcp_extension`` names the extension of the MCP tools (the ordinary
     routes use one no extension file can be named, so a workspace
-    extension named ``mcp`` keeps its tools).
+    extension named ``mcp`` keeps its tools). ``codemode`` is the host's
+    choice for the ``codemode`` extension (default: ``models`` on, the
+    settings' inline budget).
     """
     stream = _line(_stderr if notify is None else notify)
     host = HostAgent()
@@ -196,19 +216,15 @@ def open_host_agent(
         mcp_tools = _fresh(_mcp_tools(ports, exposures), taken)
         search: bool | None = None
         kept: frozenset[str] | None = None
-        if select is not None:
-            from pipy_harness.native.durable.tool_search import TOOL_SEARCH_EXTENSION
-
-            reserved_names = (BUILTIN_EXTENSION, mcp_extension, TOOL_SEARCH_EXTENSION)
-            # Every activated extension, also one that registers no tool.
-            activated: set[object] = {r.extension for r in runtime.tools}
-            activated |= {
-                getattr(h, "_extension_name", None) for h in runtime.activation_hosts
-            }
-            for owner in activated:
-                if owner in reserved_names:
-                    # The ordinary routes' own groups: refused, not replaced.
-                    raise ValueError(f"extension name {owner!r} is reserved")
+        # Every activated extension, also one that registers no tool.
+        activated: set[object] = {r.extension for r in runtime.tools}
+        activated |= {
+            getattr(h, "_extension_name", None) for h in runtime.activation_hosts
+        }
+        if select is None:
+            wanted = explicit_wanted(settings, resources, manager, mcp_tools)
+        else:
+            _refuse_reserved(activated, mcp_extension)
             offer = McpOffer(
                 mcp_tools,
                 _resource_ports(ports),
@@ -216,7 +232,7 @@ def open_host_agent(
                 manager is None or manager.auto_enable_codemode,
                 hidden,
             )
-            kept, search = select(groups, offer)
+            kept, search, wanted = select(groups, offer)
             groups = [
                 (name, tuple(t for t in tools if t.name in kept))
                 for name, tools in groups
@@ -242,12 +258,34 @@ def open_host_agent(
                     sections=sections,
                 )
             )
-        if _install(registry, groups, taken, search, listed, mcp_extension):
+        unit = None
+        if wanted:
+            unit = codemode_unit(
+                settings,
+                codemode or CodemodeChoice(),
+                {*taken, *chosen, *hidden},
+                {str(name) for name in activated},
+                mcp_tools,
+                stream,
+            )
+            host.codemode = unit is not None
+        if _install(registry, groups, taken, search, listed, mcp_extension, unit):
             host.agent = AgentSource(registry)
     except BaseException:
         host.close()
         raise
     return host
+
+
+def _refuse_reserved(activated: set[object], mcp_extension: str) -> None:
+    """The ordinary routes' own groups: an extension of their names is
+    refused, not replaced."""
+    from pipy_harness.native.durable.tool_search import TOOL_SEARCH_EXTENSION
+
+    reserved_names = (BUILTIN_EXTENSION, mcp_extension, TOOL_SEARCH_EXTENSION)
+    for owner in activated:
+        if owner in reserved_names:
+            raise ValueError(f"extension name {owner!r} is reserved")
 
 
 def _mcp_enabled(
@@ -270,17 +308,22 @@ def _install(
     search: bool | None,
     listed: tuple[PromptSection, ...] = (),
     mcp_extension: str = MCP_EXTENSION,
+    unit: Extension[DurableTool] | None = None,
 ) -> bool:
     """Install each nonempty group as an extension of its name (the MCP
-    one with the ``listed`` servers section, only when it has tools), then
-    ``tool-search`` (``search``: see :data:`Select`); whether any tool is,
-    so a configured server alone binds no agent."""
+    one with the ``listed`` servers section, only when it has tools), the
+    ``codemode`` ``unit``, then ``tool-search`` (``search``: see
+    :data:`Select`); whether any tool is, so a configured server alone
+    binds no agent."""
     installed = False
     for name, tools in groups:
         if tools:
             extra = listed if name == mcp_extension else ()
             registry.install(Extension(name, tools=tools, sections=extra))
             installed = True
+    if unit is not None:
+        registry.install(unit)
+        installed = True
     if search is not False and _offer_tool_search(
         registry, taken, always=search is True
     ):

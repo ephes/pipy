@@ -145,12 +145,14 @@ def mcp_tool(
     ``mcp.<server>.<tool>``).
 
     ``exposure`` is the tool's MCP exposure (``get_mcp_tool_exposure``);
-    without it the port's declared exposure is used, which cannot tell
-    ``codemode`` from ``deferred`` and so maps both to ``deferred``. A
-    ``hidden`` tool cannot be called and gives ``None``.
+    without it the exposure the port was published with is used
+    (``mcp_exposure``, DE38c1), so ``codemode`` stays apart from
+    ``deferred``; a port without one falls back to its declared exposure,
+    which maps both to ``deferred``. A ``hidden`` tool cannot be called and
+    gives ``None``.
     """
     if exposure is None:
-        exposure = port.definition.exposure
+        exposure = getattr(port, "mcp_exposure", None) or port.definition.exposure
     if exposure not in _MCP_EXPOSURES:
         raise ValueError(f"Unknown MCP exposure: {exposure!r}")
     return _registry_tool(

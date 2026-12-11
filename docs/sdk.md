@@ -414,7 +414,7 @@ through the durable SDK) and open it here.
 What the durable product cannot bind yet raises
 `DurableOrdinaryUnsupported` (a `ValueError` with `capability` and the next
 action) before any provider call or effect: a live `ProviderPort`, `tools`
-given as plain tool ports (they carry no recovery identity), `codemode`,
+given as plain tool ports (they carry no recovery identity),
 `tool_search=True`, an extension that registers hooks
 (`extension_hooks`), a text naming an extension command (`commands`) or
 holding an `@path`/`@image:` reference (`file_references`). `settings`
@@ -494,6 +494,15 @@ session. A field left at `None` keeps the setting.
 | --- | --- |
 | `mode: "on" \| "only"` | `codemode.mode` |
 | `inline_budget: float` | `codemode.inlineBudget`; a finite number that is not negative |
+| `models: bool` | Default `True`. Durable code mode only: `False` gives scripts no `models` functions (the catalog, classifiers, image generation); the ordinary code mode has none. |
+
+Under `PIPY_DURABLE_DEFAULT=1`, `codemode=CodemodeOptions(...)` installs
+durable code mode where the ordinary session would activate its code mode
+(the `defaultTools` setting, or MCP for a `codemode` server), with the
+`models` functions from the host's catalog unless `models=False`; `mode="only"`
+(or the `codemode.mode` setting `"only"`) raises
+`DurableOrdinaryUnsupported` (`codemode`). See
+[durable code mode in the hosts](durable-tools.md#durable-code-mode-in-the-hosts-de38c1).
 
 `mcp=McpOptions()` gives the session MCP as the `pipy` command has it: the
 servers of `mcp.json` in the config home, and of the project's `mcp.json`

@@ -32,10 +32,16 @@ class CodemodeOptions:
     mode: CodemodeMode | None = None
     # Replaces the ``codemode.inlineBudget`` setting.
     inline_budget: float | None = None
+    # Gives scripts the ``models`` functions (the catalog, classifiers and
+    # image generation); durable code mode only (DE38c1), the ordinary
+    # code mode has no ``models``.
+    models: bool = True
 
     def __post_init__(self) -> None:
         if self.mode is not None and self.mode not in _CODEMODE_MODES:
             raise ValueError('mode must be "on" or "only"')
+        if type(self.models) is not bool:
+            raise TypeError("models must be a bool")
         budget = self.inline_budget
         if budget is None:
             return

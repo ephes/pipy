@@ -29,8 +29,8 @@ expands as in the ordinary terminal.
 
 What the binding cannot keep refuses by name before any session write
 (:class:`DurableOrdinaryUnsupported`, status 2): a terminal is required,
-``codemode`` in the tool selection and extensions with event hooks
-(DE44l), ``--input-runtime``, and a positional prompt that is a ``!``
+``codemode`` under ``codemode.mode`` ``"only"`` (DE38c1) and extensions
+with event hooks (DE44l), ``--input-runtime``, and a positional prompt that is a ``!``
 line, a ``/name`` no skill or template claims, or holds a file reference.
 A typed line that needs file references or an unclaimed command shows a
 notice and is not sent. Limits are

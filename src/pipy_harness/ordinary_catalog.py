@@ -22,16 +22,23 @@ ordinary session's, and the binding keeps
   tool) when the ordinary selection declares it,
 * a ``deferred`` tool when the ordinary filters keep it registered and the
   selection declares ``tool_search``, which reaches it, and
-* no ``codemode`` tool (code mode is not bound, so nothing could call it).
+* with code mode, every tool the filters keep registered that scripts
+  reach (``codemode`` MCP tools, deferred tools).
 
 ``tool_search`` is installed exactly when the ordinary selection declares
-it (with the ``tool-search`` extension, DE34d).
+it (with the ``tool-search`` extension, DE34d). Durable code mode (DE38c1,
+``durable_codemode``) is installed where the ordinary session registers
+its built-in ``codemode``: the selection names it (``--tools``,
+``defaultTools``) or a ``codemode`` MCP server activates it
+(``autoEnableCodemode``), the ``codemode`` built-in extension is on (the
+ordinary SDK: its ``codemode`` option) and the filters keep it, no other
+tool owns the name and the runtime probe passes.
 
 What the binding cannot keep refuses by name before any store write
-(``DurableOrdinaryUnsupported``): a selection that declares ``codemode``
-(DE36), an activated extension that registers hooks (the durable hosts
-take only tools from extensions) and MCP resource tools the selection
-declares (they have no registry form). The project trust is resolved as
+(``DurableOrdinaryUnsupported``): code mode under ``codemode.mode``
+``"only"``, an activated extension that registers hooks (the durable
+hosts take only tools from extensions) and MCP resource tools the
+selection declares (they have no registry form). The project trust is resolved as
 the ordinary startup resolves it, a global extension's ``project_trust``
 decision included. The catalog belongs to the store: a
 store opens only with the catalog it was created with (DE44i), so a later
@@ -40,11 +47,12 @@ open whose selection, extensions or MCP servers differ refuses ``tools``.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
+from pipy_harness.durable_codemode import CodemodeChoice
 from pipy_harness.durable_host_agent import HostAgent, McpOffer, open_host_agent
 from pipy_harness.native.durable.prompt import PromptSection
 from pipy_harness.native.durable.tool_execution import (
@@ -57,6 +65,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.durable.generation_agent import AgentSource, DurableTool
     from pipy_harness.native.mcp.options import McpOptions
     from pipy_harness.native.resource_loading import RuntimeResourceOptions
+    from pipy_harness.native.session_builtins import CodemodeOptions
     from pipy_harness.native.settings import SettingsManager
     from pipy_harness.native.tool_capabilities import ToolFilterOptions
     from pipy_harness.native.tools.base import ToolPort
@@ -117,6 +126,7 @@ def cli_catalog(
         _resource_options_from_args,
         _tool_filter_options_from_args,
     )
+    from pipy_harness.native.session_builtins import CodemodeOptions
 
     catalog = bind_catalog(
         workspace,
@@ -126,6 +136,8 @@ def cli_catalog(
         suffix,
         notify=notify,
         offer_tool_search=True,
+        # The command line offers code mode under its settings.
+        codemode=CodemodeOptions(),
     )
     catalog.settings = settings
     return catalog
@@ -143,6 +155,7 @@ def bind_catalog(
     mcp_options: McpOptions | None = None,
     notify: Callable[[str], None] | None = None,
     offer_tool_search: bool,
+    codemode: CodemodeOptions | None = None,
 ) -> OrdinaryCatalog:
     """Activate the extensions and start the MCP servers the ordinary
     session would, and bind the tools its selection offers.
@@ -151,14 +164,9 @@ def bind_catalog(
     tools, whose selection reads ``defaultTools`` as the ordinary one does;
     a mapping is the SDK caller's, taken as given). ``mcp`` overrides
     whether MCP starts (the SDK's ``mcp`` argument). ``offer_tool_search``
-    says whether the ordinary session offers ``tool_search``."""
-    if _wants_codemode(options, settings, builtins):
-        raise _refuse(
-            "codemode",
-            "drop codemode from --tools and the defaultTools setting "
-            "(durable code mode waits for DE36)",
-            suffix,
-        )
+    says whether the ordinary session offers ``tool_search``; ``codemode``
+    whether it offers code mode, and with which options (``None``: it
+    does not, as the ordinary SDK without its ``codemode`` option)."""
     registrations = dict(builtin_registrations() if builtins is None else builtins)
     if options.no_tools:
         # Nothing is registered: the extensions still activate (their hooks
@@ -173,6 +181,7 @@ def bind_catalog(
         builtins is None,
         offer_tool_search,
         suffix,
+        codemode,
     )
     host = open_host_agent(
         workspace,
@@ -188,6 +197,9 @@ def bind_catalog(
         # caller's included) against extension tools.
         reserved=tuple(registrations),
         mcp_extension=MCP_EXTENSION,
+        codemode=None
+        if codemode is None
+        else CodemodeChoice(codemode.models, codemode.inline_budget),
     )
     try:
         _refuse_hooks(host, suffix)
@@ -197,6 +209,12 @@ def bind_catalog(
             for _, tool in host.agent.registry.snapshot().tools():
                 if _direct(tool) and tool.name in select.declared:
                     ports.setdefault(tool.name, _port(tool))
+        if host.codemode:
+            # Listed in the ordinary system prompt as the ordinary session
+            # lists its built-in ``codemode`` (snippet and guidelines).
+            from pipy_harness.native.tools.codemode import CodemodeTool
+
+            ports.setdefault(CODEMODE, CodemodeTool())
         full = builtins is None and tools.keys() == registrations.keys()
         return OrdinaryCatalog(None if full else tools, host, ports)
     except BaseException:
@@ -218,19 +236,21 @@ class _Selector:
         production: bool,
         offer_tool_search: bool,
         suffix: str,
+        codemode: CodemodeOptions | None = None,
     ) -> None:
         self._inputs = (workspace, settings, options, resources)
         self._suffix = suffix
         self._registrations = registrations
         self._production = production
         self._offer_tool_search = offer_tool_search
+        self._codemode = codemode
         self.declared: frozenset[str] = frozenset()
 
     def __call__(
         self,
         groups: list[tuple[str, tuple[DurableTool, ...]]],
         offer: McpOffer,
-    ) -> tuple[frozenset[str], bool | None]:
+    ) -> tuple[frozenset[str], bool | None, bool]:
         workspace, settings, options, resources = self._inputs
         found = (*[t for _, tools in groups for t in tools], *offer.tools)
         owned = {name: r.port for name, r in self._registrations.items()}
@@ -242,24 +262,7 @@ class _Selector:
             **{t.name: _port(t) for _, tools in groups for t in tools},
         }
         others = owned.keys() | extension_ports.keys()
-        if (
-            self._offer_tool_search
-            and CODEMODE in offer.exposures
-            and offer.auto_enable_codemode
-            and CODEMODE not in others
-            and _codemode_eligible(settings, options, resources)
-        ):
-            # The ordinary MCP discovery registers and activates the
-            # built-in code mode for this server (when its runtime is
-            # available, which is not probed here).
-            raise _refuse(
-                "codemode",
-                "a configured MCP server exposes tools through code mode, which "
-                "the ordinary session activates (autoEnableCodemode); set "
-                "autoEnableCodemode to false or exclude codemode with "
-                "--exclude-tools (durable code mode waits for DE36)",
-                self._suffix,
-            )
+        codemode = self._wants_codemode(offer, others)
         declared, loadable, kept = _ordinary_selection(
             workspace,
             settings,
@@ -341,12 +344,41 @@ class _Selector:
                 "codemode",
                 "tool_search could load code-mode tools ("
                 + ", ".join(sorted(unreached))
-                + "), which a durable session cannot bind yet; exclude them "
-                "with --exclude-tools (durable code mode waits for DE36)",
+                + "), which the durable tool_search cannot load; exclude them "
+                "with --exclude-tools",
                 self._suffix,
             )
+        if codemode:
+            # Scripts reach every tool the filters keep registered.
+            reached |= {t.name for t in found if not _direct(t) and t.name in kept}
         self.declared = declared
-        return frozenset(reached), search
+        return frozenset(reached), search, codemode
+
+    def _wants_codemode(self, offer: McpOffer, others: Collection[str]) -> bool:
+        """Whether the ordinary session registers its built-in ``codemode``
+        (before the runtime probe, which the host runs): the session offers
+        it, the built-in extension is on and the filters keep it, no other
+        tool owns the name, and the selection names it or a ``codemode``
+        server activates it (``autoEnableCodemode``)."""
+        workspace, settings, options, resources = self._inputs
+        if (
+            self._codemode is None
+            or CODEMODE in others
+            or not _codemode_eligible(settings, options, resources)
+        ):
+            return False
+        auto = CODEMODE in offer.exposures and offer.auto_enable_codemode
+        if not (auto or _wants_codemode(options, settings, self._production)):
+            return False
+        mode = self._codemode.mode or settings.get_codemode_mode()
+        if mode == "only":
+            raise _refuse(
+                "codemode",
+                'set codemode.mode to "on" (a durable session offers the other '
+                'tools to the model too; mode "only" is not bound)',
+                self._suffix,
+            )
+        return True
 
     def builtins(self, _kept: frozenset[str] | None) -> dict[str, ToolRegistration]:
         """The selected built-in registrations, in the ordinary order."""
@@ -402,7 +434,7 @@ def _direct(tool: DurableTool) -> bool:
 def _wants_codemode(
     options: ToolFilterOptions,
     settings: SettingsManager,
-    builtins: Mapping[str, ToolRegistration] | None,
+    production: bool,
 ) -> bool:
     """Whether the ordinary selection names ``codemode`` (in the allowlist,
     the default selection or a modifier) without excluding it."""
@@ -412,12 +444,12 @@ def _wants_codemode(
         return False
     if options.allow:
         # Named, not matched: a pattern such as ``*`` binds the other tools
-        # (the ordinary session declares code mode only when its runtime is
-        # available, which a durable session does not bind).
+        # without code mode, and without the runtime probe the ordinary
+        # session runs for it (DE44l; DE38c1 limit).
         return "codemode" in options.allow
     configured = (
         settings.get_default_tools()
-        if builtins is None and not options.no_builtin_tools
+        if production and not options.no_builtin_tools
         else None
     )
     selected = apply_tool_modifiers(configured or (), options.modifiers)

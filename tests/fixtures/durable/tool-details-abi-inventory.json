@@ -2008,7 +2008,7 @@
       "end_line": 1069,
       "scope": "embedded JavaScript tool-result iteration",
       "kind": "manual_non_attribute_consumer",
-      "description": "Actual msg.details → appendNestedCalls consumer callsite; propagate/select new typed nested evidence.",
+      "description": "Actual msg.details \u2192 appendNestedCalls consumer callsite; propagate/select new typed nested evidence.",
       "source_sha256": "b10dbdf0f96b523a1ee6f9e4e49dc01f734f8a743364b5bd008488f04f98f49c",
       "excerpt_sha256": "49da2f8662a58f2b852af4ef2f4572cc4c7abddbd3180e277201ebdbbf9a661f",
       "expression": "        for (const call of calls) {\n          const rows = rendered(call.provider_correlation_id);\n          if (rows) appendRenderedTool(rows, call.provider_correlation_id);\n        }\n      }\n      else if (msg.role === \"tool\") {\n        // A result drawn ahead is shown in its call's box.\n        const id = msg.provider_correlation_id;\n        const rows = rendered(id);\n        const box = rows && \"resultHtmlExpanded\" in rows ? renderedBoxes.get(id) : undefined;\n        const target = box || append(\"Tool result\", msg.output_text || \"\", \"tool\");\n        appendNestedCalls(target, msg.details);\n        appendImages(msg.blocks);\n"
@@ -2142,7 +2142,7 @@
     },
     {
       "path": "src/pipy_harness/native/mcp/tools.py",
-      "current_sha256": "ec2c97b7b901f7a486cdcbf31513bed573c37a2d574bfc44d84eeb44f50c5041",
+      "current_sha256": "4cc435c6ebbb61b4fb897c3bb9c6d26e4d1f1e4c27b3605bdf2862eb46970875",
       "disposition": "Builtin MCP converted details are deliberately mapping metadata; omitted generic constructor default/partial values remain correct."
     },
     {
@@ -2187,7 +2187,7 @@
     },
     {
       "path": "src/pipy_harness/native/tools/codemode.py",
-      "current_sha256": "e4c6e5ad8c8fa6f1ddc2f77d23d8d97f0a0c267dea00cef7421fb2594981926e",
+      "current_sha256": "e4ae5ae82bd6a30afe25768917b7ce179bd4c322786df9bcd557ef6e235b202b",
       "disposition": "Base codemode stub omits final details; generic DTO absent default is correct."
     },
     {

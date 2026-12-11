@@ -48,7 +48,7 @@
     "src/pipy_harness/native/durable/coding_tools/read_image.py": "b27e3d1996796c7e22d81555f8400571d3d32856260a198793647384b2a9936b",
     "src/pipy_harness/native/durable/coding_tools/truncate.py": "a661af3b89d0b200435b4c4248dacb8fe7d8320d01d2ed74f07e73e9ddd3db4d",
     "src/pipy_harness/native/durable/env/line_scan.py": "94c3422c5982b36d5480cfb69ff76b5de2ada1fdf00d8574af459c9155e29012",
-    "src/pipy_harness/native/durable/tool_adapters.py": "4f009b29308233009ccc8b4432d888cdead7e2b4275ec7faef4c5835439d926f",
+    "src/pipy_harness/native/durable/tool_adapters.py": "f459fddcebfaf16e101fc3ebeb420c53592227c86a095c4e91f895b0ade4afdb",
     "src/pipy_harness/native/tools/edit_diff.py": "31c843233119c151fd2d5c9c0d045d1d87bd7bf5816e44bdcb40cf5c4266324e",
     "tests/durable/test_coding_tools_comparison.py": "c2a0d9bc60d64165259dc862eb5d54e022950345f7dda80bc8ccca8f063e1661",
     "tests/durable/test_coding_tools_phase.py": "c036ea3714d2747559becbb8addc459936f0453a8405a8ca989080697e0c1947",

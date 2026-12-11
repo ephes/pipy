@@ -23,14 +23,16 @@ Extensions and MCP (DE44l): the session binds the tools of the extensions
 the ordinary SDK activates (the global ones, with ``resources``' extension
 options) and, with ``mcp``, of the MCP servers it starts, through the
 explicit durable host's adapters (``ordinary_catalog``); the selection is
-the ordinary one (``defaultTools`` with ``tools=None``). The host is closed
-with the session.
+the ordinary one (``defaultTools`` with ``tools=None``). With ``codemode``
+(``CodemodeOptions``) durable code mode is installed where the ordinary
+SDK registers its code mode (DE38c1, ``codemode.mode`` ``"only"``
+refuses). The host is closed with the session.
 
 What the durable product cannot bind yet is refused by name before any
 effect (:class:`DurableOrdinaryUnsupported`), never approximated: a live
 ``ProviderPort`` (durable recovery reconstructs the provider from a
 ``DurableProviderProfile``), plain tool ports (they carry no recovery
-identity), codemode, tool search, extension hooks, an extension command
+identity), tool search, extension hooks, an extension command
 and file references in a prompt. Limits are listed in the DE44 work order.
 
 Settings and resources (DE44m): ``settings`` and every ``resources``
@@ -179,8 +181,10 @@ def durable_arguments(
         raise TypeError("settings must be a SettingsManager or None")
     if resources is not None and not isinstance(resources, RuntimeResourceOptions):
         raise TypeError("resources must be RuntimeResourceOptions or None")
-    if codemode is not None:
-        _refuse("codemode", "omit codemode (durable codemode waits for DE36)", suffix)
+    from pipy_harness.native.session_builtins import CodemodeOptions
+
+    if codemode is not None and not isinstance(codemode, CodemodeOptions):
+        raise TypeError("codemode must be CodemodeOptions or None")
     if tool_search is not False:
         _refuse("tool_search", "omit tool_search", suffix)
     from pipy_harness.native.mcp.options import McpOptions
@@ -197,13 +201,16 @@ def sdk_catalog(
     mcp: object,
     suffix: str,
     settings: SettingsManager | None = None,
+    codemode: object = None,
 ) -> OrdinaryCatalog:
     """The ordinary SDK's catalog (DE44l): the built-in registrations as
     given (``None``: the production tools under ``defaultTools``), the
     extensions the ordinary SDK activates under ``settings`` (without them
-    the global ones; the project is untrusted, DE44m) and, with ``mcp``, its
-    MCP servers."""
+    the global ones; the project is untrusted, DE44m), with ``mcp`` its
+    MCP servers and with ``codemode`` (``CodemodeOptions``) durable code
+    mode where the ordinary SDK registers its code mode (DE38c1)."""
     from pipy_harness.native.resource_loading import RuntimeResourceOptions
+    from pipy_harness.native.session_builtins import CodemodeOptions
     from pipy_harness.native.tool_capabilities import ToolFilterOptions
     from pipy_harness.ordinary_catalog import bind_catalog
 
@@ -228,6 +235,7 @@ def sdk_catalog(
         mcp=mcp is not None and not options.no_mcp,
         mcp_options=mcp if isinstance(mcp, McpOptions) else None,
         offer_tool_search=False,
+        codemode=codemode if isinstance(codemode, CodemodeOptions) else None,
     )
     catalog.settings = settings
     return catalog
@@ -908,7 +916,9 @@ def create_ephemeral(
         opening=False,
     )
     manager = settings if isinstance(settings, SettingsManager) else None
-    catalog = sdk_catalog(workspace, registrations, resources, mcp, _CREATE, manager)
+    catalog = sdk_catalog(
+        workspace, registrations, resources, mcp, _CREATE, manager, codemode
+    )
     profile = settings_images(profile, catalog)
     try:
         start = ordinary_start(
@@ -1011,7 +1021,9 @@ def open_store(
     assert selection.path is not None
     manager = settings if isinstance(settings, SettingsManager) else None
     if catalog is None:
-        catalog = sdk_catalog(workspace, registrations, resources, mcp, _OPEN, manager)
+        catalog = sdk_catalog(
+            workspace, registrations, resources, mcp, _OPEN, manager, codemode
+        )
     profile = settings_images(profile, catalog)
     try:
         composed = (

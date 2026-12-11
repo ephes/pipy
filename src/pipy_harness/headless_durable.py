@@ -39,7 +39,8 @@ are stored at the open boundary, also when continuing a store, as Pi's
 
 What the binding cannot keep is refused by name before any session write
 or provider call (:class:`DurableOrdinaryUnsupported`, status 2):
-``codemode`` in the tool selection, extensions with event hooks, an
+``codemode`` under ``codemode.mode`` ``"only"`` (durable code mode is
+bound since DE38c1), extensions with event hooks, an
 extension command and file references in the prompt. JSON for a store whose history the event
 projection cannot show refuses ``json_events`` once the writer has applied
 its open-time repairs, before the activity marker, any admission or

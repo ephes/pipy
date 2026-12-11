@@ -23,10 +23,13 @@ model operations port too (``options.operations``, DE38b5) it declares
 run as hidden children the extension installs with the tool
 (``codemode_model_tools.py``).
 
-Nothing installs the extension by default, and importing this module
-imports no ``wasmtime``: codemode stays opt-in, and a host without the
-runtime gets the sandbox's failure as the script's outcome. See
-``docs/specs/2026-12-08-durable-de35-slices.md`` (DE35b).
+The durable hosts install the extension where the ordinary session
+registers code mode (DE38c1, ``pipy_harness.durable_codemode``); with the
+``models`` functions the tool's description names them (Pi
+``codemodeDescription``). Importing this module imports no ``wasmtime``;
+a runtime that fails after the host's probe gives the sandbox's failure
+as the script's outcome. See ``docs/specs/2026-12-08-durable-de35-slices.md``
+(DE35b) and ``docs/specs/2026-12-09-durable-de38-slices.md`` (DE38c1).
 """
 
 from __future__ import annotations
@@ -56,7 +59,10 @@ from pipy_harness.native.codemode.source import (
 )
 from pipy_harness.native.model_operations import ModelOperationsPort
 from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
-from pipy_harness.native.tools.codemode import CODEMODE_DESCRIPTION
+from pipy_harness.native.tools.codemode import (
+    CODEMODE_DESCRIPTION,
+    codemode_description,
+)
 
 from .codemode_discovery import (
     DEFAULT_CODEMODE_INLINE_BUDGET,
@@ -67,7 +73,7 @@ from .codemode_discovery import (
 )
 from .codemode_docs import apply_store_writes, result_blocks, result_text
 from .codemode_journal import CodemodeCall, CodemodeCallSetup
-from .codemode_model_tools import model_tools
+from .codemode_model_tools import MAX_CONCURRENT_MODEL_CALLS, model_tools
 from .codemode_models import catalog_globals
 from .prompt import PromptInput, PromptSection
 from .registry import Extension
@@ -93,17 +99,44 @@ CODEMODE_TOOL = ToolDefinition(
     dict(CODEMODE_SCHEMA),
     schema_mode="foreign",
 )
+# Pi ``MODELS_DESCRIPTION`` in Python spelling: the ``models`` functions,
+# part of the tool's description when scripts have them (DE38c1).
+MODELS_DESCRIPTION = "\n".join(
+    (
+        "`models` (each function also has `.submit(...)`, like a tool):",
+        '- `models.get_models_of_type(type, provider=None)`, `models.get_available_of_type(type, provider=None)` (configured auth only), `models.get_model_of_type(type, provider, id)`: the catalog; `type` is "chat", "image", or "classifier".',
+        '- `models.classify(model, {"state": {...}, "images": [{"type": "image", "data", "mimeType"}] (optional), "questions": {<id>: {"type": "choice", "instructions", "criteria": {<label>: <meaning>}} | {"type": "score", "instructions", "criteria": [<lowest level>, ..., <highest level>]} | {"type": "bool", "instructions", "criteria": {"true": <meaning>, "false": <meaning>}}}})` returns `{"answers": {<id>: ...}, "stopReason", "errorMessage" (optional), "usage" (optional)}`.',
+        '- `models.generate_images(model, {"input": [{"type": "text", "text": <prompt>}, ...optional {"type": "image", "data", "mimeType"}]})` returns `{"output": [image blocks], "stopReason", "errorMessage" (optional), "usage" (optional)}`; show each image with `image(block)`.',
+        f"At most {MAX_CONCURRENT_MODEL_CALLS} classify/generate_images calls run at once; more wait.",
+    )
+)
+# With the ``models`` functions: the description Pi gives with
+# ``models !== false``.
+CODEMODE_MODELS_TOOL = ToolDefinition(
+    CODEMODE_TOOL_NAME,
+    codemode_description(MODELS_DESCRIPTION),
+    dict(CODEMODE_SCHEMA),
+    schema_mode="foreign",
+)
+
+
+def _revision(definition: ToolDefinition) -> str:
+    declaration = tool_declaration(definition)
+    return hashlib.sha256(
+        json.dumps(
+            [declaration.name, declaration.description, declaration.parameters_json],
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
+
+
 # The tool's implementation identity in a recovery catalog (DE24e1); the
-# revision is a digest of its model declaration.
+# revision is a digest of its model declaration, so the tool with and
+# without the ``models`` functions has two.
 IMPLEMENTATION = "pi.codemode.codemode"
-_DECLARATION = tool_declaration(CODEMODE_TOOL)
-REVISION = hashlib.sha256(
-    json.dumps(
-        [_DECLARATION.name, _DECLARATION.description, _DECLARATION.parameters_json],
-        ensure_ascii=False,
-        separators=(",", ":"),
-    ).encode("utf-8")
-).hexdigest()
+REVISION = _revision(CODEMODE_TOOL)
+MODELS_REVISION = _revision(CODEMODE_MODELS_TOOL)
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,10 +148,10 @@ class CodemodeToolOptions:
     pipy's default limits); ``globals`` are host functions scripts call as
     globals (Pi's internal ``globals``, DE38a1); ``models`` is the typed
     model catalog the ``models`` reads answer from (DE38a2; none: no
-    ``models`` namespace; DE38c1 binds the host's catalog by default);
-    ``operations`` runs the paid calls (DE38b5; with ``models`` it adds
-    ``models.classify`` and ``models.generate_images`` and their hidden
-    tools; DE38c1 binds the host's port by default)."""
+    ``models`` namespace); ``operations`` runs the paid calls (DE38b5; with
+    ``models`` it adds ``models.classify`` and ``models.generate_images``
+    and their hidden tools). The durable hosts bind the host's catalog and
+    port unless their choice turns ``models`` off (DE38c1)."""
 
     namespaces: Sequence[CodemodeNamespace] = ()
     inline_budget: float = DEFAULT_CODEMODE_INLINE_BUDGET
@@ -143,9 +176,9 @@ def _error(message: str, request: Any, context: Any) -> ToolExecutionResult:
 
 
 class DurableCodemodeTool:
-    """Pi ``createCodemodeTool`` as a native tool port."""
-
-    definition = CODEMODE_TOOL
+    """Pi ``createCodemodeTool`` as a native tool port; its description
+    names the ``models`` functions when scripts have them (Pi
+    ``codemodeDescription(models)``, DE38c1)."""
 
     def __init__(self, options: CodemodeToolOptions | None = None) -> None:
         self.options = options or CodemodeToolOptions()
@@ -162,6 +195,7 @@ class DurableCodemodeTool:
         # The pinned declarations (Pi ``execute``'s ``globals``): the reads,
         # the paid calls when the tool can run them (DE38b5), the host's.
         paid = models is not None and self.options.operations is not None
+        self.definition = CODEMODE_MODELS_TOOL if paid else CODEMODE_TOOL
         self.declared: tuple[DeclaredGlobal, ...] = (
             *(item.declaration for item in catalog),
             *(
@@ -227,10 +261,11 @@ def codemode_registration(
     successful script's store writes (DE37a)."""
     from .tool_execution import ToolRegistration
 
+    tool = DurableCodemodeTool(options)
     return ToolRegistration(
-        DurableCodemodeTool(options),
+        tool,
         IMPLEMENTATION,
-        REVISION,
+        MODELS_REVISION if tool.definition is CODEMODE_MODELS_TOOL else REVISION,
         "safe",
         on_receipt=apply_store_writes,
     )
@@ -249,7 +284,8 @@ def codemode_extension(
     """Pi ``createCodemodeExtension``: the tool and the ``codemode``
     section listing the tools scripts can call (deferred ones are found
     with ``search_tools``). Install it and select it where the model should
-    write scripts; DE38c installs it in the durable host."""
+    write scripts; the durable hosts install it (DE38c1,
+    ``durable_codemode``)."""
 
     chosen = options or CodemodeToolOptions()
     tool = codemode_tool(chosen)
@@ -280,7 +316,10 @@ __all__ = [
     "CODEMODE_SECTION",
     "CODEMODE_TOOL",
     "CODEMODE_TOOL_NAME",
+    "CODEMODE_MODELS_TOOL",
     "IMPLEMENTATION",
+    "MODELS_DESCRIPTION",
+    "MODELS_REVISION",
     "REVISION",
     "CodemodeToolOptions",
     "DurableCodemodeTool",

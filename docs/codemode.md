@@ -494,6 +494,19 @@ result, and a crash resumes each paid call without sending it twice (see
 [recovery and images](durable-tools.md#paid-model-call-recovery-and-images-de38b6)).
 The ordinary `codemode` tool declares none.
 
+Under `PIPY_DURABLE_DEFAULT=1` the ordinary command (`pipy -p`,
+`--mode json`, `--mode rpc`) and the durable hosts (`pipy durable start`,
+`resume`, `tui`, `rpc`) install durable code mode with all five `models`
+functions, answered from the host's model catalog and run through its
+native transports (DE38c1): the command line where the ordinary session
+registers code mode (`--tools ...,codemode`, the `defaultTools` setting, or
+an MCP server with `codemode` tools while `autoEnableCodemode` is on), the
+durable hosts for such a server. The tool's description then names the
+`models` functions; the two hidden tools behind `classify` and
+`generate_images` appear in no listing. Without the runtime nothing is
+installed (`pipy: codemode unavailable: ...`), and `codemode.mode: "only"`
+is refused. See [durable code mode in the hosts](durable-tools.md#durable-code-mode-in-the-hosts-de38c1).
+
 The callable tools are fixed when the script starts, after the `tool_call`
 hooks of the `codemode` call have run: pipy takes one snapshot of the tools that
 are registered and active at that moment. A change made while the script runs

@@ -28,8 +28,8 @@ template ``/name`` as the ordinary RPC does.
 
 What the durable route cannot bind yet is refused by name before any store
 write (:class:`DurableOrdinaryUnsupported`, as the DE44c SDK refuses): a
-provider and model that are not a catalog model, ``codemode`` in the tool
-selection, extensions with event hooks and an invalid ``--thinking``.
+provider and model that are not a catalog model, ``codemode`` under
+``codemode.mode`` ``"only"`` (DE38c1), extensions with event hooks and an invalid ``--thinking``.
 Inputs that name an extension command or hold file references answer
 ``unsupported: <capability>``, unless their request ID is already
 committed (a resend is answered with its submission). Limits are listed in the DE44 work order.

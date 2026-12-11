@@ -1597,9 +1597,9 @@ stops stored; a PTY kill after an unsafe bash effect, continued with
      `defaultTools` setting, `--tool-budget` other than 50, extension and
      MCP tools, codemode, tool search and subagents refuse or stay
      unbound. Each blocks DE44h for a workflow that uses it. *Resolved
-     by DE44l for extension and MCP tools and the tool flags; codemode,
-     extension hooks and commands, `--tool-budget` and the SDK's
-     `tool_search=True` still refuse (DE44l limits).*
+     by DE44l for extension and MCP tools and the tool flags, and by
+     DE38c1 for codemode; extension hooks and commands, `--tool-budget`
+     and the SDK's `tool_search=True` still refuse (DE44l limits).*
   3. A store the explicit SDK or `pipy durable start` created with tools
      has no stops and refuses on the ordinary routes (`tools`); continue
      it with `pipy durable`.
@@ -1934,7 +1934,12 @@ reverses as before). Worker decisions (DE44l):
      request`) and the store stays selected. Exporting the row as the
      tree's system prompt, or dropping it with a proven equivalence, is a
      design decision. DE44h blocker; owner: the DE41 reverse export.
-  4. Not bound: codemode and code-mode MCP tools (DE36), extension tools
+  4. Not bound: codemode and code-mode MCP tools (DE36). *Resolved by
+     DE38c1: durable code mode is installed where the ordinary session
+     registers it, with the code-mode tools; still refused or unbound:
+     `codemode.mode: "only"` and a `--tools` pattern that keeps
+     `codemode` without naming it (DE38c1 limits 1–2).* Not bound:
+     extension tools
      that reach other tools (`reaching_tools`), deferred tools a
      selection names (`deferred_tools`), extension hooks,
      commands (a `/` prompt refuses `commands`), providers, renderers and
@@ -2219,9 +2224,11 @@ no diagnostic). Worker decisions (DE44m):
 2. `input_runtime`: a value other than `auto` selects the ordinary
    line-mode REPL; the durable terminal has only its editor. Owner:
    DE42.
-3. Unchanged from DE44l: the unbound extension parts (limit 4: codemode,
-   hooks, extension commands, MCP resource tools, reaching tools, named
-   deferred tools); catalog drift (limit 1); migrating a branch with
+3. Unchanged from DE44l: the unbound extension parts (limit 4: hooks,
+   extension commands, MCP resource tools, reaching tools, named
+   deferred tools; codemode since DE38c1 only under `codemode.mode:
+   "only"` and for a `--tools` pattern that keeps it unnamed, DE38c1
+   limits 1–2); catalog drift (limit 1); migrating a branch with
    system messages with extension or MCP tools (limit 7); trust hooks
    without a UI in the terminal (limit 8, DE44f limit 5); children of
    sessions with tool calls, compaction, labels, a migrated store or

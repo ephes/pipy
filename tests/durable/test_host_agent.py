@@ -37,10 +37,18 @@ SCHEMA = {"type": "object", "properties": {"x": {"type": "integer"}}}
 FAMILY = ["--provider", "openai", "--model", "gpt-test"]
 
 
-def workspace(root: Path, *, exposure: str = "direct") -> dict[str, str]:
+def workspace(
+    root: Path,
+    *,
+    exposure: str = "direct",
+    auto_codemode: bool = False,
+    exposures: dict[str, str] | None = None,
+) -> dict[str, str]:
     """A private HOME and config with one MCP server (``srv``: ``echo``
-    with ``exposure``, ``coded`` behind code mode) and one global extension
-    (``greet``). Returns the environment."""
+    with ``exposure``, ``coded`` behind code mode; ``exposures`` names more
+    tools with their own exposure) and one global extension (``greet``).
+    ``autoEnableCodemode`` is ``auto_codemode`` (off: the durable hosts
+    install no code mode for ``coded``, DE38c1). Returns the environment."""
     env = {}
     for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME"):
         (root / name).mkdir(parents=True, exist_ok=True)
@@ -54,6 +62,11 @@ def workspace(root: Path, *, exposure: str = "direct") -> dict[str, str]:
                 "tools": [
                     {"name": "echo", "description": "Echo", "inputSchema": SCHEMA},
                     {"name": "coded", "description": "Coded", "inputSchema": SCHEMA},
+                    *(
+                        {"name": n, "description": n.title(), "inputSchema": SCHEMA}
+                        for n in (exposures or {})
+                        if n not in ("echo", "coded")
+                    ),
                 ],
                 "onStdinClose": [{"record": "stdin-closed"}, {"exit": 0}],
             }
@@ -63,9 +76,11 @@ def workspace(root: Path, *, exposure: str = "direct") -> dict[str, str]:
         "command": sys.executable,
         "args": ["-I", str(FAKE_SERVER), "--scenario", str(scenario)],
         "exposure": exposure,
-        "toolExposure": {"coded": "codemode"},
+        "toolExposure": {"coded": "codemode", **(exposures or {})},
     }
-    (config / "mcp.json").write_text(json.dumps({"mcpServers": {"srv": entry}}))
+    (config / "mcp.json").write_text(
+        json.dumps({"mcpServers": {"srv": entry}, "autoEnableCodemode": auto_codemode})
+    )
     extensions = config / "extensions"
     extensions.mkdir(exist_ok=True)
     (extensions / "greet.py").write_text(

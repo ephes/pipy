@@ -34,7 +34,6 @@ from pipy_harness.native.agent.events import AgentRunCompleted, AgentRunStarted
 from pipy_harness.native.coding.state import CodingSessionResultSnapshot
 from pipy_harness.native.durable import generation
 from pipy_harness.native.models import ProviderResult
-from pipy_harness.native.session_builtins import CodemodeOptions
 from pipy_harness.native.session_policy import DurableDefaultInvalid
 from pipy_harness.native.session_tree import NativeSessionTree
 from pipy_harness.native.tools.registry import production_tool_registry
@@ -299,8 +298,8 @@ UNSUPPORTED = {
     # ToolRegistration values are bound (DE44i, test_ordinary_tool_stops.py).
     "tools": lambda root, ws: {"tools": dict(production_tool_registry())},
     # DE44l bound the extension options; DE44m binds ``settings`` and the
-    # remaining ``resources`` (test_ordinary_start.py).
-    "codemode": lambda root, ws: {"codemode": CodemodeOptions()},
+    # remaining ``resources`` (test_ordinary_start.py); DE38c1 binds
+    # ``codemode`` (test_durable_codemode_host.py).
     "tool_search": lambda root, ws: {"tool_search": True},
 }
 

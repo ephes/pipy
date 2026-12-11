@@ -362,11 +362,11 @@ def test_a_new_store_reopens_durably_under_the_legacy_policy(
     ("argv", "capability"),
     [
         # DE44l: tool selections bind the ordinary catalog
-        # (test_ordinary_extension_catalog.py); code mode is not bound.
+        # (test_ordinary_extension_catalog.py), code mode too since DE38c1
+        # (test_durable_codemode_host.py).
         # DE44m: the tool budget, ``--api-key``, the prompt flags, skills and
         # templates, ``--models`` and the trust flags resolve as in the
         # ordinary startup (test_ordinary_start.py).
-        ((*TOOLS, "--tools", "read,codemode"), "codemode"),
         (("--mode", "rpc", "--no-tools"), "provider"),
         (
             (
