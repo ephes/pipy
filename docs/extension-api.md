@@ -1113,7 +1113,8 @@ makes, reports it as `ToolResult(..., usage=AgentMessageUsage(...))`, Pi's
 the provider and not counted as context; on the durable route it is added
 to the conversation's tool usage under the tool's name
 ([tool usage](durable-tools.md#tool-usage-de45c-r2)). Any other value there,
-or a counter above `2**53 - 1`, makes the result the error
+a counter above `2**53 - 1` or a cost component above `2**53` dollars,
+makes the result the error
 `extension tool error: invalid result usage`.
 
 **Images.** A result with images is Pi's content array: return
@@ -1212,7 +1213,10 @@ leaves at its default stays as it is:
   JSON value, including `None` (null), replaces it. The result's `terminate` hint stays as the tool set it (see
   [ending the batch](#ending-the-batch)).
 - `usage`, an `AgentMessageUsage`, replaces the execution's own spend, Pi's
-  `ToolResultEventResult.usage`; left at `None` it stays.
+  `ToolResultEventResult.usage`; left at `None` it stays. A counter above
+  `2**53 - 1` or a cost component above `2**53` dollars is a field of the
+  wrong kind: the whole transform, its content changes included, is
+  dropped.
 
 Later handlers see what earlier ones left. A handler that returns nothing,
 raises, or returns a field of the wrong kind changes nothing. A call whose

@@ -1811,7 +1811,9 @@ not counted as context. The durable tool task stores it with the result
 V5) and, in the commit that appends the result, adds it to the
 conversation's `pi.usage.tools` under the tool's name, as Pi durable's
 `appendToolResult` does with `recordUsage`. Several results of one tool add
-up; a result without usage charges nothing. An `afterTool` hook replaces
+up, each counter stopping at `2**53 - 1` (Pi's `Number.MAX_SAFE_INTEGER`,
+beyond which its sum is inexact and the checkpoint cannot store it); a
+result without usage charges nothing. An `afterTool` hook replaces
 it by returning an `AgentToolResultTransform` with `usage`; one without
 keeps the result's, as Pi's `afterResult.usage ?? result.usage` does.
 Session JSON and the automation event stream carry it as Pi's `usage`. A
@@ -1819,7 +1821,8 @@ fork's ledger starts empty.
 
 An extension tool reports it as `ToolResult.usage`, an
 `AgentMessageUsage` (DE45c-R5, Pi `AgentToolResult.usage`); the extension
-tool port copies it onto the execution result, and any other value there
+tool port copies it onto the execution result, and any other value there,
+a counter above `2**53 - 1` or a cost component above `2**53` dollars,
 makes the result the error `extension tool error: invalid result usage`.
 The ordinary loop's `tool_result` handlers see it as
 `ToolResultEvent.usage` and replace it with `ToolResultTransform.usage`.

@@ -67,6 +67,7 @@ from pipy_harness.native.agent.tool_details import (
     copy_forwarded_tool_details,
     copy_tool_details,
 )
+from pipy_harness.native.agent.usage import MAX_REPORTED_COST
 
 if TYPE_CHECKING:
     from pipy_harness.native.session_generation import SessionGenerationSnapshot
@@ -601,9 +602,14 @@ _SAFE_COUNT = 2**53 - 1
 
 def storable_tool_usage(usage: object) -> bool:
     """An :class:`AgentMessageUsage` whose counters the durable codec can
-    store (at most ``2**53 - 1`` each, Pi's safe integers; DE45c-R5)."""
+    store (at most ``2**53 - 1`` each, Pi's safe integers) and whose cost
+    components stay within the reported-cost bound, so every sum of them
+    stays finite (DE45c-R5)."""
 
-    return type(usage) is AgentMessageUsage and all(
+    if type(usage) is not AgentMessageUsage:
+        return False
+    cost = usage.cost
+    return all(
         value is None or value <= _SAFE_COUNT
         for value in (
             usage.input,
@@ -613,6 +619,15 @@ def storable_tool_usage(usage: object) -> bool:
             usage.total_tokens,
             usage.reasoning,
             usage.cache_write_1h,
+        )
+    ) and all(
+        value <= MAX_REPORTED_COST
+        for value in (
+            cost.input,
+            cost.output,
+            cost.cache_read,
+            cost.cache_write,
+            cost.total,
         )
     )
 

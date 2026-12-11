@@ -29,7 +29,11 @@ from test_tool_adapters import (
 from test_tool_mcp_extension import extension, run
 
 from pipy_harness.extensions import ToolResult
-from pipy_harness.native.agent.messages import AgentMessageUsage, AgentToolResultMessage
+from pipy_harness.native.agent.messages import (
+    AgentMessageUsage,
+    AgentToolResultMessage,
+    AgentUsageCost,
+)
 from pipy_harness.native.durable.generation import USAGE_DOC
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
@@ -75,6 +79,37 @@ def test_an_extension_tool_reports_its_usage(session, tmp_path):  # noqa: F811
             reopened.close(timeout=10)
 
 
+def test_a_tool_total_past_the_safe_integers_stays_storable(session, tmp_path):  # noqa: F811
+    """Two calls whose counters each fit but whose sum does not: both
+    results are kept and the tool's total stops at ``2**53 - 1`` (Pi's
+    ``Number.MAX_SAFE_INTEGER``), which the checkpoint can store."""
+
+    reported = iter([AgentMessageUsage(input=2**53 - 1), AgentMessageUsage(input=2)])
+
+    def handler(ctx: Any, arguments: Any) -> ToolResult:
+        return ToolResult("spent", usage=next(reported))
+
+    tool = extension_tool(*extension(tmp_path, "spend", "direct", handler))
+    conversation, rows = run(session, tmp_path, [tool], calls=("spend", "spend"))
+    assert all(
+        r["state"]["outcome"]["status"] == "completed"
+        for r in rows
+        if "outcome" in r["state"]
+    ), rows
+    results = tool_results(session, conversation)
+    assert [r.usage.input for r in results] == [2**53 - 1, 2]
+    assert tools_bucket(session, conversation)["spend"]["input"] == 2**53 - 1
+    path = tmp_path / "session.sqlite"
+    if path.exists():
+        session.close(timeout=10)
+        reopened = Session(open_sqlite_storage(str(path), mode="open"))
+        try:
+            assert tool_results(reopened, conversation) == results
+            assert tools_bucket(reopened, conversation)["spend"]["input"] == 2**53 - 1
+        finally:
+            reopened.close(timeout=10)
+
+
 def test_an_extension_tool_without_usage_charges_nothing(session, tmp_path):  # noqa: F811
     tool = extension_tool(*extension(tmp_path, "free", "direct", spending(None)))
     conversation, _rows = run(session, tmp_path, [tool], calls=("free",))
@@ -92,6 +127,7 @@ def test_an_extension_tool_without_usage_charges_nothing(session, tmp_path):  # 
         True,
         AgentMessageUsage(input=2**53 + 1),
         AgentMessageUsage(reasoning=2**53),
+        AgentMessageUsage(cost=AgentUsageCost(input=2.0**60)),
     ],
 )
 def test_usage_of_another_kind_is_the_tools_error(tmp_path, usage):

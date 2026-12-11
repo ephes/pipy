@@ -65,7 +65,8 @@ def usage_tree(usage: AgentMessageUsage) -> Tree:
 
 def add_usage(ledger: Any, key: str, usage: Tree, bucket: str = "models") -> None:
     """Pi ``recordUsage`` into ``pi.usage.<bucket>``, field by field; an
-    optional counter is added once either side reports it. A key's first
+    optional counter is added once either side reports it, a counter
+    stopping at ``2**53 - 1``. A key's first
     record is copied whole; Pi ``addUsage`` then sums ``cost.total`` and
     leaves ``totalFromProvider`` as that first record set it."""
     entries = ledger[bucket]
@@ -79,7 +80,9 @@ def add_usage(ledger: Any, key: str, usage: Tree, bucket: str = "models") -> Non
                 if component != FROM_PROVIDER:
                     total["cost"][component] += amount
         else:
-            total[field] = total.get(field, 0) + value
+            # A counter stops at Pi's ``Number.MAX_SAFE_INTEGER``: past it
+            # Pi's sum is no longer exact and the checkpoint cannot store it.
+            total[field] = min(total.get(field, 0) + value, SAFE_INTEGER)
 
 
 def _number(value: object, kinds: tuple[type, ...]) -> bool:
