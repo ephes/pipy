@@ -92,7 +92,13 @@ running checkpoint/abort gate before transport. `settle` decodes the stored
 outcome and receipt document without credentials. The original response/request
 remain on the committed assistant entry after task-scoped receipt retirement.
 Completed usage is calculated with the saved rates/tiers, including cache1h and
-reasoning; the conversation ledger couples each request settlement to its entry
+reasoning. An OpenRouter model's answer that carries complete usage
+accounting replaces the catalog total with the billed amount and marks it
+`totalFromProvider` (pi-ai `applyOpenRouterReportedCost`, U61, DE45c-R2):
+on the stored answer (canonical codec V5), in Pi's session JSON and in
+`pi.usage`, where a key keeps the flag of its first record while later
+records add to its total, as Pi's `addUsage` does. A billed amount above
+2^53 dollars is not kept (Pi has no bound), so every sum stays finite. The conversation ledger couples each request settlement to its entry
 and adds its spend once, including failed completed responses. This is the
 bounded generation ledger, not the full partial/tool/compaction/fork sums of
 later slices.

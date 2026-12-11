@@ -9,6 +9,13 @@ from math import isfinite
 from pipy_harness.native.agent.messages import AgentMessageUsage, AgentUsageCost
 from pipy_harness.native.agent.results import AgentUsage
 
+# The key under which a provider adapter's normalized usage reports the
+# provider's billed total (``pipy_harness.native.usage.PROVIDER_COST_TOTAL``;
+# this layer may not import the adapter helpers).
+PROVIDER_COST_TOTAL = "provider_cost_total"
+# ``pipy_harness.native.usage.MAX_REPORTED_COST``: 2**53 dollars.
+MAX_REPORTED_COST = float(2**53)
+
 
 @dataclass(frozen=True, slots=True)
 class AgentProviderUsageSample:
@@ -27,9 +34,20 @@ class AgentProviderUsageSample:
     # ``Usage.reasoning``/``cacheWrite1h`` undefined when it did not.
     reports_reasoning: bool = False
     reports_cache_write_1h: bool = False
+    # Pi ``Usage.cost.total`` with ``totalFromProvider``: the provider's
+    # billed total for the response (OpenRouter), when it reported one.
+    provider_cost_total: float | None = None
 
     def __post_init__(self) -> None:
+        reported = self.provider_cost_total
+        if reported is not None and _reported_total(reported) is None:
+            raise ValueError(
+                "AgentProviderUsageSample.provider_cost_total must be finite "
+                "and nonnegative"
+            )
         for field_name in self.__dataclass_fields__:
+            if field_name == "provider_cost_total":
+                continue
             value = getattr(self, field_name)
             if field_name.startswith("reports_"):
                 if type(value) is not bool:
@@ -62,6 +80,7 @@ class AgentProviderUsageSample:
             cache_write_1h_tokens=_coerce_int(usage.get("cache_write_1h_tokens")),
             reports_reasoning=usage.get("reasoning_tokens") is not None,
             reports_cache_write_1h=usage.get("cache_write_1h_tokens") is not None,
+            provider_cost_total=_reported_total(usage.get(PROVIDER_COST_TOTAL)),
         )
 
     @property
@@ -319,7 +338,12 @@ class AgentUsageAccumulator:
         # response keeps the previous value.
         if counts_for_context and sample.effective_total_tokens > 0:
             self.last_total_tokens = sample.effective_total_tokens
-        if self._pricing is not None:
+        if sample.provider_cost_total is not None:
+            # Pi sums ``usage.cost.total``, the billed amount when the
+            # provider reported one (``totalFromProvider``), with or without
+            # catalog pricing.
+            self.cost_usd += sample.provider_cost_total
+        elif self._pricing is not None:
             self.cost_usd += _turn_cost(
                 self._pricing,
                 uncached_input_tokens=uncached_input_tokens,
@@ -507,6 +531,21 @@ def turn_cost_parts(
     )
 
 
+def _reported_total(value: object) -> float | None:
+    """A finite nonnegative billed total up to ``MAX_REPORTED_COST``, else
+    ``None`` (no float overflow; the bound keeps every sum finite)."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    # An integer is checked exactly before it is rounded to a float.
+    if isinstance(value, int) and not 0 <= value <= MAX_REPORTED_COST:
+        return None
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
+    return number if isfinite(number) and 0 <= number <= MAX_REPORTED_COST else None
+
+
 def uncached_input_tokens(sample: AgentProviderUsageSample) -> int:
     """Pi ``Usage.input``: prompt tokens neither read from nor written to cache."""
 
@@ -553,6 +592,17 @@ def message_usage(
         + sample.cache_read_tokens
         + sample.cache_write_tokens
     )
+    if sample.provider_cost_total is not None:
+        # Pi ``applyOpenRouterReportedCost``: the billed total replaces the
+        # catalog total; the components stay estimates.
+        cost = AgentUsageCost(
+            input=cost.input,
+            output=cost.output,
+            cache_read=cost.cache_read,
+            cache_write=cost.cache_write,
+            total=sample.provider_cost_total,
+            total_from_provider=True,
+        )
     return AgentMessageUsage(
         input=input_tokens,
         output=sample.output_tokens,

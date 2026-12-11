@@ -4,7 +4,8 @@ Pi stores each bucket entry of ``pi.usage`` as its pi-ai ``Usage``:
 ``input``, ``output``, ``cacheRead``, ``cacheWrite``, ``totalTokens``,
 ``cost`` (``input``, ``output``, ``cacheRead``, ``cacheWrite``, ``total``),
 and ``cacheWrite1h``/``reasoning`` once reported; their order follows the
-provider's object. Native version 2 stores the same keys in a fixed order at a first write
+provider's object. ``cost.totalFromProvider`` is kept from a key's first
+record (written only when true natively, see ``add_usage``). Native version 2 stores the same keys in a fixed order at a first write
 or migration (the counters, ``cost``, then the optional ones; an optional
 counter first reported later is appended); the comparisons check
 spelling and values, not key order. Version 1 (native before P19u)
@@ -33,6 +34,8 @@ USAGE_VERSION = 2
 FIELDS = ("input", "output", "cacheRead", "cacheWrite", "totalTokens", "cost")
 OPTIONAL = ("cacheWrite1h", "reasoning")
 COST = ("input", "output", "cacheRead", "cacheWrite", "total")
+# Pi ``Usage.cost.totalFromProvider``, stored only when true (DE45c-R2).
+FROM_PROVIDER = "totalFromProvider"
 _NATIVE = {
     "cacheRead": "cache_read",
     "cacheWrite": "cache_write",
@@ -52,24 +55,29 @@ def usage_tree(usage: AgentMessageUsage) -> Tree:
         key: getattr(usage, _NATIVE.get(key, key)) for key in FIELDS if key != "cost"
     }
     value["cost"] = {key: getattr(usage.cost, _NATIVE.get(key, key)) for key in COST}
+    if usage.cost.total_from_provider:
+        value["cost"][FROM_PROVIDER] = True
     for key in OPTIONAL:
         if (amount := getattr(usage, _NATIVE.get(key, key))) is not None:
             value[key] = amount
     return value
 
 
-def add_usage(ledger: Any, key: str, usage: Tree) -> None:
-    """Pi ``recordUsage`` into ``pi.usage.models``, field by field; an
-    optional counter is added once either side reports it."""
-    models = ledger["models"]
-    if key not in models:
-        models[key] = usage
+def add_usage(ledger: Any, key: str, usage: Tree, bucket: str = "models") -> None:
+    """Pi ``recordUsage`` into ``pi.usage.<bucket>``, field by field; an
+    optional counter is added once either side reports it. A key's first
+    record is copied whole; Pi ``addUsage`` then sums ``cost.total`` and
+    leaves ``totalFromProvider`` as that first record set it."""
+    entries = ledger[bucket]
+    if key not in entries:
+        entries[key] = usage
         return
-    total = models[key]
+    total = entries[key]
     for field, value in usage.items():
         if field == "cost":
             for component, amount in value.items():
-                total["cost"][component] += amount
+                if component != FROM_PROVIDER:
+                    total["cost"][component] += amount
         else:
             total[field] = total.get(field, 0) + value
 

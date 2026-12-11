@@ -19,6 +19,7 @@ from pipy_harness.native.agent.content import (
     ToolResultBlock,
 )
 from pipy_harness.native.agent.messages import (
+    AgentMessageUsage,
     AgentToolCall,
     AgentToolResultMessage,
     AgentUserMessage,
@@ -153,7 +154,9 @@ class AgentToolResultTransform:
     image, ``()`` for a text-only content; ``None`` keeps the result's blocks
     when ``content`` is its text and drops them otherwise. ``is_error`` and
     ``details`` replaces when not ``UNCHANGED_TOOL_DETAILS``. ``None`` is null;
-    ``NO_TOOL_DETAILS`` clears the details.
+    ``NO_TOOL_DETAILS`` clears the details. ``usage`` replaces the
+    execution's own spend when given; ``None`` keeps it (Pi
+    ``afterResult.usage ?? result.usage``).
     """
 
     content: ProductContent
@@ -161,6 +164,7 @@ class AgentToolResultTransform:
     blocks: tuple[ToolResultBlock, ...] | None = None
     is_error: bool | None = None
     details: Any = UNCHANGED_TOOL_DETAILS
+    usage: AgentMessageUsage | None = None
 
     def __post_init__(self) -> None:
         validate_product_content(self.content, "AgentToolResultTransform.content")
@@ -170,6 +174,8 @@ class AgentToolResultTransform:
             require_bool(self.is_error, "AgentToolResultTransform.is_error")
         if self.details is not UNCHANGED_TOOL_DETAILS:
             object.__setattr__(self, "details", copy_tool_details(self.details))
+        if self.usage is not None and not isinstance(self.usage, AgentMessageUsage):
+            raise TypeError("AgentToolResultTransform.usage must be AgentMessageUsage")
 
 
 @runtime_checkable

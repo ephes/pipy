@@ -1749,3 +1749,22 @@ Run it over a verified reference
 [work order](specs/2026-12-08-durable-de34-slices.md#de34e-acceptance)
 lists every declared difference, including the Python spelling of code mode
 discovery.
+
+## Tool usage (DE45c-R2)
+
+A tool may report the spend of its own execution (a model call it made) as
+`ToolExecutionResult.usage`, Pi `AgentToolResult.usage`. The executor copies
+it onto the `AgentToolResultMessage`; it is never sent to a provider and is
+not counted as context. The durable tool task stores it with the result
+(the outcome in the receipt and the `pi.tool-result` entry, canonical codec
+V5) and, in the commit that appends the result, adds it to the
+conversation's `pi.usage.tools` under the tool's name, as Pi durable's
+`appendToolResult` does with `recordUsage`. Several results of one tool add
+up; a result without usage charges nothing. An `afterTool` hook replaces
+it by returning an `AgentToolResultTransform` with `usage`; one without
+keeps the result's, as Pi's `afterResult.usage ?? result.usage` does.
+Session JSON and the automation event stream carry it as Pi's `usage`. A
+fork's ledger starts empty.
+
+Limits: extension tools have no way to report usage (their result has no
+such field; DE45c-R5). Usage of nested calls belongs to DE38b4.

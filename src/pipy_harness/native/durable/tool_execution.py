@@ -100,6 +100,7 @@ from .tool_values import (
     receipt,
     refuse,
 )
+from .usage_ledger import USAGE_DOC, add_usage, usage_tree
 from .verified_failure import REFERENCE
 
 Tree = dict[str, Any]
@@ -1476,13 +1477,19 @@ def _safe(handler: Any) -> Any:
 
 async def _append_saved(tx: TaskTx, saved: Tree, outcome: ToolExecutionOutcome) -> Tree:
     full = saved["nativeToolOutput"]
-    draft = message_entry(project_tool_output(full, outcome))
+    message = project_tool_output(full, outcome)
+    draft = message_entry(message)
     draft["data"] = (
         {"nativeToolReceipt": saved}
         if saved["version"] == 2
         else {"nativeToolOutput": full, "call": saved["call"], "key": saved["key"]}
     )
     entry = await tx.append_entry(draft)
+    if message.usage is not None:
+        # Pi ``appendToolResult``: the execution's own spend is charged to
+        # ``pi.usage.tools`` under the tool's name in the result's commit.
+        ledger = await tx.doc(USAGE_DOC)
+        add_usage(ledger, message.tool_name, usage_tree(message.usage), "tools")
     return {"kind": "model", "entryId": entry.id}
 
 

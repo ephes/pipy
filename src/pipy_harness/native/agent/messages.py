@@ -90,15 +90,23 @@ class AgentStopReason(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class AgentUsageCost:
-    """Pi ``Usage.cost``: dollars per token class and their total."""
+    """Pi ``Usage.cost``: dollars per token class and their total.
+
+    ``total_from_provider`` is Pi ``totalFromProvider``: ``total`` is the
+    amount the provider billed (OpenRouter) rather than the catalog estimate
+    of the components, which stay estimates either way.
+    """
 
     input: float = 0.0
     output: float = 0.0
     cache_read: float = 0.0
     cache_write: float = 0.0
     total: float = 0.0
+    total_from_provider: bool = False
 
     def __post_init__(self) -> None:
+        if type(self.total_from_provider) is not bool:
+            raise TypeError("AgentUsageCost.total_from_provider must be a bool")
         for field_name in ("input", "output", "cache_read", "cache_write", "total"):
             value = getattr(self, field_name)
             if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -338,6 +346,10 @@ class AgentToolResultMessage:
     # ``terminate`` they stay on the tool result: never sent to a provider.
     add_tools: tuple[str, ...] = field(default=(), compare=False)
     handoff: str | None = field(default=None, compare=False)
+    # Pi ``ToolResultMessage.usage``: the spend of the execution itself.
+    # Stored with the result and in the session file, never sent to a
+    # provider and not counted as context (DE45c-R2, P19).
+    usage: AgentMessageUsage | None = field(default=None, compare=False)
     CONTENT_MAX_LENGTH: ClassVar[int] = 64 * 1024
 
     def __post_init__(self) -> None:
@@ -357,6 +369,8 @@ class AgentToolResultMessage:
         require_bool(self.is_error, "AgentToolResultMessage.is_error")
         require_bool(self.terminate, "AgentToolResultMessage.terminate")
         validate_controls(self.add_tools, self.handoff, "AgentToolResultMessage")
+        if self.usage is not None and not isinstance(self.usage, AgentMessageUsage):
+            raise TypeError("AgentToolResultMessage.usage must be AgentMessageUsage")
         require_non_empty_string(
             self.provider_correlation_id,
             "AgentToolResultMessage.provider_correlation_id",

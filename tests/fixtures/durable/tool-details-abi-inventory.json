@@ -2027,12 +2027,12 @@
     },
     {
       "path": "src/pipy_harness/native/agent/loop_policy.py",
-      "current_sha256": "f0297ca93771d22ddadbb0a348bdb54474512e27c3f233f40e752a325622c5aa",
+      "current_sha256": "aada0c49d0fd48a41482408afbbc08d64cb966354722637fb6c670349e8e2258",
       "disposition": "Result transform omission is UNCHANGED, explicit absent/null are data operations."
     },
     {
       "path": "src/pipy_harness/native/agent/messages.py",
-      "current_sha256": "bd1a234a37d25f9b97565de26d6552789b44cd5af1d466b67af6b19b6a5e1a2e",
+      "current_sha256": "df93a56b5dd17082f25f055e6e50900992674f40ec64a28ef9ffdbfb60cb26fb",
       "disposition": "AgentToolResultMessage owns generic details and one optional validated finite nested evidence field."
     },
     {
@@ -2047,7 +2047,7 @@
     },
     {
       "path": "src/pipy_harness/native/agent/tools.py",
-      "current_sha256": "01bf54d1eafa3f0d7d856ee63fcff93432d9871552a7b7ce795ddbe7f88f69ad",
+      "current_sha256": "3f50d8b628a7b480f680ac4696d1e7bbfae0718b20eeb8ade5773ddb80dc0f94",
       "disposition": "Existing executor forwards actual final details/evidence only; no retained-gate or lifecycle policy change."
     },
     {
@@ -2057,7 +2057,7 @@
     },
     {
       "path": "src/pipy_harness/native/automation/serialize.py",
-      "current_sha256": "1fbc0775eb4e1d439fd57c043f8e21ac228834961ac44656ae0d7069bd0dc391",
+      "current_sha256": "2391920d9c44d9ff109605021e73fa06566b5dbad4bfae85019cc39f672598e3",
       "disposition": "Normal result/partial preserves scalar/array/null/absence; legacy mapping ordinary-message bytes retained and typed evidence explicit."
     },
     {
@@ -2072,7 +2072,7 @@
     },
     {
       "path": "src/pipy_harness/native/durable/canonical_codec.py",
-      "current_sha256": "5a3cf9f1343893db183dbdeab55ff3b58963fdda27af61aa4ed1af3d6c7ccf88",
+      "current_sha256": "795641e24d5740c06825f5ab6edb5bf5a68a33cd06cd5690b88959840d1bd162",
       "disposition": "Recorded v1 schema preserved; oldest-lossless v2 presence and finite typed evidence; no global codec flip."
     },
     {
@@ -2157,7 +2157,7 @@
     },
     {
       "path": "src/pipy_harness/native/session_tree.py",
-      "current_sha256": "6deb3e0fc00db850e14bbfdebacc9939277290463d5f73da269c4267f1e832d2",
+      "current_sha256": "354324d2e3d186f8508b57f5ba13068e5b17489eb1bd4953eaaf200b5653ff90",
       "disposition": "Normal JSONL key-presence decoding/writing; optional typed field; old record interpretation does not invent null presence."
     },
     {
@@ -2177,7 +2177,7 @@
     },
     {
       "path": "src/pipy_harness/native/tools/base.py",
-      "current_sha256": "8613dd5f041586e7499b8d1fd203fbffeff464ba3703a83a4e991e157fa6e158",
+      "current_sha256": "a71825709ab4646f7ae4a7a28b02d96274b725c4a6badfa9caab49b11343948c",
       "disposition": "Direct ToolExecutionResult owns normal values and applies a stdlib encoding predicate; extension forwarding retains its JSON text-copy policy. Nested/history DTOs copy values only; durable ingress retains exact binary64/plain JSON validation."
     },
     {

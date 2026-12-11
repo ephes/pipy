@@ -74,6 +74,7 @@ from pipy_harness.native.agent.identity import AGENT_TOOL_REQUEST_ID_PREFIX
 from pipy_harness.native.agent.json_values import (
     has_only_string_keys as _has_only_string_keys,
 )
+from pipy_harness.native.agent.messages import AgentMessageUsage
 from pipy_harness.native.agent.nested_record import (
     NestedCallEvidence,
     validate_nested_evidence,
@@ -616,6 +617,11 @@ class ToolExecutionResult:
     # handoff of a round wins). The ordinary loop does not apply them.
     add_tools: tuple[str, ...] = ()
     handoff: str | None = None
+    # Pi ``AgentToolResult.usage``: the spend of the execution itself (a
+    # model call the tool made), not counted in the conversation's context.
+    # The durable tool task stores it on the result and adds it to
+    # ``pi.usage.tools`` under the tool's name (DE45c-R2, P19).
+    usage: AgentMessageUsage | None = None
 
     OUTPUT_TEXT_MAX_LENGTH: ClassVar[int] = 64 * 1024
 
@@ -649,6 +655,8 @@ class ToolExecutionResult:
         if not isinstance(self.terminate, bool):
             raise ValueError("ToolExecutionResult.terminate must be a bool")
         validate_controls(self.add_tools, self.handoff, "ToolExecutionResult")
+        if self.usage is not None and not isinstance(self.usage, AgentMessageUsage):
+            raise ValueError("ToolExecutionResult.usage must be AgentMessageUsage")
         if self.provider_correlation_id is not None and (
             not isinstance(self.provider_correlation_id, str)
             or not self.provider_correlation_id

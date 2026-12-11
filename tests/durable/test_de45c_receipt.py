@@ -63,7 +63,7 @@ RECEIPT_VALUE = _load(RECEIPT)
 INVENTORY_VALUE = _load(INVENTORY)
 ROWS = {row["id"]: row for row in RECEIPT_VALUE["rows"]}
 REPAIRS = {repair["id"]: repair for repair in RECEIPT_VALUE["repairs"]}
-REPAIR_STATUS = {"open", "landed"}
+REPAIR_STATUS = {"open", "landed", "repaired"}
 
 
 @cache
@@ -163,7 +163,8 @@ def test_verdict_is_open_exactly_when_a_gap_is_listed(pid):
 
 
 def test_every_repair_belongs_to_its_rows():
-    # An open repair owns a gap on each of its rows; a landed one owns none.
+    # An open repair owns a gap on each of its rows; a landed or repaired one
+    # owns none.
     for repair in REPAIRS.values():
         assert repair.get("status", "open") in REPAIR_STATUS, repair
         for pid in repair["rows"]:
@@ -172,6 +173,12 @@ def test_every_repair_belongs_to_its_rows():
                 repair["id"],
                 pid,
             )
+        # A repaired slice names its commits, which this tree holds.
+        if repair.get("status") == "repaired":
+            assert repair["commits"], repair
+            for commit in repair["commits"]:
+                assert HEX40.fullmatch(commit), repair
+                assert _is_ancestor(commit, "HEAD"), (repair["id"], commit)
 
 
 @pytest.mark.parametrize("pid", list(ROWS))

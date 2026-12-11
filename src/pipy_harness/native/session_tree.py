@@ -51,6 +51,7 @@ from typing import (
 from pipy_harness.native.agent import (
     AgentAssistantMessage,
     AgentMessage,
+    AgentMessageUsage,
     AgentStopReason,
     AgentSystemMessage,
     AgentToolCall,
@@ -212,6 +213,7 @@ class _UnresolvedToolResultMessage:
     details: Any = NO_TOOL_DETAILS
     blocks: tuple[ToolResultBlock, ...] = ()
     nested_call_evidence: NestedCallEvidence | None = None
+    usage: AgentMessageUsage | None = None
 
 
 _StoredMessage = AgentTranscriptMessage | _UnresolvedToolResultMessage
@@ -388,6 +390,9 @@ def _tool_result_to_json(
     # Pi ``ToolResultMessage.content`` of a result that has an image.
     if message.blocks:
         body["blocks"] = tool_result_blocks_to_json(message.blocks)
+    # Pi ``ToolResultMessage.usage``: the execution's own spend, when reported.
+    if message.usage is not None:
+        body["usage"] = usage_to_json(message.usage)
     return body
 
 
@@ -514,6 +519,8 @@ def _message_from_json(
             output_text,
             "stored tool result",
         )
+        raw_usage = body.get("usage")
+        usage = None if raw_usage is None else usage_from_json(raw_usage)
         if provider_correlation_id and tool_name is not None:
             return AgentToolResultMessage(
                 tool_request_id=tool_request_id,
@@ -524,6 +531,7 @@ def _message_from_json(
                 details=raw_details,
                 nested_call_evidence=evidence,
                 blocks=blocks,
+                usage=usage,
             )
         return _UnresolvedToolResultMessage(
             tool_request_id=tool_request_id,
@@ -533,6 +541,7 @@ def _message_from_json(
             details=raw_details,
             nested_call_evidence=evidence,
             blocks=blocks,
+            usage=usage,
         )
     raise ValueError(f"unsupported message role: {role!r}")
 

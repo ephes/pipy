@@ -229,6 +229,10 @@ details and reporting harnesses (their three Pi phases pass), six rows hold
 and ten stay open with owned gaps (U61, U49, afterTool on abort results,
 overlapping parallel tools, the pending live path), and the effect cuts
 after the intent and after the receipt recover on SQLite and JSONL.
+DE45c-R2 repaired P18/P19's behaviour gaps: pi-ai 1.5.0's U61 classifiers
+(labelled at the HTTP edge), retries counted at the transport, provider-
+reported cost totals and tool usage settled into `pi.usage.tools`; inner
+SDK retries and extension-tool usage stay open as DE45c-R5.
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md)
 DE45a2 recorded same-host baselines on the pre-switch build for the budget
 cells without an absolute ceiling (DE27f write tail, DE28f publication,

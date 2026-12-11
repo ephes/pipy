@@ -522,8 +522,8 @@ The native side ran the 68 modules the receipt names once.
 | **P15** | holds after repair | checkpoint; details and reporting (rerun after DE45c-R1) | — |
 | **P16** | open | generation | live path (owner, live evidence); cache e2e ports (DE45h) |
 | **P17** | open | generation; headless (rerun after DE45c-R1) | live path (owner, live evidence) |
-| **P18** | open | generation | U61 classifiers, counted SDK retries (DE45c-R2) |
-| **P19** | open | generation | `totalFromProvider`, tool usage settlement (DE45c-R2) |
+| **P18** | open | generation | inner SDK retries (DE45c-R5); U61 classifiers and counted retries repaired (DE45c-R2) |
+| **P19** | open | generation | extension-tool usage (DE45c-R5); `totalFromProvider` and tool usage settlement repaired (DE45c-R2) |
 | **P20** | open | tool | U49 coercion and wording (DE45c-R3) |
 | **P21** | holds | interrupted, `tool-recovery-v1` | — |
 | **P22** | open | `harness-round-v1` | overlapping parallel execution (owner decision DE25e) |
@@ -656,6 +656,65 @@ Decisions taken in DE45c-R1:
    impossible before; accepting the run's lazy imports must not accept
    other closure files (docs, scripts, tests) as imports, so an entry
    outside `src/pipy_harness/` and `src/pipy_session/` fails (review 1).
+
+### DE45c-R2 — U61 classifiers, provider totals and tool usage (P18, P19)
+
+The repair carries what U61 and Pi's tool usage settlement add at the pin;
+both rows stay `open` through the remaining limit DE45c-R5, and
+`coverage.json` keeps them `OPEN` until DE45h. The receipt marks DE45c-R2
+`repaired` with its commits, adds DE45c-R5, and its wire compare list now
+names one gap (inner SDK retries) instead of three.
+
+- **Classifiers (P18).** `provider_retry.py` takes pi-ai 1.5.0's
+  `retry.ts` and `overflow.ts` patterns: the non-retryable Zhipu usage limit
+  (`"code": 1308`) and workplace limit, LiteLLM's "context window exceeded",
+  "prompt exceeds max length", HTTP 413 and the current retryable list with
+  its status lookarounds. `test_de45c_r2_classifiers.py` pins the cases;
+  22 of them differed before the repair.
+- **Counted SDK retries (P18).** The durable transport makes one attempt;
+  every retry is a stored generation attempt. The new test counts transport
+  calls against stored attempts under `retry.provider.maxRetries` on Memory
+  and SQLite with reopen.
+- **Provider totals (P19).** An OpenRouter answer with complete usage
+  accounting stores the billed total and `totalFromProvider`, as
+  `applyOpenRouterReportedCost` does, on the answer, in session JSON and in
+  `pi.usage`.
+- **Tool usage (P19).** A tool's `ToolExecutionResult.usage` is stored on
+  its result and added to `pi.usage.tools` under the tool's name in the
+  commit that appends the result (Pi `appendToolResult`, the pinned
+  `harness-inbox.test.ts` cases, including `afterTool` replacing the usage),
+  on Memory, SQLite and reopened SQLite.
+
+Decisions:
+
+1. **Classify at the HTTP edge, keep only a label.** Native error messages
+   carry no provider prose, so the adapter classifies `"<status> <body>"`
+   once and stores only `provider_error_class` (`context_overflow`,
+   `usage_limit`, or `transient` for a retryable body behind a status Pi
+   would not retry by itself). Readers on the retry and overflow paths use
+   the label beside the sanitized message, and a structured status 413
+   counts as overflow for adapters that build their own errors. This keeps
+   the privacy rule and gives the same decision as Pi.
+2. **Inner SDK retries are a limit (DE45c-R5).** Pi's
+   `streamOptions.maxRetries` retries inside one durable attempt and is
+   frozen in the request checkpoint. Native resolves `stream` settings but
+   applies none of them. Honouring them needs the frozen options in the
+   checkpoint shape, which is more than a slice, so this repair adds the
+   attempt-count evidence and leaves the behaviour to DE45c-R5.
+3. **The flag is stored only when true.** Pi writes `false` for an
+   estimate and the comparisons already drop it; native writes the key only
+   for a billed total, so every estimate keeps its bytes. Canonical codec V5
+   adds `AgentUsageCost.total_from_provider` and
+   `AgentToolResultMessage.usage`, each present only when set.
+4. **`pi.usage` keeps a key's first flag.** Pi `recordUsage` copies the
+   first record and `addUsage` sums `total` without touching the flag;
+   native does the same.
+5. **`afterTool` replaces usage with `AgentToolResultTransform.usage`.**
+   Pi's hooks return `usage` beside the content; native hooks return the
+   transform, whose new optional `usage` replaces the result's and whose
+   absence keeps it (`afterResult.usage ?? result.usage`).
+6. **Extension tools report no usage (DE45c-R5).** The extension tool
+   result has no usage field; adding one is an extension API change.
 
 ## Process, wire and privacy evidence (b–e)
 

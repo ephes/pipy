@@ -374,7 +374,15 @@ A provider answer that fails with a context overflow is never retried
 error message (`is_context_overflow_error_text` over the text the retry
 classification reads: the error message plus the API error type and code
 the provider lifted from the error body, such as OpenAI's
-`context_length_exceeded`). Silent overflow (a successful answer whose
+`context_length_exceeded`) or from the adapter's label
+`provider_error_class: context_overflow`, which the HTTP adapter derives
+from the status and raw error body with the same patterns without keeping
+the body's prose (DE45c-R2; this covers LiteLLM's
+`ContextWindowExceededError`). The label decides when the adapter gives
+one, so a 413 whose body Pi reads as a rate limit is retried, not
+compacted; only without a label does a structured HTTP status 413 count
+as overflow (Pi's `413` pattern; Codex and Bedrock build their own
+errors). Silent overflow (a successful answer whose
 input exceeds the window) and a `length` stop are ordinary answers, as in
 Pi, whose generation passes no context window to the check.
 

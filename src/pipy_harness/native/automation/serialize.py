@@ -90,7 +90,8 @@ def tool_result_json(message: AgentToolResultMessage) -> dict[str, Any]:
     """Pi's ``AgentToolResult`` of a finished call (``tool_execution_end``
     ``result``): ``content``, ``details`` when the result has them, the
     tool's ``structuredContent`` when it gave one, and ``terminate`` when
-    the result asks the agent to stop after the batch."""
+    the result asks the agent to stop after the batch, ``usage`` when the
+    execution reported its own spend."""
 
     result: dict[str, Any] = {"content": tool_result_content(message)}
     if has_tool_details(message.details):
@@ -99,6 +100,8 @@ def tool_result_json(message: AgentToolResultMessage) -> dict[str, Any]:
         result["nestedCallEvidence"] = message.nested_call_evidence.to_json()
     if message.structured_content is not NO_STRUCTURED_CONTENT:
         result["structuredContent"] = message.structured_content
+    if message.usage is not None:
+        result["usage"] = usage_to_json(message.usage)
     if message.terminate:
         result["terminate"] = True
     return result
@@ -238,6 +241,12 @@ def serialize_message(message: AgentTranscriptMessage) -> dict[str, Any]:
             # Pi's ordered text and image blocks when the result has an image.
             "content": tool_result_content(message),
             **nested_call_fields(message),
+            # Pi ``ToolResultMessage.usage``, when the execution reported it.
+            **(
+                {"usage": usage_to_json(message.usage)}
+                if message.usage is not None
+                else {}
+            ),
             "isError": message.is_error,
         }
     raise TypeError(f"unserializable loop message: {type(message)!r}")

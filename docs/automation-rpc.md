@@ -170,8 +170,9 @@ carry the id of the calling call as `parentToolCallId`, as in Pi.
 - `result` has `content`, the blocks of a `toolResult` message (see below),
   `details` when the result has them (the `nestedCalls` record of a tool
   that ran other tools among them), `structuredContent` when the tool gave
-  machine-readable output, and `terminate: true` when the result asks the
-  agent to stop after the batch (an extension tool's
+  machine-readable output, `usage` (Pi's `Usage`) when the tool reported
+  the spend of its own execution, and `terminate: true` when the result
+  asks the agent to stop after the batch (an extension tool's
   [`terminate`](extension-api.md#ending-the-batch)).
 - `partialResult` has `content` with one text block and, when the tool gave
   them, `details`. An MCP tool's progress is a partial result with
@@ -225,7 +226,9 @@ exact byte-for-byte field matching with Pi is not the gate (see Verification).
 A `toolResult` message's `content` is one text block, or, when the result has
 an image, Pi's ordered blocks: `{"type":"text","text"}` and
 `{"type":"image","data","mimeType"}` with base64 data. The `result` of
-`tool_execution_end` has the same `content`.
+`tool_execution_end` has the same `content`. Both carry `usage`, Pi's
+`Usage` object, only when the tool reported the spend of its own
+execution; an absent `usage` means none was reported.
 
 The `toolResult` message of a tool that ran other tools (a `codemode`
 script, or an extension tool through `ctx.execute_tool`) carries the
