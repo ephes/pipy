@@ -901,7 +901,9 @@ Decisions the worker took:
    cache reads, less the reported cache writes; input is the rest of the
    prompt; priced from the row's base rates; `totalFromProvider` false).
    Response id and usage are set before the choices are read, as in Pi,
-   so a malformed reply keeps the billed usage. No first choice (or a
+   so a malformed reply keeps the billed usage; each is checked for an
+   echo on its own, so an echo in one keeps the other (review rounds 1
+   and 2). No first choice (or a
    falsy one), `images` absent or `null` (or a string, which Pi iterates
    by character) is an empty success. Where Pi's read throws (no
    `choices` list, a first choice that is not an object or has no message
@@ -911,7 +913,9 @@ Decisions the worker took:
    error (<status>): <trimmed body>` (or `redirect refused`, or
    `... returned <status>`), `OpenRouter Images API returned invalid
    JSON`, `OpenRouter Images API request failed: <reason>`, `This
-   operation was aborted`; `aborted` once the call's `cancel` is set. One
+   operation was aborted`; a failure is `aborted` once the call's `cancel`
+   is set (a cancel while the request or its body is open ends it so; a
+   valid reply already returned stays `stop`, as in Pi). One
    POST: a 429, 5xx or dropped connection is an error result, never sent
    again, and the transport is not a `ProviderPort`, so no chat retry path
    can repeat it (b2 decision 8). The echo rule covers every text the
@@ -983,7 +987,21 @@ host semantics shared with chat); a base URL with a query string (Pi's
 SDK and the chat path append the same way); a valid reply after a
 cancel staying `stop` (Pi resolves it; `signal.aborted` decides only a
 failure's stop reason; the images were paid for), now pinned in
-`test_a_cancel_after_the_reply_still_aborts`.
+`test_a_cancel_after_the_reply_still_aborts`. Round 2 (baseline
+ee4962d0, the repair delta; ISSUES, one Critical, three Warning): round
+1's reorder dropped a clean response id when the usage echoed a
+credential (self-inflicted; fixed: each field checked on its own,
+regression test `test_an_echo_in_one_kept_field_keeps_the_other`, red
+before); the guide's choice and cancel wording (fixed, spec decision 5
+aligned). Declined again: the endpoint/stored-key pairing during a
+combined reload. Both endpoints are the owner's own configuration, never
+chosen by a script or a provider (the redirect rule covers those); chat
+requests built in the same window pair the same way; a fix needs one
+lock over `ProviderCatalogState`'s reload and every request snapshot,
+host work outside this slice (recorded under the limits above). No
+further round: the remaining accepted finding was a self-inflicted
+repair of round 1 on an informational field, fixed with its regression
+test, and the rest is documentation.
 
 ## DE38b4 decisions (2026-12-11)
 

@@ -3,7 +3,7 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "77f4e2d0559bd814f4139cd9a3d8a6868f4ea9e0eebe360acd9852306efcec0a"
+    "canonical-checkpoint": "d70b318a9fd8d6bdd92e01d0e9e3f2699e5bbd4e9f2a690d4e649987086bf38f"
   },
   "closure": {
     "CHANGELOG.md": "52194416b90f591ef498d680e3c7fd0c30d7ce43abb0ae9ff995cba16725d8dc",
@@ -734,7 +734,7 @@
     "src/pipy_harness/native/model_operation_http.py": "8b68c6a17d59ba5b3da8ef3e05746430ec776ac35c1e84d6f3fdad73a24b4703",
     "src/pipy_harness/native/providers/system_one.py": "8f615260bac8375e16a584e94b46686f097c5979f0e42d0f69a38b4b66a59db5",
     "src/pipy_harness/native/model_operation_replies.py": "54a1531f1920e7a4a7288e987e262c993339d9356764869f83ba778a20b2f92c",
-    "src/pipy_harness/native/providers/openrouter_images.py": "7a24fa292fba1f3c55bd19512b866341405b3918e447efc862e006e2407acd82"
+    "src/pipy_harness/native/providers/openrouter_images.py": "3efb3877be8df4c9c459a2c3d87ff2ba1094c1ce5350ccac0c801913c2da0bee"
   },
   "reference_sources": {
     "packages/ai/src/api/anthropic-messages.ts": "f1348f1919aa9c4d2ed69767e4f64727e29df0455e8998a7da55773197fce48b",

@@ -776,6 +776,36 @@ def test_an_echoed_response_id_keeps_the_billed_usage(tmp_path):
     assert MARK not in json.dumps(result)
 
 
+def test_an_echo_in_one_kept_field_keeps_the_other(tmp_path):
+    """Review round 2: usage and response id are checked each on its own;
+    the one that is clean stays on the error result."""
+    reply = ok(
+        {
+            "id": "resp-clean",
+            "usage": {"prompt_tokens": 40, "completion_tokens": 6},
+            "choices": [{"message": {"content": f"x {KEY}"}}],
+        }
+    )
+    both = generate(host(tmp_path, reply)).structured_output
+    assert both["stopReason"] == "error"
+    assert (both["responseId"], both["usage"]["totalTokens"]) == ("resp-clean", 46)
+    numeric = "73915824017"
+    reply = ok(
+        {
+            "id": "resp-clean",
+            "usage": {"prompt_tokens": int(numeric)},
+            "choices": [],
+        }
+    )
+    root = tmp_path / "numeric"
+    root.mkdir()
+    result = generate(host(root, reply, key=numeric)).structured_output
+    assert result["stopReason"] == "error"
+    assert result["responseId"] == "resp-clean"
+    assert "usage" not in result
+    assert numeric not in json.dumps(result)
+
+
 # -- providers without the operation -------------------------------------------------
 
 

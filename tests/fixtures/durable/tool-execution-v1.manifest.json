@@ -3,7 +3,7 @@
   "phase": "tool-execution-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "generation": "308042f35bab2899f520f63761aad2a29e9c7e3b419d4a991f86e6c545eb0ef4"
+    "generation": "d9bd9882eb7d6a81619e9d4293bdc475a67e7242b46a09994e93a289670b6ff0"
   },
   "closure": {
     "CHANGELOG.md": "52194416b90f591ef498d680e3c7fd0c30d7ce43abb0ae9ff995cba16725d8dc",
@@ -16,7 +16,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "51fa86fe7e74878e62e5d5c43c60907d58608d458ae07c6a6d458beaa2967629",
-    "docs/durable-tools.md": "18d3fd33daf53d931614c5a1f1b0f0209df7ba65b641cda65248fd9484ec6b94",
+    "docs/durable-tools.md": "6562bf500fd8534527a899ed372f7c8bbc053d7a46c4116213f44e0e8fb516e5",
     "docs/harness-spec.md": "5e7754a5e86d8f98c2b281aea8fb16194f3ef15d6c07d6f1cb533961e3093bd6",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/specs/2026-10-19-durable-execution-evidence.md": "342732a71d1d13a56559105487d47afdabee2d697e5e0a8063826179c1887260",
@@ -745,7 +745,7 @@
     "src/pipy_harness/native/model_operation_http.py": "8b68c6a17d59ba5b3da8ef3e05746430ec776ac35c1e84d6f3fdad73a24b4703",
     "src/pipy_harness/native/providers/system_one.py": "8f615260bac8375e16a584e94b46686f097c5979f0e42d0f69a38b4b66a59db5",
     "src/pipy_harness/native/model_operation_replies.py": "54a1531f1920e7a4a7288e987e262c993339d9356764869f83ba778a20b2f92c",
-    "src/pipy_harness/native/providers/openrouter_images.py": "7a24fa292fba1f3c55bd19512b866341405b3918e447efc862e006e2407acd82"
+    "src/pipy_harness/native/providers/openrouter_images.py": "3efb3877be8df4c9c459a2c3d87ff2ba1094c1ce5350ccac0c801913c2da0bee"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",
