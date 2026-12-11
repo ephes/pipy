@@ -479,24 +479,30 @@ transport (b2/b3), no child, admission or routing (b5), no settlement
 3. **The port never raises for an ordinary failure.** A transport
    exception becomes an error result with its text (its type name when it
    has none), `aborted` instead of `error` once the call's `cancel` is set
-   (Pi `signal.aborted`). `cancel` is also checked after the auth check,
-   right before the transport: a cancelled call sends nothing. A
+   (Pi `signal.aborted`). `cancel` is also checked after the auth check
+   and the context copy, right before the transport: a cancelled call
+   sends nothing (review round 1). A
    `BaseException` that is not an `Exception` propagates. Error results
    take the injected clock's milliseconds.
 4. **A provider result is checked and detached (pipy addition).** Pi
    trusts its providers' results; here the result becomes the child's
    durable structured output and, with b4, a ledger increment, so the
-   port requires a JSON object (no NaN, string keys) with `stopReason`
+   port requires a plain JSON object (string keys, finite numbers, no
+   other types; a key collision such as `1` and `"1"` is not coerced,
+   review round 1) with `stopReason`
    `stop`/`error`/`aborted`, `answers` (classifier, an object) or
    `output` (image, a list), a numeric `timestamp`, a string
    `errorMessage` when present and a `usage` that `usage_from_json`
-   reads when present; anything else is the error result `Provider x
-   returned a malformed <type> result: <reason>`, without usage. The
-   transport gets a detached copy of the context, so it cannot change the
-   child's stored input.
+   reads when present (an overflowing cost included, review round 1);
+   anything else is the error result `Provider x returned a malformed
+   <type> result: <reason>`, without usage. The transport gets a detached
+   plain copy of the context (any mapping becomes a dict, review round
+   1), so it cannot change the child's stored input.
 5. **The result contract (Pi `modelResult`).** `ModelCallResult` holds the
    text (`classify <provider>/<id> done`, else `... <stopReason>:
-   <errorMessage or empty>`), the whole detached result as structured
+   <errorMessage or empty>`, cut to 4096 characters so a huge provider
+   message cannot fail the tool result and lose the outcome and usage,
+   review round 1), the whole detached result as structured
    output, `is_error` for every `stopReason` but `stop`, and the usage as
    `AgentMessageUsage` (a failed call keeps reported usage; b4 settles
    it). `tool_result(id)` is the child's `ToolExecutionResult`
@@ -532,7 +538,7 @@ storage-backed path, so Memory/SQLite and crash cuts are b5/b6's.
 | `checkImagesContext` accepts an image-only input; all three question kinds | `test_an_image_only_input_is_accepted_as_pi_does`, `test_all_three_question_kinds_with_their_own_instructions_pass` |
 | pi-ai `Models.classify`/`generateImages` never reject (no operation, no auth, image input, abort, transport error) | `test_a_provider_without_the_operation_gives_an_error_result_without_transport`, `test_an_unconfigured_provider_gives_an_error_result_without_transport`, `test_classifier_images_need_a_model_that_accepts_them`, `test_a_cancelled_call_is_aborted_before_any_transport`, `test_a_transport_exception_is_an_error_result_or_aborted_when_cancelled` |
 | `modelResult` (whole result, summary, usage, error row) | `test_a_successful_tool_result`, `test_classify_resolves_a_forged_model_against_the_trusted_row` (cancel and telemetry identity, usage) |
-| pipy additions | `test_a_malformed_provider_result_is_an_error_result` (7 shapes), `test_a_malformed_image_result_is_an_error_result`, `test_the_provider_gets_a_detached_context` |
+| pipy additions | `test_a_malformed_provider_result_is_an_error_result` (7 shapes), `test_a_malformed_image_result_is_an_error_result`, `test_the_provider_gets_a_detached_context`; review round 1: `test_a_result_with_colliding_non_string_keys_is_malformed`, `test_a_usage_with_an_overflowing_cost_is_malformed_not_raised`, `test_a_cancel_while_the_context_is_copied_sends_nothing`, `test_a_read_only_mapping_context_reaches_the_provider_as_plain_json`, `test_an_error_whose_text_cannot_be_tested_keeps_a_message`, `test_a_huge_provider_error_keeps_its_value_and_usage_with_a_bounded_summary` |
 
 Limits: scripts cannot call the operations before b5; no transport or
 built-in row before b2/b3; the provider receives no credential from the

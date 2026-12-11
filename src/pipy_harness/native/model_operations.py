@@ -25,11 +25,14 @@ Pi pi-ai (pin ``f9a26365``) ``src/models.ts`` (``Models.classify``,
   clock's millisecond ``timestamp``); none of the first five reaches a
   transport.
 - A provider's result is checked and detached before it is returned: a
-  JSON object with ``stopReason`` ``stop``/``error``/``aborted``,
+  JSON object (string keys, finite numbers) with ``stopReason``
+  ``stop``/``error``/``aborted``,
   ``answers`` (an object) or ``output`` (a list), a numeric
   ``timestamp``, an optional string ``errorMessage`` and an optional Pi
-  ``Usage`` (``agent.usage_json``). The transport gets a detached copy of
-  the context, so it cannot change the caller's.
+  ``Usage`` (``agent.usage_json``). The transport gets a detached plain
+  copy of the context (dicts and lists, whatever mappings the caller
+  passed), so it cannot change the caller's; the call's ``cancel`` is
+  checked after that copy, right before the transport.
 - The port checks that the provider has configured auth (Pi ``applyAuth``'s
   ``Provider is not configured``); resolving the credential itself is the
   transport's, from the host's auth (b2/b3), never from the script.
@@ -39,7 +42,7 @@ See ``docs/specs/2026-12-09-durable-de38-slices.md`` (DE38b1).
 
 from __future__ import annotations
 
-import json
+import math
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -154,8 +157,9 @@ class ModelOperations:
                 raise _Refused(
                     f"Provider {model.provider_name} does not support classification"
                 )
+            detached = _plain(context)
             self._ready(model.provider_name, options)
-            return implementation.classify(model, _detached(context), options)
+            return implementation.classify(model, detached, options)
 
         return self._call("classifier", model, run, options)
 
@@ -173,8 +177,9 @@ class ModelOperations:
                 raise _Refused(
                     f"Provider {model.provider_name} does not support image generation"
                 )
+            detached = _plain(context)
             self._ready(model.provider_name, options)
-            return implementation.generate_images(model, _detached(context), options)
+            return implementation.generate_images(model, detached, options)
 
         return self._call("image", model, run, options)
 
@@ -237,14 +242,42 @@ def _cancelled(options: ModelCallOptions) -> bool:
 
 def _message(error: BaseException) -> str:
     try:
-        text = str(error)
+        text = str.__str__(str(error))
+        if text:
+            return text
     except Exception:  # noqa: BLE001 - an unprintable error keeps its type name
-        text = ""
-    return str.__str__(text) if text else type(error).__name__
+        pass
+    return type(error).__name__
 
 
-def _detached(value: Any) -> Any:
-    return json.loads(json.dumps(value, allow_nan=False))
+class _NotJson(ValueError):
+    pass
+
+
+def _plain(value: Any, depth: int = 0) -> Any:
+    """A new plain JSON value equal to ``value``: mappings with string keys
+    become dicts, lists and tuples lists; finite numbers, strings, bools
+    and ``None`` stay. Anything else (a non-string key, NaN, another
+    type, nesting deeper than 200) raises :class:`_NotJson`."""
+
+    if depth > 200:
+        raise _NotJson("nested too deeply")
+    if value is None or type(value) in (str, int, bool):
+        return value
+    if type(value) is float:
+        if not math.isfinite(value):
+            raise _NotJson("a number that is not finite")
+        return value
+    if isinstance(value, Mapping):
+        plain: dict[str, Any] = {}
+        for key, item in value.items():
+            if type(key) is not str:
+                raise _NotJson(f"a non-string key {type(key).__name__}")
+            plain[key] = _plain(item, depth + 1)
+        return plain
+    if isinstance(value, (list, tuple)):
+        return [_plain(item, depth + 1) for item in value]
+    raise _NotJson(f"a value of type {type(value).__name__}")
 
 
 def _shape_problem(operation: Operation, result: dict[str, Any]) -> str | None:
@@ -263,7 +296,7 @@ def _shape_problem(operation: Operation, result: dict[str, Any]) -> str | None:
     if result.get("usage") is not None:
         try:
             usage_from_json(result["usage"])
-        except ValueError as error:
+        except (ValueError, TypeError, OverflowError) as error:
             return f"usage: {error}"
     return None
 
@@ -274,11 +307,9 @@ def _checked(operation: Operation, returned: Any) -> dict[str, Any]:
     if not isinstance(returned, Mapping):
         raise _Malformed("not an object")
     try:
-        result = json.loads(json.dumps(returned, allow_nan=False))
-    except (TypeError, ValueError, RecursionError) as error:
+        result: dict[str, Any] = _plain(returned)
+    except _NotJson as error:
         raise _Malformed(f"not JSON ({error})") from None
-    if not isinstance(result, dict):
-        raise _Malformed("not an object")
     problem = _shape_problem(operation, result)
     if problem is not None:
         raise _Malformed(problem)

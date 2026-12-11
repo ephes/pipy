@@ -21,6 +21,7 @@ import copy
 import math
 import threading
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Any
 
 import pytest
@@ -35,6 +36,7 @@ from pipy_harness.native.catalog_types import (
 from pipy_harness.native.durable.codemode_model_calls import (
     CLASSIFY,
     GENERATE_IMAGES,
+    SUMMARY_MAX_LENGTH,
     ModelCallError,
     check_classifier_context,
     check_images_context,
@@ -47,7 +49,7 @@ from pipy_harness.native.tools.base import ToolExecutionResult
 
 MARK = "SECRET-MARK"
 PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
-USAGE = {
+USAGE: dict[str, Any] = {
     "input": 10,
     "output": 2,
     "cacheRead": 0,
@@ -927,3 +929,122 @@ def test_resolve_model_returns_the_trusted_row() -> None:
     s = setup()
     row = resolve_model(CLASSIFY, "classifier", FORGED, s.catalog)
     assert row is s.catalog.model_of_type("classifier", "test", "judge")
+
+
+# -- review round 1 regressions ---------------------------------------------
+
+
+def test_a_result_with_colliding_non_string_keys_is_malformed() -> None:
+    s = setup()
+    s.classifier.result = {
+        "answers": {
+            1: {"type": "bool", "probability": 0.1},
+            "1": {"type": "bool", "probability": 0.9},
+        },
+        "stopReason": "stop",
+        "timestamp": 1,
+    }
+    result = classify(s, {"provider": "test", "id": "judge"}, classifier_context())
+    assert result.is_error is True
+    assert "malformed classifier result" in result.structured_output["errorMessage"]
+    assert result.structured_output["answers"] == {}
+
+
+def test_a_usage_with_an_overflowing_cost_is_malformed_not_raised() -> None:
+    s = setup()
+    s.classifier.result = {
+        "answers": {},
+        "stopReason": "stop",
+        "timestamp": 1,
+        "usage": {**USAGE, "cost": {**USAGE["cost"], "input": 10**400}},
+    }
+    result = classify(s, {"provider": "test", "id": "judge"}, classifier_context())
+    assert result.is_error is True
+    assert result.usage is None
+    assert "usage" in result.structured_output["errorMessage"]
+    assert len(s.classifier.calls) == 1
+
+
+class CancellingContext(dict):  # type: ignore[type-arg]
+    """A context whose copy sets the call's cancel, as a stop landing
+    while the port detaches it."""
+
+    def __init__(self, cancel: threading.Event, value: dict[str, Any]) -> None:
+        super().__init__(value)
+        self.cancel = cancel
+
+    def items(self):  # type: ignore[override]
+        self.cancel.set()
+        return super().items()
+
+
+def test_a_cancel_while_the_context_is_copied_sends_nothing() -> None:
+    s = setup()
+    cancel = threading.Event()
+    row = s.catalog.model_of_type("classifier", "test", "judge")
+    assert isinstance(row, NativeClassifierModelSpec)
+    result = s.operations.classify(
+        row,
+        CancellingContext(cancel, classifier_context()),
+        ModelCallOptions(cancel=cancel),
+    )
+    assert cancel.is_set()
+    assert result["stopReason"] == "aborted"
+    assert s.classifier.calls == []
+
+
+def test_a_read_only_mapping_context_reaches_the_provider_as_plain_json() -> None:
+    s = setup()
+    context = MappingProxyType(
+        {
+            "state": MappingProxyType({"text": "hi"}),
+            "questions": MappingProxyType(
+                {"good": MappingProxyType(dict(BOOL_QUESTION))}
+            ),
+        }
+    )
+    result = classify(s, {"provider": "test", "id": "judge"}, context)
+    assert result.is_error is False
+    seen = s.classifier.calls[0].context
+    assert seen == classifier_context()
+    assert type(seen) is dict and type(seen["questions"]["good"]) is dict
+
+
+def test_an_error_whose_text_cannot_be_tested_keeps_a_message() -> None:
+    class Weird(str):
+        def __bool__(self) -> bool:
+            raise RuntimeError("no truth")
+
+        def __len__(self) -> int:
+            raise RuntimeError("no length")
+
+    class Odd(Exception):
+        def __str__(self) -> str:
+            return Weird("boom")
+
+    s = setup()
+    s.classifier.error = Odd()
+    result = classify(s, {"provider": "test", "id": "judge"}, classifier_context())
+    assert result.structured_output["errorMessage"] == "boom"
+    assert type(result.structured_output["errorMessage"]) is str
+
+
+def test_a_huge_provider_error_keeps_its_value_and_usage_with_a_bounded_summary() -> (
+    None
+):
+    s = setup()
+    s.classifier.result = {
+        "answers": {},
+        "stopReason": "error",
+        "errorMessage": "x" * 100_000,
+        "usage": USAGE,
+        "timestamp": 1,
+    }
+    result = classify(s, {"provider": "test", "id": "judge"}, classifier_context())
+    tool = result.tool_result("pipy-tool-3")
+    assert tool.is_error is True
+    assert tool.usage == result.usage and tool.usage is not None
+    assert tool.structured_content["errorMessage"] == "x" * 100_000
+    assert tool.output_text.startswith("classify test/judge error: xxx")
+    assert len(tool.output_text) <= SUMMARY_MAX_LENGTH
+    assert tool.output_text.endswith("…")

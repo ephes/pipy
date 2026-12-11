@@ -53,6 +53,8 @@ from pipy_harness.native.tools.base import ToolExecutionResult
 
 CLASSIFY: Final = "models.classify"
 GENERATE_IMAGES: Final = "models.generate_images"
+# The summary text's bound; the structured output keeps the whole message.
+SUMMARY_MAX_LENGTH: Final = 4096
 
 CLASSIFIER_CONTEXT_SHAPE: Final = (
     '{ state: { ... }, images?: [{ type: "image", data: <base64>, mimeType }], '
@@ -306,7 +308,9 @@ class ModelCallResult:
 
 
 def model_result(label: str, result: Mapping[str, Any]) -> ModelCallResult:
-    """Pi ``modelResult``: only ``stopReason`` ``"stop"`` is a success."""
+    """Pi ``modelResult``: only ``stopReason`` ``"stop"`` is a success.
+    The summary is cut to :data:`SUMMARY_MAX_LENGTH` characters; the
+    structured output keeps the whole result."""
 
     detached = json.loads(json.dumps(result, allow_nan=False))
     stop_reason = detached.get("stopReason")
@@ -316,6 +320,8 @@ def model_result(label: str, result: Mapping[str, Any]) -> ModelCallResult:
         if ok
         else f"{label} {stop_reason}: {detached.get('errorMessage') or ''}"
     )
+    if len(text) > SUMMARY_MAX_LENGTH:
+        text = text[: SUMMARY_MAX_LENGTH - 1] + "…"
     usage = detached.get("usage")
     return ModelCallResult(
         output_text=text,
@@ -366,6 +372,7 @@ __all__ = [
     "CLASSIFIER_CONTEXT_SHAPE",
     "CLASSIFY",
     "GENERATE_IMAGES",
+    "SUMMARY_MAX_LENGTH",
     "IMAGES_CONTEXT_SHAPE",
     "ModelCallError",
     "ModelCallResult",
