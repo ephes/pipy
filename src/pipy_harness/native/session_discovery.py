@@ -86,6 +86,7 @@ from .session_writer_fence import (
 
 if TYPE_CHECKING:
     from .agent.request import AgentProviderRequestSnapshot
+    from .durable.generation_agent import AgentSource
     from .durable.product_values import DurableProviderProfile
     from .durable.session_core import SyncTx
     from .durable.tool_execution import ToolRegistration
@@ -864,6 +865,7 @@ def create_session_store(
     system_prompt: str = "",
     tool_stops: bool = False,
     initialize: Callable[[SyncTx], None] = lambda _tx: None,
+    agent: AgentSource | None = None,
 ) -> Path:
     """Create one born-durable store with zero inputs and publish it.
 
@@ -887,7 +889,8 @@ def create_session_store(
     ``request_template``); ``tool_stops`` stores the ordinary loop's tool
     stops (DE44i), as the ordinary entry points do; ``initialize`` writes
     more of the creation transaction after them (a child's branch, name
-    and inherited stops, DE44a2).
+    and inherited stops, DE44a2); ``agent`` adds the ordinary route's
+    extension and MCP tools to the bound catalog (DE44l).
     """
     from pipy_harness.durable_product_api import create_bound_store
 
@@ -920,6 +923,7 @@ def create_session_store(
             session_id=session_id,
             system_prompt=system_prompt,
             extra=extra,
+            agent=agent,
         )
         if any(os.path.lexists(f"{staged}{suffix}") for suffix in SIDECARS):
             raise OSError("new store did not close cleanly")

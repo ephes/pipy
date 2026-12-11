@@ -61,15 +61,22 @@ pipy durable migrate reverse --session 0b7c --workspace . --format json
   stage. A stage made with `--store` needs the same `--store` for
   `validate` and `activate`; once activated, the route names it.
 - `stage` takes the execution profile `pipy durable start` takes
-  (`--provider`, `--model`, `--thinking`, `--no-tools`) and binds the same
-  tools: the built-in tools and the workspace's extension and MCP tools,
-  or none with `--no-tools`. The other actions take no profile; a later
-  writer (for example `pipy durable tui --store`) brings its own. The
-  stage also stores the ordinary loop's tool stops (`pipy.tool-stops`,
-  DE44k) in its creation commit, as the ordinary binding does, so after
-  `activate` the ordinary routes run the built-in tools on the session
-  under the same stops ([Ordinary tool stops](durable-tools.md#ordinary-tool-stops-de44i));
-  extension and MCP tools a stage binds still refuse there.
+  (`--provider`, `--model`, `--thinking`, `--no-tools`) and binds the tool
+  catalog the ordinary routes bind with their default flags (DE44l): the
+  built-in tools and the workspace's extension and MCP tools, or none with
+  `--no-tools` ([the ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)).
+  An extension that registers hooks, or `codemode` in the `defaultTools`
+  setting, refuses the stage by name (`Durable migration refused:
+  unsupported: …`). The other actions take no profile; a later writer
+  (for example `pipy durable tui --store`) brings its own. The stage also
+  stores the ordinary loop's tool stops (`pipy.tool-stops`, DE44k) in its
+  creation commit, as the ordinary binding does, so after `activate` the
+  ordinary routes run the session's tools under the same stops
+  ([Ordinary tool stops](durable-tools.md#ordinary-tool-stops-de44i)).
+  `reverse` of a session that ran with extension or MCP tools refuses
+  (`the exported tree would send another request`: the bound agent's
+  system row has no place in the tree); a tool result is exported without
+  its structured content, which the native session file never holds.
 - Each action is the DE41 call below under its own fences, so repeating
   it after a lost acknowledgement gives DE41's answer: `stage` refuses
   (`destination already exists`; validate that stage), `validate` checks

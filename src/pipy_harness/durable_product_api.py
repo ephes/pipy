@@ -2999,6 +2999,7 @@ async def create_memory_product_session(
     restart_limit: object = 5,
     on_report: OnReport | None = None,
     tool_stops: bool = False,
+    agent: AgentSource | None = None,
 ) -> DurableProductSession:
     """An ephemeral product session on Memory (DE44c).
 
@@ -3009,17 +3010,19 @@ async def create_memory_product_session(
     the ordinary session composes it. ``on_report`` is the host's report
     sink (DE39f; the ordinary RPC route passes its report line, DE44e).
     ``tool_stops`` stores the ordinary loop's tool stops (DE44i, the
-    ordinary binding's).
+    ordinary binding's). ``agent`` adds the ordinary route's extension and
+    MCP tools (DE44l), as ``create_durable_product_session``'s does.
     """
     from .native.durable.memory import MemoryStorage
     from .native.durable.tool_stops import write_ordinary
 
     if type(system_prompt) is not str or type(tool_stops) is not bool:
         raise DurableProductError("invalid_request")
+    _agent_option(agent)
     if on_report is not None:
         _report_option(on_report)
     path, workspace, tool, definition, template = _binding_inputs(
-        MEMORY_PATH, workspace, profile, None, tools, None, system_prompt
+        MEMORY_PATH, workspace, profile, None, tools, agent, system_prompt
     )
 
     def create(tx: SyncTx) -> int:
@@ -3041,6 +3044,7 @@ async def create_memory_product_session(
         None,
         restart_limit,
         conversation_id=conversation_id,
+        agent=agent,
     )
 
 

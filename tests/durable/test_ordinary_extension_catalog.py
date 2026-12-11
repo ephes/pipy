@@ -1,0 +1,547 @@
+"""DE44l: extension, MCP and tool selections on the ordinary durable routes.
+
+Under ``PIPY_DURABLE_DEFAULT=1`` the ordinary routes (print, JSON, RPC, the
+ordinary SDK; the terminal in ``test_adoption_rehearsal``) bind the catalog
+the ordinary session binds: the built-in tools, the tools of the extensions
+the command line activates and of its MCP servers, narrowed by
+``--tools``, ``--exclude-tools``, ``--no-builtin-tools``, ``--no-tools`` and
+``defaultTools``. They are bound through the explicit durable host's
+adapters (``durable_host_agent``, ``tool_adapters``). The workspace is
+``test_host_agent``'s: a global extension ``greet`` and the fake stdio MCP
+server ``srv`` (``echo`` direct, ``coded`` behind code mode) as a real child
+process. SQLite evidence comes from fresh processes: the print writer is
+SIGKILLed between binding and the first extension or MCP call and JSON
+mode recovers.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import signal
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+import pytest
+from generation_support import SPEC, Wire
+from sqlite_child_support import Child
+from test_host_agent import (
+    greeted,
+    offered,
+    server_calls,
+    server_closed,
+)
+from test_host_agent import workspace as host_workspace
+from tool_support import CountedWire
+
+from pipy_harness import cli, headless_durable, sdk
+
+ENV = "PIPY_DURABLE_DEFAULT"
+SUPPORT = str(Path(__file__).parent)
+BUILTIN = ["bash", "edit", "find", "grep", "ls", "read", "write"]
+CALLS = ("greet", "mcp__srv__echo")
+
+
+@pytest.fixture
+def root(tmp_path, monkeypatch):
+    for name, value in host_workspace(tmp_path).items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", str(tmp_path / "locks"))
+    monkeypatch.delenv(ENV, raising=False)
+    monkeypatch.delenv("PI_SESSION_DIR", raising=False)
+    (tmp_path / "work").mkdir()
+    return tmp_path
+
+
+def profile(root, wire):
+    return sdk.DurableProviderProfile(
+        SPEC,
+        auth_path=root / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=wire,
+    )
+
+
+def use_wire(root, monkeypatch, calls=CALLS):
+    wire = CountedWire(root, calls)
+    monkeypatch.setattr(
+        headless_durable, "headless_profile", lambda *_a, **_k: profile(root, wire)
+    )
+    return wire
+
+
+class Streams:
+    def __init__(self, monkeypatch):
+        self.out = io.BytesIO()
+        self.err = io.StringIO()
+        stdout = io.TextIOWrapper(self.out, encoding="utf-8", write_through=True)
+        monkeypatch.setattr("sys.stdout", stdout)
+        monkeypatch.setattr("sys.stderr", self.err)
+        stdin = io.StringIO("")
+        stdin.isatty = lambda: False  # type: ignore[method-assign]
+        monkeypatch.setattr("sys.stdin", stdin)
+
+    @property
+    def stdout(self):
+        return self.out.getvalue().decode("utf-8")
+
+    @property
+    def stderr(self):
+        return self.err.getvalue()
+
+
+def run(monkeypatch, root, *argv):
+    streams = Streams(monkeypatch)
+    code = cli.main([*argv, "--cwd", str(root / "work")])
+    return code, streams
+
+
+def _session_paths(root):
+    return sorted(
+        p
+        for p in root.rglob("*")
+        if p.suffix in (".sqlite", ".jsonl")
+        and p.name != "effects.sqlite"
+        and not p.name.startswith("srv-")
+    )
+
+
+def stores(root):
+    return [p for p in _session_paths(root) if p.suffix == ".sqlite"]
+
+
+def session_files(root):
+    return [p.name for p in _session_paths(root)]
+
+
+def stored_tools(store: Path, root: Path) -> list[str]:
+    """The implementations of the store's bound catalog, read passively."""
+    import asyncio
+
+    async def read():
+        product = await sdk.open_durable_product_session(store, workspace=root / "work")
+        try:
+            return product._header()["tools"]["tools"]
+        finally:
+            await product.close()
+
+    rows = asyncio.run(asyncio.wait_for(read(), 60))
+    return sorted(row["descriptor"]["implementation"] for row in rows.values())
+
+
+# -- print and JSON: the catalog and its calls -----------------------------------
+
+
+@pytest.mark.parametrize("flags", [(), ("--no-session",)], ids=["sqlite", "memory"])
+def test_print_binds_extension_and_mcp_tools_and_calls_each_once(
+    root, monkeypatch, flags
+):
+    monkeypatch.setenv(ENV, "1")
+    use_wire(root, monkeypatch)
+    code, streams = run(monkeypatch, root, "-p", *flags, "hello")
+    assert (code, streams.stdout) == (0, "done\n"), streams.stderr
+    assert sorted(offered(root)[0]) == sorted([*BUILTIN, *CALLS])
+    assert greeted(root) == [{"x": 1}]
+    assert server_calls(root) == [("echo", {"x": 1})]
+    # The host closed the MCP server with the session.
+    assert server_closed(root)
+    if not flags:
+        (store,) = stores(root)
+        assert stored_tools(store, root) == sorted(
+            [
+                "extension.greet.greet",
+                "mcp.srv.coded",
+                "mcp.srv.echo",
+                *(f"pipy.native.{name}" for name in BUILTIN),
+            ]
+        )
+        # Reopened with the same selection: the same catalog is offered
+        # again (the fixture answers without calls once history has results).
+        code, streams = run(monkeypatch, root, "-p", "-c", "again")
+        assert (code, streams.stdout) == (0, "done\n"), streams.stderr
+        assert stores(root) == [store]
+        assert sorted(offered(root)[-1]) == sorted([*BUILTIN, *CALLS])
+        assert len(greeted(root)) == 1 and len(server_calls(root)) == 1
+    else:
+        assert session_files(root) == []
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        (["--tools", "read,greet"], ["greet", "read"]),
+        (
+            ["--exclude-tools", "greet,bash"],
+            [n for n in BUILTIN if n != "bash"] + ["mcp__srv__echo"],
+        ),
+        (["--no-builtin-tools"], ["greet", "mcp__srv__echo"]),
+        (
+            ["--no-builtin-tools", "--tools", "+read"],
+            ["greet", "mcp__srv__echo", "read"],
+        ),
+        (["--tools", "-bash"], [n for n in BUILTIN if n != "bash"] + list(CALLS)),
+        (["-ne"], BUILTIN),
+        (["-ne", "-e", "builtin:mcp"], [*BUILTIN, "mcp__srv__echo"]),
+        (["--no-mcp"], [*BUILTIN, "greet"]),
+        (["--no-tools"], []),
+        (["--tools", "*"], [*BUILTIN, *CALLS, "tool_search"]),
+    ],
+)
+def test_json_binds_the_ordinary_tool_selection(root, monkeypatch, argv, expected):
+    monkeypatch.setenv(ENV, "1")
+    use_wire(root, monkeypatch, calls=())
+    code, streams = run(
+        monkeypatch, root, "--mode", "json", "--no-session", *argv, "hi"
+    )
+    assert code == 0, streams.stderr
+    assert sorted(offered(root)[0]) == sorted(expected)
+    assert json.loads(streams.stdout.splitlines()[-1]) == {"type": "agent_settled"}
+
+
+def test_a_default_tools_setting_narrows_the_builtin_tools(root, monkeypatch):
+    monkeypatch.setenv(ENV, "1")
+    (root / "PIPY_CONFIG_HOME" / "settings.json").write_text(
+        json.dumps({"defaultTools": ["read", "ls"]})
+    )
+    use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "hi")
+    assert code == 0, streams.stderr
+    assert sorted(offered(root)[0]) == sorted(["ls", "read", *CALLS])
+    (store,) = stores(root)
+    assert "pipy.native.bash" not in stored_tools(store, root)
+
+
+def test_an_explicit_extension_path_binds_its_tools_with_its_flag(root, monkeypatch):
+    monkeypatch.setenv(ENV, "1")
+    extension = root / "work" / "shout.py"
+    extension.write_text(
+        "from pipy_harness.extensions import ExtensionFlag, ExtensionTool, ToolResult\n"
+        "def activate(api):\n"
+        "    api.register_flag(ExtensionFlag(name='loud', flag_type='boolean'))\n"
+        "    api.register_tool(ExtensionTool(name='shout', description='Shout',\n"
+        "        input_schema={'type': 'object'}, handler=lambda ctx, a: ToolResult('!')))\n",
+        encoding="utf-8",
+    )
+    use_wire(root, monkeypatch, calls=())
+    code, streams = run(
+        monkeypatch,
+        root,
+        "-p",
+        "--no-session",
+        "-ne",
+        "-e",
+        str(extension),
+        "--loud",
+        "hi",
+    )
+    assert code == 0, streams.stderr
+    assert sorted(offered(root)[0]) == sorted([*BUILTIN, "shout"])
+    code, streams = run(
+        monkeypatch,
+        root,
+        "-p",
+        "--no-session",
+        "-ne",
+        "-e",
+        str(extension),
+        "--nope",
+        "x",
+    )
+    assert code == 2 and "nope" in streams.stderr
+
+
+# -- refusals before any file -----------------------------------------------------
+
+
+HOOKED = (
+    "from pipy_harness.extensions import ExtensionTool, ToolResult\n"
+    "def activate(api):\n"
+    "    api.on('tool_call', lambda event, ctx: None)\n"
+    "    api.register_tool(ExtensionTool(name='hooked', description='Hooked',\n"
+    "        input_schema={'type': 'object'}, handler=lambda ctx, a: ToolResult('h')))\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("argv", "capability"),
+    [
+        (["-p", "--tools", "read,codemode", "hello"], "codemode"),
+        (["-p", "--tools", "+codemode", "hello"], "codemode"),
+        (["-p", "HOOKED", "hello"], "extension_hooks"),
+        (["--mode", "json", "HOOKED", "hello"], "extension_hooks"),
+    ],
+)
+def test_unbound_parts_of_the_catalog_refuse_by_name_before_any_file(
+    root, monkeypatch, argv, capability
+):
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(root, monkeypatch, calls=())
+    if "HOOKED" in argv:
+        hooked = root / "work" / "hooked.py"
+        hooked.write_text(HOOKED, encoding="utf-8")
+        at = argv.index("HOOKED")
+        argv = [*argv[:at], "-e", str(hooked), *argv[at + 1 :]]
+    code, streams = run(monkeypatch, root, *argv)
+    assert code == 2, streams.stderr
+    assert f"{capability} is not supported" in streams.stderr
+    assert streams.stdout == "" and session_files(root) == []
+    assert wire.calls == [] and greeted(root) == []
+    # Extensions and MCP servers the refusal opened are closed again.
+    assert server_closed(root) or server_calls(root) == []
+
+
+def test_a_default_tools_setting_with_codemode_refuses(root, monkeypatch):
+    monkeypatch.setenv(ENV, "1")
+    (root / "PIPY_CONFIG_HOME" / "settings.json").write_text(
+        json.dumps({"defaultTools": ["read", "codemode"]})
+    )
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "hi")
+    assert code == 2 and "codemode is not supported" in streams.stderr
+    assert session_files(root) == [] and wire.calls == []
+
+
+@pytest.mark.parametrize(
+    "argv", [["--tools", "read"], ["--no-mcp"], ["-ne"]], ids=["tools", "mcp", "ne"]
+)
+def test_reopening_with_another_catalog_refuses_tools(root, monkeypatch, argv):
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "first")
+    assert code == 0, streams.stderr
+    (store,) = stores(root)
+    before = store.read_bytes()
+    code, streams = run(monkeypatch, root, "-p", "-c", *argv, "second")
+    assert code == 2 and "tools is not supported" in streams.stderr
+    assert "extensions and MCP servers" in streams.stderr
+    assert len(wire.calls) == 1 and stores(root) == [store]
+    assert store.read_bytes() == before
+
+
+# -- SIGKILL between binding and the first extension or MCP call -------------------
+
+
+PRINT_PROGRAM = r"""
+import os
+from pathlib import Path
+sys.path.insert(0,sys.argv[2])
+root=Path(sys.argv[1]);cut=sys.argv[3]
+for name in ('HOME','PIPY_AUTH_DIR','PIPY_CONFIG_HOME','XDG_STATE_HOME'):
+    os.environ[name]=str(root/name)
+os.environ['PIPY_NATIVE_WRITER_LOCK_DIR']=str(root/'locks')
+os.environ['PIPY_DURABLE_DEFAULT']='1'
+from contextlib import redirect_stdout
+from generation_support import SPEC
+from tool_support import CountedWire,counts
+from pipy_harness import cli,headless_durable,product_durable,sdk
+from pipy_harness.native.durable import sqlite
+event_stream=sys.stdout
+def say(event,**fields):
+    event_stream.write(json.dumps({'event':event,'pid':os.getpid(),**fields})+'\n');event_stream.flush()
+def barrier(stage):
+    say(stage,counts=counts(root))
+    assert command()=='release'
+wire=CountedWire(root,('greet','mcp__srv__echo'))
+profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
+headless_durable.headless_profile=lambda *a,**k:profile
+original_submit=product_durable.DurableBackedProductSession.submit
+def submit(self,content):
+    if cut=='bound': barrier(cut)
+    return original_submit(self,content)
+product_durable.DurableBackedProductSession.submit=submit
+def committed(db):
+    if cut!='tool-calls':return
+    rows=[sqlite._decode(r[0]) for r in db.execute('SELECT record FROM tasks')]
+    if any(r['kind']=='pi.tool' for r in rows): barrier(cut)
+sqlite._after_commit=committed
+with (root/'killed-print-output.txt').open('w') as output,redirect_stdout(output):
+    cli.main(['-p','--cwd',str(root/'work'),'input'])
+raise AssertionError('required kill barrier absent')
+"""
+
+
+@pytest.mark.parametrize("cut", ["bound", "tool-calls"])
+def test_a_kill_between_binding_and_the_first_tool_call_recovers_once(
+    root, monkeypatch, cut
+):
+    with Child(PRINT_PROGRAM, str(root), SUPPORT, cut, home=root) as child:
+        before = child.expect(cut)
+        child.kill_child_only()
+        assert child.wait() == -signal.SIGKILL
+        child.wait_stdout_eof()
+    assert greeted(root) == [] and server_calls(root) == []
+    assert before["counts"]["providers"] == (0 if cut == "bound" else 1)
+    (store,) = stores(root)
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(root, monkeypatch, calls=() if cut == "tool-calls" else CALLS)
+    code, streams = run(monkeypatch, root, "--mode", "json", "-c", "after")
+    assert code == 0, streams.stderr
+    # Each tool ran once; the killed writer's MCP server ended with it.
+    assert greeted(root) == [{"x": 1}]
+    assert server_calls(root) == [("echo", {"x": 1})]
+    lines = [json.loads(line) for line in streams.stdout.splitlines()]
+    roles = [line["message"]["role"] for line in lines if line["type"] == "message_end"]
+    assert "user" in roles and roles[-1] == "assistant"
+    assert stores(root) == [store]
+    with closing(sqlite3.connect(root / "effects.sqlite")) as db:
+        providers = db.execute("SELECT COUNT(*) FROM providers").fetchone()[0]
+    # Killed after binding: the next input's two requests (the killed input
+    # was never admitted); killed after the tool-call response: the
+    # recovered run's second request, then the next input's.
+    assert providers == (2 if cut == "bound" else 3)
+    assert len(wire.calls) == 2
+    # Reopened twice more by independent owners: nothing runs again.
+    for _ in range(2):
+        with sdk.open_durable_sync_session(store, workspace=root / "work") as session:
+            assert session.completed().messages
+    assert greeted(root) == [{"x": 1}] and len(server_calls(root)) == 1
+
+
+# -- the ordinary SDK ---------------------------------------------------------------
+
+
+def test_the_sdk_binds_the_ordinary_sdk_catalog(root, monkeypatch):
+    from test_ordinary_sdk import Recording, record_requests
+
+    from pipy_harness.native.agent.system_messages import tool_declaration
+    from pipy_harness.native.mcp.options import McpOptions
+
+    workspace = root / "work"
+    ordinary = Recording()
+    with sdk.create_product_session(
+        workspace=workspace, provider=ordinary, mcp=McpOptions()
+    ) as session:
+        session.submit("compare me")
+    [expected] = ordinary.requests
+
+    monkeypatch.setenv(ENV, "1")
+    seen = record_requests(monkeypatch)
+    wire = CountedWire(root, CALLS)
+    with sdk.create_product_session(
+        workspace=workspace, provider=profile(root, wire), mcp=McpOptions()
+    ) as session:
+        result = session.submit("compare me")
+    actual = seen[0]
+    names = sorted(t.name for t in actual.available_tools)
+    assert names == sorted([*BUILTIN, *CALLS])
+    assert [tool_declaration(t) for t in actual.available_tools] == [
+        tool_declaration(t) for t in expected.available_tools
+    ]
+    assert actual.system_prompt == expected.system_prompt
+    assert result.tool_invocation_count == 2
+    assert greeted(root) == [{"x": 1}] and server_calls(root) == [("echo", {"x": 1})]
+    assert server_closed(root)
+
+
+def test_the_sdk_without_mcp_binds_the_extension_tools_only(root, monkeypatch):
+    from test_ordinary_sdk import record_requests
+
+    monkeypatch.setenv(ENV, "1")
+    seen = record_requests(monkeypatch)
+    with sdk.create_product_session(
+        workspace=root / "work", provider=profile(root, Wire())
+    ) as session:
+        session.submit("hi")
+    assert sorted(t.name for t in seen[0].available_tools) == sorted(
+        [*BUILTIN, "greet"]
+    )
+    assert server_calls(root) == [] and not (root / "srv-record.jsonl").exists()
+
+
+def test_the_sdk_opens_a_print_store_with_its_catalog(root, monkeypatch):
+    from pipy_harness.native.mcp.options import McpOptions
+    from pipy_harness.product_durable import DurableOrdinaryUnsupported
+
+    monkeypatch.setenv(ENV, "1")
+    use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "first")
+    assert code == 0, streams.stderr
+    (store,) = stores(root)
+    workspace = root / "work"
+    # Without MCP the catalog differs: refused before any write.
+    wire = CountedWire(root, CALLS)
+    with pytest.raises(DurableOrdinaryUnsupported) as refused:
+        sdk.open_product_session(
+            workspace=workspace, session_path=store, provider=profile(root, wire)
+        )
+    assert refused.value.capability == "tools"
+    with sdk.open_product_session(
+        workspace=workspace,
+        session_path=store,
+        provider=profile(root, wire),
+        mcp=McpOptions(),
+    ) as session:
+        result = session.submit("second")
+    assert result.tool_invocation_count == 2
+    assert greeted(root) == [{"x": 1}] and len(server_calls(root)) == 1
+
+
+def test_the_sdk_still_refuses_skill_resources(root, monkeypatch):
+    from pipy_harness.native.resource_loading import RuntimeResourceOptions
+    from pipy_harness.product_durable import DurableOrdinaryUnsupported
+
+    monkeypatch.setenv(ENV, "1")
+    with pytest.raises(DurableOrdinaryUnsupported) as refused:
+        sdk.create_product_session(
+            workspace=root / "work",
+            provider=profile(root, Wire()),
+            resources=RuntimeResourceOptions(no_skills=True),
+        )
+    assert refused.value.capability == "resources"
+    # Extension options are bound: -ne drops the global extension.
+    from test_ordinary_sdk import record_requests
+
+    seen = record_requests(monkeypatch)
+    with sdk.create_product_session(
+        workspace=root / "work",
+        provider=profile(root, Wire()),
+        resources=RuntimeResourceOptions(no_extensions=True),
+    ) as session:
+        session.submit("hi")
+    assert sorted(t.name for t in seen[0].available_tools) == BUILTIN
+
+
+# -- RPC ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("flags", [(), ("--no-session",)], ids=["sqlite", "memory"])
+def test_the_ordinary_rpc_calls_extension_and_mcp_tools(root, monkeypatch, flags):
+    from test_ordinary_rpc import Ordinary, ask, ends
+    from test_ordinary_rpc import use_wire as use_rpc_wire
+
+    from pipy_harness import durable_cli
+
+    monkeypatch.setenv(ENV, "1")
+    monkeypatch.setenv("PIPY_NATIVE_SESSIONS_ROOT", str(root / "XDG_STATE_HOME"))
+    # ``use_rpc_wire`` replaces the profile builder; restore it afterwards.
+    monkeypatch.setattr(durable_cli, "build_profile", durable_cli.build_profile)
+    wire = CountedWire(root, CALLS)
+    use_rpc_wire(wire, root)
+    argv = (
+        "--mode",
+        "rpc",
+        "--native-provider",
+        "openai",
+        "--native-model",
+        "gpt-test",
+    )
+    rpc = Ordinary(root, *argv, *flags)
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "go"})["success"]
+        rpc.until(ends(1))
+        messages = ask(rpc, {"id": "m", "type": "get_messages"})["data"]["messages"]
+        assert [m["role"] for m in messages] == [
+            "user",
+            "assistant",
+            "toolResult",
+            "toolResult",
+            "assistant",
+        ]
+    finally:
+        assert rpc.close() == 0
+    assert sorted(offered(root)[0]) == sorted([*BUILTIN, *CALLS])
+    assert greeted(root) == [{"x": 1}] and server_calls(root) == [("echo", {"x": 1})]
+    assert server_closed(root)
+    assert bool(stores(root)) is not bool(flags)

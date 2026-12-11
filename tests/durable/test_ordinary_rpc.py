@@ -346,12 +346,9 @@ def test_a_new_store_reopens_durably_under_the_legacy_policy(
 @pytest.mark.parametrize(
     ("argv", "capability"),
     [
-        # DE44i: the built-in tools are bound; other selections refuse.
-        ((*BASE, "--tools", "read"), "tools"),
-        ((*TOOLS, "--exclude-tools", "bash"), "tools"),
-        ((*TOOLS, "--tools", ""), "tools"),
-        ((*TOOLS, "--tools", "read,+write"), "tools"),
-        ((*BASE, "--no-builtin-tools"), "tools"),
+        # DE44l: tool selections bind the ordinary catalog
+        # (test_ordinary_extension_catalog.py); code mode is not bound.
+        ((*TOOLS, "--tools", "read,codemode"), "codemode"),
         ((*TOOLS, "--tool-budget", "10"), "tool_budget"),
         (("--mode", "rpc", "--no-tools"), "provider"),
         (
@@ -369,15 +366,12 @@ def test_a_new_store_reopens_durably_under_the_legacy_policy(
         ((*BASE, "--api-key", "k"), "api_key"),
         ((*BASE, "--system-prompt", "x"), "system_prompt"),
         ((*BASE, "--append-system-prompt", "x"), "system_prompt"),
-        ((*BASE, "-e", "ext.py"), "resources"),
         ((*BASE, "--skill", "s"), "resources"),
         ((*BASE, "--prompt-template", "t"), "resources"),
         ((*BASE, "--models", "gpt*"), "models"),
         ((*BASE, "--thinking", "bogus"), "thinking"),
         ((*BASE, "-a"), "trust"),
         ((*BASE, "--no-approve"), "trust"),
-        # An extension flag's value parses as the positional prompt.
-        ((*BASE, "--ext-flag", "value"), "resources"),
     ],
 )
 @pytest.mark.parametrize("flags", [(), ("--no-session",)])

@@ -357,8 +357,14 @@ on Memory: no session file, state for the life of the process. Pass a
 `DurableProviderProfile` as `provider` (a live `ProviderPort` cannot be
 reconstructed after a restart). Omitted `tools` binds the seven built-in
 tools (`read`, `bash`, `edit`, `write`, `grep`, `find`, `ls`), a mapping of
-`ToolRegistration` values binds those, and `tools={}` none. A session the
-ordinary SDK creates keeps the ordinary loop's stops, stored with the
+`ToolRegistration` values binds those, and `tools={}` none. Since DE44l
+the session also binds the tools of the global extensions (as the
+ordinary SDK without `settings` activates them; `resources` with extension
+options such as `RuntimeResourceOptions(no_extensions=True)` or
+`extension_paths` applies) and, with `mcp=McpOptions(...)`, of the
+configured MCP servers
+([the ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)).
+A session the ordinary SDK creates keeps the ordinary loop's stops, stored with the
 session so every reopen counts the same way: 50 tool invocations per run
 (a call past it gets the error result `tool budget exhausted (limit 50)`)
 and a run that fails on the third malformed call in a row
@@ -409,7 +415,9 @@ What the durable product cannot bind yet raises
 `DurableOrdinaryUnsupported` (a `ValueError` with `capability` and the next
 action) before any provider call or effect: a live `ProviderPort`, `tools`
 given as plain tool ports (they carry no recovery identity), `settings`,
-`resources`, `codemode`, `tool_search`, `mcp`, a text starting with `/` or
+`resources` with skill, prompt-template or theme options, `codemode`,
+`tool_search=True`, an extension that registers hooks
+(`extension_hooks`), a text starting with `/` or
 holding an `@path`/`@image:` reference. Persistent ordinary sessions support
 `fork`, `clone`, `new_session` and exact-path `switch_session` for
 [these sources and targets](durable-session-selection.md#children-and-picker-edits-de44a2).
@@ -423,7 +431,8 @@ right after the admission. Like Pi's abort it ends the conversation's live
 work, including a recovered earlier run `submit` settles first. An input
 already placed in the conversation stays there after an abort; an input
 still queued behind that earlier run is withdrawn and missing from the
-returned snapshot. A store opens only with the tools it was created with,
+returned snapshot. A store opens only with the tool catalog it was
+created with (pass the same `mcp` and extension options),
 and a store the explicit durable SDK created with tools (it has no
 ordinary stops) refuses `tools` here before any session write (no
 repair, activity marker or input; SQLite may still checkpoint its log on

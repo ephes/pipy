@@ -315,7 +315,7 @@ store) with the DE43 RPC server; an explicit catalog model is required
 DE44f: interactive `pipy` selects the same way and drives a durable
 selection with the DE42 terminal session; `-r` opens one picker
 over both kinds, a migrated session paints its imported branch once, and
-`-ne` is required (`--no-tools` too until DE44i).
+`-ne` is required (`--no-tools` too until DE44i; neither since DE44l).
 [Plain `pipy`](durable-tui.md#plain-pipy-under-the-durable-policy-de44f)
 DE44g: a cross-mode rehearsal hands a fresh store and a migrated session
 between `pipy`, `-p`, `--mode json`, `--mode rpc` and the ordinary SDK as
@@ -333,11 +333,17 @@ writing; JSON and print show no earlier history, as Pi.
 DE44i: the ordinary entry points bind the built-in tools (`--no-tools` none)
 with the ordinary loop's stops stored in the session (50 invocations per
 run, a failed run on the third malformed call in a row), a declared
-difference from Pi; extensions and MCP stay refused (`-ne`).
+difference from Pi; extensions and MCP stayed refused (`-ne`) until DE44l.
 [Ordinary tool stops](durable-tools.md#ordinary-tool-stops-de44i)
 DE44k: `pipy durable migrate stage` stores the same stops in the stage's
 creation commit, so the ordinary routes run the built-in tools on a
 migrated session; the rehearsal's migrated path runs one tool call per mode.
+DE44l: the ordinary entry points bind the ordinary tool catalog (built-in,
+extension and MCP tools under the ordinary tool flags and `defaultTools`)
+through the explicit host's adapters, and `migrate stage` binds the same
+catalog; codemode, extension hooks and commands still refuse, and a
+session using them does not fork, clone or reverse yet (DE44h blockers).
+[The ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

@@ -38,6 +38,7 @@ from pipy_harness import durable_cli
 from pipy_harness.native.durable.legacy_import import SEED_KIND
 from pipy_harness.native.legacy_export import LIVE
 from pipy_harness.native.legacy_seed import OPEN_CALL
+from pipy_harness.native.resource_loading import RuntimeResourceOptions
 from pipy_harness.native.session_discovery import create_session_store
 from pipy_harness.native.session_routes import (
     SessionMigrated,
@@ -650,22 +651,29 @@ def test_fixture_tree_has_no_session_bytes_in_output(tmp_path, capsys):
 
 @pytest.mark.parametrize("no_tools", [False, True])
 def test_stage_binds_the_execution_profile(tmp_path, capsys, monkeypatch, no_tools):
-    """Stage binds what ``pipy durable start`` binds: the built-in tools and
-    the workspace's agent (none with ``--no-tools``); the agent is closed."""
-    from pipy_harness.durable_host_agent import HostAgent
+    """Stage binds the profile ``pipy durable start`` binds and the tool
+    catalog the ordinary routes bind with their default flags (DE44l): the
+    built-in tools and the workspace's agent (none with ``--no-tools``);
+    the catalog is closed."""
+    from pipy_harness import ordinary_catalog
 
     source, workspace = rich_in_bucket(tmp_path)
     opened = []
+    bind = ordinary_catalog.bind_catalog
 
-    class Recorded(HostAgent):
+    class Recorded(ordinary_catalog.OrdinaryCatalog):
         def close(self) -> None:
             opened.append("closed")
+            super().close()
 
-    def open_agent(command, notify=None):
-        opened.append(command.no_tools)
-        return Recorded()
+    def bind_catalog(workspace, settings, options, resources, suffix, **kwargs):
+        opened.append(options.no_tools)
+        assert resources == RuntimeResourceOptions()
+        assert kwargs["offer_tool_search"] is True
+        bound = bind(workspace, settings, options, resources, suffix, **kwargs)
+        return Recorded(bound.tools, bound.host, bound.declared)
 
-    monkeypatch.setattr(durable_cli, "open_agent", open_agent)
+    monkeypatch.setattr(ordinary_catalog, "bind_catalog", bind_catalog)
     extra = ("--no-tools",) if no_tools else ()
     code, _out, err = cli(
         capsys,
@@ -694,6 +702,33 @@ def test_stage_binds_the_execution_profile(tmp_path, capsys, monkeypatch, no_too
     finally:
         storage.close()
     assert ("read" in tools) is not no_tools
+
+
+def test_stage_refuses_what_the_ordinary_binding_refuses(tmp_path, capsys):
+    """An extension that registers hooks refuses the stage by name before
+    any store write (DE44l: the ordinary binding takes only tools)."""
+    source, workspace = rich_in_bucket(tmp_path)
+    extensions = Path(os.environ["PIPY_CONFIG_HOME"]) / "extensions"
+    extensions.mkdir(parents=True)
+    (extensions / "hooked.py").write_text(
+        "def activate(api):\n    api.on('tool_call', lambda event, ctx: None)\n",
+        encoding="utf-8",
+    )
+    code, out, err = cli(
+        capsys,
+        "stage",
+        "--session",
+        IDENTITY,
+        "--workspace",
+        str(workspace),
+        "--provider",
+        "openai",
+        "--model",
+        "gpt-test",
+    )
+    assert (code, out) == (1, "")
+    assert err.startswith("Durable migration refused: unsupported: extension_hooks")
+    assert not source.with_suffix(".sqlite").exists()
 
 
 def test_tree_replaced_after_selection_refuses_under_the_fence(

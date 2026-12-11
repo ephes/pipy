@@ -104,6 +104,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44i | Built-in model tools on the ordinary entry points, with the ordinary loop's tool budget and malformed-call stop stored per session | c–g. Lifts the "no model tools" blocker of h. |
 | DE44j | Imported legacy history on every ordinary view | f (DE41 seed, `imported_history()`), g's rehearsal. Found by g (limit 2); blocks h. |
 | DE44k | Migrated sessions get the ordinary tool stops | b (stage, activation, reverse), i (`pipy.tool-stops`), g's rehearsal. Found by i (limit 4); blocks h. |
+| DE44l | Extension, MCP and tool selections on the ordinary entry points | i, k, DE24e2c host adapters, DE34d tool search, g's rehearsal. Lifts i limit 2 and k limit 2 (blockers of h). |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -1594,7 +1595,10 @@ stops stored; a PTY kill after an unsafe bash effect, continued with
   2. Only the default built-in set or none: tool filters, another
      `defaultTools` setting, `--tool-budget` other than 50, extension and
      MCP tools, codemode, tool search and subagents refuse or stay
-     unbound. Each blocks DE44h for a workflow that uses it.
+     unbound. Each blocks DE44h for a workflow that uses it. *Resolved
+     by DE44l for extension and MCP tools and the tool flags; codemode,
+     extension hooks and commands, `--tool-budget` and the SDK's
+     `tool_search=True` still refuse (DE44l limits).*
   3. A store the explicit SDK or `pipy durable start` created with tools
      has no stops and refuses on the ordinary routes (`tools`); continue
      it with `pipy durable`.
@@ -1691,7 +1695,10 @@ Worker decisions (DE44k):
   2. Extension and MCP tools: `stage` binds `pipy durable start`'s tools,
      the workspace's extension and MCP tools included; such a session's
      catalog differs from the ordinary routes' built-ins and refuses
-     `tools` there (DE44i limit 2).
+     `tools` there (DE44i limit 2). *Resolved by DE44l: a stage binds the
+     ordinary catalog; a stage written before DE44l keeps the explicit
+     host's catalog and refuses `tools` on the ordinary routes when it
+     holds extension or MCP tools.*
 
 *DE44h blockers after DE44k:* ~~live provider evidence (DE44g limit 8)~~
 (closed 2026-12-11 by the live rehearsal, receipt
@@ -1701,3 +1708,159 @@ other tool selections (DE44i limit 2, also for migrated sessions, DE44k
 limit 2), settings and resources (DE44c limit 6), forks, names and
 session transitions (DE44a2), busy input and streaming in the terminal
 (DE44f limits 3–4).
+
+**DE44l — extension, MCP and tool selections on the ordinary entry
+points.** Lift the extension, MCP and `--tools`/`--exclude-tools`/
+`--no-builtin-tools` refusals on print, JSON, RPC, the SDK and the
+terminal under the durable policy. The routes bind the catalog the
+non-durable ordinary routes bind, for fresh and migrated sessions, through
+the explicit durable host's adapters (`durable/tool_adapters.py`,
+`durable_host_agent.py`, DE34d), not new machinery. Tests: Memory and
+SQLite, reopen, a cut between binding and the first extension or MCP call;
+extend DE44g's rehearsal by one extension and one MCP tool call per mode.
+A part that needs a larger design is recorded as a named DE44h blocker.
+
+*DE44h blockers before DE44l (re-derived on main 39e1cd1e, 2026-12-11,
+from the refusals the ordinary routes raise under
+`PIPY_DURABLE_DEFAULT=1`):*
+
+1. Extensions, MCP and tool selections (DE44i limit 2, DE44k limit 2):
+   print, JSON and the terminal refused `extensions` without `-ne` and
+   `tools` for `--tools`, `--exclude-tools`, `--no-builtin-tools` and a
+   `defaultTools` setting other than the built-ins; RPC refused `tools`
+   and `resources` for `-e` and extension flags; the SDK refused
+   `resources`, `mcp`, `codemode` and `tool_search`; a migrated stage
+   with extension or MCP tools refused `tools` on every ordinary route.
+2. Settings and resources (DE44c limit 6): the SDK's `settings`;
+   `resources` for skills, prompt templates and themes (SDK, RPC,
+   terminal); RPC `provider` without explicit flags (settings defaults),
+   `trust`, `models`, `system_prompt`; `api_key`; the prompt flags
+   (`system_prompt`, `append_system_prompt`, `no_context_files`,
+   `no_skills`) when continuing a store; the terminal's `input_runtime`;
+   `tool_budget` other than 50; commands and file references in prompts.
+3. Forks, names and transitions: DE44a2 is implemented; a child still
+   refuses (`not_supported`) a history with tool calls, compaction,
+   labels or a migrated store, and RPC `get_tree` answers `unsupported`
+   (DE44e limit 3).
+4. Busy input and streaming in the terminal (DE44f limits 3–4): no
+   steer/follow-up while a run executes, answers shown when committed.
+5. RPC image attachments are refused before admission (DE44e limit 5).
+
+*Status (2026-12-11): DE44l implemented.* [The ordinary tool catalog](../durable-tools.md#the-ordinary-tool-catalog-de44l)
+Tests: `tests/durable/test_ordinary_extension_catalog.py` (print on
+Memory and SQLite offers the built-ins, the extension tool and the direct
+MCP tool and runs each once, the store keeps the implementations and a
+reopen offers the same set without new calls; JSON with ten flag sets
+including `-ne`, `-ne -e builtin:mcp`, `--no-mcp`, `--no-tools` and
+`--tools *` with `tool_search`; a `defaultTools` setting; an explicit
+extension path with its flag and an unknown flag; refusals of
+`codemode` and `extension_hooks` before any file; reopening with another
+catalog refuses `tools` with the store unchanged; a SIGKILL at the submit
+entry (`bound`) and at the first tool-call commit, recovered by JSON with
+each tool run once; the SDK's catalog equals the ordinary SDK's request
+declarations and system prompt, without MCP binds the extension only,
+opens a print store only with the same MCP option, and still refuses
+skill resources; RPC on Memory and SQLite), `test_durable_migrate_cli.py`
+(the stage binds the ordinary catalog and closes it; an extension with
+hooks refuses the stage), `test_legacy_reverse_export.py` (a tool result
+with structured content exports without it on Memory and SQLite) and
+`test_adoption_rehearsal.py` (one `ls`, one `greet` and one
+`mcp__srv__echo` call per mode on the fresh path and the migrated path,
+each counted once by the extension's log and the server's record across
+the TUI and RPC kills; the migrated path also without extensions, which
+reverses as before). Worker decisions (DE44l):
+
+- *One binder over the explicit host.* `ordinary_catalog.bind_catalog`
+  runs the ordinary selection (`NativeToolCapabilities` over the built-in,
+  extension and MCP ports, the filter options, `defaultTools` through the
+  production registry, built-in extension switches) as the `select`
+  filter of `open_host_agent`, which gained `resources` (`-ne`, `-e`,
+  extension flags), `mcp` (on/off), `select`, `builtins` and `sections`.
+  Kept: a tool the model calls directly when the selection declares it;
+  a deferred tool when the filters keep it registered; `tool_search` when
+  declared or a kept tool is deferred, never when the filters drop it.
+  The tool adapters, tool search installation and implementation
+  revisions are the explicit host's (DE24e2a/c, DE34d).
+- *Built-in tools as registry tools.* With an agent the generation offers
+  only the registry's tools, so the selected built-ins are registry tools
+  of a first `pipy.builtin` extension whenever any extension or MCP tool
+  (or tool search) is bound. Without one no agent is bound and the store
+  is exactly a DE44i store (construction built-ins, `tools=None` for all
+  seven), so DE44i stores keep opening.
+- *The ordinary system prompt as a prompt section.* With an agent the
+  generation sends the agent's prompt only (it drops the request
+  template's). `pipy.builtin` carries one untagged section that renders
+  the stored template's system prompt, and the `mcp` extension adds the
+  ordinary `<mcp_servers>` section when the manager lists one; the SDK
+  parity test compares declarations and system prompt with the ordinary
+  SDK. Adding the section only when a server is listed keeps sessions
+  without MCP servers free of an agent (RPC clone and fork stay as
+  before).
+- *Refused by name, not dropped.* `codemode` (exact name in `--tools` or
+  `defaultTools`; patterns bind the rest) waits for DE36. An activated
+  extension that registers hooks refuses `extension_hooks`: running its
+  tools without its hooks would change behaviour silently. An unknown
+  extension flag fails as in the ordinary command (status 2).
+- *SDK.* Without `settings` the ordinary SDK reads global extensions only
+  (`project_trusted=False`) and starts MCP only with `mcp=McpOptions`;
+  the durable SDK binds the same (`sdk_catalog`) and keeps
+  `tool_search=False` (the ordinary SDK's default offers none). Extension
+  options in `resources` are accepted; skill, template and theme options
+  still refuse `resources`.
+- *Migrated sessions.* `migrate stage` binds the ordinary catalog with the
+  default flags instead of the explicit host's, so the ordinary routes
+  continue a migrated session with its extension and MCP tools; the
+  stage refuses what the binding refuses (`unsupported`).
+- *Reverse export and structured content.* The rehearsal found that
+  reverse refused every MCP result: its `structured_content` has no
+  native field. Pi keeps `structuredContent` on the tool result and
+  leaves it out of the message it stores, so the export writes the
+  result without it and compares the requests without it (no provider is
+  sent it).
+- *Lifetime.* The catalog (extension runtime, MCP servers) is opened
+  before any store write and closed after the product session; a refusal
+  closes it. Terminal notices go to stderr until the terminal paints,
+  then to the transcript.
+- *Limits (documented, not handled).*
+  1. Catalog drift: a store opens only with its catalog, so continuing a
+     session with other tool flags, without an MCP server it was created
+     with, with a server that lists other tools, or after an extension
+     tool changed refuses `tools`. Changing a catalog at a run boundary
+     needs a design for stored offers and recovery. DE44h blocker; owner:
+     the DE44i binding.
+  2. Transitions of a session bound with extension or MCP tools: its
+     prompt-section row (`pi.system`) is not a copyable message, so a
+     fork or clone refuses `not_supported` (RPC `clone` answers it; the
+     fork points stop before that row). DE44h blocker; owner: the DE44a2
+     children.
+  3. Reverse of a migrated session that ran with extension or MCP tools:
+     the durable request carries the agent's system row first, the
+     exported tree would carry it after the imported history, so the
+     export proof refuses (`the exported tree would send another
+     request`) and the store stays selected. Exporting the row as the
+     tree's system prompt, or dropping it with a proven equivalence, is a
+     design decision. DE44h blocker; owner: the DE41 reverse export.
+  4. Not bound: codemode (DE36), extension hooks, commands (a `/` prompt
+     refuses `commands`), providers, renderers and messages (DE36–DE38),
+     the SDK's `tool_search=True`.
+  5. Explicit host finding (not changed): `pipy durable start`, `tui` and
+     `rpc` with extension tools offer only the registry's tools (the
+     built-ins are hidden) and send no template system prompt. Changing
+     it would change the catalog of existing explicit stores; recorded for
+     the DE24e2c host.
+  6. A stage written before DE44l with extension or MCP tools, and a
+     store `pipy durable` created with them, keep the explicit catalog
+     (and an extension tool with `default_active=False`, which the
+     ordinary selection leaves out) and refuse `tools` on the ordinary
+     routes.
+
+*DE44h blockers after DE44l:* settings and resources (DE44c limit 6:
+the SDK's `settings`, skills, prompt templates and themes, RPC
+`provider`/`trust`/`models`/`system_prompt`, `api_key`, the prompt flags
+when continuing, `input_runtime`, `tool_budget`, commands and file
+references); the unbound extension parts (limit 4: codemode, hooks,
+commands); catalog drift (limit 1); children of sessions with tool calls,
+compaction, labels, a migrated store or extension and MCP tools, and RPC
+`get_tree` (DE44a2, DE44e limit 3, limit 2); reverse after extension or
+MCP use (limit 3); busy input and streaming in the terminal (DE44f limits
+3–4); RPC image attachments (DE44e limit 5).

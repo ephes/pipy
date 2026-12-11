@@ -7,8 +7,10 @@ executor or session file exists:
 * a SQLite selection (a new session under ``1``, or an existing durable
   store under either value) and Memory (``--no-session`` under ``1``) are
   driven by the DE42 durable terminal session (``durable_tui``) on DE44c's
-  binding (the built-in tools under the ordinary tool stops, DE44i; no
-  extensions): committed rows, the resumed unfinished run, Escape,
+  binding (the ordinary tool catalog under the ordinary tool stops: the
+  built-in, extension and MCP tools of the ordinary selection, DE44i and
+  DE44l; extension commands, hooks and UI are not bound): committed rows,
+  the resumed unfinished run, Escape,
   ``/compact``, ``/tree`` and file-backed children (DE44a2, binding the
   same tools);
 * a JSONL selection and no session return ``None``: the ordinary TUI runs
@@ -21,8 +23,8 @@ an exact ``--session`` choice.
 
 What the binding cannot keep refuses by name before any session write
 (:class:`DurableOrdinaryUnsupported`, status 2): a terminal is required,
-another tool selection than the built-ins or ``--no-tools`` and a
-``--tool-budget`` other than 50 (DE44i), extensions (``-ne``), skill,
+a ``--tool-budget`` other than 50 (DE44i), ``codemode`` in the tool
+selection and extensions with event hooks (DE44l), skill,
 prompt-template and theme flags, ``--input-runtime``, ``--api-key``, prompt
 flags when continuing a store, and a positional
 prompt that is a command or ``!`` line or holds a file reference. A typed
@@ -56,6 +58,7 @@ from pipy_harness.product_durable import (
 if TYPE_CHECKING:
     from pipy_harness.native.session_discovery import SessionCandidate
     from pipy_harness.native.session_tree_commands import SessionListEntry
+    from pipy_harness.ordinary_catalog import OrdinaryCatalog
 
 _NEXT = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
 FAILURE = "pipy: durable session unavailable: {}\n"
@@ -106,8 +109,11 @@ def run_if_durable(
     initial = None if args.prompt is None else str(args.prompt)
     if initial is not None:
         _refuse_initial(initial)
-    binding = _binding(args, selection, workspace)
-    return durable_tui.run_terminal(binding, initial=initial, failure=FAILURE)
+    binding, catalog = _binding(args, selection, workspace)
+    try:
+        return durable_tui.run_terminal(binding, initial=initial, failure=FAILURE)
+    finally:
+        catalog.close()
 
 
 def _refuse_terminal_flags(args: Any) -> None:
@@ -339,9 +345,24 @@ def _admit(text: str) -> str | None:
     return FILE_REFERENCES if unbound_input(text) == "file_references" else None
 
 
+class _Notices:
+    """The host's diagnostics and tool notifications: on stderr until the
+    terminal paints, then transcript notices (stderr is the terminal)."""
+
+    def __init__(self) -> None:
+        self.target: durable_tui.Notice | None = None
+
+    def __call__(self, line: str) -> None:
+        if self.target is not None:
+            self.target(line)
+        else:
+            sys.stderr.write(f"pipy: {line}\n")
+            sys.stderr.flush()
+
+
 def _binding(
     args: Any, selection: Selection, workspace: Path
-) -> durable_tui.TerminalBinding:
+) -> tuple[durable_tui.TerminalBinding, OrdinaryCatalog]:
     from pipy_harness.durable_product_api import (
         ToolCatalogNotBound,
         create_memory_product_session,
@@ -351,22 +372,28 @@ def _binding(
     from pipy_harness.native.durable.report_lines import report_sink
 
     from .native.session_children import publish_startup
+    from .ordinary_catalog import cli_catalog
     from .ordinary_session_transition import named
 
     settings = headless_durable._settings(args, workspace)
     profile = headless_durable.headless_profile(args, workspace, settings)
-    # DE44i: the built-in tools (``--no-tools``: none) under stored stops.
-    tools = headless_durable.bound_tools(args, settings)
+    # DE44i, DE44l: the ordinary catalog under stored stops, bound before
+    # the terminal paints so its refusals are status 2; ``run_if_durable``
+    # closes its extensions and MCP servers after the terminal session.
+    notices = _Notices()
+    catalog = cli_catalog(args, settings, workspace, _NEXT, notify=notices)
+    tools, agent = catalog.tools, catalog.agent
     created = selection.action in ("new", "ephemeral")
 
     async def open_product(notice: durable_tui.Notice) -> durable_tui.Opened:
+        notices.target = notice
         # DE39f: one content-free notice per report.
-        on_report = report_sink(notice)
+        on_report = report_sink(notice, None if agent is None else agent.registry)
         if selection.kind == "memory":
             # Composed only for a new session: an existing store keeps the
             # request template it was created with.
             prompt = headless_durable._system_prompt(
-                args, workspace, profile, settings, tools
+                args, workspace, profile, settings, catalog
             )
             memory = await create_memory_product_session(
                 workspace=workspace,
@@ -375,16 +402,23 @@ def _binding(
                 system_prompt=prompt,
                 on_report=on_report,
                 tool_stops=True,
+                agent=agent,
             )
             return await named(memory, args.session_name), None
         assert selection.path is not None
         binding = selection.binding
         if selection.action in ("new", "fork"):
             prompt = headless_durable._system_prompt(
-                args, workspace, profile, settings, tools
+                args, workspace, profile, settings, catalog
             )
             await asyncio.to_thread(
-                publish_startup, selection, profile, prompt, args.session_name, tools
+                publish_startup,
+                selection,
+                profile,
+                prompt,
+                args.session_name,
+                tools,
+                agent,
             )
             binding = (selection.session_id, None)
         try:
@@ -394,6 +428,7 @@ def _binding(
                 workspace=workspace,
                 profile=profile,
                 tools=tools,
+                agent=agent,
                 expected_binding=binding,
                 require_bound_tools=True,
             )
@@ -415,7 +450,7 @@ def _binding(
         admit=_admit,
         outer_sessions=True,
         tools=tools,
-    )
+    ), catalog
 
 
 __all__ = ["pick_session", "run_if_durable"]

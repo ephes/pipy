@@ -792,6 +792,71 @@ malformed calls) and `tests/durable/test_migrated_tool_stops.py` (a
 migrated session: the stage's document, tools on the ordinary SDK, a
 SIGKILL after activation, reverse and a second activation).
 
+## The ordinary tool catalog (DE44l)
+
+Under `PIPY_DURABLE_DEFAULT=1` the ordinary entry points (`pipy -p`,
+`--mode json`, `--mode rpc`, plain `pipy` and the ordinary SDK's
+`create_product_session`/`open_product_session`) bind the tools an
+ordinary session of the same invocation would offer: the built-in tools,
+the tools of the activated extensions and the tools of the configured MCP
+servers, narrowed by `--tools`, `--exclude-tools`, `--no-builtin-tools`,
+`--no-tools`, `-ne`/`-e`, `--no-mcp`, extension flags and the
+`defaultTools` setting, as the ordinary command reads them
+(`ordinary_catalog.py`). The selection is the ordinary one
+(`NativeToolCapabilities` over the same ports and settings); the binding
+reuses the explicit host's adapters (`durable_host_agent.open_host_agent`,
+[MCP and extension tools](#mcp-and-extension-tools-output-limits-de24e2a)):
+extension tools are registry tools of their extension, MCP tools of the
+`mcp` extension, a deferred tool brings `tool_search` (DE34d). With any of
+them the selected built-in tools are registry tools of a first
+`pipy.builtin` extension, which also carries the ordinary system prompt
+as a prompt section (with an agent the generation offers the registry's
+tools only and sends the agent's prompt), and the `mcp` extension adds the
+ordinary `<mcp_servers>` section when a server lists deferred or code-mode
+tools. The ordinary SDK reads global extensions only (as its ordinary
+form without settings) and starts MCP servers only with `mcp=McpOptions(...)`.
+
+```bash
+export PIPY_DURABLE_DEFAULT=1
+pipy -p --native-provider openai-codex --native-model gpt-6.1-sol 'Greet the team'
+pipy -p -c --tools read,greet --native-provider openai-codex --native-model gpt-6.1-sol 'Again'
+```
+
+- **The catalog belongs to the store.** It is bound in the store's
+  creation commit (DE44i) and every open checks it: continuing a session
+  with another selection, without an MCP server it was created with, or
+  after an extension's tool changed refuses `tools` before any write.
+  Start a new session, or continue it with the flags it was created with.
+- **Recovery.** A kill between the binding and the first extension or MCP
+  call, or between the call and the answer, is recovered by the next open
+  with the same catalog: each call runs once (extension and MCP tools are
+  registry tools with an implementation revision, DE24e2a).
+- **Migrated sessions.** `pipy durable migrate stage` binds the same
+  catalog with the ordinary default flags (all built-ins, the workspace's
+  extensions and MCP servers), so the ordinary routes continue a migrated
+  session that uses them. `reverse` of such a session after it ran refuses
+  (see the limits); a tool result is exported without its structured
+  content, which Pi leaves out of the message it stores.
+- **Refused by name before any write:** `codemode` in `--tools` or the
+  `defaultTools` setting (durable code mode waits for DE36), an activated
+  extension that registers hooks (`extension_hooks`; the durable routes
+  take only tools from extensions), an unknown extension flag (status 2,
+  as the ordinary command), and in the SDK `tool_search=True`, `codemode`
+  and `settings`.
+- **Limits.** Extension commands (a prompt starting with `/`) stay
+  refused (`commands`); extension providers, renderers and messages are
+  not bound. A session bound with extension or MCP tools does not fork or
+  clone (its prompt-section row is not copied) and, migrated, does not
+  reverse (the export proof refuses the agent's system row). A catalog
+  cannot change at a run boundary. The explicit `pipy durable` commands
+  keep their own host (extension tools offered without the built-ins).
+
+Tests: `tests/durable/test_ordinary_extension_catalog.py` (print, JSON,
+RPC and the SDK on Memory and SQLite, every selection flag, reopen and
+refusals, SIGKILL between binding and the first call and between the
+calls and the answer) and `test_adoption_rehearsal.py` (one built-in, one
+extension and one MCP call per mode on the fresh and migrated paths).
+
 ## Round controls (DE25b2)
 
 A tool's `ToolExecutionResult` may carry two more controls besides

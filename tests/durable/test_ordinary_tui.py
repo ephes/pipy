@@ -223,14 +223,9 @@ def test_no_session_runs_on_memory_without_session_files(
 @pytest.mark.parametrize(
     ("argv", "capability"),
     [
-        # DE44i: the built-in tools are bound; other selections refuse.
-        ([], "extensions"),
-        (["--no-tools"], "extensions"),
-        (["-ne", "--tools", "read"], "tools"),
-        (["-ne", "--exclude-tools", ""], "tools"),
-        (["-ne", "--tools", "read,+write"], "tools"),
-        (["-ne", "--no-tools", "--no-builtin-tools"], "tools"),
-        (["-ne", "--no-builtin-tools"], "tools"),
+        # DE44l: tool selections and extensions bind the ordinary catalog
+        # (test_ordinary_extension_catalog.py); code mode is not bound.
+        (["-ne", "--tools", "read,codemode"], "codemode"),
         (["-ne", "--tool-budget", "10"], "tool_budget"),
         ([*BASE, "--api-key", "k"], "api_key"),
         ([*BASE, "/compact"], "commands"),

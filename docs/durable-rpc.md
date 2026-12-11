@@ -47,8 +47,14 @@ The server binds the seven built-in tools (DE44i) with the ordinary
 loop's [tool stops](durable-tools.md#ordinary-tool-stops-de44i) stored in
 the session (50 invocations per run, a failed run on the third malformed
 call in a row); `--no-tools` binds none. Tool calls produce the
-`tool_execution_*` events of `pipy durable rpc`. A store reopens only with
-the tools it was created with.
+`tool_execution_*` events of `pipy durable rpc`. Since DE44l the server
+also binds the activated extensions' and the configured MCP servers' tools
+and honours `--tools`, `--exclude-tools`, `--no-builtin-tools`, `-e`/`-ne`,
+`--no-mcp`, extension flags and the `defaultTools` setting
+([the ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)).
+A store reopens only with the catalog it was created with; a session
+bound with extension or MCP tools answers `clone` and `fork` with
+`not_supported`.
 
 `get_state` and `get_session_stats` name the store as `sessionFile` and
 its outer session ID as `sessionId`. An invalid `PIPY_DURABLE_DEFAULT`, a
@@ -64,14 +70,16 @@ write, with the supported next action:
 
 | Capability | Refused when |
 | --- | --- |
-| `tools` | `--tools`, `--exclude-tools`, `--no-builtin-tools` or a `defaultTools` setting other than the built-ins; a store created with other tools, or by `pipy durable` with tools (no ordinary stops), refuses `Durable command unavailable: tools` |
+| `tools` | a store created with another tool catalog, or by `pipy durable` with tools (no ordinary stops), refuses `Durable command unavailable: tools` |
+| `codemode` | `codemode` in `--tools` or the `defaultTools` setting |
+| `extension_hooks` | an activated extension registers hooks |
 | `tool_budget` | a `--tool-budget` other than 50 |
 | `provider` | `--native-provider`/`--native-model` are missing or name the fake provider (the `defaultProvider`/`defaultModel` settings are not used) |
 | `api_key` | `--api-key` (a runtime key cannot be reconstructed for recovery) |
 | `system_prompt` | `--system-prompt` or `--append-system-prompt` |
 | `context_files` | `--no-context-files` for an existing store (it keeps the request template it was created with) |
 | `trust` | `--approve` or `--no-approve` (the provider profile reads project settings under the saved or default trust) |
-| `resources` | `-e`, `--skill`, `--prompt-template`, `--theme` or an extension flag |
+| `resources` | `--skill`, `--prompt-template` or `--theme` |
 | `models`, `thinking` | `--models`, an invalid `--thinking` level |
 
 Ordinary RPC accepts `--fork` and `--name`. On an idle store, `clone`,
