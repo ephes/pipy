@@ -984,7 +984,11 @@ def test_four_blocked_children_leave_the_session_its_commits(
     session runs on that executor, could never publish the cancel. Tools
     run on threads of their own (review round 2), so the script's end
     still reaches all four."""
-    monkeypatch.setattr(os, "process_cpu_count", lambda: 1)
+    # The default executor sizes itself by ``os.process_cpu_count`` from
+    # Python 3.13 on and by ``os.cpu_count`` before (review round 3).
+    monkeypatch.setattr(os, "cpu_count", lambda: 1)
+    if hasattr(os, "process_cpu_count"):
+        monkeypatch.setattr(os, "process_cpu_count", lambda: 1)
     paid = Paid(gated=True)
     ending = Ending(session_on, "end", lambda: paid.in_flight == 4)
     ending.install(monkeypatch)

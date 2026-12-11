@@ -860,6 +860,12 @@ executor, so only DE25e's in-turn order would differ, for a tool that
 deliberately takes codemode's internal name (`reaches_tools` is
 declared, not enforced, so it cannot tell a leaf either).
 
+Round 3 (ISSUES, one Warning): the executor test patched only
+`os.process_cpu_count`, which Python 3.11 and 3.12 lack; it now patches
+`os.cpu_count` too, which those versions size the default executor by
+(checked on 3.12: red without the own thread, green with it). No
+Critical remained and no further round was due.
+
 ## Review decisions
 
 - The work-order link uses the hosted documentation build's heading slug
