@@ -105,6 +105,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44j | Imported legacy history on every ordinary view | f (DE41 seed, `imported_history()`), g's rehearsal. Found by g (limit 2); blocks h. |
 | DE44k | Migrated sessions get the ordinary tool stops | b (stage, activation, reverse), i (`pipy.tool-stops`), g's rehearsal. Found by i (limit 4); blocks h. |
 | DE44l | Extension, MCP and tool selections on the ordinary entry points | i, k, DE24e2c host adapters, DE34d tool search, g's rehearsal. Lifts i limit 2 and k limit 2 (blockers of h). |
+| DE44m | Settings and resources on the ordinary entry points: each start's system prompt and tool budget stored at the open boundary, commands, `--api-key`, RPC startup resolution | l, DE43c5 template bindings, g's rehearsal. Lifts DE44c limit 6 except file references and `input_runtime` (blockers of h). |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -1974,3 +1975,257 @@ compaction, labels, a migrated store or extension and MCP tools, and RPC
 `get_tree` (DE44a2, DE44e limit 3, limit 2); reverse after extension or
 MCP use (limit 3); busy input and streaming in the terminal (DE44f limits
 3–4); RPC image attachments (DE44e limit 5).
+
+**DE44m — settings and resources on the ordinary entry points.** Lift
+the "settings and resources" refusals (DE44c limit 6) on print, JSON,
+RPC, the SDK and the terminal, so they resolve exactly as the
+non-durable ordinary routes do: the SDK's `settings`; skills, prompt
+templates and themes; RPC `provider`/`trust`/`models`/`system_prompt`;
+`api_key`; the prompt flags when continuing; `input_runtime`;
+`tool_budget`; commands and file references. Reference: Pi durable 1.5.0
+(f9a26365): harness settings (retry, compaction, stream, steering mode)
+are read at each use; the per-conversation `pi.agent` state (model,
+thinking level, instructions, tools, `maxTurns`) changes through
+`configure` at run boundaries; sections are planned per generation.
+Group by mechanism, reuse the ordinary startup resolution DE44l uses.
+Tests: Memory and SQLite, reopen, fresh and migrated sessions, a cut
+where a setting is captured; one rehearsal case per lifted group. A part
+that needs a larger design stays a named DE44h blocker.
+
+*Status (2026-12-11): DE44m implemented.* Lifted: the SDK's `settings`
+and every `resources` option (skills, prompt templates, themes and their
+switches); RPC `provider` (settings defaults),
+`trust` (`--approve`/`--no-approve`), `models` and `system_prompt`;
+`api_key`; the prompt flags when continuing a store (`system_prompt`,
+`append_system_prompt`, `no_context_files`, `no_skills`);
+`tool_budget`; skill commands, prompt templates and custom commands.
+Kept as DE44h blockers: file references and `input_runtime` (below).
+Tests: `tests/durable/test_ordinary_start.py` (continuing a store with
+each prompt flag stores the start's prompt, equal to a Memory run's,
+and keeps the earlier template under `bindings`; a reopen with the same
+start writes nothing; the print route reads the project prompt under
+its trust; `--tool-budget` on SQLite and Memory; skill and template
+commands in print and JSON on SQLite and Memory, stored as the
+expansion; an extension command refuses before any file; file
+references still refuse; `--api-key` reaches the start and the profile
+carries it as the runtime key; the SDK's `settings` and resources equal
+the ordinary SDK's request; the SDK opens a store with its start; RPC
+takes its start, provider defaults and trust from the ordinary
+resolution, continues a store with its start's prompt and cycles the
+`--models` scope; the terminal expands typed resource commands and
+stores its start; a migrated store takes the start's prompt and reverses
+as before; a SIGKILL after the start was stored and one after a run
+seeded with the earlier prompt was admitted, each recovered by JSON in
+another process with the run's seeded prompt) and
+`test_adoption_rehearsal.py` (one case per lifted group, each mode its
+own process: the prompt flags of print, JSON and RPC starts; the tool
+budget of print, JSON and RPC starts with one built-in, extension and MCP
+call per run; a prompt template in print and RPC; settings defaults,
+`--api-key` and `--models` in RPC and print, with the key in no file and
+no diagnostic). Worker decisions (DE44m):
+
+- *One start per route, stored at the open boundary.* Every ordinary
+  durable route composes an `OrdinaryStart` (`product_durable.ordinary_start`)
+  from the ordinary resolution before any store write: the system prompt
+  (`ordinary_system_prompt` over the prompt flags, context files and the
+  resources `WorkspaceResources.discover` finds as `wiring.py` does), the
+  tool budget, the skills and prompt templates a `/name` expands into,
+  and the names of the extension commands. Its prompt and budget are
+  stored through `DurableProductSession.configure(system_prompt=,
+  tool_budget=)` (`native/durable/start_configuration.py`), Pi's
+  `configure` with `instructions` and `maxTurns`: one plain commit when
+  the store opens (no scheduler pause, which hung an RPC `-c`), together
+  with any other configured field; an equal value writes nothing. A run
+  seeded before keeps its template through the header's `bindings`
+  (DE43c5), so recovery sends what it was seeded with; with an agent its
+  system section renders that template in every round
+  (`PromptInput.seed`). A prompt change commits under the product's
+  control: an open scheduler is rebound to the new header (its recovery
+  catalog), and a change while it runs work refuses `busy`. The ordinary session recomposes its prompt at every start; so
+  does each durable start, also when continuing (the refusals of the
+  prompt flags on an existing store are gone).
+- *Tool budget per start.* `--tool-budget` writes the `pipy.tool-stops`
+  budget, read at each call decision, so it holds from the next call on.
+  A command-line start always names a budget (the flag, else the ordinary
+  50, as the ordinary run uses 50). The SDK has no budget option and
+  names none, so an SDK open keeps the store's budget (Pi's `configure`
+  changes only what it is given; DE44i's stores with another budget keep
+  it). A store without stops (no tools) is left alone.
+- *Commands in the ordinary order.* Prompt mode (print, JSON, RPC
+  `prompt`/`steer`/`follow_up`, the SDK, the terminal's initial
+  prompt) follows `dispatch_prompt`: an extension command refuses
+  `commands` (extension commands are not bound, DE44l limit 4), a skill,
+  prompt template or custom command expands
+  (`dispatch_resource_command(prompt=True)`) and the expansion is the
+  admitted, stored input; other text is sent as it is. Typed terminal
+  lines follow the ordinary order: built-in, resource
+  (`dispatch_resource_command`), otherwise a notice; nothing is sent.
+- *Startup resolution reused.* RPC resolves its profile with
+  `headless_durable.headless_profile` under the catalog's settings, as
+  print does: `defaultProvider`/`defaultModel`, the trust of
+  `--approve`/`--no-approve` and the extension's decision, the clamped
+  thinking level. `--models` becomes the settings' `enabledModels`
+  (`_build_runtime_settings`) and scopes `cycle_model` (`isScoped`),
+  and a model switch resolves through the same function. The SDK uses
+  the caller's `SettingsManager` for its catalog, its start and
+  `images.blockImages` (read at each request beside the profile's own
+  policy).
+- *`--api-key` as a runtime key.* As in the ordinary run it is the
+  starting model's provider's key (`runtime_api_key_for`): the profile
+  carries it in memory only and the store records only that a runtime
+  key was used (the provider checkpoint's `runtime_override`); RPC's
+  model list counts that provider's models as authenticated.
+- *Themes.* The terminal applies the settings theme as the ordinary
+  terminal does (`_apply_settings_theme_env`); print, JSON and RPC
+  compose theme resources as the ordinary routes do, without a visible
+  effect.
+- *Transitions.* A session transition (RPC `new_session`,
+  `switch_session`, `fork`, `clone`; the terminal's `/new`, `/resume`,
+  `/fork`, `/clone`; the SDK's) stores the lifetime's start in its
+  replacement, as an ordinary transition runs under the process's prompt
+  and budget (review round 1).
+- *Review round 1 (gpt-6.2-sol, base c62728bd): 5 Critical, 4 Warning,
+  all accepted*, each repaired with a test in `test_ordinary_start.py`
+  that fails on the round-1 commit: (1) with an agent the system section
+  rendered the header's current template, so a run recovered after a
+  later start sent the new prompt; `PromptInput` gained `seed` (native
+  addition) and the section renders the run's seed. (2) the header is
+  part of the recovery catalog, so after a prompt change an open
+  scheduler refused the next run `incompatible`; it is rebound as after a
+  model change, and a prompt change while it runs work refuses `busy`.
+  (3) a refused model change had already stored the start; the start
+  now commits with the settings or the rebind. (4) the SDK reopen dropped
+  `load_context_files`. (5) the SDK's `images.blockImages` did not reach
+  the provider; the profile reads it at each request
+  (`settings_images`). (6) RPC's model list ignored `--api-key`. (7)
+  transitions opened the replacement without the start (above). (8) a
+  terminal line a skill cannot run passed through without the file
+  reference check. (9) the extension command name ended at any
+  whitespace; it ends at the first space, as the ordinary dispatcher's.
+- *Review round 2 (gpt-6.2-sol, cumulative): 4 Critical, 1 Warning, all
+  accepted*, each with a test that fails on the round-1 repair commit:
+  (1) `PromptInput.seed` was the round's seed, which after a tool call
+  holds the previous rendered prompt, so a section (the deferred MCP
+  servers') was sent twice; it is the run's template (the generation's
+  input) in every round. (2) the prompt commit and the scheduler's
+  catalog were not serialized with run startup: a first `resume()` could
+  capture the old header and install its scheduler after the change, and
+  the next run refused `incompatible`; a prompt change now commits under
+  the product's control (`_restart`), as a model change does, re-checking
+  `busy` there. (3) a transition stored the start before the target's
+  idle check, so a `busy` switch overwrote the target's prompt and
+  budget; the start is stored once the target proved idle. (4) RPC's
+  model list counted the runtime key for every provider; it counts it for
+  the starting provider alone (`provider_configured`). (5) the session
+  selection doc and the CHANGELOG distinguish a child's initial tool
+  stops from the budget a transition then stores.
+- *Review round 3 (gpt-6.2-sol): 3 Critical, 2 Warning, all accepted*,
+  each Critical with a test that fails on the round-2 repair commit: (1)
+  a prompt change with a profile, decided against a header a concurrent
+  model change then replaced, dropped its profile; under the control it
+  is decided again and becomes that model change (`_rebind_model`). (2)
+  the control's imported-history gate closed an unseedable migrated
+  store on the terminal's start; the start's path checks only `closed`,
+  so such a store still refuses only input and execution. (3) RPC's
+  model list compared the raw `--native-provider` spelling; it takes the
+  catalog's name, as startup resolves it without regard to case. (4)
+  docs: a refused switch stores no start (opening still touches the
+  activity marker); a new sibling starts with the ordinary tool stops.
+- *Review round 4 (gpt-6.2-sol): 2 Critical, 1 Warning, all accepted*,
+  each Critical with a test that fails on the round-3 repair commit: (1)
+  a start written to a migrated store before its first input moved the
+  store's commit sequence, and reverse migration requires an imported
+  store's writes to follow its seed. A start cannot seed the store
+  itself (the header admits no seed entry without its admission), so
+  the start configured before an import's first admission is held in
+  memory and stored by that admission's commit together with the seed;
+  an unseedable import (which refuses input and execution) stores no
+  start, so the round-3 gate bypass is withdrawn. (2) RPC's key provider
+  matched provider names without regard to case; it is the provider of
+  the catalog row startup resolves (`find(provider, model)`), and a
+  target gets the key only when its row is of that provider. (3) docs:
+  the unseedable exception is for the start alone.
+- *Review round 5 (gpt-6.2-sol): 4 Critical, 1 Warning; 3 Critical and
+  the Warning accepted*, each accepted Critical with a test that fails on
+  the round-4 repair commit: (1) a second start before the seeding
+  admission replaced the pending one; each given field now replaces its
+  pending value and a start equal to the committed one leaves nothing
+  pending. (3) a scheduler opened before the seeding admission (a
+  refused retry opens one) kept the old catalog; the next run, under the
+  control with the scheduler paused, rebinds it first. (4) the RPC key
+  owner came from a lazily loaded catalog and the target's row from
+  another load; the owner is the startup profile's provider and
+  `headless_profile` checks the exact row it builds the target from
+  (`api_key_owner`). *Rejected (2):* the other configuration fields and a
+  model change written before an import's first admission also make it
+  unreversible, but that is DE43c5's `configure`, unchanged here; no
+  ordinary route configures them at open (limit 4).
+- *Review round 6 (gpt-6.2-sol): 2 Critical, 1 Warning, all accepted*,
+  each Critical with a test that fails on the round-5 repair commit: (1)
+  the seeding admission always changes the header (`legacy_seed`), so a
+  scheduler opened before it is rebound at the next run whenever the
+  store was seeded, not only after a prompt change. (2) a model change
+  on an import not yet seeded wrote its own start and left the pending
+  one for the seeding admission to restore; it writes at once (limit 4),
+  so it takes the pending fields under its own and clears them. (3)
+  docs: reversibility holds for an open with only a start.
+- *Review round 7 (gpt-6.2-sol): 1 Critical, 2 Warning, all accepted*:
+  (1) a model change cleared the pending start before its commit could
+  still refuse (`incompatible`), losing it; it is cleared once the
+  commit publishes, unless a later start replaced it (test fails on the
+  round-6 repair commit). (2) docs: the product session, migration and
+  RPC pages say which writes keep a migrated store reversible. (3) the
+  model-change tests assert the committed start right after
+  `configure(profile=…)`.
+- *Review round 8 (gpt-6.2-sol, last round): 1 Critical, 2 Warning, all
+  accepted*: (1) the pending start was cleared after the model change's
+  commit released the Session line, so a settings-only change queued on
+  the line could copy it and the seeding admission then overwrote the
+  model change's start. Simpler design: the model change takes the
+  pending start inside its own commit, on the line, and restores it only
+  if that commit body refuses; no post-commit bookkeeping remains. A
+  regression test drives that ordering and fails on the round-7 repair
+  commit. (2), (3) docs: the admission's atomicity is distinct from
+  reverse eligibility; only a `set_model` that changes the model takes
+  the pending start. The loop escalated (3 findings in each of rounds
+  6–8, all in the pending start of migrated stores); the review ends here
+  with that repair.
+- *Limits (documented, not handled).*
+  1. A retry (`authorize_retry`) of a run seeded before a prompt change
+     refuses `incompatible`, as after a model change (DE43c5): the
+     rebound generation would send another request.
+  2. A generation prepared with `--api-key` recovers only under a start
+     that passes a runtime key again; without one the recovery refuses
+     (the key is never stored). Pi stores no key either.
+  3. Harness settings Pi reads at each use (retry, transport, compaction
+     thresholds) are resolved at the start, as the earlier DE44 routes
+     do; a settings change takes effect at the next start.
+  4. A migrated store keeps its frozen tree reversible only while
+     unwritten before its first admission: the start waits for that
+     admission (above), but other configuration (`configure` with
+     settings fields or a model, DE43c5; RPC `set_*` before the first
+     prompt) still writes at once, so such a store then refuses reverse
+     migration (`it has writes but no seeded history`) until it is
+     seeded.
+
+*DE44h blockers after DE44m:*
+
+1. File references (`file_references`): the ordinary run sends an
+   `@path`/`@image:` reference's content as a transient provider-only
+   overlay for that turn and stores the typed text. A durable run must
+   recover the same request, so the overlay needs a stored, private
+   per-submission record with its recovery and export rules: larger than
+   a slice. Owner: DE44c with the DE39 privacy rules.
+2. `input_runtime`: a value other than `auto` selects the ordinary
+   line-mode REPL; the durable terminal has only its editor. Owner:
+   DE42.
+3. Unchanged from DE44l: the unbound extension parts (limit 4: codemode,
+   hooks, extension commands, MCP resource tools, reaching tools, named
+   deferred tools); catalog drift (limit 1); migrating a branch with
+   system messages with extension or MCP tools (limit 7); trust hooks
+   without a UI in the terminal (limit 8, DE44f limit 5); children of
+   sessions with tool calls, compaction, labels, a migrated store or
+   extension and MCP tools, and RPC `get_tree` (DE44a2, DE44e limit 3,
+   DE44l limit 2); reverse after extension or MCP use (DE44l limit 3);
+   busy input and streaming in the terminal (DE44f limits 3–4); RPC
+   image attachments (DE44e limit 5).

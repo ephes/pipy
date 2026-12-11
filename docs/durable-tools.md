@@ -888,10 +888,10 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   (`reaching_tools`: `reaches_tools` or `prepare_loadout`, unless the
   filters drop it), a selection that names a deferred tool, which the
   ordinary session declares from the start (`deferred_tools`), an unknown extension flag (status
-  2, as the ordinary command), and in the SDK `tool_search=True`,
-  `codemode` and `settings`.
-- **Limits.** Extension commands (a prompt starting with `/`) stay
-  refused (`commands`); extension providers, renderers and messages are
+  2, as the ordinary command), and in the SDK `tool_search=True` and
+  `codemode` (`settings` is bound since DE44m).
+- **Limits.** Extension commands stay refused (`commands`; skill and
+  prompt-template commands expand since DE44m); extension providers, renderers and messages are
   not bound. A session bound with extension or MCP tools does not fork or
   clone (its prompt-section row is not copied) and, migrated, does not
   reverse (the export proof refuses the agent's system row). A catalog

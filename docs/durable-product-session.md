@@ -235,7 +235,30 @@ is live it refuses `busy` without a write; a product opened without a
 profile refuses `profile_required`. Afterwards the store opens only with a
 profile for the new selection (`incompatible` otherwise; pipy versions
 before DE43c5 refuse a rebound store), and a retry of a run from before the
-change refuses `incompatible`. `configuration()` returns the effective
+change refuses `incompatible`. `configure(system_prompt=…, tool_budget=…)`
+(DE44m, Pi's `instructions` and `maxTurns`) stores an ordinary start in the
+same commit as the other fields (or the rebind): the template's system
+prompt seeds runs from then on (a run seeded before keeps its template in
+`bindings`, also on recovery; with an agent its system section renders the
+run's template in every tool round) and the budget of `pipy.tool-stops` holds from the next call
+decision. An equal value writes nothing. A prompt change commits under the
+product's control, like a model change: a run starting meanwhile is
+waited for, the change refuses `busy` without a write while the open
+scheduler runs work, and after it the open scheduler is rebound to the new
+header (its recovery catalog). A prompt change decided against a header a
+concurrent model change has since replaced is decided again with that
+model change. On a migrated store (DE41) not yet seeded a start waits
+for the commit of the first admission, which seeds the imported history
+(fields given later replace the waiting ones), so a store opened with
+only a start stays unwritten and still reverses. A model change or the
+other settings write at once (the store then no longer reverses before
+its first admission), and a model change stores the waiting start with
+it once its commit publishes. A migrated store
+whose imported history cannot be seeded stores no start at all (it
+refuses input and execution); its other configuration, a model change
+included, refuses as before. A retry of
+a run seeded before a prompt change refuses `incompatible`.
+`configuration()` returns the effective
 `DurableConfiguration`: provider and model from the header, the stored
 settings over the host's (thinking `off` when neither sets one).
 

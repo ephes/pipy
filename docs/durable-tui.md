@@ -240,15 +240,11 @@ pass the prompt with `-p`), a store created with another tool catalog
 code-mode MCP server or for code-mode tools `tool_search` could load, an
 extension tool that reaches other tools (`reaching_tools`), a selection
 that names a deferred tool (`deferred_tools`), an extension that registers hooks (`extension_hooks`), MCP resource tools
-declared or loadable through `tool_search` (`mcp_resources`), a
-`--tool-budget`
-other than 50 (`tool_budget`), `--skill`, `--prompt-template` and
-`--theme` (`resources`), an `--input-runtime` other than `auto`
-(`input_runtime`; the terminal editor is always used), `--api-key`, `--system-prompt`,
-`--append-system-prompt`, `--no-context-files` and `--no-skills` when
-continuing a store,
-and a positional prompt that is a command or `!` line (after leading
-spaces, as a typed line) or holds a file reference. A picker scan that
+declared or loadable through `tool_search` (`mcp_resources`), an
+`--input-runtime` other than `auto` (`input_runtime`; the terminal
+editor is always used), and a positional prompt that is a `!` line, a
+`/name` no skill or prompt template claims (after leading spaces, as a
+typed line) or holds a file reference. A picker scan that
 cannot list completely refuses as `-c` does (`busy`, `unreadable`). When
 the picker's two scans (this workspace's and all workspaces') list one
 path bound two ways (a session of this workspace migrated or reversed
@@ -258,7 +254,19 @@ generation refuses `stale`, a session that is gone `not_found` and one
 replaced by another identity `replaced`. Running `-r` again lists afresh. A
 store created with model tools refuses `tools` when it opens
 (`pipy: durable session unavailable: tools`, exit code 1). A typed prompt
-with a file reference shows a notice and is not sent. Use `/fork [entry-id]` or `/clone` for a
+with a file reference, or a `/name` or `!` line that no built-in, skill or
+prompt template claims, shows a notice and is not sent. Settings and
+resources (DE44m) resolve as in the ordinary terminal: the start's system
+prompt (prompt flags, context files, skills, `--skill`), `--tool-budget`
+and `--api-key` (never stored) as in the
+[print route](durable-headless.md), stored when the store opens, also
+when continuing one (a migrated store: with its first, seeding
+admission); the settings theme and `--theme` apply as in the
+ordinary terminal; a typed or initial `/name` a skill or prompt template
+claims is sent as its expansion, and one a skill cannot run (an unknown
+`/skill:name`) passes through as an ordinary turn, so a file reference in
+it refuses. `/new`, `/resume`, `/fork` and `/clone` store the start in
+their replacement. Use `/fork [entry-id]` or `/clone` for a
 [file-backed child](durable-session-selection.md#children-and-picker-edits-de44a2),
 `/new` for an empty sibling, `/name <name>` to rename, and
 `/resume <store-path>` to switch an idle session. Limits are listed in the

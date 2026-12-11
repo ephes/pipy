@@ -51,13 +51,17 @@ class PromptInput:
     Session's builder made for this preparation (``None`` without one, or
     when the builder raised), ``shown`` the sections in effect after
     replaying the active transcript and ``read`` the Session for committed
-    reads."""
+    reads. Native addition (DE44m): ``seed`` is the request template the
+    run was seeded from (the generation's input, the same in every round;
+    ``None`` outside a generation), so a section can render what the run
+    was seeded with."""
 
     conversation_id: int
     agent: Any
     env: ExecutionEnv | None
     shown: Mapping[str, str]
     read: Session
+    seed: Any = None
 
 
 SectionRender = Callable[[PromptInput], Awaitable[str | None]]

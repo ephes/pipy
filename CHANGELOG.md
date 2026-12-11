@@ -252,6 +252,30 @@ entries oldest-first, and a version bump shows the new entries at startup.
   sandbox fingerprint changes; the codemode module version is 3, and an
   undecided start of version 2 is refused on a rerun. See
   `docs/durable-tools.md#declared-host-globals-de38a1`.
+- Settings and resources on the ordinary durable routes (DE44m): under
+  `PIPY_DURABLE_DEFAULT=1`, `pipy -p`, `--mode json`, `--mode rpc`, plain
+  `pipy` and the ordinary SDK resolve settings and resources as the
+  ordinary routes do. Each start composes its system prompt
+  (`--system-prompt`, `--append-system-prompt`, `--no-context-files`,
+  `--no-skills`, `--skill`) and tool budget (`--tool-budget`) and stores
+  them when the store opens, also when continuing one, and in the
+  replacement of a completed session transition (new, switch, fork,
+  clone: a fork or clone is created with its parent's tool stops, a new
+  sibling with the ordinary ones, and each then takes the running
+  process's budget); an equal start writes nothing and a run seeded
+  before keeps its prompt. A migrated store stores the start with its
+  first admission, which seeds the imported history, so opening it with
+  only a start leaves it reversible (a model or settings change before
+  that admission still writes at once); one whose imported history
+  cannot be seeded stores none. Skill, prompt
+  template and custom commands expand into the stored input; `--api-key`
+  is the starting model's runtime key and is never stored; RPC takes the
+  `defaultProvider`/`defaultModel` settings, `--approve`/`--no-approve`
+  and `--models` (the `cycle_model` scope); the SDK takes `settings` and
+  every `resources` option; the terminal applies the settings theme.
+  Before, each of these refused by name. Still refused: file references
+  (`file_references`), `--input-runtime` other than `auto`, and extension
+  commands (`commands`).
 - Extension and MCP tools on the ordinary durable routes (DE44l): under
   `PIPY_DURABLE_DEFAULT=1`, `pipy -p`, `--mode json`, `--mode rpc`, plain
   `pipy` and the ordinary SDK bind the tool catalog an ordinary session of

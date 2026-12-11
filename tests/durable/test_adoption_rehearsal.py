@@ -32,6 +32,14 @@ prompt is held at that second request.
   the writes; under ``0`` the ordinary executor continues the tree, under
   ``1`` ``-c`` asks for a choice, and the retained store refuses a writer.
 
+- Settings and resources (DE44m), one case per lifted group: the prompt
+  flags of each start reach the next request and the store (print creates,
+  JSON continues with other flags, RPC continues with none); the tool
+  budget of each start is the store's (print, JSON, RPC); a prompt
+  template expands in print and RPC into the stored input; the startup
+  resolution (settings defaults, ``--api-key``, ``--models``) serves RPC
+  and print, and the key reaches neither the store nor a diagnostic.
+
 Both: every prompt and answer once in every mode, the same messages, usage
 and durable keys, real provider calls counted per prompt (a request cut in
 flight is sent again once, DE17), exact store binding, and a private
@@ -149,7 +157,17 @@ class Marked(Wire):
         return JsonResponse(200, reply)
 profile = DurableProviderProfile(SPEC, auth_path=root / "auth.json", env={},
     runtime_api_key="fixture-key", http_client=Marked())
-headless_durable.headless_profile = lambda *a, **k: profile
+def ordinary_profile(args, workspace=None, settings=None, **_k):
+    # DE44m: what the ordinary startup resolution handed the profile (a
+    # runtime key only as present, never its value).
+    with sqlite3.connect(root / "effects.sqlite") as db:
+        db.execute("CREATE TABLE IF NOT EXISTS profiles (row TEXT)")
+        row = {"provider": args.native_provider, "model": args.native_model,
+            "key": bool(getattr(args, "api_key", None)),
+            "enabled": settings.get_enabled_models() if settings else None}
+        db.execute("INSERT INTO profiles VALUES (?)", (json.dumps(row),))
+    return profile
+headless_durable.headless_profile = ordinary_profile
 durable_cli.build_profile = lambda *a: profile
 workspace = Path(os.environ["PIPY_TEST_WORKSPACE"])
 argv = json.loads(os.environ["PIPY_TEST_ARGV"])
@@ -1176,3 +1194,144 @@ def test_a_lock_file_replaced_while_locking_stays_unavailable(tmp_path, monkeypa
 
     monkeypatch.setattr(ownership, "_after_lock", replace_lock)
     assert _open_code(path, tmp_path) == "unavailable"
+
+
+# -- DE44m: settings and resources, one case per lifted group ---------------------
+
+
+def systems(root: Path) -> list[str]:
+    """The system prompt of every provider request received, in order."""
+    with closing(sqlite3.connect(root / "effects.sqlite")) as db:
+        bodies = [json.loads(b) for (b,) in db.execute("SELECT body FROM providers")]
+    return [
+        "".join(
+            m["content"] if isinstance(m["content"], str) else json.dumps(m["content"])
+            for m in body["messages"]
+            if m["role"] in ("system", "developer")
+        )
+        for body in bodies
+    ]
+
+
+def profiles(root: Path) -> list[dict]:
+    with closing(sqlite3.connect(root / "effects.sqlite")) as db:
+        return [json.loads(r) for (r,) in db.execute("SELECT row FROM profiles")]
+
+
+def rpc_prompt(root: Path, workspace: Path, argv: list[str], message: str) -> str:
+    """One RPC lifetime that answers ``message``; its stderr."""
+    mode = Mode(root, workspace, argv)
+    try:
+        assert mode.event()["event"] == "launch"
+        assert mode.ask({"id": "p", "type": "prompt", "message": message})["success"]
+        mode.record(lambda r: r.get("type") == "agent_end" and not r["willRetry"])
+        code, _, err = mode.finish()
+    finally:
+        mode.close()
+    assert code == 0, err
+    return err
+
+
+def _sid(store: Path) -> str:
+    return store.stem.split("_", 1)[1]
+
+
+@pytest.mark.parametrize("group", ["prompt", "budget", "commands", "startup"])
+def test_settings_and_resources_reach_the_next_mode(rehearsal, group):
+    from test_ordinary_start import header, stops, stored_prompt
+
+    root, workspace = rehearsal
+    diagnostics: list[str] = []
+    if group == "prompt":
+        # Pi ``instructions``: each start's prompt flags, stored at its open.
+        code, out, err = run(
+            root,
+            workspace,
+            ["-p", "--no-tools", "--append-system-prompt", "Rehearse A.", "A"],
+        )
+        assert (code, out) == (0, "answer-for A\n"), err
+        (store,) = stores(root)
+        code, out, err = run(
+            root,
+            workspace,
+            ["--mode", "json", "-c", "--no-tools", "--system-prompt", "Other S.", "B"],
+        )
+        assert code == 0, err
+        diagnostics.append(err)
+        assert "Other S." in stored_prompt(header(store, workspace))
+        diagnostics.append(
+            rpc_prompt(root, workspace, [*RPC, "--session", _sid(store)], "C")
+        )
+        first, second, third = systems(root)
+        assert "Rehearse A." in first and "Other S." not in first
+        assert "Other S." in second and "Rehearse A." not in second
+        assert "Other S." not in third and "Rehearse A." not in third
+        assert stored_prompt(header(store, workspace)) in third
+    elif group == "budget":
+        # Pi ``maxTurns``: the tool budget of each start is the store's.
+        code, out, err = run(root, workspace, ["-p", "--tool-budget", "7", "A"])
+        assert (code, out) == (0, "answer-for A\n"), err
+        (store,) = stores(root)
+        assert stops(store) == {"budget": 7, "malformed": 3}
+        code, out, err = run(
+            root, workspace, ["--mode", "json", "-c", "--tool-budget", "9", "B"]
+        )
+        assert code == 0, err
+        assert stops(store) == {"budget": 9, "malformed": 3}
+        diagnostics.append(
+            rpc_prompt(root, workspace, [*RPC_TOOLS, "--session", _sid(store)], "C")
+        )
+        assert stops(store) == {"budget": 50, "malformed": 3}
+        assert requests(root) == ["A", "A+", "B", "B+", "C", "C+"]
+        assert extension_calls(root) == calls(3)
+    elif group == "commands":
+        template = root / "rehearse.md"
+        template.write_text("---\ndescription: Rehearse\n---\nRehearse the word $1\n")
+        flags = ["--no-tools", "--prompt-template", str(template)]
+        code, out, err = run(root, workspace, ["-p", *flags, "/rehearse A"])
+        assert (code, out) == (0, "answer-for A\n"), err
+        (store,) = stores(root)
+        diagnostics.append(
+            rpc_prompt(
+                root,
+                workspace,
+                [*RPC[:-1], *flags, "--session", _sid(store)],
+                "/rehearse C",
+            )
+        )
+        assert requests(root) == ["A", "C"]
+        assert viewer_texts(store, workspace) == [
+            "Rehearse the word A\n",
+            "answer-for A",
+            "Rehearse the word C\n",
+            "answer-for C",
+        ]
+    else:
+        # Settings defaults, ``--api-key`` and ``--models`` as the ordinary
+        # startup resolves them; the key is never stored.
+        key = "zq-runtime-key-5e2"
+        (root / "config" / "settings.json").write_text(
+            json.dumps({"defaultProvider": "openai", "defaultModel": "gpt-test"})
+        )
+        argv = ["--mode", "rpc", "--no-tools", "--api-key", key, "--models", "gpt*"]
+        diagnostics.append(rpc_prompt(root, workspace, argv, "A"))
+        (store,) = stores(root)
+        code, out, err = run(
+            root, workspace, ["-p", "-c", "--no-tools", "--api-key", key, "B"]
+        )
+        assert (code, out) == (0, "answer-for B\n"), err
+        diagnostics.append(err)
+        rows = profiles(root)
+        assert rows[0] == {
+            "provider": None,
+            "model": None,
+            "key": True,
+            "enabled": ["gpt*"],
+        }
+        assert rows[-1]["key"] is True and not rows[-1]["enabled"]
+        assert requests(root) == ["A", "B"]
+        for path in root.rglob("*"):
+            if path.is_file():
+                assert key.encode() not in path.read_bytes(), path
+        assert all(key not in d for d in diagnostics)
+    assert_private(root, store, *diagnostics)

@@ -34,11 +34,9 @@ from pipy_harness.native.agent.events import AgentRunCompleted, AgentRunStarted
 from pipy_harness.native.coding.state import CodingSessionResultSnapshot
 from pipy_harness.native.durable import generation
 from pipy_harness.native.models import ProviderResult
-from pipy_harness.native.resource_loading import RuntimeResourceOptions
 from pipy_harness.native.session_builtins import CodemodeOptions
 from pipy_harness.native.session_policy import DurableDefaultInvalid
 from pipy_harness.native.session_tree import NativeSessionTree
-from pipy_harness.native.settings import SettingsManager
 from pipy_harness.native.tools.registry import production_tool_registry
 
 ENV = "PIPY_DURABLE_DEFAULT"
@@ -300,12 +298,8 @@ UNSUPPORTED = {
     # Plain ports carry no recovery identity; None (the built-in tools) and
     # ToolRegistration values are bound (DE44i, test_ordinary_tool_stops.py).
     "tools": lambda root, ws: {"tools": dict(production_tool_registry())},
-    "settings": lambda root, ws: {
-        "settings": SettingsManager.for_workspace(ws, project_trusted=False)
-    },
-    # DE44l: extension options are bound; skills, prompt templates and
-    # themes are not (test_ordinary_extension_catalog.py).
-    "resources": lambda root, ws: {"resources": RuntimeResourceOptions(no_skills=True)},
+    # DE44l bound the extension options; DE44m binds ``settings`` and the
+    # remaining ``resources`` (test_ordinary_start.py).
     "codemode": lambda root, ws: {"codemode": CodemodeOptions()},
     "tool_search": lambda root, ws: {"tool_search": True},
 }
@@ -335,12 +329,15 @@ def test_unbound_session_controls_refuse_and_keep_the_lifetime(
 ):
     monkeypatch.setenv(ENV, "1")
     wire = Wire()
+    (workspace / "notes.txt").write_text("private")
     with sdk.create_product_session(
         workspace=workspace, provider=profile(tmp_path, wire), tools={}
     ) as session:
+        # DE44m: commands resolve as in the ordinary SDK; a file reference
+        # is still a DE44h blocker.
         with pytest.raises(sdk.DurableOrdinaryUnsupported) as refused:
-            session.submit("/skill:review")
-        assert refused.value.capability == "commands"
+            session.submit("read @notes.txt")
+        assert refused.value.capability == "file_references"
         assert session.new_session().refusal == "ephemeral_source"
         assert wire.calls == []
         assert texts(session.submit("still usable").messages) == [

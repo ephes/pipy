@@ -33,6 +33,8 @@ from .native.session_discovery import _named_id
 
 if TYPE_CHECKING:
     from .durable_tui_tree import ForkChoice
+    from .native.durable.product_values import DurableProviderProfile
+    from .product_durable import OrdinaryStart
 
 Operation = Literal["fork", "clone", "switch", "new"]
 
@@ -90,6 +92,7 @@ async def prepare_transition(
     entry_id: str | None = None,
     path: Path | None = None,
     on_report: OnReport | None = None,
+    start: OrdinaryStart | None = None,
 ) -> tuple[DurableProductSession, ProductSessionTransitionResult]:
     """Open and validate the replacement before the caller releases its source.
 
@@ -143,10 +146,32 @@ async def prepare_transition(
             )
         )
         path, sid = child.path, child.session_id
-    assert path is not None
+    assert path is not None and sid
+    opened, active = await _replacement(
+        product, path, sid, profile, tools=tools, on_report=on_report, start=start
+    )
+    return opened, ProductSessionTransitionResult(
+        operation, "completed", active, previous, None
+    )
+
+
+async def _replacement(
+    product: DurableProductSession,
+    path: Path,
+    sid: str,
+    profile: DurableProviderProfile,
+    *,
+    tools: Mapping[str, ToolRegistration] | None,
+    on_report: OnReport | None,
+    start: OrdinaryStart | None,
+) -> tuple[DurableProductSession, ProductSessionTarget]:
+    """The opened replacement and its idle target. The lifetime's start
+    (DE44m) is stored once the target proved idle: an ordinary transition
+    runs the new session under the process's prompt and tool budget, and a
+    refused one writes nothing."""
     opened = await _open_session(
         path,
-        workspace=workspace,
+        workspace=product._workspace,
         profile=profile,
         tools=tools,
         agent=product._agent,
@@ -160,9 +185,9 @@ async def prepare_transition(
     except BaseException:
         await opened.close()
         raise
-    return opened, ProductSessionTransitionResult(
-        operation, "completed", active, previous, None
-    )
+    if start is not None:
+        opened = await configured(opened, start)
+    return opened, active
 
 
 async def _child_context(
@@ -193,6 +218,21 @@ async def named(
         except BaseException:
             await product.close()
             raise
+    return product
+
+
+async def configured(
+    product: DurableProductSession, start: OrdinaryStart
+) -> DurableProductSession:
+    """Store an ordinary start's system prompt and tool budget before any
+    admission (DE44m); a refusal closes the product."""
+    try:
+        await product.configure(
+            system_prompt=start.system_prompt, tool_budget=start.tool_budget
+        )
+    except BaseException:
+        await product.close()
+        raise
     return product
 
 

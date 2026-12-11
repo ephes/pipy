@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.automation.durable_args import DurableCommand
     from pipy_harness.native.catalog import NativeModelSpec
     from pipy_harness.native.catalog_state import ProviderCatalogState
+    from pipy_harness.native.settings import SettingsManager
 
 SETTINGS_COMMANDS = frozenset(
     {
@@ -48,13 +49,29 @@ class ModelSource(Protocol):
 
 
 class CatalogModels:
-    """The command line's catalog: the profile ``build_profile`` would build
-    for ``--provider``/``--model``, and the catalog's models with
-    configured auth."""
+    """The command line's catalog: the profile a ``set_model`` or
+    ``cycle_model`` builds for a provider/model, and the catalog's models
+    with configured auth. With the ordinary route's ``args`` and
+    ``settings`` (DE44m) a profile is the ordinary startup's for that model
+    (``--api-key`` for its provider only) and the models are scoped by the
+    settings' ``enabledModels`` (``--models``) as the ordinary
+    ``cycle_model`` scopes them (``scoped``)."""
 
-    def __init__(self, command: DurableCommand) -> None:
+    def __init__(
+        self,
+        command: DurableCommand,
+        args: Any = None,
+        settings: SettingsManager | None = None,
+        key_owner: str | None = None,
+    ) -> None:
         self._command = command
+        self._args = args
+        self._settings = settings
+        # The provider of the startup profile's row: ``--api-key`` is its
+        # runtime key (DE44m).
+        self._key_owner = key_owner
         self._catalog: ProviderCatalogState | None = None
+        self.scoped = False
 
     def _state(self) -> ProviderCatalogState:
         if self._catalog is None:
@@ -62,13 +79,22 @@ class CatalogModels:
 
             from pipy_harness.native.catalog_state import ProviderCatalogState
 
-            self._catalog = ProviderCatalogState(env=dict(os.environ))
+            # ``--api-key`` authenticates the starting provider's models, as
+            # in the ordinary model list (DE44m).
+            key = getattr(self._args, "api_key", None)
+            self._catalog = ProviderCatalogState(
+                env=dict(os.environ),
+                runtime_api_key=key,
+                runtime_api_key_provider=self._key_owner if key else None,
+            )
         return self._catalog
 
     def profile(self, provider: str, model: str) -> DurableProviderProfile | None:
         from pipy_harness import durable_cli
         from pipy_harness.native.automation.durable_args import DurableCLIError
 
+        if self._args is not None and self._settings is not None:
+            return self._ordinary(provider, model)
         try:
             return durable_cli.build_profile(
                 replace(self._command, provider=provider, model=model)
@@ -76,11 +102,51 @@ class CatalogModels:
         except DurableCLIError:
             return None
 
+    def _ordinary(self, provider: str, model: str) -> DurableProviderProfile | None:
+        from types import SimpleNamespace
+
+        from pipy_harness import headless_durable
+        from pipy_harness.product_durable import DurableOrdinaryUnsupported
+
+        args = self._args
+        assert self._settings is not None and self._command.workspace is not None
+        # Pi gives ``--api-key`` to the starting model's provider alone.
+        key = getattr(args, "api_key", None)
+        chosen = SimpleNamespace(
+            native_provider=provider,
+            native_model=model,
+            thinking=getattr(args, "thinking", None),
+            # The key goes to the row the profile resolves only when that
+            # row is of the startup profile's provider (``headless_profile``).
+            api_key=key,
+            api_key_owner=self._key_owner,
+        )
+        try:
+            return headless_durable.headless_profile(
+                chosen, self._command.workspace.resolve(), self._settings
+            )
+        except DurableOrdinaryUnsupported:
+            return None
+
     def available(self) -> list[tuple[str, str]]:
-        return [
-            (spec.provider_name, spec.model_id)
-            for spec in self._state().get_available()
+        from pipy_harness.native.scoped_models import filter_scoped_references
+
+        state = self._state()
+        # ``--api-key`` counts for its provider alone (``provider_configured``,
+        # Pi ``setRuntimeApiKey``): another provider's models get no key.
+        rows = [
+            s for s in state.get_all() if state.provider_configured(s.provider_name)
         ]
+        found = [
+            (spec.provider_name, spec.model_id)
+            for spec in state.filter_account_models(rows)
+        ]
+        patterns = [] if self._settings is None else self._settings.get_enabled_models()
+        kept = set(filter_scoped_references([f"{p}/{m}" for p, m in found], patterns))
+        self.scoped = bool(patterns) and bool(kept)
+        return (
+            [pm for pm in found if f"{pm[0]}/{pm[1]}" in kept] if self.scoped else found
+        )
 
 
 def argument_error(ctype: str, command: dict[str, Any]) -> str | None:

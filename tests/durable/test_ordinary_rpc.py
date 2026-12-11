@@ -20,13 +20,14 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from generation_support import Wire
 from test_busy_inputs import arm_cut
 from test_durable_rpc import Client, TextWire, profile
 
-from pipy_harness import cli, durable_cli, rpc_durable
+from pipy_harness import cli, durable_cli, headless_durable, rpc_durable
 from pipy_harness.native.durable import sqlite
 from pipy_harness.native.session_discovery import create_session_store
 from pipy_harness.native.session_policy import DurableDefaultInvalid
@@ -51,6 +52,7 @@ BASE = (
 )
 # DE44i: the ordinary default, the built-in tools.
 TOOLS = BASE[:-1]
+HEADLESS_PROFILE = headless_durable.headless_profile
 
 
 @pytest.fixture(autouse=True)
@@ -58,8 +60,11 @@ def isolated(tmp_path, monkeypatch):
     for name, value in isolation(tmp_path).items():
         monkeypatch.setenv(name, value)
     monkeypatch.delenv(ENV, raising=False)
-    # ``use_wire`` replaces the profile builder; restore it after each test.
+    # ``use_wire`` replaces the profile builders; restore them after each test.
     monkeypatch.setattr(durable_cli, "build_profile", durable_cli.build_profile)
+    monkeypatch.setattr(
+        headless_durable, "headless_profile", headless_durable.headless_profile
+    )
 
 
 def isolation(root: Path) -> dict[str, str]:
@@ -133,7 +138,19 @@ def use_wire(wire, root: Path) -> list:
         built.append(command)
         return profile(root, wire)
 
+    def ordinary(args, workspace, settings):
+        # DE44m: the start resolves its profile as the print route does.
+        built.append(
+            SimpleNamespace(
+                provider=args.native_provider,
+                model=args.native_model,
+                thinking=args.thinking,
+            )
+        )
+        return profile(root, wire)
+
     durable_cli.build_profile = build
+    headless_durable.headless_profile = ordinary
     return built
 
 
@@ -245,9 +262,7 @@ def test_the_cli_routes_a_durable_selection_to_the_durable_server(
     host construction; the ordinary server never starts."""
     monkeypatch.setenv(ENV, "1")
     wire = TextWire()
-    monkeypatch.setattr(
-        durable_cli, "build_profile", lambda *_a: profile(tmp_path, wire)
-    )
+    use_wire(wire, tmp_path)
     lines = json.dumps({"id": "p", "type": "prompt", "message": "ROOT"}) + "\n"
     monkeypatch.setattr(sys, "stdin", io.StringIO(lines))
     out = io.BytesIO()
@@ -348,8 +363,10 @@ def test_a_new_store_reopens_durably_under_the_legacy_policy(
     [
         # DE44l: tool selections bind the ordinary catalog
         # (test_ordinary_extension_catalog.py); code mode is not bound.
+        # DE44m: the tool budget, ``--api-key``, the prompt flags, skills and
+        # templates, ``--models`` and the trust flags resolve as in the
+        # ordinary startup (test_ordinary_start.py).
         ((*TOOLS, "--tools", "read,codemode"), "codemode"),
-        ((*TOOLS, "--tool-budget", "10"), "tool_budget"),
         (("--mode", "rpc", "--no-tools"), "provider"),
         (
             (
@@ -363,15 +380,7 @@ def test_a_new_store_reopens_durably_under_the_legacy_policy(
             ),
             "provider",
         ),
-        ((*BASE, "--api-key", "k"), "api_key"),
-        ((*BASE, "--system-prompt", "x"), "system_prompt"),
-        ((*BASE, "--append-system-prompt", "x"), "system_prompt"),
-        ((*BASE, "--skill", "s"), "resources"),
-        ((*BASE, "--prompt-template", "t"), "resources"),
-        ((*BASE, "--models", "gpt*"), "models"),
         ((*BASE, "--thinking", "bogus"), "thinking"),
-        ((*BASE, "-a"), "trust"),
-        ((*BASE, "--no-approve"), "trust"),
     ],
 )
 @pytest.mark.parametrize("flags", [(), ("--no-session",)])
@@ -380,6 +389,8 @@ def test_unbound_capabilities_refuse_by_name_before_any_file(
 ):
     monkeypatch.setenv(ENV, "1")
     built = use_wire(TextWire(), tmp_path)
+    # The provider refusal is the ordinary resolution's own (DE44m).
+    monkeypatch.setattr(headless_durable, "headless_profile", HEADLESS_PROFILE)
     args = parse(tmp_path, *argv, *flags)
     with pytest.raises(DurableOrdinaryUnsupported) as refused:
         rpc_durable.run_if_durable(
@@ -436,25 +447,6 @@ def test_a_fork_of_a_tree_under_the_durable_policy_creates_a_child(
         assert rpc.close() == 0
 
 
-def test_no_context_files_refuses_for_an_existing_store(tmp_path, monkeypatch):
-    """An existing store keeps the request template it was created with, so
-    the flag cannot be honoured on reopen."""
-    store = create_session_store(
-        bucket(tmp_path),
-        "store-one",
-        workspace=work(tmp_path),
-        profile=profile(tmp_path, TextWire()),
-        tools={},
-    )
-    before = store.read_bytes()
-    use_wire(TextWire(), tmp_path)
-    args = parse(tmp_path, *BASE, "--session", "store-one", "--no-context-files")
-    with pytest.raises(DurableOrdinaryUnsupported) as refused:
-        rpc_durable.run_if_durable(args, None)
-    assert refused.value.capability == "context_files"
-    assert store.read_bytes() == before
-
-
 def test_a_store_bound_with_tools_refuses_before_any_write(tmp_path, monkeypatch):
     from tool_support import Keyed
 
@@ -483,7 +475,10 @@ def test_a_store_bound_with_tools_refuses_before_any_write(tmp_path, monkeypatch
     assert store.read_bytes() == before
 
 
-def test_commands_and_file_references_in_inputs_refuse_by_name(tmp_path, monkeypatch):
+def test_file_references_in_inputs_refuse_by_name(tmp_path, monkeypatch):
+    """DE44m: a ``/name`` that no resource or extension command claims is
+    text, as in the ordinary RPC (test_ordinary_start.py covers the
+    expansions); a file reference still refuses (a DE44h blocker)."""
     monkeypatch.setenv(ENV, "1")
     wire = TextWire()
     use_wire(wire, tmp_path)
@@ -491,8 +486,6 @@ def test_commands_and_file_references_in_inputs_refuse_by_name(tmp_path, monkeyp
     rpc = Ordinary(tmp_path, *BASE, "--no-session")
     try:
         for kind in ("prompt", "steer", "follow_up"):
-            command = ask(rpc, {"id": kind + "c", "type": kind, "message": "/review"})
-            assert command["error"] == "unsupported: commands"
             reference = ask(
                 rpc, {"id": kind + "f", "type": kind, "message": "read @notes.txt"}
             )

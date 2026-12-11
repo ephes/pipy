@@ -26,14 +26,21 @@ extensions the command line activates (``-e``, ``-ne``) and of its MCP
 servers, narrowed by ``--tools``, ``--exclude-tools``,
 ``--no-builtin-tools``, ``--no-tools`` and ``defaultTools`` as the ordinary
 session narrows them. The store keeps the ordinary loop's tool stops
-(``tool_stops``); a ``--tool-budget`` other than 50 refuses
-``tool_budget``.
+(``tool_stops``).
+
+Settings and resources (DE44m): each run composes the ordinary start
+(``product_durable.ordinary_start``) under the settings and project trust
+the ordinary startup resolves: the system prompt from the prompt flags,
+context files, skills and ``--skill``, the ``--tool-budget``, the prompt
+templates and skills a ``/name`` prompt expands into, and ``--api-key`` as
+the starting model's runtime key (never stored). The prompt and budget
+are stored at the open boundary, also when continuing a store, as Pi's
+``configure`` stores ``instructions`` and ``maxTurns``.
 
 What the binding cannot keep is refused by name before any session write
 or provider call (:class:`DurableOrdinaryUnsupported`, status 2):
-``codemode`` in the tool selection, extensions with event hooks,
-``--api-key``, commands or file references in the prompt, and prompt flags
-when continuing a store. JSON for a store whose history the event
+``codemode`` in the tool selection, extensions with event hooks, an
+extension command and file references in the prompt. JSON for a store whose history the event
 projection cannot show refuses ``json_events`` once the writer has applied
 its open-time repairs, before the activity marker, any admission or
 provider call. Limits are listed in the DE44 work order.
@@ -65,13 +72,13 @@ from pipy_harness.native.session_tree import CURRENT_SESSION_VERSION
 from pipy_harness.product_durable import (
     DurableBackedProductSession,
     DurableOrdinaryUnsupported,
-    refuse_unbound_text,
 )
 
 if TYPE_CHECKING:
     from pipy_harness.native.resource_loading import RuntimeResourceOptions
     from pipy_harness.native.settings import SettingsManager
     from pipy_harness.ordinary_catalog import OrdinaryCatalog
+    from pipy_harness.product_durable import OrdinaryStart
 
 _NEXT = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
 
@@ -94,15 +101,11 @@ def run_headless_durable(
     selection = _select(args, durable, sessions_root, stdin_is_tty)
     if selection is None or selection.kind in ("jsonl", "none"):
         return None
-    _refuse_unbound_flags(args)
-    if selection.action == "open":
-        _refuse_prompt_flags(args)
     _check_tool_budget(args)
     if not selection.workspace.is_dir():
         raise ValueError(f"cwd is not a directory: {selection.workspace}")
     _check_input_runtime(args, selection.workspace.resolve())
     prompt = _prompt(args, app_mode)
-    refuse_unbound_text(prompt, _NEXT)
     return _run(args, app_mode, selection, prompt)
 
 
@@ -117,49 +120,15 @@ def _select(
     return select_startup(args, durable, sessions_root, stdin_is_tty)
 
 
-def _refuse_unbound_flags(args: Any) -> None:
-    if getattr(args, "api_key", None) is not None:
-        raise _refuse(
-            "api_key",
-            "store the key with the provider's auth (durable recovery "
-            "reconstructs the provider without a runtime key)",
-        )
-
-
-def _refuse_prompt_flags(args: Any) -> None:
-    """An existing store keeps the request template its creator bound
-    (DE44c limit 3), so flags that would change this run's system prompt
-    cannot apply to it."""
-    for flag, given in (
-        ("system_prompt", getattr(args, "system_prompt", None) is not None),
-        ("append_system_prompt", bool(getattr(args, "append_system_prompt", None))),
-        ("no_context_files", bool(getattr(args, "no_context_files", False))),
-        ("no_skills", bool(getattr(args, "no_skills", False))),
-    ):
-        if given:
-            raise _refuse(
-                flag,
-                "omit it when continuing a durable session (the store keeps "
-                "the system prompt it was created with)",
-            )
-
-
 def _check_tool_budget(args: Any) -> None:
     """The ordinary range check, so an invalid value fails as it does there;
-    the stored stops keep the ordinary default (DE44i)."""
+    the start stores the budget (DE44m)."""
     from pipy_harness.native.agent.loop_policy import MAX_AGENT_TOOL_BUDGET
-    from pipy_harness.native.durable.tool_stops import ORDINARY_BUDGET
 
     if args.tool_budget < 1 or args.tool_budget > MAX_AGENT_TOOL_BUDGET:
         raise ValueError(
             "--tool-budget must be in "
             f"[1, {MAX_AGENT_TOOL_BUDGET}]; got {args.tool_budget}"
-        )
-    if args.tool_budget != ORDINARY_BUDGET:
-        raise _refuse(
-            "tool_budget",
-            f"omit --tool-budget (a durable store keeps the ordinary budget "
-            f"of {ORDINARY_BUDGET})",
         )
 
 
@@ -193,13 +162,15 @@ def _settings(args: Any, workspace: Path, app_mode: str) -> SettingsManager:
     decision, ``--approve``/``--no-approve``, a global extension's
     ``project_trust`` decision (DE44l: extensions are bound now, so their
     decision applies as in the ordinary run) and ``defaultProjectTrust``."""
-    from pipy_harness.cli import _resource_options_from_args
+    from pipy_harness.cli import _parse_models_flag, _resource_options_from_args
 
     return resolved_settings(
         workspace,
         app_mode,
         _resource_options_from_args(args),
         getattr(args, "trust_override", None),
+        # ``--models`` overrides ``enabledModels`` as in the ordinary start.
+        _parse_models_flag(getattr(args, "scoped_models", None)),
     )
 
 
@@ -208,6 +179,7 @@ def resolved_settings(
     app_mode: str,
     resources: RuntimeResourceOptions,
     trust_override: bool | None = None,
+    scoped_models: list[str] | None = None,
 ) -> SettingsManager:
     """The layered settings under the project trust the ordinary startup
     resolves for ``app_mode`` without asking. The pre-trust extension batch
@@ -237,7 +209,9 @@ def resolved_settings(
             _dispose_activation_results(pending.activated),
             lambda line: print(f"pipy: {line}", file=sys.stderr),
         )
-    return _build_runtime_settings(workspace, project_trusted=resolution.trusted)
+    return _build_runtime_settings(
+        workspace, scoped_models=scoped_models, project_trusted=resolution.trusted
+    )
 
 
 def headless_profile(
@@ -261,7 +235,12 @@ def headless_profile(
     provider = args.native_provider or _settings_str(file_settings, "defaultProvider")
     model = args.native_model or _settings_str(file_settings, "defaultModel")
     environment = dict(os.environ)
-    catalog = ProviderCatalogState(env=environment)
+    # ``--api-key`` is the starting model's runtime key, never stored (Pi
+    # ``setRuntimeApiKey``; DE44m).
+    api_key = getattr(args, "api_key", None)
+    catalog = ProviderCatalogState(
+        env=environment, runtime_api_key=api_key, runtime_api_key_provider=provider
+    )
     spec = None
     if provider and model and provider != "fake":
         spec = catalog.find(provider, model)
@@ -273,12 +252,17 @@ def headless_profile(
             "and the fake provider are not bound)",
         )
     assert catalog.auth_store is not None
+    owner = getattr(args, "api_key_owner", None)
+    if owner is not None and spec.provider_name != owner:
+        # Another provider's model (RPC ``set_model``/``cycle_model``): the
+        # key belongs to the startup row's provider alone.
+        api_key = None
     level = _startup_thinking_level(_validated_thinking_level(args.thinking), settings)
     return DurableProviderProfile(
         spec,
         auth_path=catalog.auth_store.path.absolute(),
         env=environment,
-        runtime_api_key=None,
+        runtime_api_key=api_key or None,
         config=catalog._models_json_auth(spec.provider_name),
         thinking=clamp_thinking_level(spec, level),
         options=_construction_options_for(settings),
@@ -307,26 +291,33 @@ def _generation_retry(settings: SettingsManager) -> GenerationRetry:
     )
 
 
-def _system_prompt(
-    args: Any,
-    workspace: Path,
-    profile: DurableProviderProfile,
-    settings: SettingsManager,
-    catalog: OrdinaryCatalog,
-) -> str:
-    from pipy_harness.product_durable import ordinary_system_prompt
+def start_composer(
+    args: Any, workspace: Path, settings: SettingsManager
+) -> Callable[[OrdinaryCatalog, DurableProviderProfile], OrdinaryStart]:
+    """The ordinary start of a command line (DE44m): its system prompt
+    flags, context files, skill and template flags, settings and
+    ``--tool-budget``, composed over the bound catalog."""
 
-    return ordinary_system_prompt(
-        workspace,
-        profile,
-        not getattr(args, "no_context_files", False),
-        tools=catalog.tools,
-        declared=catalog.declared,
-        settings=settings,
-        system_prompt_source=getattr(args, "system_prompt", None),
-        append_sources=getattr(args, "append_system_prompt", None),
-        no_skills=bool(getattr(args, "no_skills", False)),
-    )
+    def compose(
+        catalog: OrdinaryCatalog, profile: DurableProviderProfile
+    ) -> OrdinaryStart:
+        from pipy_harness.cli import _resource_options_from_args
+        from pipy_harness.product_durable import ordinary_start
+
+        return ordinary_start(
+            workspace,
+            profile,
+            catalog,
+            settings=settings,
+            resources=_resource_options_from_args(args),
+            load_context_files=not getattr(args, "no_context_files", False),
+            system_prompt_source=getattr(args, "system_prompt", None),
+            append_sources=getattr(args, "append_system_prompt", None),
+            no_skills=bool(getattr(args, "no_skills", False)),
+            tool_budget=args.tool_budget,
+        )
+
+    return compose
 
 
 def _open(
@@ -335,42 +326,63 @@ def _open(
     profile: DurableProviderProfile,
     settings: SettingsManager,
     observer: Any,
-) -> DurableBackedProductSession:
+    prompt: str,
+) -> tuple[DurableBackedProductSession, str]:
+    """The session and the input the prompt admits (DE44m: expanded, and
+    refused by name, before any session write)."""
     from pipy_harness.durable_sync_api import create_memory_sync_session
     from pipy_harness.ordinary_catalog import cli_catalog
-    from pipy_harness.product_durable import open_store
+    from pipy_harness.product_durable import as_given, open_store
 
     workspace = selection.workspace.resolve()
     # DE44l: the ordinary catalog, bound before any session write; the
     # session closes its extensions and MCP servers.
     catalog = cli_catalog(args, settings, workspace, _NEXT)
+    try:
+        start = start_composer(args, workspace, settings)(catalog, profile)
+        text = start.expander(_NEXT, _stderr_line)(prompt)
+    except BaseException:
+        catalog.close()
+        raise
     if selection.kind == "memory":
         try:
-            prompt = _system_prompt(args, workspace, profile, settings, catalog)
             sync = create_memory_sync_session(
                 workspace=workspace,
                 profile=profile,
                 tools=catalog.tools,
-                system_prompt=prompt,
+                system_prompt=start.system_prompt,
                 tool_stops=True,
                 agent=catalog.agent,
             )
         except BaseException:
             catalog.close()
             raise
+        try:
+            start.apply(sync.configure)
+        except BaseException:
+            try:
+                sync.close()
+            finally:
+                catalog.close()
+            raise
         memory = DurableBackedProductSession(
-            sync, profile, observer, _stderr, tools=catalog.tools, catalog=catalog
+            sync,
+            profile,
+            observer,
+            _stderr,
+            tools=catalog.tools,
+            catalog=catalog,
+            expand=as_given,
         )
-        return _named(memory, args.session_name)
+        return _named(memory, args.session_name), text
     if selection.action in ("new", "fork"):
         from pipy_harness.native.session_children import publish_startup
 
         try:
-            prompt = _system_prompt(args, workspace, profile, settings, catalog)
             publish_startup(
                 selection,
                 profile,
-                prompt,
+                start.system_prompt,
                 args.session_name,
                 catalog.tools,
                 catalog.agent,
@@ -392,9 +404,12 @@ def _open(
         mcp=None,
         require_projection=observer is not None,
         catalog=catalog,
+        start=lambda _catalog, _profile: start,
+        expand=as_given,
     )
     assert isinstance(session, DurableBackedProductSession)
-    return _named(session, args.session_name if selection.action == "open" else None)
+    named = _named(session, args.session_name if selection.action == "open" else None)
+    return named, text
 
 
 def _named(
@@ -411,6 +426,10 @@ def _named(
 
 def _stderr(message: str) -> None:
     sys.stderr.write(message)
+
+
+def _stderr_line(line: str) -> None:
+    sys.stderr.write(f"{line}\n")
 
 
 class _JsonEvents:
@@ -465,7 +484,7 @@ def _run(args: Any, app_mode: str, selection: Selection, prompt: str) -> int:
         writer = JsonlWriter(sys.stdout.buffer)
         events = _JsonEvents(writer)
     try:
-        session = _open(args, selection, profile, settings, events)
+        session, prompt = _open(args, selection, profile, settings, events, prompt)
     except HistoryNotProjectable:
         raise _refuse(
             "json_events",

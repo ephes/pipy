@@ -351,6 +351,13 @@ through the explicit host's adapters, and `migrate stage` binds the same
 catalog; codemode, extension hooks and commands still refuse, and a
 session using them does not fork, clone or reverse yet (DE44h blockers).
 [The ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)
+DE44m: settings and resources resolve as on the ordinary routes: each
+start's system prompt and tool budget are stored when the store opens
+(Pi's `configure`), skill and template commands expand, `--api-key` is a
+runtime key, RPC uses the settings' defaults, trust flags and `--models`,
+the SDK takes `settings` and every resource option. File references and
+`--input-runtime` stay DE44h blockers.
+[DE44m](specs/2026-12-09-durable-de44-slices.md#work-orders-and-acceptance)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

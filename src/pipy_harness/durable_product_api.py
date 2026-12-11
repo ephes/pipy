@@ -568,6 +568,11 @@ class DurableProductSession:
         # seed entry its first admission appends, or the reason its imported
         # history cannot become a model context (no input or run then).
         self._legacy_seed: Tree | None = None
+        # An ordinary start configured before an import's seeding admission,
+        # which stores it (DE44m).
+        self._seeding_start: tuple[str | None, int | None] | None = None
+        # The seeding admission changed the header under an open scheduler.
+        self._catalog_stale = False
         self._imported_refusal: str | None = None
 
     def _check(self, method: str, *, closing: bool = False) -> None:
@@ -1036,15 +1041,16 @@ class DurableProductSession:
                 idle_modes=queue_modes(self._queue_modes),
             )
         await tx.conversation(cid)
-        if "legacy_import" in value and "legacy_seed" not in value:
+        template = decode_canonical(value["template"])
+        assert type(template) is AgentProviderRequestSnapshot
+        if _unseeded(value):
             # The first write after DE41 activation: the imported history
             # becomes the context in the commit of the first admission.
             if self._legacy_seed is None:
                 raise DurableProductError("imported_history")
             seeded = await tx.append_entry(cid, self._legacy_seed)
             (await tx.doc(HEADER))["legacy_seed"] = seeded.id
-        template = decode_canonical(value["template"])
-        assert type(template) is AgentProviderRequestSnapshot
+            template = await self._store_seeding_start(tx, storage, value, template)
         saved = peek_document(storage, LIVE, cid)
         failure = None if saved is None else saved["value"].get("runFailure")
         if kind == "continue":
@@ -1488,6 +1494,7 @@ class DurableProductSession:
     ) -> DurableRunResult:
         if self._scheduler is not None:
             await self._scheduler.apause()
+            await self._refresh_catalog()
         if boundary and selection is None and await self._read(self._deferred_boundary):
             await self._commit_deferred_boundary()
         value, root = await self._read(lambda: self._selected(selection))
@@ -2524,10 +2531,19 @@ class DurableProductSession:
         follow_up_mode: str | None = None,
         auto_compaction: bool | None = None,
         auto_retry: bool | None = None,
+        system_prompt: str | None = None,
+        tool_budget: int | None = None,
         **unsupported: object,
     ) -> None:
         """Store configuration in one commit (DE43c5; Pi
         ``Conversation.configure``).
+
+        ``system_prompt`` and ``tool_budget`` are an ordinary start's (DE44m,
+        Pi's ``instructions`` and ``maxTurns``), committed with the other
+        fields: runs seeded later use the prompt (a seeded run keeps its
+        own), the budget holds from the next call decision, also while a run
+        executes; a prompt change refuses ``busy`` while the open scheduler
+        runs work (``native/durable/start_configuration.py``).
 
         Queue modes apply at the next inbox boundary, the thinking level at
         the next prepare, auto-compaction at the next prepare's threshold and
@@ -2542,6 +2558,9 @@ class DurableProductSession:
         self._check("durable_configure")
         if profile is not None and type(profile) is not DurableProviderProfile:
             raise DurableProductError("invalid_request")
+        from .native.durable.start_configuration import check_start
+
+        check_start(system_prompt, tool_budget)
         fields = settings_change(
             {
                 "thinking": thinking,
@@ -2562,15 +2581,40 @@ class DurableProductSession:
         # rebind's own commit decides again.
         # One shielded operation: a cancelled caller withdraws neither the
         # decision nor the rebind it hands to.
+        # The start (DE44m) commits with the settings or with the rebind, so
+        # a refusal leaves the whole configuration untouched. A prompt
+        # change, like a model change, commits under the control: a run
+        # starting meanwhile captures its catalog before or after it,
+        # never between the commit and the scheduler's rebinding.
+        start = (system_prompt, tool_budget)
+        if self._imported_refusal is not None:
+            # An imported history that cannot be seeded refuses input and
+            # execution, so no run would take the start; it stores none and
+            # the store stays reversible (an unseeded store's first write
+            # must be its seed).
+            start = (None, None)
+
         async def apply() -> None:
-            outcome = await self._store_settings(fields, selection)
+            outcome = await self._store_settings(fields, selection, start)
             if outcome == "busy":
                 raise DurableProductError("busy")
             if outcome == "rebind":
                 assert profile is not None
-                await self._owned(lambda: self._rebind_model(profile, fields))
+                await self._owned(lambda: self._rebind_model(profile, fields, start))
+            elif outcome == "restart":
+                await self._owned(lambda: self._restart(profile, fields, start))
 
         await asyncio.shield(self._spawn(apply))
+
+    def _scheduler_runs(self) -> bool:
+        """Whether the open scheduler runs or drains anything (on the line)."""
+        from .native.durable.run_slots import busy, lanes
+
+        scheduler = self._scheduler
+        if scheduler is None:
+            return False
+        with scheduler._guard:
+            return busy(scheduler) or bool(lanes(scheduler))
 
     def _live_tasks(self) -> bool:
         return any(
@@ -2596,17 +2640,34 @@ class DurableProductSession:
             self._profile, self._rebinding = pending, None
 
     async def _store_settings(
-        self, fields: Tree, selection: tuple[str, ...] | None
+        self,
+        fields: Tree,
+        selection: tuple[str, ...] | None,
+        start: tuple[str | None, int | None] = (None, None),
     ) -> str:
-        """One commit: ``"stored"`` (``fields`` written) when ``selection``
-        is none or the header's; for another model nothing is written and
-        it is ``"busy"`` while any task is live, else ``"rebind"``."""
+        """One commit: ``"stored"`` (``fields`` and the ``start``'s budget
+        written) when ``selection`` is none or the header's and the prompt
+        is unchanged; for another model nothing is written and it is
+        ``"busy"`` while any task is live, else ``"rebind"``. A prompt
+        change (DE44m) writes nothing here: ``"busy"`` while the open
+        scheduler runs work (its catalog identity holds the header), else
+        ``"restart"`` for :meth:`_restart` under the control."""
+        from .native.durable.start_configuration import prompt_changes, store_start
 
         async def write(tx: AsyncTx) -> str:
-            if selection is not None and self._header()["selection"] != list(selection):
+            nonlocal start
+            value = self._header()
+            if selection is not None and value["selection"] != list(selection):
                 return "busy" if self._live_tasks() else "rebind"
+            storage = self._session._owner.storage
+            if _unseeded(value):
+                start = self._pend(storage, value, start)
+            if prompt_changes(value, start[0]):
+                return "busy" if self._scheduler_runs() else "restart"
             if fields:
                 await self._write_settings(tx, fields)
+            changed = await store_start(tx, self._session._owner.storage, value, *start)
+            assert not changed
             return "stored"
 
         try:
@@ -2615,19 +2676,118 @@ class DurableProductSession:
             raise self._product_error(error) from None
         return outcome
 
+    @staticmethod
+    def _pending_over(
+        held: tuple[str | None, int | None] | None,
+        start: tuple[str | None, int | None],
+    ) -> tuple[str | None, int | None]:
+        """``start`` over a start ``held`` for an import's seeding
+        admission, field by field."""
+        held = held or (None, None)
+        return (
+            held[0] if start[0] is None else start[0],
+            held[1] if start[1] is None else start[1],
+        )
+
+    def _pend(
+        self, storage: Storage, value: Tree, start: tuple[str | None, int | None]
+    ) -> tuple[None, None]:
+        """On an imported store not yet seeded (on the line): an imported
+        store's first write is its seed (reverse migration exports the
+        writes after it), so the start waits for the seeding admission's
+        commit. Each field given replaces the pending one; a start equal
+        to the committed one leaves nothing pending. Nothing to write now."""
+        from .native.durable.start_configuration import start_writes
+
+        merged = self._pending_over(self._seeding_start, start)
+        self._seeding_start = merged if start_writes(storage, value, *merged) else None
+        return (None, None)
+
+    async def _refresh_catalog(self) -> None:
+        """Under the control, the scheduler paused: a header the seeding
+        admission changed under an open scheduler becomes its catalog
+        before it runs anything (DE44m)."""
+        if self._catalog_stale:
+            await self._follow_catalog()
+            self._catalog_stale = False
+
+    async def _store_seeding_start(
+        self,
+        tx: AsyncTx,
+        storage: Storage,
+        value: Tree,
+        template: AgentProviderRequestSnapshot,
+    ) -> AgentProviderRequestSnapshot:
+        """In the seeding admission's commit: the ordinary start configured
+        before it (DE44m); the template the admitted run is seeded from."""
+        from .native.durable.start_configuration import store_start, with_prompt
+
+        # The seed changes the header, so a scheduler opened before (a
+        # refused retry opens one) takes it at its next run.
+        self._catalog_stale = True
+        start = self._seeding_start
+        if start is None:
+            return template
+        await store_start(tx, storage, value, *start)
+        seeded: AgentProviderRequestSnapshot = with_prompt(template, start[0])
+        return seeded
+
+    async def _restart(
+        self,
+        profile: DurableProviderProfile | None,
+        fields: Tree,
+        start: tuple[str | None, int | None],
+    ) -> None:
+        """Under the control (DE44m): one commit stores ``fields`` and the
+        ``start`` whose prompt changes the header, ``busy`` with nothing
+        written while the open scheduler runs work; then the open
+        scheduler follows the new recovery catalog. No run captures a
+        catalog meanwhile: each starts under the control. A ``profile``
+        decided against a header a model change has since replaced is that
+        model change again, decided here (:meth:`_rebind_model`)."""
+        from .native.durable.start_configuration import store_start
+
+        if profile is not None:
+            selection = await self._read(lambda: self._header()["selection"])
+            if selection != list(profile._selection):
+                await self._rebind_model(profile, fields, start)
+                return
+
+        async def write(tx: AsyncTx) -> bool:
+            if self._scheduler_runs():
+                raise DurableProductError("busy")
+            if fields:
+                await self._write_settings(tx, fields)
+            storage = self._session._owner.storage
+            return await store_start(tx, storage, self._header(), *start)
+
+        try:
+            changed: bool = await self._session.acommit(write)
+        except Exception as error:  # noqa: BLE001 - payload-free refusals
+            raise self._product_error(error) from None
+        if changed:
+            await self._follow_catalog()
+
     async def _rebind_model(
-        self, profile: DurableProviderProfile, fields: Tree
+        self,
+        profile: DurableProviderProfile,
+        fields: Tree,
+        start: tuple[str | None, int | None] = (None, None),
     ) -> None:
         """Under the control: one commit rebinds the header's selection (the
         previous one kept in ``bindings`` for the runs it seeded) and stores
-        ``fields``; then the built-in definitions follow the new profile. A
-        selection already bound (an earlier queued change) only stores
-        ``fields``, like the same profile again."""
+        ``fields`` and the ``start`` (DE44m); then the built-in definitions
+        follow the new profile. A selection already bound (an earlier queued
+        change) only stores ``fields`` and the start, like the same profile
+        again."""
+        from .native.durable.start_configuration import store_budget, with_prompt
+
         storage = self._session._owner.storage
 
-        def template(value: Tree) -> AgentProviderRequestSnapshot:
+        def template(value: Tree, prompt: str | None) -> AgentProviderRequestSnapshot:
             current = decode_canonical(value["template"])
             assert type(current) is AgentProviderRequestSnapshot
+            current = with_prompt(current, prompt)
             request = replace(
                 current.request,
                 provider_name=profile._selection[0],
@@ -2643,15 +2803,20 @@ class DurableProductSession:
             except DurableProductError:
                 raise DurableProductError("incompatible") from None
 
-        async def rebind(tx: AsyncTx) -> bool:
+        async def rebind(tx: AsyncTx) -> str:
             value = self._header()
             if value["selection"] == list(profile._selection):
-                if fields:
-                    await self._write_settings(tx, fields)
-                return False
-            rows = tasks(storage)
+                return await self._store_bound(tx, value, fields, start)
             if self._live_tasks():
                 raise DurableProductError("busy")
+            return await self._taking_pending(
+                value, start, lambda taken: rebound(tx, value, taken)
+            )
+
+        async def rebound(
+            tx: AsyncTx, value: Tree, start: tuple[str | None, int | None]
+        ) -> str:
+            rows = tasks(storage)
             newest = max((row["id"] for row in rows), default=0)
             kept = list(value.get("bindings", ()))
             binding = await tx.doc(HEADER)
@@ -2665,18 +2830,68 @@ class DurableProductSession:
                 )
                 binding["bindings"] = kept
             binding["selection"] = list(profile._selection)
-            binding["template"] = encode_canonical(template(value))
+            binding["template"] = encode_canonical(template(value, start[0]))
             if fields:
                 await self._write_settings(tx, fields)
+            await store_budget(tx, storage, start[1])
             self._rebinding = profile
-            return True
+            return "rebound"
 
         try:
-            rebound = await self._paused_commit(rebind)
+            outcome = await self._paused_commit(rebind)
         finally:
             self._rebinding = None
-        if rebound:
+        await self._after_rebind(outcome, profile)
+
+    async def _taking_pending(
+        self,
+        value: Tree,
+        start: tuple[str | None, int | None],
+        write: Callable[[tuple[str | None, int | None]], Awaitable[str]],
+    ) -> str:
+        """In a model change's commit, on the line: on an import not yet
+        seeded the change writes at once (limit 4), with the pending start
+        under ``start``. The pending start is taken in this commit, so no
+        later start sees it; a refusal leaves it pending."""
+        if not _unseeded(value):
+            return await write(start)
+        held = self._seeding_start
+        self._seeding_start = None
+        try:
+            return await write(self._pending_over(held, start))
+        except BaseException:
+            self._seeding_start = held
+            raise
+
+    async def _store_bound(
+        self,
+        tx: AsyncTx,
+        value: Tree,
+        fields: Tree,
+        start: tuple[str | None, int | None],
+    ) -> str:
+        """A model change finding its selection already bound: ``fields``
+        and the start, as for the same profile (``"restarted"`` when the
+        prompt changed the header)."""
+        from .native.durable.start_configuration import prompt_changes, store_start
+
+        storage = self._session._owner.storage
+        if _unseeded(value):
+            start = self._pend(storage, value, start)
+        if prompt_changes(value, start[0]) and self._scheduler_runs():
+            raise DurableProductError("busy")
+        if fields:
+            await self._write_settings(tx, fields)
+        changed = await store_start(tx, storage, value, *start)
+        return "restarted" if changed else "stored"
+
+    async def _after_rebind(
+        self, outcome: str, profile: DurableProviderProfile
+    ) -> None:
+        if outcome == "rebound":
             await self._follow_profile(profile)
+        elif outcome == "restarted":
+            await self._follow_catalog()
 
     async def _follow_profile(self, profile: DurableProviderProfile) -> None:
         """After a committed model change: the compaction and the open
@@ -2685,16 +2900,26 @@ class DurableProductSession:
         # The header listener took the profile when the binding published.
         assert self._profile is profile
         self._compaction = profile._compaction_definition(self._settings)
-        if self._scheduler is not None:
-            from .native.durable.definition_publication import rebind_builtins
+        await self._follow_catalog(value)
 
-            catalog = RecoveryCatalog.capture(value, _tool_tree(self._tool))
-            scheduler = self._scheduler
-            builtins = self._builtins(
-                profile, catalog, self._policy_in_use or self._after_failed_run
-            )
-            await owned_call(lambda: rebind_builtins(scheduler, builtins))
-            self._catalog = catalog
+    async def _follow_catalog(self, value: Tree | None = None) -> None:
+        """After a committed header change (a model or an ordinary start's
+        prompt, DE44m): the open scheduler's built-in definitions take the
+        recovery catalog of the committed header."""
+        scheduler = self._scheduler
+        profile = self._profile
+        if scheduler is None or profile is None:
+            return
+        from .native.durable.definition_publication import rebind_builtins
+
+        if value is None:
+            value = await self._read(self._header)
+        catalog = RecoveryCatalog.capture(value, _tool_tree(self._tool))
+        builtins = self._builtins(
+            profile, catalog, self._policy_in_use or self._after_failed_run
+        )
+        await owned_call(lambda: rebind_builtins(scheduler, builtins))
+        self._catalog = catalog
 
     async def configuration(self) -> DurableConfiguration:
         """The effective configuration: the header's selection, the stored
@@ -3310,3 +3535,8 @@ def _route_selects(identity: str, path: Path, record: Tree) -> bool:
     if (record.get("source"), record.get("sha256")) != (route.source, route.sha256):
         raise DurableProductError("recovery_required")
     return True
+
+
+def _unseeded(value: Tree) -> bool:
+    """An imported store before its first admission (DE41)."""
+    return "legacy_import" in value and "legacy_seed" not in value

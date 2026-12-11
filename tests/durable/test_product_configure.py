@@ -668,8 +668,8 @@ def test_a_cancelled_caller_does_not_withdraw_a_started_model_change(tmp_path):
             decide = product._store_settings
             caller = []
 
-            async def deciding(fields, selection):
-                outcome = await decide(fields, selection)
+            async def deciding(fields, selection, *start):
+                outcome = await decide(fields, selection, *start)
                 if outcome == "rebind":
                     caller[0].cancel()
                 return outcome

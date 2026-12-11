@@ -526,6 +526,7 @@ def open_product_session(
             resources=resources,
             observer=observer,
             diagnostic_sink=diagnostic_sink,
+            load_context_files=load_context_files,
             codemode=codemode,
             tool_search=tool_search,
             mcp=mcp,

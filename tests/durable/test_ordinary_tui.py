@@ -178,25 +178,6 @@ def test_a_new_session_is_a_born_durable_store_continued_under_either_value(
     assert wire.calls == []
 
 
-def test_reopening_a_store_composes_no_system_prompt(
-    tmp_path, workspace, monkeypatch, terminal, wire
-):
-    """An existing store keeps its request template: today's prompt sources
-    (which may not compose) are not read when it opens."""
-    from pipy_harness import headless_durable
-
-    monkeypatch.setenv(ENV, "1")
-    assert run(monkeypatch, workspace, *BASE)[0] == 0
-
-    def unreadable(*_args, **_kwargs):
-        raise AssertionError("the system prompt was composed")
-
-    monkeypatch.setattr(headless_durable, "_system_prompt", unreadable)
-    code, err = run(monkeypatch, workspace, "-c", *BASE)
-    assert code == 0, err
-    assert not terminal[-1][0].created
-
-
 @pytest.mark.parametrize(("flags", "tools"), [(BASE, {}), (["-ne"], None)])
 def test_the_binding_keeps_its_tools_for_session_children(
     workspace, monkeypatch, terminal, wire, flags, tools
@@ -226,15 +207,14 @@ def test_no_session_runs_on_memory_without_session_files(
         # DE44l: tool selections and extensions bind the ordinary catalog
         # (test_ordinary_extension_catalog.py); code mode is not bound.
         (["-ne", "--tools", "read,codemode"], "codemode"),
-        (["-ne", "--tool-budget", "10"], "tool_budget"),
-        ([*BASE, "--api-key", "k"], "api_key"),
+        # DE44m: the tool budget, ``--api-key``, skills and templates resolve
+        # as in the ordinary run; a typed ``/name`` no resource claims and a
+        # shell line still refuse (test_ordinary_start.py).
         ([*BASE, "/compact"], "commands"),
         # The terminal strips a typed line before it recognises a command.
         ([*BASE, "  /compact"], "commands"),
         ([*BASE, " !ls"], "commands"),
         ([*BASE, "read @notes.txt"], "file_references"),
-        ([*BASE, "--skill", "skill.md"], "resources"),
-        ([*BASE, "--prompt-template", "t.md"], "resources"),
         ([*BASE, "--input-runtime", "plain"], "input_runtime"),
     ],
 )
@@ -283,16 +263,6 @@ def test_a_terminal_is_required(tmp_path, workspace, monkeypatch, terminal, wire
     code, err = run(monkeypatch, workspace, *BASE)
     assert code == 2 and "terminal is not supported" in err
     assert terminal == [] and session_files(tmp_path) == []
-
-
-def test_prompt_flags_refuse_when_continuing_a_store(
-    tmp_path, workspace, monkeypatch, terminal, wire
-):
-    monkeypatch.setenv(ENV, "1")
-    assert run(monkeypatch, workspace, *BASE)[0] == 0
-    code, err = run(monkeypatch, workspace, "-c", *BASE, "--system-prompt", "Other.")
-    assert code == 2 and "system_prompt is not supported" in err
-    assert len(terminal) == 1
 
 
 def test_latest_legacy_session_requires_a_choice(

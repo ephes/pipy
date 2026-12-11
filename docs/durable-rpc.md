@@ -76,14 +76,24 @@ write, with the supported next action:
 | `deferred_tools` | the selection names a deferred tool (declared from the start) |
 | `extension_hooks` | an activated extension registers hooks |
 | `mcp_resources` | the selection declares an MCP resource tool (`list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource`) or `tool_search` can load one |
-| `tool_budget` | a `--tool-budget` other than 50 |
-| `provider` | `--native-provider`/`--native-model` are missing or name the fake provider (the `defaultProvider`/`defaultModel` settings are not used) |
-| `api_key` | `--api-key` (a runtime key cannot be reconstructed for recovery) |
-| `system_prompt` | `--system-prompt` or `--append-system-prompt` |
-| `context_files` | `--no-context-files` for an existing store (it keeps the request template it was created with) |
-| `trust` | `--approve` or `--no-approve` (the provider profile reads project settings under the saved or default trust) |
-| `resources` | `--skill`, `--prompt-template` or `--theme` |
-| `models`, `thinking` | `--models`, an invalid `--thinking` level |
+| `provider` | neither `--native-provider`/`--native-model` nor the `defaultProvider`/`defaultModel` settings name a catalog model, or they name the fake provider |
+| `thinking` | an invalid `--thinking` level |
+
+Settings and resources (DE44m) resolve as in the ordinary `--mode rpc`:
+the profile is the print route's (the CLI's provider and model, else the
+settings' defaults, under the trust `--approve`/`--no-approve` and a
+global extension's decision resolve), `--api-key` is the starting
+model's runtime key (never stored; it also authenticates that provider's
+models for `cycle_model`: the key belongs to the provider of the catalog
+row startup resolves, and a model of another row's provider gets none),
+`--models` scopes `cycle_model` (`isScoped`),
+and the start's system prompt (prompt flags, context files, skills,
+`--skill`) and `--tool-budget` are stored when the store opens, also when
+continuing one, and in the replacement of `new_session`,
+`switch_session`, `fork` and `clone`; a run seeded before keeps its
+prompt. A migrated store stores the start with its first, seeding
+admission (a `set_model` or `cycle_model` that changes the model before
+it writes at once and takes the start with it); one whose imported history cannot be seeded stores none.
 
 Ordinary RPC accepts `--fork` and `--name`. On an idle store, `clone`,
 `fork` with an `entryId` from `get_fork_messages`, and `new_session`
@@ -97,14 +107,16 @@ response. When closing the previous session fails, the transition has
 still completed: the command succeeds and stderr gets one line.
 [Supported history and targets](durable-session-selection.md#children-and-picker-edits-de44a2)
 
-A `prompt`, `steer` or `follow_up` whose text starts with `/` answers
+A `prompt`, `steer` or `follow_up` whose text is a `/name` a skill,
+prompt template or custom command claims is admitted as its expansion, as
+the ordinary RPC expands it; one that names an extension command answers
 `unsupported: commands`, one with an `@path` or `@image:` reference
 `unsupported: file_references`, before anything is admitted, unless its
 string `id` is already committed: that resend is answered with its
-submission, as for any other input. The request
-carries the ordinary system prompt with the bound tools (workspace context
-files unless `--no-context-files`; the skills the read tool can load unless
-`--no-skills`, which refuses `no_skills` on an existing store), as the
+submission, as for any other input. Other text is sent as it is. The
+request carries the ordinary system prompt with the bound tools
+(workspace context files unless `--no-context-files`; the skills the read
+tool can load unless `--no-skills`), as the
 [ordinary SDK](sdk.md#ordinary-sdk-under-the-durable-policy-de44c) builds
 it. Each durable report is one content-free `pipy: Durable report: …` line
 on stderr; stdout carries the protocol only. Limits are listed in the

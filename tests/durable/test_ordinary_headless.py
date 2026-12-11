@@ -216,10 +216,9 @@ def test_empty_input_refuses_before_any_file(
     [
         # DE44l: tool selections and extensions bind the ordinary catalog
         # (test_ordinary_extension_catalog.py); code mode is not bound.
+        # DE44m: the tool budget, ``--api-key`` and commands resolve as in
+        # the ordinary run (test_ordinary_start.py).
         (["-p", "-ne", "--tools", "read,codemode", "hello"], "codemode"),
-        (["-p", "-ne", "--tool-budget", "10", "hello"], "tool_budget"),
-        (["-p", *BASE, "--api-key", "k", "hello"], "api_key"),
-        (["-p", *BASE, "/compact"], "commands"),
         (["-p", *BASE, "read @notes.txt"], "file_references"),
         (["--mode", "json", *BASE, "see @image:shot.png"], "file_references"),
     ],
@@ -292,26 +291,6 @@ def test_session_with_resume_flag_on_a_terminal_opens_the_store(
     )
     assert (code, streams.stdout) == (0, "done\n"), streams.stderr
     assert len(wire.calls) == 2
-
-
-@pytest.mark.parametrize(
-    ("flags", "capability"),
-    [
-        (["--no-context-files"], "no_context_files"),
-        (["--system-prompt", "Other."], "system_prompt"),
-        (["--append-system-prompt", "More."], "append_system_prompt"),
-    ],
-)
-def test_prompt_flags_refuse_when_continuing_a_store(
-    tmp_path, workspace, monkeypatch, wire, flags, capability
-):
-    monkeypatch.setenv(ENV, "1")
-    assert run(monkeypatch, workspace, "-p", *BASE, "first")[0] == 0
-    (store,) = stores(tmp_path)
-    code, streams = run(monkeypatch, workspace, "-p", "-c", *BASE, *flags, "again")
-    assert code == 2 and f"{capability} is not supported" in streams.stderr
-    assert len(wire.calls) == 1
-    assert committed_texts(store, workspace, wire) == ["first", "done"]
 
 
 def test_a_missing_workspace_refuses_before_any_file(tmp_path, monkeypatch, wire):
@@ -908,8 +887,8 @@ def test_no_skills_keeps_global_skills_out_of_the_stored_prompt(
 ):
     """Review round 1: with tools the prompt lists the skills the read
     tool can load; ``--no-skills`` keeps the default ones out, as in the
-    ordinary run, and refuses when continuing a store (its template is
-    fixed)."""
+    ordinary run; continuing a store with the flag stores the start's
+    prompt (DE44m)."""
     monkeypatch.setenv(ENV, "1")
     skills = tmp_path / "PIPY_CONFIG_HOME" / "skills"
     skills.mkdir(parents=True)
@@ -920,17 +899,21 @@ def test_no_skills_keeps_global_skills_out_of_the_stored_prompt(
     flags = ["--no-skills"] if no_skills else []
     code, streams = run(monkeypatch, workspace, "-p", "-ne", *flags, "hello")
     assert code == 0, streams.stderr
-    body = wire.calls[0][1]["body"]
-    system = "".join(
-        m["content"] if isinstance(m["content"], str) else json.dumps(m["content"])
-        for m in body["messages"]
-        if m["role"] in ("system", "developer")
-    )
-    assert ("Lint the code" in system) is not no_skills
-    if no_skills:
-        code, streams = run(monkeypatch, workspace, "-p", "-c", "-ne", *flags, "more")
-        assert code == 2 and "no_skills is not supported" in streams.stderr
-        assert len(wire.calls) == 1
+
+    def system(call: int) -> str:
+        return "".join(
+            m["content"] if isinstance(m["content"], str) else json.dumps(m["content"])
+            for m in wire.calls[call][1]["body"]["messages"]
+            if m["role"] in ("system", "developer")
+        )
+
+    assert ("Lint the code" in system(0)) is not no_skills
+    # Continuing with the other choice stores that start's prompt.
+    other = [] if no_skills else ["--no-skills"]
+    code, streams = run(monkeypatch, workspace, "-p", "-c", "-ne", *other, "more")
+    assert code == 0, streams.stderr
+    assert len(wire.calls) == 2
+    assert ("Lint the code" in system(1)) is no_skills
 
 
 TOOL_PRINT_PROGRAM = r"""
