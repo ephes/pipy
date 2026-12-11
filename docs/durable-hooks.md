@@ -121,7 +121,9 @@ text when they are not JSON or nest beyond the parser; for refused
 `beforeTool` replacements, the replacement), `code`, which names the Harness's result
 (`None` for one the tool returned), `message`, the message of the Harness's
 diagnostic for `tool_unavailable`, `invalid_arguments` and `blocked`, whose
-results have no output (Pi carries it in the result's `diagnostics`;
+results have no output, and for the `aborted`, `interrupted` and
+`abandoned` results of an abort (DE45c-R4; Pi carries it in the result's
+`diagnostics`;
 `None` otherwise, and for every hook after one that made the result a
 success, since the diagnostic is then gone, DE24e2d), and `parent`: for a
 nested call a
@@ -158,8 +160,9 @@ have run) or `abandoned` (not started), each with the output, details and
 diagnostics the call reported so far and the code's diagnostic
 (`fromSlot`; a nested call keeps no output). The hooks run unless the
 attempt is the last the restart limit allows (`restarts < limit - 1`,
-since they may be what cuts it off). A model-issued call appends its
-result entry and a nested call stores its result for its caller; the
+since they may be what cuts it off); the result is bounded by the called
+tool's output limits after them (Pi `toolForLimits`; none for an
+unoffered call). A model-issued call appends its result entry and a nested call stores its result for its caller; the
 generation's abort keeps the entry and writes results, without hooks, only
 for calls that never started. A receipt that committed before the abort
 still settles the call. Declared difference: nested calls a settling or

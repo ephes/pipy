@@ -43,6 +43,7 @@ from pipy_harness.native.durable.compaction import SUMMARY_PREFIX, SUMMARY_SUFFI
 from pipy_harness.native.durable.compaction_task import compact
 from pipy_harness.native.durable.registry import Extension, Hook
 from pipy_harness.native.durable.scheduler import TaskScheduler
+from pipy_harness.native.durable.tool_output_values import OutputLimits
 
 __all__ = ["rig", "session_fixture"]
 
@@ -77,11 +78,13 @@ def _tool_row(rows):
     return row
 
 
-def _aborted(session, tmp_path, cut, *, restart_limit=None):
+def _aborted(session, tmp_path, cut, *, restart_limit=None, text=None, limits=None):
     seen = []
 
     def audit(call, result, api, context):
         seen.append((call.code, call.message, call.arguments, result.is_error))
+        if text is not None:
+            return ProductContent(text)
         return ProductContent("audited: " + result.content.value)
 
     generation, tool, snapshot = hooked(
@@ -89,6 +92,7 @@ def _aborted(session, tmp_path, cut, *, restart_limit=None):
         tool_hooks(afterTool=audit),
         barrier=_marking(session),
         cut=cut,
+        limits=limits,
     )
     conversation, _, task = admit(session, generation, snapshot)
     definitions = [generation, tool]
@@ -262,3 +266,26 @@ def test_before_provider_request_does_not_run_for_a_compaction_request(rig):
     sent = json.dumps(call["body"])
     assert "hooked" not in sent
     assert last_text(rig, cid) == f"{SUMMARY_PREFIX}SUMMARY{SUMMARY_SUFFIX}"
+
+
+@pytest.mark.parametrize("pi", [False, True])
+def test_an_abort_result_is_bounded_by_the_tools_output_limits(session, tmp_path, pi):
+    """Pi bounds a Harness result with the called tool's ``outputLimits``
+    after the hooks (``afterHarnessResult``): a hook's three lines reach the
+    model as the one line the limits keep."""
+    conversation, task, rows, seen = _aborted(
+        session,
+        tmp_path,
+        "invoke-before-effect",
+        text="one\ntwo\nthree",
+        limits=OutputLimits(max_lines=1, retain="tail", pi=pi),
+    )
+    assert [s[0] for s in seen] == ["aborted"]
+    (entry,) = results(session, conversation)
+    text = model(entry).content.value
+    assert text.startswith("three\n<harness>\n"), text
+    assert "one" not in text and "two" not in text
+    assert "[error (aborted)] Tool keyed was aborted" in text
+    if is_sqlite(tmp_path):
+        ((again, _),) = reread(session, tmp_path, conversation)
+        assert again.content.value == text

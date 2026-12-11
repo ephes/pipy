@@ -59,6 +59,7 @@ def hooked(
     output=None,
     barrier=None,
     cut="",
+    limits=None,
 ):
     """Generation and tool task sharing one agent source whose registry
     offers ``keyed`` and installs ``extensions`` after it."""
@@ -79,7 +80,11 @@ def hooked(
         )
     source = AgentSource(registry)
     tool = define_tool_task(
-        {"keyed": ToolRegistration(port, "fixture.keyed", "1", replay)},
+        {
+            "keyed": ToolRegistration(
+                port, "fixture.keyed", "1", replay, output_limits=limits
+            )
+        },
         workspace_root=root,
     )
     wire = wire if wire is not None else CountedWire(root, ("keyed",))

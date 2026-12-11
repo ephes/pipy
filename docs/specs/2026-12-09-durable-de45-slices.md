@@ -510,7 +510,10 @@ a compaction's summarizer request (U47: Pi's compaction task runs only
    restarted caller leaves in the caller's commit (DE24c), where no hook
    can run; Pi aborts them through their abort handler. Running hooks
    there would need a phase before the caller's settling commit.
-4. **The generation's results for calls without a task result stay**
+4. **The tool's output limits bound the result** after the hooks, as Pi's
+   `afterHarnessResult` bounds it with `toolForLimits` (review round 1):
+   the abort handler is bound to the tool task's registry for that.
+5. **The generation's results for calls without a task result stay**
    for stored rounds of an older pipy and for calls never started (Pi
    writes those without hooks too).
 
