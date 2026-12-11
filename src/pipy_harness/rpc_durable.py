@@ -322,7 +322,7 @@ def _serve(
         stdin=sys.stdin if stdin is None else stdin,
         stdout_buffer=sys.stdout.buffer if stdout_buffer is None else stdout_buffer,
         error_stream=errors,
-        models=CatalogModels(command, args, settings),
+        models=CatalogModels(command, args, settings, profile._selection[0]),
         session_id=selection.session_id,
         expand=_expander(start, suffix, notice),
     )

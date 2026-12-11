@@ -91,7 +91,8 @@ and the start's system prompt (prompt flags, context files, skills,
 `--skill`) and `--tool-budget` are stored when the store opens, also when
 continuing one, and in the replacement of `new_session`,
 `switch_session`, `fork` and `clone`; a run seeded before keeps its
-prompt.
+prompt. A migrated store stores the start with its first, seeding
+admission; one whose imported history cannot be seeded stores none.
 
 Ordinary RPC accepts `--fork` and `--name`. On an idle store, `clone`,
 `fork` with an `entryId` from `get_fork_messages`, and `new_session`

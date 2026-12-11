@@ -571,6 +571,8 @@ class DurableProductSession:
         # An ordinary start configured before an import's seeding admission,
         # which stores it (DE44m).
         self._seeding_start: tuple[str | None, int | None] | None = None
+        # The seeding admission changed the header under an open scheduler.
+        self._catalog_stale = False
         self._imported_refusal: str | None = None
 
     def _check(self, method: str, *, closing: bool = False) -> None:
@@ -1492,6 +1494,7 @@ class DurableProductSession:
     ) -> DurableRunResult:
         if self._scheduler is not None:
             await self._scheduler.apause()
+            await self._refresh_catalog()
         if boundary and selection is None and await self._read(self._deferred_boundary):
             await self._commit_deferred_boundary()
         value, root = await self._read(lambda: self._selected(selection))
@@ -2661,11 +2664,20 @@ class DurableProductSession:
             if selection is not None and value["selection"] != list(selection):
                 return "busy" if self._live_tasks() else "rebind"
             storage = self._session._owner.storage
-            if _unseeded(value) and start_writes(storage, value, *start):
+            if _unseeded(value):
                 # An imported store's first write is its seed (reverse
                 # migration exports the writes after it): the start is
-                # stored by the seeding admission's commit.
-                self._seeding_start, start = start, (None, None)
+                # stored by the seeding admission's commit. Each field
+                # given replaces the pending one; a start equal to the
+                # committed one leaves nothing pending.
+                held = self._seeding_start or (None, None)
+                merged = (
+                    held[0] if start[0] is None else start[0],
+                    held[1] if start[1] is None else start[1],
+                )
+                writes = start_writes(storage, value, *merged)
+                self._seeding_start = merged if writes else None
+                start = (None, None)
             if prompt_changes(value, start[0]):
                 return "busy" if self._scheduler_runs() else "restart"
             if fields:
@@ -2679,6 +2691,14 @@ class DurableProductSession:
         except Exception as error:  # noqa: BLE001 - payload-free refusals
             raise self._product_error(error) from None
         return outcome
+
+    async def _refresh_catalog(self) -> None:
+        """Under the control, the scheduler paused: a header the seeding
+        admission changed under an open scheduler becomes its catalog
+        before it runs anything (DE44m)."""
+        if self._catalog_stale:
+            await self._follow_catalog()
+            self._catalog_stale = False
 
     async def _store_seeding_start(
         self,
@@ -2694,7 +2714,9 @@ class DurableProductSession:
         start = self._seeding_start
         if start is None:
             return template
-        await store_start(tx, storage, value, *start)
+        # A scheduler opened before (a refused retry opens one) follows the
+        # new header at its next run.
+        self._catalog_stale = await store_start(tx, storage, value, *start)
         seeded: AgentProviderRequestSnapshot = with_prompt(template, start[0])
         return seeded
 

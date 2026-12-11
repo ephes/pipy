@@ -2145,6 +2145,21 @@ no diagnostic). Worker decisions (DE44m):
   the catalog row startup resolves (`find(provider, model)`), and a
   target gets the key only when its row is of that provider. (3) docs:
   the unseedable exception is for the start alone.
+- *Review round 5 (gpt-6.2-sol): 4 Critical, 1 Warning; 3 Critical and
+  the Warning accepted*, each accepted Critical with a test that fails on
+  the round-4 repair commit: (1) a second start before the seeding
+  admission replaced the pending one; each given field now replaces its
+  pending value and a start equal to the committed one leaves nothing
+  pending. (3) a scheduler opened before the seeding admission (a
+  refused retry opens one) kept the old catalog; the next run, under the
+  control with the scheduler paused, rebinds it first. (4) the RPC key
+  owner came from a lazily loaded catalog and the target's row from
+  another load; the owner is the startup profile's provider and
+  `headless_profile` checks the exact row it builds the target from
+  (`api_key_owner`). *Rejected (2):* the other configuration fields and a
+  model change written before an import's first admission also make it
+  unreversible, but that is DE43c5's `configure`, unchanged here; no
+  ordinary route configures them at open (limit 4).
 - *Limits (documented, not handled).*
   1. A retry (`authorize_retry`) of a run seeded before a prompt change
      refuses `incompatible`, as after a model change (DE43c5): the
@@ -2155,6 +2170,13 @@ no diagnostic). Worker decisions (DE44m):
   3. Harness settings Pi reads at each use (retry, transport, compaction
      thresholds) are resolved at the start, as the earlier DE44 routes
      do; a settings change takes effect at the next start.
+  4. A migrated store keeps its frozen tree reversible only while
+     unwritten before its first admission: the start waits for that
+     admission (above), but other configuration (`configure` with
+     settings fields or a model, DE43c5; RPC `set_*` before the first
+     prompt) still writes at once, so such a store then refuses reverse
+     migration (`it has writes but no seeded history`) until it is
+     seeded.
 
 *DE44h blockers after DE44m:*
 

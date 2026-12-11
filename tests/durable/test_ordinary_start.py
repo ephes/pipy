@@ -1009,7 +1009,9 @@ def test_the_rpc_model_list_takes_the_runtime_key(tmp_path, workspace, monkeypat
             thinking=None,
             api_key=key,
         )
-        models = CatalogModels(SimpleNamespace(workspace=workspace), args, settings)
+        models = CatalogModels(
+            SimpleNamespace(workspace=workspace), args, settings, "openai"
+        )
         return {provider for provider, _model in models.available()}
 
     assert "openai" not in providers(None)
@@ -1174,7 +1176,9 @@ def test_the_runtime_key_authenticates_its_provider_alone(workspace, monkeypatch
             thinking=None,
             api_key=key,
         )
-        models = CatalogModels(SimpleNamespace(workspace=workspace), args, settings)
+        models = CatalogModels(
+            SimpleNamespace(workspace=workspace), args, settings, "openai"
+        )
         return {provider for provider, _model in models.available()}
 
     for name in list(os.environ):
@@ -1331,39 +1335,35 @@ def test_an_unseeded_import_takes_its_start_with_its_seed(tmp_path):
     ]
 
 
-def test_the_runtime_key_follows_the_resolved_row(workspace, monkeypatch):
-    """Providers whose names differ only by case stay apart: the key
-    belongs to the provider of the row startup resolves for the starting
-    provider and model (review round 4)."""
+def test_the_runtime_key_follows_the_resolved_row(workspace):
+    """The key belongs to the startup profile's provider, checked against
+    the exact row the target profile is built from (review rounds 4, 5):
+    another provider's row gets none, whatever its spelling."""
     from types import SimpleNamespace
 
-    from pipy_harness.durable_rpc_settings import CatalogModels
-    from pipy_harness.native.catalog_state import ProviderCatalogState
-
-    rows = [
-        SimpleNamespace(provider_name="openai", model_id="gpt-a"),
-        SimpleNamespace(provider_name="OpenAI", model_id="gpt-b"),
-    ]
-    monkeypatch.setattr(ProviderCatalogState, "get_all", lambda self: rows)
     settings = SettingsManager.for_workspace(workspace, project_trusted=False)
-    args = SimpleNamespace(
-        native_provider="OpenAI", native_model="gpt-a", thinking=None, api_key="k"
-    )
-    models = CatalogModels(SimpleNamespace(workspace=workspace), args, settings)
-    seen = []
-    monkeypatch.setattr(
-        headless_durable,
-        "headless_profile",
-        lambda chosen, *_a: seen.append((chosen.native_provider, chosen.api_key)),
-    )
-    models.profile("OpenAI", "gpt-b")
-    models.profile("OPENAI", "gpt-a")
-    assert seen == [("OpenAI", None), ("OPENAI", "k")]
+
+    def key(provider, owner):
+        args = SimpleNamespace(
+            native_provider=provider,
+            native_model=MODEL,
+            thinking=None,
+            api_key="k",
+            api_key_owner=owner,
+        )
+        profile = headless_durable.headless_profile(args, workspace, settings)
+        return profile._driver.runtime_api_key
+
+    assert key("OPENAI", "openai") == "k"
+    assert key("openai", None) == "k"
+    assert key("openai", "anthropic") is None
+    assert key("OpenAI", "OpenAI") is None
 
 
 def test_the_runtime_key_follows_the_resolved_provider(workspace, monkeypatch):
     """``--native-provider`` is resolved without regard to case at
-    startup, so its key authenticates the catalog's provider."""
+    startup; the key belongs to the startup profile's provider, so its
+    models are listed and a target profile carries the key and its owner."""
     import os
     from types import SimpleNamespace
 
@@ -1376,13 +1376,99 @@ def test_the_runtime_key_follows_the_resolved_provider(workspace, monkeypatch):
     args = SimpleNamespace(
         native_provider="OpenAI", native_model=MODEL, thinking=None, api_key="k"
     )
-    models = CatalogModels(SimpleNamespace(workspace=workspace), args, settings)
+    owner = headless_durable.headless_profile(args, workspace, settings)._selection[0]
+    assert owner == "openai"
+    models = CatalogModels(SimpleNamespace(workspace=workspace), args, settings, owner)
     assert "openai" in {provider for provider, _model in models.available()}
     seen = []
     monkeypatch.setattr(
         headless_durable,
         "headless_profile",
-        lambda chosen, *_a: seen.append(chosen.api_key),
+        lambda chosen, *_a: seen.append((chosen.api_key, chosen.api_key_owner)),
     )
     models.profile("openai", MODEL)
-    assert seen == ["k"]
+    assert seen == [("k", "openai")]
+
+
+# -- review round 5 ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("second", ["budget", "reset"])
+def test_pending_starts_merge_before_the_seed(tmp_path, second):
+    """Starts configured before an import's seeding admission merge per
+    field, and a start equal to the committed one leaves nothing pending."""
+    import asyncio
+
+    import test_legacy_seed as legacy
+
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import AgentAssistantMessage
+
+    _source, workspace, path = _migrated(
+        tmp_path,
+        AgentUserMessage(ProductContent("legacy question")),
+        AgentAssistantMessage(ProductContent("legacy answer")),
+    )
+    wire = Wire()
+
+    budget = stops(path)["budget"]
+
+    async def run():
+        async with await sdk.open_durable_product_session(
+            path, workspace=workspace, profile=legacy.profile(tmp_path, wire), tools={}
+        ) as product:
+            stored = stored_prompt(await product._read(product._header))
+            await product.configure(system_prompt="Pending preamble.")
+            if second == "budget":
+                await product.configure(tool_budget=budget + 1)
+            else:
+                await product.configure(system_prompt=stored)
+            await product.submit("after")
+            await product.resume()
+            return stored
+
+    stored = asyncio.run(asyncio.wait_for(run(), 30))
+    messages = wire.calls[0][1]["body"]["messages"]
+    systems = [m["content"] for m in messages if m["role"] == "system"]
+    if second == "budget":
+        assert systems == ["Pending preamble."]
+        assert stops(path)["budget"] == budget + 1
+    else:
+        assert systems == ([stored] if stored else [])
+        assert stops(path)["budget"] == budget
+
+
+def test_a_scheduler_opened_before_the_seed_follows_the_start(tmp_path):
+    """A refused retry opens the scheduler before an import's seeding
+    admission; that admission stores the start, and the scheduler takes
+    the new header before the run instead of refusing ``incompatible``."""
+    import asyncio
+
+    import test_legacy_seed as legacy
+    from test_product_configure import NONCE
+    from test_sync_product_session import texts
+
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import AgentAssistantMessage
+
+    _source, workspace, path = _migrated(
+        tmp_path,
+        AgentUserMessage(ProductContent("legacy question")),
+        AgentAssistantMessage(ProductContent("legacy answer")),
+    )
+    wire = Wire()
+
+    async def run():
+        async with await sdk.open_durable_product_session(
+            path, workspace=workspace, profile=legacy.profile(tmp_path, wire), tools={}
+        ) as product:
+            with pytest.raises(sdk.DurableProductError):
+                await product.authorize_retry(99, nonce=NONCE)
+            assert product._scheduler is not None
+            await product.configure(system_prompt="Followed preamble.")
+            await product.submit("after")
+            result = await product.resume()
+            assert texts(result.completed)[-2:] == ["after", "done"]
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+    assert wire.calls[0][1]["body"]["messages"][0]["content"] == "Followed preamble."

@@ -260,7 +260,8 @@ resources (DE44m) resolve as in the ordinary terminal: the start's system
 prompt (prompt flags, context files, skills, `--skill`), `--tool-budget`
 and `--api-key` (never stored) as in the
 [print route](durable-headless.md), stored when the store opens, also
-when continuing one; the settings theme and `--theme` apply as in the
+when continuing one (a migrated store: with its first, seeding
+admission); the settings theme and `--theme` apply as in the
 ordinary terminal; a typed or initial `/name` a skill or prompt template
 claims is sent as its expansion, and one a skill cannot run (an unknown
 `/skill:name`) passes through as an ordinary turn, so a file reference in

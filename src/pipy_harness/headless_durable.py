@@ -252,6 +252,11 @@ def headless_profile(
             "and the fake provider are not bound)",
         )
     assert catalog.auth_store is not None
+    owner = getattr(args, "api_key_owner", None)
+    if owner is not None and spec.provider_name != owner:
+        # Another provider's model (RPC ``set_model``/``cycle_model``): the
+        # key belongs to the startup row's provider alone.
+        api_key = None
     level = _startup_thinking_level(_validated_thinking_level(args.thinking), settings)
     return DurableProviderProfile(
         spec,

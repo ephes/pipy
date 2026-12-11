@@ -202,7 +202,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   clone: a fork or clone is created with its parent's tool stops, a new
   sibling with the ordinary ones, and each then takes the running
   process's budget); an equal start writes nothing and a run seeded
-  before keeps its prompt. Skill, prompt
+  before keeps its prompt. A migrated store stores the start with its
+  first admission, which seeds the imported history, so it stays
+  reversible until then; one whose imported history cannot be seeded
+  stores none. Skill, prompt
   template and custom commands expand into the stored input; `--api-key`
   is the starting model's runtime key and is never stored; RPC takes the
   `defaultProvider`/`defaultModel` settings, `--approve`/`--no-approve`
