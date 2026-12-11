@@ -35,7 +35,7 @@ from test_tool_boundaries import run_idle
 from test_tool_harness_results import block, is_sqlite, reread
 from test_tool_hooks import hooked, model, results, session_fixture, tool_hooks
 from test_tool_nested import drain, nested_definitions
-from test_tool_nested_abandon import caller_row
+from test_tool_nested_abandon import caller_row, nested_documents, result_of
 from tool_support import counts
 
 from pipy_harness.native.agent.content import ProductContent
@@ -268,15 +268,18 @@ def test_before_provider_request_does_not_run_for_a_compaction_request(rig):
     assert last_text(rig, cid) == f"{SUMMARY_PREFIX}SUMMARY{SUMMARY_SUFFIX}"
 
 
+@pytest.mark.parametrize("cut", ["prepare", "invoke-before-effect"])
 @pytest.mark.parametrize("pi", [False, True])
-def test_an_abort_result_is_bounded_by_the_tools_output_limits(session, tmp_path, pi):
+def test_an_abort_result_is_bounded_by_the_tools_output_limits(
+    session, tmp_path, pi, cut
+):
     """Pi bounds a Harness result with the called tool's ``outputLimits``
     after the hooks (``afterHarnessResult``): a hook's three lines reach the
     model as the one line the limits keep."""
     conversation, task, rows, seen = _aborted(
         session,
         tmp_path,
-        "invoke-before-effect",
+        cut,
         text="one\ntwo\nthree",
         limits=OutputLimits(max_lines=1, retain="tail", pi=pi),
     )
@@ -286,6 +289,55 @@ def test_an_abort_result_is_bounded_by_the_tools_output_limits(session, tmp_path
     assert text.startswith("three\n<harness>\n"), text
     assert "one" not in text and "two" not in text
     assert "[error (aborted)] Tool keyed was aborted" in text
+    # Pi's limits report their cut, also before the call reported anything.
+    assert ("[warning (truncated)]" in text) is pi
     if is_sqlite(tmp_path):
         ((again, _),) = reread(session, tmp_path, conversation)
         assert again.content.value == text
+
+
+@pytest.mark.parametrize("session", ["memory", "sqlite"], indirect=True)
+def test_a_nested_abort_result_is_bounded_by_the_tools_output_limits(session, tmp_path):
+    """A hook's text for an aborted nested call reaches its caller bounded
+    by the nested tool's limits."""
+    documents = nested_documents(session)
+
+    def audit(call, result, api, context):
+        if call.parent is not None:
+            return ProductContent("one\ntwo\nthree")
+        return None
+
+    generation, tool, snapshot = nested_definitions(
+        tmp_path,
+        "two",
+        barrier=_marking(session, generation=False),
+        cut="effect",
+        hooks=(("afterTool", audit),),
+        limits=OutputLimits(max_lines=1, retain="tail"),
+    )
+    admit(session, generation, snapshot)
+    rows = _rows(drain(session, [generation, tool]))
+    ended = result_of(documents, caller_row(rows)["id"])
+    assert ended.is_error is True
+    assert ended.content.startswith("three\n<harness>"), ended.content
+    assert "one" not in ended.content and "two" not in ended.content
+
+
+def test_the_restart_limit_still_resolves_the_tools_limits(
+    session, tmp_path, monkeypatch
+):
+    """At the last attempt no hook runs, but the agent still resolves the
+    called tool for its output limits (Pi ``toolForLimits``)."""
+    from pipy_harness.native.durable import tool_execution
+
+    agents = []
+    original = tool_execution.resolve
+
+    def spy(task, agent, name, *, nested):
+        agents.append(agent)
+        return original(task, agent, name, nested=nested)
+
+    monkeypatch.setattr(tool_execution, "resolve", spy)
+    _, _, _, seen = _aborted(session, tmp_path, "invoke-before-effect", restart_limit=1)
+    assert seen == []
+    assert agents and agents[-1] is not None

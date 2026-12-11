@@ -1919,7 +1919,9 @@
             "test_de45c_abort_hooks::test_a_call_aborted_while_it_runs_settles_through_after_tool",
             "test_de45c_abort_hooks::test_a_caller_aborted_during_its_nested_call_settles_through_after_tool",
             "test_de45c_abort_hooks::test_the_last_attempt_the_restart_limit_allows_skips_the_hooks",
-            "test_de45c_abort_hooks::test_an_abort_result_is_bounded_by_the_tools_output_limits"
+            "test_de45c_abort_hooks::test_an_abort_result_is_bounded_by_the_tools_output_limits",
+            "test_de45c_abort_hooks::test_a_nested_abort_result_is_bounded_by_the_tools_output_limits",
+            "test_de45c_abort_hooks::test_the_restart_limit_still_resolves_the_tools_limits"
           ]
         }
       ],

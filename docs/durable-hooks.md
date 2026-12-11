@@ -162,7 +162,9 @@ diagnostics the call reported so far and the code's diagnostic
 attempt is the last the restart limit allows (`restarts < limit - 1`,
 since they may be what cuts it off); the result is bounded by the called
 tool's output limits after them (Pi `toolForLimits`; none for an
-unoffered call). A model-issued call appends its result entry and a nested call stores its result for its caller; the
+unoffered call), also a nested call's result for its caller and at the
+last attempt, where no hook runs. A model-issued call appends its result
+entry and a nested call stores its result for its caller; the
 generation's abort keeps the entry and writes results, without hooks, only
 for calls that never started. A receipt that committed before the abort
 still settles the call. Declared difference: nested calls a settling or

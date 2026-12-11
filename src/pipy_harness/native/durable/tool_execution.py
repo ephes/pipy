@@ -1533,21 +1533,18 @@ async def abort_tool_task(
     if ending is None:
         await runtime.commit(settle_aborted_tool, context)
         return
-    hooks = None
-    if _hooks_may_run(runtime, record):
-        hooks = await phase_hooks(
-            scheduler_source(runtime), runtime, context, TOOL_NAME
-        )
-        if is_nested(record):
-            value = record["input"]
-            hooks.parent = ToolHookParent(value["parent"], value["parentCallId"])
+    # The agent resolves the tool's limits also when the hooks do not run.
+    runner = await phase_hooks(scheduler_source(runtime), runtime, context, TOOL_NAME)
+    if is_nested(record):
+        value = record["input"]
+        runner.parent = ToolHookParent(value["parent"], value["parentCallId"])
     settled = await after_tool(
-        hooks,
+        runner if _hooks_may_run(runtime, record) else None,
         ending.call,
         ending.arguments,
         ending.outcome,
         ending.code,
-        ending.builder(_abort_limits(driver, hooks, record, ending.call)),
+        ending.builder(_abort_limits(driver, runner.agent, record, ending.call)),
         message=ending.message,
     )
 
@@ -1560,7 +1557,7 @@ async def abort_tool_task(
 
 
 def _abort_limits(
-    driver: _Tool | None, hooks: HookRunner | None, record: Tree, call: Any
+    driver: _Tool | None, agent: Any, record: Tree, call: Any
 ) -> Tree | None:
     """The stored output limits of the tool an aborted call names (Pi
     ``toolForLimits``): none for an unoffered call, or when it does not
@@ -1568,12 +1565,15 @@ def _abort_limits(
     nested = is_nested(record)
     if driver is None or (not nested and unoffered(record["input"])):
         return None
-    agent = None if hooks is None else hooks.agent
     try:
         registration = resolve(driver, agent, call.tool_name, nested=nested)
     except Exception:  # noqa: BLE001 - Pi: a tool that fails to resolve has none
         return None
     return registration.limits if isinstance(registration, _Registration) else None
+
+
+# A call aborted before it reported anything dropped nothing.
+_NO_SLOT: Tree = {"droppedBytes": 0, "droppedLines": 0}
 
 
 def _hooks_may_run(runtime: TaskRuntime, record: Tree) -> bool:
@@ -1753,18 +1753,16 @@ async def _abort_ending(tx: TaskTx, current: Tree) -> _AbortEnding | None:
     def builder(
         limits: Tree | None,
     ) -> Callable[[ToolExecutionOutcome, bool], Tree]:
-        # Only the model reads output, so a nested result keeps no limits.
-        bound = None if nested else limits
-
         def build(value: ToolExecutionOutcome, erred: bool) -> Tree:
             # Pi's limits report the slot's cut while the hooks kept its
-            # output, then their own cut of the text (``afterHarnessResult``).
+            # output, then their own cut of the text (``afterHarnessResult``);
+            # they also bound a hook's text for a nested caller.
             cuts = (
                 []
-                if retained is None or bound is None
+                if limits is None
                 else harness_result_diagnostics(
-                    bound,
-                    retained,
+                    limits,
+                    _NO_SLOT if retained is None else retained,
                     value.result.content == outcome.result.content,
                     value.result.content.value,
                 )
@@ -1778,7 +1776,7 @@ async def _abort_ending(tx: TaskTx, current: Tree) -> _AbortEnding | None:
                     *cuts,
                 ],
                 ended=cause if erred else None,
-                limits=bound,
+                limits=limits,
             )
 
         return build

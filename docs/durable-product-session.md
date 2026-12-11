@@ -187,11 +187,14 @@ the product conversation: one commit marks every live foreground task of
 it (the generation, its tool calls, a live compaction) and withdraws the
 queued inputs. The plain mark gives the generation root its cleanup
 authority, also in a tool round, so its abort handler ends the run
-`aborted` and closes the round with an error result per call: a started
-call's task settles its own `aborted` result through `afterTool` (Pi's tool
-abort handler, DE45c-R4; its outcome keeps `reason: "interrupted"` when it
-may have run), a call never started gets the generation's `aborted`
-result, and a call whose task saved its receipt keeps that result. `abort()` itself
+`aborted` and closes the round with a result per call: a started call's
+task settles its own result through `afterTool` (Pi's tool abort handler,
+DE45c-R4): an error with code `aborted`, or `tool_unavailable` for a call
+the agent does not offer, which a hook may still replace, also with a
+success; its outcome keeps `reason: "interrupted"` when it may have run. A
+call never started gets the generation's error result (`aborted`, or
+`tool_unavailable` when unoffered), and a call whose task saved its
+receipt keeps that result. `abort()` itself
 executes nothing. While a `resume()` (or a compaction's drive) executes,
 its scheduler runs the cleanup and `abort()` returns `None` once that work
 has physically retired, after the aborted run's result. Otherwise the mark

@@ -3,7 +3,7 @@
   "phase": "headless-cli-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "product": "8baf5a345ce64d8c7663114ab55138cbdc5685d30f1c4021f8655d99c45cade0"
+    "product": "2a2dd44088f908f57c446da18c0cd86261ac4d951516a7fdb988b11b64ae593e"
   },
   "closure": {
     "CHANGELOG.md": "c5807b19c7095186f64bd510b1c114ae13aa03016390468e25f08fec9bc1ec86",
@@ -15,7 +15,7 @@
     "docs/durable-generation.md": "d68ac2bf2b07b6c98986af5a1bcc55572dd479117784720801ca95cfc99d7ad6",
     "docs/durable-headless.md": "adb5181f9896d82f59d720aab4cd9b4b1cbf854b3bf78ca04652e83402c90983",
     "docs/durable-inspection.md": "8326e239f64c7708ca323c7314b789f820a48ce9b8d91d6d72b894c1f868bd77",
-    "docs/durable-product-session.md": "ba4e7540a8a3a41051921c4b8df604b77776528300234285657fd20065b65937",
+    "docs/durable-product-session.md": "ff6206158b860a24b3cfa135b82e246450245acccfd587913959921d84bae5be",
     "docs/durable-reference.md": "0d9dcad9a62ffe096da4aebb22b0b257f0f75d575efa20c287a7459ee2ccb813",
     "docs/durable-restart-parking.md": "7a18102f2f39b9c5f74c4a66f4d76f59b4e03441525672c01efe5dc051f3a511",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
@@ -230,7 +230,7 @@
     "src/pipy_harness/native/durable/storage.py": "4cbd9c13bf287d3a636241ea9509445a0001f6e1d4d218840ceb00e4fd25b92e",
     "src/pipy_harness/native/durable/task_values.py": "a2d464280af7377cfae6e33158b4d99fd332ae73ba3c5e4c836a8152ca0f25fb",
     "src/pipy_harness/native/durable/tasks.py": "a74e2c57b1de7ba41ad8be03435b4657cf62f1d9e1348697179fb9b9faf5b941",
-    "src/pipy_harness/native/durable/tool_execution.py": "5e6f4c5bb0ea50c35c85f7c92d4d11bcb0097153f92351a10cf331e2d68f515d",
+    "src/pipy_harness/native/durable/tool_execution.py": "e51e63c2481f4583b1025c789edfe45ec8cceb9d85e2a7973d4e8e43b9d98d7d",
     "src/pipy_harness/native/durable/tool_graph.py": "21a8246436dbcca7f34d9e5afe9f5c3b8d4fa126d0f7818b24ec26bff1339251",
     "src/pipy_harness/native/durable/tool_history.py": "577c1f0e1aa0738798cb0708aa902f5e495c136efa9055024bff742fef229fbd",
     "src/pipy_harness/native/durable/tool_output_values.py": "b1145d4fcde3a93bd59b47acd8c3e1a11abf1d75b5c44ab5b458e1b0744c22b9",

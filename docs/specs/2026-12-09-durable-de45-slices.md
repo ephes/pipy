@@ -512,7 +512,10 @@ a compaction's summarizer request (U47: Pi's compaction task runs only
    there would need a phase before the caller's settling commit.
 4. **The tool's output limits bound the result** after the hooks, as Pi's
    `afterHarnessResult` bounds it with `toolForLimits` (review round 1):
-   the abort handler is bound to the tool task's registry for that.
+   the abort handler is bound to the tool task's registry for that. The
+   agent resolves the tool also at the last attempt, a nested result is
+   bounded too, and Pi's limits report their cut before any slot exists
+   (review round 2).
 5. **The generation's results for calls without a task result stay**
    for stored rounds of an older pipy and for calls never started (Pi
    writes those without hooks too).
