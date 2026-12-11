@@ -82,10 +82,20 @@ class VisionWire:
         self.release = threading.Event()
         self.release.set()
 
+    def close(self) -> None:
+        """The cancel token's closeable: unblock the held call."""
+        self.release.set()
+
     def post_json(self, url, **kwargs):
         self.calls.append(json.loads(json.dumps(kwargs["body"])))
+        token = kwargs.get("cancel_token")
+        if token is not None:
+            # As a real client: a cancelled turn shuts the held call down.
+            token.register(self)
         self.entered.set()
         assert self.release.wait(10)
+        if token is not None:
+            token.raise_if_cancelled()
         if self.fail_first and len(self.calls) == 1:
             error = {"type": "error", "error": {"type": "x", "message": "fixture"}}
             return JsonResponse(self.fail_first, error)
@@ -352,16 +362,16 @@ def test_a_prompt_after_an_aborted_image_run_sends_none(tmp_path, monkeypatch):
         }
         assert ask(rpc, prompt)["success"]
         assert wire.entered.wait(10)
-        # The abort answers after its run's agent_end.
+        # The abort shuts the held call down (the wire's cancel token).
         assert ask(rpc, {"id": "a", "type": "abort"})["success"] is True
-        wire.release.set()
         assert ask(rpc, {"id": "q", "type": "prompt", "message": "again"})["success"]
         rpc.until(lambda r: r.get("type") == "agent_end")
         messages = ask(rpc, {"id": "m", "type": "get_messages"})["data"]["messages"]
     finally:
         wire.release.set()
         assert rpc.close() == 0
-    assert [m["role"] for m in messages][:1] == ["user"]
+    # The aborted run left only its user message.
+    assert [m["role"] for m in messages] == ["user", "user", "assistant"]
     aborted, again = wire.calls
     assert sent_images(aborted) == [sent_image(PNG, "image/png")]
     assert sent_images(again) == []

@@ -2345,6 +2345,15 @@ session form`), and the updated refusals in `test_ordinary_rpc.py` and
      promised the ordinary loop's behaviour).
   7. A generation without a run (a `define_generation` caller outside a
      product store) derives no user images; product routes always have one.
+  8. The match is by value: an application-written user message equal to
+     one of the run's inputs (text and images) that ends a later round's
+     history sends that input's images again (review round 4).
+  9. An agent render that edits a run input's text in the history it
+     returns sends the edited text without the input's images (review
+     round 4). Limits 8–9 need entry provenance through agent rendering,
+     or user images rendered in every request's history as Pi does (each
+     adapter's user message, blockImages and the non-vision path), a
+     larger change than this slice.
 - *Review (gpt-6.2-sol, high).* Round 1 (base fb101435): 3 Critical,
   5 Warning; 6 accepted and repaired (a failed run's images resent, the
   blocked images in the hook request, the budget across several inputs,
@@ -2356,7 +2365,11 @@ session form`), and the updated refusals in `test_ordinary_rpc.py` and
   at its own failed answer entry; an application's assistant message; a
   history refreshed by agent rendering), repaired with the simpler rule
   above (the run's own inputs, matched against the final history) and
-  regression tests.
+  regression tests. Round 4 (last): 2 Critical recorded as limits 8–9, not
+  repaired (each needs an application write equal to a run input or an
+  agent render editing it; the robust repair is the larger design named
+  there); 1 Warning accepted (the abort test's fake provider now honours
+  the cancel token instead of waiting out its timeout).
 
 *DE44h blockers after DE44n:*
 
