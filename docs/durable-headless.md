@@ -296,7 +296,10 @@ What the binding cannot keep refuses by name with status 2 before any
 session write or provider call (`… is not supported by a durable ordinary
 session yet; …`): `tools` (a store created with another catalog, or by
 `pipy durable start` with tools), `codemode` (in `--tools` or the
-`defaultTools` setting, or activated for a code-mode MCP server),
+`defaultTools` setting, activated for a code-mode MCP server, or for
+code-mode tools the built-in `tool_search` could load),
+`reaching_tools` (an extension tool that reaches other tools),
+`deferred_tools` (a selection that names a deferred tool),
 `extension_hooks` (an activated extension that
 registers hooks), `mcp_resources` (MCP resource tools the selection
 declares or `tool_search` can load), `tool_budget` (a `--tool-budget` other than 50), `api_key`,

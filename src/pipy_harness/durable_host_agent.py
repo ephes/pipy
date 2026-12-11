@@ -187,10 +187,15 @@ def open_host_agent(
             from pipy_harness.native.durable.tool_search import TOOL_SEARCH_EXTENSION
 
             reserved_names = (BUILTIN_EXTENSION, mcp_extension, TOOL_SEARCH_EXTENSION)
-            for name in {r.extension for r in runtime.tools}:
-                if name in reserved_names:
+            # Every activated extension, also one that registers no tool.
+            activated: set[object] = {r.extension for r in runtime.tools}
+            activated |= {
+                getattr(h, "_extension_name", None) for h in runtime.activation_hosts
+            }
+            for owner in activated:
+                if owner in reserved_names:
                     # The ordinary routes' own groups: refused, not replaced.
-                    raise ValueError(f"extension name {name!r} is reserved")
+                    raise ValueError(f"extension name {owner!r} is reserved")
             offer = McpOffer(
                 mcp_tools,
                 _resource_ports(ports),

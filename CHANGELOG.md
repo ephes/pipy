@@ -159,7 +159,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `tool_search=True`, `codemode` and `settings`; a code-mode MCP server
   refuses `codemode` while `autoEnableCodemode` is on, as do code-mode
   tools the built-in `tool_search` could load; otherwise they are not
-  bound. A session bound with extension or MCP tools does not fork,
+  bound. Extension tools that reach other tools (`reaching_tools`) and a
+  selection naming a deferred tool (`deferred_tools`) refuse by name. A session bound with extension or MCP tools does not fork,
   clone or (migrated) reverse yet.
   Reverse export writes a tool result without its structured content, as
   the native session file holds it. See

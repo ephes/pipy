@@ -1899,6 +1899,19 @@ reverses as before). Worker decisions (DE44l):
   the runtime for `--tools '*'`; code mode is no longer offered to it, its
   eligibility is decided from the built-in extension setting and the
   filters. (7) the route guides name the loadable resource case.
+- *Review round 4 (gpt-6.2-sol, base 392c360d): 2 Critical, 2 Warning,
+  all accepted; the last round (round 5+ only for a failed repair).*
+  Repairs, each with a test failing on the round-3 commit: (1) a
+  selection naming a deferred tool (`--tools +tool_search,+lazy`) is
+  declared from the start by the ordinary session, while the durable
+  binding offers it only after a search: refused by name
+  (`deferred_tools`). (2) an extension tool with `reaches_tools` or
+  `prepare_loadout` (an extension `codemode`), which ordinary discovery
+  may activate and durable execution cannot run: refused by name
+  (`reaching_tools`) while the filters keep it. (3) the reserved extension
+  names are checked for every activated extension, also one without
+  tools. (4) the route guides list the new `codemode` case and both new
+  names. Each new refusal is a DE44h blocker under limit 4.
 - *Limits (documented, not handled).*
   1. Catalog drift: a store opens only with its catalog, so continuing a
      session with other tool flags, without an MCP server it was created
@@ -1920,7 +1933,9 @@ reverses as before). Worker decisions (DE44l):
      request`) and the store stays selected. Exporting the row as the
      tree's system prompt, or dropping it with a proven equivalence, is a
      design decision. DE44h blocker; owner: the DE41 reverse export.
-  4. Not bound: codemode and code-mode MCP tools (DE36), extension hooks,
+  4. Not bound: codemode and code-mode MCP tools (DE36), extension tools
+     that reach other tools (`reaching_tools`), deferred tools a
+     selection names (`deferred_tools`), extension hooks,
      commands (a `/` prompt refuses `commands`), providers, renderers and
      messages (DE36–DE38), MCP resource tools (`mcp_resources`), the SDK's
      `tool_search=True`.
@@ -1952,7 +1967,7 @@ the SDK's `settings`, skills, prompt templates and themes, RPC
 `provider`/`trust`/`models`/`system_prompt`, `api_key`, the prompt flags
 when continuing, `input_runtime`, `tool_budget`, commands and file
 references); the unbound extension parts (limit 4: codemode, hooks,
-commands, MCP resource tools); catalog drift (limit 1); migrating a
+commands, MCP resource tools, reaching tools, named deferred tools); catalog drift (limit 1); migrating a
 branch with system messages with extension or MCP tools (limit 7); trust
 hooks without a UI in the terminal (limit 8, with DE44f limit 5); children of sessions with tool calls,
 compaction, labels, a migrated store or extension and MCP tools, and RPC

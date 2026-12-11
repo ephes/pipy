@@ -256,7 +256,7 @@ class _Selector:
                 "--exclude-tools (durable code mode waits for DE36)",
                 self._suffix,
             )
-        declared, loadable = _ordinary_selection(
+        declared, loadable, kept = _ordinary_selection(
             workspace,
             settings,
             options,
@@ -275,6 +275,41 @@ class _Selector:
         search = TOOL_SEARCH in declared and TOOL_SEARCH not in others
         if not search:
             loadable = frozenset()
+        reaching = sorted(
+            name
+            for name, port in extension_ports.items()
+            if name in kept
+            and name not in offer.hidden_ports
+            and (
+                port.definition.reaches_tools is not None
+                or port.definition.prepare_loadout is not None
+            )
+        )
+        if reaching:
+            # A tool that reaches or presents other tools (an extension's
+            # ``codemode`` or ``tool_search``): the ordinary session may
+            # declare or activate it, durable execution cannot run it.
+            raise _refuse(
+                "reaching_tools",
+                "extension tools that reach other tools ("
+                + ", ".join(reaching)
+                + ") cannot run in a durable session yet; exclude them with "
+                "--exclude-tools",
+                self._suffix,
+            )
+        early = sorted(t.name for t in found if t.deferred and t.name in declared)
+        if early:
+            # The ordinary session declares a deferred tool the selection
+            # names from the start; the durable binding offers it only after
+            # ``tool_search`` loaded it.
+            raise _refuse(
+                "deferred_tools",
+                "a selection that names deferred tools ("
+                + ", ".join(early)
+                + ") declares them from the start, which a durable session "
+                "cannot yet; leave them to tool_search",
+                self._suffix,
+            )
         reachable = declared | loadable
         if {n for n in offer.resource_ports if n in reachable and n not in others}:
             # The ordinary session offers them; the durable binding has no
@@ -406,14 +441,17 @@ def _ordinary_selection(
     mcp_ports: Mapping[str, ToolPort],
     offer_tool_search: bool,
     exposures: frozenset[str],
-) -> tuple[frozenset[str], frozenset[str]]:
-    """The names the ordinary session declares and those its ``tool_search``
-    may load (``loadable_tools``), from its own capability composition after
+) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
+    """The names the ordinary session declares, those its ``tool_search``
+    may load (``loadable_tools``) and those its filters keep registered, from its own capability composition after
     its MCP discovery (Pi ``ensureDiscoveryActive``) activated
     ``tool_search`` for deferred tools. Code mode is not offered to it (the
     caller decides it without the probe a registration would run)."""
     from pipy_harness.native.mcp.discovery import McpDiscovery
-    from pipy_harness.native.tool_capabilities import NativeToolCapabilities
+    from pipy_harness.native.tool_capabilities import (
+        NativeToolCapabilities,
+        _kept_names,
+    )
     from pipy_harness.native.tools.registry import ProductionToolRegistry
 
     registry: dict[str, ToolPort] = (
@@ -444,6 +482,7 @@ def _ordinary_selection(
     return (
         frozenset(capabilities.declared_tool_names()),
         frozenset(d.name for d in capabilities.loadable_tools()),
+        frozenset(_kept_names(capabilities.state)),
     )
 
 

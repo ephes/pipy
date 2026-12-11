@@ -973,3 +973,51 @@ def test_the_selection_never_probes_code_mode(root, monkeypatch):
     )
     assert code == 0, streams.stderr
     assert probes == []
+
+
+# -- review round 4 -----------------------------------------------------------------
+
+
+def test_a_selection_naming_a_deferred_tool_refuses(root, monkeypatch):
+    """The ordinary session declares a deferred tool the allowlist names from
+    the start; the durable binding would offer it only after a search."""
+    monkeypatch.setenv(ENV, "1")
+    _extension(root, "lazy", _tool("lazy", ", exposure='deferred'"))
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(
+        monkeypatch,
+        root,
+        "-p",
+        "--tools",
+        "+tool_search,+lazy",
+        "--exclude-tools",
+        "mcp__srv__coded",
+        "hi",
+    )
+    assert code == 2 and "deferred_tools is not supported" in streams.stderr
+    assert "lazy" in streams.stderr
+    assert session_files(root) == [] and wire.calls == []
+
+
+def test_an_extension_tool_that_reaches_tools_refuses(root, monkeypatch):
+    monkeypatch.setenv(ENV, "1")
+    _extension(root, "mine", _tool("codemode", ", reaches_tools=lambda i: 'all'"))
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "hi")
+    assert code == 2 and "reaching_tools is not supported" in streams.stderr
+    assert session_files(root) == [] and wire.calls == []
+    code, streams = run(
+        monkeypatch, root, "-p", "--no-session", "--exclude-tools", "codemode", "hi"
+    )
+    assert code == 0, streams.stderr
+
+
+def test_a_tool_search_extension_without_tools_refuses(root, monkeypatch):
+    monkeypatch.setenv(ENV, "1")
+    (root / "PIPY_CONFIG_HOME" / "extensions" / "tool-search.py").write_text(
+        "def activate(api):\n    pass\n", encoding="utf-8"
+    )
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "hi")
+    assert code == 2 and "'tool-search' is reserved" in streams.stderr
+    assert session_files(root) == [] and wire.calls == []

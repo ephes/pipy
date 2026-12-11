@@ -236,8 +236,10 @@ What the binding cannot keep refuses by name before any session write
 (`pipy: <capability> is not supported by a durable ordinary session yet;
 <next action>`, exit code 2): no terminal on stdin and stderr (`terminal`;
 pass the prompt with `-p`), a store created with another tool catalog
-(`tools`), `codemode` in `--tools` or the `defaultTools` setting or for a
-code-mode MCP server, an extension that registers hooks (`extension_hooks`), MCP resource tools
+(`tools`), `codemode` in `--tools` or the `defaultTools` setting, for a
+code-mode MCP server or for code-mode tools `tool_search` could load, an
+extension tool that reaches other tools (`reaching_tools`), a selection
+that names a deferred tool (`deferred_tools`), an extension that registers hooks (`extension_hooks`), MCP resource tools
 declared or loadable through `tool_search` (`mcp_resources`), a
 `--tool-budget`
 other than 50 (`tool_budget`), `--skill`, `--prompt-template` and

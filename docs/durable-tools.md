@@ -880,7 +880,11 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   `list_mcp_resources`, `list_mcp_resource_templates` and
   `read_mcp_resource`; a built-in, caller or extension tool of that name
   wins as in the ordinary session and refuses nothing), an extension
-  named `pipy.builtin`, `pipy.mcp` or `tool-search`, an unknown extension flag (status
+  named `pipy.builtin`, `pipy.mcp` or `tool-search` (also without tools),
+  an extension tool that reaches or presents other tools
+  (`reaching_tools`: `reaches_tools` or `prepare_loadout`, unless the
+  filters drop it), a selection that names a deferred tool, which the
+  ordinary session declares from the start (`deferred_tools`), an unknown extension flag (status
   2, as the ordinary command), and in the SDK `tool_search=True`,
   `codemode` and `settings`.
 - **Limits.** Extension commands (a prompt starting with `/`) stay
