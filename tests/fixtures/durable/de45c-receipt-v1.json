@@ -87,7 +87,8 @@
         "4d889ecaebef44b9911aefa70901c92cb660623e",
         "6bb406ad49d84b74e1ead5af6874ada416b0ea55",
         "62970533ccabfc1db04bace723233e1e932879f8",
-        "61baa346f7865cb6e0bde2f9065a01f936589345"
+        "61baa346f7865cb6e0bde2f9065a01f936589345",
+        "721263192f97ff5ed2763bbbcf4e60f3f9401d6e"
       ]
     },
     {
@@ -1057,7 +1058,8 @@
             "test_de45c_r2_classifiers::test_the_adapter_keeps_the_label_and_not_the_prose",
             "test_de45c_r2_classifiers::test_a_durable_generation_takes_no_retry",
             "test_de45c_r2_classifiers::test_a_litellm_overflow_compacts_and_retries",
-            "test_de45c_r2_classifiers::test_a_structured_413_is_an_overflow"
+            "test_de45c_r2_classifiers::test_a_structured_413_is_an_overflow",
+            "test_de45c_r2_classifiers::test_the_split_overflow_pattern_is_linear_and_unchanged"
           ]
         },
         {
@@ -1223,7 +1225,8 @@
             "test_de45c_r2_provider_totals::test_canonical_version_5_carries_the_flag_and_estimates_keep_older_bytes",
             "test_de45c_r2_provider_totals::test_pi_usage_keeps_the_flag_of_a_keys_first_record",
             "test_de45c_r2_provider_totals::test_a_durable_answer_stores_the_billed_total",
-            "test_de45c_r2_provider_totals::test_the_ordinary_run_total_adds_the_billed_amount"
+            "test_de45c_r2_provider_totals::test_the_ordinary_run_total_adds_the_billed_amount",
+            "test_de45c_r2_provider_totals::test_reported_totals_stay_bounded_so_every_sum_is_finite"
           ]
         },
         {
