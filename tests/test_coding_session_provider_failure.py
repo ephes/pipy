@@ -84,11 +84,13 @@ class _FailOnceProvider:
                 ended_at=now,
                 error_type="OpenAICodexStreamInterruptedError",
                 error_message=(
-                    "OpenAI Codex stream was interrupted before completion."
+                    "OpenAI Codex stream stopped after the provider gave up."
                 ),
                 # Final after the provider's own attempts: not flagged or
                 # worded as transient, so the agent's Pi-style auto-retry
-                # (DF1-F4) leaves it to surface.
+                # (DF1-F4) leaves it to surface. Pi's retry pattern matches
+                # "stream was interrupted" since the 1.5.0 pin (DE45c-R2), so
+                # the wording here avoids every retryable phrase.
                 metadata={
                     "phase": "stream",
                     "exhausted": True,
@@ -128,7 +130,7 @@ def test_exhausted_transport_failure_leaves_repl_usable_for_next_prompt(
     assert result.provider_failure_type is None
     assert result.provider_failure_message is None
     assert "Error: " in error_stream.getvalue()
-    assert "OpenAI Codex stream was interrupted before completion." in (
+    assert "OpenAI Codex stream stopped after the provider gave up." in (
         error_stream.getvalue()
     )
     assert "recovered:second" in output_stream.getvalue()
@@ -150,7 +152,7 @@ def test_print_mode_returns_stable_transport_failure_diagnostic(
 
     assert exit_code == 1
     assert stdout.getvalue() == ""
-    assert "OpenAI Codex stream was interrupted before completion." in (
+    assert "OpenAI Codex stream stopped after the provider gave up." in (
         stderr.getvalue()
     )
     assert "read operation timed out" not in stderr.getvalue().lower()
