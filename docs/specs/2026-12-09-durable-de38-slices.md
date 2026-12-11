@@ -662,28 +662,41 @@ took:
    `This operation was aborted`. Once the call is cancelled the stop
    reason is `aborted` and the message stays the error that ended the call
    (Pi: `signal.aborted` decides the reason, `formatProviderError` the
-   text). The credentials are the resolved key and every configured or
-   model header value of at least 8 characters, with each such
-   whitespace-separated part (the token of a configured `Authorization:
-   Bearer` override); shorter ones such as `on` would match ordinary text
-   (round 3 asked for them too; declined, a limit), and the resolved key
-   trimmed as well as padded. A reply that carries one, literally, in the
-   credential's own JSON spellings or behind JSON escapes (decoded
-   wherever they stand, up to four levels, so a duplicate field or a body
-   that is not JSON hides nothing), is never copied; the parsed answers
-   and usage are checked as kept (a number in exponent notation can spell
-   a numeric credential), and a transport error's text that carries one
-   is withheld (`System One API request failed: reason withheld, it
-   echoes a request credential`): an error body is withheld (`System One API
-   error (<status>): response body withheld, it echoes a request
-   credential`), a successful reply is the error `System One API returned
-   a reply that echoes a request credential` (its billed usage kept
-   unless the usage itself carries a credential), and every other error
-   text has each credential replaced by `[REDACTED]` (review rounds 1 to
-   3: round 1's rewriting scrub of answers and bodies could change fixed
-   answer fields, collapse keys and miss escaped echoes, so round 2
-   replaced it with this refusal; round 3 replaced round 2's parse of the
-   body with the escape decoding).
+   text). **One rule keeps credentials out (review round 5).** The
+   credentials are the resolved key and every configured or model header
+   value, and each whitespace-separated part of one (the token of a
+   configured `Authorization: Bearer` override), with at least 8 letters
+   and digits; shorter ones such as `on` would match ordinary text (round
+   3 asked for them too; declined, a limit). Every text that would enter
+   the result is compared with them in one canonical form: its letters
+   and digits only, once as it stands and once with every `\uXXXX`
+   escape decoded to a fixed point (any nesting depth, a backslash itself
+   spelled `\u005c`; one linear pass on a stack) and control escapes
+   (`\n`) dropped as separators. Separators, line breaks, quoting,
+   padding, a number's point and exponent sign and all JSON escaping fall
+   out of that form, so none of them hides a credential, and no
+   spelling-specific check remains. The texts are the ones the result
+   keeps: an error message (`System One API request failed: reason
+   withheld, it echoes a request credential`), an error body as a whole
+   before its 4000-character cut (`System One API error (<status>):
+   response body withheld, it echoes a request credential`, so no prefix
+   survives the cut), and the parsed usage and answers as stored (`System
+   One API returned a reply that echoes a request credential`; usage that
+   is itself clean stays, the call was billed). A credential in a reply
+   field the result does not keep reaches nothing, so it no longer makes
+   the call an error (Pi refuses nothing; native departs from Pi only as
+   far as keeping credentials out needs). Nothing is ever rewritten.
+   Threat model: the provider is the credential's recipient, so the rule
+   guards against an accidental echo; an encoding other than JSON's
+   (base64, percent or HTML escapes, a reversed key) is a provider
+   deliberately publishing what it already holds and is out of scope.
+   History: round 1's rewriting scrub of answers and bodies could change
+   fixed answer fields, collapse keys and miss escaped echoes, so round 2
+   replaced it with a refusal; round 3 replaced round 2's parse of the
+   body with bounded escape decoding; round 4 added spelling after
+   spelling (the credential's own JSON spellings, the trimmed key, the
+   parsed answers, transport texts), which round 5 folded into this one
+   canonical comparison.
 7. **Redirects are refused.** `open_url_cancellable(...,
    follow_redirects=False)` (`http.py`) adds a redirect handler that
    never follows and never parses the `Location`; a 3xx reaches the
@@ -742,15 +755,19 @@ cuts of a paid child are b5/b6's.
 | chat-only provider unsupported | `test_a_chat_only_provider_stays_unsupported` |
 | cancellation (`signal.aborted`) | `test_a_cancel_during_the_request_aborts_it`, `test_a_cancel_after_the_reply_still_aborts`, `test_a_cancel_closes_the_real_request_while_the_server_holds_it`, `test_a_call_already_cancelled_sends_nothing_through_the_port` |
 | b3 row: cross-origin redirect refused, target gets no request; no duplicate dispatch | `test_a_cross_origin_redirect_is_refused_and_its_target_gets_no_request` (5 statuses), `test_a_retryable_status_is_never_sent_again` (4), `test_a_dropped_connection_is_never_sent_again`, `test_the_real_transport_posts_once_and_parses_the_answer` |
-| review rounds 1 to 4 | `test_an_escaped_credential_behind_many_backslashes_is_found`, `test_a_parsed_answer_that_spells_a_credential_is_an_error`, `test_a_transport_error_that_echoes_a_credential_is_withheld`, `test_a_padded_key_is_protected_trimmed_too`, `test_a_refresh_in_progress_keeps_the_gateway_endpoint`, `test_a_dynamically_registered_openrouter_entry_moves_endpoint_and_key`, `test_an_escaped_credential_is_found_in_any_json_shape`, `test_the_token_of_a_configured_authorization_header_is_a_credential`, `test_usage_that_carries_a_credential_is_not_kept`, `test_a_successful_answer_that_echoes_a_credential_is_an_error`, `test_an_echoed_credential_withholds_the_error_body_in_any_spelling`, `test_a_configured_base_url_moves_the_endpoint_with_its_credentials`, `test_the_endpoint_and_its_credentials_come_from_one_config_snapshot`, `test_a_stalled_error_body_reports_the_timeout`, `test_bare_nan_or_infinity_is_not_json`, `test_a_redirect_whose_body_never_comes_is_refused_at_once`, `test_a_malformed_location_is_still_a_refused_redirect` (each red on the code before its round) |
+| review rounds 1 to 5 | `test_a_credential_escaped_any_number_of_times_is_found`, `test_a_credential_broken_by_separators_is_found`, `test_a_large_exponent_that_spells_a_credential_is_an_error`, `test_an_escaped_credential_behind_many_backslashes_is_found`, `test_a_parsed_answer_that_spells_a_credential_is_an_error`, `test_a_transport_error_that_echoes_a_credential_is_withheld`, `test_a_padded_key_is_protected_trimmed_too`, `test_a_refresh_in_progress_keeps_the_gateway_endpoint`, `test_a_dynamically_registered_openrouter_entry_moves_endpoint_and_key`, `test_an_escaped_credential_is_found_in_any_json_shape`, `test_the_token_of_a_configured_authorization_header_is_a_credential`, `test_usage_that_carries_a_credential_is_not_kept`, `test_a_successful_answer_that_echoes_a_credential_is_an_error`, `test_an_echoed_credential_withholds_the_error_body_in_any_spelling`, `test_a_configured_base_url_moves_the_endpoint_with_its_credentials`, `test_the_endpoint_and_its_credentials_come_from_one_config_snapshot`, `test_a_stalled_error_body_reports_the_timeout`, `test_bare_nan_or_infinity_is_not_json`, `test_a_redirect_whose_body_never_comes_is_refused_at_once`, `test_a_malformed_location_is_still_a_refused_redirect` (each red on the code before its round) |
 | catalog row | `test_the_registered_openrouter_system_one_row`, `tests/test_native_catalog_types.py::test_the_builtin_catalog_has_openrouters_classifier_row_and_no_image_rows_yet` |
 
 Limits: no live provider call (c2's probe); one built-in row and no
 `models.json` way to add another (DE38a2 decision 4); the durable host
 does not bind the port yet (c1); no retry by design; a cancel during a
 stalled connect or TLS handshake waits for the 300-second timeout; a
-header credential shorter than 8 characters is not recognised in a
-reply; a combined catalog and auth reload can pair the new endpoint with
+header credential with fewer than 8 letters and digits is not
+recognised in a reply; an echo in an encoding other than JSON's (base64,
+percent, HTML) is out of scope (threat model in decision 6); a raw
+backslash right before a credential that itself contains `u` and four
+hex digits can hide it from the decoded view (the raw view still sees
+the credential unless it is also escaped); a combined catalog and auth reload can pair the new endpoint with
 the old stored key for one call (shared with chat).
 
 Review: Codex `gpt-6.2-sol` high. Round 1 (ISSUES, three Critical, five
@@ -785,8 +802,16 @@ text was only scrubbed literally; a padded key was protected only
 padded; `ModelCatalog.refresh` cleared the file config while rereading
 it, so a call in that window used the built-in endpoint; the guide and
 release note lacked the limits and the registered-provider precedence.
-All fixed with regression tests and doc updates; no further round (the
-remaining spellings are the documented limits).
+All fixed with regression tests and doc updates (commit d6b650a5, not
+re-reviewed). Round 5 (baseline a7e2bcc6, covering the round-4 repair
+and the simplification): before it, the spelling list was replaced by
+the one canonical rule of decision 6 (three regression tests red on the
+round-4 code: a credential escaped six levels deep or behind `\u005c`,
+one wrapped across lines or with changed separators, a score
+`7.3915824e17` spelling a numeric credential; the success case of
+`test_an_escaped_credential_is_found_in_any_json_shape` now asserts that
+a credential in an unkept field reaches nothing and that one escaped
+twice inside a kept answer is an error).
 
 ## DE38b4 decisions (2026-12-11)
 

@@ -1327,14 +1327,26 @@ def test_an_escaped_credential_is_found_in_any_json_shape(tmp_path):
             "System One API error (400): response body withheld, it echoes a "
             "request credential"
         ), (index, message)
+    # Round 5: a successful reply is checked as kept. A credential in a
+    # field the result does not keep never reaches it; one escaped (even
+    # twice) inside a kept answer makes the call an error.
     answers = json.dumps(WIRE_ANSWERS)
     success = f'{{"debug": "{hidden}", "debug": "x", "answers": {answers}}}'
     root = tmp_path / "success"
     root.mkdir()
     result = classify(host(root, ok(success.encode()))).structured_output
-    assert result["errorMessage"] == (
-        "System One API returned a reply that echoes a request credential"
-    )
+    assert result["stopReason"] == "stop", result.get("errorMessage")
+    assert MARK not in json.dumps(result)
+    for depth, spelled in enumerate([hidden, _escaped(hidden)]):
+        kept = json.dumps(WIRE_ANSWERS).replace('"success"', f'"{spelled}"', 1)
+        root = tmp_path / f"kept{depth}"
+        root.mkdir()
+        body = f'{{"answers": {kept}}}'.encode()
+        result = classify(host(root, ok(body))).structured_output
+        assert result["errorMessage"] == (
+            "System One API returned a reply that echoes a request credential"
+        ), depth
+        assert result["answers"] == {}
 
 
 def test_the_token_of_a_configured_authorization_header_is_a_credential(tmp_path):
@@ -1457,3 +1469,64 @@ def test_a_refresh_in_progress_keeps_the_gateway_endpoint(tmp_path, monkeypatch)
     assert [sent.url for sent in h.http.sent] == [
         "https://gateway.example/v1/systemone"
     ]
+
+
+# -- review round 5: one canonical form ----------------------------------------------
+
+
+def test_a_credential_escaped_any_number_of_times_is_found(tmp_path):
+    """Round 5 simplification: escapes are decoded to a fixed point, so no
+    nesting depth and no escaped backslash (``\\u005c``) hides a
+    credential."""
+    deep = _escaped(KEY)
+    for _ in range(6):
+        deep = json.dumps(deep)[1:-1]
+    chained = _escaped(KEY).replace("\\", "\\u005c").replace("\\u005c", "\\", 1)
+    chained = chained.replace("\\", "\\u005c").replace("\\u005c", "\\", 1)
+    for index, body in enumerate([deep, f"oops {chained}"]):
+        root = tmp_path / str(index)
+        root.mkdir()
+        h = host(root, OperationReply(400, body.encode()))
+        assert classify(h).structured_output["errorMessage"] == WITHHELD_400, index
+
+
+def test_a_credential_broken_by_separators_is_found(tmp_path):
+    """Round 5 simplification: only letters and digits are compared, so a
+    credential wrapped across lines (also JSON-escaped, ``\\n``) or with
+    changed separators is found."""
+    bodies = [
+        f"rejected: {KEY[:9]}\n  {KEY[9:]}",
+        f"rejected: {KEY.replace('-', '_')}",
+        json.dumps({"error": f"rejected: {KEY[:9]}\n{KEY[9:]}"}),
+    ]
+    for index, body in enumerate(bodies):
+        root = tmp_path / str(index)
+        root.mkdir()
+        h = host(root, OperationReply(401, body.encode()))
+        message = classify(h).structured_output["errorMessage"]
+        assert message == (
+            "System One API error (401): response body withheld, it echoes a "
+            "request credential"
+        ), (index, message)
+
+
+def test_a_large_exponent_that_spells_a_credential_is_an_error(tmp_path):
+    """Round 5 simplification: a kept score is compared without its
+    decimal point and exponent sign, so ``7.3915824e+17`` spells the
+    numeric credential too."""
+    pin = "73915824"
+    providers = {"openrouter": {"headers": {"X-Pin": pin}}}
+    answers = {
+        **WIRE_ANSWERS,
+        "satisfaction": {"type": "score", "score": 0, "confidence": 0.7},
+    }
+    body = json.dumps({"answers": answers}).replace(
+        '"score": 0', '"score": 7.3915824e17'
+    )
+    output = classify(
+        host(tmp_path, ok(body.encode()), providers=providers)
+    ).structured_output
+    assert output["errorMessage"] == (
+        "System One API returned a reply that echoes a request credential"
+    )
+    assert output["answers"] == {}

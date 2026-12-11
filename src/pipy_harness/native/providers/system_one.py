@@ -27,9 +27,12 @@ OpenRouter detected by provider id or host), ``src/api/system-one-shared.ts``
   redirect refused``.
 - Every failure is an error result (``aborted`` once the call's ``cancel``
   is set), with Pi's texts. No resolved credential value (the key or a
-  configured header's value) appears in any result: a provider error body
-  that echoes one is withheld, a successful reply that echoes one is an
-  error.
+  configured header's value) appears in any result. One rule decides it:
+  every text that would enter the result (an error message, the error
+  body before its cut, the kept answers and usage) is compared with the
+  credentials in one canonical form (:func:`_canonical`); a text that
+  carries one is withheld whole or makes the call an error, never
+  rewritten.
 
 Declared differences: no retry (Pi ``postClassifierRequest`` retries
 twice); a 300-second socket timeout per operation (Pi sets none); a token count must be a whole number (Pi keeps any positive
@@ -76,12 +79,14 @@ ASSET_FORMATS: Final[Mapping[str, str]] = {"image/png": "png", "image/jpeg": "jp
 DATA_URL_TYPES: Final = frozenset({"image/png", "image/jpeg", "image/webp"})
 IMAGE_INPUTS: Final = frozenset({"assets", "images", "state-image-urls"})
 ABORTED_MESSAGE: Final = "This operation was aborted"
-REDACTED: Final = "[REDACTED]"
-# A configured or model header value counts as a credential from this
-# length; shorter ones (``on``, ``true``) would match ordinary text. The
-# API key always counts (review round 2).
+# A configured or model header value counts as a credential from this many
+# letters and digits; shorter ones (``on``, ``true``) would match ordinary
+# text. The API key always counts (review round 2).
 _HEADER_SECRET_LENGTH: Final = 8
 ECHO_MESSAGE: Final = f"{LABEL} returned a reply that echoes a request credential"
+WITHHELD_MESSAGE: Final = (
+    f"{LABEL} request failed: reason withheld, it echoes a request credential"
+)
 # The default per-operation socket timeout: Pi sets none, but a connect or
 # TLS handshake that stalls before the socket is registered for
 # cancellation would otherwise hold the paid call forever (declared
@@ -123,7 +128,7 @@ class SystemOneClassifier:
             "stopReason": "stop",
             "timestamp": self.clock(),
         }
-        secrets: list[str] = []
+        secrets: set[str] = set()
         try:
             request, extra = _request(model, context)
             url = _url(model)
@@ -143,19 +148,15 @@ class SystemOneClassifier:
                 )
             result = _reply_object(reply.status, reply.body, secrets)
             # Set before parsing answers: a request with malformed answers
-            # was still billed. Usage that carries a credential (a numeric
-            # header value as a token count) is not kept (review round 3).
+            # was still billed. Usage and answers are checked as kept, so
+            # a parsed number spells what it is stored as (review round 5).
             usage = _usage(result.get("usage"), model.cost)
-            if usage is not None and not _echoes(json.dumps(usage).encode(), secrets):
+            if usage is not None:
+                if _carries(json.dumps(usage), secrets):
+                    raise _Failure(ECHO_MESSAGE)
                 output["usage"] = usage
-            # A reply that echoes a credential in any form is refused whole,
-            # so none reaches the durable result (review rounds 1 to 3).
-            if _echoes(reply.body, secrets):
-                raise _Failure(ECHO_MESSAGE)
             answers = _answers(result.get("answers"), context)
-            # A parsed number can spell a credential its wire form does not
-            # (``7.3915824e7``), so the answers are checked as kept (round 4).
-            if _echoes(json.dumps(answers).encode(), secrets):
+            if _carries(json.dumps(answers, ensure_ascii=False), secrets):
                 raise _Failure(ECHO_MESSAGE)
             output["answers"] = answers
             return output
@@ -170,18 +171,18 @@ class SystemOneClassifier:
         model: NativeClassifierModelSpec,
         url: str,
         extra: Mapping[str, str],
-        secrets: list[str],
+        secrets: set[str],
     ) -> dict[str, str]:
         """Pi ``requestHeaders``: identity, bearer auth and content type,
         then the image opt-in, then the configured and model headers. The
-        resolved credential values go to ``secrets`` for scrubbing."""
+        resolved credentials' canonical forms go to ``secrets``."""
 
         resolved = self.auth(model)
         if not resolved.ok:
             raise _Failure(
                 resolved.error or f"No API key for provider: {model.provider_name}"
             )
-        secrets.extend(_secrets(resolved))
+        secrets.update(_secrets(resolved))
         api_key = resolved.api_key
         if not api_key:
             raise _Failure(f"No API key for provider: {model.provider_name}")
@@ -326,86 +327,96 @@ def _merge(*sources: Mapping[str, str]) -> dict[str, str]:
     return dict(merged.values())
 
 
-def _secrets(resolved: ResolvedRequestAuth) -> list[str]:
-    """The resolved key and every configured or model header value of
-    :data:`_HEADER_SECRET_LENGTH` characters or more, with each such
-    whitespace-separated part (the token of a ``Bearer`` override, review
-    round 3)."""
+def _secrets(resolved: ResolvedRequestAuth) -> set[str]:
+    """The canonical forms of the resolved key and of every configured or
+    model header value with :data:`_HEADER_SECRET_LENGTH` letters and
+    digits or more, and of each such whitespace-separated part (the token
+    of a ``Bearer`` override, review round 3)."""
 
     found: set[str] = set()
     for value in (*resolved.headers.values(), *resolved.configured_headers.values()):
         for part in (value, *value.split()):
-            if len(part) >= _HEADER_SECRET_LENGTH:
-                found.add(part)
+            found.update(
+                form for form in _canonical(part) if len(form) >= _HEADER_SECRET_LENGTH
+            )
     if resolved.api_key:
-        # A padded key can be accepted trimmed (review round 4).
-        found.update(key for key in (resolved.api_key, resolved.api_key.strip()) if key)
-    return list(found)
+        found.update(form for form in _canonical(resolved.api_key) if form)
+    return found
 
 
-def _scrubbed(text: str, secrets: list[str]) -> str:
-    """The last guard on an error text: every credential replaced."""
-
-    # Longest first, so a value containing another is replaced whole.
-    for secret in sorted(set(secrets), key=len, reverse=True):
-        text = text.replace(secret, REDACTED)
-    return text
+_HEX_DIGITS: Final = frozenset("0123456789abcdefABCDEF")
+_CONTROL_ESCAPES: Final = frozenset("bfnrt")
+_NOT_ALNUM = re.compile(r"[\W_]+")
 
 
-# A run of ``\uXXXX`` escapes (decoded together, so surrogate pairs join)
-# or one short escape; scanning left to right, an escaped backslash is
-# consumed before the text after it, as a JSON parser reads it.
-_JSON_ESCAPES = re.compile(r'(?:\\u[0-9a-fA-F]{4})+|\\["\\/bfnrt]')
-_UNESCAPE_LEVELS = 4
+def _decoded_escapes(text: str) -> str:
+    """``text`` with every ``\\uXXXX`` escape decoded until none is left,
+    however deep it is nested or however its backslash is itself spelled
+    (``\\u005c``), and every control escape (``\\n``) dropped as the
+    separator it stands for; surrogate pairs join. An escape is found where
+    it ends, on a stack, so the work stays linear in the text."""
+
+    if "\\" not in text:
+        return text
+    out: list[str] = []
+    for char in text:
+        if char in _CONTROL_ESCAPES and out and out[-1] == "\\":
+            out.pop()
+            continue
+        out.append(char)
+        # A backslash, ``u`` and four hex digits at the top. Backslashes
+        # before it (a deeper escape's) stay: they are no letter or digit.
+        while (
+            len(out) >= 6
+            and out[-6] == "\\"
+            and out[-5] == "u"
+            and all(digit in _HEX_DIGITS for digit in out[-4:])
+        ):
+            code = int("".join(out[-4:]), 16)
+            del out[-6:]
+            if 0xDC00 <= code <= 0xDFFF and out and 0xD800 <= ord(out[-1]) <= 0xDBFF:
+                code = 0x10000 + ((ord(out.pop()) - 0xD800) << 10) + (code - 0xDC00)
+            out.append(chr(code))
+    return "".join(out)
 
 
-def _unescaped(text: str) -> str:
-    return _JSON_ESCAPES.sub(lambda match: json.loads(f'"{match.group()}"'), text)
+def _canonical(text: str) -> tuple[str, str]:
+    """The one form credentials and provider texts are compared in: only
+    letters and digits, taken from the text as it stands and from it with
+    every escape decoded. Separators, line breaks, quoting, a number's
+    point and exponent sign and every JSON escape drop out, so no spelling
+    of these kinds hides a credential (review round 5)."""
+
+    return (
+        _NOT_ALNUM.sub("", text),
+        _NOT_ALNUM.sub("", _decoded_escapes(text)),
+    )
 
 
-def _echoes(body: bytes, secrets: list[str]) -> bool:
-    """Whether a reply carries a credential, literally or behind JSON
-    escapes. The escapes are decoded wherever they stand, not by parsing
-    the body, so a duplicate field, a body that is not JSON or a twice
-    escaped spelling hides nothing (review round 3)."""
+def _carries(text: str, secrets: set[str]) -> bool:
+    """Whether ``text`` carries a credential (given as canonical forms)."""
 
     if not secrets:
         return False
-    text = body.decode("utf-8", "replace")
-    # The credentials' own JSON spellings, which a long backslash run
-    # before them can keep from the bounded decoding (review round 4).
-    for secret in secrets:
-        spellings = (
-            json.dumps(secret)[1:-1],
-            json.dumps(secret, ensure_ascii=False)[1:-1],
-        )
-        if any(spelling in text for spelling in spellings):
-            return True
-    for _ in range(_UNESCAPE_LEVELS):
-        if any(secret in text for secret in secrets):
-            return True
-        decoded = _unescaped(text)
-        if decoded == text:
-            return False
-        text = decoded
-    return any(secret in text for secret in secrets)
+    views = _canonical(text)
+    return any(secret in view for view in views for secret in secrets)
 
 
 # -- the reply -------------------------------------------------------------------------
 
 
-def _status_message(status: int, body: bytes, secrets: list[str]) -> str:
+def _status_message(status: int, body: bytes, secrets: set[str]) -> str:
     """Pi ``formatProviderError`` for ``httpError``: the trimmed body, cut
-    at :data:`MAX_ERROR_BODY_CHARS`, else the bare status text. A body that
-    echoes a credential in any form is withheld whole (review rounds 1 and
-    2)."""
+    at :data:`MAX_ERROR_BODY_CHARS`, else the bare status text. The whole
+    body is checked before the cut, so no prefix of a credential survives
+    it; a body that carries one is withheld whole (review rounds 1 and 2)."""
 
-    if _echoes(body, secrets):
+    text = body.decode("utf-8", "replace").strip()
+    if _carries(text, secrets):
         return (
             f"{LABEL} error ({status}): response body withheld, it echoes a "
             "request credential"
         )
-    text = body.decode("utf-8", "replace").strip()
     if not text:
         return f"{LABEL} error ({status}): {LABEL} returned {status}"
     if len(text) > MAX_ERROR_BODY_CHARS:
@@ -416,7 +427,7 @@ def _status_message(status: int, body: bytes, secrets: list[str]) -> str:
     return f"{LABEL} error ({status}): {text}"
 
 
-def _reply_object(status: int, body: bytes, secrets: list[str]) -> dict[str, Any]:
+def _reply_object(status: int, body: bytes, secrets: set[str]) -> dict[str, Any]:
     """The reply's System One output object, or the failure Pi reports:
     a redirect is refused, any other non-2xx is ``formatProviderError``."""
 
@@ -574,18 +585,13 @@ def _usage(value: Any, cost: NativeModelCost) -> dict[str, Any] | None:
 
 
 def _error_text(
-    error: Exception, classifier: SystemOneClassifier, secrets: list[str]
+    error: Exception, classifier: SystemOneClassifier, secrets: set[str]
 ) -> str:
-    """The error's text, withheld when it carries a credential in any
-    spelling (a transport error can quote a provider's status line, review
-    round 4); ``_scrubbed`` stays the last literal guard."""
+    """The error's text, withheld whole when it carries a credential (a
+    transport error can quote a provider's status line, review round 4)."""
 
     text = _message(error, classifier)
-    if not isinstance(error, _Failure) and _echoes(text.encode(), secrets):
-        return (
-            f"{LABEL} request failed: reason withheld, it echoes a request credential"
-        )
-    return _scrubbed(text, secrets)
+    return WITHHELD_MESSAGE if _carries(text, secrets) else text
 
 
 def _message(error: Exception, classifier: SystemOneClassifier) -> str:
