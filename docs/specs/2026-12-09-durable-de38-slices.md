@@ -738,37 +738,40 @@ worker took:
    gives it back; the attempt's stop wakes every waiter without a slot
    (`NestedWaitCancelled`), so its row stays `running` and is shown
    `cancelled`. Ordinary tools and catalog reads never take a slot.
-6. **Only nested tool children run side by side.** `_drive_owned` starts
-   each child that is one of the owner's `nested_requests` as a task of
-   its own (`_run_owned`: the drain's failure boundary, the owner's wake
-   when it ends), reserved under the same end and seal checks, and ends
-   only when none runs, so a later request never lacks a driver. Abort
-   candidates and awaited conversation work (DE31c) still run one at a
-   time: their concurrency is not what b5 asks for and no Pi case here
-   checks it. Concurrent settlements are separate commits on the session
-   line, so b4's charge stays once per call. This covers a script's
-   ordinary nested tools too, as Pi's `executeTool` runs them side by
-   side: three older tests that asserted the one-at-a-time order (a call
-   admitted behind a held one never runs before the end) now assert that
-   each admitted call starts at most once
-   (`test_both_submitted_calls_end_in_a_divergences_commit`,
-   `test_every_held_call_is_checked_before_any_of_them_launches`,
-   `assert_each_gate_once_at_most` in the release tests); what they
-   check about the end (every child ended in its commit, no launch by
-   the rerun) is unchanged.
+6. **Only the paid calls' children run side by side.** A nested call
+   handed over as a leaf (`execute(..., leaf=True)`: its tool makes no
+   nested calls of its own; codemode passes it for the paid calls) is
+   marked for its owner (`beside`), and `_drive_owned` starts each such
+   child as a task of its own (`_run_owned`: the drain's failure
+   boundary, the owner's wake when it ends), reserved under the same end
+   and seal checks, and ends only when none runs, so a later request
+   never lacks a driver. Every other owned child, a script's ordinary
+   nested tools included, still runs one at a time: tool tasks running
+   one at a time is the owner's DE25e decision, revisited after DE26, and
+   a tool waiting for nested calls of its own holds an executor thread,
+   so running those side by side could use up the threads their
+   descendants and the session's commits need (review round 1, which
+   first found this with every nested child concurrent). Concurrent
+   settlements are separate commits on the session line, so b4's charge
+   stays once per call. Paid calls hand over one at a time, each until
+   its admission has passed, in slot order (`_model_turn`, an asyncio
+   lock), so a slower handoff thread never lets a later waiter be
+   admitted first (review round 1); their children still run together.
 7. **The end check sits in the admission commit of a paid call
    (decision 7).** A paid call's admission transaction checks the
-   attempt's stop before it creates the task (`execute(...,
-   end_checked=True)`); set, the commit creates nothing and the call ends
-   with `NestedWaitCancelled`. Every other nested call keeps DE36
-   decision 4: one handed over before the stop is admitted and ended
-   unrun in the closing commit (the closing and divergence tests of a
-   launch held until the run finished pin that). Applying the check to
-   every caller would break that contract for no paid-call gain, so it is
-   the paid calls' only (Pi too checks the end only for them). A
-   reattachment never checks (it admits nothing). A stop after the check
-   is a stop after the admission: the child runs, and the closing commit
-   ends it.
+   attempt's stop before it creates the task; set, the commit creates
+   nothing and the call ends with `NestedWaitCancelled`. The stop is not
+   a commit, so it can land after that check while the commit is written
+   (review round 1): the call then checks it again right before the
+   child is started (no await in between), and a set stop leaves the
+   child admitted but never started; the closing commit, which waits for
+   the admission, ends it, so no request is sent. A stop after that
+   second check is one after the start: the child runs and sees its
+   cancel. Every other nested call keeps DE36 decision 4: one handed over
+   before the stop is admitted and ended unrun in the closing commit (the
+   closing and divergence tests of a launch held until the run finished
+   pin that); Pi too checks the end only for the paid calls. A
+   reattachment never checks (it admits nothing).
 8. **Telemetry.** The hidden tool passes the telemetry context of the
    invocation running it (its phase span, `invocation.telemetry`) and its
    own cancel event.
@@ -790,19 +793,45 @@ gates; Memory and SQLite through the real guest unless noted).
 | "does not start a model call that waited for a slot after the script ended" | `test_a_waiter_released_while_the_output_spills_starts_nothing` (six calls, a journaled read, a slow spill: four requests, four children, the two waiting rows `cancelled`; `hold()` keeps the script until the four run, since a native admission after the end creates nothing, decision 7) |
 | `asToolCall` | `test_a_paid_global_is_the_call_of_its_hidden_tool_with_the_same_id` |
 | `createModelTools` | `test_the_hidden_tools_are_pis_internal_tools`, `test_a_child_passes_its_cancel_and_its_own_span` |
-| the end between handoff and admission (decision 7) | `test_a_script_ending_before_the_admission_commit_admits_no_child` (script end, timeout, abort mark, divergence) |
+| the end between handoff and admission (decision 7) | `test_a_script_ending_before_the_admission_commit_admits_no_child` (script end, timeout, abort mark, divergence; `before` the commit: no child; `after` it, before the start: an admitted child never started, ended by the closing commit) |
+| waiters admitted in slot order | `test_waiters_are_admitted_in_their_slot_order` (two slots freed together, the first waiter's handoff slowed) |
 | cancellation reaches running children | `test_running_children_end_with_the_script` (the same four ends) |
 | SIGKILL between admission and settlement | `test_a_sigkill_between_admission_and_settlement_runs_the_child_once` (reopened SQLite: one child, one request, one charge) |
 | SIGKILL inside a slot wait | `test_a_sigkill_inside_a_slot_wait_sends_only_the_waiter_again` (reopened SQLite: the four interrupted children are not sent again, the waiter is admitted and sent once, only it is charged) |
 
 Limits: the generated-image note and the crash matrix of b6 are b6's; a
 divergence is driven through the attempt's own `_diverge` (its end goes
-through the same stop as the others); a tool's `invoke` runs on asyncio's
-default executor (`min(32, CPUs + 4)` threads), so nested calls that wait
-for nested calls of their own could exhaust it when many run at once (no
-such caller exists: `codemode` is model-only and its hidden children call
-nothing); a running child's provider learns of the end only through its
-cancel event.
+through the same stop as the others); only leaf children run side by
+side (decision 6), so a paid child admitted while an ordinary nested
+tool of the same script runs starts after it; a running child's provider
+learns of the end only through its cancel event; the paid globals are
+declared from the tool's options, as Pi declares them (see the
+review).
+
+Review: Codex `gpt-6.2-sol` high. Round 1 (ISSUES, three Critical, four
+Warning), all checked at the source. Accepted: running every nested child
+side by side could use up the executor with tools waiting for their own
+children, and it changed DE25e's one-at-a-time tool tasks and the three
+older tests that pin it; only leaf (paid) children run side by side now
+and those tests are back as they were (decision 6). A stop landing while
+the admission commit is written let the child start; the call now checks
+the stop again right before the start (decision 7, the `after` cases of
+the admission test fail without it). Two slots freed together could
+admit the later waiter first; paid calls now hand over in slot order
+(decision 6, `test_waiters_are_admitted_in_their_slot_order` fails
+without it), and the eight-call test no longer fixes the start order of
+two requests freed together. The codemode fixtures' difference records
+now name the paid calls and their side-by-side children. Declined: the
+paid globals are declared from the options without checking which tool
+answers the hidden names. Pi declares them the same way
+(`createCodemodeTool`, `models === false`), any extension can register
+any tool name, the hidden tool's name is what a script's call is routed
+to as for every tool call; binding the paid globals to a registration
+check would add a resolver contract Pi does not have. The other half
+does not hold natively: a nested call's authority follows the registry
+and the tool's `callers`, not the seed's authorized tools, so with the
+extension installed the hidden tools always answer (checked with a seed
+that leaves them out: the paid call ran).
 
 ## Review decisions
 

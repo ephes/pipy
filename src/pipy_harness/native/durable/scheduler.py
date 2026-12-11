@@ -159,6 +159,8 @@ class _Invocation:
     owned_requests: set[int] = field(default_factory=set)
     # Nested tool calls this running tool asked its phase host to run (DE24b).
     nested_requests: set[int] = field(default_factory=set)
+    # Of those, the leaf calls that run beside the others (DE38b5).
+    beside: set[int] = field(default_factory=set)
     owned_wake: asyncio.Event = field(default_factory=asyncio.Event)
     timers: set[Disarm] = field(default_factory=set)  # phase-loop owned
     ended: bool = False
@@ -1532,7 +1534,12 @@ class TaskScheduler(TaskGraphViewing):
                 invocation.owned_wake.set()
 
     def _start_owned_drain(
-        self, owner: _Invocation, target: int, *, nested: bool = False
+        self,
+        owner: _Invocation,
+        target: int,
+        *,
+        nested: bool = False,
+        beside: bool = False,
     ) -> None:
         # Only the phase host creates drivers. Reservation checks the request
         # snapshot and current direct ownership again on the FIFO.
@@ -1545,6 +1552,8 @@ class TaskScheduler(TaskGraphViewing):
             ):
                 return
             (owner.nested_requests if nested else owner.owned_requests).add(target)
+            if beside:
+                owner.beside.add(target)
         if owner not in self._owned_drains:
             work = self._drive_owned(owner)
             try:
@@ -1558,11 +1567,12 @@ class TaskScheduler(TaskGraphViewing):
         owner.owned_wake.set()
 
     async def _drive_owned(self, owner: _Invocation) -> None:
-        # The owner's nested tool calls run side by side (DE38b5): each is
-        # reserved under the end and seal checks below and runs inside the
-        # drain's failure boundary (``_run_owned``); other owned work runs
-        # one at a time, as before. The drain ends only once none of its
-        # calls runs, so a later request is never left without a driver.
+        # The owner's leaf nested calls (codemode's paid calls, DE38b5) run
+        # beside its other work: each is reserved under the end and seal
+        # checks below and runs inside the drain's failure boundary
+        # (``_run_owned``); other owned work runs one at a time, as before
+        # (DE25e). The drain ends only once none of its calls runs, so a
+        # later request is never left without a driver.
         running: set[asyncio.Task[None]] = set()
         try:
             while True:
@@ -1579,8 +1589,9 @@ class TaskScheduler(TaskGraphViewing):
                     await owner.owned_wake.wait()
                     continue
                 with self._guard:
-                    nested = child.task_id in owner.nested_requests
-                if not nested:
+                    beside = child.task_id in owner.beside
+                    owner.beside.discard(child.task_id)
+                if not beside:
                     await self._execute(child)
                     continue
                 task = asyncio.create_task(self._run_owned(owner, child))

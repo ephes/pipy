@@ -153,9 +153,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   usage charged under the hidden name when the child settles. At most four
   paid calls of one script run at once; the others wait in issue order,
   and a waiter that gets its slot after the script ended admits nothing.
-  A durable tool's nested calls now run side by side (ordinary tools
-  included), and a paid call whose admission commit comes after the
-  script ended creates no child and sends no request. See `docs/durable-tools.md#paid-model-calls-de38b5`.
+  Paid calls are admitted in slot order and their children run side by
+  side (a script's other nested tools still run one at a time); a paid
+  call whose admission commit comes after the script ended creates no
+  child, and one admitted while the script ended is never started, so
+  neither sends a request. See `docs/durable-tools.md#paid-model-calls-de38b5`.
 - Durable nested calls settle their execution usage (DE38b4, Pi durable's
   `settle` with `recordUsage`): the usage a nested call's result holds
   after its `afterTool` hooks is stored with the result in the caller's

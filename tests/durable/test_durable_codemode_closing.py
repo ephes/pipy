@@ -338,10 +338,8 @@ def test_a_script_that_submits_a_hold_and_returns_ends_it_in_its_outcome(
 
 @needs_runtime
 def test_both_submitted_calls_end_in_a_divergences_commit(session, tmp_path, hooks):
-    """The first call holds, the second is admitted beside it; a divergence
-    ends both in its commit. Owned children run side by side (DE38b5), so
-    the second's tool, admitted before the divergence, may have run once;
-    its answer is dropped (DE36 decision 4)."""
+    """The first call holds, the second is admitted behind it; a divergence
+    ends both in its commit and the second's tool never runs."""
     code = """\
 a = tools.hold.submit({})
 b = tools.echo.submit({"v": 2})
@@ -376,7 +374,7 @@ text("x")
     rows = nested_rows(session)
     assert sorted(rows) == ["c1", "c2"]
     assert all(ended_aborted(row) for row in rows.values())
-    assert runs(tmp_path) in ([], ["2"])
+    assert runs(tmp_path) == []
     wait_for(lambda: len(hold_runs(tmp_path)) == 2, "the hold's end")
 
 

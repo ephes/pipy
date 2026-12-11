@@ -302,6 +302,10 @@ class CodemodeCall:
         self._model_waiters: collections.deque[asyncio.Future[bool]] = (
             collections.deque()
         )
+        # Paid calls hand over one at a time, each until its admission has
+        # passed, in slot order (asyncio's lock is first come, first served),
+        # so a slower handoff thread is never overtaken (review round 1).
+        self._model_turn = asyncio.Lock()
 
     # -- the blocking task API, from the loop ------------------------------------
 
@@ -1159,8 +1163,9 @@ class CodemodeCall:
         """Hand a launched call to ``execute`` with the attempt's stop as its
         signal; its admission counts for the closing commit (decision 4
         (c)). A paid call's admission commit admits nothing once the stop
-        is set (DE38 decision 7); any other call handed over before the
-        stop is admitted and ended in the closing commit (decision 4)."""
+        is set (DE38 decision 7), and paid calls are admitted in slot order;
+        any other call handed over before the stop is admitted and ended in
+        the closing commit (decision 4)."""
 
         loop = asyncio.get_running_loop()
         admission: asyncio.Future[None] = loop.create_future()
@@ -1176,7 +1181,7 @@ class CodemodeCall:
             except RuntimeError:
                 pass  # the attempt is over
 
-        return await _in_thread(
+        run = _in_thread(
             self._setup.execute,
             call.name,
             call.args,
@@ -1184,8 +1189,25 @@ class CodemodeCall:
             signal=self._stop,
             admitted=admitted,
             unstarted=admitted,
-            end_checked=paid,
+            leaf=paid,
         )
+        if not paid:
+            return await run
+        handed: asyncio.Future[NestedToolResult] | None = None
+        try:
+            async with self._model_turn:
+                handed = asyncio.ensure_future(run)
+                await asyncio.wait(
+                    (admission, handed), return_when=asyncio.FIRST_COMPLETED
+                )
+        except BaseException:
+            if handed is None:
+                run.close()  # never handed over: nothing to wait for
+                _resolve(admission)
+            else:
+                handed.cancel()
+            raise
+        return await handed
 
     # -- the paid calls' slots (DE38b5) --------------------------------------------
 

@@ -18,23 +18,23 @@
     "src/pipy_harness/native/codemode/worker.py": "9866d8517f7f5501ab2db656b261adfe6773186ce3e5bf06cfe41d308d916288",
     "src/pipy_harness/native/durable/codemode_discovery.py": "07bcc0a40ea0163580c97c5187f50511fb49a9f1b65f37cb97477a66784d8df1",
     "src/pipy_harness/native/durable/codemode_docs.py": "b1270ef540368e29d8291d3bd0b3ce72e4ff333f425d485df8c7ae384bb81c49",
-    "src/pipy_harness/native/durable/codemode_journal.py": "bc1f4510ba4adda880aaf22195786420ed9eb33bd3c441c11f7792c0ad1f59a3",
+    "src/pipy_harness/native/durable/codemode_journal.py": "c393da44376beaa31cce284089a9a703a15cef01203d8b088b20f48bcb88093c",
     "src/pipy_harness/native/durable/codemode_model_tools.py": "168623d0cd935e8466b17e1b0bd80b73385ae6f8e490242989a627041a206721",
     "src/pipy_harness/native/durable/codemode_output.py": "2c87096bbb80d28fb83849cf899a0deb2ec7b8aab288651e7b7877a224feadd8",
     "src/pipy_harness/native/durable/codemode_tool.py": "904b62f402b47e680e04a410656ce40dab6dd3437c9697e94f93c1a0afef78f9",
-    "src/pipy_harness/native/durable/tool_nested.py": "2aa8c3e33c4e2e5df57287c102e017ee145b97932e7ce2992e19eb310470093c",
+    "src/pipy_harness/native/durable/tool_nested.py": "cb9b10ac1ce118932c5e5f25b828eca1e4e8049be370743c09a724cfa84c56c1",
     "tests/durable/test_codemode_replay_fixture.py": "c5ed0091a1efed13f0f4c802145293adc517804ddee98875d5d83a6903dac02b",
     "tests/durable/test_codemode_replay_stress.py": "c67d0e8881ec5c0a6b95d43c367637ef588d2bbf74c9a41547ff02279289aede",
-    "tests/durable/test_durable_codemode_release.py": "c7101b4e6801a2f101dbe7ec43ca6480fedb80f8386744a0846e142b3cf8cbf5",
+    "tests/durable/test_durable_codemode_release.py": "baca883f114fba756c52f0c0a9f2d7c72eaf682d4670185b99534b3c2202dd1b",
     "tests/durable/test_durable_codemode_replay.py": "73998d8871200b704a432180eab04e6e828498c4025c72a4fc9f8b15e7e8ca9e",
     "tests/fixtures/durable/codemode-replay-v1.expected.json": "b8f266330f88f1e96043e4136e0eb84c5e48c4a755096c36306e3d84d11281fd",
     "tests/durable/test_codemode_journal_fixture.py": "aa301a4aa070ee5eafe7667e2dc521cae7641e1d786830cf4cf7a62de2a48175",
-    "tests/durable/test_durable_codemode_divergence.py": "d009a7091bb49fbd30c7db8e4df12bd0b255bb6fcd69f89cb99fb19a87d2e5ea",
+    "tests/durable/test_durable_codemode_divergence.py": "4d4c726ee685229c65c314b8e4f10c7adff7c86443e6f8ec9b94c1a1816a2b6a",
     "tests/durable/test_durable_codemode_tool.py": "b27890602a5d6bdc0a44aa950ffb83a0ced0b3b4cd38e0271ff06e138677e1eb",
     "tests/durable/test_durable_tool_search.py": "4533a5cebb126828d67ece47000719c096a67be39124b314e1422a71995a8c38",
     "tests/codemode_driver.py": "c3ac7a2c419a452714144db4b231fb6c4005efa278cb45584f5f34bf484f95a0",
     "tests/durable/generation_support.py": "30bf61c1ce35c0179ef8d6f2b57d5e58e5e7c2e3c0735f4c4b04ba9359beb872",
-    "tests/durable/test_durable_codemode_closing.py": "b76a43a176d020c47b34b8eaa56086d6c2cfbf0d63223c197c2d0d148e3c025b",
+    "tests/durable/test_durable_codemode_closing.py": "7a6d62bfaba4764fceb92435cb9392cabee7fefd6e67e06d26e10373d95570b9",
     "tests/durable/test_tool_boundaries.py": "884e3be48dedaef130f5d06b341332f7d1ea3743a030aa4b074f176ba552e527",
     "tests/durable/test_tool_execution.py": "c00df98c4606e7704e18862487e265fe750a2752559f2e1433e4e37b43307068",
     "tests/durable/tool_support.py": "8b170f8924a5dea5c436945abb193d8a32eb0823aee77d6fa41535675de1a5bc",
@@ -183,7 +183,7 @@
         "source": "packages/durable/src/codemode/codemode.ts",
         "text": "`models.*` catalog globals and internal `pi.codemode.*` tools (classify, generate images)."
       },
-      "native": "The fixture's tool has no model catalog, so no `models` globals; with `CodemodeToolOptions.models` the tool declares the three catalog reads (DE38a2). No internal tools (DE38b).",
+      "native": "The fixture's tool has no model catalog, so no `models` globals; with `CodemodeToolOptions.models` the tool declares the three catalog reads (DE38a2); with a model operations port as well, `models.classify` and `models.generate_images` as calls of the hidden tools the extension installs (DE38b5).",
       "owner": "DE38"
     },
     {
@@ -192,7 +192,7 @@
         "source": "packages/durable/test/codemode.test.ts",
         "text": "Nested calls run concurrently, so results may arrive out of call order (\"replays results in the order they arrived\")."
       },
-      "native": "Tool tasks run one at a time until after DE26, so a script's nested calls run in turn; `replay-arrival-order` shows arrival order with a tool call and a discovery global answered while it runs (DE36 decision 12), and the rerun delivers in journal order.",
+      "native": "Tool tasks run one at a time until after DE26, so a script's nested tool calls run in turn (only its paid model calls run side by side, DE38b5); `replay-arrival-order` shows arrival order with a tool call and a discovery global answered while it runs (DE36 decision 12), and the rerun delivers in journal order.",
       "owner": "DE25e"
     },
     {

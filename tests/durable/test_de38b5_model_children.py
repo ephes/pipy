@@ -613,7 +613,11 @@ def test_eight_paid_calls_run_four_at_a_time(session_on, tmp_path, monkeypatch):
     assert outcomes == ["stop"] * 4 + ["error"] + ["stop"] * 3
     assert checks["first"] == ["0", "1", "2", "3"]
     assert checks["keys"] == ["c12", "c3", "c4", "c5", "c6"]
-    assert paid.started[4:] == ["4", "5", "6", "7"]
+    # The two waiters freed together are admitted in order (see
+    # ``test_waiters_are_admitted_in_their_slot_order``); their requests
+    # then start together, in either order.
+    assert paid.started[4:6] == ["4", "5"]
+    assert sorted(paid.started[6:]) == ["6", "7"]
     assert paid.max_in_flight == MAX_CONCURRENT_MODEL_CALLS == checks["at_most"]
     assert len(paid_children(session_on)) == 8
     rows = rows_of(result)
@@ -675,6 +679,54 @@ def test_each_script_has_its_own_four_slots(session_on, tmp_path):
     controller.join(WAIT)
     assert peaks == [4, 4]
     assert len(paid.started) == 8
+
+
+SIX = (
+    PRELUDE
+    + """
+pending = [models.classify.submit(judge, ask(i)) for i in range(6)]
+text([outcome(p) for p in pending])
+"""
+)
+
+
+@needs_runtime
+def test_waiters_are_admitted_in_their_slot_order(session_on, tmp_path, monkeypatch):
+    """Two slots freed together: the first waiter is admitted first even
+    when its handoff thread is slower (review round 1), so the issue order
+    holds up to the admission commit; the children still run together."""
+    admissions: list[int] = []
+    monkeypatch.setattr(
+        codemode_journal,
+        "_observe",
+        lambda event, value: admissions.append(value) if event == "admission" else None,
+    )
+    real = DurableNestedCalls.execute
+
+    def execute(self: DurableNestedCalls, *args: Any, **kwargs: Any) -> Any:
+        if kwargs.get("key") == "c7":
+            time.sleep(0.3)  # the first waiter's thread reaches its handoff late
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(DurableNestedCalls, "execute", execute)
+    paid = Paid(gated=True)
+
+    def control() -> None:
+        paid.wait_for(lambda p: p.in_flight == 4, "four at once")
+        paid.release("0", "1")
+        paid.wait_for(lambda p: len(p.started) == 6, "the waiters run")
+        paid.open()
+
+    controller = threading.Thread(target=control)
+    controller.start()
+    host = paid_host(session_on, tmp_path, SIX, paid)
+    cid = host.create()
+    host.submit(cid)
+    controller.join(WAIT)
+    result = codemode_result(session_on, cid)
+    assert json.loads(output_of(result)) == ["stop"] * 6
+    assert admissions == [3, 4, 5, 6, 7, 8]
+    assert sorted(paid.started) == ["0", "1", "2", "3", "4", "5"]
 
 
 WAITERS = (
@@ -822,13 +874,17 @@ text("ended")
 
 
 @needs_runtime
+@pytest.mark.parametrize("stage", ["before", "after"])
 @pytest.mark.parametrize("how", ENDS)
 def test_a_script_ending_before_the_admission_commit_admits_no_child(
-    session_on, tmp_path, monkeypatch, how
+    session_on, tmp_path, monkeypatch, how, stage
 ):
     """The worker passed the handoff (the call is scheduled) and the
     script ends before the admission's commit: the commit admits nothing,
-    so there is no child and no request."""
+    so there is no child and no request. Ending while the commit is
+    written (``after``: once it landed, before the child is started) the
+    child is admitted but never started, and the closing commit ends it:
+    no request either (review round 1)."""
     stopped = threading.Event()
     reached = threading.Event()
     real_stop = DurableNestedCalls.stop
@@ -837,8 +893,8 @@ def test_a_script_ending_before_the_admission_commit_admits_no_child(
         real_stop(self, event)
         stopped.set()
 
-    async def seam(stage: str, call_id: str) -> None:
-        if stage != "before" or not call_id.endswith("/c3"):
+    async def seam(seam_stage: str, call_id: str) -> None:
+        if seam_stage != stage or not call_id.endswith("/c3"):
             return
         reached.set()
         deadline = time.monotonic() + WAIT
@@ -848,6 +904,10 @@ def test_a_script_ending_before_the_admission_commit_admits_no_child(
 
     monkeypatch.setattr(DurableNestedCalls, "stop", stop)
     monkeypatch.setattr(tool_nested, "_admission_seam", seam)
+    if stage == "after":
+        # The handoff's own poll of the stop would cancel the call within
+        # its interval; slowed, only the check before the start is left.
+        monkeypatch.setattr(tool_nested, "_SIGNAL_POLL_SECONDS", 5.0)
     ending = Ending(session_on, how, reached.is_set)
     ending.install(monkeypatch)
     paid = Paid()
@@ -858,8 +918,12 @@ def test_a_script_ending_before_the_admission_commit_admits_no_child(
     finish(host, cid, how)
     assert reached.is_set() and stopped.is_set()
     assert paid.started == []
-    assert "c3" not in nested_keys(session_on)
-    assert paid_children(session_on) == []
+    if stage == "before":
+        assert "c3" not in nested_keys(session_on)
+        assert paid_children(session_on) == []
+    else:
+        (child,) = paid_children(session_on)
+        assert child["state"]["outcome"]["status"] == "aborted", child["state"]
     assert all(r["state"]["status"] == "terminal" for r in tool_rows(session_on))
 
 

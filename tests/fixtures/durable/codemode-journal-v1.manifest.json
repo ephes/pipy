@@ -23,12 +23,12 @@
     "src/pipy_harness/native/codemode/worker.py": "9866d8517f7f5501ab2db656b261adfe6773186ce3e5bf06cfe41d308d916288",
     "src/pipy_harness/native/durable/codemode_discovery.py": "07bcc0a40ea0163580c97c5187f50511fb49a9f1b65f37cb97477a66784d8df1",
     "src/pipy_harness/native/durable/codemode_docs.py": "b1270ef540368e29d8291d3bd0b3ce72e4ff333f425d485df8c7ae384bb81c49",
-    "src/pipy_harness/native/durable/codemode_journal.py": "bc1f4510ba4adda880aaf22195786420ed9eb33bd3c441c11f7792c0ad1f59a3",
+    "src/pipy_harness/native/durable/codemode_journal.py": "c393da44376beaa31cce284089a9a703a15cef01203d8b088b20f48bcb88093c",
     "src/pipy_harness/native/durable/codemode_model_tools.py": "168623d0cd935e8466b17e1b0bd80b73385ae6f8e490242989a627041a206721",
     "src/pipy_harness/native/durable/codemode_models.py": "691b6a28f3e62f91b722ccd9a3bd672cf745074857dc8f8a6225d23eae10233e",
     "src/pipy_harness/native/durable/codemode_output.py": "2c87096bbb80d28fb83849cf899a0deb2ec7b8aab288651e7b7877a224feadd8",
     "src/pipy_harness/native/durable/codemode_tool.py": "904b62f402b47e680e04a410656ce40dab6dd3437c9697e94f93c1a0afef78f9",
-    "src/pipy_harness/native/durable/tool_nested.py": "2aa8c3e33c4e2e5df57287c102e017ee145b97932e7ce2992e19eb310470093c",
+    "src/pipy_harness/native/durable/tool_nested.py": "cb9b10ac1ce118932c5e5f25b828eca1e4e8049be370743c09a724cfa84c56c1",
     "tests/durable/test_codemode_journal_fixture.py": "aa301a4aa070ee5eafe7667e2dc521cae7641e1d786830cf4cf7a62de2a48175",
     "tests/durable/test_durable_codemode_tool.py": "b27890602a5d6bdc0a44aa950ffb83a0ced0b3b4cd38e0271ff06e138677e1eb",
     "tests/fixtures/durable/codemode-journal-v1.expected.json": "4ae073977f081f723b071879353f5c14a7e7fefc05424860db7523c64b087a2e"
@@ -175,7 +175,7 @@
         "source": "packages/durable/src/codemode/codemode.ts",
         "text": "`models.*` catalog globals and internal `pi.codemode.*` tools (classify, generate images)."
       },
-      "native": "The fixture's tool has no model catalog, so no `models` globals; with `CodemodeToolOptions.models` the tool declares the three catalog reads (DE38a2). No internal tools (DE38b).",
+      "native": "The fixture's tool has no model catalog, so no `models` globals; with `CodemodeToolOptions.models` the tool declares the three catalog reads (DE38a2); with a model operations port as well, `models.classify` and `models.generate_images` as calls of the hidden tools the extension installs (DE38b5).",
       "owner": "DE38"
     },
     {
@@ -184,7 +184,7 @@
         "source": "packages/durable/test/codemode.test.ts",
         "text": "Nested calls run concurrently, so results may arrive out of call order (\"replays results in the order they arrived\")."
       },
-      "native": "Tool tasks run one at a time until after DE26, so a script's nested calls run in turn and the fixture has no out-of-order scenario; the journal still records delivery order.",
+      "native": "Tool tasks run one at a time until after DE26, so a script's nested tool calls run in turn (only its paid model calls run side by side, DE38b5) and the fixture has no out-of-order scenario; the journal still records delivery order.",
       "owner": "DE25e"
     }
   ]

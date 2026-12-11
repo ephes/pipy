@@ -1614,29 +1614,38 @@ pending = [models.generate_images.submit(painter, {"input": [...]}) for _ in ran
 - **Four at a time per script.** At most four paid calls of one attempt
   run (classify and generate_images share them, a reattaching replay
   too); the others wait in issue order and take the slot a finishing
-  call hands on, so no later call overtakes a waiter. Ordinary tools and
+  call hands on, so no later call overtakes a waiter, and they are
+  admitted in that order (one handoff at a time, each until its admission
+  passed), while their children run together. Ordinary tools and
   catalog reads never wait for a slot. A waiter that gets its slot after
   the script ended gives it back and admits nothing; the end wakes every
   waiter, whose row is then `cancelled`.
-- **Side by side.** The calling tool's nested calls run concurrently,
-  ordinary tools included (as in Pi):
-  the scheduler's owned drain starts each nested child it reserves as a
-  task of its own (end and seal checks at each reservation, the drain's
-  failure boundary around each child) and ends only when none runs; other
-  owned work still runs one at a time.
+- **Side by side.** The paid calls' children run concurrently: a nested
+  call handed over as a leaf (`execute(..., leaf=True)`, a tool that makes
+  no nested calls of its own) is started by the scheduler's owned drain
+  as a task of its own (end and seal checks at each reservation, the
+  drain's failure boundary around each child), and the drain ends only
+  when none runs. A script's ordinary nested tools and other owned work
+  still run one at a time (DE25e): a tool waiting for nested calls of its
+  own holds an executor thread, so running those side by side could use
+  up the threads their descendants need.
 - **The end of a script.** A paid call handed over before the script
   ended but whose admission commit comes after the end admits nothing:
   its admission checks the script's stop in its own commit, so no child
   is created and no request is sent (script end, timeout, host abort,
-  divergence). An ordinary tool call keeps the earlier rule: handed over
+  divergence). A stop that lands while the commit is written leaves the
+  child admitted but never started (checked again right before the
+  start), and the closing commit ends it: no request either. An ordinary
+  tool call keeps the earlier rule: handed over
   before the end, it is admitted and ended unrun by the closing commit.
   Children already running are ended by the closing commit and see their
   cancel.
 
 Tests: `tests/durable/test_de38b5_model_children.py` (Pi's hidden-call,
 failure, validation, eight-at-once and waiter cases through the real
-guest on Memory and SQLite; independent scripts; the end before
-admission and with running children four ways; SIGKILL between a child's
+guest on Memory and SQLite; independent scripts; admission in slot
+order; the end before and during admission and with running children
+four ways; SIGKILL between a child's
 admission and its settlement and inside a slot wait, reopened SQLite).
 See the
 [work order](specs/2026-12-09-durable-de38-slices.md#de38b5-decisions-2026-12-11).
