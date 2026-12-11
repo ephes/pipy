@@ -52,7 +52,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from pipy_harness.durable_codemode import CodemodeChoice
+from pipy_harness.durable_codemode import CodemodeChoice, runtime_available
 from pipy_harness.durable_host_agent import HostAgent, McpOffer, open_host_agent
 from pipy_harness.native.durable.prompt import PromptSection
 from pipy_harness.native.durable.tool_execution import (
@@ -328,14 +328,17 @@ class _Selector:
                 self._suffix,
             )
         reachable = declared | loadable
-        if codemode:
+        scripted = {
+            n
+            for n, port in offer.resource_ports.items()
+            if n in kept and port.definition.exposure in ("codemode", "deferred")
+        }
+        if codemode and scripted and runtime_available(lambda _text: None):
             # Scripts call every registered code-mode or deferred tool the
-            # filters keep, the resource tools too (Pi ``_getCallableTools``).
-            reachable |= {
-                n
-                for n, port in offer.resource_ports.items()
-                if n in kept and port.definition.exposure in ("codemode", "deferred")
-            }
+            # filters keep, the resource tools too (Pi ``_getCallableTools``),
+            # once code mode runs (without the runtime the host installs
+            # none and reports it).
+            reachable |= scripted
         if {n for n in offer.resource_ports if n in reachable and n not in others}:
             # The ordinary session offers them; the durable binding has no
             # registry form for them, so dropping them would change the

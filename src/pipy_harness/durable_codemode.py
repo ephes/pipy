@@ -82,11 +82,14 @@ def model_services(
     from pipy_harness.native.catalog_types import TypedModelCatalog
     from pipy_harness.native.model_operation_hosts import host_model_operations
 
-    state = ProviderCatalogState(
-        env=dict(os.environ),
-        runtime_api_key=api_key or None,
-        runtime_api_key_provider=api_key_provider,
-    )
+    state = ProviderCatalogState(env=dict(os.environ), runtime_api_key=api_key or None)
+    if api_key and api_key_provider:
+        # The catalog's spelling of the provider, as the session resolves
+        # its startup row (provider names match without case).
+        rows = state.models_for(api_key_provider)
+        state.runtime_api_key_provider = (
+            rows[0].provider_name if rows else api_key_provider
+        )
     return TypedModelCatalog(state), host_model_operations(state)
 
 

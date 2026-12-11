@@ -1435,10 +1435,11 @@ exposure (`McpToolPort.mcp_exposure`). Decisions the worker took:
    not install it (DE44l's no-probe rule for patterns stays; limit 1).
 2. **The host's services by default, injected in tests.** `model_services`
    builds `TypedModelCatalog` and `host_model_operations` over one
-   `ProviderCatalogState` of the process environment and the session's
-   runtime key for its provider (`--api-key` for the starting provider,
-   as `headless_profile`; an SDK profile's key for the profile's
-   provider) when the unit is installed (DE38a2 decision 1, DE38b1
+   `ProviderCatalogState` of the process environment and `--api-key` for
+   the starting provider (the catalog's spelling of its name, as the
+   ordinary session binds the key to its resolved selection; the SDK
+   profile's key is not passed: its endpoint is the caller's) when the
+   unit is installed (DE38a2 decision 1, DE38b1
    decision 1); with `models` off nothing is built. Tests replace the
    function: no live call.
 3. **Workspace precedence, reported, nothing partial.** A tool named
@@ -1472,7 +1473,8 @@ exposure (`McpToolPort.mcp_exposure`). Decisions the worker took:
    ordinary routes also keep the tools the ordinary filters keep
    registered that only scripts reach (`codemode` exposure, deferred
    tools without `tool_search`); MCP resource tools scripts could call
-   refuse `mcp_resources`. A code-mode MCP tool the ordinary
+   refuse `mcp_resources` when the runtime probe passes (without it no
+   script runs). A code-mode MCP tool the ordinary
    `tool_search` could load (Pi `searchAndLoad` loads `codemode` and
    `deferred` tools) is bound deferred, with or without the unit, so the
    durable `tool_search` loads it too; an extension's such tool still
@@ -1512,7 +1514,7 @@ process; the real guest where a script runs).
 | instructions track the option | the models-on/off tests (`MODELS_LINE` in the declared description) |
 | incompatible saved catalog | `test_a_store_bound_with_codemode_refuses_another_catalog` |
 | `codemode.mode: "only"` | `test_codemode_mode_only_refuses_by_name`, `test_the_sdk_refuses_codemode_mode_only` |
-| runtime key, search beside code mode, resource tools (review round 1) | `test_the_scripts_models_get_the_runtime_key_of_its_provider`, `test_tool_search_loads_code_mode_tools_beside_codemode`, `test_code_mode_resource_tools_refuse_with_codemode`, `test_code_mode_tools_tool_search_could_load_bind_deferred` (`test_ordinary_extension_catalog.py`) |
+| runtime key, search beside code mode, resource tools (review rounds 1, 2) | `test_the_scripts_models_get_the_runtime_key_of_its_provider`, `test_the_runtime_key_follows_the_catalogs_provider_spelling`, `test_a_missing_runtime_does_not_refuse_script_only_resources`, `test_tool_search_loads_code_mode_tools_beside_codemode`, `test_code_mode_resource_tools_refuse_with_codemode`, `test_code_mode_tools_tool_search_could_load_bind_deferred` (`test_ordinary_extension_catalog.py`) |
 
 *Review round 1 (gpt-6.2-sol, base 9ef8b451): 1 Critical, 3 Warning,
 all accepted.* Repairs, each with a test failing on the round-0 commit:
@@ -1525,6 +1527,17 @@ search can load the code-mode tool; such MCP tools are bound deferred
 they refuse `mcp_resources`. (4) the execution assertion of the
 auto-enable test uses `real_runtime_skip_reason()`.
 
+*Review round 2 (gpt-6.2-sol, base 08bb6f18): 2 Critical, 2 Warning,
+all accepted.* Repairs, each with a test failing on the round-1 commit:
+(1) the SDK gave the profile's runtime key to the scripts for the
+profile's provider name, so a key for a caller's gateway could reach
+the catalog's endpoint of that name; the SDK passes no key (limit 5).
+(2) `--api-key` was bound to the provider as spelled on the command
+line, while the catalog matches names exactly; it is bound to the
+catalog's spelling. (3) the resource check counted script reach before
+the runtime probe, so a missing runtime refused; it probes first.
+(4) the CHANGELOG names the searchable code-mode MCP tools.
+
 Limits: (1) a `--tools` pattern (`*`) that keeps `codemode` does not
 install it, where the ordinary session would after its probe (DE44l's
 rule; DE44h keeps it as a named difference); (2) `codemode.mode:
@@ -1533,8 +1546,8 @@ only for a code-mode MCP server and keep their DE44l limit 5 (with an
 agent the built-in tools are not offered, so scripts there reach the
 extension and MCP tools only); (4) the runtime probe runs once per host
 open (cached by the self-test); (5) the SDK's scripts read the process
-environment and default auth store with the profile's runtime key, not
-the profile's own `env` or `auth_path`.
+environment and default auth store, not the profile's `env`,
+`auth_path` or runtime key.
 
 ## Review decisions
 

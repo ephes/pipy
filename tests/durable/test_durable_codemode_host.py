@@ -684,16 +684,52 @@ def test_tool_search_loads_code_mode_tools_beside_codemode(
     assert server_calls(ordinary) == [("coded", {"x": 1})]
 
 
-def test_code_mode_resource_tools_refuse_with_codemode(ordinary, monkeypatch, services):
-    """A code-mode server with resources and ``autoEnableCodemode``: scripts
-    could call the resource tools, which have no registry form, so the
-    route refuses instead of dropping them (review round 1)."""
-    _mcp_config(ordinary, entry={"exposure": "codemode"}, autoEnableCodemode=True)
-    scenario = ordinary / "srv-scenario.json"
+def test_the_runtime_key_follows_the_catalogs_provider_spelling(ordinary, monkeypatch):
+    """``--native-provider OpenAI`` selects the ``openai`` rows; the key
+    is bound to the catalog's spelling, as the session binds it to its
+    resolved selection (review round 2)."""
+    from pipy_harness.native import catalog_types, model_operation_hosts
+
+    states: list[Any] = []
+    monkeypatch.setattr(catalog_types, "TypedModelCatalog", states.append)
+    monkeypatch.setattr(model_operation_hosts, "host_model_operations", repr)
+    durable_codemode.model_services("fixture-runtime-key", "OpenAI")
+    (state,) = states
+    assert state.runtime_api_key_for("openai") == "fixture-runtime-key"
+    assert state.runtime_api_key_for("anthropic") is None
+
+
+def _resource_server(root: Path) -> None:
+    """``srv`` behind code mode, with one resource, auto-enabled."""
+    _mcp_config(root, entry={"exposure": "codemode"}, autoEnableCodemode=True)
+    scenario = root / "srv-scenario.json"
     body = json.loads(scenario.read_text())
     body["resources"] = [{"uri": "file:///a.txt", "name": "a"}]
     body["capabilities"] = {"tools": {}, "resources": {}}
     scenario.write_text(json.dumps(body))
+
+
+def test_a_missing_runtime_does_not_refuse_script_only_resources(
+    ordinary, monkeypatch, services
+):
+    """Without the runtime no code mode is installed, so the resource tools
+    only scripts could call are unreachable, as in the ordinary session:
+    nothing refuses (review round 2)."""
+    _resource_server(ordinary)
+    unavailable(monkeypatch)
+    headless(ordinary, monkeypatch, "text(1)")
+    code, streams = run(monkeypatch, ordinary, "-p", "--no-session", "hi")
+    assert code == 0, streams.stderr
+    assert "codemode unavailable" in streams.stderr
+    assert "codemode" not in declared(bodies(ordinary)[0])
+    assert services.bound == []
+
+
+def test_code_mode_resource_tools_refuse_with_codemode(ordinary, monkeypatch, services):
+    """A code-mode server with resources and ``autoEnableCodemode``: scripts
+    could call the resource tools, which have no registry form, so the
+    route refuses instead of dropping them (review round 1)."""
+    _resource_server(ordinary)
     headless(ordinary, monkeypatch, "text(1)")
     code, streams = run(monkeypatch, ordinary, "-p", "--no-session", "hi")
     assert code == 2 and "mcp_resources is not supported" in streams.stderr
@@ -816,8 +852,9 @@ def test_the_sdk_codemode_option_with_models_off(ordinary, monkeypatch, services
     assert services.bound == []
     on = sdk_declared(ordinary, monkeypatch, codemode=CodemodeOptions())
     assert MODELS_LINE in on["codemode"]
-    # The profile's runtime key, for the profile's provider (round 1).
-    assert services.bound == [("fixture-key", SPEC.provider_name)]
+    # Never the profile's runtime key: its endpoint is the caller's, the
+    # scripts resolve theirs from the catalog (review round 2).
+    assert services.bound == [(None, None)]
 
 
 def test_the_sdk_without_the_codemode_option_binds_none(

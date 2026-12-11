@@ -202,15 +202,15 @@ def sdk_catalog(
     suffix: str,
     settings: SettingsManager | None = None,
     codemode: object = None,
-    profile: DurableProviderProfile | None = None,
 ) -> OrdinaryCatalog:
     """The ordinary SDK's catalog (DE44l): the built-in registrations as
     given (``None``: the production tools under ``defaultTools``), the
     extensions the ordinary SDK activates under ``settings`` (without them
     the global ones; the project is untrusted, DE44m), with ``mcp`` its
     MCP servers and with ``codemode`` (``CodemodeOptions``) durable code
-    mode where the ordinary SDK registers its code mode (DE38c1), whose
-    ``models`` use the ``profile``'s runtime key for its provider."""
+    mode where the ordinary SDK registers its code mode (DE38c1). The
+    scripts' ``models`` never get the profile's runtime key: the profile's
+    endpoint is the caller's, the scripts resolve theirs from the catalog."""
     from pipy_harness.native.resource_loading import RuntimeResourceOptions
     from pipy_harness.native.session_builtins import CodemodeOptions
     from pipy_harness.native.tool_capabilities import ToolFilterOptions
@@ -238,9 +238,6 @@ def sdk_catalog(
         mcp_options=mcp if isinstance(mcp, McpOptions) else None,
         offer_tool_search=False,
         codemode=codemode if isinstance(codemode, CodemodeOptions) else None,
-        runtime_key=(None, None)
-        if profile is None
-        else (profile._driver.runtime_api_key, profile._driver.spec.provider_name),
     )
     catalog.settings = settings
     return catalog
@@ -922,7 +919,7 @@ def create_ephemeral(
     )
     manager = settings if isinstance(settings, SettingsManager) else None
     catalog = sdk_catalog(
-        workspace, registrations, resources, mcp, _CREATE, manager, codemode, profile
+        workspace, registrations, resources, mcp, _CREATE, manager, codemode
     )
     profile = settings_images(profile, catalog)
     try:
@@ -1027,7 +1024,7 @@ def open_store(
     manager = settings if isinstance(settings, SettingsManager) else None
     if catalog is None:
         catalog = sdk_catalog(
-            workspace, registrations, resources, mcp, _OPEN, manager, codemode, profile
+            workspace, registrations, resources, mcp, _OPEN, manager, codemode
         )
     profile = settings_images(profile, catalog)
     try:
