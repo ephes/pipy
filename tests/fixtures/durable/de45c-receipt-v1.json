@@ -81,13 +81,12 @@
     },
     {
       "id": "DE45c-R2",
-      "status": "open",
+      "status": "repaired",
       "rows": [
         "P18",
         "P19"
       ],
       "scope": "U61: Usage.cost.totalFromProvider, the LiteLLM overflow pattern, the Zhipu non-retryable usage-limit error, layered SDK retry counts; tool usage settlement",
-      "status": "repaired",
       "commits": [
         "4d889ecaebef44b9911aefa70901c92cb660623e",
         "6bb406ad49d84b74e1ead5af6874ada416b0ea55",
@@ -99,22 +98,20 @@
     },
     {
       "id": "DE45c-R3",
-      "status": "open",
+      "status": "landed",
       "rows": [
         "P20"
       ],
       "scope": "U49: pi-schema coercion and validation wording",
-      "status": "landed",
       "evidence": "test_de45c_tool_arguments (137 cases captured from the pin; durable tool tasks on Memory and SQLite)"
     },
     {
       "id": "DE45c-R4",
-      "status": "open",
+      "status": "landed",
       "rows": [
         "P25"
       ],
       "scope": "U45: afterTool on abort results; U47 compaction exclusion evidence",
-      "status": "landed",
       "evidence": "test_de45c_abort_hooks (aborted calls before and while they run, nested calls, the restart limit, a compaction request; Memory and SQLite)"
     },
     {

@@ -120,6 +120,19 @@ def _is_ancestor(older: str, newer: str) -> bool:
     return found.returncode == 0
 
 
+def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    keys = [key for key, _ in pairs]
+    assert len(keys) == len(set(keys)), keys
+    return dict(pairs)
+
+
+def test_receipt_has_no_duplicate_keys():
+    # A JSON object with a repeated key loads as its last value here and as
+    # its first or not at all elsewhere; a line merge of two receipts can
+    # leave one, as the DE45c-R2/R3/R4 status fields once did.
+    json.loads(RECEIPT.read_text(), object_pairs_hook=_unique_keys)
+
+
 def test_rows_are_exactly_the_de45c_rows_of_the_inventory():
     expected = [p["id"] for p in INVENTORY_VALUE["parity"] if p["slice"] == "DE45c"]
     assert [row["id"] for row in RECEIPT_VALUE["rows"]] == expected

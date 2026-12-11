@@ -224,10 +224,11 @@ DE45b audited P01–P13 and P29 against the pin: every Pi phase passes after
 a repair of the task-runtime harness, and the admission cuts recover the
 same state on SQLite and portable JSONL.
 DE45c audited P14–P26 and P30–P32: after DE45c-R1 repaired the headless,
-details and reporting harnesses (their three Pi phases pass), six rows hold
-and ten stay open with owned gaps (U61, U49, afterTool on abort results,
-overlapping parallel tools, the pending live path), and the effect cuts
-after the intent and after the receipt recover on SQLite and JSONL.
+details and reporting harnesses (their three Pi phases pass), six rows held
+and ten stayed open with owned gaps at that point (U61, U49, afterTool on
+abort results, overlapping parallel tools, the pending live path), and the
+effect cuts after the intent and after the receipt recover on SQLite and
+JSONL.
 DE45c-R2 repaired P18/P19's behaviour gaps: pi-ai 1.5.0's U61 classifiers
 (labelled at the HTTP edge), retries counted at the transport, provider-
 reported cost totals and tool usage settled into `pi.usage.tools`; inner
@@ -235,7 +236,9 @@ SDK retries and extension-tool usage stay open as DE45c-R5.
 DE45c-R3 closes P20: tool arguments are coerced and refused as pi-schema
 does. DE45c-R4 closes P25: a tool task's abort settles its result through
 `afterTool`, and `beforeProviderRequest` stays off compaction requests.
-Eight of the sixteen rows now hold and eight stay open.
+Eight of the sixteen rows now hold; eight stay open (inner SDK retries and
+extension-tool usage with DE45c-R5, overlapping parallel tools, nested-call
+usage, the pending live path and DE45h's evidence).
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md)
 DE45a2 recorded same-host baselines on the pre-switch build for the budget
 cells without an absolute ceiling (DE27f write tail, DE28f publication,
