@@ -315,9 +315,11 @@ and the settings and trust of that start, and the `--tool-budget`
 continuing one (Pi's `configure` with `instructions` and `maxTurns`); an
 equal start writes nothing, and a run seeded before keeps the prompt it
 was seeded with. A migrated store (DE41) stores the start with its first
-admission, which seeds the imported history, so it stays unwritten (and
-reversible) until then; one whose imported history cannot be seeded
-stores none. A prompt `/name` that a skill, prompt template
+admission, which seeds the imported history, so opening it with only a
+start leaves it unwritten and reversible (a model or settings change
+before that admission still writes at once, and a model change then
+stores the pending start with it); one whose imported history cannot be
+seeded stores none. A prompt `/name` that a skill, prompt template
 (`--prompt-template`, discovered templates) or custom command claims is
 expanded, and the expansion is the stored input, as in the ordinary run;
 other text is sent as it is. `--api-key` is the starting model's runtime

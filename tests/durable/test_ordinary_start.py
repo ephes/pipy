@@ -1438,10 +1438,12 @@ def test_pending_starts_merge_before_the_seed(tmp_path, second):
         assert stops(path)["budget"] == budget
 
 
-def test_a_scheduler_opened_before_the_seed_follows_the_start(tmp_path):
+@pytest.mark.parametrize("start", ["prompt", "budget", "none"])
+def test_a_scheduler_opened_before_the_seed_follows_the_start(tmp_path, start):
     """A refused retry opens the scheduler before an import's seeding
-    admission; that admission stores the start, and the scheduler takes
-    the new header before the run instead of refusing ``incompatible``."""
+    admission; that admission seeds the header (and stores any start),
+    and the scheduler takes the new header before the run instead of
+    refusing ``incompatible`` (review rounds 5, 6)."""
     import asyncio
 
     import test_legacy_seed as legacy
@@ -1465,10 +1467,96 @@ def test_a_scheduler_opened_before_the_seed_follows_the_start(tmp_path):
             with pytest.raises(sdk.DurableProductError):
                 await product.authorize_retry(99, nonce=NONCE)
             assert product._scheduler is not None
-            await product.configure(system_prompt="Followed preamble.")
+            if start == "prompt":
+                await product.configure(system_prompt="Followed preamble.")
+            elif start == "budget":
+                await product.configure(tool_budget=budget + 1)
             await product.submit("after")
             result = await product.resume()
             assert texts(result.completed)[-2:] == ["after", "done"]
 
+    budget = stops(path)["budget"]
     asyncio.run(asyncio.wait_for(run(), 30))
-    assert wire.calls[0][1]["body"]["messages"][0]["content"] == "Followed preamble."
+    messages = wire.calls[0][1]["body"]["messages"]
+    systems = [m["content"] for m in messages if m["role"] == "system"]
+    assert (systems == ["Followed preamble."]) is (start == "prompt")
+    assert stops(path)["budget"] == budget + (start == "budget")
+
+
+# -- review round 6 ---------------------------------------------------------------
+
+
+def test_a_model_change_takes_the_pending_start(tmp_path):
+    """A model change on an import not yet seeded writes at once, with the
+    pending start under its own fields; the seeding admission restores no
+    earlier pending value."""
+    import asyncio
+    from dataclasses import replace
+
+    import test_legacy_seed as legacy
+    from test_product_configure import make_profile
+
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import AgentAssistantMessage
+
+    _source, workspace, path = _migrated(
+        tmp_path,
+        AgentUserMessage(ProductContent("legacy question")),
+        AgentAssistantMessage(ProductContent("legacy answer")),
+    )
+    other = replace(legacy.IMAGE_SPEC, model_id="gpt-other", display_name="Other")
+    wire = Wire()
+    budget = stops(path)["budget"]
+
+    async def run():
+        async with await sdk.open_durable_product_session(
+            path, workspace=workspace, profile=legacy.profile(tmp_path, wire), tools={}
+        ) as product:
+            await product.configure(system_prompt="Pending A.", tool_budget=budget + 1)
+            await product.configure(
+                profile=make_profile(tmp_path, wire, other),
+                system_prompt="Model B.",
+                tool_budget=budget + 2,
+            )
+            await product.submit("after")
+            await product.resume()
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+    body = wire.calls[0][1]["body"]
+    systems = [m["content"] for m in body["messages"] if m["role"] == "system"]
+    assert systems == ["Model B."] and body["model"] == "gpt-other"
+    assert stops(path)["budget"] == budget + 2
+
+
+def test_a_model_change_keeps_a_pending_prompt_it_does_not_name(tmp_path):
+    """The pending fields a model change does not name are its start's."""
+    import asyncio
+    from dataclasses import replace
+
+    import test_legacy_seed as legacy
+    from test_product_configure import make_profile
+
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import AgentAssistantMessage
+
+    _source, workspace, path = _migrated(
+        tmp_path,
+        AgentUserMessage(ProductContent("legacy question")),
+        AgentAssistantMessage(ProductContent("legacy answer")),
+    )
+    other = replace(legacy.IMAGE_SPEC, model_id="gpt-other", display_name="Other")
+    wire = Wire()
+
+    async def run():
+        async with await sdk.open_durable_product_session(
+            path, workspace=workspace, profile=legacy.profile(tmp_path, wire), tools={}
+        ) as product:
+            await product.configure(system_prompt="Pending A.")
+            await product.configure(profile=make_profile(tmp_path, wire, other))
+            await product.submit("after")
+            await product.resume()
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+    body = wire.calls[0][1]["body"]
+    systems = [m["content"] for m in body["messages"] if m["role"] == "system"]
+    assert systems == ["Pending A."] and body["model"] == "gpt-other"

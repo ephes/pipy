@@ -3,10 +3,10 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "7aae2b8b47e6f65e9d6f10a929dcb133646efa86abaa2d7a0a0665c18ccf8f98"
+    "canonical-checkpoint": "04e5752068ec3a1ad861ca8a5c2712d8da33b3a21251c1ee544bbf6a87cd9d23"
   },
   "closure": {
-    "CHANGELOG.md": "6d28c0aa02fbfb404722148de203ccfe413da14a047e91ddb31fcb9590d4cf25",
+    "CHANGELOG.md": "1070b2daa7c61cb5c29ab47771b97f42d26bfe512e92fa0bbfff221e21d11109",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-canonical-codec.md": "6c8e0e3b117c9b26defa3638ac9edf6913157bc0434b05d6ca8963e07ca4642f",
@@ -57,7 +57,7 @@
     "src/pipy_harness/durable_cli.py": "66788c694821c5f3f007fbf8e1a04b45afefbc44b8b59c9ba98ff07db0676ec8",
     "src/pipy_harness/durable_host_agent.py": "cf1751d179d6b53bcd801b67752de235398b73ed3689696e2379265b8c51959a",
     "src/pipy_harness/durable_migrate.py": "da0ecdfc28f02fe9a208cc6f931936828201312b9559c9df0dcb46b352d393b4",
-    "src/pipy_harness/durable_product_api.py": "a72c62859c86f5150d4f0d787ebf23ffb275dac5d76acfaf87336abd264b2857",
+    "src/pipy_harness/durable_product_api.py": "1557fe04c267c3ea4d289a749b7eb04b82a3ddbd20d008b262c9acd646485509",
     "src/pipy_harness/durable_rpc.py": "2da70ca86c39bfcae4a85a3aa90967d9c73087eace77725751c258e0e351db67",
     "src/pipy_harness/durable_rpc_settings.py": "417626f29eed49844f2db8992c15c9face57c97a6b0b2cd753587b7fefa11e5b",
     "src/pipy_harness/durable_rpc_viewer.py": "906f59369d22c730117a7ab731990105e13f95779c6c2a194ec119f09fad31fc",

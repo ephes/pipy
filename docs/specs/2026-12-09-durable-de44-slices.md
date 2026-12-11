@@ -2160,6 +2160,15 @@ no diagnostic). Worker decisions (DE44m):
   model change written before an import's first admission also make it
   unreversible, but that is DE43c5's `configure`, unchanged here; no
   ordinary route configures them at open (limit 4).
+- *Review round 6 (gpt-6.2-sol): 2 Critical, 1 Warning, all accepted*,
+  each Critical with a test that fails on the round-5 repair commit: (1)
+  the seeding admission always changes the header (`legacy_seed`), so a
+  scheduler opened before it is rebound at the next run whenever the
+  store was seeded, not only after a prompt change. (2) a model change
+  on an import not yet seeded wrote its own start and left the pending
+  one for the seeding admission to restore; it writes at once (limit 4),
+  so it takes the pending fields under its own and clears them. (3)
+  docs: reversibility holds for an open with only a start.
 - *Limits (documented, not handled).*
   1. A retry (`authorize_retry`) of a run seeded before a prompt change
      refuses `incompatible`, as after a model change (DE43c5): the
