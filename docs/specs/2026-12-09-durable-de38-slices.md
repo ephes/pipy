@@ -1435,9 +1435,12 @@ exposure (`McpToolPort.mcp_exposure`). Decisions the worker took:
    not install it (DE44l's no-probe rule for patterns stays; limit 1).
 2. **The host's services by default, injected in tests.** `model_services`
    builds `TypedModelCatalog` and `host_model_operations` over one
-   `ProviderCatalogState` of the process environment when the unit is
-   installed (DE38a2 decision 1, DE38b1 decision 1); with `models` off
-   nothing is built. Tests replace the function: no live call.
+   `ProviderCatalogState` of the process environment and the session's
+   runtime key for its provider (`--api-key` for the starting provider,
+   as `headless_profile`; an SDK profile's key for the profile's
+   provider) when the unit is installed (DE38a2 decision 1, DE38b1
+   decision 1); with `models` off nothing is built. Tests replace the
+   function: no live call.
 3. **Workspace precedence, reported, nothing partial.** A tool named
    `codemode` or one of the two internal names, or an extension named
    `codemode` (which `Registry.install` would replace), keeps its place;
@@ -1468,7 +1471,12 @@ exposure (`McpToolPort.mcp_exposure`). Decisions the worker took:
 7. **Code-mode and deferred tools for scripts.** With the unit, the
    ordinary routes also keep the tools the ordinary filters keep
    registered that only scripts reach (`codemode` exposure, deferred
-   tools without `tool_search`). The ordinary system prompt lists the
+   tools without `tool_search`); MCP resource tools scripts could call
+   refuse `mcp_resources`. A code-mode MCP tool the ordinary
+   `tool_search` could load (Pi `searchAndLoad` loads `codemode` and
+   `deferred` tools) is bound deferred, with or without the unit, so the
+   durable `tool_search` loads it too; an extension's such tool still
+   refuses `codemode`. The ordinary system prompt lists the
    ordinary `codemode` port (`CodemodeTool`), as the ordinary session
    lists its built-in.
 8. **The port keeps its MCP exposure.** `McpToolPort.mcp_exposure` is the
@@ -1504,8 +1512,18 @@ process; the real guest where a script runs).
 | instructions track the option | the models-on/off tests (`MODELS_LINE` in the declared description) |
 | incompatible saved catalog | `test_a_store_bound_with_codemode_refuses_another_catalog` |
 | `codemode.mode: "only"` | `test_codemode_mode_only_refuses_by_name`, `test_the_sdk_refuses_codemode_mode_only` |
+| runtime key, search beside code mode, resource tools (review round 1) | `test_the_scripts_models_get_the_runtime_key_of_its_provider`, `test_tool_search_loads_code_mode_tools_beside_codemode`, `test_code_mode_resource_tools_refuse_with_codemode`, `test_code_mode_tools_tool_search_could_load_bind_deferred` (`test_ordinary_extension_catalog.py`) |
 
-Review: see below.
+*Review round 1 (gpt-6.2-sol, base 9ef8b451): 1 Critical, 3 Warning,
+all accepted.* Repairs, each with a test failing on the round-0 commit:
+(1) the scripts' catalog and paid calls ignored the session's scoped
+runtime key (`--api-key`, the SDK profile's); `CodemodeChoice` carries
+it (not shown) to `model_services`. (2) a deferred server beside a
+code-mode tool with `autoEnableCodemode` refused, since the ordinary
+search can load the code-mode tool; such MCP tools are bound deferred
+(decision 7). (3) resource tools only scripts could call were dropped;
+they refuse `mcp_resources`. (4) the execution assertion of the
+auto-enable test uses `real_runtime_skip_reason()`.
 
 Limits: (1) a `--tools` pattern (`*`) that keeps `codemode` does not
 install it, where the ordinary session would after its probe (DE44l's
@@ -1514,7 +1532,9 @@ rule; DE44h keeps it as a named difference); (2) `codemode.mode:
 only for a code-mode MCP server and keep their DE44l limit 5 (with an
 agent the built-in tools are not offered, so scripts there reach the
 extension and MCP tools only); (4) the runtime probe runs once per host
-open (cached by the self-test).
+open (cached by the self-test); (5) the SDK's scripts read the process
+environment and default auth store with the profile's runtime key, not
+the profile's own `env` or `auth_path`.
 
 ## Review decisions
 

@@ -124,10 +124,16 @@ def cli_catalog(
     (``-e``, ``-ne``, ``--no-mcp``, extension flags) and ``settings``."""
     from pipy_harness.cli import (
         _resource_options_from_args,
+        _settings_str,
         _tool_filter_options_from_args,
     )
     from pipy_harness.native.session_builtins import CodemodeOptions
 
+    # ``--api-key`` belongs to the starting provider, as in the provider
+    # profile (``headless_durable.headless_profile``).
+    provider = getattr(args, "native_provider", None) or _settings_str(
+        settings.merged_file_settings(), "defaultProvider"
+    )
     catalog = bind_catalog(
         workspace,
         settings,
@@ -138,6 +144,7 @@ def cli_catalog(
         offer_tool_search=True,
         # The command line offers code mode under its settings.
         codemode=CodemodeOptions(),
+        runtime_key=(getattr(args, "api_key", None), provider),
     )
     catalog.settings = settings
     return catalog
@@ -156,6 +163,7 @@ def bind_catalog(
     notify: Callable[[str], None] | None = None,
     offer_tool_search: bool,
     codemode: CodemodeOptions | None = None,
+    runtime_key: tuple[str | None, str | None] = (None, None),
 ) -> OrdinaryCatalog:
     """Activate the extensions and start the MCP servers the ordinary
     session would, and bind the tools its selection offers.
@@ -166,7 +174,9 @@ def bind_catalog(
     whether MCP starts (the SDK's ``mcp`` argument). ``offer_tool_search``
     says whether the ordinary session offers ``tool_search``; ``codemode``
     whether it offers code mode, and with which options (``None``: it
-    does not, as the ordinary SDK without its ``codemode`` option)."""
+    does not, as the ordinary SDK without its ``codemode`` option);
+    ``runtime_key`` is the session's runtime key and its provider, which
+    the scripts' ``models`` use as the session does."""
     registrations = dict(builtin_registrations() if builtins is None else builtins)
     if options.no_tools:
         # Nothing is registered: the extensions still activate (their hooks
@@ -199,7 +209,7 @@ def bind_catalog(
         mcp_extension=MCP_EXTENSION,
         codemode=None
         if codemode is None
-        else CodemodeChoice(codemode.models, codemode.inline_budget),
+        else CodemodeChoice(codemode.models, codemode.inline_budget, *runtime_key),
     )
     try:
         _refuse_hooks(host, suffix)
@@ -250,7 +260,7 @@ class _Selector:
         self,
         groups: list[tuple[str, tuple[DurableTool, ...]]],
         offer: McpOffer,
-    ) -> tuple[frozenset[str], bool | None, bool]:
+    ) -> tuple[frozenset[str], bool | None, bool, frozenset[str]]:
         workspace, settings, options, resources = self._inputs
         found = (*[t for _, tools in groups for t in tools], *offer.tools)
         owned = {name: r.port for name, r in self._registrations.items()}
@@ -318,6 +328,14 @@ class _Selector:
                 self._suffix,
             )
         reachable = declared | loadable
+        if codemode:
+            # Scripts call every registered code-mode or deferred tool the
+            # filters keep, the resource tools too (Pi ``_getCallableTools``).
+            reachable |= {
+                n
+                for n, port in offer.resource_ports.items()
+                if n in kept and port.definition.exposure in ("codemode", "deferred")
+            }
         if {n for n in offer.resource_ports if n in reachable and n not in others}:
             # The ordinary session offers them; the durable binding has no
             # registry form for them, so dropping them would change the
@@ -331,18 +349,26 @@ class _Selector:
             )
         # A tool the model calls directly is kept when declared, one
         # ``tool_search`` can load when the binding can load it too (a
-        # deferred tool); a code-mode tool it could load refuses, since the
-        # binding has no search route for it.
+        # deferred tool). A code-mode MCP tool the ordinary search can load
+        # is bound deferred, so the durable ``tool_search`` loads it as the
+        # ordinary one does (scripts still call it); an extension's
+        # code-mode tool it could load refuses, since the binding has no
+        # search route for it.
+        searchable = frozenset(
+            t.name
+            for t in offer.tools
+            if not (t.deferred or _direct(t)) and t.name in loadable
+        )
         reached = {
             t.name
             for t in found
             if (t.name in declared if _direct(t) else t.deferred and t.name in loadable)
-        }
+        } | searchable
         unreached = loadable - reached - owned.keys()
         if unreached:
             raise _refuse(
                 "codemode",
-                "tool_search could load code-mode tools ("
+                "tool_search could load extension code-mode tools ("
                 + ", ".join(sorted(unreached))
                 + "), which the durable tool_search cannot load; exclude them "
                 "with --exclude-tools",
@@ -352,7 +378,7 @@ class _Selector:
             # Scripts reach every tool the filters keep registered.
             reached |= {t.name for t in found if not _direct(t) and t.name in kept}
         self.declared = declared
-        return frozenset(reached), search, codemode
+        return frozenset(reached), search, codemode, searchable
 
     def _wants_codemode(self, offer: McpOffer, others: Collection[str]) -> bool:
         """Whether the ordinary session registers its built-in ``codemode``

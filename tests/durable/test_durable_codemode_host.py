@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from codemode_driver import REAL_RUNTIME
+from codemode_driver import REAL_RUNTIME, real_runtime_skip_reason
 from generation_support import SPEC
 from test_codemode_model_calls import BOOL_QUESTION, setup
 from test_durable_codemode_tool import needs_runtime, runtime_paths
@@ -166,12 +166,13 @@ def absent_everywhere(root: Path) -> None:
 
 @pytest.fixture
 def services(monkeypatch):
-    """The injected catalog and operations (fake transports, counted)."""
+    """The injected catalog and operations (fake transports, counted; each
+    binding records the runtime key and provider it was given)."""
     found = setup()
-    calls: list[int] = []
+    calls: list[tuple[str | None, str | None]] = []
 
-    def model_services():
-        calls.append(1)
+    def model_services(api_key=None, api_key_provider=None):
+        calls.append((api_key, api_key_provider))
         return found.catalog, found.operations
 
     monkeypatch.setattr(durable_codemode, "model_services", model_services)
@@ -251,7 +252,8 @@ def test_a_code_mode_server_installs_the_unit_with_its_model_tools(host_root, se
         assert tools["codemode"].callers == ("model",)
         # The public instructions describe ``models`` with the option on.
         assert MODELS_LINE in tools["codemode"].definition.description
-        assert services.bound == [1]
+        # An explicit host has no runtime key.
+        assert services.bound == [(None, None)]
     finally:
         agent.close()
     assert notes == [] or all("codemode" not in n for n in notes)
@@ -576,8 +578,132 @@ def test_a_code_mode_server_auto_enables_codemode(ordinary, monkeypatch, service
     first = declared(bodies(ordinary)[0])
     assert "codemode" in first and "mcp__srv__coded" not in first
     assert "greet" in first and "mcp__srv__echo" in first
-    if REAL_RUNTIME.is_dir():
+    if real_runtime_skip_reason() is None:
         assert server_calls(ordinary) == [("coded", {"x": 1})]
+
+
+def test_the_scripts_models_get_the_runtime_key_of_its_provider(
+    ordinary, monkeypatch, services
+):
+    """``--api-key`` is the starting provider's runtime key: the scripts'
+    catalog and paid calls see it for that provider, as the session's own
+    catalog does (review round 1)."""
+    headless(ordinary, monkeypatch, "text(1)")
+    code, streams = run(
+        monkeypatch,
+        ordinary,
+        "-p",
+        "--no-session",
+        "--no-mcp",
+        "--native-provider",
+        "openai",
+        "--api-key",
+        "fixture-runtime-key",
+        "--tools",
+        "read,codemode",
+        "hi",
+    )
+    assert code == 0, streams.stderr
+    assert services.bound == [("fixture-runtime-key", "openai")]
+
+
+def _mcp_config(root: Path, **changes) -> None:
+    config = root / "PIPY_CONFIG_HOME" / "mcp.json"
+    data = json.loads(config.read_text())
+    data["mcpServers"]["srv"].update(changes.pop("entry", {}))
+    data.update(changes)
+    config.write_text(json.dumps(data))
+
+
+class StepWire(ScriptWire):
+    """Request ``i`` of a prompt calls ``steps[i]`` (name, arguments);
+    after the last step it answers ``done``."""
+
+    def __init__(self, root: Path, steps: list[tuple[str, dict]]) -> None:
+        super().__init__(root, "")
+        self.steps = steps
+
+    def post_json(self, url, **kwargs):
+        body = kwargs["body"]
+        with closing(sqlite3.connect(self.root / "effects.sqlite")) as db, db:
+            db.execute("INSERT INTO providers VALUES (?)", (json.dumps(body),))
+        index = sum(1 for m in body["messages"] if m["role"] == "assistant")
+        message: dict[str, Any] = {"content": "done"}
+        if index < len(self.steps):
+            name, arguments = self.steps[index]
+            message["tool_calls"] = [
+                {
+                    "id": f"call:{index}",
+                    "type": "function",
+                    "function": {"name": name, "arguments": json.dumps(arguments)},
+                }
+            ]
+        return JsonResponse(
+            200,
+            {
+                "choices": [
+                    {
+                        "message": message,
+                        "finish_reason": "tool_calls"
+                        if index < len(self.steps)
+                        else "stop",
+                    }
+                ],
+                "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+            },
+        )
+
+
+def test_tool_search_loads_code_mode_tools_beside_codemode(
+    ordinary, monkeypatch, services
+):
+    """A deferred server beside a code-mode tool with ``autoEnableCodemode``:
+    the ordinary session offers ``codemode`` and ``tool_search``, which can
+    load the code-mode tool too; the durable route binds it deferred, so
+    the search loads it and the model calls it (review round 1)."""
+    _mcp_config(ordinary, entry={"exposure": "deferred"}, autoEnableCodemode=True)
+    headless(ordinary, monkeypatch)
+    wire = StepWire(
+        ordinary,
+        [("tool_search", {"query": "coded"}), ("mcp__srv__coded", {"x": 1})],
+    )
+    profile = sdk.DurableProviderProfile(
+        SPEC,
+        auth_path=ordinary / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=wire,
+    )
+    monkeypatch.setattr(headless_durable, "headless_profile", lambda *_a, **_k: profile)
+    code, streams = run(monkeypatch, ordinary, "-p", "--no-session", "hi")
+    assert code == 0, streams.stderr
+    first, _, third = (declared(b) for b in bodies(ordinary))
+    assert {"codemode", "tool_search"} <= set(first)
+    assert "mcp__srv__coded" not in first and "mcp__srv__echo" not in first
+    assert "mcp__srv__coded" in third
+    assert server_calls(ordinary) == [("coded", {"x": 1})]
+
+
+def test_code_mode_resource_tools_refuse_with_codemode(ordinary, monkeypatch, services):
+    """A code-mode server with resources and ``autoEnableCodemode``: scripts
+    could call the resource tools, which have no registry form, so the
+    route refuses instead of dropping them (review round 1)."""
+    _mcp_config(ordinary, entry={"exposure": "codemode"}, autoEnableCodemode=True)
+    scenario = ordinary / "srv-scenario.json"
+    body = json.loads(scenario.read_text())
+    body["resources"] = [{"uri": "file:///a.txt", "name": "a"}]
+    body["capabilities"] = {"tools": {}, "resources": {}}
+    scenario.write_text(json.dumps(body))
+    headless(ordinary, monkeypatch, "text(1)")
+    code, streams = run(monkeypatch, ordinary, "-p", "--no-session", "hi")
+    assert code == 2 and "mcp_resources is not supported" in streams.stderr
+    assert bodies(ordinary) == []
+    excluded = "list_mcp_resources,list_mcp_resource_templates,read_mcp_resource"
+    code, streams = run(
+        monkeypatch, ordinary, "-p", "--no-session", "--exclude-tools", excluded, "hi"
+    )
+    assert code == 0, streams.stderr
+    assert "codemode" in declared(bodies(ordinary)[0])
 
 
 def test_auto_enable_off_binds_no_codemode_on_the_ordinary_route(
@@ -690,7 +816,8 @@ def test_the_sdk_codemode_option_with_models_off(ordinary, monkeypatch, services
     assert services.bound == []
     on = sdk_declared(ordinary, monkeypatch, codemode=CodemodeOptions())
     assert MODELS_LINE in on["codemode"]
-    assert services.bound == [1]
+    # The profile's runtime key, for the profile's provider (round 1).
+    assert services.bound == [("fixture-key", SPEC.provider_name)]
 
 
 def test_the_sdk_without_the_codemode_option_binds_none(

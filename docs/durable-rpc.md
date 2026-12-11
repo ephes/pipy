@@ -71,11 +71,11 @@ write, with the supported next action:
 | Capability | Refused when |
 | --- | --- |
 | `tools` | a store created with another tool catalog, or by `pipy durable` with tools (no ordinary stops), refuses `Durable command unavailable: tools` |
-| `codemode` | `codemode` in `--tools` or the `defaultTools` setting, activated for a code-mode MCP server (`autoEnableCodemode`), or code-mode tools the built-in `tool_search` could load (the message names them) |
+| `codemode` | `codemode.mode: "only"` with code mode selected or activated (durable code mode is installed otherwise, DE38c1), or an extension's code-mode tools the built-in `tool_search` could load (the message names them) |
 | `reaching_tools` | an extension tool that reaches or presents other tools |
 | `deferred_tools` | the selection names a deferred tool (declared from the start) |
 | `extension_hooks` | an activated extension registers hooks |
-| `mcp_resources` | the selection declares an MCP resource tool (`list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource`) or `tool_search` can load one |
+| `mcp_resources` | the selection declares an MCP resource tool (`list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource`), `tool_search` can load one, or code-mode scripts can call one |
 | `provider` | neither `--native-provider`/`--native-model` nor the `defaultProvider`/`defaultModel` settings name a catalog model, or they name the fake provider |
 | `thinking` | an invalid `--thinking` level |
 

@@ -196,7 +196,7 @@ def test_print_binds_extension_and_mcp_tools_and_calls_each_once(
         (["-ne", "-e", "builtin:mcp"], [*BUILTIN, "mcp__srv__echo"]),
         (["--no-mcp"], [*BUILTIN, "greet"]),
         (["--no-tools"], []),
-        # ``tool_search`` could load ``coded``, which refuses (round 3).
+        # Without ``coded``, which ``tool_search`` would load (deferred).
         (
             ["--tools", "*", "--exclude-tools", "mcp__srv__coded"],
             [*BUILTIN, *CALLS, "tool_search"],
@@ -831,29 +831,20 @@ def _tool(name: str, extra: str = "") -> str:
     )
 
 
-def test_code_mode_tools_tool_search_could_load_refuse(root, monkeypatch):
+def test_code_mode_tools_tool_search_could_load_bind_deferred(root, monkeypatch):
     """With a deferred server ``tool_search`` is active, and the ordinary
     search loads code-mode tools too (``coded``, with ``autoEnableCodemode``
-    off): the durable binding has no search route for them, so it refuses
-    ``codemode`` naming them, and binds once they are excluded."""
+    off): the durable binding offers them to its ``tool_search`` (deferred,
+    DE38c1 review round 1), so nothing refuses and ``coded`` is not
+    declared from the start."""
     monkeypatch.setenv(ENV, "1")
     _rewrite_server(root, entry={"exposure": "deferred"})
     wire = use_wire(root, monkeypatch, calls=())
-    code, streams = run(monkeypatch, root, "-p", "hi")
-    assert code == 2 and "codemode is not supported" in streams.stderr
-    assert "mcp__srv__coded" in streams.stderr
-    assert session_files(root) == [] and wire.calls == []
-    code, streams = run(
-        monkeypatch,
-        root,
-        "-p",
-        "--no-session",
-        "--exclude-tools",
-        "mcp__srv__coded",
-        "hi",
-    )
+    code, streams = run(monkeypatch, root, "-p", "--no-session", "hi")
     assert code == 0, streams.stderr
-    assert "tool_search" in offered(root)[0]
+    first = offered(root)[0]
+    assert "tool_search" in first and "mcp__srv__coded" not in first
+    assert len(wire.calls) == 1
 
 
 def test_an_extension_named_tool_search_refuses(root, monkeypatch):

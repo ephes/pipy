@@ -96,10 +96,12 @@ class McpOffer:
 # ``tool-search`` extension is installed whatever is deferred (the ordinary
 # selection declares ``tool_search``) or not at all (it does not; ``None``
 # keeps the explicit hosts' rule: installed when a kept tool is deferred),
-# and whether the ordinary session registers code mode (DE38c1).
+# whether the ordinary session registers code mode, and the code-mode MCP
+# tools its ``tool_search`` can load, which the binding offers deferred
+# (DE38c1).
 Select = Callable[
     [list[tuple[str, tuple[DurableTool, ...]]], McpOffer],
-    tuple[frozenset[str], bool | None, bool],
+    tuple[frozenset[str], bool | None, bool, frozenset[str]],
 ]
 
 
@@ -232,12 +234,16 @@ def open_host_agent(
                 manager is None or manager.auto_enable_codemode,
                 hidden,
             )
-            kept, search, wanted = select(groups, offer)
+            kept, search, wanted, searchable = select(groups, offer)
             groups = [
                 (name, tuple(t for t in tools if t.name in kept))
                 for name, tools in groups
             ]
-            mcp_tools = tuple(t for t in mcp_tools if t.name in kept)
+            mcp_tools = tuple(
+                _deferred(ports[t.name]) if t.name in searchable else t
+                for t in mcp_tools
+                if t.name in kept
+            )
         groups.append((mcp_extension, mcp_tools))
         listed: tuple[PromptSection, ...] = ()
         if sections and manager is not None and manager.servers_section():
@@ -537,6 +543,17 @@ def _resource_ports(ports: Mapping[str, ToolPort]) -> dict[str, ToolPort]:
     from pipy_harness.native.mcp.tools import McpToolPort
 
     return {n: p for n, p in ports.items() if not isinstance(p, McpToolPort)}
+
+
+def _deferred(port: ToolPort) -> DurableTool:
+    """A code-mode MCP tool as ``tool_search`` loads it (DE38c1)."""
+    from pipy_harness.native.durable.tool_adapters import mcp_tool
+    from pipy_harness.native.mcp.tools import McpToolPort
+
+    assert isinstance(port, McpToolPort)
+    tool = mcp_tool(port, "deferred")
+    assert tool is not None
+    return tool
 
 
 def _mcp_tools(

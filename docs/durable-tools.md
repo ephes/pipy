@@ -823,9 +823,11 @@ naming `codemode`, or a server with `codemode` tools while
 scripts. With `autoEnableCodemode: false` or `--exclude-tools codemode`
 they stay unreachable, as in the ordinary session, and are not bound,
 unless `tool_search` could load them (a deferred server beside them, or
-`--tools tool_search`), which refuses `codemode` naming them (the
-durable `tool_search` loads deferred tools only; exclude them with
-`--exclude-tools`). With any extension or MCP tool the selected built-in tools are
+`--tools tool_search`): the ordinary search loads code-mode tools too, so
+the binding offers those MCP tools to the durable `tool_search` as
+deferred tools (scripts still call them); an extension's code-mode tool
+the search could load still refuses `codemode` naming it (exclude it
+with `--exclude-tools`). With any extension or MCP tool the selected built-in tools are
 registry tools of a first `pipy.builtin` extension, which also carries the
 ordinary system prompt as a prompt section (with an agent the generation
 offers the registry's tools only and sends the agent's prompt), and the
@@ -1979,7 +1981,14 @@ another revision of the `codemode` tool). The MCP servers' namespaces
   the filters keep it; the ordinary SDK only with
   `codemode=CodemodeOptions(...)`. With code mode the ordinary routes
   also bind the code-mode and deferred tools the filters keep, which
-  scripts reach. `--no-tools` installs nothing and probes nothing.
+  scripts reach; MCP resource tools scripts could call refuse
+  `mcp_resources` (no registry form). `--no-tools` installs nothing and
+  probes nothing.
+- **Credentials.** The scripts' catalog and paid calls read the process
+  environment and auth store, with the session's runtime key for its
+  provider alone (`--api-key` for the starting provider, an SDK
+  profile's `runtime_api_key` for the profile's provider), as the
+  session's own catalog does; the explicit hosts have no runtime key.
 - **Models off.** `CodemodeOptions(models=False)` (SDK) or
   `CodemodeChoice(models=False)` (`open_host_agent`) installs the tool
   without the `models` functions, their hidden tools and their

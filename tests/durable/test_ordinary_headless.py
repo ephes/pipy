@@ -218,7 +218,6 @@ def test_empty_input_refuses_before_any_file(
         # (test_ordinary_extension_catalog.py); code mode is not bound.
         # DE44m: the tool budget, ``--api-key`` and commands resolve as in
         # the ordinary run (test_ordinary_start.py).
-        (["-p", "-ne", "--tools", "read,codemode", "hello"], "codemode"),
         (["-p", *BASE, "read @notes.txt"], "file_references"),
         (["--mode", "json", *BASE, "see @image:shot.png"], "file_references"),
     ],
