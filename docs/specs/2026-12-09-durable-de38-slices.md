@@ -5,7 +5,8 @@
 assigns implementation and evidence. DE38a1 is done
 ([decisions](#de38a1-decisions-2026-12-11)), DE38a2 is done
 ([decisions](#de38a2-decisions-2026-12-11)), DE38b1 is done on its branch
-([decisions](#de38b1-decisions-2026-12-11)), DE38b4 is done on its branch
+([decisions](#de38b1-decisions-2026-12-11)), DE38b2 is done on its branch
+([decisions](#de38b2-decisions-2026-12-11)), DE38b4 is done on its branch
 ([decisions](#de38b4-decisions-2026-12-11)), DE38b5 is done on its branch
 ([decisions](#de38b5-decisions-2026-12-11)); the other slices are OPEN.
 See the [DE38 work order](2026-10-19-durable-execution-plan.md#milestone-c-full-workflows-python-codemode-and-host-facilities),
@@ -74,7 +75,7 @@ assignment and starts OPEN.
 | DE38a1 | Generic host globals from declaration to Python guest, journal and replay | DE35, DE36 replay, DE37 (module version base) | Done (branch `durable-de38a1-1211`) |
 | DE38a2 | Typed model catalog, public projection and three read globals | a1 | Done (branch `durable-de38a2-1211`) |
 | DE38b1 | Classifier and image operations through a typed host port, validation and injected provider | a2 | Done (branch `durable-de38b1-1211`) |
-| DE38b2 | Native classifier transport and typed rows for capable OpenRouter models | b1 | OPEN |
+| DE38b2 | Native classifier transport and typed rows for capable OpenRouter models | b1 | Done (branch `durable-de38b2-1211`) |
 | DE38b3 | Native image-generation transport and typed rows for capable OpenRouter models | b1 | OPEN |
 | DE38b4 | Execution usage in the nested receipt and conversation ledger | DE24/25 keyed settlement, b1 result contract | Done (branch `durable-de38b4-1211`) |
 | DE38b5 | Route the two paid globals to hidden children, with shared admission, concurrent owned-child dispatch and cancellation | a1, b1, b4, DE36, DE37 result mapping | Done (branch `durable-de38b5-1211`) |
@@ -578,6 +579,132 @@ whose `items()` serves another mapping encodes as `{}` on the C encoder,
 declined: contexts come from the guest's JSON and provider results from
 the transports' JSON parsing, both plain dicts, so the case cannot occur
 in operation. No further round: no behaviour finding remained.
+
+## DE38b2 decisions (2026-12-11)
+
+DE38b2 delivers the classifier half of decision 4: the System One
+transport (`providers/system_one.py`, Pi pi-ai `api/typesafe-system-one.ts`,
+`api/system-one-shared.ts`, `api/classifier-shared.ts`), the HTTP boundary
+both paid transports share (`model_operation_http.py`), the host's
+registration (`model_operation_hosts.py`, Pi `providers/openrouter.ts`
+`classifiers: {"typesafe-system-one"}`) and the registered OpenRouter
+classifier row (`catalog_types.BUILTIN_CLASSIFIER_MODEL_ROWS`). No image
+transport or row (b3), no durable host binding (c1). Decisions the worker
+took:
+
+1. **One registered row.** `openrouter/~typesafe/jev-latest` (TypeSafe:
+   Jev Latest, api `typesafe-system-one`, base URL
+   `https://openrouter.ai/api/v1`, text and image input, input 0.042 $/M,
+   context 262144, `compat` `{imageInput: "state-image-urls",
+   sendImageOptInHeader: false}`), with values from Pi's generated
+   OpenRouter catalog. Pi's table is generated from OpenRouter's live
+   list; pipy's catalog is hand-authored and smaller (`catalog_data`), so
+   the other decision models are left out until someone needs them. The
+   row is available when OpenRouter has configured auth (DE38a2
+   decision 6); the public projection still omits the base URL and
+   `compat`.
+2. **Operation-specific files.** The classifier transport is its own
+   module; the HTTP boundary (`OperationHTTP`, `OperationReply`,
+   `UrllibOperationHTTP`, `cancel_token_for`) is generic so b3's image
+   transport imports it unchanged; `host_model_operations(state, http=,
+   identity=, clock=)` registers `classifiers={"openrouter": ...}`, where
+   b3 adds `images=`. Every other provider has neither operation: the
+   port's `Provider <name> does not support classification`, no request
+   (a chat-only provider stays explicitly unsupported).
+3. **Credentials from the host at each call.** `catalog_request_auth(state)`
+   runs the existing `resolve_request_auth` for the row's provider: the
+   runtime `--api-key` for its own provider (`runtime_api_key_for`, as the
+   availability check), the stored credential, the environment, then
+   `models.json`'s `apiKey`, `headers` and `authHeader`, and the row's own
+   headers. It reads the auth store from the call's thread, as the
+   catalog reads do (DE38a2 decision 8). A failed resolution or an empty
+   key is the error result `No API key for provider: <provider>` without
+   a request. Pi's `applyAuth` base-URL override (an OAuth credential's
+   endpoint) does not apply to OpenRouter keys; the row's base URL is the
+   endpoint.
+4. **Headers in Pi's order.** Client identity (User-Agent, OpenRouter
+   attribution) below `Authorization: Bearer <key>` and `Content-Type`,
+   below the image opt-in, below the configured and model headers; names
+   compare without case and one spelling goes out (Pi
+   `providerHeadersToRecord`). The script never supplies any of them.
+5. **Wire and parse as Pi.** Body `{model, state, questions[, assets |
+   images]}` as compact `JSON.stringify` bytes; a public `bool` question
+   goes out with `type: "noul"` in its own key position and its answer
+   comes back as `{type: "bool", probability}`; images in the row's form
+   (`compat.imageInput` per field, else OpenRouter by provider id or
+   `openrouter.ai` host: `image_url` parts before the state; else
+   TypeSafe `assets` with the opt-in header; Clef's `images` list, at most
+   four). Answers in question order with Pi's checks and texts; usage
+   from `{input_tokens, output_tokens}` priced from the row (tiers
+   included, OpenRouter's reported cost ignored, as Pi), kept on a
+   malformed-answers error because the request was billed; a missing or
+   malformed usage object leaves none.
+6. **Errors.** Every failure is an error result (`aborted` once the
+   call's `cancel` is set), with Pi's texts: `System One API error
+   (<status>): <trimmed body>` (cut at 4000 characters, else `System One
+   API returned <status>`), `System One API request failed: <reason>`,
+   `System One API returned invalid JSON` (Pi shows the parser's text),
+   `This operation was aborted`. A resolved credential value (the key,
+   and configured or model header values of at least 8 characters) is
+   replaced by `[REDACTED]` in any error text, so a provider body that
+   echoes the request cannot carry it into the child's durable result.
+7. **Redirects are refused.** `open_url_cancellable(...,
+   follow_redirects=False)` (`http.py`) adds a redirect handler that
+   never follows; a 3xx reaches the transport as a reply and becomes
+   `System One API error (<status>): redirect refused`. Nothing is sent
+   to the `Location`, same origin or not, so the target never sees the
+   provider credential (Node's fetch follows and drops `Authorization`
+   cross-origin; native refuses all, decision 4). The chat path keeps
+   following redirects.
+8. **One dispatch, no retry (declared difference).** Pi's
+   `postClassifierRequest` retries a retryable status or transport error
+   up to twice; a paid child is not replay-safe, so native sends exactly
+   once and a 429, 5xx or reset is an error result. The transport is not
+   a `ProviderPort`, so no chat retry path (agent turn retry, durable
+   provider retry) can repeat it either.
+9. **Cancellation.** `cancel_token_for(options.cancel)` bridges the call's
+   event to a `CancelToken` for the one request (a watcher thread polling
+   every 20 ms, joined before the call returns); the token shuts the
+   socket down during the header wait or body read, as on the chat path.
+   No timeout by default (Pi's `timeoutMs` is unset); a configured one
+   reports `Request timed out after <n>ms`.
+10. **Smaller declared differences.** A token count must be a whole
+    number (pipy's usage counts are integers), anything else counts 0 as
+    Pi's malformed counts do; an integer beyond a float's range is not
+    finite (Pi's `Infinity`); body text is cut by code points (Pi by
+    UTF-16 units).
+11. **Fixtures.** The three new modules are product sources, so every
+    comparison closure that lists all of `src` lists them; `http.py` and
+    `catalog_types.py` changed; the manifests are rehashed. No codemode
+    module version bump: nothing in the guest, start or journal changed.
+
+### Pi's cases and the native tests
+
+All in `tests/test_native_system_one_classifier.py`, through
+`classify_call` and the host's port with the registered row where the
+case allows (fake `OperationHTTP` recording every request), the
+transport alone for rows the catalog does not hold, and local HTTP
+servers through `UrllibOperationHTTP` for redirect, cancellation and
+single dispatch. b2 has no storage-backed path; Memory/SQLite and crash
+cuts of a paid child are b5/b6's.
+
+| Pi case or contract | Native test |
+| --- | --- |
+| `typesafe-system-one.test.ts` maps public bool questions and answers to noul; posts OpenRouter requests to `/systemone` | `test_choice_score_and_bool_go_out_as_system_one_with_bool_as_noul`, `test_without_usage_the_result_has_none` |
+| sends images to OpenRouter as `image_url` parts; to TypeSafe as assets with the opt-in header; OpenRouter's form by provider, host or compat; compat per field; formats refused before sending | `test_images_go_to_openrouter_as_image_url_parts_before_the_state`, `test_an_image_only_list_and_an_empty_image_list`, `test_typesafe_assets_with_the_opt_in_header`, `test_openrouters_image_form_by_provider_host_or_compat` (3), `test_compat_overrides_the_detected_image_settings_per_field`, `test_image_formats_typesafe_does_not_accept_are_refused_before_sending`, `test_clefs_images_list_form`, `test_image_input_for_a_text_only_row_is_refused_before_sending` |
+| rejects models for other classifier APIs; prototype-sensitive ids; merges headers case-insensitively | `test_a_row_of_another_classifier_api_is_refused_before_sending`, `test_prototype_sensitive_question_ids_are_kept`, `test_model_and_configured_headers_merge_case_insensitively`, `test_an_auth_header_config_sends_the_resolved_key` |
+| returns malformed responses as classifier errors (usage kept); ignores malformed usage; `calculateCost` | `test_malformed_answers_are_an_error_that_keeps_the_billed_usage`, `test_answer_shapes_pi_rejects` (10), `test_malformed_usage_is_ignored`, `test_tiered_prices_apply_to_the_usage` |
+| provider errors (`formatProviderError`) | `test_provider_errors_are_error_results_after_exactly_one_request` (8), `test_a_redirect_reply_is_a_provider_error` (5) |
+| absent auth, credentials | `test_absent_auth_sends_nothing`, `test_a_configured_provider_whose_key_does_not_resolve_sends_nothing`, `test_the_key_comes_from_the_host_auth_store_at_each_call`, `test_no_credential_reaches_any_outcome` |
+| chat-only provider unsupported | `test_a_chat_only_provider_stays_unsupported` |
+| cancellation (`signal.aborted`) | `test_a_cancel_during_the_request_aborts_it`, `test_a_cancel_after_the_reply_still_aborts`, `test_a_cancel_closes_the_real_request_while_the_server_holds_it`, `test_a_call_already_cancelled_sends_nothing_through_the_port` |
+| b3 row: cross-origin redirect refused, target gets no request; no duplicate dispatch | `test_a_cross_origin_redirect_is_refused_and_its_target_gets_no_request` (5 statuses), `test_a_retryable_status_is_never_sent_again` (4), `test_a_dropped_connection_is_never_sent_again`, `test_the_real_transport_posts_once_and_parses_the_answer` |
+| catalog row | `test_the_registered_openrouter_system_one_row`, `tests/test_native_catalog_types.py::test_the_builtin_catalog_has_openrouters_classifier_row_and_no_image_rows_yet` |
+
+Limits: no live provider call (c2's probe); one built-in row and no
+`models.json` way to add another (DE38a2 decision 4); a `models.json`
+OpenRouter `baseUrl` override does not move the classifier row; the
+durable host does not bind the port yet (c1); no retry by design.
 
 ## DE38b4 decisions (2026-12-11)
 

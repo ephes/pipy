@@ -52,6 +52,16 @@ session, SDK and automation observers. It is excluded from the separate
 metadata-only workflow archive. The presence of a final thinking block says
 nothing about whether it arrived incrementally.
 
+## Model operations (classifier, image)
+
+Besides chat, codemode's paid model operations have their own transports
+(DE38). Classification: OpenRouter only, API `typesafe-system-one`, one
+JSON `POST <baseUrl>/systemone` per call, buffered, no retry, redirects
+refused, cancellation through the shared cancellable opener; offline
+evidence in `tests/test_native_system_one_classifier.py` (recorded wire
+requests and local HTTP servers), no live proof yet. Image generation:
+not yet (DE38b3). See [durable tools](durable-tools.md#classifier-transport-de38b2).
+
 ## Evidence index
 
 Source paths below are relative to `src/pipy_harness/`; test and script paths

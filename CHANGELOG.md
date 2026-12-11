@@ -138,6 +138,22 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- OpenRouter classification for codemode's `models.classify` (DE38b2,
+  pi-ai's TypeSafe System One API): the built-in typed catalog has the
+  classifier row `openrouter/~typesafe/jev-latest`, and
+  `model_operation_hosts.host_model_operations(catalog_state)` builds the
+  model operations port with the native System One transport registered
+  for OpenRouter (every other provider stays without classification).
+  One `POST <baseUrl>/systemone` per call with Pi's wire shapes (public
+  `bool` questions as `noul`, images as `image_url` parts before the
+  state), answers, catalog-priced usage and error texts; the key comes
+  from the host's auth at each call and never appears in a result; a
+  redirect is refused without contacting its target and a failed request
+  is never sent again (Pi retries twice; a declared difference). The
+  shared paid-operation HTTP boundary is `model_operation_http.py`
+  (`open_url_cancellable(follow_redirects=False)`). The durable host
+  binds the port with DE38c1. See
+  `docs/durable-tools.md#classifier-transport-de38b2`.
 - Durable codemode scripts call the two paid model operations (DE38b5, Pi
   durable's `asToolCall`, `callTool`, `modelSlot` and `createModelTools`):
   with a typed catalog and a model operations port

@@ -154,14 +154,27 @@ def _registering_connection(
     return _RegisteringConnection
 
 
+class _RefuseRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Never follows a redirect: urllib then raises the 3xx as ``HTTPError``,
+    so no request (and no ``Authorization`` or custom header) reaches the
+    ``Location`` (DE38 decision 4)."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        del args, kwargs
+        return None
+
+
 def _build_cancellable_opener(
     cancel_token: CancelToken,
+    *,
+    follow_redirects: bool = True,
 ) -> urllib.request.OpenerDirector:
     """Build a urllib opener whose connections register on ``cancel_token``.
 
     Subclassing the default HTTP/HTTPS handlers keeps urllib's proxy, redirect,
     and HTTP-error handling intact; only the connection class is swapped for one
-    that registers its socket on the token at ``connect()`` time.
+    that registers its socket on the token at ``connect()`` time. With
+    ``follow_redirects=False`` a 3xx is raised as ``HTTPError`` instead.
     """
 
     class _CancelHTTPHandler(urllib.request.HTTPHandler):
@@ -191,7 +204,13 @@ def _build_cancellable_opener(
                 **kwargs,
             )
 
-    return urllib.request.build_opener(_CancelHTTPSHandler(), _CancelHTTPHandler())
+    handlers: list[urllib.request.BaseHandler] = [
+        _CancelHTTPSHandler(),
+        _CancelHTTPHandler(),
+    ]
+    if not follow_redirects:
+        handlers.append(_RefuseRedirectHandler())
+    return urllib.request.build_opener(*handlers)
 
 
 def open_url_cancellable(
@@ -199,6 +218,7 @@ def open_url_cancellable(
     *,
     timeout_seconds: float | None,
     cancel_token: CancelToken | None = None,
+    follow_redirects: bool = True,
 ) -> Any:
     """``urlopen`` that registers the underlying connection on the token.
 
@@ -206,14 +226,20 @@ def open_url_cancellable(
     :meth:`CancelToken.cancel` closes the connection during the header wait or
     while the body/stream is read, surfacing :class:`ProviderCancelledError`.
     ``HTTPError`` propagates unchanged so providers keep their status handling.
+    ``follow_redirects=False`` raises a 3xx as ``HTTPError`` without sending
+    anything to its ``Location`` (the paid model operations, DE38b2).
     """
 
     if cancel_token is None:
+        if not follow_redirects:
+            return urllib.request.build_opener(_RefuseRedirectHandler()).open(
+                request, timeout=timeout_seconds
+            )
         return urllib.request.urlopen(  # noqa: S310 - URL fixed at provider construction
             request, timeout=timeout_seconds
         )
     cancel_token.raise_if_cancelled()
-    opener = _build_cancellable_opener(cancel_token)
+    opener = _build_cancellable_opener(cancel_token, follow_redirects=follow_redirects)
     try:
         return opener.open(request, timeout=timeout_seconds)
     except urllib.error.HTTPError:

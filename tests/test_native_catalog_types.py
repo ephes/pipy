@@ -144,13 +144,19 @@ def test_the_three_types_and_their_rows():
     assert judge().reference == "acme/judge"
 
 
-def test_the_builtin_catalog_has_no_image_or_classifier_rows_yet(tmp_path):
-    """b2 and b3 add the OpenRouter rows; the reads already answer the
-    empty lists."""
+def test_the_builtin_catalog_has_openrouters_classifier_row_and_no_image_rows_yet(
+    tmp_path,
+):
+    """b2 adds OpenRouter's System One row; b3 adds the image rows, the
+    reads already answer the empty list. Without OpenRouter auth the
+    classifier row is not available."""
     value = TypedModelCatalog(real_state(tmp_path))
     assert value.models_of_type("image") == []
-    assert value.models_of_type("classifier") == []
+    assert [row.reference for row in value.models_of_type("classifier")] == [
+        "openrouter/~typesafe/jev-latest"
+    ]
     assert value.available_of_type("image") == []
+    assert value.available_of_type("classifier") == []
     assert value.models_of_type("chat")  # the merged chat catalog
 
 

@@ -11,8 +11,8 @@ Pi pi-ai (pin ``f9a26365``) ``src/types.ts`` (``BaseModel``, ``Model``,
   (``catalog_state.ProviderCatalogState``); image-generation and classifier
   rows are their own types (:class:`NativeImageModelSpec`,
   :class:`NativeClassifierModelSpec`). A chat row that accepts images is
-  still a chat row. The built-in tables of the other two types are empty
-  until DE38b2/b3 add the OpenRouter rows.
+  still a chat row. The built-in classifier table holds OpenRouter's
+  System One row (DE38b2); the image table is empty until DE38b3.
 - **Reads** keep catalog order. A provider filter and a lookup match the
   provider and the id exactly (DE38 decision 2; the CLI's lookup folds
   case). *Available* means the provider has configured auth (a runtime
@@ -36,6 +36,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Any, Final, Literal, Protocol
 
 from pipy_harness.native.catalog import NativeModelCost, NativeModelSpec
@@ -88,10 +89,32 @@ class NativeClassifierModelSpec:
 
 AnyModelSpec = NativeModelSpec | NativeImageModelSpec | NativeClassifierModelSpec
 
-# The built-in image and classifier rows: none until DE38b2 (classifier)
-# and DE38b3 (image) add the capable OpenRouter models.
+# The built-in image rows: none until DE38b3 adds the capable OpenRouter
+# models.
 BUILTIN_IMAGE_MODEL_ROWS: Final[tuple[NativeImageModelSpec, ...]] = ()
-BUILTIN_CLASSIFIER_MODEL_ROWS: Final[tuple[NativeClassifierModelSpec, ...]] = ()
+# The built-in classifier rows (DE38b2): OpenRouter's decision models on
+# TypeSafe's System One protocol, which OpenRouter serves at
+# ``/api/v1/systemone`` (Pi ``catalog/sources/openrouter.ts``: type
+# classifier, api ``typesafe-system-one``, base URL
+# ``https://openrouter.ai/api/v1``, OpenRouter's image form, no opt-in
+# header). Hand-authored like ``catalog_data``'s chat rows and deliberately
+# smaller than Pi's generated table: the one row values come from Pi's
+# generated OpenRouter catalog (``~typesafe/jev-latest``).
+BUILTIN_CLASSIFIER_MODEL_ROWS: Final[tuple[NativeClassifierModelSpec, ...]] = (
+    NativeClassifierModelSpec(
+        provider_name="openrouter",
+        model_id="~typesafe/jev-latest",
+        display_name="TypeSafe: Jev Latest",
+        api="typesafe-system-one",
+        context_window=262_144,
+        base_url="https://openrouter.ai/api/v1",
+        input=("text", "image"),
+        cost=NativeModelCost(input=0.042),
+        compat=MappingProxyType(
+            {"imageInput": "state-image-urls", "sendImageOptInHeader": False}
+        ),
+    ),
+)
 
 
 def model_type_of(row: AnyModelSpec) -> ModelType:

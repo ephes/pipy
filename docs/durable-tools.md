@@ -1606,7 +1606,9 @@ context)` are the two paid model operations of durable codemode scripts
 (Pi durable `codemode/models.ts`, `createModelTools`). DE38b1 delivers
 what each one runs below its hidden child (DE38b5 routes the two globals
 to hidden children, see [paid model calls](#paid-model-calls-de38b5);
-DE38b2/b3 add the OpenRouter transports; a child's usage is charged under
+DE38b2 adds the OpenRouter classifier transport, see
+[classifier transport](#classifier-transport-de38b2), b3 the image one;
+a child's usage is charged under
 its internal name when it settles, see
 [nested call usage](#nested-call-usage-de38b4)):
 
@@ -1676,6 +1678,56 @@ result.tool_result(tool_request_id)  # structured output, usage, error flag
 Tests: `tests/durable/test_codemode_model_calls.py` (fake classifier and
 image transports with their own counters). See the
 [work order](specs/2026-12-09-durable-de38-slices.md#de38b1-decisions-2026-12-11).
+
+## Classifier transport (DE38b2)
+
+The host's model operations port classifies through OpenRouter's
+TypeSafe System One endpoint (Pi pi-ai `api/typesafe-system-one.ts` and
+`providers/openrouter.ts`). The built-in typed catalog holds one
+classifier row, `openrouter/~typesafe/jev-latest`, available when
+OpenRouter has configured auth:
+
+```python
+from pipy_harness.native.model_operation_hosts import host_model_operations
+
+operations = host_model_operations(catalog_state, identity=client_identity)
+result = classify_call(
+    {"provider": "openrouter", "id": "~typesafe/jev-latest"},
+    {"state": {...}, "questions": {"ok": {"type": "bool", ...}}},
+    catalog=TypedModelCatalog(catalog_state),
+    operations=operations,
+    options=ModelCallOptions(cancel=cancel_event),
+)
+```
+
+- **One request.** `POST <baseUrl>/systemone` with `{model, state,
+  questions}`; a `bool` question goes out as System One `noul` and its
+  answer comes back as `{type: "bool", probability}`, choice and score
+  answers keep their probabilities and confidence. Images go before the
+  state as `image_url` parts (OpenRouter's form; TypeSafe `assets` with
+  the opt-in header and Clef's `images` list for rows that ask for them).
+  Usage `{input_tokens, output_tokens}` is priced from the row.
+- **Credentials.** The key and headers come from the host's auth at each
+  call (runtime `--api-key` for OpenRouter, stored credential,
+  environment, `models.json`); the script supplies none of them. No
+  credential value appears in a result: an error body that echoes one
+  has it replaced by `[REDACTED]`.
+- **No redirect, no retry.** A 3xx is refused (`System One API error
+  (302): redirect refused`) and nothing is sent to its target; a 429, 5xx
+  or broken connection is an error result after exactly one request (Pi
+  retries twice; a paid call is not replay-safe).
+- **Failures resolve.** Every failure is an error result with Pi's text
+  (`System One API error (400): <body>`, `System One API did not return
+  an answer for q1`, ...), `aborted` with `This operation was aborted`
+  once the call is cancelled; the cancel shuts the open socket down. A
+  provider without a classifier (every one but OpenRouter) gets
+  `Provider <name> does not support classification` without a request.
+
+The HTTP boundary (`model_operation_http.py`: `OperationHTTP`, the
+redirect-refusing `UrllibOperationHTTP`) is shared with the image
+transport (DE38b3); tests inject a recording fake. Tests:
+`tests/test_native_system_one_classifier.py`. See the
+[work order](specs/2026-12-09-durable-de38-slices.md#de38b2-decisions-2026-12-11).
 
 ## Paid model calls (DE38b5)
 
