@@ -58,12 +58,18 @@ if TYPE_CHECKING:
 MCP_EXTENSION = "mcp"
 BUILTIN_EXTENSION = "pipy.builtin"
 
-# The ordinary selection (DE44l): given the extension tools by extension and
-# the MCP tools, the names of those the binding keeps and whether the
+# The ordinary selection (DE44l): given the extension tools by extension,
+# the MCP tools and the MCP resource tool ports (which have no registry
+# form), the names of those the binding keeps and whether the
 # ``tool-search`` extension is installed whatever is deferred (the ordinary
-# selection declares ``tool_search``) or not at all (it does not keep it).
+# selection declares ``tool_search``) or not at all (it does not); ``None``
+# keeps the explicit hosts' rule (installed when a kept tool is deferred).
 Select = Callable[
-    [list[tuple[str, tuple[DurableTool, ...]]], tuple[DurableTool, ...]],
+    [
+        list[tuple[str, tuple[DurableTool, ...]]],
+        tuple[DurableTool, ...],
+        Mapping[str, "ToolPort"],
+    ],
     tuple[frozenset[str], bool | None],
 ]
 
@@ -109,6 +115,8 @@ def open_host_agent(
     builtins: Callable[[frozenset[str] | None], Mapping[str, ToolRegistration]]
     | None = None,
     sections: tuple[PromptSection, ...] = (),
+    reserved: tuple[str, ...] | None = None,
+    mcp_extension: str = MCP_EXTENSION,
 ) -> HostAgent:
     """Activate the workspace's extensions and start its MCP servers, and
     return the agent source over their tools (``None`` when there is none).
@@ -130,12 +138,17 @@ def open_host_agent(
     tools only (the explicit hosts pass none); ``sections`` are that
     extension's prompt sections (an agent sends no system prompt of the
     request template's, only its sections), and with them the ``mcp``
-    extension carries the ordinary ``mcp_servers`` section.
+    extension carries the ordinary ``mcp_servers`` section. ``reserved``
+    are the tool names extensions may not register (default: the production
+    built-in tools; the ordinary SDK's caller tools are its own), and
+    ``mcp_extension`` names the extension of the MCP tools (the ordinary
+    routes use one no extension file can be named, so a workspace
+    extension named ``mcp`` keeps its tools).
     """
     stream = _line(_stderr if notify is None else notify)
     host = HostAgent()
     try:
-        runtime = _activate(workspace, settings, stream, resources)
+        runtime = _activate(workspace, settings, stream, resources, reserved)
         host._runtime = runtime
         registry: Registry[DurableTool] = Registry()
         taken: set[str] = set()
@@ -154,13 +167,17 @@ def open_host_agent(
         search: bool | None = None
         kept: frozenset[str] | None = None
         if select is not None:
-            kept, search = select(groups, mcp_tools)
+            for name, _tools in groups:
+                if name in (BUILTIN_EXTENSION, mcp_extension):
+                    # The ordinary routes' own groups: refused, not replaced.
+                    raise ValueError(f"extension name {name!r} is reserved")
+            kept, search = select(groups, mcp_tools, _resource_ports(ports))
             groups = [
                 (name, tuple(t for t in tools if t.name in kept))
                 for name, tools in groups
             ]
             mcp_tools = tuple(t for t in mcp_tools if t.name in kept)
-        groups.append((MCP_EXTENSION, mcp_tools))
+        groups.append((mcp_extension, mcp_tools))
         listed: tuple[PromptSection, ...] = ()
         if sections and manager is not None and manager.servers_section():
             # Listed from the configuration: a server is known before it
@@ -180,7 +197,7 @@ def open_host_agent(
                     sections=sections,
                 )
             )
-        if _install(registry, groups, taken, search, listed):
+        if _install(registry, groups, taken, search, listed, mcp_extension):
             host.agent = AgentSource(registry)
     except BaseException:
         host.close()
@@ -207,14 +224,16 @@ def _install(
     taken: set[str],
     search: bool | None,
     listed: tuple[PromptSection, ...] = (),
+    mcp_extension: str = MCP_EXTENSION,
 ) -> bool:
-    """Install each nonempty group as an extension of its name (the ``mcp``
-    one with the ``listed`` servers section), then ``tool-search``
-    (``search``: see :data:`Select`); whether any is."""
+    """Install each nonempty group as an extension of its name (the MCP
+    one with the ``listed`` servers section, only when it has tools), then
+    ``tool-search`` (``search``: see :data:`Select`); whether any tool is,
+    so a configured server alone binds no agent."""
     installed = False
     for name, tools in groups:
-        extra = listed if name == MCP_EXTENSION else ()
-        if tools or extra:
+        if tools:
+            extra = listed if name == mcp_extension else ()
             registry.install(Extension(name, tools=tools, sections=extra))
             installed = True
     if search is not False and _offer_tool_search(
@@ -292,6 +311,7 @@ def _activate(
     settings: SettingsManager,
     stream: Callable[[str], None],
     resources: RuntimeResourceOptions | None = None,
+    reserved: tuple[str, ...] | None = None,
 ) -> _ExtensionRuntime:
     from pipy_harness.native.durable.tool_execution import builtin_registrations
     from pipy_harness.native.extension_hooks import _activate_workspace_extensions
@@ -310,7 +330,7 @@ def _activate(
         WorkspaceResources.discover(
             workspace, package_roots=package_roots, include_workspace_defaults=trusted
         ),
-        tuple(builtin_registrations()),
+        tuple(builtin_registrations()) if reserved is None else reserved,
         package_roots=package_roots.extensions if discovered else (),
         extension_patterns=settings.get_extensions_patterns(),
         explicit_extension_paths=() if resources is None else resources.extension_paths,
@@ -419,6 +439,13 @@ def _mcp(
         manager.close()
         raise
     return manager, ports, entries
+
+
+def _resource_ports(ports: Mapping[str, ToolPort]) -> dict[str, ToolPort]:
+    """The MCP resource tools the manager published (no registry form)."""
+    from pipy_harness.native.mcp.tools import McpToolPort
+
+    return {n: p for n, p in ports.items() if not isinstance(p, McpToolPort)}
 
 
 def _mcp_tools(

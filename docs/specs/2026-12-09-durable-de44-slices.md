@@ -1777,8 +1777,9 @@ reverses as before). Worker decisions (DE44l):
   filter of `open_host_agent`, which gained `resources` (`-ne`, `-e`,
   extension flags), `mcp` (on/off), `select`, `builtins` and `sections`.
   Kept: a tool the model calls directly when the selection declares it;
-  a deferred tool when the filters keep it registered; `tool_search` when
-  declared or a kept tool is deferred, never when the filters drop it.
+  a deferred tool when the filters keep it registered and the selection
+  declares `tool_search`; no code-mode tool. `tool_search` is bound
+  exactly when the selection declares it (review round 1).
   The tool adapters, tool search installation and implementation
   revisions are the explicit host's (DE24e2a/c, DE34d).
 - *Built-in tools as registry tools.* With an agent the generation offers
@@ -1821,11 +1822,44 @@ reverses as before). Worker decisions (DE44l):
   before any store write and closed after the product session; a refusal
   closes it. Terminal notices go to stderr until the terminal paints,
   then to the transcript.
+- *Review round 1 (gpt-6.2-sol, base 39e1cd1e): 3 Critical, 8 Warning.*
+  Accepted and repaired with regression tests in
+  `test_ordinary_extension_catalog.py` and `test_durable_migrate_cli.py`:
+  (1) the durable routes resolved project trust without a global
+  extension's `project_trust` decision, so they could load project
+  extensions the ordinary start denies; they now call the ordinary
+  startup resolution (`headless_durable._settings`, also for RPC and the
+  terminal); a cost: global extensions activate twice when an extension
+  decides. (3, 4) an agent plans its own sections and tools against the
+  replayed branch, so a migrated branch with system messages lost its
+  imported prompt sections (and saved MCP declarations failed the seed
+  proof after activation); the stage now refuses extension or MCP tools on
+  such a branch before any store exists (limit 7). (5) the MCP group was
+  named `mcp` like a possible workspace extension `mcp.py`, which
+  replaced it; the ordinary routes use `pipy.mcp` and refuse an extension
+  named `pipy.builtin` or `pipy.mcp`. (6) extension activation reserved
+  only the production names; the SDK caller's `tools` names are reserved
+  too, as in the ordinary SDK. (7) `tool_search` followed the explicit
+  host's rule (installed for any deferred tool) where the ordinary
+  selection left it off (`-ne -e builtin:mcp`, the SDK); it is bound
+  exactly when declared. (8) MCP resource tools were dropped silently;
+  they refuse `mcp_resources` when declared (no registry form, limit 4).
+  (9) a configured server's section alone bound an agent; only a tool
+  does now, and code-mode tools (unreachable without code mode) are not
+  bound. (10, 11) docs: recovery of unsafe extension and MCP calls
+  (`interrupted` with an uncertain result) and a consistent example.
+  Disputed in part (2): the catalog check compares names, declarations
+  and implementation revisions, as the explicit host's (DE24e2a); a
+  changed handler or exposure with the same declaration is not detected.
+  Hashing extension code or MCP routing into the revision would change
+  the explicit stores' catalog identity; documented instead (limit 1).
 - *Limits (documented, not handled).*
   1. Catalog drift: a store opens only with its catalog, so continuing a
      session with other tool flags, without an MCP server it was created
      with, with a server that lists other tools, or after an extension
-     tool changed refuses `tools`. Changing a catalog at a run boundary
+     tool's declaration changed refuses `tools`. A changed handler or an
+     MCP exposure change with the same declaration is not detected (the
+     next run uses what is configured then). Changing a catalog at a run boundary
      needs a design for stored offers and recovery. DE44h blocker; owner:
      the DE44i binding.
   2. Transitions of a session bound with extension or MCP tools: its
@@ -1840,9 +1874,10 @@ reverses as before). Worker decisions (DE44l):
      request`) and the store stays selected. Exporting the row as the
      tree's system prompt, or dropping it with a proven equivalence, is a
      design decision. DE44h blocker; owner: the DE41 reverse export.
-  4. Not bound: codemode (DE36), extension hooks, commands (a `/` prompt
-     refuses `commands`), providers, renderers and messages (DE36–DE38),
-     the SDK's `tool_search=True`.
+  4. Not bound: codemode and code-mode MCP tools (DE36), extension hooks,
+     commands (a `/` prompt refuses `commands`), providers, renderers and
+     messages (DE36–DE38), MCP resource tools (`mcp_resources`), the SDK's
+     `tool_search=True`.
   5. Explicit host finding (not changed): `pipy durable start`, `tui` and
      `rpc` with extension tools offer only the registry's tools (the
      built-ins are hidden) and send no template system prompt. Changing
@@ -1853,13 +1888,20 @@ reverses as before). Worker decisions (DE44l):
      (and an extension tool with `default_active=False`, which the
      ordinary selection leaves out) and refuse `tools` on the ordinary
      routes.
+  7. Migrating a branch with system messages (the ordinary loop's prompt
+     sections and tool declarations) with extension or MCP tools: the
+     bound agent would replace the imported sections and declarations, so
+     the stage refuses `unsupported` (`--no-tools` stages it without
+     tools). Keeping them needs the agent to adopt the imported system
+     state. DE44h blocker; owner: the DE41 seed with the DE44l binding.
 
 *DE44h blockers after DE44l:* settings and resources (DE44c limit 6:
 the SDK's `settings`, skills, prompt templates and themes, RPC
 `provider`/`trust`/`models`/`system_prompt`, `api_key`, the prompt flags
 when continuing, `input_runtime`, `tool_budget`, commands and file
 references); the unbound extension parts (limit 4: codemode, hooks,
-commands); catalog drift (limit 1); children of sessions with tool calls,
+commands, MCP resource tools); catalog drift (limit 1); migrating a
+branch with system messages with extension or MCP tools (limit 7); children of sessions with tool calls,
 compaction, labels, a migrated store or extension and MCP tools, and RPC
 `get_tree` (DE44a2, DE44e limit 3, limit 2); reverse after extension or
 MCP use (limit 3); busy input and streaming in the terminal (DE44f limits

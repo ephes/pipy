@@ -186,13 +186,25 @@ def _prompt(args: Any, app_mode: str) -> str:
     return str(prompt)
 
 
-def _settings(args: Any, workspace: Path) -> SettingsManager:
-    """The layered settings an ordinary headless run reads (no prompt asks
-    for trust)."""
-    from pipy_harness.cli import _build_runtime_settings, _resolve_runtime_project_trust
+def _settings(args: Any, workspace: Path, app_mode: str) -> SettingsManager:
+    """The layered settings an ordinary headless run reads, under the
+    project trust its startup resolves (no prompt asks): the saved
+    decision, ``--approve``/``--no-approve``, a global extension's
+    ``project_trust`` decision (DE44l: extensions are bound now, so their
+    decision applies as in the ordinary run) and ``defaultProjectTrust``."""
+    from pipy_harness.cli import (
+        _build_runtime_settings,
+        _resolve_runtime_project_trust_startup,
+        _resource_options_from_args,
+    )
 
-    trusted = _resolve_runtime_project_trust(args, workspace)
-    return _build_runtime_settings(workspace, project_trusted=trusted)
+    resolution, _pending = _resolve_runtime_project_trust_startup(
+        args,
+        workspace,
+        app_mode=app_mode,
+        resource_options=_resource_options_from_args(args),
+    )
+    return _build_runtime_settings(workspace, project_trusted=resolution.trusted)
 
 
 def headless_profile(
@@ -410,7 +422,7 @@ def _answer(messages: tuple[Any, ...]) -> str | None:
 
 def _run(args: Any, app_mode: str, selection: Selection, prompt: str) -> int:
     workspace = selection.workspace.resolve()
-    settings = _settings(args, workspace)
+    settings = _settings(args, workspace, app_mode)
     profile = headless_profile(args, workspace, settings)
     writer = None
     events: _JsonEvents | None = None

@@ -807,48 +807,73 @@ servers, narrowed by `--tools`, `--exclude-tools`, `--no-builtin-tools`,
 reuses the explicit host's adapters (`durable_host_agent.open_host_agent`,
 [MCP and extension tools](#mcp-and-extension-tools-output-limits-de24e2a)):
 extension tools are registry tools of their extension, MCP tools of the
-`mcp` extension, a deferred tool brings `tool_search` (DE34d). With any of
-them the selected built-in tools are registry tools of a first
-`pipy.builtin` extension, which also carries the ordinary system prompt
-as a prompt section (with an agent the generation offers the registry's
-tools only and sends the agent's prompt), and the `mcp` extension adds the
-ordinary `<mcp_servers>` section when a server lists deferred or code-mode
-tools. The ordinary SDK reads global extensions only (as its ordinary
-form without settings) and starts MCP servers only with `mcp=McpOptions(...)`.
+`pipy.mcp` extension, and `tool_search` (the `tool-search` extension,
+DE34d) is bound exactly when the ordinary selection declares it; a
+deferred MCP tool is bound only then, a code-mode tool never (code mode is
+not bound). With any extension or MCP tool the selected built-in tools are
+registry tools of a first `pipy.builtin` extension, which also carries the
+ordinary system prompt as a prompt section (with an agent the generation
+offers the registry's tools only and sends the agent's prompt), and the
+`pipy.mcp` extension adds the ordinary `<mcp_servers>` section when the
+manager lists a server. Without one no agent is bound: a configured server
+whose tools are all filtered out leaves a plain DE44i store. Project trust
+is resolved as the ordinary startup resolves it, a global extension's
+`project_trust` decision included. The ordinary SDK reads global
+extensions only (as its ordinary form without settings), reserves its
+`tools` mapping's names against extension tools, and starts MCP servers
+only with `mcp=McpOptions(...)`.
 
 ```bash
 export PIPY_DURABLE_DEFAULT=1
 pipy -p --native-provider openai-codex --native-model gpt-6.1-sol 'Greet the team'
-pipy -p -c --tools read,greet --native-provider openai-codex --native-model gpt-6.1-sol 'Again'
+pipy -p -c --native-provider openai-codex --native-model gpt-6.1-sol 'Again'
+pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1-sol 'Only these'
 ```
 
 - **The catalog belongs to the store.** It is bound in the store's
   creation commit (DE44i) and every open checks it: continuing a session
-  with another selection, without an MCP server it was created with, or
-  after an extension's tool changed refuses `tools` before any write.
-  Start a new session, or continue it with the flags it was created with.
-- **Recovery.** A kill between the binding and the first extension or MCP
-  call, or between the call and the answer, is recovered by the next open
-  with the same catalog: each call runs once (extension and MCP tools are
-  registry tools with an implementation revision, DE24e2a).
+  with another selection, without an MCP server or extension tool it was
+  created with, or after a tool's declaration changed refuses `tools`
+  before any write. Start a new session, or continue it with the flags it
+  was created with. What the check compares is each tool's name,
+  declaration and implementation revision (DE24e2a): a changed extension
+  handler with the same declaration, or an MCP tool whose exposure moved
+  (for example from `direct` to `codemode`), is not detected and the next
+  run uses what is configured then.
+- **Recovery.** A kill before an extension or MCP call starts, or after
+  its result is committed, is recovered by the next open with the same
+  catalog without running the call again. Extension and MCP tools are
+  unsafe unless they declare otherwise, so a kill after a call's intent
+  and before its result is committed settles that call `interrupted` with
+  an uncertain result (it may or may not have run), as for any unsafe tool
+  ([DE13c1](#interrupted-recovered-execute-continuation-de13c1)).
 - **Migrated sessions.** `pipy durable migrate stage` binds the same
   catalog with the ordinary default flags (all built-ins, the workspace's
   extensions and MCP servers), so the ordinary routes continue a migrated
-  session that uses them. `reverse` of such a session after it ran refuses
-  (see the limits); a tool result is exported without its structured
-  content, which Pi leaves out of the message it stores.
+  session that uses them. When that catalog has extension or MCP tools and
+  the branch carries system messages (prompt sections or tool
+  declarations the ordinary loop recorded), the stage refuses
+  `unsupported`: the agent would replace them. `reverse` of a session that
+  ran with extension or MCP tools refuses (see the limits); a tool result
+  is exported without its structured content, which Pi leaves out of the
+  message it stores.
 - **Refused by name before any write:** `codemode` in `--tools` or the
   `defaultTools` setting (durable code mode waits for DE36), an activated
   extension that registers hooks (`extension_hooks`; the durable routes
-  take only tools from extensions), an unknown extension flag (status 2,
-  as the ordinary command), and in the SDK `tool_search=True`, `codemode`
-  and `settings`.
+  take only tools from extensions), MCP resource tools the selection
+  declares (`mcp_resources`; exclude `list_mcp_resources`,
+  `list_mcp_resource_templates` and `read_mcp_resource`), an extension
+  named `pipy.builtin` or `pipy.mcp`, an unknown extension flag (status
+  2, as the ordinary command), and in the SDK `tool_search=True`,
+  `codemode` and `settings`.
 - **Limits.** Extension commands (a prompt starting with `/`) stay
   refused (`commands`); extension providers, renderers and messages are
   not bound. A session bound with extension or MCP tools does not fork or
   clone (its prompt-section row is not copied) and, migrated, does not
   reverse (the export proof refuses the agent's system row). A catalog
-  cannot change at a run boundary. The explicit `pipy durable` commands
+  cannot change at a run boundary. When an extension decides project
+  trust, the global extensions are activated twice (once for the
+  decision, once for the binding). The explicit `pipy durable` commands
   keep their own host (extension tools offered without the built-ins).
 
 Tests: `tests/durable/test_ordinary_extension_catalog.py` (print, JSON,

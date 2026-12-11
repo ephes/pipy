@@ -375,7 +375,7 @@ def _binding(
     from .ordinary_catalog import cli_catalog
     from .ordinary_session_transition import named
 
-    settings = headless_durable._settings(args, workspace)
+    settings = headless_durable._settings(args, workspace, "interactive")
     profile = headless_durable.headless_profile(args, workspace, settings)
     # DE44i, DE44l: the ordinary catalog under stored stops, bound before
     # the terminal paints so its refusals are status 2; ``run_if_durable``

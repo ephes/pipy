@@ -65,9 +65,11 @@ pipy durable migrate reverse --session 0b7c --workspace . --format json
   catalog the ordinary routes bind with their default flags (DE44l): the
   built-in tools and the workspace's extension and MCP tools, or none with
   `--no-tools` ([the ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)).
-  An extension that registers hooks, or `codemode` in the `defaultTools`
-  setting, refuses the stage by name (`Durable migration refused:
-  unsupported: …`). The other actions take no profile; a later writer
+  An extension that registers hooks, `codemode` in the `defaultTools`
+  setting, and extension or MCP tools on a branch that carries system
+  messages (prompt sections or tool declarations, which the bound agent
+  would replace) refuse the stage by name (`Durable migration refused:
+  unsupported: …`); `--no-tools` stages such a branch without tools. The other actions take no profile; a later writer
   (for example `pipy durable tui --store`) brings its own. The stage also
   stores the ordinary loop's tool stops (`pipy.tool-stops`, DE44k) in its
   creation commit, as the ordinary binding does, so after `activate` the

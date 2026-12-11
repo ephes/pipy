@@ -209,17 +209,17 @@ def _catalog(
     suffix: str,
     notify: Callable[[str], None],
 ) -> OrdinaryCatalog:
-    """The ordinary catalog (DE44i, DE44l) under the workspace settings
-    ``pipy durable rpc`` reads (``defaultTools``, ``extensions``)."""
-    from pipy_harness import durable_cli, headless_durable
+    """The ordinary catalog (DE44i, DE44l) under the settings and project
+    trust the ordinary RPC startup resolves (``defaultTools``,
+    ``extensions``, a global extension's ``project_trust`` decision)."""
+    from pipy_harness import headless_durable
     from pipy_harness.ordinary_catalog import cli_catalog
 
     headless_durable._check_tool_budget(args)
     assert command.workspace is not None
-    settings = durable_cli.workspace_settings(command, dict(os.environ))
-    return cli_catalog(
-        args, settings, command.workspace.resolve(), suffix, notify=notify
-    )
+    workspace = command.workspace.resolve()
+    settings = headless_durable._settings(args, workspace, "rpc")
+    return cli_catalog(args, settings, workspace, suffix, notify=notify)
 
 
 def _admit(content: str) -> str | None:

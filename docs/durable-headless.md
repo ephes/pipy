@@ -297,7 +297,8 @@ session write or provider call (`… is not supported by a durable ordinary
 session yet; …`): `tools` (a store created with another catalog, or by
 `pipy durable start` with tools), `codemode` (in `--tools` or the
 `defaultTools` setting), `extension_hooks` (an activated extension that
-registers hooks), `tool_budget` (a `--tool-budget` other than 50), `api_key`,
+registers hooks), `mcp_resources` (MCP resource tools the selection
+declares), `tool_budget` (a `--tool-budget` other than 50), `api_key`,
 `provider` (no catalog model, or the fake provider), a
 prompt that starts with `/` (`commands`) or holds an `@path`/`@image:`
 reference (`file_references`), and `--system-prompt`,

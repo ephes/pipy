@@ -150,11 +150,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
   (`-ne` was required). The catalog is bound in the store's creation
   commit through the explicit host's adapters; reopening with another
   catalog refuses `tools`. `pipy durable migrate stage` binds the same
-  catalog with the ordinary default flags. Still refused by name:
-  `codemode` in `--tools` or `defaultTools`, an extension that registers
-  hooks (`extension_hooks`), extension commands, and in the SDK
-  `tool_search=True`, `codemode` and `settings`. A session bound with
-  extension or MCP tools does not fork, clone or (migrated) reverse yet.
+  catalog with the ordinary default flags (and refuses extension or MCP
+  tools on a branch with system messages). Project trust is resolved as
+  the ordinary startup resolves it, a global extension's `project_trust`
+  decision included. Still refused by name: `codemode` in `--tools` or
+  `defaultTools`, an extension that registers hooks (`extension_hooks`),
+  MCP resource tools (`mcp_resources`), extension commands, and in the SDK
+  `tool_search=True`, `codemode` and `settings`; code-mode MCP tools are
+  not bound. A session bound with extension or MCP tools does not fork,
+  clone or (migrated) reverse yet.
   Reverse export writes a tool result without its structured content, as
   the native session file holds it. See
   [The ordinary tool catalog](docs/durable-tools.md#the-ordinary-tool-catalog-de44l).

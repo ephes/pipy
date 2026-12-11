@@ -7,8 +7,9 @@ the ``defaultTools`` setting. Under the durable policy the ordinary routes
 (print, JSON, RPC, TUI and the ordinary SDK) bind that catalog once, when a
 session is created or opened, through the explicit durable host's adapters
 (``durable_host_agent.open_host_agent``, ``tool_adapters``): extension tools
-are registry tools of their extension, MCP tools of the ``mcp`` extension,
-and a deferred tool comes with the ``tool-search`` extension (DE34d). With
+are registry tools of their extension, MCP tools of the ``pipy.mcp``
+extension, and ``tool_search`` comes with the ``tool-search`` extension
+(DE34d). With
 any of them the selected built-in tools are registry tools too (of the
 ``pipy.builtin`` extension, first): with an agent the durable generation
 offers the model the registry's tools only.
@@ -18,18 +19,21 @@ over the same ports, filter options and ``defaultTools`` reader as the
 ordinary session's, and the binding keeps
 
 * a tool the model calls directly (built-in, extension, ``direct`` MCP
-  tool) when the ordinary selection declares it, and
-* a ``deferred`` or ``codemode`` tool when the ordinary filters keep it
-  registered (the model reaches it through ``tool_search``; code mode is
-  not bound).
+  tool) when the ordinary selection declares it,
+* a ``deferred`` tool when the ordinary filters keep it registered and the
+  selection declares ``tool_search``, which reaches it, and
+* no ``codemode`` tool (code mode is not bound, so nothing could call it).
 
-``tool_search`` is installed when a kept tool is deferred (DE34d) or when
-the ordinary selection declares it, and not at all when the filters drop it.
+``tool_search`` is installed exactly when the ordinary selection declares
+it (with the ``tool-search`` extension, DE34d).
 
 What the binding cannot keep refuses by name before any store write
 (``DurableOrdinaryUnsupported``): a selection that declares ``codemode``
-(DE36), and an activated extension that registers hooks (the durable hosts
-take only tools from extensions). The catalog belongs to the store: a
+(DE36), an activated extension that registers hooks (the durable hosts
+take only tools from extensions) and MCP resource tools the selection
+declares (they have no registry form). The project trust is resolved as
+the ordinary startup resolves it, a global extension's ``project_trust``
+decision included. The catalog belongs to the store: a
 store opens only with the catalog it was created with (DE44i), so a later
 open whose selection, extensions or MCP servers differ refuses ``tools``.
 """
@@ -58,6 +62,9 @@ if TYPE_CHECKING:
     from pipy_harness.native.tools.base import ToolPort
 
 TOOL_SEARCH = "tool_search"
+# The MCP tools' extension on the ordinary routes: in the ``pipy.``
+# namespace with ``pipy.builtin``, apart from a workspace extension ``mcp``.
+MCP_EXTENSION = "pipy.mcp"
 
 
 @dataclass
@@ -156,6 +163,7 @@ def bind_catalog(
         registrations,
         builtins is None,
         offer_tool_search,
+        suffix,
     )
     host = open_host_agent(
         workspace,
@@ -167,6 +175,10 @@ def bind_catalog(
         select=select,
         builtins=select.builtins,
         sections=(system_prompt_section(),),
+        # The ordinary session reserves its own tools' names (the SDK
+        # caller's included) against extension tools.
+        reserved=tuple(registrations),
+        mcp_extension=MCP_EXTENSION,
     )
     try:
         _refuse_hooks(host, suffix)
@@ -196,8 +208,10 @@ class _Selector:
         registrations: dict[str, ToolRegistration],
         production: bool,
         offer_tool_search: bool,
+        suffix: str,
     ) -> None:
         self._inputs = (workspace, settings, options, resources)
+        self._suffix = suffix
         self._registrations = registrations
         self._production = production
         self._offer_tool_search = offer_tool_search
@@ -207,6 +221,7 @@ class _Selector:
         self,
         groups: list[tuple[str, tuple[DurableTool, ...]]],
         mcp_tools: tuple[DurableTool, ...],
+        resource_ports: Mapping[str, ToolPort],
     ) -> tuple[frozenset[str], bool | None]:
         workspace, settings, options, resources = self._inputs
         found = (*[t for _, tools in groups for t in tools], *mcp_tools)
@@ -218,20 +233,36 @@ class _Selector:
             {name: r.port for name, r in self._registrations.items()},
             self._production,
             {t.name: _port(t) for _, tools in groups for t in tools},
-            {t.name: _port(t) for t in mcp_tools},
+            {**{t.name: _port(t) for t in mcp_tools}, **resource_ports},
             self._offer_tool_search,
         )
+        if declared & resource_ports.keys():
+            # The ordinary session offers them; the durable binding has no
+            # registry form for them, so dropping them would change the
+            # offer silently.
+            raise _refuse(
+                "mcp_resources",
+                "exclude list_mcp_resources, list_mcp_resource_templates and "
+                "read_mcp_resource with --exclude-tools, or disable the "
+                "server's resources (MCP resource tools are not bound)",
+                self._suffix,
+            )
         self.declared = declared
+        # As the ordinary selection decides: ``tool_search`` is offered when
+        # it declares it, never otherwise. A tool the model calls directly
+        # is kept when declared, a deferred one when the filters keep it and
+        # ``tool_search`` reaches it; a code-mode tool never (code mode is
+        # not bound, so nothing could call it).
+        search = TOOL_SEARCH in declared
         reached = {
             t.name
             for t in found
-            if (t.name in declared if _direct(t) else t.name in kept)
+            if (
+                t.name in declared
+                if _direct(t)
+                else t.deferred and search and t.name in kept
+            )
         }
-        search: bool | None = None
-        if TOOL_SEARCH in declared:
-            search = True
-        elif not options.provider_visible_names(registered_names={TOOL_SEARCH}):
-            search = False
         return frozenset(reached), search
 
     def builtins(self, _kept: frozenset[str] | None) -> dict[str, ToolRegistration]:

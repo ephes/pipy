@@ -731,6 +731,62 @@ def test_stage_refuses_what_the_ordinary_binding_refuses(tmp_path, capsys):
     assert not source.with_suffix(".sqlite").exists()
 
 
+@pytest.mark.parametrize("sections", [True, False], ids=["sections", "plain"])
+def test_stage_with_extension_tools_refuses_imported_system_state(
+    tmp_path, capsys, sections
+):
+    """An agent replaces the prompt sections and tool declarations a
+    migrated branch carries, so a stage that would bind extension or MCP
+    tools refuses a branch with system messages before any store exists
+    (a DE44h blocker); a branch without them stages with the extension."""
+    from test_legacy_seed import tree_with
+
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import (
+        AgentAssistantMessage,
+        AgentSystemMessage,
+        AgentUserMessage,
+    )
+
+    extensions = Path(os.environ["PIPY_CONFIG_HOME"]) / "extensions"
+    extensions.mkdir(parents=True)
+    (extensions / "greet.py").write_text(
+        "from pipy_harness.extensions import ExtensionTool, ToolResult\n"
+        "def activate(api):\n"
+        "    api.register_tool(ExtensionTool(name='greet', description='Greet',\n"
+        "        input_schema={'type': 'object'}, handler=lambda c, a: ToolResult('g')))\n",
+        encoding="utf-8",
+    )
+    system = (AgentSystemMessage(sections=(("policy", "Be careful."),)),)
+    source, workspace = tree_with(
+        tmp_path,
+        *(system if sections else ()),
+        AgentUserMessage(ProductContent("hi")),
+        AgentAssistantMessage(ProductContent("hello")),
+    )
+    source = in_bucket(source, workspace)
+    code, out, err = cli(
+        capsys,
+        "stage",
+        "--session",
+        IDENTITY,
+        "--workspace",
+        str(workspace),
+        "--provider",
+        "openai",
+        "--model",
+        "gpt-test",
+    )
+    if sections:
+        assert (code, out) == (1, "")
+        assert err.startswith("Durable migration refused: unsupported: ")
+        assert "system" in err
+        assert not source.with_suffix(".sqlite").exists()
+    else:
+        assert (code, err) == (0, "")
+        assert source.with_suffix(".sqlite").exists()
+
+
 def test_tree_replaced_after_selection_refuses_under_the_fence(
     tmp_path, capsys, monkeypatch
 ):

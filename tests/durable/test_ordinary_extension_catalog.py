@@ -152,7 +152,6 @@ def test_print_binds_extension_and_mcp_tools_and_calls_each_once(
         assert stored_tools(store, root) == sorted(
             [
                 "extension.greet.greet",
-                "mcp.srv.coded",
                 "mcp.srv.echo",
                 *(f"pipy.native.{name}" for name in BUILTIN),
             ]
@@ -545,3 +544,139 @@ def test_the_ordinary_rpc_calls_extension_and_mcp_tools(root, monkeypatch, flags
     assert greeted(root) == [{"x": 1}] and server_calls(root) == [("echo", {"x": 1})]
     assert server_closed(root)
     assert bool(stores(root)) is not bool(flags)
+
+
+# -- review round 1 -----------------------------------------------------------------
+
+
+def test_project_trust_is_resolved_as_the_ordinary_start_resolves_it(root, monkeypatch):
+    """A global extension's ``project_trust`` decision binds the durable
+    route too: with ``trusted: no`` the project's extension is not loaded,
+    whatever ``defaultProjectTrust`` says."""
+    monkeypatch.setenv(ENV, "1")
+    config = root / "PIPY_CONFIG_HOME"
+    (config / "settings.json").write_text(json.dumps({"defaultProjectTrust": "always"}))
+    (config / "extensions" / "trust.py").write_text(
+        "def activate(api):\n"
+        "    @api.on('project_trust')\n"
+        "    def trust(event, ctx):\n"
+        "        return {'trusted': 'no'}\n",
+        encoding="utf-8",
+    )
+    project = root / "work" / ".pipy" / "extensions"
+    project.mkdir(parents=True)
+    (project / "proj.py").write_text(
+        "from pipy_harness.extensions import ExtensionTool, ToolResult\n"
+        "def activate(api):\n"
+        "    api.register_tool(ExtensionTool(name='proj', description='Project',\n"
+        "        input_schema={'type': 'object'}, handler=lambda ctx, a: ToolResult('p')))\n",
+        encoding="utf-8",
+    )
+    use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "--no-session", "hi")
+    assert code == 0, streams.stderr
+    assert "proj" not in offered(root)[0]
+    assert sorted(offered(root)[0]) == sorted([*BUILTIN, *CALLS])
+
+
+def test_an_extension_named_mcp_keeps_its_tools_beside_the_servers(root, monkeypatch):
+    monkeypatch.setenv(ENV, "1")
+    (root / "PIPY_CONFIG_HOME" / "extensions" / "mcp.py").write_text(
+        "from pipy_harness.extensions import ExtensionTool, ToolResult\n"
+        "def activate(api):\n"
+        "    api.register_tool(ExtensionTool(name='mine', description='Mine',\n"
+        "        input_schema={'type': 'object'}, handler=lambda ctx, a: ToolResult('m')))\n",
+        encoding="utf-8",
+    )
+    use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "--no-session", "hi")
+    assert code == 0, streams.stderr
+    assert sorted(offered(root)[0]) == sorted([*BUILTIN, *CALLS, "mine"])
+
+
+def test_the_sdk_reserves_the_callers_tool_names(root, monkeypatch):
+    """A caller tool named like an extension tool wins, as in the ordinary
+    SDK: the extension's ``greet`` is not activated."""
+    from tool_support import Keyed, counts
+
+    from pipy_harness.native.durable.tool_execution import ToolRegistration
+
+    monkeypatch.setenv(ENV, "1")
+    port = Keyed(root, "greet")
+    tools = {"greet": ToolRegistration(port, "caller.greet", "1")}
+    wire = CountedWire(root, ("greet",))
+    with sdk.create_product_session(
+        workspace=root / "work", provider=profile(root, wire), tools=tools
+    ) as session:
+        result = session.submit("hi")
+    assert offered(root)[0] == ["greet"]
+    assert result.tool_invocation_count == 1
+    assert greeted(root) == [] and counts(root)["calls"] == 1
+
+
+def _rewrite_server(root, **changes):
+    config = root / "PIPY_CONFIG_HOME" / "mcp.json"
+    value = json.loads(config.read_text())
+    value["mcpServers"]["srv"].update(changes.pop("entry", {}))
+    config.write_text(json.dumps(value))
+    scenario = root / "srv-scenario.json"
+    body = json.loads(scenario.read_text())
+    body.update(changes)
+    scenario.write_text(json.dumps(body))
+
+
+def test_tool_search_follows_the_ordinary_selection(root, monkeypatch):
+    """``-ne -e builtin:mcp`` keeps the built-in ``tool_search`` off, as the
+    ordinary run does, also with a deferred MCP tool."""
+    monkeypatch.setenv(ENV, "1")
+    _rewrite_server(root, entry={"exposure": "deferred"})
+    use_wire(root, monkeypatch, calls=())
+    code, streams = run(
+        monkeypatch,
+        root,
+        "--mode",
+        "json",
+        "--no-session",
+        "-ne",
+        "-e",
+        "builtin:mcp",
+        "hi",
+    )
+    assert code == 0, streams.stderr
+    assert sorted(offered(root)[0]) == BUILTIN
+
+
+def test_mcp_resource_tools_refuse_by_name(root, monkeypatch):
+    """The ordinary session offers the MCP resource tools for a server with
+    resources; the durable binding has no registry form for them, so it
+    refuses instead of dropping them, unless the filters exclude them."""
+    monkeypatch.setenv(ENV, "1")
+    _rewrite_server(
+        root,
+        resources=[{"uri": "file:///a.txt", "name": "a"}],
+        capabilities={"tools": {}, "resources": {}},
+    )
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "hi")
+    assert code == 2 and "mcp_resources is not supported" in streams.stderr
+    assert session_files(root) == [] and wire.calls == []
+    excluded = "list_mcp_resources,list_mcp_resource_templates,read_mcp_resource"
+    code, streams = run(monkeypatch, root, "-p", "--exclude-tools", excluded, "hi")
+    assert code == 0, streams.stderr
+
+
+def test_a_session_without_extension_or_mcp_tools_binds_no_agent(root, monkeypatch):
+    """With every extension and MCP tool filtered out, a configured server
+    alone does not bind an agent: the store is a DE44i store without
+    ``pi.system`` rows."""
+    monkeypatch.setenv(ENV, "1")
+    use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "--tools", "read", "hi")
+    assert code == 0, streams.stderr
+    assert offered(root)[0] == ["read"]
+    (store,) = stores(root)
+    with closing(sqlite3.connect(store)) as db:
+        records = [
+            bytes(r).decode() for (r,) in db.execute("SELECT record FROM entries")
+        ]
+    assert not [r for r in records if '"pi.system"' in r]

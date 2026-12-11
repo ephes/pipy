@@ -73,6 +73,7 @@ write, with the supported next action:
 | `tools` | a store created with another tool catalog, or by `pipy durable` with tools (no ordinary stops), refuses `Durable command unavailable: tools` |
 | `codemode` | `codemode` in `--tools` or the `defaultTools` setting |
 | `extension_hooks` | an activated extension registers hooks |
+| `mcp_resources` | the selection declares an MCP resource tool (`list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource`) |
 | `tool_budget` | a `--tool-budget` other than 50 |
 | `provider` | `--native-provider`/`--native-model` are missing or name the fake provider (the `defaultProvider`/`defaultModel` settings are not used) |
 | `api_key` | `--api-key` (a runtime key cannot be reconstructed for recovery) |

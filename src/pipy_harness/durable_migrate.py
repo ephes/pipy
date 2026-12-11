@@ -235,6 +235,13 @@ def _stage(
         offer_tool_search=True,
     )
     try:
+        if catalog.agent is not None and _system_state(found.tree):
+            raise MigrationRefused(
+                "unsupported",
+                "extension and MCP tools are not bound to a session whose "
+                "history carries system prompt sections or tool declarations "
+                "yet (an agent would replace them); stage with --no-tools",
+            )
         stage_legacy_session(
             found.tree,
             store,
@@ -246,6 +253,23 @@ def _stage(
         )
     finally:
         catalog.close()
+
+
+def _system_state(tree: Path) -> bool:
+    """Whether the tree's active branch carries a system message (prompt
+    sections or tool declarations the ordinary loop recorded). With an
+    agent the durable generation plans the agent's sections and tools
+    against that replay and would remove what the branch holds (DE44l
+    limit: a DE44h blocker)."""
+    from .native.agent.messages import AgentSystemMessage
+    from .native.session_tree import MessageEntry, NativeSessionTree
+
+    branch = NativeSessionTree.open(tree, persist=False).get_branch()
+    return any(
+        isinstance(entry, MessageEntry)
+        and isinstance(entry.message, AgentSystemMessage)
+        for entry in branch
+    )
 
 
 def _refusal(error: Exception) -> MigrationRefused | None:
