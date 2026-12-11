@@ -487,20 +487,21 @@ transport (b2/b3), no child, admission or routing (b5), no settlement
 4. **A provider result is checked and detached (pipy addition).** Pi
    trusts its providers' results; here the result becomes the child's
    durable structured output and, with b4, a ledger increment, so the
-   port requires a plain JSON object (string keys, finite numbers, no
-   other types, encodable by `json`, so an integer too long for the
-   encoder fails; a key collision such as `1` and `"1"` is not coerced,
-   review round 1; any nesting depth the interpreter copies, and a value
-   whose own methods raise while it is read is malformed, review round 2)
-   with `stopReason`
+   port requires a JSON object with `stopReason`
    `stop`/`error`/`aborted`, `answers` (classifier, an object) or
    `output` (image, a list), a numeric `timestamp`, a string
    `errorMessage` when present and a `usage` that `usage_from_json`
    reads when present (an overflowing cost included, review round 1);
    anything else is the error result `Provider x returned a malformed
-   <type> result: <reason>`, without usage. The transport gets a detached
-   plain copy of the context (any mapping becomes a dict, review round
-   1), so it cannot change the child's stored input.
+   <type> result: <reason>`, without usage. Result and context are copied
+   through the JSON encoder and decoder the result is stored with (review
+   round 3's simpler design, replacing rounds 1 and 2's own copy): any
+   mapping becomes a dict, any depth the encoder takes passes, and NaN, a
+   cycle, another type, an integer too long for the encoder, two keys
+   that encode alike (`1` and `"1"`; a lone non-string key is encoded as
+   JSON encodes it) and a value whose own methods raise while read are
+   malformed. The transport gets that copy of the context, so it cannot
+   change the child's stored input.
 5. **The result contract (Pi `modelResult`).** `ModelCallResult` holds the
    text (`classify <provider>/<id> done`, else `... <stopReason>:
    <errorMessage or empty>`, cut to 4096 characters so a huge provider
@@ -541,7 +542,7 @@ storage-backed path, so Memory/SQLite and crash cuts are b5/b6's.
 | `checkImagesContext` accepts an image-only input; all three question kinds | `test_an_image_only_input_is_accepted_as_pi_does`, `test_all_three_question_kinds_with_their_own_instructions_pass` |
 | pi-ai `Models.classify`/`generateImages` never reject (no operation, no auth, image input, abort, transport error) | `test_a_provider_without_the_operation_gives_an_error_result_without_transport`, `test_an_unconfigured_provider_gives_an_error_result_without_transport`, `test_classifier_images_need_a_model_that_accepts_them`, `test_a_cancelled_call_is_aborted_before_any_transport`, `test_a_transport_exception_is_an_error_result_or_aborted_when_cancelled` |
 | `modelResult` (whole result, summary, usage, error row) | `test_a_successful_tool_result`, `test_classify_resolves_a_forged_model_against_the_trusted_row` (cancel and telemetry identity, usage) |
-| pipy additions | `test_a_malformed_provider_result_is_an_error_result` (7 shapes), `test_a_malformed_image_result_is_an_error_result`, `test_the_provider_gets_a_detached_context`; review round 1: `test_a_result_with_colliding_non_string_keys_is_malformed`, `test_a_usage_with_an_overflowing_cost_is_malformed_not_raised`, `test_a_cancel_while_the_context_is_copied_sends_nothing`, `test_a_read_only_mapping_context_reaches_the_provider_as_plain_json`, `test_an_error_whose_text_cannot_be_tested_keeps_a_message`, `test_a_huge_provider_error_keeps_its_value_and_usage_with_a_bounded_summary`, review round 2: `test_an_integer_json_cannot_encode_is_malformed_not_raised`, `test_deeply_nested_values_pass_both_ways`, `test_a_result_mapping_that_fails_to_read_is_malformed` |
+| pipy additions | `test_a_malformed_provider_result_is_an_error_result` (7 shapes), `test_a_malformed_image_result_is_an_error_result`, `test_the_provider_gets_a_detached_context`; review round 1: `test_a_result_with_colliding_non_string_keys_is_malformed`, `test_a_usage_with_an_overflowing_cost_is_malformed_not_raised`, `test_a_cancel_while_the_context_is_copied_sends_nothing`, `test_a_read_only_mapping_context_reaches_the_provider_as_plain_json`, `test_an_error_whose_text_cannot_be_tested_keeps_a_message`, `test_a_huge_provider_error_keeps_its_value_and_usage_with_a_bounded_summary`, review round 2: `test_an_integer_json_cannot_encode_is_malformed_not_raised`, `test_deeply_nested_values_pass_both_ways`, `test_a_result_mapping_that_fails_to_read_is_malformed`, review round 3: `test_nested_lists_the_json_encoder_accepts_pass_both_ways`, `test_a_dead_proxy_result_is_malformed_not_raised`, `test_a_shared_value_in_a_result_is_copied_twice` |
 
 Limits: scripts cannot call the operations before b5; no transport or
 built-in row before b2/b3; the provider receives no credential from the
@@ -558,7 +559,16 @@ text whose truth test raises; all fixed with regression tests. Round 2
 integer the JSON encoder refuses passed the port, a depth cutoff refused
 valid nested values, a mapping raising while read escaped; fixed by
 dropping the cutoff, encoding the copy and treating any read failure as
-malformed, with regression tests.
+malformed, with regression tests. Round 3 (ISSUES, two Critical, one
+Warning, again caused by the previous repair): the recursive copy still
+refused nested lists the encoder takes (on Python 3.11), a dead proxy
+returned by a provider raised in the top-level type check, and the
+oversized-integer test depended on the interpreter's digit limit. Second
+self-inflicted round in a row, so the copy was replaced by the simpler
+design above (the JSON round trip with a duplicate-key hook, every read
+failure inside the guard) and the test pins the digit limit; regression
+tests at 1500 nesting levels (red on the old copy on Python 3.15 too)
+and for the dead proxy.
 
 ## Review decisions
 

@@ -25,7 +25,8 @@ Pi pi-ai (pin ``f9a26365``) ``src/models.ts`` (``Models.classify``,
   clock's millisecond ``timestamp``); none of the first five reaches a
   transport.
 - A provider's result is checked and detached before it is returned: a
-  JSON object (string keys, finite numbers) with ``stopReason``
+  JSON object (no NaN, no keys that collide once encoded) with
+  ``stopReason``
   ``stop``/``error``/``aborted``,
   ``answers`` (an object) or ``output`` (a list), a numeric
   ``timestamp``, an optional string ``errorMessage`` and an optional Pi
@@ -43,7 +44,6 @@ See ``docs/specs/2026-12-09-durable-de38-slices.md`` (DE38b1).
 from __future__ import annotations
 
 import json
-import math
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -251,40 +251,31 @@ def _message(error: BaseException) -> str:
     return type(error).__name__
 
 
-class _NotJson(ValueError):
-    pass
-
-
 def _plain(value: Any) -> Any:
-    """A new plain JSON value equal to ``value``: mappings with string keys
-    become dicts, lists and tuples lists; finite numbers, strings, bools
-    and ``None`` stay, and the copy must encode as JSON (an integer too
-    long for the encoder fails). Anything else (a non-string key, NaN,
-    another type) raises; so does whatever the value's own methods raise
-    while it is read (review round 2)."""
+    """A new plain JSON value equal to ``value``, through the JSON encoder
+    and decoder the result is later stored with (review round 3): any
+    mapping becomes a dict, a tuple a list, a shared value two copies.
+    NaN, a cycle, a value of another type, an integer too long for the
+    encoder and two keys that encode alike (``1`` and ``"1"``) raise; so
+    does whatever the value's own methods raise while it is read."""
 
-    plain = _copy(value)
-    json.dumps(plain, allow_nan=False)
-    return plain
+    return json.loads(
+        json.dumps(value, allow_nan=False, default=_mapping),
+        object_pairs_hook=_unique,
+    )
 
 
-def _copy(value: Any) -> Any:
-    if value is None or type(value) in (str, int, bool):
-        return value
-    if type(value) is float:
-        if not math.isfinite(value):
-            raise _NotJson("a number that is not finite")
-        return value
+def _mapping(value: Any) -> dict[Any, Any]:
     if isinstance(value, Mapping):
-        plain: dict[str, Any] = {}
-        for key, item in value.items():
-            if type(key) is not str:
-                raise _NotJson(f"a non-string key {type(key).__name__}")
-            plain[key] = _copy(item)
-        return plain
-    if isinstance(value, (list, tuple)):
-        return [_copy(item) for item in value]
-    raise _NotJson(f"a value of type {type(value).__name__}")
+        return dict(value)
+    raise TypeError(f"a value of type {type(value).__name__} is not JSON")
+
+
+def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    plain = dict(pairs)
+    if len(plain) != len(pairs):
+        raise ValueError("two keys encode as the same string")
+    return plain
 
 
 def _shape_problem(operation: Operation, result: dict[str, Any]) -> str | None:
@@ -311,12 +302,16 @@ def _shape_problem(operation: Operation, result: dict[str, Any]) -> str | None:
 def _checked(operation: Operation, returned: Any) -> dict[str, Any]:
     """The provider's result as a detached JSON object of Pi's shape."""
 
-    if not isinstance(returned, Mapping):
-        raise _Malformed("not an object")
     try:
-        result: dict[str, Any] = _plain(returned)
+        if not isinstance(returned, Mapping):
+            raise _Malformed("not an object")
+        result = _plain(returned)
+    except _Malformed:
+        raise
     except Exception as error:  # noqa: BLE001 - any failure to read it is malformed
         raise _Malformed(f"not JSON ({_message(error)})") from None
+    if not isinstance(result, dict):
+        raise _Malformed("not an object")
     problem = _shape_problem(operation, result)
     if problem is not None:
         raise _Malformed(problem)

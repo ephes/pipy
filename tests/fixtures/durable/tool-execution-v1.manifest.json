@@ -3,7 +3,7 @@
   "phase": "tool-execution-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "generation": "a1df448ce0e6cbaebc88fbc2aa502b54da72f841e2204f2743b77f4f15d1b76f"
+    "generation": "2b4a973f121e402f89f25e2c6a6a6611fc0a913b5ad62b12b0bedb0295c0d1b4"
   },
   "closure": {
     "CHANGELOG.md": "73f928ae4ca720f3f23dbb6358cf7c953e0b8cdbef3765b298675e71a168fc8c",
@@ -16,7 +16,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "51fa86fe7e74878e62e5d5c43c60907d58608d458ae07c6a6d458beaa2967629",
-    "docs/durable-tools.md": "a3efb42be757361fb87750a51af68878bc1a5ac2bea49efb6e86e975aac3b62d",
+    "docs/durable-tools.md": "7ffb007a66464539d6a0744758a4d2b5cc72632c2830bf105a063c64e44c3318",
     "docs/harness-spec.md": "5e7754a5e86d8f98c2b281aea8fb16194f3ef15d6c07d6f1cb533961e3093bd6",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/specs/2026-10-19-durable-execution-evidence.md": "342732a71d1d13a56559105487d47afdabee2d697e5e0a8063826179c1887260",
@@ -287,7 +287,7 @@
     "src/pipy_harness/native/mcp/tools.py": "ec2c97b7b901f7a486cdcbf31513bed573c37a2d574bfc44d84eeb44f50c5041",
     "src/pipy_harness/native/mcp/transport.py": "704a4e62a9309a2a9430a5580afd156d4b6664b69116463aac74a6071508ed3c",
     "src/pipy_harness/native/minimatch.py": "d05bc1c1db7c47f0a202ecb7f91229f6b747ab7b0a7e37f8c5595b62c90081b3",
-    "src/pipy_harness/native/model_operations.py": "af916dfd85594c125e47f325e0741a2d3a034721a572329d510cc7c16b06af5f",
+    "src/pipy_harness/native/model_operations.py": "2949387cae30ffbd59548efbe1fac4fbdd317131a6a8a97bbd0a58baa4abc355",
     "src/pipy_harness/native/model_resolver.py": "e089dca5c5b1938d783837c5d39efa12fc3a2e03d451f89fcb7ae17e035e339d",
     "src/pipy_harness/native/models.py": "70388fffa3a75f0a22578b41d95ec0d8b0f2e195ba42c6d015d6f285892352d6",
     "src/pipy_harness/native/models_json.py": "e50ea3dd5bcc7411342fa7e96ba87313739eb72d00e3407abd508319dd738088",

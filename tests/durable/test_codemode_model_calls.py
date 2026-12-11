@@ -18,8 +18,11 @@ without the guest; b5/b6 drive them through the real guest. See
 from __future__ import annotations
 
 import copy
+import json
 import math
+import sys
 import threading
+import weakref
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
@@ -134,7 +137,7 @@ class FakeClassifier:
     def classify(
         self, model: NativeClassifierModelSpec, context: Any, options: ModelCallOptions
     ) -> Any:
-        self.calls.append(Seen(model, copy.deepcopy(context), options))
+        self.calls.append(Seen(model, json.loads(json.dumps(context)), options))
         if self.mutate:
             context["state"]["text"] = "changed"
             context["questions"].clear()
@@ -163,7 +166,7 @@ class FakeImages:
     def generate_images(
         self, model: NativeImageModelSpec, context: Any, options: ModelCallOptions
     ) -> Any:
-        self.calls.append(Seen(model, copy.deepcopy(context), options))
+        self.calls.append(Seen(model, json.loads(json.dumps(context)), options))
         if self.result is not None:
             return self.result
         return {
@@ -1061,6 +1064,16 @@ def nested(depth: int) -> Any:
 
 
 def test_an_integer_json_cannot_encode_is_malformed_not_raised() -> None:
+    # The interpreter's default digit limit, whatever the environment set.
+    limit = sys.get_int_max_str_digits()
+    sys.set_int_max_str_digits(4300)
+    try:
+        _check_huge_integer()
+    finally:
+        sys.set_int_max_str_digits(limit)
+
+
+def _check_huge_integer() -> None:
     s = setup()
     s.classifier.result = {
         "answers": {},
@@ -1102,3 +1115,59 @@ def test_a_result_mapping_that_fails_to_read_is_malformed() -> None:
     result = classify(s, {"provider": "test", "id": "judge"}, classifier_context())
     assert result.is_error is True
     assert "malformed classifier result" in result.structured_output["errorMessage"]
+
+
+# -- review round 3 regressions ---------------------------------------------
+
+
+def nested_lists(depth: int) -> Any:
+    value: Any = "leaf"
+    for _ in range(depth):
+        value = [value]
+    return value
+
+
+def test_nested_lists_the_json_encoder_accepts_pass_both_ways() -> None:
+    s = setup()
+    s.classifier.result = {
+        "answers": {},
+        "stopReason": "stop",
+        "timestamp": 1,
+        "usage": USAGE,
+        "extra": nested_lists(1500),
+    }
+    context = classifier_context(state={"deep": nested_lists(1500)})
+    result = classify(s, {"provider": "test", "id": "judge"}, context)
+    assert result.is_error is False
+    assert result.usage is not None
+    assert result.structured_output["extra"] == nested_lists(1500)
+    assert s.classifier.calls[0].context["state"]["deep"] == nested_lists(1500)
+
+
+class Holder(dict):  # type: ignore[type-arg]
+    pass
+
+
+def test_a_dead_proxy_result_is_malformed_not_raised() -> None:
+    holder = Holder(answers={}, stopReason="stop", timestamp=1)
+    proxy = weakref.proxy(holder)
+    del holder
+    s = setup()
+    s.classifier.result = proxy
+    result = classify(s, {"provider": "test", "id": "judge"}, classifier_context())
+    assert result.is_error is True
+    assert "malformed classifier result" in result.structured_output["errorMessage"]
+
+
+def test_a_shared_value_in_a_result_is_copied_twice() -> None:
+    s = setup()
+    block = {"type": "image", "data": PNG, "mimeType": "image/png"}
+    s.images.result = {"output": [block, block], "stopReason": "stop", "timestamp": 1}
+    result = generate(
+        s,
+        {"provider": "test", "id": "painter"},
+        {"input": [{"type": "text", "text": "x"}]},
+    )
+    assert result.is_error is False
+    output = result.structured_output["output"]
+    assert output == [block, block] and output[0] is not output[1]

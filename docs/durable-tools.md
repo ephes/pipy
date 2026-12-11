@@ -1537,9 +1537,9 @@ result.tool_result(tool_request_id)  # structured output, usage, error flag
   the operation (`Provider x does not support classification`),
   unconfigured auth (`Provider is not configured: x`), a call already
   cancelled, classifier images for a model without image input, a
-  transport exception and a malformed provider result (not plain JSON
-  with string keys, an unknown `stopReason`, no `answers`/`output`, a bad
-  `usage`) become an
+  transport exception and a malformed provider result (not JSON: NaN, a
+  cycle, keys that collide once encoded; an unknown `stopReason`, no
+  `answers`/`output`, a bad `usage`) become an
   error result in Pi's shape (`stopReason` `error`, or `aborted` once the
   call is cancelled, with `errorMessage` and the time), the first four
   without any request. Resolving the credential is the transport's job,
