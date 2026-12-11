@@ -128,8 +128,11 @@ class DurableCodemodeTool:
 
     def __init__(self, options: CodemodeToolOptions | None = None) -> None:
         self.options = options or CodemodeToolOptions()
-        # Refused before any script starts (``ValueError``).
-        check_globals(item.declaration for item in self.options.globals)
+        # Taken once and checked before any script starts (``ValueError``):
+        # a later change to the options' sequence pins nothing (review
+        # round 1).
+        self.globals: tuple[CodemodeGlobal, ...] = tuple(self.options.globals)
+        check_globals(item.declaration for item in self.globals)
 
     def invoke(self, request: Any, context: Any) -> ToolExecutionResult:
         api = getattr(context, "api", None)
@@ -155,7 +158,7 @@ class DurableCodemodeTool:
             stop=nested.stop,
             fail=api.runtime._scheduler._session.fail,
             env=getattr(context, "env", None),
-            globals=tuple(options.globals),
+            globals=self.globals,
         )
         stored = asyncio.run(
             CodemodeCall(setup).execute(

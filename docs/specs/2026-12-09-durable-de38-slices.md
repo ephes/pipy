@@ -241,10 +241,17 @@ worker took:
    it is set when the script ended, the host stopped the call or the
    attempt diverged, so a waiting executor can return. The attempt's end
    waits for its running executors, as it waits for its nested waits, so
-   an executor must honour `cancel`.
+   an executor must honour `cancel`. The executor's thread checks the stop
+   and the host's cancellation right before it starts the executor, so a
+   call queued before the attempt stopped starts nothing (review round 1).
+   `DurableCodemodeTool` takes the options' globals once, checks and keeps
+   that tuple: a later change to a mutable sequence is neither checked late
+   nor pinned (review round 1).
 2. **Outcomes.** A value is detached (`OwnedJson`) and journaled as
    `{"ok": true, "value"}`; an exception's text, or `<name>() failed`
-   when it has none, as `{"ok": false, "message"}`, which raises
+   when it has none, as `{"ok": false, "message"}`; any `BaseException`
+   counts, a cancellation the executor raises itself included, which would
+   otherwise end the attempt's task without a reply (review round 1), which raises
    `ValueError` in the guest, as a discovery helper's error does (Pi
    rejects with an `Error`). A value that is not durable JSON (NaN, an
    integer beyond 2^53) is the script's error too: storing it would fail

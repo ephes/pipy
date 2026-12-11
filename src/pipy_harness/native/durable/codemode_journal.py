@@ -154,6 +154,8 @@ DIVERGED = "The script took a different path when resumed after a restart: "
 # DE36 decision 4: an unexpected error of an attempt is the call's result;
 # the exception's own text is never stored or shown.
 FAILED = "Code mode failed: an internal error ended the script."
+# What a declared global's executor gives when it never started.
+_NOT_STARTED: Any = object()
 # Pi ``ARGS_PREVIEW_CHARS``: arguments in a message are cut to this length.
 PREVIEW_CHARS = 200
 # Pi's cut of a call row's error text (decision 8).
@@ -1230,16 +1232,26 @@ class CodemodeCall:
         arguments = executor_arguments(
             cast(list[Any], OwnedJson(call.args).thaw()), spread=spread
         )
-        try:
-            value = await _in_thread(
-                executor.execute, arguments, GlobalCall(cancel=self._stop)
-            )
-        except Exception as error:  # noqa: BLE001 - the executor's failure is the script's
-            if self._stopped or self._setup.cancel.is_set():
-                raise NestedWaitCancelled(f"Global call {call.id}") from None
-            return Outcome.error(str(error) or f"{call.name}() failed")
-        if self._stopped or self._setup.cancel.is_set():
+        stop, cancel = self._stop, self._setup.cancel
+
+        def run() -> tuple[bool, Any]:
+            # On the executor's thread, right before it starts: a call
+            # queued before the attempt stopped starts nothing (review
+            # round 1). Every exception, a cancellation of the executor's
+            # own included, is the executor's failure (``asyncio`` would
+            # otherwise end this task without a reply).
+            if stop.is_set() or cancel.is_set():
+                return False, _NOT_STARTED
+            try:
+                return True, executor.execute(arguments, GlobalCall(cancel=stop))
+            except BaseException as error:  # noqa: BLE001 - answered to the script
+                return False, str(error) or f"{call.name}() failed"
+
+        ok, value = await _in_thread(run)
+        if value is _NOT_STARTED or self._stopped or cancel.is_set():
             raise NestedWaitCancelled(f"Global call {call.id}")
+        if not ok:
+            return Outcome.error(value)
         refusal = _json_refusal(value)
         if refusal is not None:
             return Outcome.error(

@@ -17,6 +17,7 @@ commit. See ``docs/specs/2026-12-09-durable-de38-slices.md`` (DE38a1).
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import json
 import os
 import signal
@@ -638,6 +639,56 @@ def test_a_stored_outcome_is_reused_without_a_worker_or_executor(
     assert port.of("rerun", "result") == []
 
 
+@needs_runtime
+def test_a_global_queued_before_the_attempt_stopped_starts_no_executor(rig, tmp_path):
+    """Review round 1: the attempt stops between a global's launch and the
+    start of its executor; the executor never runs in that attempt."""
+    port = GlobalAttempts(
+        tmp_path,
+        lambda event, value: event == "launch" and value == 1,
+        [counter(tmp_path)],
+    )
+    result = rig.run(COUNTER, port)
+    assert not result.is_error, result.content.value
+    assert port.first_cut
+    assert json.loads(output_of(result)) == [1, "echo 1", 2]
+    # Only the rerun's two calls ran.
+    assert calls_of(tmp_path, "next") == ["ABSENT", "ABSENT"]
+
+
+@needs_runtime
+@pytest.mark.parametrize(
+    "error",
+    [concurrent.futures.CancelledError, asyncio.CancelledError, KeyboardInterrupt],
+)
+def test_an_executors_own_cancellation_is_its_failure(rig, tmp_path, error):
+    """Review round 1: an executor that raises a cancellation (or another
+    ``BaseException``) answers the script with an error; the call goes on
+    and nothing waits forever."""
+
+    def execute(args: Any, call: GlobalCall) -> Any:
+        raise error("gave up")
+
+    port = GlobalAttempts(tmp_path, never, [CodemodeGlobal("fetch", execute)])
+    code = (
+        "try:\n"
+        "    fetch()\n"
+        "except ValueError as error:\n"
+        "    text(f'raised {error}')\n"
+        'text(tools.echo({"v": 1}))\n'
+    )
+    result = rig.run(code, port)
+    assert not result.is_error, result.content.value
+    assert (
+        output_of(result)
+        == "==> text 1/2 <==\nraised gave up\n==> text 2/2 <==\necho 1"
+    )
+    assert journal_of(port, "first")[0]["global"]["outcome"] == {
+        "ok": False,
+        "message": "gave up",
+    }
+
+
 # -- declarations at the tool ----------------------------------------------------------
 
 
@@ -661,6 +712,54 @@ def test_declarations_are_checked_when_the_tool_is_made(names, message):
         DurableCodemodeTool(options)
     with pytest.raises(ValueError, match=message):
         codemode_extension(options)
+
+
+@needs_runtime
+def test_the_tool_keeps_the_globals_it_checked(session_on, tmp_path, monkeypatch):
+    """Review round 1: the tool takes the options' globals once; a later
+    change to that sequence is neither checked late nor pinned."""
+    declared = [counter(tmp_path)]
+    options = CodemodeToolOptions(
+        namespaces=(GITHUB,), paths=runtime_paths(tmp_path), globals=declared
+    )
+    registry: Registry[Any] = Registry()
+    registry.install(Extension("tool:echo", tools=(tool_of(Echo(tmp_path)),)))
+    registry.install(codemode_extension(options))
+    declared.append(counter(tmp_path))  # a duplicate, after the check
+    declared.append(counter(tmp_path, "later"))
+    observed: list[Any] = []
+    monkeypatch.setattr(
+        codemode_journal,
+        "_observe",
+        lambda event, value: observed.append(value) if event == "start" else None,
+    )
+    host = Host(
+        session_on,
+        tmp_path,
+        [call(CODEMODE_TOOL_NAME, {"code": COUNTER}), DONE],
+        registry,
+    )
+    cid = host.create()
+    host.submit(cid)
+    result = codemode_result(session_on, cid)
+    assert not result.is_error, result.content.value
+    assert json.loads(output_of(result)) == [1, "echo 1", 2]
+    (start,) = observed
+    assert start["globals"][len(GLOBALS) :] == [{"name": "next", "spread": False}]
+
+
+@pytest.fixture(name="session_on")
+def session_on_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend: str):
+    isolated(monkeypatch, tmp_path)
+    from pipy_harness.native.durable.memory import MemoryStorage
+
+    session = Session(
+        MemoryStorage()
+        if backend == "memory"
+        else open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="create")
+    )
+    yield session
+    session.close(timeout=10)
 
 
 # -- SIGKILL and reopen on SQLite ------------------------------------------------------
