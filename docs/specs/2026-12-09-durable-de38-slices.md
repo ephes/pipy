@@ -1435,8 +1435,8 @@ exposure (`McpToolPort.mcp_exposure`). Decisions the worker took:
    not install it (DE44l's no-probe rule for patterns stays; limit 1).
 2. **The host's services by default, injected in tests.** `model_services`
    builds `TypedModelCatalog` and `host_model_operations` over one
-   `ProviderCatalogState` of the process environment and auth store
-   when the unit is installed (DE38a2 decision 1, DE38b1
+   `ProviderCatalogState` of the process environment, auth store and
+   `models.json` when the unit is installed (DE38a2 decision 1, DE38b1
    decision 1); with `models` off nothing is built. Tests replace the
    function: no live call. The session's runtime key (`--api-key`, an
    SDK profile's) is never given to it (review rounds 1-3): it belongs
@@ -1557,6 +1557,11 @@ Tests failing on the round-2 commit:
 `test_the_scripts_models_never_get_the_runtime_key`,
 `test_an_extension_named_codemode_does_not_refuse_script_only_resources`.
 
+*Review round 4 (gpt-6.2-sol, base 760ca0c0): 1 Warning (docs),
+accepted.* The credential notes name `models.json` beside the
+environment and auth store. No behaviour finding: the review loop ends
+here (diminishing returns).
+
 Limits: (1) a `--tools` pattern (`*`) that keeps `codemode` does not
 install it, where the ordinary session would after its probe (DE44l's
 rule; DE44h keeps it as a named difference); (2) `codemode.mode:
@@ -1564,8 +1569,9 @@ rule; DE44h keeps it as a named difference); (2) `codemode.mode:
 only for a code-mode MCP server and keep their DE44l limit 5 (with an
 agent the built-in tools are not offered, so scripts there reach the
 extension and MCP tools only); (4) the runtime probe runs once per host
-open (cached by the self-test); (5) scripts read the process
-environment and default auth store only: never the session's runtime
+open (cached by the self-test); (5) scripts read the catalog's
+credentials (process environment, default auth store, `models.json`):
+never the session's runtime
 key (`--api-key`, which the ordinary session gives its scripts'
 starting provider) nor an SDK profile's `env`, `auth_path` or key.
 

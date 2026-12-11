@@ -1984,8 +1984,9 @@ another revision of the `codemode` tool). The MCP servers' namespaces
   scripts reach; MCP resource tools scripts could call refuse
   `mcp_resources` (no registry form) once the host installed code mode. `--no-tools` installs nothing and
   probes nothing.
-- **Credentials.** The scripts' catalog and paid calls read the process
-  environment and auth store only. The session's runtime key
+- **Credentials.** The scripts' catalog and paid calls read the
+  credentials the catalog reads: the process environment, the auth
+  store and `models.json`. The session's runtime key
   (`--api-key`, an SDK profile's `runtime_api_key`) belongs to the
   session's model endpoint, and a script row of the same provider name
   may name another (a gateway or `baseUrl` override), so it is never

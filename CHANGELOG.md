@@ -147,7 +147,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `codemode` tools while `autoEnableCodemode` is on), and `pipy durable
   start`/`resume`/`tui`/`rpc` install it for such a server. Scripts get
   the five `models` functions from the host's model catalog and native
-  transports (credentials from the environment and auth store; the
+  transports (credentials from the environment, auth store and
+  `models.json`; the
   session's `--api-key` or SDK profile key is not given to scripts), and
   the tool's description names them;
   `CodemodeOptions(models=False)` leaves them out. Without the optional

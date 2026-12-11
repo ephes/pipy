@@ -68,10 +68,11 @@ class CodemodeChoice:
 
 def model_services() -> tuple[ModelCatalogPort, ModelOperationsPort]:
     """The host's typed catalog and model operations port over one
-    ``ProviderCatalogState`` of the process environment and auth store
-    (DE38a2 decision 1, DE38b1 decision 1). The session's runtime key
-    (``--api-key``, an SDK profile's) is not given to it: the key belongs
-    to the session's model endpoint, the scripts' rows name their own.
+    ``ProviderCatalogState`` (process environment, auth store,
+    ``models.json``; DE38a2 decision 1, DE38b1 decision 1). The session's
+    runtime key (``--api-key``, an SDK profile's) is not given to it: the
+    key belongs to the session's model endpoint, the scripts' rows name
+    their own.
     Tests replace this function."""
     from pipy_harness.native.catalog_state import ProviderCatalogState
     from pipy_harness.native.catalog_types import TypedModelCatalog
