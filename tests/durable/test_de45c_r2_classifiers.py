@@ -406,7 +406,15 @@ def test_the_split_overflow_pattern_is_linear_and_unchanged():
         classify_provider_error_text("400 input token count 9\nexceeds the maximum")
         is None
     )
-    body = "input token count " * 200_000
-    began = time.monotonic()
-    assert classify_provider_error_text(f"400 {body}", 400) is None
-    assert time.monotonic() - began < 5
+    # JavaScript's ``.`` stops at ``\r`` and the Unicode line separators too.
+    for brk in ("\r", "\u2028", "\u2029"):
+        text = f"400 input token count 9{brk}exceeds the maximum"
+        assert classify_provider_error_text(text) is None
+    # Many openings, and one opening before a long gap (review 3).
+    for body in (
+        "input token count " * 200_000,
+        "input token count " + "x" * 8_000_000,
+    ):
+        began = time.monotonic()
+        assert classify_provider_error_text(f"400 {body}", 400) is None
+        assert time.monotonic() - began < 5

@@ -109,7 +109,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   provider is `openrouter` or whose endpoint is on `openrouter.ai`) stores
   OpenRouter's billed total as `cost.total` with `totalFromProvider: true`;
   the component costs stay catalog estimates, and the ordinary run's cost
-  total adds the billed amount. The flag is written only when
+  total adds the billed amount. A billed amount above 2^53 dollars is not
+  kept, so every sum stays finite. The flag is written only when
   true, in the session JSON, durable answers (canonical codec version 5)
   and `pi.usage`, which keeps a key's first flag while adding later totals,
   as Pi does. See `docs/durable-generation.md`.
@@ -2718,8 +2719,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   (U61, DE45c-R2): a Zhipu/Z.ai usage-limit error (code `1308`) and every
   other provider-limit body such as a Google `Quota exceeded` 429 are no
   longer retried, LiteLLM's `ContextWindowExceededError`, z.ai's `Prompt
-  exceeds max length` and any HTTP 413 count as context overflow and
-  compact, and the retry patterns gain Pi's newer gateway, HTTP/2 and
+  exceeds max length` and an HTTP 413 count as context overflow and
+  compact (a 413 whose body Pi reads as a rate limit is retried instead), and the retry patterns gain Pi's newer gateway, HTTP/2 and
   capacity wording while status codes no longer match inside longer
   numbers. The HTTP adapter classifies the whole raw error body and keeps
   only the label `provider_error_class`, never the body's text; a

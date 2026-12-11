@@ -3,10 +3,10 @@
   "phase": "task-ordinary-owned-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_migration": "851d13319e77fa7a9a7129acdfa2bf217663b2218594f92454a275a829c7088f"
+    "orphan_missing_migration": "44f0d7015304f50fa57ab8fc3880368deb0af6640a904a84fa796b16de0e48c9"
   },
   "closure": {
-    "CHANGELOG.md": "e2a3f74764978329ec6b40f1e2ef33debd2d2ea0879b80ffa690a7fb647e8637",
+    "CHANGELOG.md": "07c0e460c6e1c4f21140918dc203e1677e0595f7ba0f0d5382eb687ef232ef4a",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -164,7 +164,7 @@
     "src/pipy_harness/native/agent/partial_arguments.py": "9f853cb03620a73b72823e6acde4972dcd6be7c949ffe88902d40bd1cb54c900",
     "src/pipy_harness/native/agent/ports.py": "e6ee5ec8ab131c5f69721ceb2e01d5171e70e09892e3dc97e6b0fed775c9709a",
     "src/pipy_harness/native/agent/provider_result_validation.py": "83719bdbfd47884897ef48d2e1fb419385ad6b43685da776995f51d25044061d",
-    "src/pipy_harness/native/agent/provider_retry.py": "b7ad627c3bb33d6d5fa6f3618a05e2f096cdf4c9759d71e678a4eea69a426ecb",
+    "src/pipy_harness/native/agent/provider_retry.py": "f42d6c8db6ddf93cff75eb42bc13acea21660f2adda0be901a1917d541b701cb",
     "src/pipy_harness/native/agent/provider_turn.py": "67657c2f50127105c497f7d325d0fa8afcdd19b7b72992a3ca6972d37978245c",
     "src/pipy_harness/native/agent/request.py": "aef0dc1b55d0f84b1649b1ad75b67ea4321ef1240cf416d79b364c8e279e8ad1",
     "src/pipy_harness/native/agent/results.py": "641fcc869a41e4913eafdf76cb5e13de230ad1e85332fae4f660e414f55c4929",
@@ -172,7 +172,7 @@
     "src/pipy_harness/native/agent/system_messages.py": "474f051f684dd59c40c6fa7ff88cb432886c38322a5c234391577158ad614271",
     "src/pipy_harness/native/agent/tool_details.py": "92dc8388d8abc006d3638453e9f757bed5dab9b63f708d356d63aea6db8f4295",
     "src/pipy_harness/native/agent/tools.py": "3f50d8b628a7b480f680ac4696d1e7bbfae0718b20eeb8ade5773ddb80dc0f94",
-    "src/pipy_harness/native/agent/usage.py": "c5076bb0f53d21ca399b22085c641dfa04f0ee24c3a025ab581466874159c38f",
+    "src/pipy_harness/native/agent/usage.py": "46188736543d3e72006505c43b56b917c35a11242490cbbd8ebea87966ad431d",
     "src/pipy_harness/native/agent/usage_json.py": "cdd58bca7eec069643a50c0d8c1031d8b857c11776a92bf174c4d325e3679c65",
     "src/pipy_harness/native/agent_adapters.py": "f876c84467f97f00ebeedf3c46a662c06246cf83727e0ffa0b8167b8b070edb7",
     "src/pipy_harness/native/agent_loop_policy.py": "0d7f889d51bca78b96499d8640a2407bcfe34f95d8a631a1d0e333f503d269d7",
@@ -553,7 +553,7 @@
     "src/pipy_harness/native/ui/stopped_turn.py": "7fed0ccbdd869c1a5547a391ea30178413a96d18ff7ebb3c3304c6038298ac0d",
     "src/pipy_harness/native/ui/terminal_input_listeners.py": "7748735dde5da66a1f5451e7105347adb420764bd54b866bade1166ca4e1c53e",
     "src/pipy_harness/native/unicode_properties.py": "2b95773a362063c0838e4dc54583c2f7c78ce526af95c9a58dfb002a33b54577",
-    "src/pipy_harness/native/usage.py": "97aacc246b9f199e5d88b54ccdafe653711aa57486dd8e4a400ceae99709b454",
+    "src/pipy_harness/native/usage.py": "c0e4168a998e37a993543f9d79cb2b9058398c74a6eb350597d84d672df50f94",
     "src/pipy_harness/native/verification.py": "4ba1c9d7a5eb4f4c80e060f6cc043dfd0ec278ad454154e0dc4f72fbe28b7b64",
     "src/pipy_harness/native/version_check.py": "f0d320aa6f476650a21df58fa5fc4f3ea36a768284a153ed2faec07d48ff8e2b",
     "src/pipy_harness/native/workspace_context.py": "197d665df431188e66022ea420ef5e258a210057d82b1125f1e55b6c512e2e4c",

@@ -194,11 +194,8 @@ _OVERFLOW_PATTERNS = tuple(
         r"(?: of [\d,]+ tokens?|\s*\([\d,]+\))",
         # LiteLLM's pre-call ContextWindowExceededError (U61).
         r"context window exceeded",
-        # Pi's ``input token count.*exceeds the maximum``, matched in linear
-        # time: a start never scans past the next ``input token count`` (the
-        # last one before a match always matches), so a whole echoed body
-        # stays cheap.
-        r"input token count(?:(?!input token count).)*?exceeds the maximum",
+        # Pi's ``input token count.*exceeds the maximum`` is
+        # ``_input_token_count_overflow`` below: a scan without backtracking.
         r"maximum prompt length is \d+",
         r"reduce the length of the messages",
         r"maximum context length is \d+ tokens",
@@ -223,6 +220,27 @@ _OVERFLOW_PATTERNS = tuple(
         r"^(?:[A-Za-z0-9_ -]+ API error \(413\):|413(?:\s|:|$))",
     )
 )
+_INPUT_TOKEN_COUNT = re.compile("input token count", re.IGNORECASE)
+_EXCEEDS_THE_MAXIMUM = re.compile("exceeds the maximum", re.IGNORECASE)
+# JavaScript's ``.`` stops at these line terminators.
+_JS_LINE_TERMINATOR = re.compile("[\n\r\u2028\u2029]")
+
+
+def _input_token_count_overflow(text: str) -> bool:
+    """Pi's ``input token count.*exceeds the maximum`` on one line, found
+    with two literal scans per line: linear time and no per-character
+    backtracking state on a long echoed body."""
+
+    start = 0
+    for brk in (*_JS_LINE_TERMINATOR.finditer(text), None):
+        end = len(text) if brk is None else brk.start()
+        first = _INPUT_TOKEN_COUNT.search(text, start, end)
+        if first is not None and _EXCEEDS_THE_MAXIMUM.search(text, first.end(), end):
+            return True
+        start = end + 1
+    return False
+
+
 _CEREBRAS_BODYLESS_OVERFLOW_PATTERN = re.compile(
     r"^4(?:00|13)\s*(?:status code)?\s*\(no body\)", re.IGNORECASE
 )
@@ -242,6 +260,8 @@ def is_context_overflow_error_text(text: str, provider_name: str) -> bool:
     if not text or any(pattern.search(text) for pattern in _NON_OVERFLOW_PATTERNS):
         return False
     if any(pattern.search(text) for pattern in _OVERFLOW_PATTERNS):
+        return True
+    if _input_token_count_overflow(text):
         return True
     return (
         provider_name == "cerebras"

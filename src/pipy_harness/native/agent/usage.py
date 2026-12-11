@@ -536,6 +536,9 @@ def _reported_total(value: object) -> float | None:
     ``None`` (no float overflow; the bound keeps every sum finite)."""
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
+    # An integer is checked exactly before it is rounded to a float.
+    if isinstance(value, int) and not 0 <= value <= MAX_REPORTED_COST:
+        return None
     try:
         number = float(value)
     except OverflowError:

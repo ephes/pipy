@@ -302,6 +302,10 @@ def test_reported_totals_stay_bounded_so_every_sum_is_finite():
     ``pi.usage`` add reported totals and must stay finite (review 2)."""
     assert openrouter_reported_cost({"cost": 1e16, "is_byok": False}) is None
     assert openrouter_reported_cost({"cost": 2.0**53, "is_byok": False}) == 2.0**53
+    # An integer just above the bound is not rounded down into it (review 3).
+    assert openrouter_reported_cost({"cost": 2**53 + 1, "is_byok": False}) is None
+    raw = {"input_tokens": 1, PROVIDER_COST_TOTAL: 2**53 + 1}
+    assert AgentProviderUsageSample.from_mapping(raw).provider_cost_total is None
     accumulator = AgentUsageAccumulator()
     for _ in range(2):
         accumulator.absorb(
