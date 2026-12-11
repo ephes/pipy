@@ -234,7 +234,8 @@ and a fresh sibling get the ordinary value (DE44i,
 transition of the RPC or terminal route then stores the lifetime's start
 (DE44m): its system prompt and `--tool-budget` become the replacement's,
 so the effective budget is the running process's, as in an ordinary
-transition; a refused one (a `busy` target) writes nothing.
+transition; a refused one (a `busy` target) stores no start (opening
+and closing the target still touch its activity marker).
 
 A fork requires an idle source with standalone messages. A migrated store,
 tool call or result, compaction, reset or other unsupported entry in the

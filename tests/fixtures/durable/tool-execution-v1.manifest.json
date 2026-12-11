@@ -3,10 +3,10 @@
   "phase": "tool-execution-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "generation": "0ff2ea5947dcde040c435191d9424b39b79e207d668e91128b1811e1afa3d8e7"
+    "generation": "3ebf53ffbe21681c6546d20c1a56766be1e78d5944ffe607d1e2971443723866"
   },
   "closure": {
-    "CHANGELOG.md": "d6c50d0a71d73b52c92fc64b503a9477bbe8cc8ebecd449e60abc18f26fcbab3",
+    "CHANGELOG.md": "a0ef23957d15cd98ab794b17b5d7190eec07db168e11f7eb457a190b7fc81adc",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-canonical-codec.md": "6c8e0e3b117c9b26defa3638ac9edf6913157bc0434b05d6ca8963e07ca4642f",
@@ -60,9 +60,9 @@
     "src/pipy_harness/durable_cli.py": "66788c694821c5f3f007fbf8e1a04b45afefbc44b8b59c9ba98ff07db0676ec8",
     "src/pipy_harness/durable_host_agent.py": "cf1751d179d6b53bcd801b67752de235398b73ed3689696e2379265b8c51959a",
     "src/pipy_harness/durable_migrate.py": "da0ecdfc28f02fe9a208cc6f931936828201312b9559c9df0dcb46b352d393b4",
-    "src/pipy_harness/durable_product_api.py": "d64dae3e04674fbd19f743d88f5515a9f682df6d5498e065a554b3ff0d20f14e",
+    "src/pipy_harness/durable_product_api.py": "e77270a5c42403d3fe15a55bf0c86926de7729d0de6077471245d0d768e5ffb9",
     "src/pipy_harness/durable_rpc.py": "2da70ca86c39bfcae4a85a3aa90967d9c73087eace77725751c258e0e351db67",
-    "src/pipy_harness/durable_rpc_settings.py": "9add825a0fce66b9ff0c51eef53c6629fb1b24917a18681fcc9ed86b9bbffec7",
+    "src/pipy_harness/durable_rpc_settings.py": "87b8be3718c00ac1d0ba54a2092bbf498b7410a4ff3a1359a94b691b7bca1ff9",
     "src/pipy_harness/durable_rpc_viewer.py": "906f59369d22c730117a7ab731990105e13f95779c6c2a194ec119f09fad31fc",
     "src/pipy_harness/durable_sync_api.py": "859cb1a5c4aaf233497c8cf1b408620096488e7f566746b8bb2381bd353fa4c5",
     "src/pipy_harness/durable_tui.py": "2030609d6fd0dc106cb5e06b2c5dfa296b6aea2a559738efbcca8ec2c0603a41",

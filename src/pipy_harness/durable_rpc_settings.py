@@ -78,18 +78,24 @@ class CatalogModels:
             # ``--api-key`` authenticates the starting provider's models, as
             # in the ordinary model list (DE44m).
             key = getattr(self._args, "api_key", None)
-            self._catalog = ProviderCatalogState(
-                env=dict(os.environ),
-                runtime_api_key=key,
-                runtime_api_key_provider=self._started() if key else None,
-            )
+            state = ProviderCatalogState(env=dict(os.environ), runtime_api_key=key)
+            if key:
+                state.runtime_api_key_provider = self._started(state)
+            self._catalog = state
         return self._catalog
 
-    def _started(self) -> str | None:
-        started = getattr(self._args, "native_provider", None)
+    def _started(self, state: ProviderCatalogState) -> str | None:
+        """The starting provider, named as the catalog names it: startup
+        resolves ``--native-provider`` without regard to case."""
+        started: str | None = getattr(self._args, "native_provider", None)
         if started is None and self._settings is not None:
             started = self._settings.get_default_provider()
-        return started
+        if started is None:
+            return None
+        names = {
+            row.provider_name.lower(): row.provider_name for row in state.get_all()
+        }
+        return names.get(started.lower(), started)
 
     def profile(self, provider: str, model: str) -> DurableProviderProfile | None:
         from pipy_harness import durable_cli
@@ -118,7 +124,7 @@ class CatalogModels:
             native_provider=provider,
             native_model=model,
             thinking=getattr(args, "thinking", None),
-            api_key=key if provider == self._started() else None,
+            api_key=key if provider == self._state().runtime_api_key_provider else None,
         )
         try:
             return headless_durable.headless_profile(

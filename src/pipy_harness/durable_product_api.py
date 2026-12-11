@@ -590,9 +590,12 @@ class DurableProductSession:
         else:
             self._legacy_seed = found
 
-    def _mutation_gate(self) -> None:
+    def _closed_gate(self) -> None:
         if self._closing:
             raise DurableProductError("closed")
+
+    def _mutation_gate(self) -> None:
+        self._closed_gate()
         if self._imported_refusal is not None:
             raise DurableProductError("imported_history", reason=self._imported_refusal)
 
@@ -640,12 +643,18 @@ class DurableProductSession:
         gate.set_result(None)
         return work
 
-    def _start_owned(self, body: Callable[[], Awaitable[T]]) -> asyncio.Task[T]:
-        self._mutation_gate()
+    def _start_owned(
+        self, body: Callable[[], Awaitable[T]], *, imported: bool = True
+    ) -> asyncio.Task[T]:
+        """``body`` under the control. ``imported=False`` (an ordinary
+        start's prompt, DE44m) leaves an unseedable imported history open
+        to configuration: it refuses only input and execution."""
+        gate = self._mutation_gate if imported else self._closed_gate
+        gate()
 
         async def serialized() -> T:
             async with self._control:
-                self._mutation_gate()
+                gate()
                 try:
                     return await body()
                 except (DurableProductError, InspectionError, ResolutionError):
@@ -657,8 +666,10 @@ class DurableProductSession:
 
         return self._spawn(serialized)
 
-    async def _owned(self, body: Callable[[], Awaitable[T]]) -> T:
-        return await asyncio.shield(self._start_owned(body))
+    async def _owned(
+        self, body: Callable[[], Awaitable[T]], *, imported: bool = True
+    ) -> T:
+        return await asyncio.shield(self._start_owned(body, imported=imported))
 
     @staticmethod
     async def _settle(work: asyncio.Task[Any]) -> None:
@@ -2589,7 +2600,9 @@ class DurableProductSession:
                 assert profile is not None
                 await self._owned(lambda: self._rebind_model(profile, fields, start))
             elif outcome == "restart":
-                await self._owned(lambda: self._restart(fields, start))
+                await self._owned(
+                    lambda: self._restart(profile, fields, start), imported=False
+                )
 
         await asyncio.shield(self._spawn(apply))
 
@@ -2660,14 +2673,26 @@ class DurableProductSession:
         return outcome
 
     async def _restart(
-        self, fields: Tree, start: tuple[str | None, int | None]
+        self,
+        profile: DurableProviderProfile | None,
+        fields: Tree,
+        start: tuple[str | None, int | None],
     ) -> None:
         """Under the control (DE44m): one commit stores ``fields`` and the
         ``start`` whose prompt changes the header, ``busy`` with nothing
         written while the open scheduler runs work; then the open
         scheduler follows the new recovery catalog. No run captures a
-        catalog meanwhile: each starts under the control."""
+        catalog meanwhile: each starts under the control. A ``profile``
+        decided against a header a model change has since replaced is that
+        model change again, decided here (:meth:`_rebind_model`)."""
         from .native.durable.start_configuration import store_start
+
+        if profile is not None:
+            selection = await self._read(lambda: self._header()["selection"])
+            if selection != list(profile._selection):
+                self._mutation_gate()
+                await self._rebind_model(profile, fields, start)
+                return
 
         async def write(tx: AsyncTx) -> bool:
             if self._scheduler_runs():

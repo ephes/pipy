@@ -199,9 +199,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `--no-skills`, `--skill`) and tool budget (`--tool-budget`) and stores
   them when the store opens, also when continuing one, and in the
   replacement of a completed session transition (new, switch, fork,
-  clone: a child is created with its parent's tool stops, then takes the
-  running process's budget); an equal start writes nothing and a run
-  seeded before keeps its prompt. Skill, prompt
+  clone: a fork or clone is created with its parent's tool stops, a new
+  sibling with the ordinary ones, and each then takes the running
+  process's budget); an equal start writes nothing and a run seeded
+  before keeps its prompt. Skill, prompt
   template and custom commands expand into the stored input; `--api-key`
   is the starting model's runtime key and is never stored; RPC takes the
   `defaultProvider`/`defaultModel` settings, `--approve`/`--no-approve`

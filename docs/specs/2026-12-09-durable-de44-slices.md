@@ -2119,6 +2119,18 @@ no diagnostic). Worker decisions (DE44m):
   the starting provider alone (`provider_configured`). (5) the session
   selection doc and the CHANGELOG distinguish a child's initial tool
   stops from the budget a transition then stores.
+- *Review round 3 (gpt-6.2-sol): 3 Critical, 2 Warning, all accepted*,
+  each Critical with a test that fails on the round-2 repair commit: (1)
+  a prompt change with a profile, decided against a header a concurrent
+  model change then replaced, dropped its profile; under the control it
+  is decided again and becomes that model change (`_rebind_model`). (2)
+  the control's imported-history gate closed an unseedable migrated
+  store on the terminal's start; the start's path checks only `closed`,
+  so such a store still refuses only input and execution. (3) RPC's
+  model list compared the raw `--native-provider` spelling; it takes the
+  catalog's name, as startup resolves it without regard to case. (4)
+  docs: a refused switch stores no start (opening still touches the
+  activity marker); a new sibling starts with the ordinary tool stops.
 - *Limits (documented, not handled).*
   1. A retry (`authorize_retry`) of a run seeded before a prompt change
      refuses `incompatible`, as after a model change (DE43c5): the

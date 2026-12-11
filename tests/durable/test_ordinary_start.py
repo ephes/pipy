@@ -1158,6 +1158,7 @@ def test_a_refused_switch_stores_no_start(tmp_path, workspace, monkeypatch, wire
 def test_the_runtime_key_authenticates_its_provider_alone(workspace, monkeypatch):
     """``--api-key`` adds the starting provider's models to the RPC model
     list and no other provider's (review round 2)."""
+    import os
     from types import SimpleNamespace
 
     from pipy_harness.durable_rpc_settings import CatalogModels
@@ -1174,4 +1175,96 @@ def test_the_runtime_key_authenticates_its_provider_alone(workspace, monkeypatch
         models = CatalogModels(SimpleNamespace(workspace=workspace), args, settings)
         return {provider for provider, _model in models.available()}
 
-    assert providers("k-runtime") - providers(None) <= {"openai"}
+    for name in list(os.environ):
+        if "OPENAI" in name:
+            monkeypatch.delenv(name)
+    assert providers("k-runtime") - providers(None) == {"openai"}
+
+
+# -- review round 3 ---------------------------------------------------------------
+
+
+def test_concurrent_model_and_prompt_changes_land_in_one_order(tmp_path):
+    """A prompt change decided against a header a model change then
+    replaces is decided again under the control: the store ends with one
+    request's model and prompt, never one's model with the other's
+    prompt."""
+    import asyncio
+
+    from test_inbox_boundaries import Script
+    from test_product_configure import OTHER, create, make_profile
+
+    async def run():
+        wire = Script()
+        async with await create(tmp_path, wire) as product:
+            await asyncio.gather(
+                product.configure(
+                    profile=make_profile(tmp_path, wire, OTHER),
+                    system_prompt="Other preamble.",
+                ),
+                product.configure(
+                    profile=make_profile(tmp_path, wire),
+                    system_prompt="First preamble.",
+                ),
+            )
+            model = (await product.configuration()).model
+            value = await product._read(product._header)
+        assert (model, stored_prompt(value)) in (
+            ("gpt-other", "Other preamble."),
+            (SPEC.model_id, "First preamble."),
+        )
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+
+
+def test_an_unseedable_import_takes_a_start(tmp_path):
+    """A migrated store whose imported history cannot be seeded refuses
+    input and execution only: an ordinary start's prompt is still stored,
+    so the terminal opens it to read."""
+    import asyncio
+
+    import test_legacy_seed as legacy
+
+    source, workspace = legacy.tree_with(tmp_path, *legacy.OPEN)
+    path = legacy.migrate(tmp_path, source, workspace)
+    wire = Wire()
+
+    async def run():
+        async with await sdk.open_durable_product_session(
+            path, workspace=workspace, profile=legacy.profile(tmp_path, wire), tools={}
+        ) as product:
+            await product.configure(system_prompt="Imported preamble.", tool_budget=9)
+            value = await product._read(product._header)
+            assert stored_prompt(value) == "Imported preamble."
+            with pytest.raises(sdk.DurableProductError, match="imported_history"):
+                await product.submit("hello")
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+    assert not wire.calls
+
+
+def test_the_runtime_key_follows_the_resolved_provider(workspace, monkeypatch):
+    """``--native-provider`` is resolved without regard to case at
+    startup, so its key authenticates the catalog's provider."""
+    import os
+    from types import SimpleNamespace
+
+    from pipy_harness.durable_rpc_settings import CatalogModels
+
+    for name in list(os.environ):
+        if "OPENAI" in name:
+            monkeypatch.delenv(name)
+    settings = SettingsManager.for_workspace(workspace, project_trusted=False)
+    args = SimpleNamespace(
+        native_provider="OpenAI", native_model="gpt-test", thinking=None, api_key="k"
+    )
+    models = CatalogModels(SimpleNamespace(workspace=workspace), args, settings)
+    assert "openai" in {provider for provider, _model in models.available()}
+    seen = []
+    monkeypatch.setattr(
+        headless_durable,
+        "headless_profile",
+        lambda chosen, *_a: seen.append(chosen.api_key),
+    )
+    models.profile("openai", "gpt-test")
+    assert seen == ["k"]

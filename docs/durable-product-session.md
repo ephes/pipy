@@ -245,7 +245,10 @@ decision. An equal value writes nothing. A prompt change commits under the
 product's control, like a model change: a run starting meanwhile is
 waited for, the change refuses `busy` without a write while the open
 scheduler runs work, and after it the open scheduler is rebound to the new
-header (its recovery catalog). A retry of
+header (its recovery catalog). A prompt change decided against a header a
+concurrent model change has since replaced is decided again with that
+model change. A migrated store whose imported history cannot be seeded
+still takes the start: it refuses only input and execution. A retry of
 a run seeded before a prompt change refuses `incompatible`.
 `configuration()` returns the effective
 `DurableConfiguration`: provider and model from the header, the stored
