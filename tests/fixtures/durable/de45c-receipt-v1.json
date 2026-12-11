@@ -1079,7 +1079,7 @@
           ]
         },
         {
-          "item": "inner SDK retries (DE45c-R5): stream.maxRetries and maxRetryDelayMs frozen with the prepared request; a 408/409/429/5xx or connection failure before anything streamed is sent again inside one stored attempt with pi-ai's waits; (1 + stream.maxRetries)(1 + retry.maxRetries) calls; compaction requests too",
+          "item": "inner SDK retries (DE45c-R5): stream.maxRetries and maxRetryDelayMs frozen with the prepared request; a 408/409/429/5xx or connection failure before the response opened is sent again inside one stored attempt with pi-ai's waits; (1 + stream.maxRetries)(1 + retry.maxRetries) calls; compaction requests too",
           "tests": [
             "test_de45c_r5_inner_retries::test_stream_retries_run_inside_one_attempt",
             "test_de45c_r5_inner_retries::test_an_exhausted_inner_retry_is_one_stored_attempt",
@@ -1089,7 +1089,9 @@
             "test_de45c_r5_inner_retries::test_a_compaction_request_retries_with_the_stream_options",
             "test_de45c_r5_inner_retries::test_the_waits_follow_pi_ai",
             "test_de45c_r5_inner_retries::test_a_streamed_failure_is_not_sent_again",
-            "test_de45c_r5_inner_retries::test_an_abort_during_the_wait_ends_the_attempt"
+            "test_de45c_r5_inner_retries::test_an_abort_during_the_wait_ends_the_attempt",
+            "test_de45c_r5_inner_retries::test_an_abort_racing_the_wait_deadline_sends_no_retry",
+            "test_de45c_r5_inner_retries::test_the_retried_failures"
           ]
         }
       ],

@@ -22,6 +22,7 @@ from pipy_harness.native.cancellation import (
 )
 from pipy_harness.native.http import (
     CANCELLED_READ_ERRORS,
+    RESPONSE_OPENED,
     ProviderHTTPError,
     SsePayloadStream,
     extract_responses_usage,
@@ -101,6 +102,7 @@ class _ResponseState:
         default_factory=ResponsesStreamAssembler
     )
     received: bool = False
+    opened: bool = False
 
 
 def stream_response(
@@ -128,6 +130,7 @@ def stream_response(
         response = open_url_cancellable(
             request, timeout_seconds=timeout_seconds, cancel_token=cancel_token
         )
+        state.opened = True
         payloads = SsePayloadStream(response, cancel_token=cancel_token)
         return _consume(
             payloads, state, options, stream_sink, reasoning_sink, cancel_token
@@ -144,7 +147,7 @@ def stream_response(
     except urllib.error.HTTPError as exc:
         raise _http_status_failure(exc, options, cancel_token, state) from exc
     except ProviderHTTPError as exc:
-        raise _failure(exc, state.assembler, state.received) from exc
+        raise _failure(exc, state) from exc
     except (
         Exception
     ) as exc:  # recognized transport failures only; callbacks retain provenance
@@ -159,7 +162,7 @@ def stream_response(
             f"{options.label} streaming request failed.",
             metadata={"retryable": retryable},
         )
-        raise _failure(error, state.assembler, state.received) from exc
+        raise _failure(error, state) from exc
     finally:
         if payloads is not None:
             payloads.close()
@@ -191,7 +194,7 @@ def _http_status_failure(
         raise
     finally:
         _safe_close(error)
-    return _failure(normalized, state.assembler, state.received)
+    return _failure(normalized, state)
 
 
 def _deliver(sink: StreamChunkSink | None, delta: str) -> None:
@@ -234,17 +237,17 @@ def _consume(
     )
 
 
-def _failure(
-    error: ProviderHTTPError, assembler: ResponsesStreamAssembler, received: bool
-) -> ResponsesStreamFailure:
+def _failure(error: ProviderHTTPError, state: _ResponseState) -> ResponsesStreamFailure:
     error.metadata.update(
         {
             "provider_response_store_requested": False,
-            "provider_event_received": received,
+            "provider_event_received": state.received,
             "transport": "sse",
         }
     )
-    return ResponsesStreamFailure(error, assembler.blocks())
+    if state.opened:
+        error.metadata[RESPONSE_OPENED] = True
+    return ResponsesStreamFailure(error, state.assembler.blocks())
 
 
 def _decode_event(payload: str, options: ResponsesStreamOptions) -> Mapping[str, Any]:

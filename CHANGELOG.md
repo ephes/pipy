@@ -131,7 +131,7 @@ entries oldest-first, and a version bump shows the new entries at startup.
   (OpenAI completions, Cloudflare Workers AI chat, Responses, Azure,
   Anthropic, Google, Vertex) the durable transport sends a request that
   failed with status 408, 409, 429 or 5xx, or as a network failure, again
-  before anything streamed, with pi-ai's waits; those calls are not stored,
+  before the response opened, with pi-ai's waits; those calls are not stored,
   so a request that always fails is sent `(1 + stream.maxRetries) * (1 +
   retry.maxRetries)` times, as in Pi. The compaction task's summarizer
   request does the same. Codex keeps one call per attempt and the native
@@ -140,8 +140,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - Extension tools report usage (Pi `AgentToolResult.usage`, DE45c-R5, P19):
   `ToolResult(..., usage=AgentMessageUsage(...))` is stored with the result
   and, on the durable route, added to `pi.usage.tools` under the tool's
-  name; another kind of value makes the result the error `extension tool
-  error: invalid result usage`. `tool_result` handlers see
+  name; another kind of value, or a counter past the safe integers, makes
+  the result the error `extension tool error: invalid result usage`. `tool_result` handlers see
   `ToolResultEvent.usage` and may replace it with `ToolResultTransform.usage`
   (Pi `ToolResultEventResult.usage`). See `docs/extension-api.md`.
 - Tool usage settlement (Pi `AgentToolResult.usage`, DE45c-R2): a tool may

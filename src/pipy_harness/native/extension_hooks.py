@@ -596,6 +596,27 @@ def _prompt_with_appended(render: Callable[[], str], appended: tuple[str, ...]) 
     return "\n".join([render(), *appended])
 
 
+_SAFE_COUNT = 2**53 - 1
+
+
+def storable_tool_usage(usage: object) -> bool:
+    """An :class:`AgentMessageUsage` whose counters the durable codec can
+    store (at most ``2**53 - 1`` each, Pi's safe integers; DE45c-R5)."""
+
+    return type(usage) is AgentMessageUsage and all(
+        value is None or value <= _SAFE_COUNT
+        for value in (
+            usage.input,
+            usage.output,
+            usage.cache_read,
+            usage.cache_write,
+            usage.total_tokens,
+            usage.reasoning,
+            usage.cache_write_1h,
+        )
+    )
+
+
 def bounded_result_blocks(
     blocks: object, cap: int, marker: str
 ) -> tuple[ToolResultBlock, ...] | None:
@@ -816,10 +837,8 @@ class _ToolResultState:
         replaced = _replaced_content(transform)
         if transform.is_error is not None and type(transform.is_error) is not bool:
             raise TypeError("is_error must be a bool")
-        if transform.usage is not None and type(transform.usage) is not (
-            AgentMessageUsage
-        ):
-            raise TypeError("usage must be an AgentMessageUsage")
+        if transform.usage is not None and not storable_tool_usage(transform.usage):
+            raise TypeError("usage must be a storable AgentMessageUsage")
         details: Any = UNCHANGED_TOOL_DETAILS
         if transform.details is not UNCHANGED_TOOL_DETAILS:
             details = copy_forwarded_tool_details(transform.details)

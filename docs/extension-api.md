@@ -1112,8 +1112,9 @@ makes, reports it as `ToolResult(..., usage=AgentMessageUsage(...))`, Pi's
 `pipy_harness.native.agent`). It is stored with the result, never sent to
 the provider and not counted as context; on the durable route it is added
 to the conversation's tool usage under the tool's name
-([tool usage](durable-tools.md#tool-usage-de45c-r2)). Any other value there
-makes the result the error `extension tool error: invalid result usage`.
+([tool usage](durable-tools.md#tool-usage-de45c-r2)). Any other value there,
+or a counter above `2**53 - 1`, makes the result the error
+`extension tool error: invalid result usage`.
 
 **Images.** A result with images is Pi's content array: return
 `ToolResult(content="", blocks=(TextContent("..."), ImageContent(data,

@@ -243,6 +243,15 @@ def urlopen_read_cancellable(
     response = open_url_cancellable(
         request, timeout_seconds=timeout_seconds, cancel_token=cancel_token
     )
+    return read_response_cancellable(response, cancel_token=cancel_token)
+
+
+def read_response_cancellable(
+    response: Any, *, cancel_token: CancelToken | None = None
+) -> tuple[int, bytes]:
+    """Status and body of a response :func:`open_url_cancellable` opened,
+    closing it; a cancelled read surfaces :class:`ProviderCancelledError`."""
+
     if cancel_token is None:
         try:
             return response.getcode(), response.read()
@@ -633,6 +642,11 @@ def _provider_error_label(status: int, raw: object) -> dict[str, str]:
     return {} if label is None else {PROVIDER_ERROR_CLASS: label}
 
 
+# Failure metadata: the provider's response had opened (headers received)
+# before the transport failed.
+RESPONSE_OPENED = "provider_response_opened"
+
+
 def _transport_retry_metadata(exc: BaseException) -> dict[str, Any]:
     """``{"retryable": bool}`` for a recognized network failure, else empty."""
 
@@ -674,11 +688,16 @@ class UrllibJsonHTTPClient:
             headers=dict(headers),
             method="POST",
         )
+        # A failure after the response opened is Pi's broken stream, which
+        # pi-ai's request retry never repeats (DE45c-R5).
+        opened: dict[str, Any] = {}
         try:
-            status_code, payload = urlopen_read_cancellable(
-                request,
-                timeout_seconds=timeout_seconds,
-                cancel_token=cancel_token,
+            response = open_url_cancellable(
+                request, timeout_seconds=timeout_seconds, cancel_token=cancel_token
+            )
+            opened = {RESPONSE_OPENED: True}
+            status_code, payload = read_response_cancellable(
+                response, cancel_token=cancel_token
             )
         except urllib.error.HTTPError as exc:
             raise self.status_error_class.from_http_error(exc) from exc
@@ -690,7 +709,7 @@ class UrllibJsonHTTPClient:
             )
             raise self.transport_error_class(
                 f"{self.provider_label} request failed: {reason}",
-                metadata=_transport_retry_metadata(exc),
+                metadata={**_transport_retry_metadata(exc), **opened},
             ) from exc
         except (OSError, http.client.HTTPException) as exc:
             # A connection reset or timeout while reading the response. Pi's
@@ -702,7 +721,7 @@ class UrllibJsonHTTPClient:
             reason = sanitize_text(str(exc)) or type(exc).__name__
             raise self.transport_error_class(
                 f"{self.provider_label} request failed: {reason}",
-                metadata={"retryable": retryable},
+                metadata={"retryable": retryable, **opened},
             ) from exc
 
         return JsonResponse(

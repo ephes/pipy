@@ -13,11 +13,13 @@ from pipy_harness.native.agent.content import (
     ToolResultBlock,
     tool_result_text,
 )
-from pipy_harness.native.agent.messages import AgentMessageUsage
 from pipy_harness.native.agent.tool_details import (
     NO_TOOL_DETAILS,
 )
-from pipy_harness.native.extension_hooks import bounded_result_blocks
+from pipy_harness.native.extension_hooks import (
+    bounded_result_blocks,
+    storable_tool_usage,
+)
 from pipy_harness.native.extension_loader import _drive_awaitable
 from pipy_harness.native.extension_types import (
     ControlGetAllToolsFn,
@@ -238,9 +240,10 @@ class _ExtensionToolPort:
             )
         cap = ToolExecutionResult.OUTPUT_TEXT_MAX_LENGTH
         usage = result.usage if isinstance(result, ToolResult) else None
-        if usage is not None and type(usage) is not AgentMessageUsage:
-            # Pi ``AgentToolResult.usage`` is a ``Usage``; anything else
-            # could not be stored or added up (DE45c-R5).
+        if usage is not None and not storable_tool_usage(usage):
+            # Pi ``AgentToolResult.usage`` is a ``Usage``; anything else, or
+            # a counter past the safe integers, could not be stored or added
+            # up (DE45c-R5).
             return ToolExecutionResult(
                 tool_request_id=request.tool_request_id,
                 output_text="extension tool error: invalid result usage",

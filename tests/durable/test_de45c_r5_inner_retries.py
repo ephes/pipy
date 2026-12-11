@@ -334,6 +334,28 @@ def test_the_prepared_settings_carry_the_stream_entry_only_when_set(tmp_path):
     assert decode_provider_settings(frozen.to_tree()).stream == {"max_retries": 3}
     with pytest.raises(ProviderCheckpointError):
         decode_provider_settings({**frozen.to_tree(), "stream": {"max_retries": -1}})
+    # A present entry is checked, ``null`` included; only absence is plain.
+    with pytest.raises(ProviderCheckpointError):
+        decode_provider_settings({**plain.to_tree(), "stream": None})
+
+
+@pytest.mark.parametrize(
+    "stream",
+    [
+        {"maxRetryDelayMs": 2**53 + 1},
+        {"maxRetryDelayMs": 10**400},
+        {"maxRetries": 2**53 + 1},
+        {"maxRetryDelayMs": float("inf")},
+    ],
+)
+def test_a_value_the_checkpoint_cannot_store_is_left_to_its_default(stream):
+    assert encode_stream(stream) is None
+    assert encode_stream({"maxRetryDelayMs": 2**53 - 1}) == {
+        "max_retry_delay_ms": 2**53 - 1
+    }
+    assert encode_stream({"maxRetryDelayMs": 1.5e300}) == {
+        "max_retry_delay_ms": 1.5e300
+    }
 
 
 # -- pi-ai's retry policy -------------------------------------------------------
@@ -367,6 +389,11 @@ def failed(metadata: dict[str, Any] | None, **fields: Any) -> ProviderResult:
         (None, False),
         # A status decides over the transport flag.
         ({"http_status": 401, "retryable": True}, False),
+        # The response had opened: pi-ai's request retry is over.
+        ({"retryable": True, "provider_response_opened": True}, False),
+        ({"retryable": True, "provider_event_received": True}, False),
+        ({"http_status": 503, "provider_event_received": True}, False),
+        ({"retryable": True, "provider_event_received": False}, True),
     ],
 )
 def test_the_retried_failures(metadata, retried):
@@ -393,6 +420,9 @@ def test_the_waits_follow_pi_ai():
     assert delay(asked, 0, 60_000) == 30_000
     assert delay(asked, 0, 10_000) is None
     assert delay(asked, 0, 0) == 30_000  # 0: no limit
+    # A long budget keeps the capped wait instead of overflowing.
+    assert delay(result, 1024, 60_000, lambda: 0.0) == 8000
+    assert delay(result, 10**6, 60_000, lambda: 0.0) == 8000
 
 
 # -- the loop -------------------------------------------------------------------
@@ -504,6 +534,25 @@ def test_an_abort_during_the_wait_ends_the_attempt(monkeypatch):
     worker.join(10)
     assert not worker.is_alive() and calls == [0]
     assert result[0][0].result.status is HarnessStatus.FAILED
+
+
+def test_an_abort_racing_the_wait_deadline_sends_no_retry(monkeypatch):
+    signal = TaskSignal()
+    calls, saved = _loop(monkeypatch, [(failed({"http_status": 503}), ())])
+
+    async def deadline(awaitable, timeout):
+        # The abort lands as the wait times out.
+        awaitable.close()
+        signal._signal()
+        raise TimeoutError
+
+    monkeypatch.setattr(asyncio, "wait_for", deadline)
+    outcome, _ = asyncio.run(
+        generation_transport.execute_provider(
+            NOTHING, NOTHING, _context(signal), settings=saved
+        )
+    )
+    assert calls == [0] and outcome.result.status is HarnessStatus.FAILED
 
 
 def test_the_retries_stop_at_the_frozen_count(monkeypatch):

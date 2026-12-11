@@ -149,18 +149,21 @@ the request's prepared provider settings freeze the host's
 `stream.maxRetries` and `stream.maxRetryDelayMs` (Pi `settings.stream`,
 frozen in the `request` checkpoint) as `stream` (`max_retries`,
 `max_retry_delay_ms`; present only when set, so earlier checkpoints read
-as none). A value pi-ai cannot read as a count (a non-negative safe
-integer) or a delay (a non-negative finite number) is not frozen and keeps
-its default: no retries, a 60-second limit. For the families whose pi-ai
+as none). A value that is not a count (a non-negative safe integer) or a
+delay (a non-negative safe integer or finite float) the checkpoint can
+store is not frozen and keeps its default: no retries, a 60-second limit. For the families whose pi-ai
 adapter wraps its request in `retryProviderRequest` (OpenAI completions,
 Cloudflare Workers AI chat, Responses, Azure, Anthropic, Google, Vertex),
 the durable transport sends a failed request again, up to `max_retries`
 times, when it failed with status 408, 409, 429 or 5xx, or without a status
-as a network failure (`retryable`), before anything streamed. It waits
+as a network failure (`retryable`), before the response opened: a
+failure after the headers arrived (`provider_response_opened`, or a
+Responses event received) is Pi's broken stream, which pi-ai does not send
+again, and neither does native. It waits
 `min(0.5 * 2^i, 8)` seconds less up to a quarter of jitter, or a wait the
 adapter reports when it is within the limit (`0`: no limit; above it the
-failure stands). An abort during the wait ends the attempt with the last
-failure. These calls are not stored: the attempt that fails after them is
+failure stands). An abort during the wait, or one that lands as it ends,
+ends the attempt with the last failure. These calls are not stored: the attempt that fails after them is
 one stored error, so a request that always fails is sent
 `(1 + stream.maxRetries) * (1 + retry.maxRetries)` times, as in Pi. The
 compaction task's summarizer request does the same with the settings it

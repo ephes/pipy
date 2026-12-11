@@ -29,7 +29,7 @@ from test_tool_adapters import (
 from test_tool_mcp_extension import extension, run
 
 from pipy_harness.extensions import ToolResult
-from pipy_harness.native.agent.messages import AgentToolResultMessage
+from pipy_harness.native.agent.messages import AgentMessageUsage, AgentToolResultMessage
 from pipy_harness.native.durable.generation import USAGE_DOC
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
@@ -83,10 +83,21 @@ def test_an_extension_tool_without_usage_charges_nothing(session, tmp_path):  # 
     assert not tools_bucket(session, conversation)
 
 
-@pytest.mark.parametrize("usage", [{"input": 1}, 3, PI_SPENT, True])
+@pytest.mark.parametrize(
+    "usage",
+    [
+        {"input": 1},
+        3,
+        PI_SPENT,
+        True,
+        AgentMessageUsage(input=2**53 + 1),
+        AgentMessageUsage(reasoning=2**53),
+    ],
+)
 def test_usage_of_another_kind_is_the_tools_error(tmp_path, usage):
-    """Only an ``AgentMessageUsage`` is usage; anything else makes the
-    result an error, as invalid blocks do, and charges nothing."""
+    """Only an ``AgentMessageUsage`` the checkpoint can store is usage
+    (counters within the safe integers); anything else makes the result an
+    error, as invalid blocks do, and charges nothing."""
 
     _registered, port = extension(tmp_path, "odd", "direct", spending(usage))
     result = port.invoke(

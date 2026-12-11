@@ -95,7 +95,9 @@ def test_a_handler_adds_usage_to_a_result_without_one():
     assert dispatch(spend, usage=None).usage == REPLACED
 
 
-@pytest.mark.parametrize("usage", [{"input": 1}, 3, True])
+@pytest.mark.parametrize(
+    "usage", [{"input": 1}, 3, True, AgentMessageUsage(cache_read=2**53)]
+)
 def test_a_usage_of_another_kind_changes_nothing(usage):
     def odd(event: Any, ctx: Any) -> ToolResultTransform:
         return ToolResultTransform(content="changed", usage=usage)

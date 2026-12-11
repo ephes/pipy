@@ -134,10 +134,15 @@ class PreparedProviderSettings:
         return value if type(value) is str and value else None
 
 
+_ABSENT = object()
+
+
 def decode_provider_settings(value: object) -> PreparedProviderSettings:
     try:
         tree = OwnedJson(value).thaw()
-        stream = tree.pop("stream", None) if type(tree) is dict else None
+        # An absent entry (older checkpoints) has no stream options; a
+        # present one must be valid, ``null`` included.
+        stream = tree.pop("stream", _ABSENT) if type(tree) is dict else _ABSENT
         _shape(
             tree,
             {
@@ -185,7 +190,7 @@ def decode_provider_settings(value: object) -> PreparedProviderSettings:
         decode_options(tree["options"])
         decode_pricing(tree["pricing"])
         RequestMaterialRef.from_tree(tree["material"])
-        if stream is not None:
+        if stream is not _ABSENT:
             # Present only when the host set an applied stream option.
             tree["stream"] = decode_stream(stream)
         return PreparedProviderSettings(OwnedJson(tree))

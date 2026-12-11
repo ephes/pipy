@@ -139,14 +139,19 @@ The task runs two phases:
    checkpoint: `attempt`, `model` (`provider`, `modelId`), `maxTokens`,
    `tail` (the newest entry of the selected context), `firstKept` and
    `provider`, the prepared provider settings (thinking level, options,
-   pricing and the credential material reference) the request is sent
-   with. Without a cut it completes with an empty result and removes its
+   pricing, the credential material reference and the host's applied
+   `stream` options, DE45c-R5) the request is sent with. Without a cut it completes with an empty result and removes its
    status.
 2. `summarize` re-derives the context at `tail` (immutable), creates the
    conversation's provider session ID in `pi.provider` when there is none,
-   and sends the request once: the system prompt and the serialized
-   transcript as a single-turn user prompt, no tools, no history messages,
-   `cacheRetention` `none`, the provider session ID. The commit that
+   and sends the request: the system prompt and the serialized transcript
+   as a single-turn user prompt, no tools, no history messages,
+   `cacheRetention` `none`, the provider session ID. For a family pi-ai
+   retries inside the request, a failure before the response opened is sent
+   again up to the frozen `stream.maxRetries` times, so one attempt makes
+   at most `1 + maxRetries` provider calls
+   ([inner retries](durable-sleep-retry.md)); the retries are not stored.
+   The commit that
    classifies the answer records its usage in `pi.usage` and either
    places the summary or fails the task.
 

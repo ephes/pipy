@@ -822,13 +822,15 @@ names no gap; `coverage.json` keeps the rows `OPEN` until DE45h.
   compaction task's settings; the durable transport
   (`generation_transport.execute_provider`) sends a failure with status
   408, 409, 429 or 5xx, or a network failure without a status, again up to
-  `max_retries` times before anything streamed, with pi-ai's waits and an
+  `max_retries` times before the response opened, with pi-ai's waits and an
   abort ending the wait. `test_de45c_r5_inner_retries.py` runs it on
   Memory, SQLite and reopened SQLite: two retries inside one stored
   attempt, `(1 + stream.maxRetries)(1 + retry.maxRetries)` calls for a
   request that always fails, the statuses pi-ai retries, the options frozen
   while the host lowers them, a compaction request, the waits, a streamed
-  failure and an abort.
+  failure and an abort; `tests/test_native_inner_retry_response_opened.py`
+  shows the Responses and JSON transports marking a failure after the
+  response opened.
 - **Extension-tool usage (P19).** `ToolResult.usage` (an
   `AgentMessageUsage`, Pi `AgentToolResult.usage`) reaches the execution
   result through the extension tool port, so the DE45c-R2 settlement stores
@@ -848,16 +850,19 @@ Decided by the worker:
    prepared without it keeps its bytes and earlier checkpoints decode
    unchanged.
 2. **A value pi-ai would not read keeps the default.** `maxRetries` must be
-   a non-negative safe integer and `maxRetryDelayMs` a non-negative finite
-   number; anything else is not frozen (no retries, a 60-second limit).
-   pi-ai would loop on a fraction or `NaN`, which a durable task must not.
+   a non-negative safe integer and `maxRetryDelayMs` a non-negative safe
+   integer or finite float, values the checkpoint codec stores; anything
+   else is not frozen (no retries, a 60-second limit). pi-ai would loop on
+   a fraction or `NaN`, which a durable task must not.
 3. **pi-ai's retry policy, not the agent-level classifier.** The inner
    retries follow `retryProviderRequest`'s status rule; a body label
    (`provider_error_class`) does not decide here, as in pi-ai, where a 429
    with a usage-limit body is sent again inside the attempt and only the
-   agent-level retry refuses it. A failure that received content (deltas,
-   blocks, tool calls) is never sent again, because pi-ai retries only until
-   the response arrives.
+   agent-level retry refuses it. A failure after the response opened is
+   never sent again, because pi-ai retries only until the response arrives:
+   the Responses stream and the shared JSON client mark such a failure
+   (`provider_response_opened`), and one that received content (deltas,
+   blocks, tool calls, a Responses event) counts too.
 4. **Only the families pi-ai retries.** OpenAI completions (Cloudflare
    Workers AI chat goes through it in pi-ai), Responses, Azure, Anthropic,
    Google and Vertex. Mistral, Bedrock and the faux provider take no
@@ -881,9 +886,15 @@ Decided by the worker:
    from `pipy_harness.native.agent` (`AgentMessageUsage`,
    `AgentUsageCost`); `pipy_harness.extensions` keeps its guarded 122 names.
 8. **A usage of another kind.** A tool result whose `usage` is not an
-   `AgentMessageUsage` becomes the error `extension tool error: invalid
-   result usage`, as invalid blocks do; a `tool_result` transform with one
-   changes nothing, as a field of the wrong kind does.
+   `AgentMessageUsage`, or has a counter above `2**53 - 1` (the checkpoint
+   codec stores safe integers only), becomes the error `extension tool
+   error: invalid result usage`, as invalid blocks do; a `tool_result`
+   transform with one changes nothing, as a field of the wrong kind does.
+9. **The response-opened marker.** Telling a broken stream from a failed
+   request needs the phase, which only the transport knows; the Responses
+   stream and the shared JSON client add `provider_response_opened: true`
+   to a transport failure after the headers arrived (a metadata key the
+   session projection does not keep), rather than a new result field.
 
 ## Process, wire and privacy evidence (b–e)
 

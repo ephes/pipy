@@ -164,12 +164,14 @@ SAFE_INTEGER = 2**53 - 1
 
 
 def _stream_value(key: str, value: object) -> bool:
-    if key == "max_retries":
-        return type(value) is int and 0 <= value <= SAFE_INTEGER
+    # Integers stay within the safe range the checkpoint codec stores.
+    if type(value) is int:
+        return 0 <= value <= SAFE_INTEGER
     return (
-        type(value) in (int, float)
-        and math.isfinite(value)  # type: ignore[arg-type]
-        and value >= 0  # type: ignore[operator]
+        key == "max_retry_delay_ms"
+        and type(value) is float
+        and math.isfinite(value)
+        and value >= 0
     )
 
 
@@ -177,7 +179,7 @@ def encode_stream(stream: Mapping[str, object] | None) -> dict[str, object] | No
     """The applied fields of the host's resolved ``stream`` settings, or
     ``None`` when it sets neither. A value pi-ai would not read as a count
     or a delay (not a non-negative safe integer, or not a non-negative
-    finite number) is left out, so its default applies: no retries, a
+    finite float) is left out, so its default applies: no retries, a
     60-second limit."""
 
     if stream is None:

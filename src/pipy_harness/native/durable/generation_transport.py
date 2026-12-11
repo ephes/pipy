@@ -23,6 +23,7 @@ from pipy_harness.native.agent.provider_turn import (
     ProviderTurnInterruption,
     ProviderTurnOutcome,
 )
+from pipy_harness.native.http import RESPONSE_OPENED
 from pipy_harness.native.models import ProviderRequest, ProviderResult
 from pipy_harness.native.provider import ProviderPort
 from pipy_harness.status import HarnessStatus
@@ -125,7 +126,8 @@ def inner_retry_delay_ms(
 
     Retried are a response with status 408, 409, 429 or 5xx and a network
     failure without a status (pipy's ``retryable`` transport flag; Pi's SDK
-    connection error). A server-requested wait (``retry_after_seconds``)
+    connection error) before the response opened; a failure after it is
+    Pi's broken stream, which pi-ai does not retry. A server-requested wait (``retry_after_seconds``)
     above ``max_retry_delay_ms`` (``0``: no limit) is not waited for;
     otherwise ``min(0.5 * 2^i, 8)`` seconds less up to a quarter of jitter.
     """
@@ -133,6 +135,12 @@ def inner_retry_delay_ms(
     if result is None or result.status is not HarnessStatus.FAILED:
         return None
     metadata = result.metadata if isinstance(result.metadata, dict) else {}
+    if (
+        metadata.get(RESPONSE_OPENED) is True
+        or metadata.get("provider_event_received") is True
+    ):
+        # The response had opened: pi-ai's request retry is over by then.
+        return None
     status = metadata.get("http_status")
     if type(status) is int:
         if status not in (408, 409, 429) and status < 500:
@@ -144,7 +152,9 @@ def inner_retry_delay_ms(
         if math.isfinite(requested):
             delay = max(0.0, float(requested) * 1000)
             return None if 0 < max_retry_delay_ms < delay else delay
-    return float(min(0.5 * 2**retry_index, 8) * 1000 * (1 - draw() * 0.25))
+    # 0.5 * 2^4 already reaches the 8-second cap; a larger exponent only
+    # risks a float overflow on a long budget.
+    return float(min(0.5 * 2 ** min(retry_index, 4), 8) * 1000 * (1 - draw() * 0.25))
 
 
 def _inner_retries(
@@ -201,6 +211,9 @@ async def execute_provider(
             await asyncio.wait_for(context.signal.wait(), delay / 1000)
             return outcome, blocks
         except TimeoutError:
+            # An abort racing the deadline still ends the attempt.
+            if context.signal.cancelled:
+                return outcome, blocks
             retry_index += 1
 
 
