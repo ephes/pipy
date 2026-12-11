@@ -364,6 +364,10 @@ text("x")
             if kwargs["key"] == "c2":
                 threading.Thread(target=diverge, daemon=True).start()
 
+        if kwargs["key"] == "c2":
+            # Handoffs run on threads of their own: the echo is handed over
+            # only once the hold runs, so it is admitted behind it.
+            assert hooks.hold_started.wait(WAIT)
         return real(*args, **{**kwargs, "admitted": passed})
 
     hooks.execute = execute

@@ -6,7 +6,8 @@ assigns implementation and evidence. DE38a1 is done
 ([decisions](#de38a1-decisions-2026-12-11)), DE38a2 is done
 ([decisions](#de38a2-decisions-2026-12-11)), DE38b1 is done on its branch
 ([decisions](#de38b1-decisions-2026-12-11)), DE38b4 is done on its branch
-([decisions](#de38b4-decisions-2026-12-11)); the other slices are OPEN.
+([decisions](#de38b4-decisions-2026-12-11)), DE38b5 is done on its branch
+([decisions](#de38b5-decisions-2026-12-11)); the other slices are OPEN.
 See the [DE38 work order](2026-10-19-durable-execution-plan.md#milestone-c-full-workflows-python-codemode-and-host-facilities),
 [P39 gap](2026-11-30-durable-parity-gap.md), [evidence ledger](2026-10-19-durable-execution-evidence.md#parity-status)
 and [DE35 handoff](2026-12-08-durable-de35-slices.md#how-de36de38-follow-on-de35).
@@ -76,7 +77,7 @@ assignment and starts OPEN.
 | DE38b2 | Native classifier transport and typed rows for capable OpenRouter models | b1 | OPEN |
 | DE38b3 | Native image-generation transport and typed rows for capable OpenRouter models | b1 | OPEN |
 | DE38b4 | Execution usage in the nested receipt and conversation ledger | DE24/25 keyed settlement, b1 result contract | Done (branch `durable-de38b4-1211`) |
-| DE38b5 | Route the two paid globals to hidden children, with shared admission, concurrent owned-child dispatch and cancellation | a1, b1, b4, DE36, DE37 result mapping | OPEN |
+| DE38b5 | Route the two paid globals to hidden children, with shared admission, concurrent owned-child dispatch and cancellation | a1, b1, b4, DE36, DE37 result mapping | Done (branch `durable-de38b5-1211`) |
 | DE38b6 | Recovery cuts, call details and generated-image note through the real guest | b5, DE37 atomic result and output | OPEN |
 | DE38c1 | Durable host installation, MCP exposure and product options | a2, b2, b3, b6, DE34d | OPEN |
 | DE38c2 | Pinned comparison, capability documentation and P39 evidence | all above, integrated DE37 | OPEN |
@@ -680,6 +681,190 @@ before the change hold no usage (fixed, decision 4). Round 2 (ISSUES, one
 Warning): the acceptance row still asked b4 for overlapping settlements;
 moved to b5's row, matching the limit. No further round: no behaviour
 finding remained.
+
+## DE38b5 decisions (2026-12-11)
+
+DE38b5 delivers decisions 5 to 7 and the routing half of decision 6:
+`durable/codemode_model_tools.py` (Pi `asToolCall`, `createModelTools`,
+`MODEL_CALLS`, `MAX_CONCURRENT_MODEL_CALLS`), the rewrite, the public row
+names and the slots in `durable/codemode_journal.py` (Pi `onCall`,
+`started`, `callTool`, `modelSlot`, `releaseModelSlot`),
+`CodemodeToolOptions.operations` and the hidden tools in
+`durable/codemode_tool.py`, the admission check in
+`durable/tool_nested.py` and the concurrent dispatch in
+`durable/scheduler.py` (`_drive_owned`, `_run_owned`). Decisions the
+worker took:
+
+1. **The port comes with the options.** `DurableToolApi` has no typed
+   model service, so `CodemodeToolOptions.operations` takes the
+   `ModelOperationsPort` (b1) next to a2's catalog, and the extension
+   binds both into the two hidden tools it installs with the `codemode`
+   tool (Pi `createCodemodeExtension` installs `createModelTools()` with
+   it). Only with both does the tool declare the paid globals and the
+   extension install the tools; c1 binds the host's catalog and port by
+   default. The two registrations belong to codemode by construction: the
+   same factory makes them from the same options.
+2. **Declarations, no module version bump.** The start pins
+   `models.classify` and `models.generate_images` (spread) after the three
+   reads and before the host's globals, in Pi's order
+   (`host_globals.MODEL_CALL_GLOBALS`; `MODEL_GLOBALS` holds all five,
+   `CATALOG_GLOBALS` the reads). A version-3 start without them is a2's,
+   and one with them exists only from this code; a paid call's journal
+   entry is an ordinary tool entry, so neither the start nor the journal
+   format changes. `codemode_model_tools.py` joins the
+   `task-runtime-v1`, `codemode-journal-v1` and `codemode-replay-v1`
+   closures; the manifests are rehashed.
+3. **The rewrite (decision 6).** `_on_call` turns a reported paid global
+   into its hidden tool's call before the row, the replay match or the
+   release see it, with the same id and `{model, context}` (a missing
+   argument `None`). A model that is a dict with string `provider` and
+   `id` keeps only those two; anything else stays as given, so the child
+   refuses it with b1's message. The row shows the public name; divergence
+   messages name the hidden tool (`tools.pi_codemode__models_classify(...)`,
+   as Pi names `pi.codemode.models.classify`).
+4. **A refused call is an error result, not an exception.** A lookup or
+   validation failure (`ModelCallError`) becomes the child's error result
+   with the message as an error diagnostic (`tool_error`), as the
+   `codemode` tool's own refusals: an exception out of `invoke` would be an
+   `invocation_exception` without the text. The script's call raises
+   `ValueError` with the message (a global's error, as Pi's rejection),
+   nothing was sent, and the row is an error.
+5. **Slots are handed on (pipy wording of Pi's waiters).** Four per
+   attempt, shared by both operations and by a reattaching replay. Pi
+   decrements and resolves the first waiter, which increments again in a
+   microtask, so no new call can take the freed slot in between; asyncio
+   gives no such ordering, so the freeing call hands its slot to the first
+   waiter directly. A waiter rechecks the end once it holds a slot and
+   gives it back; the attempt's stop wakes every waiter without a slot
+   (`NestedWaitCancelled`), so its row stays `running` and is shown
+   `cancelled`. Ordinary tools and catalog reads never take a slot.
+6. **Only the paid calls' children run side by side.** A nested call
+   handed over as a leaf (`execute(..., leaf=True)`: its tool makes no
+   nested calls of its own; codemode passes it for the paid calls) is
+   marked for its owner (`beside`), and `_drive_owned` starts each such
+   child as a task of its own (`_run_owned`: the drain's failure
+   boundary, the owner's wake when it ends), reserved under the same end
+   and seal checks, and ends only when none runs, so a later request
+   never lacks a driver. Every other owned child, a script's ordinary
+   nested tools included, still runs one at a time: tool tasks running
+   one at a time is the owner's DE25e decision, revisited after DE26, and
+   a tool waiting for nested calls of its own holds an executor thread,
+   so running those side by side could use up the threads their
+   descendants and the session's commits need (review round 1, which
+   first found this with every nested child concurrent; since round 2
+   every tool's `invoke` runs on a thread of its own). Concurrent
+   settlements are separate commits on the session line, so b4's charge
+   stays once per call. Paid calls hand over one at a time, each until
+   its admission has passed, in slot order (`_model_turn`, an asyncio
+   lock), so a slower handoff thread never lets a later waiter be
+   admitted first (review round 1); their children still run together.
+7. **The end check sits in the admission commit of a paid call
+   (decision 7).** A paid call's admission transaction checks the
+   attempt's stop before it creates the task; set, the commit creates
+   nothing and the call ends with `NestedWaitCancelled`. The stop is not
+   a commit, so it can land after that check while the commit is written
+   (review round 1): the call then checks it again right before the
+   child is started (no await in between), and a set stop leaves the
+   child admitted but never started; the closing commit, which waits for
+   the admission, ends it, so no request is sent. A stop after that
+   second check is one after the start: the child runs and sees its
+   cancel. Every other nested call keeps DE36 decision 4: one handed over
+   before the stop is admitted and ended unrun in the closing commit (the
+   closing and divergence tests of a launch held until the run finished
+   pin that); Pi too checks the end only for the paid calls. A
+   reattachment never checks (it admits nothing).
+8. **Telemetry.** The hidden tool passes the telemetry context of the
+   invocation running it (its phase span, `invocation.telemetry`) and its
+   own cancel event.
+9. **The image count and note stay b6's.** `countImages` and the
+   unshown-image note need DE37's output path and are b6's acceptance;
+   the generated-image count passed to `format_result` is still 0.
+
+### Pi's cases and the native tests
+
+All in `tests/durable/test_de38b5_model_children.py` (fake classifier and
+image transports of one provider with their own counters and per-call
+gates; Memory and SQLite through the real guest unless noted).
+
+| Pi case or contract | Native test |
+| --- | --- |
+| `codemode-models.test.ts` "classifies through an internal tool: a nested call with its usage, hidden from tools and listings", "resolves a model call that failed with its result", "rejects a bad classifier context with the expected shape, before any request" | `test_pis_hidden_classify_cases` (hidden from `tools`, `ALL_TOOLS`, `search_tools`, `describe_tool`; a forged model's URL and headers neither sent nor stored; missing arguments; rows under the public name; cost once under the hidden name) |
+| "runs at most four model calls at once" | `test_eight_paid_calls_run_four_at_a_time` (mixed classify and generate_images, four at once and eight in all, a catalog read and an ordinary tool answered while all four run, no fifth child then, waiters in issue order released out of order, a provider exception frees its slot, two children settling together each charged once, both buckets summed; moved from b4) |
+| per-script slots | `test_each_script_has_its_own_four_slots` |
+| "does not start a model call that waited for a slot after the script ended" | `test_a_waiter_released_while_the_output_spills_starts_nothing` (six calls, a journaled read, a slow spill: four requests, four children, the two waiting rows `cancelled`; `hold()` keeps the script until the four run, since a native admission after the end creates nothing, decision 7) |
+| `asToolCall` | `test_a_paid_global_is_the_call_of_its_hidden_tool_with_the_same_id` |
+| `createModelTools` | `test_the_hidden_tools_are_pis_internal_tools`, `test_a_child_passes_its_cancel_and_its_own_span` |
+| the end between handoff and admission (decision 7) | `test_a_script_ending_before_the_admission_commit_admits_no_child` (script end, timeout, abort mark, divergence; `before` the commit: no child; `after` it, before the start: an admitted child never started, ended by the closing commit) |
+| waiters admitted in slot order | `test_waiters_are_admitted_in_their_slot_order` (two slots freed together, the first waiter's handoff slowed) |
+| cancellation reaches running children | `test_running_children_end_with_the_script` (the same four ends) |
+| SIGKILL between admission and settlement | `test_a_sigkill_between_admission_and_settlement_runs_the_child_once` (reopened SQLite: one child, one request, one charge) |
+| SIGKILL inside a slot wait | `test_a_sigkill_inside_a_slot_wait_sends_only_the_waiter_again` (reopened SQLite: the four interrupted children are not sent again, the waiter is admitted and sent once, only it is charged) |
+
+Limits: the generated-image note and the crash matrix of b6 are b6's; a
+divergence is driven through the attempt's own `_diverge` (its end goes
+through the same stop as the others); only leaf children run side by
+side (decision 6), so a paid child admitted while an ordinary nested
+tool of the same script runs starts after it; a running child's provider
+learns of the end only through its cancel event; the paid globals are
+declared from the tool's options, as Pi declares them (see the
+review).
+
+Review: Codex `gpt-6.2-sol` high. Round 1 (ISSUES, three Critical, four
+Warning), all checked at the source. Accepted: running every nested child
+side by side could use up the executor with tools waiting for their own
+children, and it changed DE25e's one-at-a-time tool tasks and the three
+older tests that pin it; only leaf (paid) children run side by side now
+and those tests are back as they were (decision 6). A stop landing while
+the admission commit is written let the child start; the call now checks
+the stop again right before the start (decision 7, the `after` cases of
+the admission test fail without it). Two slots freed together could
+admit the later waiter first; paid calls now hand over in slot order
+(decision 6, `test_waiters_are_admitted_in_their_slot_order` fails
+without it), and the eight-call test no longer fixes the start order of
+two requests freed together. The codemode fixtures' difference records
+now name the paid calls and their side-by-side children. Declined: the
+paid globals are declared from the options without checking which tool
+answers the hidden names. Pi declares them the same way
+(`createCodemodeTool`, `models === false`), any extension can register
+any tool name, the hidden tool's name is what a script's call is routed
+to as for every tool call; binding the paid globals to a registration
+check would add a resolver contract Pi does not have. The other half
+does not hold natively: a nested call's authority follows the registry
+and the tool's `callers`, not the seed's authorized tools, so with the
+extension installed the hidden tools always answer (checked with a seed
+that leaves them out: the paid call ran).
+
+Round 2 (ISSUES, two Critical, two Warning), checked at the source.
+Accepted: tool `invoke` ran on the loop's default executor
+(`asyncio.to_thread`), which the session's commits share; on a one-CPU
+host (five threads) the codemode call and four providers blocked until
+their cancel took all of them, so the closing commit could not publish
+the cancel. A tool's `invoke` now runs on a thread of its own
+(`owned_call(..., own_thread=True)`, the caller's context copied as
+`to_thread` does);
+`test_four_blocked_children_leave_the_session_its_commits` (one CPU)
+hangs without it. The closing test's echo could be admitted before the
+hold, since handoffs run on threads of their own; it is now handed over
+only once the hold runs. Declined: a paid child admitted before the
+stop but reserved by the drain after it may still start; that is a stop
+after the admission (decision 7, DE36 decision 4, as in Pi, where a
+paid call past its slot check is executed whatever happens next): the
+closing commit ends it and its cancel reaches the provider, and the
+model port refuses a call already cancelled before sending (b1). The
+second check closes only the window inside the admission's own commit,
+which the acceptance names. Also declined: leaf scheduling follows the
+hidden tool's name, so an extension that replaces that reserved name
+with a tool making nested calls would run beside the others; with tool
+invocations on threads of their own that can no longer use up the
+executor, so only DE25e's in-turn order would differ, for a tool that
+deliberately takes codemode's internal name (`reaches_tools` is
+declared, not enforced, so it cannot tell a leaf either).
+
+Round 3 (ISSUES, one Warning): the executor test patched only
+`os.process_cpu_count`, which Python 3.11 and 3.12 lack; it now patches
+`os.cpu_count` too, which those versions size the default executor by
+(checked on 3.12: red without the own thread, green with it). No
+Critical remained and no further round was due.
 
 ## Review decisions
 

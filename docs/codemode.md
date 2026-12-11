@@ -484,6 +484,11 @@ A durable host with a model catalog also gives scripts
 `models.get_model_of_type(type, provider, id)` for `"chat"`, `"image"` and
 `"classifier"` rows, without base URLs, headers or credentials (see
 [model catalog reads](durable-tools.md#model-catalog-reads-de38a2)).
+With a model operations port too, scripts call
+`models.classify(model, context)` and `models.generate_images(model,
+context)`, blocking or with `.submit()`; each runs as a hidden nested
+call, at most four of one script at once (see
+[paid model calls](durable-tools.md#paid-model-calls-de38b5)).
 The ordinary `codemode` tool declares none.
 
 The callable tools are fixed when the script starts, after the `tool_call`

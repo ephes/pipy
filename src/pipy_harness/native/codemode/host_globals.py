@@ -11,8 +11,10 @@ Pi pi-codemode (pin ``f9a26365``) ``src/runtime/execution.ts``
   binding the prelude makes (:data:`RESERVED_GLOBALS`, the built-in
   ``models`` namespace included). Duplicates and a function that is also a
   namespace are refused (:func:`check_globals`). Only the durable tool
-  declares the ``models`` members, the catalog reads of
-  :data:`MODEL_GLOBALS` (DE38a2, ``durable/codemode_models.py``). A Python built-in such as
+  declares the ``models`` members (:data:`MODEL_GLOBALS`): the catalog
+  reads of :data:`CATALOG_GLOBALS` (DE38a2, ``durable/codemode_models.py``)
+  and the paid calls of :data:`MODEL_CALL_GLOBALS`, which it routes to
+  hidden tools (DE38b5, ``durable/codemode_model_tools.py``). A Python built-in such as
   ``next`` may be declared: it shadows the built-in in the script's
   namespace only, as the script's own assignment would (Pi's counter
   global is ``next``).
@@ -52,13 +54,22 @@ _PART = re.compile(r"[A-Za-z][A-Za-z0-9_]*\Z")
 # Function and namespace names a declaration may not take: the prelude's
 # bindings and the ``models`` namespace DE38a2 adds.
 RESERVED_GLOBALS: Final[frozenset[str]] = frozenset(GUEST_BINDINGS) | {"models"}
-# The members of ``models`` the durable tool itself declares (Pi
-# ``CATALOG_GLOBALS`` in Python spelling, DE38 decision 5), in Pi's order.
-MODEL_GLOBALS: Final[tuple[str, ...]] = (
+# The catalog reads of ``models`` (Pi ``CATALOG_GLOBALS`` in Python
+# spelling, DE38 decision 5), in Pi's order.
+CATALOG_GLOBALS: Final[tuple[str, ...]] = (
     "models.get_models_of_type",
     "models.get_available_of_type",
     "models.get_model_of_type",
 )
+# The two paid calls of ``models`` (Pi ``Object.keys(MODEL_CALLS)``): the
+# durable tool turns each call into a call of a hidden tool (DE38b5).
+MODEL_CALL_GLOBALS: Final[tuple[str, ...]] = (
+    "models.classify",
+    "models.generate_images",
+)
+# Every member of ``models`` the durable tool itself declares, in Pi's
+# order: the reads, then the paid calls.
+MODEL_GLOBALS: Final[tuple[str, ...]] = CATALOG_GLOBALS + MODEL_CALL_GLOBALS
 
 
 class _NoArgument:
@@ -162,6 +173,8 @@ def executor_arguments(args: Sequence[Any], *, spread: bool) -> Any:
 
 
 __all__ = [
+    "CATALOG_GLOBALS",
+    "MODEL_CALL_GLOBALS",
     "MODEL_GLOBALS",
     "NO_ARGUMENT",
     "RESERVED_GLOBALS",

@@ -34,6 +34,13 @@ Pi durable 1.5.0 (pin ``f9a26365``) ``codemode/codemode.ts``
   delivered; a replay answers a journaled call from the journal without
   any executor. An executor that ends after the attempt stopped leaves no
   entry (a later attempt runs it again).
+- **Paid model calls (DE38b5).** ``models.classify`` and
+  ``models.generate_images`` are turned into calls of their hidden tools
+  as the run reports them (``codemode_model_tools.as_tool_call``), so
+  they are tool calls from there on: a row under the public name, a key
+  ``c<id>``, replay by reattachment. At most four of them run at once per
+  attempt (Pi ``modelSlot``); the others wait in issue order, and a waiter
+  that gets its slot after the call stopped admits nothing.
 - **The run's limits are pinned.** The start holds the effective deadline
   and the script limits; every attempt runs with those, whatever is
   configured now (DE36 decision 9).
@@ -73,6 +80,7 @@ touched only by that loop, as Pi's is by its one thread.
 from __future__ import annotations
 
 import asyncio
+import collections
 import concurrent.futures
 import copy
 import json
@@ -94,6 +102,7 @@ from pipy_harness.native.codemode.deterministic import (
 )
 from pipy_harness.native.codemode.host_globals import (
     CodemodeGlobal,
+    DeclaredGlobal,
     GlobalCall,
     executor_arguments,
 )
@@ -124,6 +133,11 @@ from .codemode_docs import (
     pending_writes,
     pinned_limits,
     stored_result,
+)
+from .codemode_model_tools import (
+    MAX_CONCURRENT_MODEL_CALLS,
+    PUBLIC_NAMES,
+    as_tool_call,
 )
 from .codemode_output import format_result, output_files
 from .env.types import ExecutionEnv
@@ -208,6 +222,9 @@ class CodemodeCallSetup:
     # The host's declared globals (DE38a1): a first attempt pins their
     # declarations; a live call runs the executor of its name.
     globals: Sequence[CodemodeGlobal] = ()
+    # What a first attempt pins when it is not ``globals``' declarations:
+    # the tool's, with the paid calls that have no executor (DE38b5).
+    declared: Sequence[DeclaredGlobal] | None = None
 
 
 @dataclass(slots=True)
@@ -277,6 +294,18 @@ class CodemodeCall:
         # the stop or never.
         self._executor_gate = threading.Lock()
         self._tasks: set[asyncio.Task[Any]] = set()
+        # Paid model calls running, and those waiting for a slot in issue
+        # order (Pi ``modelCalls``, ``modelWaiters``; DE38b5): a waiter's
+        # future is ``True`` when a running call handed it its slot,
+        # ``False`` when the call stopped.
+        self._model_calls = 0
+        self._model_waiters: collections.deque[asyncio.Future[bool]] = (
+            collections.deque()
+        )
+        # Paid calls hand over one at a time, each until its admission has
+        # passed, in slot order (asyncio's lock is first come, first served),
+        # so a slower handoff thread is never overtaken (review round 1).
+        self._model_turn = asyncio.Lock()
 
     # -- the blocking task API, from the loop ------------------------------------
 
@@ -549,6 +578,12 @@ class CodemodeCall:
         with self._executor_gate:
             if not self._stop.is_set():
                 self._setup.stop(self._stop)
+        loop = self._loop
+        if loop is not None and self._model_waiters:
+            try:
+                loop.call_soon_threadsafe(self._wake_model_waiters)
+            except RuntimeError:
+                pass  # the attempt is over; no waiter is left
 
     @property
     def _stopped(self) -> bool:
@@ -737,7 +772,10 @@ class CodemodeCall:
             event()
         self._deliver_replayed()
 
-    def _on_call(self, call: HostCall) -> None:
+    def _on_call(self, reported: HostCall) -> None:
+        # A paid global is the call of its hidden tool before anything
+        # else sees it (Pi ``asToolCall``, DE38b5).
+        call = as_tool_call(reported)
         # Its row first: a call handed over after the stop is listed too.
         self._row(call)
         if self._ended is not None or self._failure is not None:
@@ -932,20 +970,29 @@ class CodemodeCall:
     async def _reattach(self, call: HostCall, key: str) -> None:
         """The stored result of the call admitted under ``key``."""
 
+        paid = call.name in PUBLIC_NAMES
         try:
-            result: NestedToolResult = await _in_thread(
-                self._setup.execute,
-                call.name,
-                call.args,
-                key=key,
-                # Only the host's stop ends the wait: a journaled key's call
-                # has finished (or is held), so its answer comes at once,
-                # and a refusal is never lost to the attempt's own stop
-                # (review round 5).
-                signal=self._setup.cancel,
-                # Never admits: a key gone since the read is refused.
-                reattach=True,
-            )
+            if paid:
+                # A paid call holds a slot also while it reattaches (DE38
+                # decision 7, Pi ``callTool`` on replay).
+                await self._model_slot()
+            try:
+                result: NestedToolResult = await _in_thread(
+                    self._setup.execute,
+                    call.name,
+                    call.args,
+                    key=key,
+                    # Only the host's stop ends the wait: a journaled key's
+                    # call has finished (or is held), so its answer comes at
+                    # once, and a refusal is never lost to the attempt's own
+                    # stop (review round 5).
+                    signal=self._setup.cancel,
+                    # Never admits: a key gone since the read is refused.
+                    reattach=True,
+                )
+            finally:
+                if paid:
+                    self._release_model_slot()
         except NestedWaitCancelled:
             return  # the host is closing; nothing is decided
         except NestedCallRefused as error:
@@ -1099,6 +1146,27 @@ class CodemodeCall:
         if self._stopped:
             # Nothing launches after the stop (decision 4 (a)).
             raise NestedWaitCancelled(f"Nested call c{call.id}")
+        paid = call.name in PUBLIC_NAMES
+        if paid:
+            # Rechecks the stop once it has its slot (DE38b5).
+            await self._model_slot()
+        try:
+            result = await self._admitted_call(call, paid)
+        finally:
+            if paid:
+                self._release_model_slot()
+        structured = self._structured(call.name)
+        self._finish_row(call.id, _row_error(call.name, structured, result))
+        return _outcome_of(call.name, structured, result), None
+
+    async def _admitted_call(self, call: HostCall, paid: bool) -> NestedToolResult:
+        """Hand a launched call to ``execute`` with the attempt's stop as its
+        signal; its admission counts for the closing commit (decision 4
+        (c)). A paid call's admission commit admits nothing once the stop
+        is set (DE38 decision 7), and paid calls are admitted in slot order;
+        any other call handed over before the stop is admitted and ended in
+        the closing commit (decision 4)."""
+
         loop = asyncio.get_running_loop()
         admission: asyncio.Future[None] = loop.create_future()
         self._admissions.append(admission)
@@ -1113,7 +1181,7 @@ class CodemodeCall:
             except RuntimeError:
                 pass  # the attempt is over
 
-        result: NestedToolResult = await _in_thread(
+        run = _in_thread(
             self._setup.execute,
             call.name,
             call.args,
@@ -1121,10 +1189,76 @@ class CodemodeCall:
             signal=self._stop,
             admitted=admitted,
             unstarted=admitted,
+            leaf=paid,
         )
-        structured = self._structured(call.name)
-        self._finish_row(call.id, _row_error(call.name, structured, result))
-        return _outcome_of(call.name, structured, result), None
+        if not paid:
+            return await run
+        handed: asyncio.Future[NestedToolResult] | None = None
+        try:
+            async with self._model_turn:
+                handed = asyncio.ensure_future(run)
+                await asyncio.wait(
+                    (admission, handed), return_when=asyncio.FIRST_COMPLETED
+                )
+        except BaseException:
+            if handed is None:
+                run.close()  # never handed over: nothing to wait for
+                _resolve(admission)
+            else:
+                handed.cancel()
+            raise
+        return await handed
+
+    # -- the paid calls' slots (DE38b5) --------------------------------------------
+
+    async def _model_slot(self) -> None:
+        """Pi ``modelSlot``: take one of the attempt's four slots, or wait
+        for one in issue order. A slot is handed from the call that frees
+        it to the first waiter, so no later call overtakes a waiter. A
+        waiter rechecks the stop once it has its slot (Pi: "a finished
+        script admits no new paid call") and gives it back; the stop wakes
+        every waiter without one (``NestedWaitCancelled``)."""
+
+        if self._model_calls < MAX_CONCURRENT_MODEL_CALLS:
+            self._model_calls += 1
+        else:
+            loop = asyncio.get_running_loop()
+            waiter: asyncio.Future[bool] = loop.create_future()
+            self._model_waiters.append(waiter)
+            if self._stopped:
+                self._wake_model_waiters()
+            try:
+                handed = await waiter
+            except BaseException:
+                if waiter.done() and not waiter.cancelled() and waiter.result():
+                    self._release_model_slot()
+                else:
+                    waiter.cancel()
+                raise
+            if not handed:
+                raise NestedWaitCancelled("A model call waited for a slot")
+        if self._stopped:
+            self._release_model_slot()
+            raise NestedWaitCancelled("A model call waited for a slot")
+
+    def _release_model_slot(self) -> None:
+        """Pi ``releaseModelSlot``: the slot goes to the first waiter, or
+        back to the pool."""
+
+        while self._model_waiters:
+            waiter = self._model_waiters.popleft()
+            if not waiter.done():
+                waiter.set_result(True)
+                return
+        self._model_calls -= 1
+
+    def _wake_model_waiters(self) -> None:
+        """The attempt stopped: every waiter gives up without a slot."""
+
+        while self._model_waiters:
+            waiter = self._model_waiters.popleft()
+            if not waiter.done():
+                waiter.set_result(False)
 
     # -- the call rows (decision 8) ------------------------------------------------
 
@@ -1135,7 +1269,10 @@ class CodemodeCall:
             return
         self._rows[call.id] = {
             "id": call.id,
-            "name": call.name.removeprefix(CODEMODE_INTERNAL_PREFIX),
+            # A paid call's row shows its public name (DE38 decision 5).
+            "name": PUBLIC_NAMES.get(
+                call.name, call.name.removeprefix(CODEMODE_INTERNAL_PREFIX)
+            ),
             "args": _preview(call.args),
             "status": "running",
         }
@@ -1466,7 +1603,13 @@ def _start_of(
         max_output_tokens=max_output_tokens,
         store=store,
         limits=setup.limits,
-        declared=[item.declaration for item in setup.globals],
+        declared=[
+            *(
+                (item.declaration for item in setup.globals)
+                if setup.declared is None
+                else setup.declared
+            )
+        ],
     )
 
 

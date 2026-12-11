@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import math
 import random
 import threading
@@ -270,9 +271,15 @@ async def _execute_once(
     return await owned_call(run)
 
 
-async def owned_call(run: Callable[[], T]) -> T:
-    """A phase cannot leave its real off-host work behind on cancellation."""
-    work = asyncio.create_task(asyncio.to_thread(run))
+async def owned_call(run: Callable[[], T], *, own_thread: bool = False) -> T:
+    """A phase cannot leave its real off-host work behind on cancellation.
+    ``own_thread``: ``run`` gets a thread of its own instead of one of the
+    loop's default executor, which the session's commits share; a tool
+    that blocks until it is cancelled must not take the thread the commit
+    publishing that cancel needs (DE38b5 review round 2)."""
+    work = asyncio.create_task(
+        _on_own_thread(run) if own_thread else asyncio.to_thread(run)
+    )
     try:
         return await asyncio.shield(work)
     except asyncio.CancelledError:
@@ -285,3 +292,32 @@ async def owned_call(run: Callable[[], T]) -> T:
             except asyncio.CancelledError:
                 continue
         raise
+
+
+async def _on_own_thread(run: Callable[[], T]) -> T:
+    """``run`` on a new thread, in a copy of the caller's context (as
+    ``asyncio.to_thread``); its result or error settles on the loop."""
+    loop = asyncio.get_running_loop()
+    done: asyncio.Future[T] = loop.create_future()
+    context = contextvars.copy_context()
+
+    def settle(value: Any, error: BaseException | None) -> None:
+        if done.done():
+            return
+        if error is not None:
+            done.set_exception(error)
+        else:
+            done.set_result(value)
+
+    def body() -> None:
+        try:
+            outcome: tuple[Any, BaseException | None] = (context.run(run), None)
+        except BaseException as error:  # noqa: BLE001 - handed to the awaiting task
+            outcome = (None, error)
+        try:
+            loop.call_soon_threadsafe(settle, *outcome)
+        except RuntimeError:
+            pass  # the loop is closed: nobody waits any more
+
+    threading.Thread(target=body, name="pipy-tool", daemon=True).start()
+    return await done

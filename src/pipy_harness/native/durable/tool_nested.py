@@ -19,7 +19,7 @@ import asyncio
 import concurrent.futures
 import inspect
 import threading
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal, cast
 
@@ -45,6 +45,11 @@ _SIGNAL_POLL_SECONDS = 0.02
 # thread in ``execute``: ``lock`` before it takes the lock that checks the
 # signal and schedules the call, ``scheduled`` after it left that lock.
 _execute_seam: Callable[[str, str], None] | None = None
+# Test seam (DE38b5): ``await _admission_seam(stage, call_id)`` runs on the
+# phase loop in ``_call`` of a call that may admit: ``before`` its
+# admission commit, ``after`` it (a new call is admitted, its admission
+# not yet reported to the caller, its child not started).
+_admission_seam: Callable[[str, str], Awaitable[None]] | None = None
 
 NESTED_CALL_DOC: DocFamily[None, Tree] = define_doc_family(
     "pi.tool.nested-call",
@@ -281,6 +286,7 @@ class DurableNestedCalls:
         key: str | None = None,
         reattach: bool = False,
         admitted: Callable[[], None] | None = None,
+        leaf: bool = False,
     ) -> NestedToolResult:
         """Run ``tool_name`` as a nested call, or return the call made
         under ``key``. ``reattach``: only return a call made under ``key``,
@@ -288,7 +294,14 @@ class DurableNestedCalls:
         there is none, so nothing is admitted (DE36a: a replay never
         admits). ``admitted()`` is called once when the call's admission
         has passed: its commit landed or failed, or the call was refused or
-        cancelled before one (DE36 decision 4 (c))."""
+        cancelled before one (DE36 decision 4 (c)). ``leaf``: a call whose
+        tool makes no nested calls of its own (codemode's paid calls,
+        DE38b5). Its admission commit admits nothing once ``signal`` is set,
+        a call admitted while it was set never starts (DE38 decision 7),
+        and its child runs beside the caller's other children: it never
+        holds a thread waiting for descendants. Any other call handed over
+        before the stop is admitted and ended by its caller (DE36 decision
+        4), and its child runs after the caller's earlier ones (DE25e)."""
         scheduled = False
         try:
             with self._lock:
@@ -311,7 +324,15 @@ class DurableNestedCalls:
                     # Already cancelled: nothing is admitted.
                     raise NestedWaitCancelled(f"Nested call {call_id}")
                 future = asyncio.run_coroutine_threadsafe(
-                    self._call(tool_name, owned, chosen, reattach, admitted),
+                    self._call(
+                        tool_name,
+                        owned,
+                        chosen,
+                        reattach,
+                        admitted,
+                        signal if leaf else None,
+                        leaf,
+                    ),
                     self.loop,
                 )
                 scheduled = True
@@ -330,11 +351,14 @@ class DurableNestedCalls:
         key: str,
         reattach: bool = False,
         admitted: Callable[[], None] | None = None,
+        end: threading.Event | None = None,
+        leaf: bool = False,
     ) -> NestedToolResult:
         runtime = self.runtime
         call_id = f"{self.call_id}/{key}"
         found: list[tuple[int, Tree | NestedToolResult | None]] = []
         replayed: list[bool] = []
+        seam = _Seam(call_id, None if reattach else _admission_seam)
 
         async def admit(tx: Any, _current: Tree) -> None:
             raw = tx._tx
@@ -358,6 +382,7 @@ class DurableNestedCalls:
                 return None
             if reattach:
                 raise NestedCallRefused(f"Nested call {call_id} was never made")
+            _not_stopped(end, call_id)
             task_input = {
                 "kind": "nested",
                 "parent": runtime.task_id,
@@ -379,7 +404,10 @@ class DurableNestedCalls:
             return None
 
         try:
+            await seam("before")
             await runtime.commit(admit)
+            if not replayed:
+                await seam("after")
         finally:
             if admitted is not None:
                 admitted()
@@ -390,20 +418,24 @@ class DurableNestedCalls:
             known = any(info.name == name for info in self.callable)
             replay(runtime, name if known else None)
         if answer is None:
-            answer = await self._settled(task_id, key, name)
+            # A stop that landed while the admission committed: the child
+            # is admitted, never started, and its caller's closing commit
+            # ends it, so no request is sent (review round 1).
+            _not_stopped(end, call_id)
+            answer = await self._settled(task_id, key, name, leaf)
         if isinstance(answer, NestedToolResult):
             return answer
         return returned(answer, call_id, cast(Tree, copy_json(arguments)), None)
 
     async def _settled(
-        self, task_id: int, key: str, name: str
+        self, task_id: int, key: str, name: str, leaf: bool = False
     ) -> Tree | NestedToolResult:
         """Run the admitted call ``task_id`` and wait until it settles or is
         held: its stored result, or what its caller gets without one."""
         runtime = self.runtime
         scheduler, invocation = runtime._scheduler, runtime._invocation
         call_id = f"{self.call_id}/{key}"
-        scheduler._start_owned_drain(invocation, task_id, nested=True)
+        scheduler._start_owned_drain(invocation, task_id, nested=True, beside=leaf)
         row = await _settled_or_held(scheduler, task_id, invocation)
         if row["state"]["status"] != "terminal":
             # A held call cannot run until its hold is resolved; its
@@ -420,6 +452,29 @@ class DurableNestedCalls:
 
         await runtime.commit(result)
         return _answer(row, read[0], call_id, name)
+
+
+@dataclass(frozen=True, slots=True)
+class _Seam:
+    """:data:`_admission_seam` for one call that may admit (none for a
+    reattachment)."""
+
+    call_id: str
+    seam: Callable[[str, str], Awaitable[None]] | None
+
+    async def __call__(self, stage: str) -> None:
+        if self.seam is not None:
+            await self.seam(stage, self.call_id)
+
+
+def _not_stopped(end: threading.Event | None, call_id: str) -> None:
+    """Refuse a leaf call whose caller stopped after it handed the call
+    over: in the admission's own commit nothing is created, after it the
+    admitted child is never started (DE38 decision 7), so no request is
+    sent. A stop after the second check is one after the start: the child
+    runs and sees its cancel."""
+    if end is not None and end.is_set():
+        raise NestedWaitCancelled(f"Nested call {call_id}")
 
 
 def _owned_arguments(tool_name: object, arguments: object) -> Tree:

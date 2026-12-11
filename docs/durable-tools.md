@@ -679,7 +679,10 @@ its tool tasks are `pi.tool` version 3 and an older pipy refuses the store
 bump. Copy the store first if an older pipy must still read it.
 
 Tool tasks still run one at a time, also in a parallel round; concurrent
-execution is revisited after DE26 (owner decision, DE25e).
+execution is revisited after DE26 (owner decision, DE25e). Only codemode's
+paid calls run their children side by side (DE38b5). Each tool's `invoke`
+runs on a thread of its own (DE38b5), not on the loop's default executor
+that the session's commits use.
 
 ## Round settlement (DE25b1)
 
@@ -1601,10 +1604,11 @@ reopened SQLite, planted credentials). See the
 `models.classify(model, context)` and `models.generate_images(model,
 context)` are the two paid model operations of durable codemode scripts
 (Pi durable `codemode/models.ts`, `createModelTools`). DE38b1 delivers
-what each one runs below its hidden child; scripts cannot call them yet
-(DE38b5 routes the two globals to hidden children, DE38b2/b3 add the
-OpenRouter transports; a child's usage is charged under its internal name
-when it settles, see [nested call usage](#nested-call-usage-de38b4)):
+what each one runs below its hidden child (DE38b5 routes the two globals
+to hidden children, see [paid model calls](#paid-model-calls-de38b5);
+DE38b2/b3 add the OpenRouter transports; a child's usage is charged under
+its internal name when it settles, see
+[nested call usage](#nested-call-usage-de38b4)):
 
 ```python
 from pipy_harness.native.model_operations import ModelCallOptions, ModelOperations
@@ -1672,6 +1676,98 @@ result.tool_result(tool_request_id)  # structured output, usage, error flag
 Tests: `tests/durable/test_codemode_model_calls.py` (fake classifier and
 image transports with their own counters). See the
 [work order](specs/2026-12-09-durable-de38-slices.md#de38b1-decisions-2026-12-11).
+
+## Paid model calls (DE38b5)
+
+With a typed catalog and a model operations port, the durable `codemode`
+tool gives scripts the two paid calls (Pi durable `codemode/codemode.ts`
+`asToolCall`, `callTool`, `modelSlot`; `codemode/models.ts`
+`createModelTools`):
+
+```python
+from pipy_harness.native.durable.codemode_tool import (
+    CodemodeToolOptions,
+    codemode_extension,
+)
+
+options = CodemodeToolOptions(
+    models=TypedModelCatalog(catalog_state),
+    operations=ModelOperations(provider_configured, classifiers, images),
+)
+registry.install(codemode_extension(options))
+```
+
+```python
+judge = models.get_model_of_type("classifier", "openrouter", "some/judge")
+result = models.classify(judge, {"state": {...}, "questions": {...}})
+pending = [models.generate_images.submit(painter, {"input": [...]}) for _ in range(8)]
+```
+
+- **Declared with the reads.** The start pins `models.classify` and
+  `models.generate_images` (spread) right after the three catalog reads;
+  without an operations port neither the two globals nor their tools
+  exist. The extension installs the hidden tools
+  `pi_codemode__models_classify` and `pi_codemode__models_generate_images`
+  next to the `codemode` tool: open parameters, an output schema that
+  takes any value, callable only by tools, the default `unsafe` replay
+  policy, implementations `pi.codemode.models.classify` and
+  `pi.codemode.models.generateImages`. Their prefix keeps them out of
+  `tools`, `ALL_TOOLS`, `search_tools`, `describe_tool`, namespaces and
+  the section.
+- **A paid call is a tool call.** As the run reports it, the call becomes
+  a call of the hidden tool with the same id (Pi `asToolCall`), before
+  its row or any replay match: arguments `{"model", "context"}`, a
+  missing one `None`, a model that names a provider and an id reduced to
+  those two (a URL, headers or anything else on it never reaches the
+  child's input, receipt or row). From there it is a nested call keyed
+  `c<id>`: its row shows the public name (`models.classify`), a rerun
+  reattaches to the key, an earlier attempt's key with another model or
+  context diverges, and the child's usage is charged under the hidden
+  name when it settles. The child runs DE38b1's checks with its own
+  cancel event and the telemetry span of the phase running it; a lookup
+  or validation failure is the child's error result with the message as
+  its error diagnostic, so the script's call raises `ValueError` with it
+  and nothing is sent; a provider-declared failure resolves with its
+  value and an error row.
+- **Four at a time per script.** At most four paid calls of one attempt
+  run (classify and generate_images share them, a reattaching replay
+  too); the others wait in issue order and take the slot a finishing
+  call hands on, so no later call overtakes a waiter, and they are
+  admitted in that order (one handoff at a time, each until its admission
+  passed), while their children run together. Ordinary tools and
+  catalog reads never wait for a slot. A waiter that gets its slot after
+  the script ended gives it back and admits nothing; the end wakes every
+  waiter, whose row is then `cancelled`.
+- **Side by side.** The paid calls' children run concurrently: a nested
+  call handed over as a leaf (`execute(..., leaf=True)`, a tool that makes
+  no nested calls of its own) is started by the scheduler's owned drain
+  as a task of its own (end and seal checks at each reservation, the
+  drain's failure boundary around each child), and the drain ends only
+  when none runs. A script's ordinary nested tools and other owned work
+  still run one at a time (DE25e). A tool's `invoke` runs on a thread of
+  its own, not on the loop's default executor that the session's commits
+  share, so four providers blocked until their cancel never keep the
+  commit that publishes the cancel from running.
+- **The end of a script.** A paid call handed over before the script
+  ended but whose admission commit comes after the end admits nothing:
+  its admission checks the script's stop in its own commit, so no child
+  is created and no request is sent (script end, timeout, host abort,
+  divergence). A stop that lands while the commit is written leaves the
+  child admitted but never started (checked again right before the
+  start), and the closing commit ends it: no request either. An ordinary
+  tool call keeps the earlier rule: handed over
+  before the end, it is admitted and ended unrun by the closing commit.
+  Children already running are ended by the closing commit and see their
+  cancel.
+
+Tests: `tests/durable/test_de38b5_model_children.py` (Pi's hidden-call,
+failure, validation, eight-at-once and waiter cases through the real
+guest on Memory and SQLite; independent scripts; admission in slot
+order; the end before and during admission and with running children
+four ways; SIGKILL between a child's
+admission and its settlement and inside a slot wait, reopened SQLite).
+See the
+[work order](specs/2026-12-09-durable-de38-slices.md#de38b5-decisions-2026-12-11).
 
 ## The durable codemode store (DE37a)
 

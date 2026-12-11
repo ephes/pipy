@@ -116,6 +116,7 @@ CLOSURE = {
     "src/pipy_harness/native/durable/codemode_discovery.py",
     "src/pipy_harness/native/durable/codemode_docs.py",
     "src/pipy_harness/native/durable/codemode_journal.py",
+    "src/pipy_harness/native/durable/codemode_model_tools.py",
     "src/pipy_harness/native/durable/codemode_models.py",
     "src/pipy_harness/native/durable/codemode_output.py",
     "src/pipy_harness/native/durable/codemode_tool.py",

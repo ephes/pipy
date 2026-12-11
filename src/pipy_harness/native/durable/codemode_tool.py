@@ -17,7 +17,11 @@ Host functions the script calls as globals (``options.globals``, DE38a1)
 are declared in the start and journaled with their outcome
 (``codemode/host_globals.py``); their names are checked when the tool is
 made. With a model catalog (``options.models``, DE38a2) the tool declares
-the ``models`` catalog reads before them (``codemode_models.py``).
+the ``models`` catalog reads before them (``codemode_models.py``); with a
+model operations port too (``options.operations``, DE38b5) it declares
+``models.classify`` and ``models.generate_images`` after the reads, which
+run as hidden children the extension installs with the tool
+(``codemode_model_tools.py``).
 
 Nothing installs the extension by default, and importing this module
 imports no ``wasmtime``: codemode stays opt-in, and a host without the
@@ -37,7 +41,12 @@ from typing import TYPE_CHECKING, Any
 from pipy_harness.native.agent.system_messages import tool_declaration
 from pipy_harness.native.agent.tool_details import NO_TOOL_DETAILS
 from pipy_harness.native.catalog_types import ModelCatalogPort
-from pipy_harness.native.codemode.host_globals import CodemodeGlobal, check_globals
+from pipy_harness.native.codemode.host_globals import (
+    MODEL_CALL_GLOBALS,
+    CodemodeGlobal,
+    DeclaredGlobal,
+    check_globals,
+)
 from pipy_harness.native.codemode.outcome import ScriptLimits
 from pipy_harness.native.codemode.result import DEFAULT_MAX_OUTPUT_TOKENS
 from pipy_harness.native.codemode.runtime import CodemodePaths
@@ -45,6 +54,7 @@ from pipy_harness.native.codemode.source import (
     CodemodeSourceError,
     parse_codemode_source,
 )
+from pipy_harness.native.model_operations import ModelOperationsPort
 from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
 from pipy_harness.native.tools.codemode import CODEMODE_DESCRIPTION
 
@@ -57,6 +67,7 @@ from .codemode_discovery import (
 )
 from .codemode_docs import apply_store_writes, result_blocks, result_text
 from .codemode_journal import CodemodeCall, CodemodeCallSetup
+from .codemode_model_tools import model_tools
 from .codemode_models import catalog_globals
 from .prompt import PromptInput, PromptSection
 from .registry import Extension
@@ -104,7 +115,10 @@ class CodemodeToolOptions:
     pipy's default limits); ``globals`` are host functions scripts call as
     globals (Pi's internal ``globals``, DE38a1); ``models`` is the typed
     model catalog the ``models`` reads answer from (DE38a2; none: no
-    ``models`` namespace; DE38c1 binds the host's catalog by default)."""
+    ``models`` namespace; DE38c1 binds the host's catalog by default);
+    ``operations`` runs the paid calls (DE38b5; with ``models`` it adds
+    ``models.classify`` and ``models.generate_images`` and their hidden
+    tools; DE38c1 binds the host's port by default)."""
 
     namespaces: Sequence[CodemodeNamespace] = ()
     inline_budget: float = DEFAULT_CODEMODE_INLINE_BUDGET
@@ -112,6 +126,7 @@ class CodemodeToolOptions:
     limits: ScriptLimits | None = None
     globals: Sequence[CodemodeGlobal] = ()
     models: ModelCatalogPort | None = None
+    operations: ModelOperationsPort | None = None
 
 
 def _error(message: str, request: Any, context: Any) -> ToolExecutionResult:
@@ -142,9 +157,19 @@ class DurableCodemodeTool:
         host = tuple(self.options.globals)
         check_globals(item.declaration for item in host)
         models = self.options.models
-        self.globals: tuple[CodemodeGlobal, ...] = (
-            *(() if models is None else catalog_globals(models)),
-            *host,
+        catalog = () if models is None else catalog_globals(models)
+        self.globals: tuple[CodemodeGlobal, ...] = (*catalog, *host)
+        # The pinned declarations (Pi ``execute``'s ``globals``): the reads,
+        # the paid calls when the tool can run them (DE38b5), the host's.
+        paid = models is not None and self.options.operations is not None
+        self.declared: tuple[DeclaredGlobal, ...] = (
+            *(item.declaration for item in catalog),
+            *(
+                (DeclaredGlobal(name, True) for name in MODEL_CALL_GLOBALS)
+                if paid
+                else ()
+            ),
+            *(item.declaration for item in host),
         )
 
     def invoke(self, request: Any, context: Any) -> ToolExecutionResult:
@@ -172,6 +197,7 @@ class DurableCodemodeTool:
             fail=api.runtime._scheduler._session.fail,
             env=getattr(context, "env", None),
             globals=self.globals,
+            declared=self.declared,
         )
         stored = asyncio.run(
             CodemodeCall(setup).execute(
@@ -227,6 +253,12 @@ def codemode_extension(
 
     chosen = options or CodemodeToolOptions()
     tool = codemode_tool(chosen)
+    # Pi ``createModelTools``: the paid calls' hidden children (DE38b5).
+    hidden = (
+        model_tools(chosen.models, chosen.operations)
+        if chosen.models is not None and chosen.operations is not None
+        else ()
+    )
 
     async def render(input: PromptInput) -> str | None:
         return codemode_section(
@@ -237,7 +269,7 @@ def codemode_extension(
 
     return Extension(
         CODEMODE_EXTENSION,
-        tools=(tool,),
+        tools=(tool, *hidden),
         sections=(PromptSection(CODEMODE_SECTION, render),),
     )
 
