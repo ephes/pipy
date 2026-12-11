@@ -3,7 +3,7 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "16281a2620b137da16a2ad87d3108732ab82d52ae37024ea243786b3d017d0d6"
+    "canonical-checkpoint": "fca42a38d9ce5ad92e0d602fcb64a69833b9df89a00a37c34d4f5df290a22c22"
   },
   "closure": {
     "CHANGELOG.md": "d5c79849db1b93130f364ca4bdd2f3704b10223d55696e67afcce91c52c9b99b",
@@ -730,9 +730,9 @@
     "src/pipy_harness/native/durable/codemode_models.py": "691b6a28f3e62f91b722ccd9a3bd672cf745074857dc8f8a6225d23eae10233e",
     "src/pipy_harness/ordinary_catalog.py": "919d99edbb72e7c72bfb5269f37677a539d8b519da52a80c021ddd96585a3279",
     "src/pipy_harness/native/durable/codemode_model_tools.py": "168623d0cd935e8466b17e1b0bd80b73385ae6f8e490242989a627041a206721",
-    "src/pipy_harness/native/model_operation_hosts.py": "09ed6b11e6163742b67a4282f452699722f3ef672590c596e34c7099274f682d",
+    "src/pipy_harness/native/model_operation_hosts.py": "ff5f232d822af7962baf80c2ddef8dd581cc8769df7a6305443149e15d86ecd6",
     "src/pipy_harness/native/model_operation_http.py": "8b68c6a17d59ba5b3da8ef3e05746430ec776ac35c1e84d6f3fdad73a24b4703",
-    "src/pipy_harness/native/providers/system_one.py": "0e3e5117ec0e420d1431225ee43924a19c086af835e93342dacfd04068e35ccf"
+    "src/pipy_harness/native/providers/system_one.py": "26cd20f01a96518e1284c131369aa48a8c6e0dfa77eff42054a3ebc7eea5a91d"
   },
   "reference_sources": {
     "packages/ai/src/api/anthropic-messages.ts": "f1348f1919aa9c4d2ed69767e4f64727e29df0455e8998a7da55773197fce48b",

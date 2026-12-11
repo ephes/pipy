@@ -1278,3 +1278,92 @@ def test_a_stalled_error_body_reports_the_timeout():
     assert result["stopReason"] == "error"
     assert result["errorMessage"] == "Request timed out after 500ms"
     assert len(seen) == 1
+
+
+# -- review round 3 ------------------------------------------------------------------
+
+
+def _escaped(text: str) -> str:
+    """Every character as a JSON ``\\uXXXX`` escape."""
+    return "".join(f"\\u{ord(char):04x}" for char in text)
+
+
+def test_a_dynamically_registered_openrouter_entry_moves_endpoint_and_key(tmp_path):
+    """Review round 3: availability reads the merged provider config, which
+    includes a dynamically registered provider (Pi ``registerProvider``);
+    the classifier reads the same merged entry for its endpoint and key."""
+    from pipy_harness.native.models_json import ProviderConfig
+
+    h = host(tmp_path, key=None)
+    h.state.catalog.register_provider(
+        "openrouter",
+        ProviderConfig(base_url="https://dyn.example/v1", api_key=f"{MARK}-dyn-key"),
+    )
+    assert h.state.provider_configured("openrouter")
+    result = classify(h).structured_output
+    assert result["stopReason"] == "stop", result.get("errorMessage")
+    (sent,) = h.http.sent
+    assert sent.url == "https://dyn.example/v1/systemone"
+    assert sent.header("Authorization") == f"Bearer {MARK}-dyn-key"
+
+
+def test_an_escaped_credential_is_found_in_any_json_shape(tmp_path):
+    """Review round 3: a credential spelled with ``\\u`` escapes is found in
+    a duplicate field (the parser keeps the last one), in a body that is
+    not valid JSON, and escaped twice; the reply is refused or withheld."""
+    hidden = _escaped(KEY)
+    error_bodies = [
+        f'{{"error": "{hidden}", "error": "fine"}}',
+        f'oops " not json "{hidden}',
+        f'{{"error": "{_escaped(hidden)}"}}',
+    ]
+    for index, body in enumerate(error_bodies):
+        root = tmp_path / f"error{index}"
+        root.mkdir()
+        h = host(root, OperationReply(400, body.encode()))
+        message = classify(h).structured_output["errorMessage"]
+        assert message == (
+            "System One API error (400): response body withheld, it echoes a "
+            "request credential"
+        ), (index, message)
+    answers = json.dumps(WIRE_ANSWERS)
+    success = f'{{"debug": "{hidden}", "debug": "x", "answers": {answers}}}'
+    root = tmp_path / "success"
+    root.mkdir()
+    result = classify(host(root, ok(success.encode()))).structured_output
+    assert result["errorMessage"] == (
+        "System One API returned a reply that echoes a request credential"
+    )
+
+
+def test_the_token_of_a_configured_authorization_header_is_a_credential(tmp_path):
+    """Review round 3: a configured ``Authorization`` override sends its
+    token; the token alone echoed back is a credential echo."""
+    providers = {"openrouter": {"headers": {"Authorization": f"Bearer {MARK}-tok"}}}
+    h = host(
+        tmp_path,
+        OperationReply(401, f"token {MARK}-tok rejected".encode()),
+        providers=providers,
+    )
+    result = classify(h).structured_output
+    (sent,) = h.http.sent
+    assert sent.header("Authorization") == f"Bearer {MARK}-tok"
+    assert MARK not in json.dumps(result)
+
+
+def test_usage_that_carries_a_credential_is_not_kept(tmp_path):
+    """Review round 3: a numeric header credential echoed as a token count
+    is refused, and the usage built from it is dropped with the answers."""
+    pin = "73915824"
+    providers = {"openrouter": {"headers": {"X-Pin": pin}}}
+    reply = ok(
+        {
+            "answers": WIRE_ANSWERS,
+            "usage": {"input_tokens": int(pin), "output_tokens": 1},
+        }
+    )
+    result = classify(host(tmp_path, reply, providers=providers)).structured_output
+    assert result["errorMessage"] == (
+        "System One API returned a reply that echoes a request credential"
+    )
+    assert pin not in json.dumps(result)

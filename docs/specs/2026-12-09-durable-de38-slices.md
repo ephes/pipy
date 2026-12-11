@@ -625,9 +625,15 @@ took:
    the provider's chat rows (Pi's provider override), so a key or header
    configured for a gateway only goes to that gateway (review round 1);
    otherwise the row's base URL is the endpoint. The endpoint and the
-   configured credentials come from one snapshot of the provider's entry
-   per call, so a reload in between cannot pair them wrongly (review
-   round 2).
+   configured credentials come from one snapshot of the provider's merged
+   entry per call (an injected provider, then `models.json`, then a
+   dynamically registered provider, as the catalog merges them), so a
+   reload in between cannot pair them wrongly and a registered OpenRouter
+   gateway is honoured as availability honours it (review rounds 2 and
+   3). The auth store is published after the catalog on a combined
+   reload, so a call between the two reads the new endpoint with the old
+   stored key, as a chat request does at that moment (declined in round 3:
+   host semantics shared with chat, not b2's).
 4. **Headers in Pi's order.** Client identity (User-Agent, OpenRouter
    attribution) below `Authorization: Bearer <key>` and `Content-Type`,
    below the image opt-in, below the configured and model headers; names
@@ -654,17 +660,22 @@ took:
    reason is `aborted` and the message stays the error that ended the call
    (Pi: `signal.aborted` decides the reason, `formatProviderError` the
    text). The credentials are the resolved key and every configured or
-   model header value of at least 8 characters (shorter ones such as `on`
-   would match ordinary text). A reply that carries one, literally,
-   JSON-escaped or in any string or key once decoded, is never copied:
-   an error body is withheld (`System One API error (<status>): response
-   body withheld, it echoes a request credential`), a successful reply is
-   the error `System One API returned a reply that echoes a request
-   credential` (its billed usage kept), and every other error text has
-   each credential replaced by `[REDACTED]` (review rounds 1 and 2: round
-   1's rewriting scrub of answers and bodies could change fixed answer
-   fields, collapse keys and miss escaped echoes, so round 2 replaced it
-   with this refusal).
+   model header value of at least 8 characters, with each such
+   whitespace-separated part (the token of a configured `Authorization:
+   Bearer` override); shorter ones such as `on` would match ordinary text
+   (round 3 asked for them too; declined, a limit). A reply that carries
+   one, literally or behind JSON escapes (decoded wherever they stand, up
+   to four levels, so a duplicate field or a body that is not JSON hides
+   nothing), is never copied: an error body is withheld (`System One API
+   error (<status>): response body withheld, it echoes a request
+   credential`), a successful reply is the error `System One API returned
+   a reply that echoes a request credential` (its billed usage kept
+   unless the usage itself carries a credential), and every other error
+   text has each credential replaced by `[REDACTED]` (review rounds 1 to
+   3: round 1's rewriting scrub of answers and bodies could change fixed
+   answer fields, collapse keys and miss escaped echoes, so round 2
+   replaced it with this refusal; round 3 replaced round 2's parse of the
+   body with the escape decoding).
 7. **Redirects are refused.** `open_url_cancellable(...,
    follow_redirects=False)` (`http.py`) adds a redirect handler that
    never follows and never parses the `Location`; a 3xx reaches the
@@ -722,13 +733,16 @@ cuts of a paid child are b5/b6's.
 | chat-only provider unsupported | `test_a_chat_only_provider_stays_unsupported` |
 | cancellation (`signal.aborted`) | `test_a_cancel_during_the_request_aborts_it`, `test_a_cancel_after_the_reply_still_aborts`, `test_a_cancel_closes_the_real_request_while_the_server_holds_it`, `test_a_call_already_cancelled_sends_nothing_through_the_port` |
 | b3 row: cross-origin redirect refused, target gets no request; no duplicate dispatch | `test_a_cross_origin_redirect_is_refused_and_its_target_gets_no_request` (5 statuses), `test_a_retryable_status_is_never_sent_again` (4), `test_a_dropped_connection_is_never_sent_again`, `test_the_real_transport_posts_once_and_parses_the_answer` |
-| review rounds 1 and 2 | `test_a_successful_answer_that_echoes_a_credential_is_an_error`, `test_an_echoed_credential_withholds_the_error_body_in_any_spelling`, `test_a_configured_base_url_moves_the_endpoint_with_its_credentials`, `test_the_endpoint_and_its_credentials_come_from_one_config_snapshot`, `test_a_stalled_error_body_reports_the_timeout`, `test_bare_nan_or_infinity_is_not_json`, `test_a_redirect_whose_body_never_comes_is_refused_at_once`, `test_a_malformed_location_is_still_a_refused_redirect` (each red on the code before its round) |
+| review rounds 1 to 3 | `test_a_dynamically_registered_openrouter_entry_moves_endpoint_and_key`, `test_an_escaped_credential_is_found_in_any_json_shape`, `test_the_token_of_a_configured_authorization_header_is_a_credential`, `test_usage_that_carries_a_credential_is_not_kept`, `test_a_successful_answer_that_echoes_a_credential_is_an_error`, `test_an_echoed_credential_withholds_the_error_body_in_any_spelling`, `test_a_configured_base_url_moves_the_endpoint_with_its_credentials`, `test_the_endpoint_and_its_credentials_come_from_one_config_snapshot`, `test_a_stalled_error_body_reports_the_timeout`, `test_bare_nan_or_infinity_is_not_json`, `test_a_redirect_whose_body_never_comes_is_refused_at_once`, `test_a_malformed_location_is_still_a_refused_redirect` (each red on the code before its round) |
 | catalog row | `test_the_registered_openrouter_system_one_row`, `tests/test_native_catalog_types.py::test_the_builtin_catalog_has_openrouters_classifier_row_and_no_image_rows_yet` |
 
 Limits: no live provider call (c2's probe); one built-in row and no
 `models.json` way to add another (DE38a2 decision 4); the durable host
 does not bind the port yet (c1); no retry by design; a cancel during a
-stalled connect or TLS handshake waits for the 300-second timeout.
+stalled connect or TLS handshake waits for the 300-second timeout; a
+header credential shorter than 8 characters is not recognised in a
+reply; a combined catalog and auth reload can pair the new endpoint with
+the old stored key for one call (shared with chat).
 
 Review: Codex `gpt-6.2-sol` high. Round 1 (ISSUES, three Critical, five
 Warning): a successful answer could echo a credential, short header
@@ -747,7 +761,15 @@ collapse keys, a JSON-escaped echo survived), self-inflicted, so the
 scrub was replaced by the simpler refusal above; a stalled error body
 read as an empty reply instead of the timeout; the guide still promised
 `This operation was aborted` for every cancelled call. All fixed with
-regression tests.
+regression tests. Round 3 (ISSUES, five Critical): a dynamically
+registered OpenRouter entry counted for availability but not for the
+endpoint and key; a credential escaped in a duplicate field or a non-JSON
+body escaped the echo check; a configured bearer token alone was not a
+credential; usage built from an echoed numeric credential was kept; all
+fixed with regression tests (escape decoding replaces the body parse).
+Declined: header credentials under 8 characters (would refuse ordinary
+replies) and the catalog-then-auth publish order (host semantics shared
+with chat).
 
 ## DE38b4 decisions (2026-12-11)
 

@@ -1709,11 +1709,11 @@ result = classify_call(
   Usage `{input_tokens, output_tokens}` is priced from the row.
 - **Credentials.** The key and headers come from the host's auth at each
   call (runtime `--api-key` for OpenRouter, stored credential,
-  environment, `models.json`; a `models.json` `baseUrl` for OpenRouter
-  moves the endpoint with them); the script supplies none of them. No
-  credential value appears in a result: an error body that echoes one
-  (literally or escaped) is withheld, and a successful reply that echoes
-  one is an error.
+  environment, `models.json`; a `models.json` or registered `baseUrl`
+  for OpenRouter moves the endpoint with them); the script supplies none
+  of them. No credential value appears in a result: an error body that
+  echoes one (literally or behind JSON escapes) is withheld, and a
+  successful reply that echoes one is an error.
 - **No redirect, no retry.** A 3xx is refused (`System One API error
   (302): redirect refused`) and nothing is sent to its target; a 429, 5xx
   or broken connection is an error result after exactly one request (Pi

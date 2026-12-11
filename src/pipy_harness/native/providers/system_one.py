@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sys
 import time
 from collections.abc import Callable, Mapping
@@ -142,12 +143,13 @@ class SystemOneClassifier:
                 )
             result = _reply_object(reply.status, reply.body, secrets)
             # Set before parsing answers: a request with malformed answers
-            # was still billed.
+            # was still billed. Usage that carries a credential (a numeric
+            # header value as a token count) is not kept (review round 3).
             usage = _usage(result.get("usage"), model.cost)
-            if usage is not None:
+            if usage is not None and not _echoes(json.dumps(usage).encode(), secrets):
                 output["usage"] = usage
             # A reply that echoes a credential in any form is refused whole,
-            # so none reaches the durable result (review rounds 1 and 2).
+            # so none reaches the durable result (review rounds 1 to 3).
             if _echoes(reply.body, secrets):
                 raise _Failure(ECHO_MESSAGE)
             output["answers"] = _answers(result.get("answers"), context)
@@ -321,13 +323,15 @@ def _merge(*sources: Mapping[str, str]) -> dict[str, str]:
 
 def _secrets(resolved: ResolvedRequestAuth) -> list[str]:
     """The resolved key and every configured or model header value of
-    :data:`_HEADER_SECRET_LENGTH` characters or more."""
+    :data:`_HEADER_SECRET_LENGTH` characters or more, with each such
+    whitespace-separated part (the token of a ``Bearer`` override, review
+    round 3)."""
 
-    found = {
-        value
-        for value in (*resolved.headers.values(), *resolved.configured_headers.values())
-        if len(value) >= _HEADER_SECRET_LENGTH
-    }
+    found: set[str] = set()
+    for value in (*resolved.headers.values(), *resolved.configured_headers.values()):
+        for part in (value, *value.split()):
+            if len(part) >= _HEADER_SECRET_LENGTH:
+                found.add(part)
     if resolved.api_key:
         found.add(resolved.api_key)
     return list(found)
@@ -342,42 +346,34 @@ def _scrubbed(text: str, secrets: list[str]) -> str:
     return text
 
 
-def _contains(value: Any, secrets: list[str]) -> bool:
-    if isinstance(value, str):
-        return any(secret in value for secret in secrets)
-    if isinstance(value, dict):
-        return any(
-            _contains(key, secrets) or _contains(item, secrets)
-            for key, item in value.items()
-        )
-    if isinstance(value, list):
-        return any(_contains(item, secrets) for item in value)
-    return False
+# A run of ``\uXXXX`` escapes (decoded together, so surrogate pairs join)
+# or one short escape; scanning left to right, an escaped backslash is
+# consumed before the text after it, as a JSON parser reads it.
+_JSON_ESCAPES = re.compile(r'(?:\\u[0-9a-fA-F]{4})+|\\["\\/bfnrt]')
+_UNESCAPE_LEVELS = 4
+
+
+def _unescaped(text: str) -> str:
+    return _JSON_ESCAPES.sub(lambda match: json.loads(f'"{match.group()}"'), text)
 
 
 def _echoes(body: bytes, secrets: list[str]) -> bool:
-    """Whether a reply carries a credential: literally, JSON-escaped, or in
-    any string or key once decoded (any escape style)."""
+    """Whether a reply carries a credential, literally or behind JSON
+    escapes. The escapes are decoded wherever they stand, not by parsing
+    the body, so a duplicate field, a body that is not JSON or a twice
+    escaped spelling hides nothing (review round 3)."""
 
     if not secrets:
         return False
     text = body.decode("utf-8", "replace")
-    for secret in secrets:
-        forms = {
-            secret,
-            json.dumps(secret)[1:-1],
-            json.dumps(secret, ensure_ascii=False)[1:-1],
-        }
-        if any(form in text for form in forms):
+    for _ in range(_UNESCAPE_LEVELS):
+        if any(secret in text for secret in secrets):
             return True
-    try:
-        decoded = json.loads(text)
-    except (ValueError, RecursionError):
-        return False
-    try:
-        return _contains(decoded, secrets)
-    except RecursionError:
-        return True
+        decoded = _unescaped(text)
+        if decoded == text:
+            return False
+        text = decoded
+    return any(secret in text for secret in secrets)
 
 
 # -- the reply -------------------------------------------------------------------------

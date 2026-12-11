@@ -48,10 +48,21 @@ def _now_ms() -> int:
 
 
 def _provider_entry(state: ProviderCatalogState, provider: str) -> Any:
-    """The provider's merged ``models.json`` entry (one snapshot: the
-    catalog replaces its whole config when it reloads)."""
+    """The provider's merged entry, as the catalog merges it for its rows
+    and request configs: an injected provider, then the ``models.json``
+    entry, then a dynamically registered provider (Pi
+    ``registerProvider``; review round 3). Each input is replaced whole
+    when it changes, so one call reads one snapshot of each."""
 
-    config = getattr(state.catalog, "_config", None)
+    catalog = state.catalog
+    combine = getattr(catalog, "_combine_inputs", None)
+    if combine is None:
+        return None
+    config = combine(
+        getattr(catalog, "_config", None),
+        getattr(catalog, "extra_providers", None),
+        getattr(catalog, "_registered", None) or {},
+    )
     providers = getattr(config, "providers", None)
     return providers.get(provider) if isinstance(providers, Mapping) else None
 
