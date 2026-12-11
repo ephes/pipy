@@ -608,8 +608,11 @@ def test_eight_paid_calls_run_four_at_a_time(session_on, tmp_path, monkeypatch):
     assert not failures, failures
     result = codemode_result(session_on, cid)
     assert not result.is_error, result.content.value
-    catalog, echoed, outcomes = json.loads(output_of(result))
+    body, noted = output_of(result).split("\n", 1)
+    catalog, echoed, outcomes = json.loads(body)
     assert catalog == ["painter", "brush"] and echoed == "echo 1"
+    # The two generated images were never shown (DE38b6).
+    assert noted.startswith("Note: models.generateImages() returned 2 images ")
     assert outcomes == ["stop"] * 4 + ["error"] + ["stop"] * 3
     assert checks["first"] == ["0", "1", "2", "3"]
     assert checks["keys"] == ["c12", "c3", "c4", "c5", "c6"]

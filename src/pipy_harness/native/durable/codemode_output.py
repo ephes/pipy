@@ -357,8 +357,8 @@ def format_result(
     """Pi ``formatResult``: the result's content blocks, the header first,
     and the path of the whole body when it was cut and written. ``calls``
     are the script's tool calls (``name`` and ``status``) for a failure's
-    summary; ``generated_images`` counts ``models.generateImages()`` images
-    (0 until DE38b)."""
+    summary; ``generated_images`` counts the images the script's
+    ``models.generate_images()`` calls returned (DE38b6)."""
 
     items: list[Any] = format_output(outcome.output)
     if outcome.error is not None:

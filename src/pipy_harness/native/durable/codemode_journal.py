@@ -135,9 +135,11 @@ from .codemode_docs import (
     stored_result,
 )
 from .codemode_model_tools import (
+    GENERATE_IMAGES_TOOL,
     MAX_CONCURRENT_MODEL_CALLS,
     PUBLIC_NAMES,
     as_tool_call,
+    count_images,
 )
 from .codemode_output import format_result, output_files
 from .env.types import ExecutionEnv
@@ -286,6 +288,10 @@ class CodemodeCall:
         # when each was started or its keyed call began (monotonic s).
         self._rows: dict[int, Tree] = {}
         self._row_clock: dict[int, float] = {}
+        # Images each ``models.generate_images`` call returned, by call id
+        # (Pi ``generatedImages``, ``countImages``; DE38b6), from its live
+        # or its replayed result, so a rerun counts each call once.
+        self._generated: dict[int, int] = {}
         # Set when the call ends: waits for nested calls stop, and calls not
         # admitted yet are not admitted.
         self._stop = threading.Event()
@@ -700,7 +706,7 @@ class CodemodeCall:
         formatted = await _in_thread(
             format_result,
             outcome,
-            generated_images=0,
+            generated_images=sum(self._generated.values()),
             wall_ms=_now() - start["startedAt"],
             max_output_tokens=start["maxOutputTokens"],
             calls=[
@@ -1002,12 +1008,26 @@ class CodemodeCall:
             if self._ended is None:
                 self._fail(error)
             return
-        structured = self._structured(call.name)
-        self._finish_row(call.id, _row_error(call.name, structured, result))
+        outcome = self._returned(call, result)
         if self._stopped:
             return
-        self._ready[call.id] = _outcome_of(call.name, structured, result)
+        self._ready[call.id] = outcome
         self._deliver_replayed()
+
+    def _returned(self, call: HostCall, result: NestedToolResult) -> Outcome:
+        """A keyed call's result, live or replayed: its row is finished, a
+        generated image count kept (Pi ``callTool``), its outcome made."""
+
+        if call.name == GENERATE_IMAGES_TOOL:
+            self._generated[call.id] = count_images(result.structured_content)
+        structured = self._structured(call.name)
+        outcome = _outcome_of(call.name, structured, result)
+        self._finish_row(
+            call.id,
+            _row_error(call.name, structured, result, outcome),
+            failed=result.is_error,
+        )
+        return outcome
 
     def _deliver_replayed(self) -> None:
         """Deliver journaled results in journal order, each once the run has
@@ -1155,9 +1175,7 @@ class CodemodeCall:
         finally:
             if paid:
                 self._release_model_slot()
-        structured = self._structured(call.name)
-        self._finish_row(call.id, _row_error(call.name, structured, result))
-        return _outcome_of(call.name, structured, result), None
+        return self._returned(call, result), None
 
     async def _admitted_call(self, call: HostCall, paid: bool) -> NestedToolResult:
         """Hand a launched call to ``execute`` with the attempt's stop as its
@@ -1285,13 +1303,16 @@ class CodemodeCall:
         if call_id in self._row_clock:
             self._row_clock[call_id] = time.monotonic()
 
-    def _finish_row(self, call_id: int, error: str | None) -> None:
-        """Pi ``finishRow``: ``ok``, or ``error`` with its text."""
+    def _finish_row(
+        self, call_id: int, error: str | None, *, failed: bool = False
+    ) -> None:
+        """Pi ``finishRow``: ``ok``, or ``error`` (``failed``, or with an
+        ``error`` text) with its text when it has one."""
 
         row = self._rows.get(call_id)
         if row is None or row["status"] != "running":
             return
-        row["status"] = "ok" if error is None else "error"
+        row["status"] = "error" if failed or error is not None else "ok"
         row["durationMs"] = self._elapsed(call_id)
         if error is not None:
             row["error"] = _cut(error, ERROR_CHARS)
@@ -1780,11 +1801,19 @@ def _error_message(name: str, structured: bool, result: NestedToolResult) -> str
     return message or f"Tool {name} failed"
 
 
-def _row_error(name: str, structured: bool, result: NestedToolResult) -> str | None:
-    """A returned call's row error: an error result's message, also when the
-    script got its value (decision 8)."""
+def _row_error(
+    name: str, structured: bool, result: NestedToolResult, outcome: Outcome
+) -> str | None:
+    """A returned call's row error (decision 8, Pi ``finishRow``): an error
+    result's message when the script's call rejected; its error
+    diagnostics when the script got its value (none without any, so a
+    paid call's declared failure never names its hidden tool, DE38b6)."""
 
-    return _error_message(name, structured, result) if result.is_error else None
+    if not result.is_error:
+        return None
+    if outcome.ok:
+        return "\n".join(result.error_messages) or None
+    return _error_message(name, structured, result)
 
 
 def _disposition(result: NestedToolResult) -> str:

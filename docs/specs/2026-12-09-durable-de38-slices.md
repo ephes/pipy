@@ -9,7 +9,8 @@ assigns implementation and evidence. DE38a1 is done
 ([decisions](#de38b2-decisions-2026-12-11)), DE38b3 is done on its branch
 ([decisions](#de38b3-decisions-2026-12-11)), DE38b4 is done on its branch
 ([decisions](#de38b4-decisions-2026-12-11)), DE38b5 is done on its branch
-([decisions](#de38b5-decisions-2026-12-11)); the other slices are OPEN.
+([decisions](#de38b5-decisions-2026-12-11)), DE38b6 is done on its branch
+([decisions](#de38b6-decisions-2026-12-11)); the other slices are OPEN.
 See the [DE38 work order](2026-10-19-durable-execution-plan.md#milestone-c-full-workflows-python-codemode-and-host-facilities),
 [P39 gap](2026-11-30-durable-parity-gap.md), [evidence ledger](2026-10-19-durable-execution-evidence.md#parity-status)
 and [DE35 handoff](2026-12-08-durable-de35-slices.md#how-de36de38-follow-on-de35).
@@ -80,7 +81,7 @@ assignment and starts OPEN.
 | DE38b3 | Native image-generation transport and typed rows for capable OpenRouter models | b1 | Done (branch `durable-de38b3-1211`) |
 | DE38b4 | Execution usage in the nested receipt and conversation ledger | DE24/25 keyed settlement, b1 result contract | Done (branch `durable-de38b4-1211`) |
 | DE38b5 | Route the two paid globals to hidden children, with shared admission, concurrent owned-child dispatch and cancellation | a1, b1, b4, DE36, DE37 result mapping | Done (branch `durable-de38b5-1211`) |
-| DE38b6 | Recovery cuts, call details and generated-image note through the real guest | b5, DE37 atomic result and output | OPEN |
+| DE38b6 | Recovery cuts, call details and generated-image note through the real guest | b5, DE37 atomic result and output | Done (branch `durable-de38b6-1211`) |
 | DE38c1 | Durable host installation, MCP exposure and product options | a2, b2, b3, b6, DE34d | OPEN |
 | DE38c2 | Pinned comparison, capability documentation and P39 evidence | all above, integrated DE37 | OPEN |
 
@@ -1212,7 +1213,8 @@ worker took:
    own cancel event.
 9. **The image count and note stay b6's.** `countImages` and the
    unshown-image note need DE37's output path and are b6's acceptance;
-   the generated-image count passed to `format_result` is still 0.
+   the generated-image count passed to `format_result` is still 0
+   (DE38b6 passes it, [decision 1](#de38b6-decisions-2026-12-11)).
 
 ### Pi's cases and the native tests
 
@@ -1299,6 +1301,96 @@ Round 3 (ISSUES, one Warning): the executor test patched only
 `os.cpu_count` too, which those versions size the default executor by
 (checked on 3.12: red without the own thread, green with it). No
 Critical remained and no further round was due.
+
+## DE38b6 decisions (2026-12-11)
+
+DE38b6 delivers the b6 acceptance: Pi's `countImages` and the count
+passed to `formatResult` (`durable/codemode_model_tools.py`
+`count_images`, `durable/codemode_journal.py` `_returned`,
+`_complete`), Pi's `finishRow` for a call that resolved with an error
+result's value, and the crash, mismatch, row and note evidence through
+the real guest. Decisions the worker took:
+
+1. **Count each call once, live or reattached.** Pi increments
+   `generatedImages` in `callTool` only, so a call a rerun answers from
+   its journal entry is not counted and a resumed script that showed no
+   image loses the note (or notes fewer). Native keeps the count by call
+   id (`_generated`) and fills it from every keyed result the attempt
+   gets, a live call's and a replay's reattachment alike (both pass
+   `_returned`), so the note's count is the script's whole count after
+   any restart, and no call counts twice. Declared difference for c2: a
+   rerun's replayed `generate_images` calls count natively, not in Pi.
+   As Pi, the count covers every image block of the structured output
+   whatever its `stopReason`, and any image the script showed, its own
+   included, suppresses the note.
+2. **Rows of a resolved error take Pi's `finishRow`.** DE37 decision 38
+   gave a returned error result's row the mapping's message also when
+   the script got a value; for a structured tool without error
+   diagnostics that is `Tool <name> failed`, which for a paid call's
+   declared failure named the hidden tool in its row (decision 5). Pi's
+   `finishRow` takes the outcome's message only when the call rejected,
+   else the error diagnostics, and sets no `error` when that is empty;
+   native now does the same, with the row's status taken from the
+   result's `isError` (`_finish_row(..., failed=...)`). Every other row
+   is unchanged (a rejected call's message is the mapping's as before).
+3. **No module version bump.** Neither the start, the journal nor the
+   guest protocol changes; the note and the rows are host-side
+   formatting of an outcome not yet decided, and a decided outcome is
+   returned unchanged. Paid calls exist only from DE38b5's unreleased
+   code (as its decision 2). The `codemode-journal-v1` and
+   `codemode-replay-v1` closures and the manifests that pin them are
+   rehashed.
+4. **Five cuts, Memory as a copy, SQLite as a SIGKILL.** The cuts:
+   `gate` (the call heard, its issued count not committed), `accepted`
+   (inside the fake provider's request: the unsafe child admitted and
+   started), `receipt` (the nested call returned to the parent: the
+   child's receipt and result committed, nothing journaled), `journal`
+   (the journal commit holding the call's entry, before its delivery) and
+   `result` (the stored outcome's commit). Memory has no process to
+   kill, so its cut copies the committed state under the storage lock
+   (`_state.detached()`, as `test_after_run.py`) and the first run goes
+   on; the copy is the reopened session. SQLite runs a host process that
+   SIGKILLs itself at the cut (the hook blocks after the kill). Each cut
+   is resumed twice: a second host is cut again right after the stored
+   outcome's commit (or ends, for `result`, where nothing is left to
+   decide), then a third finishes. The provider logs every request to a
+   file, so the count covers all three processes.
+5. **The interrupted child.** Cut inside its request, the reopen ends the
+   unsafe child interrupted (its `unsafe` replay policy) and never
+   sends it again; the parent reattaches to the key, the script's call
+   raises `ValueError` with "Tool execution interrupted; result is
+   uncertain." (the child's committed `failed` outcome; a Harness error
+   never resolves, DE37 decision 6), its row is an error with that text,
+   and no
+   usage is charged (decision 8: no invented cost).
+6. **Mismatches through the pinned store.** A rerun takes the script's
+   choices from the start's `store` (as the DE36 replay tests), edited
+   in the reopened session after a `receipt` cut: the other operation
+   at `c3`, the same operation with another context, or an extra catalog
+   read that moves the paid call to id 4 (the read at id 3 is checked
+   against the key `c3` before release). Each diverges before any launch:
+   one child, no request, the settled child's charge only.
+
+### Pi's cases and the native tests
+
+All in `tests/durable/test_de38b6_model_recovery.py` (the fake transports
+of `test_de38b5_model_children.py`, image answers sized by the prompt;
+through the real guest).
+
+| Pi case or contract | Native test |
+| --- | --- |
+| `countImages` | `test_count_images_is_pis` |
+| `codemode-models.test.ts` "notes generated images the script did not show", `formatResult`'s note | `test_the_unshown_image_note_counts_every_generated_image_once` (zero, one, many, three calls, one of many shown with its saved label and block, an unrelated image shown, the script's own image; Memory and SQLite) |
+| the note before the truncation | `test_the_note_is_kept_before_the_cut_of_a_long_output` (tail and `output.txt` hold it once) |
+| "resolves a model call that failed with its result", `finishRow`, validation rejects | `test_declared_failures_resolve_with_error_rows_and_refusals_reject` (both operations; a declared failure's image noted) |
+| crash cuts, repeated resume | `test_a_memory_cut_resumes_with_one_child_one_request_one_charge`, `test_a_sigkill_cut_resumes_with_one_child_one_request_one_charge` (five cuts each) |
+| `earlier`: another call at a historical key | `test_a_historical_mismatch_admits_no_fresh_effect_on_memory`, `test_a_historical_mismatch_admits_no_fresh_effect_after_a_sigkill` (operation, context, id) |
+
+Limits: the note's text keeps Pi's `models.generateImages()` spelling
+(DE37's pinned output); the replayed count is a declared difference
+(decision 1); a SIGKILL inside a slot wait and between admission and
+settlement stay DE38b5's tests; the cut copies on Memory stand in for a
+process death, which Memory cannot survive in operation.
 
 ## Review decisions
 

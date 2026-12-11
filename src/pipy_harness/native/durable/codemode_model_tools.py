@@ -116,6 +116,18 @@ def model_identity(model: Any) -> Any:
     return model
 
 
+def count_images(value: Any) -> int:
+    """Pi ``countImages``: the image blocks in a ``models.generate_images``
+    result's ``output`` list; anything else counts none."""
+
+    output = value.get("output") if type(value) is dict else None
+    if type(output) is not list:
+        return 0
+    return sum(
+        1 for item in output if type(item) is dict and item.get("type") == "image"
+    )
+
+
 def _definition(tool: str, public: str) -> ToolDefinition:
     return ToolDefinition(
         tool,
@@ -246,6 +258,7 @@ __all__ = [
     "PUBLIC_NAMES",
     "ModelCallTool",
     "as_tool_call",
+    "count_images",
     "model_identity",
     "model_registrations",
     "model_tools",

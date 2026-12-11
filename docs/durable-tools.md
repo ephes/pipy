@@ -1905,6 +1905,50 @@ admission and its settlement and inside a slot wait, reopened SQLite).
 See the
 [work order](specs/2026-12-09-durable-de38-slices.md#de38b5-decisions-2026-12-11).
 
+## Paid model call recovery and images (DE38b6)
+
+The paid calls through the real guest after a crash, their rows and the
+generated-image note (Pi durable `codemode/codemode.ts` `callTool`,
+`countImages`, `finishRow`; `codemode/output.ts` `formatResult`):
+
+- **Crash cuts.** A paid call killed before the issued count that lets
+  it launch is committed left nothing: no key, no request; the rerun
+  makes it once. Killed inside its provider request (the unsafe child
+  admitted and started), the reopen ends the child interrupted without
+  sending it again: the script's call raises `ValueError`, its row is an
+  error, nothing is charged. Killed after the child's receipt but before
+  the script got it, after its journal entry, or after the script's
+  stored outcome, the rerun reattaches to the key (or returns the stored
+  outcome) with no request: one child under `c<id>`, its charge once. A
+  second kill and reopen changes none of it.
+- **Another call at a historical key.** A rerun whose call at an
+  admitted key is the other operation, has another context or model, or
+  is another call at that id (an extra call before it) diverges before
+  any new child or request.
+- **Rows.** A provider-declared failure (`stopReason` other than `stop`)
+  resolves with its whole value and gives an error row; the row has no
+  `error` text (Pi's `finishRow` takes a resolved call's error
+  diagnostics only), so the hidden tool's name never shows. A lookup or
+  validation refusal rejects and its row carries the message.
+- **Generated images.** Each `models.generate_images` result counts its
+  `output` items of type `image` (Pi `countImages`), whatever its stop
+  reason; when the script showed no image at all, the result gets Pi's
+  note "models.generateImages() returned N image(s) that the script did
+  not show" once, with the sum over its calls, before the output is cut
+  (so a long output keeps it in its tail and in `output.txt`). Any shown
+  image, also one the script made itself, suppresses it; a shown image
+  keeps DE37's saved-path label before its block. A call answered on a
+  rerun by reattachment counts its own result, each call once, so a
+  resumed script notes the same count (Pi counts only the calls an
+  attempt ran itself, so its replay drops them; a declared difference).
+
+Tests: `tests/durable/test_de38b6_model_recovery.py` (five cuts on
+Memory as a copy of the committed state and as a SIGKILLed host with
+reopened SQLite, each resumed twice; three historical mismatches on
+both; declared failures and refusals, seven note cases and a cut output
+through the guest on Memory and SQLite). See the
+[work order](specs/2026-12-09-durable-de38-slices.md#de38b6-decisions-2026-12-11).
+
 ## The durable codemode store (DE37a)
 
 What scripts `store()` and `load()` lives in `pi.codemode.store` (Pi
@@ -2044,7 +2088,9 @@ What a script gets for `tools.<name>(args)` follows Pi's `outcomeOf`:
   script got a value, or `cancelled` for a call still running or never
   launched when the outcome was decided), `durationMs` (measured around
   the keyed call; on a replay the time to reattach) and an error's
-  message cut to 500. A rerun rebuilds them from the replayed calls. A
+  message cut to 500 (for a call whose script got a value, its error
+  diagnostics, and no `error` without any, as Pi's `finishRow`; DE38b6).
+  A rerun rebuilds them from the replayed calls. A
   script's own outcome takes the rows once: they are its failure's call
   summary and its `details`, beside `fullOutputPath` when its output was
   cut (DE37c, as Pi's `complete`).

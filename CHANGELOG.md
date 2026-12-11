@@ -178,6 +178,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
   (`open_url_cancellable(follow_redirects=False)`). The durable host
   binds the port with DE38c1. See
   `docs/durable-tools.md#classifier-transport-de38b2`.
+- Durable codemode paid model calls recover and note their images
+  (DE38b6, Pi durable's `callTool`, `countImages` and `formatResult`):
+  images `models.generate_images` returned and the script never showed
+  give Pi's note with their exact count once (any shown image suppresses
+  it), also when a rerun answers the call by reattaching to its key; a
+  paid call cut before its issued count, inside its request, after its
+  child's receipt, after its journal entry or after the stored outcome
+  resumes with one child per key, one request in all (an interrupted
+  unsafe child is never sent again) and one charge; another operation,
+  context or id at a historical key diverges with no new effect. See
+  `docs/durable-tools.md#paid-model-call-recovery-and-images-de38b6`.
 - Durable codemode scripts call the two paid model operations (DE38b5, Pi
   durable's `asToolCall`, `callTool`, `modelSlot` and `createModelTools`):
   with a typed catalog and a model operations port
@@ -2979,6 +2990,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
   reservation ends it; `restart_count` and `restart_limit` stay.
 
 ### Fixed
+
+- A durable codemode call row of a call that resolved with an error
+  result's value (a paid call's provider-declared failure) no longer
+  reads "Tool pi_codemode__models_classify failed": as Pi's `finishRow`,
+  its `error` is the result's error diagnostics, absent without any
+  (DE38b6).
 
 - A native session tree now keeps an assistant message's requested
   thinking level (Pi `thinkingLevel`, which a durable answer records), so

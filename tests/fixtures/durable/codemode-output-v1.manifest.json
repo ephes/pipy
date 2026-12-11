@@ -16,7 +16,7 @@
     "scripts/durable_reference_contract.py": "d67d997afa327e70f60276ac16540537440f8ad4aa5ca0d5beb03726394e5bdd",
     "src/pipy_harness/native/codemode/outcome.py": "4187360fd3f518e6b89db6f451688400bfb8488b2a4a4a16dd48d334cd9bf200",
     "src/pipy_harness/native/codemode/result.py": "5562b918ef431107441615b026bcd00f7eab242639db8f81b1f4018ef598aa38",
-    "src/pipy_harness/native/durable/codemode_output.py": "2c87096bbb80d28fb83849cf899a0deb2ec7b8aab288651e7b7877a224feadd8",
+    "src/pipy_harness/native/durable/codemode_output.py": "85c798277b765ff8105e3299f71cf167cdc823c5e728b9d1ba8a89d0171e71d9",
     "tests/durable/test_codemode_output_comparison.py": "c8e199427e094719a996467d559a824682bda709db630809282f3e1f1371f18f",
     "tests/durable/test_codemode_output_phase.py": "478acca3f31d481e9315d974d1101acf8dbe8940497127ceab5d8b08dde1aa52",
     "tests/fixtures/durable/codemode-output-v1.expected.json": "e4df018b55650bb1b47d96d6ef1fa5eba529a7a62674a3b3f7ca3343a0fc0f46"

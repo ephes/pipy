@@ -488,7 +488,10 @@ With a model operations port too, scripts call
 `models.classify(model, context)` and `models.generate_images(model,
 context)`, blocking or with `.submit()`; each runs as a hidden nested
 call, at most four of one script at once (see
-[paid model calls](durable-tools.md#paid-model-calls-de38b5)).
+[paid model calls](durable-tools.md#paid-model-calls-de38b5)); images
+`generate_images` returned that the script never showed are noted in its
+result, and a crash resumes each paid call without sending it twice (see
+[recovery and images](durable-tools.md#paid-model-call-recovery-and-images-de38b6)).
 The ordinary `codemode` tool declares none.
 
 The callable tools are fixed when the script starts, after the `tool_call`
