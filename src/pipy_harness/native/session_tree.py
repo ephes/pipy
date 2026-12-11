@@ -399,8 +399,9 @@ def _tool_result_to_json(
 def _with_turn_metadata(
     body: dict[str, Any], message: AgentAssistantMessage
 ) -> dict[str, Any]:
-    """Pi ``usage`` (in Pi's shape), ``provider``, ``api``, ``model`` and
-    ``providerThinkingLevel`` when recorded."""
+    """Pi ``usage`` (in Pi's shape), ``provider``, ``api``, ``model``,
+    ``providerThinkingLevel`` and ``thinkingLevel`` (the requested level a
+    durable answer records, U50) when recorded."""
 
     if message.usage is not None:
         body["usage"] = usage_to_json(message.usage)
@@ -412,6 +413,8 @@ def _with_turn_metadata(
         body["model"] = message.model
     if message.provider_thinking_level is not None:
         body["providerThinkingLevel"] = message.provider_thinking_level
+    if message.thinking_level is not None:
+        body["thinkingLevel"] = message.thinking_level
     return body
 
 
@@ -424,6 +427,7 @@ def _turn_metadata_from_json(body: dict[str, Any]) -> dict[str, Any]:
         ("api", "api"),
         ("model", "model"),
         ("providerThinkingLevel", "provider_thinking_level"),
+        ("thinkingLevel", "thinking_level"),
     ):
         value = body.get(key)
         if value is not None and (not isinstance(value, str) or not value):

@@ -1,0 +1,166 @@
+{
+  "base_revision": "9c48304593859e11b0da822a9f011355671fe23b",
+  "date": "2026-12-11",
+  "findings": [
+    {
+      "id": "DE44g-L1",
+      "live_difference": "every live answer of a reasoning model records the requested thinking level (U50); the native session record had no thinkingLevel, so reverse export refused as lossy",
+      "status": "fixed in this slice (session_tree writes and reads Pi thinkingLevel)"
+    }
+  ],
+  "model": "gpt-6-luna",
+  "not_live": {
+    "retry_on_a_provider_failure": "the 503 is injected before the request is sent; the retry that follows is live",
+    "stream_to_screen": "answers appear when committed (DE44f limit 4)"
+  },
+  "paths": {
+    "clone_fork_memory": {
+      "durable_states": {
+        "fork_message_count_after_answer": 3,
+        "identities": 3,
+        "memory_store_files": 0
+      },
+      "modes": {
+        "rpc_clone_answers": "pass",
+        "rpc_fork_answers": "pass",
+        "rpc_new_store": "pass",
+        "sdk_memory_ephemeral_with_tools": "pass"
+      },
+      "provider_calls": 5,
+      "requests": 5,
+      "run": "one run; N used an earlier, longer wording of the tool prompt",
+      "tool_results": 1,
+      "transport_events": {},
+      "transports": {
+        "websocket": 5
+      }
+    },
+    "fresh_store": {
+      "aborted_answers": 0,
+      "assistant_messages": 12,
+      "durable_states": {
+        "admission_and_cut": "tui created the store; killed after the live answer",
+        "keys": "held writer = viewer (in run); reopen = viewer (continuation)",
+        "kill_switch_mid_recovery": "json under 0 recovered the cut run",
+        "reopen_calls": 0,
+        "resume_after_cut": "cut answer requests sent again once (A, C)"
+      },
+      "modes": {
+        "competing_writer": "busy",
+        "completed_reopen": "pass, on the retained store (continuation)",
+        "json_kill_switch_recovery": "pass",
+        "print_resume": "pass",
+        "read_only_viewer": "same messages, queue and keys; write refused",
+        "rpc_cancel_mid_stream": "pass (the run ends with the prompt and no assistant row, as DE43c4 offline)",
+        "rpc_held_steer_killed": "pass",
+        "sdk_sqlite_exact_open": "pass",
+        "tui_new_store_killed": "pass",
+        "tui_reopen": "pass"
+      },
+      "provider_calls": 15,
+      "requests": 15,
+      "run": "run 5 of the fresh path; steps 1-7 in the test, step 8 continued",
+      "tool_results": 6,
+      "transport_events": {
+        "cancelled": 1,
+        "held": 2,
+        "streaming": 1
+      },
+      "transports": {
+        "websocket": 15
+      },
+      "usage": {
+        "cacheRead": 13568,
+        "cacheWrite": 0,
+        "input": 6814,
+        "output": 192,
+        "total": 20574
+      },
+      "user_messages": 8
+    },
+    "migrated_session": {
+      "assistant_messages": 12,
+      "durable_states": {
+        "reopen_calls": 0,
+        "resume_after_cut": "B's answer request sent again once",
+        "route_generation": [
+          1,
+          2
+        ]
+      },
+      "modes": {
+        "completed_reopen": "pass",
+        "json_resume": "pass",
+        "migrate_stage_validate_activate": "pass",
+        "print_by_prefix": "pass",
+        "reverse_then_choice_and_stage_refusal": "refused lossy in the run (DE44g-L1); pass after the fix, on the retained store (continuation)",
+        "rpc_by_id_killed": "pass",
+        "rpc_retry_after_injected_503": "pass",
+        "sdk_through_frozen_tree_path": "pass",
+        "tui_imported_branch_once": "pass"
+      },
+      "provider_calls": 12,
+      "requests": 12,
+      "run": "one run; steps 1-7 in the test, reverse continued after the fix",
+      "tool_results": 5,
+      "transport_events": {
+        "held": 1,
+        "injected-503": 1
+      },
+      "transports": {
+        "websocket": 12
+      },
+      "usage": {
+        "cacheRead": 3200,
+        "cacheWrite": 0,
+        "input": 8844,
+        "output": 173,
+        "total": 12217
+      },
+      "user_messages": 6
+    }
+  },
+  "policy": {
+    "PIPY_DURABLE_DEFAULT": "1",
+    "kill_switch": "0 where a step names it"
+  },
+  "provider": "openai-codex",
+  "provider_calls": 32,
+  "provider_calls_total": 61,
+  "runs": [
+    {
+      "path": "clone_fork_memory",
+      "provider_calls": 5,
+      "result": "pass"
+    },
+    {
+      "path": "fresh_store",
+      "provider_calls": 2,
+      "result": "harness defect: the hold drained a websocket that stays open after its terminal event"
+    },
+    {
+      "path": "fresh_store",
+      "provider_calls": 11,
+      "result": "test defect: a steered run made two tool rounds, an exact call list was asserted"
+    },
+    {
+      "path": "fresh_store",
+      "provider_calls": 16,
+      "result": "test defect: the TUI waited for an answer marker the model wrote differently"
+    },
+    {
+      "path": "fresh_store",
+      "provider_calls": 15,
+      "result": "steps 1-7 pass; the test then waited for a second agent_end (RPC writes it before the abort response); step 8 continued on the retained store"
+    },
+    {
+      "path": "migrated_session",
+      "provider_calls": 12,
+      "result": "steps 1-7 pass; reverse refused (DE44g-L1, fixed); reverse and its checks continued on the retained store"
+    }
+  ],
+  "schema_version": 1,
+  "slice": "DE44g-live",
+  "tested_tree": "base_revision plus this change; the integration SHA is the coordinator's",
+  "transport": "the ordinary Codex construction (auto: websocket); no profile or HTTP client injected; the store binds the real transport"
+}

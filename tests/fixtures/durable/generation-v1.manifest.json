@@ -3,10 +3,10 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "61717300ed1215c6d244de7914a09cb9bbb8564f2d8b028865cef116adac44be"
+    "canonical-checkpoint": "3a211458be4051776f4570d21f1c0da97f2da1c00a065e93a8070955342d4dbf"
   },
   "closure": {
-    "CHANGELOG.md": "90136b8bbfb760726ae95bb5c5d92fea1a76fb6c262319fe1d99e8f9ec77511f",
+    "CHANGELOG.md": "d980090bfd626e275d080d65ae2d052301c29e23f44cce774824d2b98acb78dd",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-canonical-codec.md": "6c8e0e3b117c9b26defa3638ac9edf6913157bc0434b05d6ca8963e07ca4642f",
@@ -368,7 +368,7 @@
     "src/pipy_harness/native/session_search.py": "6498a8c91d56b0fea8e068642188a63dbe244ad61cc98490729dcdc7c35fa7ed",
     "src/pipy_harness/native/session_settings.py": "2454df5f7812bea95b0473f7ace1c995fa2dcf03a5f0050d2f1ce541d54973db",
     "src/pipy_harness/native/session_state_lock.py": "9b83f8c79915133cd017f80e0ae62be33d477f6f5ea791b9c2bc9122d151edd0",
-    "src/pipy_harness/native/session_tree.py": "354324d2e3d186f8508b57f5ba13068e5b17489eb1bd4953eaaf200b5653ff90",
+    "src/pipy_harness/native/session_tree.py": "5ed06d849c6c14d71e3ec8ea74b4983ab6554473b98b6a704d714a8333d3b05b",
     "src/pipy_harness/native/session_tree_commands.py": "79208faf9c8b70bd02d9e2a7585f924b4355ba0d05ce814a8cda76d5f1764670",
     "src/pipy_harness/native/session_usage.py": "3d71bd5fba0a9bb3a77f4d4e6f9d52bb30c0a82e0ceb97b17e809d8d48593bc9",
     "src/pipy_harness/native/settings.py": "699cc72a5c383323f0e84f22573bb455e653a65ab578f16f7c9353e6e1b7e748",

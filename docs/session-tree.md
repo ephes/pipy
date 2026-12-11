@@ -597,6 +597,10 @@ Minimum entry types:
 
   An assistant answer from an Anthropic mid-conversation effort model stores
   Pi's `providerThinkingLevel` (SYS1c), also on an aborted or failed answer.
+  An answer that records the level its request asked for (Pi
+  `thinkingLevel`, U50; durable generation records it, the ordinary loop
+  does not) stores it too, so a durable store's answers export to the tree
+  without loss (live finding DE44g-L1). Replay reads neither.
 
   An assistant message stores Pi's `api` (the adapter that answered) and,
   when its ordered content holds more than its text followed by its tool

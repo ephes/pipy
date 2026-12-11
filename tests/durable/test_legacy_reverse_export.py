@@ -263,6 +263,68 @@ def test_memory_and_sqlite_export_the_same_history(tmp_path):
     assert shape(from_sqlite.raw) == shape(from_memory.raw)
 
 
+def answer_thinking(path: Path, workspace: Path, wire: Wire, prompt: str) -> None:
+    """Answer ``prompt`` with a reasoning model at a requested level."""
+    from dataclasses import replace
+
+    from test_legacy_seed import IMAGE_SPEC
+
+    from pipy_harness.sdk import DurableProviderProfile
+
+    profile = DurableProviderProfile(
+        replace(IMAGE_SPEC, reasoning=True),
+        auth_path=path.parent / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=wire,
+        thinking="medium",
+    )
+
+    async def run() -> None:
+        async with await open_durable_product_session(
+            path, workspace=workspace, profile=profile, tools={}
+        ) as product:
+            await product.submit(prompt)
+            assert (await product.resume()).completed is not None
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+
+
+def test_a_requested_thinking_level_is_exported_losslessly(tmp_path):
+    """A reasoning model's answer records the level its request asked for
+    (U50, Pi ``thinkingLevel``). The native record keeps it, so the export
+    proves on Memory and SQLite and the tree holds it (found by the DE44g
+    live rehearsal: every live answer carried a level and reverse refused)."""
+    from pipy_harness.native.durable.canonical_codec import decode_canonical
+
+    source, workspace = rich_tree(tmp_path)
+    frozen = source.read_bytes()
+    expected = ordinary_request(tmp_path, source, "first")
+    path = migrate(tmp_path, source, workspace, base_prompt(source, expected))
+    answer_thinking(path, workspace, Wire(), "first")
+    _, rows = stored(path, workspace)
+    levels = [
+        decode_canonical(row["model"][0]).thinking_level
+        for row in rows
+        if row["kind"] == "pi.assistant"
+    ]
+    assert levels == ["medium"]
+    session, memory, value = memory_copy(path, workspace)
+    try:
+        from_memory = export_store(memory, value, frozen)
+    finally:
+        session.close(timeout=10)
+    assert b'"thinkingLevel": "medium"' in from_memory.raw
+    reverse_migration(source, path, workspace=workspace)
+    assert_exported(source, path, workspace, frozen)
+    (exported,) = [
+        e.message
+        for e in exported_messages(source, frozen)
+        if isinstance(e.message, AgentAssistantMessage)
+    ]
+    assert exported.thinking_level == "medium"
+
+
 def test_live_task_refuses_and_keeps_the_route(tmp_path):
     from test_legacy_seed import KILL
 

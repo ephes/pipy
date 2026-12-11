@@ -1084,10 +1084,10 @@ evidence for each supported family and one supported live stream, kill,
 resume, tool, retry and cancel before promotion. Preserve only summary-safe
 receipts. Missing live evidence blocks h. [Required evidence](2026-10-19-durable-execution-plan.md#provider-privacy-and-operational-evidence)
 
-*Status (2026-12-10): DE44g rehearsed; DE44h stays blocked (limit 8
-below; limit 1 resolved by DE44i and DE44k, which run one tool call per
+*Status (2026-12-11): DE44g rehearsed, offline and live (limit 8 closed,
+below); limit 1 resolved by DE44i and DE44k, which run one tool call per
 mode on the fresh store's and the migrated session's path; limit 2 is
-closed by DE44j).* `tests/durable/test_adoption_rehearsal.py` runs every
+closed by DE44j. Live evidence no longer blocks DE44h.* `tests/durable/test_adoption_rehearsal.py` runs every
 ordinary entry point as its own process under an explicit
 `PIPY_DURABLE_DEFAULT=1` (private HOME, config, theme, sessions root and
 lock directory; plain `pipy` in the PTY harness of `test_tui_process`).
@@ -1191,7 +1191,85 @@ Worker decisions and findings (DE44g):
   7. Cancel across processes is not rehearsed: SDK cancel and RPC `abort`
      have their in-process cases in DE44c and DE44e.
   8. Live provider evidence is missing. Blocks DE44h, as the work order
-     says.
+     says. *Closed (2026-12-11), see "Live provider evidence (DE44g limit
+     8)" below.*
+
+**Live provider evidence (DE44g limit 8).** The rehearsal's workflows ran
+once against `openai-codex` with `gpt-6-luna` (the owner's ChatGPT
+account; `gpt-5.5` is refused for those) on base `9c483045`, under an
+explicit `PIPY_DURABLE_DEFAULT=1`, each mode its own process.
+`tests/durable/test_adoption_rehearsal_live.py` is opt-in (skipped unless
+`PIPY_LIVE_PROVIDER=openai-codex`; credentials are read from the auth
+store, never copied, printed or logged). The receipt is
+`tests/fixtures/durable/de44g-live-receipt-v1.json`, checked offline by
+`tests/durable/test_de44g_live_receipt.py`: provider, model, base, per path
+and mode the outcome, the durable states seen, usage, tool results and
+every provider call, failed runs included; no prompt, answer, credential,
+account, request or session identifier.
+
+- *Paths.* The fresh store forward: TUI creates it and is killed after
+  A's live answer arrived but before it committed; print resends that
+  request once and answers B; RPC holds C after its tool round with a
+  steered D queued, a competing print writer refuses `busy`, the
+  read-only viewer sees the same messages, queue and keys and refuses a
+  write; RPC is killed; JSON under `0` recovers C (its answer request sent
+  again once) and answers D and E in one run; the ordinary SDK answers F
+  on the exact store; the TUI reopens, paints every row once in order and
+  answers G; RPC aborts H mid-stream (the operator's abort reached the
+  live transport's cancel token after the first delta); a completed
+  reopen runs nothing and matches the viewer. The migrated session: stage,
+  validate, activate; the SDK through the frozen tree's path (the first
+  request carries the imported branch); RPC by ID killed after B's live
+  answer; JSON resends it once and answers C; print by prefix; the TUI
+  paints the imported branch once; RPC answers R after an injected HTTP
+  503 (raised before the request was sent, so the generation's retry is
+  the live request); completed reopen; reverse; afterwards `-c` asks for
+  the legacy choice and the retained store refuses a writer. RPC clone and
+  fork of a tool-free store, each child answering under its own identity,
+  and the ordinary SDK's ephemeral Memory session with one `ls` call.
+  Every mode that sent a prompt ran one `ls` call (the steered D and E
+  shared one run).
+- *Transport.* No profile or HTTP client is injected: the ordinary Codex
+  construction binds its real transport (`auto`, which used the websocket
+  for every call). The live test wraps the two transport calls in the
+  child process only to count them (tag letter, place, input length,
+  transport, outcome) and for the three deterministic points: hold the
+  answer request after the whole live answer arrived (then the test kills
+  the process), stall a stream after its first delta until the turn is
+  cancelled, and inject a 503 before sending. A held answer is charged by
+  the provider and never committed, so resume sends that request again:
+  each cut cost one extra call, as DE17 says.
+- *Finding DE44g-L1 (fixed here, small and local).* Every live answer of the
+  reasoning model records the level its request asked for
+  (`thinking_level`, U50); the native session record had no
+  `thinkingLevel`, so the strict read-back of `migrate reverse` lost it
+  and the export refused `a message has no lossless native session form`.
+  The fixture wire's profile has no thinking level, so the offline
+  rehearsal never saw it. `session_tree` now writes and reads Pi's
+  `thinkingLevel` on assistant messages beside `providerThinkingLevel`
+  (the ordinary loop does not set `thinking_level`, so the trees it
+  writes are unchanged; replay reads neither field). Tests:
+  `test_legacy_reverse_export.py::test_a_requested_thinking_level_is_exported_losslessly`
+  (Memory and SQLite) and
+  `test_native_session_tree_core.py::test_requested_thinking_level_round_trips_in_the_tree`,
+  both failing without the fix.
+- *Same as offline (recorded, not changed).* RPC writes the aborted run's
+  `agent_end` before the `abort` response and the run keeps the prompt
+  without an assistant row (DE43c4). Live answers vary: the receipt records
+  structure (counts, keys, usage sums, bindings), not text.
+- *Runs and budget.* 61 provider calls in six runs, over the planned 40:
+  29 went to four runs stopped by test defects (a hold that drained a
+  websocket which stays open after its terminal event; an exact call list
+  where a steered run made two tool rounds; a terminal wait for an answer
+  text the model wrote differently; a wait for a second `agent_end` after
+  `abort`), each fixed in the test. To stay near the budget, the fresh
+  path's completed reopen and the migrated path's reverse (with its
+  checks) ran afterwards on the retained stores of the last runs (no
+  provider call); the receipt marks both as continuations.
+- *Not live.* A provider failure that triggers the retry (injected);
+  streamed text on screen (answers appear when committed, DE44f limit 4).
+  Other providers' live paths stay an explicit limit (offline wire per
+  family, DE26). Cancel across processes stays limit 7.
 
 **DE44j — imported history on every view.** A migrated session shows
 its imported (DE41) branch read-only wherever Pi shows prior messages:
@@ -1537,8 +1615,10 @@ Worker decisions (DE44k):
      catalog differs from the ordinary routes' built-ins and refuses
      `tools` there (DE44i limit 2).
 
-*DE44h blockers after DE44k:* live provider evidence (DE44g limit 8), and
-every refusal by name that an ordinary workflow uses: extensions, MCP and
+*DE44h blockers after DE44k:* ~~live provider evidence (DE44g limit 8)~~
+(closed 2026-12-11 by the live rehearsal, receipt
+`de44g-live-receipt-v1.json`; its one difference, finding DE44g-L1, is fixed),
+and every refusal by name that an ordinary workflow uses: extensions, MCP and
 other tool selections (DE44i limit 2, also for migrated sessions, DE44k
 limit 2), settings and resources (DE44c limit 6), forks, names and
 session transitions (DE44a2), busy input and streaming in the terminal

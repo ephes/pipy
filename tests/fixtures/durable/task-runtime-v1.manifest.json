@@ -368,7 +368,7 @@
     "src/pipy_harness/native/session_search.py": "6498a8c91d56b0fea8e068642188a63dbe244ad61cc98490729dcdc7c35fa7ed",
     "src/pipy_harness/native/session_settings.py": "2454df5f7812bea95b0473f7ace1c995fa2dcf03a5f0050d2f1ce541d54973db",
     "src/pipy_harness/native/session_state_lock.py": "9b83f8c79915133cd017f80e0ae62be33d477f6f5ea791b9c2bc9122d151edd0",
-    "src/pipy_harness/native/session_tree.py": "354324d2e3d186f8508b57f5ba13068e5b17489eb1bd4953eaaf200b5653ff90",
+    "src/pipy_harness/native/session_tree.py": "5ed06d849c6c14d71e3ec8ea74b4983ab6554473b98b6a704d714a8333d3b05b",
     "src/pipy_harness/native/session_tree_commands.py": "79208faf9c8b70bd02d9e2a7585f924b4355ba0d05ce814a8cda76d5f1764670",
     "src/pipy_harness/native/session_usage.py": "3d71bd5fba0a9bb3a77f4d4e6f9d52bb30c0a82e0ceb97b17e809d8d48593bc9",
     "src/pipy_harness/native/settings.py": "699cc72a5c383323f0e84f22573bb455e653a65ab578f16f7c9353e6e1b7e748",

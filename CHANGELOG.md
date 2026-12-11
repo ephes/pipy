@@ -8,6 +8,19 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- DE44g limit 8: live provider evidence for the adoption rehearsal.
+  `tests/durable/test_adoption_rehearsal_live.py` (skipped unless
+  `PIPY_LIVE_PROVIDER=openai-codex`) runs the rehearsal's workflows once
+  against the live provider with `PIPY_DURABLE_DEFAULT=1`: print, JSON,
+  RPC, the ordinary SDK on SQLite and Memory, the terminal in a PTY, resume
+  after a SIGKILL cut, RPC clone and fork, a migrated session with reverse,
+  a live cancel mid-stream and a retry after an injected 503. Every mode
+  held live. The content-free receipt
+  `tests/fixtures/durable/de44g-live-receipt-v1.json` (no prompts, answers,
+  credentials or identifiers; checked by `test_de44g_live_receipt.py`)
+  records the outcomes, durable states, usage and every provider call,
+  failed runs included.
+
 - DE45c-R1 repairs finding DE45c-F1: the `headless-cli-v1`,
   `normal-details-v1` and `retained-tool-reporting-v1` comparison phases
   no longer exit 2 with "pure import scope differs". The native headless
@@ -2786,6 +2799,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- A native session tree now keeps an assistant message's requested
+  thinking level (Pi `thinkingLevel`, which a durable answer records), so
+  `pipy durable migrate reverse` exports a migrated session's answers from
+  a reasoning model instead of refusing them as lossy (found by the DE44g
+  live rehearsal).
 - Durable and ordinary provider error classification matches pi-ai 1.5.0
   (U61, DE45c-R2): a Zhipu/Z.ai usage-limit error (code `1308`) and every
   other provider-limit body such as a Google `Quota exceeded` 429 are no

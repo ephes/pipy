@@ -320,8 +320,12 @@ over both kinds, a migrated session paints its imported branch once, and
 DE44g: a cross-mode rehearsal hands a fresh store and a migrated session
 between `pipy`, `-p`, `--mode json`, `--mode rpc` and the ordinary SDK as
 separate processes under `1`, with a competing writer (now refused `busy`),
-a passive viewer, kill-switch reopens and `migrate reverse`; live provider
-evidence still blocks DE44h. [Rehearsal](specs/2026-12-09-durable-de44-slices.md#work-orders-and-acceptance)
+a passive viewer, kill-switch reopens and `migrate reverse`. Limit 8: the
+same workflows ran once against `openai-codex` (`gpt-6-luna`, opt-in
+`test_adoption_rehearsal_live.py`, content-free receipt
+`de44g-live-receipt-v1.json`); every mode held live, and the one difference
+(reverse export refused a reasoning answer's `thinkingLevel`) is fixed.
+[Rehearsal](specs/2026-12-09-durable-de44-slices.md#work-orders-and-acceptance)
 DE44j: a migrated session's imported branch also leads RPC `get_messages`,
 the ordinary SDK's snapshot and both read-only viewers, read without
 writing; JSON and print show no earlier history, as Pi.

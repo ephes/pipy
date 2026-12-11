@@ -769,3 +769,31 @@ def test_snapshot_entries_and_leaf_coherent_under_concurrent_appends(
     finally:
         stop.set()
         worker.join(timeout=5.0)
+
+
+def test_requested_thinking_level_round_trips_in_the_tree(tmp_path: Path) -> None:
+    """Pi ``thinkingLevel`` on an assistant message (U50, which a durable
+    answer records) is written and read back; a message without it writes
+    no key."""
+    tree = NativeSessionTree.create(tmp_path, persist=True)
+    tree.append_message(AgentUserMessage(ProductContent("q")))
+    tree.append_message(
+        AgentAssistantMessage(ProductContent("a"), thinking_level="medium")
+    )
+    tree.append_message(AgentUserMessage(ProductContent("q2")))
+    tree.append_message(AgentAssistantMessage(ProductContent("b")))
+    assert tree.path is not None
+    stored = [
+        json.loads(line)["message"]
+        for line in tree.path.read_text().splitlines()
+        if '"assistant"' in line
+    ]
+    assert stored[0]["thinkingLevel"] == "medium"
+    assert "thinkingLevel" not in stored[1]
+    reopened = NativeSessionTree.open(tree.path, strict=True, persist=False)
+    answers = [
+        m
+        for m in reopened.build_coding_context().messages
+        if isinstance(m, AgentAssistantMessage)
+    ]
+    assert [m.thinking_level for m in answers] == ["medium", None]

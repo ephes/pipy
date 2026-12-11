@@ -498,7 +498,8 @@ product session refuses with "in use"):
    store, which is kept.
 5. It proves the export: every record must strict-read back to its durable
    message unchanged (turn metadata, details, signatures and images
-   included), the branch must not end with a tool call without a result,
+   included; the requested `thinkingLevel` a reasoning model's answer
+   records is turn metadata the tree keeps since DE44g's live run), the branch must not end with a tool call without a result,
    and the request the ordinary loop sends after reopening the exported
    tree must equal durable preparation of the same entries plus a new
    user message, after the provider projection both share, as the seed
