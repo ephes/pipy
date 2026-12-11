@@ -558,11 +558,12 @@ def create_memory_sync_session(
     tools: Mapping[str, ToolRegistration] | None = None,
     system_prompt: str = "",
     tool_stops: bool = False,
+    agent: AgentSource | None = None,
 ) -> DurableSyncSession:
     """An ephemeral product session on Memory (DE44c), as
     ``create_memory_product_session``; the ordinary SDK's durable policy
     uses it for a new session without a tree, with the ordinary tool stops
-    (DE44i)."""
+    (DE44i) and its extension and MCP tools (``agent``, DE44l)."""
     return _open(
         lambda: create_memory_product_session(
             workspace=workspace,
@@ -570,6 +571,7 @@ def create_memory_sync_session(
             tools=tools,
             system_prompt=system_prompt,
             tool_stops=tool_stops,
+            agent=agent,
         )
     )
 

@@ -94,9 +94,10 @@ async def prepare_transition(
     """Open and validate the replacement before the caller releases its source.
 
     ``tools`` are the lifetime's registrations (``None``: the built-in
-    tools, DE44i): a child binds them and the replacement opens with them
-    under the ordinary binding's check, so a switch to a store bound with
-    other tools, or with tools but without the ordinary stops, refuses
+    tools, DE44i): a child binds them, with the source's extension and MCP
+    tools (its agent, DE44l), and the replacement opens with them under
+    the ordinary binding's check, so a switch to a store bound with other
+    tools, or with tools but without the ordinary stops, refuses
     ``incompatible`` before the source is released."""
     previous = await product._read(lambda: target(product, idle=True))
     if previous.session_path is None:
@@ -133,7 +134,12 @@ async def prepare_transition(
         child = child_selection(previous.session_path.parent, workspace)
         await asyncio.to_thread(
             lambda: publish(
-                child, profile, tools=tools, template=template, branch=branch
+                child,
+                profile,
+                tools=tools,
+                template=template,
+                branch=branch,
+                agent=product._agent,
             )
         )
         path, sid = child.path, child.session_id
@@ -143,6 +149,7 @@ async def prepare_transition(
         workspace=workspace,
         profile=profile,
         tools=tools,
+        agent=product._agent,
         on_report=on_report,
         require_bound_tools=True,
         require_projection=True,

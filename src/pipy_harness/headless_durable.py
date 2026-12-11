@@ -20,16 +20,19 @@ answer to stdout; JSON writes the session header, the committed events
 through the ordinary automation serializer and one ``agent_settled``.
 Diagnostics go to stderr.
 
-Tools (DE44i): the run binds the seven built-in tools (``--no-tools``:
-none) and the store keeps the ordinary loop's tool stops (``tool_stops``);
-another tool selection (``--tools``, ``--exclude-tools``,
-``--no-builtin-tools``, a ``defaultTools`` setting other than the built-ins)
-and a ``--tool-budget`` other than 50 refuse ``tools``/``tool_budget``.
+Tools (DE44i, DE44l): the run binds the ordinary catalog
+(``ordinary_catalog.cli_catalog``): the built-in tools, the tools of the
+extensions the command line activates (``-e``, ``-ne``) and of its MCP
+servers, narrowed by ``--tools``, ``--exclude-tools``,
+``--no-builtin-tools``, ``--no-tools`` and ``defaultTools`` as the ordinary
+session narrows them. The store keeps the ordinary loop's tool stops
+(``tool_stops``); a ``--tool-budget`` other than 50 refuses
+``tool_budget``.
 
 What the binding cannot keep is refused by name before any session write
 or provider call (:class:`DurableOrdinaryUnsupported`, status 2):
-extensions (``-ne`` is required), ``--api-key``, commands or file
-references in the prompt, and prompt flags
+``codemode`` in the tool selection, extensions with event hooks,
+``--api-key``, commands or file references in the prompt, and prompt flags
 when continuing a store. JSON for a store whose history the event
 projection cannot show refuses ``json_events`` once the writer has applied
 its open-time repairs, before the activity marker, any admission or
@@ -54,7 +57,6 @@ from pipy_harness.native.durable.product_values import (
     DurableProductError,
     DurableProviderProfile,
 )
-from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.native.session_policy import read_durable_default
 from pipy_harness.native.session_selection import (
     Selection,
@@ -67,7 +69,9 @@ from pipy_harness.product_durable import (
 )
 
 if TYPE_CHECKING:
+    from pipy_harness.native.resource_loading import RuntimeResourceOptions
     from pipy_harness.native.settings import SettingsManager
+    from pipy_harness.ordinary_catalog import OrdinaryCatalog
 
 _NEXT = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
 
@@ -113,51 +117,7 @@ def _select(
     return select_startup(args, durable, sessions_root, stdin_is_tty)
 
 
-def bound_tools(
-    args: Any, settings: SettingsManager | None
-) -> dict[str, ToolRegistration] | None:
-    """The tools of the ordinary binding (DE44i): ``None`` for the seven
-    built-in tools, ``{}`` with ``--no-tools``. Another selection (tool
-    flags, or a ``defaultTools`` setting other than the built-ins) refuses
-    ``tools``: the durable store binds its catalog once."""
-    from pipy_harness.native.tool_capabilities import DEFAULT_TOOL_NAMES
-
-    # The flags as given: normalized, ``--tools ''`` or ``--no-tools
-    # --no-builtin-tools`` would read as a plain selection, and an invalid
-    # list (``read,+write``) would raise its own error first.
-    if (
-        getattr(args, "tools", None) is not None
-        or getattr(args, "exclude_tools", None) is not None
-        or bool(getattr(args, "no_builtin_tools", False))
-    ):
-        raise _refuse(
-            "tools",
-            "omit --tools, --exclude-tools and --no-builtin-tools (pass "
-            "--no-tools for none; another tool selection is not bound yet)",
-        )
-    if getattr(args, "no_tools", False):
-        return {}
-    selected = None if settings is None else settings.get_default_tools()
-    if selected is not None and set(selected) != set(DEFAULT_TOOL_NAMES):
-        raise _refuse(
-            "tools",
-            "remove the defaultTools setting or pass --no-tools (another "
-            "default tool selection is not bound yet)",
-        )
-    return None
-
-
 def _refuse_unbound_flags(args: Any) -> None:
-    if (
-        not getattr(args, "no_extensions", False)
-        or getattr(args, "extensions", None)
-        or getattr(args, "extension_flag_tokens", ())
-    ):
-        raise _refuse(
-            "extensions",
-            "pass -ne without -e (extension commands, hooks, providers and "
-            "events wait for DE36-DE38)",
-        )
     if getattr(args, "api_key", None) is not None:
         raise _refuse(
             "api_key",
@@ -227,13 +187,57 @@ def _prompt(args: Any, app_mode: str) -> str:
     return str(prompt)
 
 
-def _settings(args: Any, workspace: Path) -> SettingsManager:
-    """The layered settings an ordinary headless run reads (no prompt asks
-    for trust)."""
-    from pipy_harness.cli import _build_runtime_settings, _resolve_runtime_project_trust
+def _settings(args: Any, workspace: Path, app_mode: str) -> SettingsManager:
+    """The layered settings an ordinary headless run reads, under the
+    project trust its startup resolves (no prompt asks): the saved
+    decision, ``--approve``/``--no-approve``, a global extension's
+    ``project_trust`` decision (DE44l: extensions are bound now, so their
+    decision applies as in the ordinary run) and ``defaultProjectTrust``."""
+    from pipy_harness.cli import _resource_options_from_args
 
-    trusted = _resolve_runtime_project_trust(args, workspace)
-    return _build_runtime_settings(workspace, project_trusted=trusted)
+    return resolved_settings(
+        workspace,
+        app_mode,
+        _resource_options_from_args(args),
+        getattr(args, "trust_override", None),
+    )
+
+
+def resolved_settings(
+    workspace: Path,
+    app_mode: str,
+    resources: RuntimeResourceOptions,
+    trust_override: bool | None = None,
+) -> SettingsManager:
+    """The layered settings under the project trust the ordinary startup
+    resolves for ``app_mode`` without asking. The pre-trust extension batch
+    the ``project_trust`` hooks ran in is disposed: the durable host
+    activates its own (DE44l limit: global extensions activate twice when
+    the workspace has protected resources)."""
+    from types import SimpleNamespace
+
+    from pipy_harness.cli import (
+        _build_runtime_settings,
+        _resolve_runtime_project_trust_startup,
+    )
+
+    resolution, pending = _resolve_runtime_project_trust_startup(
+        SimpleNamespace(trust_override=trust_override),
+        workspace,
+        app_mode=app_mode,
+        resource_options=resources,
+    )
+    if pending is not None:
+        from pipy_harness.native.extensions.activation import (
+            _dispose_activation_results,
+            _report_activation_cleanup,
+        )
+
+        _report_activation_cleanup(
+            _dispose_activation_results(pending.activated),
+            lambda line: print(f"pipy: {line}", file=sys.stderr),
+        )
+    return _build_runtime_settings(workspace, project_trusted=resolution.trusted)
 
 
 def headless_profile(
@@ -308,7 +312,7 @@ def _system_prompt(
     workspace: Path,
     profile: DurableProviderProfile,
     settings: SettingsManager,
-    tools: dict[str, ToolRegistration] | None,
+    catalog: OrdinaryCatalog,
 ) -> str:
     from pipy_harness.product_durable import ordinary_system_prompt
 
@@ -316,7 +320,8 @@ def _system_prompt(
         workspace,
         profile,
         not getattr(args, "no_context_files", False),
-        tools=tools,
+        tools=catalog.tools,
+        declared=catalog.declared,
         settings=settings,
         system_prompt_source=getattr(args, "system_prompt", None),
         append_sources=getattr(args, "append_system_prompt", None),
@@ -332,33 +337,52 @@ def _open(
     observer: Any,
 ) -> DurableBackedProductSession:
     from pipy_harness.durable_sync_api import create_memory_sync_session
+    from pipy_harness.ordinary_catalog import cli_catalog
     from pipy_harness.product_durable import open_store
 
     workspace = selection.workspace.resolve()
-    tools = bound_tools(args, settings)
+    # DE44l: the ordinary catalog, bound before any session write; the
+    # session closes its extensions and MCP servers.
+    catalog = cli_catalog(args, settings, workspace, _NEXT)
     if selection.kind == "memory":
-        prompt = _system_prompt(args, workspace, profile, settings, tools)
-        sync = create_memory_sync_session(
-            workspace=workspace,
-            profile=profile,
-            tools=tools,
-            system_prompt=prompt,
-            tool_stops=True,
-        )
+        try:
+            prompt = _system_prompt(args, workspace, profile, settings, catalog)
+            sync = create_memory_sync_session(
+                workspace=workspace,
+                profile=profile,
+                tools=catalog.tools,
+                system_prompt=prompt,
+                tool_stops=True,
+                agent=catalog.agent,
+            )
+        except BaseException:
+            catalog.close()
+            raise
         memory = DurableBackedProductSession(
-            sync, profile, observer, _stderr, tools=tools
+            sync, profile, observer, _stderr, tools=catalog.tools, catalog=catalog
         )
         return _named(memory, args.session_name)
     if selection.action in ("new", "fork"):
         from pipy_harness.native.session_children import publish_startup
 
-        prompt = _system_prompt(args, workspace, profile, settings, tools)
-        publish_startup(selection, profile, prompt, args.session_name, tools)
+        try:
+            prompt = _system_prompt(args, workspace, profile, settings, catalog)
+            publish_startup(
+                selection,
+                profile,
+                prompt,
+                args.session_name,
+                catalog.tools,
+                catalog.agent,
+            )
+        except BaseException:
+            catalog.close()
+            raise
     session = open_store(
         selection,
         workspace=workspace,
         provider=profile,
-        tools=tools,
+        tools=catalog.tools,
         settings=None,
         resources=None,
         observer=observer,
@@ -367,6 +391,7 @@ def _open(
         tool_search=False,
         mcp=None,
         require_projection=observer is not None,
+        catalog=catalog,
     )
     assert isinstance(session, DurableBackedProductSession)
     return _named(session, args.session_name if selection.action == "open" else None)
@@ -430,7 +455,7 @@ def _answer(messages: tuple[Any, ...]) -> str | None:
 
 def _run(args: Any, app_mode: str, selection: Selection, prompt: str) -> int:
     workspace = selection.workspace.resolve()
-    settings = _settings(args, workspace)
+    settings = _settings(args, workspace, app_mode)
     profile = headless_profile(args, workspace, settings)
     writer = None
     events: _JsonEvents | None = None
@@ -506,4 +531,4 @@ def _report(result: CodingSessionResultSnapshot, app_mode: str) -> int:
     return 0
 
 
-__all__ = ["bound_tools", "headless_profile", "run_headless_durable"]
+__all__ = ["headless_profile", "run_headless_durable"]

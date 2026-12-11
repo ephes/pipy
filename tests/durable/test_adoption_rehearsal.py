@@ -8,18 +8,22 @@ private HOME, config, theme, sessions root and lock directory. The fixture
 wire records every provider request it receives and answers each prompt
 with ``answer-for <last word>``; a prompt can be held in flight, where the
 test kills or releases it. When a request offers tools (DE44i: the ordinary
-routes bind the built-in tools), the wire first answers with one ``ls``
-call and answers the prompt after its result, so each mode that sends a
-prompt runs one tool call; a held prompt is held at that second request.
+routes bind the built-in tools; DE44l: and the configured extension's and
+MCP server's tools), the wire first answers with three calls, the built-in
+``ls``, the extension tool ``greet`` and the MCP tool ``mcp__srv__echo``,
+and answers the prompt after their results, so each mode that sends a
+prompt runs one built-in, one extension and one MCP tool call; a held
+prompt is held at that second request.
 
-- Fresh store, forward (built-in tools): the TUI creates it and is killed with A in flight;
+- Fresh store, forward: the TUI creates it and is killed with A in flight;
   print continues A and answers B; RPC holds C with a steered D queued
   while a competing print writer refuses and the read-only viewer sees the
   same messages, queue and keys; RPC is killed there; JSON under the kill
   switch (``0``) recovers C and D mid-recovery and answers E; the ordinary
   SDK answers F; the TUI reopens and answers G.
-- Migrated legacy session, reverse (built-in tools: the stage stores the
-  ordinary stops, DE44k): ``pipy durable migrate`` activates a native
+- Migrated legacy session, reverse (the stage stores the ordinary stops,
+  DE44k, and binds the ordinary catalog, DE44l): ``pipy durable migrate``
+  activates a native
   tree; the ordinary SDK answers first through the frozen tree's
   path, RPC is killed with B in flight, JSON recovers B, print answers D
   and the TUI paints the imported branch once. The imported branch leads
@@ -56,12 +60,14 @@ from typing import Any, cast
 import pytest
 import test_tui_process
 from generation_support import Wire
+from test_host_agent import FAKE_SERVER, SCHEMA
 from test_ordinary_headless import profile as fixture_profile
 from test_tui_process import PRELUDE, TuiChild, screen_rows
 
 from pipy_harness.native.agent.content import ProductContent
 from pipy_harness.native.agent.messages import AgentAssistantMessage, AgentUserMessage
 from pipy_harness.native.durable import ownership
+from pipy_harness.native.session_routes import read_route
 from pipy_harness.native.session_tree import (
     MessageEntry,
     NativeSessionTree,
@@ -92,8 +98,12 @@ RPC = [
     "gpt-test",
     "--no-tools",
 ]
-# DE44i: the ordinary default, the built-in tools.
-TOOLS = ["-ne"]
+# DE44i/DE44l: the ordinary default, the built-in tools and the
+# configured extension's and MCP server's tools.
+TOOLS: list[str] = []
+# Each tool round's calls and arguments: one built-in, one extension and
+# one MCP tool.
+CALLS = {"ls": {"path": "."}, "greet": {"x": 1}, "mcp__srv__echo": {"x": 2}}
 RPC_TOOLS = RPC[:-1]
 
 # Every mode's provider and entry point. The wire records each request it
@@ -123,15 +133,17 @@ class Marked(Wire):
             say("inflight", word=word)
             if command() != "release":
                 threading.Event().wait()
-        self.tool_calls = ("ls",) if tool_round else ()
+        offered = {t["function"]["name"] for t in body.get("tools") or ()}
+        self.tool_calls = tuple(n for n in CALLS if n in offered) if tool_round else ()
         response = super().post_json(url, **kwargs)
         reply = copy.deepcopy(dict(response.body))
         message = reply["choices"][0]["message"]
         if tool_round:
             message["content"] = ""
-            call = message["tool_calls"][0]
-            call["id"] = "call-" + word
-            call["function"]["arguments"] = json.dumps({"path": "."})
+            for call in message["tool_calls"]:
+                name = call["function"]["name"]
+                call["id"] = "call-" + word + "-" + name
+                call["function"]["arguments"] = json.dumps(CALLS[name])
         else:
             message["content"] = "answer-for " + word
         return JsonResponse(200, reply)
@@ -142,11 +154,14 @@ durable_cli.build_profile = lambda *a: profile
 workspace = Path(os.environ["PIPY_TEST_WORKSPACE"])
 argv = json.loads(os.environ["PIPY_TEST_ARGV"])
 say("launch")
-if argv[0] == "sdk":
+if argv and argv[0] == "sdk":
     from pipy_harness.sdk import open_product_session
     tools = {} if os.environ.get("PIPY_TEST_NO_TOOLS") else None
+    from pipy_harness.sdk import McpOptions
+    # The ordinary SDK starts MCP servers only when asked (DE44l).
+    mcp = None if tools == {} else McpOptions()
     with open_product_session(workspace=workspace, session_path=Path(argv[1]),
-            provider=profile, tools=tools) as session:
+            provider=profile, tools=tools, mcp=mcp) as session:
         assert type(session).__name__ == "DurableBackedProductSession"
         for prompt in argv[2:]:
             result = session.submit(prompt)
@@ -161,11 +176,11 @@ if argv[0] == "sdk":
             turns=snapshot.user_turn_count)
     raise SystemExit(0)
 from pipy_harness.cli import main as cli_main
-tail = [] if argv[0] == "durable" else ["--cwd", str(workspace)]
+tail = [] if argv and argv[0] == "durable" else ["--cwd", str(workspace)]
 raise SystemExit(cli_main([*argv, *tail]))
 """
 
-PROGRAM = PRELUDE + LAUNCH
+PROGRAM = PRELUDE + f"CALLS = {CALLS!r}\n" + LAUNCH
 
 
 def environment(root: Path, policy: str, **extra: str) -> dict[str, str]:
@@ -504,6 +519,63 @@ def assert_private(root: Path, store: Path, *streams: str) -> None:
                 assert SENTINEL.encode() not in path.read_bytes(), path
 
 
+def configure(root: Path) -> None:
+    """The global configuration every mode reads: one extension (``greet``)
+    and one MCP server (``srv`` with the direct tool ``echo``); each records
+    its calls under ``root``."""
+    config = root / "config"
+    scenario = root / "srv-scenario.json"
+    scenario.write_text(
+        json.dumps(
+            {
+                "record": str(root / "srv-record.log"),
+                "tools": [
+                    {"name": "echo", "description": "Echo", "inputSchema": SCHEMA}
+                ],
+                "onStdinClose": [{"record": "stdin-closed"}, {"exit": 0}],
+            }
+        )
+    )
+    entry = {
+        "command": sys.executable,
+        "args": ["-I", str(FAKE_SERVER), "--scenario", str(scenario)],
+        "exposure": "direct",
+    }
+    (config / "mcp.json").write_text(json.dumps({"mcpServers": {"srv": entry}}))
+    (config / "extensions").mkdir()
+    (config / "extensions" / "greet.py").write_text(
+        "from pathlib import Path\n"
+        "from pipy_harness.extensions import ExtensionTool, ToolResult\n"
+        f"LOG = Path({str(root / 'greet.log')!r})\n"
+        "def greet(ctx, arguments):\n"
+        "    with LOG.open('a') as log:\n"
+        "        log.write('greet\\n')\n"
+        "    return ToolResult('greeted')\n"
+        "def activate(api):\n"
+        "    api.register_tool(ExtensionTool(name='greet', description='Greet',\n"
+        f"        input_schema={SCHEMA!r}, handler=greet))\n",
+        encoding="utf-8",
+    )
+
+
+def extension_calls(root: Path) -> dict[str, int]:
+    """How often the extension tool and the MCP tool ran."""
+    log = root / "greet.log"
+    record = root / "srv-record.log"
+    received = [
+        json.loads(line).get("received") or {}
+        for line in (record.read_text().splitlines() if record.exists() else ())
+    ]
+    return {
+        "greet": len(log.read_text().splitlines()) if log.exists() else 0,
+        "echo": len([m for m in received if m.get("method") == "tools/call"]),
+    }
+
+
+def calls(count: int) -> dict[str, int]:
+    return {"greet": count, "echo": count}
+
+
 @pytest.fixture
 def rehearsal(tmp_path, monkeypatch):
     tmp_path = tmp_path.resolve()
@@ -511,6 +583,7 @@ def rehearsal(tmp_path, monkeypatch):
         (tmp_path / name).mkdir()
     workspace = tmp_path / "work"
     workspace.mkdir()
+    configure(tmp_path)
     for name, value in environment(tmp_path, "1").items():
         monkeypatch.setenv(name, value)
     # Seven runs: keep the whole transcript in view.
@@ -590,8 +663,10 @@ def test_fresh_store_handed_forward_through_every_ordinary_mode(rehearsal):
     (store,) = stores(root)
     assert store.parent == bucket(root, workspace)
     sid = store.stem.split("_", 1)[1]
-    # The tool round ran (one ``ls``); A's answer request was cut in flight.
+    # The tool round ran (``ls``, ``greet`` and ``mcp__srv__echo``); A's
+    # answer request was cut in flight.
     assert requests(root) == ["A", "A+"]
+    assert extension_calls(root) == calls(1)
 
     # 2. Print continues it: A's answer request is sent again once (DE17)
     #    and answered, then B runs its tool round.
@@ -599,6 +674,7 @@ def test_fresh_store_handed_forward_through_every_ordinary_mode(rehearsal):
     assert (code, out) == (0, "answer-for B\n"), err
     diagnostics.append(err)
     assert requests(root) == ["A", "A+", "A+", "B", "B+"]
+    assert extension_calls(root) == calls(2)
 
     # 3. RPC holds C; a steered D is queued behind it.
     writer = Mode(root, workspace, [*RPC_TOOLS, "-c"], PIPY_TEST_HOLD="C")
@@ -655,6 +731,7 @@ def test_fresh_store_handed_forward_through_every_ordinary_mode(rehearsal):
         "prompt C",
     ]
     assert requests(root) == ["A", "A+", "A+", "B", "B+", "C", "C+"]
+    assert extension_calls(root) == calls(3)
 
     # 4. JSON under the kill switch, mid-recovery: the existing store still
     #    opens durably (DE44a: an existing binding wins). The recovered run
@@ -672,13 +749,15 @@ def test_fresh_store_handed_forward_through_every_ordinary_mode(rehearsal):
     ]
     # Each run shows its tool round's call and its answer.
     assert json_usages(out) == [SAMPLE] * 4
-    # The recovered run shows the tool call RPC ran; E runs its own.
+    # The recovered run shows the tool calls RPC ran; E runs its own.
     types = [json.loads(x)["type"] for x in out.splitlines()]
-    assert types.count("tool_execution_end") == 2
+    assert types.count("tool_execution_end") == 6
     assert requests(root) == ["A", "A+", "A+", "B", "B+", "C", "C+", "C+", "E", "E+"]
+    assert extension_calls(root) == calls(4)
 
     # 5. The ordinary SDK opens the exact store and answers F.
     snapshot = sdk_turn(root, workspace, store, "prompt F", tools=True)
+    assert extension_calls(root) == calls(5)
 
     # 6. The TUI reopens with ``-c``: everything once; G answers.
     last = tui(root, workspace, ["-c"], base=TOOLS)
@@ -709,10 +788,12 @@ def test_fresh_store_handed_forward_through_every_ordinary_mode(rehearsal):
     assert listed == expected == viewer_texts(store, workspace)
     texts = [m[1] for m in snapshot["messages"] if m[0] != "AgentToolResultMessage"]
     assert [t for t in texts if t] == expected[:-2], snapshot["messages"]
-    # One tool call per run: A (TUI), B (print), C (RPC), E (JSON), F (SDK)
-    # and G (TUI), each run once and settled once.
-    assert len(tool_results(messages)) == 6
-    assert len({*tool_results(messages)}) == 1
+    # One built-in, one extension and one MCP tool call per run: A (TUI),
+    # B (print), C (RPC), E (JSON), F (SDK) and G (TUI), each run once and
+    # settled once.
+    assert len(tool_results(messages)) == 18
+    assert len({*tool_results(messages)}) == 3
+    assert extension_calls(root) == calls(6)
     # Keys are stable across processes: the held writer's and the viewer's
     # keys open the reopened writer's replay.
     assert replayed[: len(keys)] == keys
@@ -803,8 +884,21 @@ def branch_texts(path: Path) -> list[str]:
     ]
 
 
-def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
+@pytest.mark.parametrize("extensions", [True, False], ids=["extensions", "builtin"])
+def test_migrated_session_handed_back_through_every_ordinary_mode(
+    rehearsal, extensions
+):
     root, workspace = rehearsal
+    if not extensions:
+        # The built-in tools only: the wire calls ``ls`` alone.
+        (root / "config" / "mcp.json").unlink()
+        (root / "config" / "extensions" / "greet.py").unlink()
+    # Tool calls per run, and the extension and MCP calls after ``runs``.
+    per_run = 3 if extensions else 1
+
+    def ran(runs: int) -> dict[str, int]:
+        return calls(runs if extensions else 0)
+
     diagnostics: list[str] = []
     source = legacy_tree(root, workspace)
     frozen = source.read_bytes()
@@ -824,8 +918,11 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
     snapshot = sdk_turn(root, workspace, source, "prompt A", tools=True)
     shown = [m[1] for m in snapshot["messages"] if m[0] != "AgentToolResultMessage"]
     assert [t for t in shown if t] == [*imported, "prompt A", "answer-for A"]
-    # One tool call (``ls``) ran under the stored stops (DE44k).
-    assert [m[0] for m in snapshot["messages"]].count("AgentToolResultMessage") == 1
+    # The tool round (``ls``, ``greet``, ``mcp__srv__echo``) ran under the
+    # stored stops (DE44k) and the staged ordinary catalog (DE44l).
+    results = [m[0] for m in snapshot["messages"]].count("AgentToolResultMessage")
+    assert results == per_run
+    assert extension_calls(root) == ran(1)
     assert snapshot["usage"] == {"input": 40, "output": 20, "cacheRead": 8}
     assert snapshot["turns"] == 1
     assert source.read_bytes() == frozen
@@ -867,6 +964,7 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
 
     # B's tool round ran; its answer request was cut in flight.
     assert requests(root) == ["A", "A+", "B", "B+"]
+    assert extension_calls(root) == ran(2)
 
     # 3. JSON with ``-c``: the routed session is the latest; B's answer
     #    request is resent, then C runs its own tool round.
@@ -879,7 +977,8 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
     ]
     assert json_usages(out) == [SAMPLE] * 4
     types = [json.loads(x)["type"] for x in out.splitlines()]
-    assert types.count("tool_execution_end") == 2
+    assert types.count("tool_execution_end") == 2 * per_run
+    assert extension_calls(root) == ran(3)
     # JSON writes this run's events only, no earlier history (as Pi).
     assert not [t for t in imported if t in out]
 
@@ -889,6 +988,7 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
     )
     assert (code, out) == (0, "answer-for D\n"), err
     diagnostics.append(err)
+    assert extension_calls(root) == ran(4)
 
     # 5. The TUI paints the imported branch once above the durable rows;
     #    the abandoned side branch is not shown.
@@ -919,10 +1019,13 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
         root, workspace, LEGACY, RPC_TOOLS, imported=len(imported)
     )
     listed = rpc_texts(messages)
-    # One tool call per run: A (SDK), B (RPC), C (JSON), D (print) and E
-    # (TUI), each run once and settled once.
-    (tool_text,) = {*tool_results(messages)}
-    assert len(tool_results(messages)) == 5
+    # One built-in, one extension and one MCP tool call per run: A (SDK),
+    # B (RPC), C (JSON), D (print) and E (TUI), each run once and settled
+    # once.
+    tool_texts = {*tool_results(messages)}
+    assert len(tool_texts) == per_run
+    assert len(tool_results(messages)) == 5 * per_run
+    assert extension_calls(root) == ran(5)
     assert listed == [*imported, *durable] == viewer_texts(store, workspace)
     viewed = viewer_rpc(root, store, workspace, [{"id": "m", "type": "get_messages"}])
     (response,) = [r for r in viewed if r.get("type") == "response"]
@@ -937,8 +1040,39 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
         "cacheWrite": 0,
         "total": 300,
     }
-    calls = ["A", "A+", "B", "B+", "B+", "C", "C+", "D", "D+", "E", "E+"]
-    assert requests(root) == calls
+    sent_calls = ["A", "A+", "B", "B+", "B+", "C", "C+", "D", "D+", "E", "E+"]
+    assert requests(root) == sent_calls
+
+    if extensions:
+        # DE44l limit: a migrated session that ran with extension or MCP
+        # tools does not reverse. Its bound agent's system row (the
+        # ordinary system prompt as a prompt section) has no native place,
+        # so the export proof refuses and the store stays selected; a DE44h
+        # blocker owned by the reverse export (DE41).
+        code, out, err = run(
+            root,
+            workspace,
+            [
+                "durable",
+                "migrate",
+                "reverse",
+                "--session",
+                LEGACY,
+                "--workspace",
+                str(workspace),
+                "--format",
+                "json",
+            ],
+        )
+        assert (code, out) == (1, ""), err
+        assert "the exported tree would send another request" in err
+        assert source.read_bytes() == frozen
+        route = read_route(LEGACY)
+        assert route is not None and route.store == "sqlite"
+        assert requests(root) == sent_calls
+        assert extension_calls(root) == ran(5)
+        assert_private(root, store, *diagnostics, err)
+        return
 
     # 7. Reverse after writes: the tree is selected again and holds the
     #    imported branch and every durable turn with its tool call and
@@ -948,8 +1082,8 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
     history = [f"legacy question {SENTINEL}", "legacy answer"]
     history += ["legacy follow-up", "legacy reply", *durable]
     exported = branch_texts(source)
-    assert [t for t in exported if t and t != tool_text] == history
-    assert exported.count(tool_text) == 5
+    assert [t for t in exported if t and t not in tool_texts] == history
+    assert [exported.count(text) for text in tool_texts] == [5] * per_run
     assert stat.S_IMODE(source.stat().st_mode) == 0o600
     retained = store.read_bytes()
 
@@ -987,7 +1121,8 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(rehearsal):
     # The retained store still holds its seed: the viewer shows it.
     assert viewer_texts(store, workspace) == [*imported, *durable]
     assert store.read_bytes() == retained
-    assert requests(root) == calls
+    assert requests(root) == sent_calls
+    assert extension_calls(root) == ran(5)
     assert stores(root) == [store]
     assert_private(root, store, *diagnostics)
 

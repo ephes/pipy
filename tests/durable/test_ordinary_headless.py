@@ -214,19 +214,10 @@ def test_empty_input_refuses_before_any_file(
 @pytest.mark.parametrize(
     ("argv", "capability"),
     [
-        # DE44i: the built-in tools are bound; extensions still need -ne.
-        (["-p", "hello"], "extensions"),
-        (["-p", "--no-tools", "hello"], "extensions"),
-        (["-p", "-ne", "--tools", "read", "hello"], "tools"),
-        (["-p", "-ne", "--exclude-tools", "bash", "hello"], "tools"),
-        # Review round 1: the flags refuse even where their options normalize
-        # to a plain selection.
-        (["-p", "-ne", "--tools", "", "hello"], "tools"),
-        (["-p", "-ne", "--tools", "read,+write", "hello"], "tools"),
-        (["-p", "-ne", "--exclude-tools", "", "hello"], "tools"),
-        (["-p", "-ne", "--no-tools", "--no-builtin-tools", "hello"], "tools"),
+        # DE44l: tool selections and extensions bind the ordinary catalog
+        # (test_ordinary_extension_catalog.py); code mode is not bound.
+        (["-p", "-ne", "--tools", "read,codemode", "hello"], "codemode"),
         (["-p", "-ne", "--tool-budget", "10", "hello"], "tool_budget"),
-        (["-p", *BASE, "-e", "ext.py", "hello"], "extensions"),
         (["-p", *BASE, "--api-key", "k", "hello"], "api_key"),
         (["-p", *BASE, "/compact"], "commands"),
         (["-p", *BASE, "read @notes.txt"], "file_references"),
@@ -940,23 +931,6 @@ def test_no_skills_keeps_global_skills_out_of_the_stored_prompt(
         code, streams = run(monkeypatch, workspace, "-p", "-c", "-ne", *flags, "more")
         assert code == 2 and "no_skills is not supported" in streams.stderr
         assert len(wire.calls) == 1
-
-
-def test_a_default_tools_setting_other_than_the_builtins_refuses(
-    tmp_path, workspace, monkeypatch
-):
-    monkeypatch.setenv(ENV, "1")
-    config = tmp_path / "PIPY_CONFIG_HOME"
-    config.mkdir()
-    (config / "settings.json").write_text(json.dumps({"defaultTools": ["read"]}))
-    wire = _script_profile(tmp_path, monkeypatch)
-    code, streams = run(monkeypatch, workspace, "-p", "-ne", "hello")
-    assert code == 2 and "tools is not supported" in streams.stderr
-    assert "defaultTools" in streams.stderr
-    assert session_files(tmp_path) == [] and wire.calls == []
-    # --no-tools binds none whatever the setting says.
-    code, streams = run(monkeypatch, workspace, "-p", *BASE, "hello")
-    assert code == 0, streams.stderr
 
 
 TOOL_PRINT_PROGRAM = r"""

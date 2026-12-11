@@ -38,6 +38,7 @@ from pipy_harness import durable_cli
 from pipy_harness.native.durable.legacy_import import SEED_KIND
 from pipy_harness.native.legacy_export import LIVE
 from pipy_harness.native.legacy_seed import OPEN_CALL
+from pipy_harness.native.resource_loading import RuntimeResourceOptions
 from pipy_harness.native.session_discovery import create_session_store
 from pipy_harness.native.session_routes import (
     SessionMigrated,
@@ -68,7 +69,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.delenv("PIPY_DURABLE_DEFAULT", raising=False)
     # The catalog is not consulted: stage binds the fixture profile.
     monkeypatch.setattr(
-        durable_cli, "build_profile", lambda _command: profile(tmp_path, Wire())
+        durable_cli, "build_profile", lambda *_a: profile(tmp_path, Wire())
     )
 
 
@@ -446,7 +447,7 @@ from pipy_harness import durable_cli
 import pipy_harness.native.session_migration as migration
 import pipy_harness.native.session_routes as routes
 cut, tmp, argv = sys.argv[2], Path(sys.argv[3]), sys.argv[4:]
-durable_cli.build_profile = lambda _command: profile(tmp, Wire())
+durable_cli.build_profile = lambda *_a: profile(tmp, Wire())
 def hold(*args):
     print("ready", flush=True)
     # Racing operations run now; then the parent sends SIGKILL.
@@ -650,22 +651,29 @@ def test_fixture_tree_has_no_session_bytes_in_output(tmp_path, capsys):
 
 @pytest.mark.parametrize("no_tools", [False, True])
 def test_stage_binds_the_execution_profile(tmp_path, capsys, monkeypatch, no_tools):
-    """Stage binds what ``pipy durable start`` binds: the built-in tools and
-    the workspace's agent (none with ``--no-tools``); the agent is closed."""
-    from pipy_harness.durable_host_agent import HostAgent
+    """Stage binds the profile ``pipy durable start`` binds and the tool
+    catalog the ordinary routes bind with their default flags (DE44l): the
+    built-in tools and the workspace's agent (none with ``--no-tools``);
+    the catalog is closed."""
+    from pipy_harness import ordinary_catalog
 
     source, workspace = rich_in_bucket(tmp_path)
     opened = []
+    bind = ordinary_catalog.bind_catalog
 
-    class Recorded(HostAgent):
+    class Recorded(ordinary_catalog.OrdinaryCatalog):
         def close(self) -> None:
             opened.append("closed")
+            super().close()
 
-    def open_agent(command, notify=None):
-        opened.append(command.no_tools)
-        return Recorded()
+    def bind_catalog(workspace, settings, options, resources, suffix, **kwargs):
+        opened.append(options.no_tools)
+        assert resources == RuntimeResourceOptions()
+        assert kwargs["offer_tool_search"] is True
+        bound = bind(workspace, settings, options, resources, suffix, **kwargs)
+        return Recorded(bound.tools, bound.host, bound.declared)
 
-    monkeypatch.setattr(durable_cli, "open_agent", open_agent)
+    monkeypatch.setattr(ordinary_catalog, "bind_catalog", bind_catalog)
     extra = ("--no-tools",) if no_tools else ()
     code, _out, err = cli(
         capsys,
@@ -696,6 +704,142 @@ def test_stage_binds_the_execution_profile(tmp_path, capsys, monkeypatch, no_too
     assert ("read" in tools) is not no_tools
 
 
+def test_stage_refuses_what_the_ordinary_binding_refuses(tmp_path, capsys):
+    """An extension that registers hooks refuses the stage by name before
+    any store write (DE44l: the ordinary binding takes only tools)."""
+    source, workspace = rich_in_bucket(tmp_path)
+    extensions = Path(os.environ["PIPY_CONFIG_HOME"]) / "extensions"
+    extensions.mkdir(parents=True)
+    (extensions / "hooked.py").write_text(
+        "def activate(api):\n    api.on('tool_call', lambda event, ctx: None)\n",
+        encoding="utf-8",
+    )
+    code, out, err = cli(
+        capsys,
+        "stage",
+        "--session",
+        IDENTITY,
+        "--workspace",
+        str(workspace),
+        "--provider",
+        "openai",
+        "--model",
+        "gpt-test",
+    )
+    assert (code, out) == (1, "")
+    assert err.startswith("Durable migration refused: unsupported: extension_hooks")
+    assert not source.with_suffix(".sqlite").exists()
+
+
+@pytest.mark.parametrize("sections", [True, False], ids=["sections", "plain"])
+def test_stage_with_extension_tools_refuses_imported_system_state(
+    tmp_path, capsys, sections
+):
+    """An agent replaces the prompt sections and tool declarations a
+    migrated branch carries, so a stage that would bind extension or MCP
+    tools refuses a branch with system messages before any store exists
+    (a DE44h blocker); a branch without them stages with the extension."""
+    from test_legacy_seed import tree_with
+
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import (
+        AgentAssistantMessage,
+        AgentSystemMessage,
+        AgentUserMessage,
+    )
+
+    extensions = Path(os.environ["PIPY_CONFIG_HOME"]) / "extensions"
+    extensions.mkdir(parents=True)
+    (extensions / "greet.py").write_text(
+        "from pipy_harness.extensions import ExtensionTool, ToolResult\n"
+        "def activate(api):\n"
+        "    api.register_tool(ExtensionTool(name='greet', description='Greet',\n"
+        "        input_schema={'type': 'object'}, handler=lambda c, a: ToolResult('g')))\n",
+        encoding="utf-8",
+    )
+    system = (AgentSystemMessage(sections=(("policy", "Be careful."),)),)
+    source, workspace = tree_with(
+        tmp_path,
+        *(system if sections else ()),
+        AgentUserMessage(ProductContent("hi")),
+        AgentAssistantMessage(ProductContent("hello")),
+    )
+    source = in_bucket(source, workspace)
+    code, out, err = cli(
+        capsys,
+        "stage",
+        "--session",
+        IDENTITY,
+        "--workspace",
+        str(workspace),
+        "--provider",
+        "openai",
+        "--model",
+        "gpt-test",
+    )
+    if sections:
+        assert (code, out) == (1, "")
+        assert err.startswith("Durable migration refused: unsupported: ")
+        assert "system" in err
+        assert not source.with_suffix(".sqlite").exists()
+    else:
+        assert (code, err) == (0, "")
+        assert source.with_suffix(".sqlite").exists()
+
+
+def test_stage_resolves_trust_as_the_ordinary_reopen(tmp_path, capsys):
+    """A global extension's ``project_trust`` decision binds the stage as it
+    binds the ordinary routes: with ``trusted: no`` the project's extension
+    is not activated, whatever ``defaultProjectTrust`` says."""
+    from test_legacy_seed import tree_with
+
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import (
+        AgentAssistantMessage,
+        AgentUserMessage,
+    )
+
+    config = Path(os.environ["PIPY_CONFIG_HOME"])
+    (config / "extensions").mkdir(parents=True)
+    (config / "settings.json").write_text('{"defaultProjectTrust": "always"}')
+    (config / "extensions" / "trust.py").write_text(
+        "def activate(api):\n"
+        "    @api.on('project_trust')\n"
+        "    def trust(event, ctx):\n"
+        "        return {'trusted': 'no'}\n",
+        encoding="utf-8",
+    )
+    source, workspace = tree_with(
+        tmp_path,
+        AgentUserMessage(ProductContent("hi")),
+        AgentAssistantMessage(ProductContent("hello")),
+    )
+    marker = tmp_path / "project-activated"
+    project = workspace / ".pipy" / "extensions"
+    project.mkdir(parents=True)
+    (project / "proj.py").write_text(
+        "from pathlib import Path\n"
+        "def activate(api):\n"
+        f"    Path({str(marker)!r}).write_text('x')\n",
+        encoding="utf-8",
+    )
+    source = in_bucket(source, workspace)
+    code, out, err = cli(
+        capsys,
+        "stage",
+        "--session",
+        IDENTITY,
+        "--workspace",
+        str(workspace),
+        "--provider",
+        "openai",
+        "--model",
+        "gpt-test",
+    )
+    assert code == 0, err
+    assert not marker.exists()
+
+
 def test_tree_replaced_after_selection_refuses_under_the_fence(
     tmp_path, capsys, monkeypatch
 ):
@@ -709,7 +853,7 @@ def test_tree_replaced_after_selection_refuses_under_the_fence(
     other.close_writer()
     assert other.path is not None
 
-    def swap(_command):
+    def swap(*_a):
         os.replace(other.path, source)
         return profile(tmp_path, Wire())
 

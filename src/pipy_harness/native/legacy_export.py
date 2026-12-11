@@ -26,10 +26,11 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from pipy_harness.durable_product_api import HOST_PREFIX
+from pipy_harness.native.agent.content import NO_STRUCTURED_CONTENT
 from pipy_harness.native.agent.messages import (
     AgentAssistantMessage,
     AgentSystemMessage,
@@ -268,7 +269,7 @@ def export_store(
     lines: list[str] = []
     messages: dict[str, Any] = {}
     for row in rows[1:]:
-        message = _message(row.to_tree())
+        message = _native(_message(row.to_tree()))
         entry_id = f"{EXPORT_ID_PREFIX}{row.id}"
         if entry_id in frozen_tree.by_id:
             raise ExportRefused(UNREPRESENTABLE)
@@ -283,6 +284,20 @@ def export_store(
     raw = frozen + "".join(line + "\n" for line in lines).encode()
     _prove(raw, messages, rows, value)
     return Export(raw, len(lines))
+
+
+def _native(message: Any) -> Any:
+    """``message`` as the native session file holds it: a tool result
+    without its structured content (Pi keeps ``structuredContent`` on the
+    tool result and leaves it out of the message it stores; every MCP
+    result carries one, DE44l). It is never sent to a provider, so the
+    request proof is unchanged."""
+    if (
+        isinstance(message, AgentToolResultMessage)
+        and message.structured_content is not NO_STRUCTURED_CONTENT
+    ):
+        return replace(message, structured_content=NO_STRUCTURED_CONTENT)
+    return message
 
 
 def _strict_tree(raw: bytes) -> NativeSessionTree:
@@ -328,6 +343,9 @@ def _prove(
         durable = context_request(template.request, (*rows, probe))
     except GenerationError:
         raise ExportRefused(DIFFERENT) from None
+    # The durable request keeps structured content the native form leaves
+    # out (``_native``); no provider is sent it.
+    durable = replace(durable, messages=tuple(map(_native, durable.messages)))
     expected = ordinary_request(context, PROBE, template.request)
     if OwnedJson(canonical_view(durable)) != OwnedJson(canonical_view(expected)):
         raise ExportRefused(DIFFERENT)

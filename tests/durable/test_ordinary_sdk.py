@@ -303,7 +303,9 @@ UNSUPPORTED = {
     "settings": lambda root, ws: {
         "settings": SettingsManager.for_workspace(ws, project_trusted=False)
     },
-    "resources": lambda root, ws: {"resources": RuntimeResourceOptions.empty()},
+    # DE44l: extension options are bound; skills, prompt templates and
+    # themes are not (test_ordinary_extension_catalog.py).
+    "resources": lambda root, ws: {"resources": RuntimeResourceOptions(no_skills=True)},
     "codemode": lambda root, ws: {"codemode": CodemodeOptions()},
     "tool_search": lambda root, ws: {"tool_search": True},
 }

@@ -242,10 +242,10 @@ before any file is opened.
 
 ```bash
 export PIPY_DURABLE_DEFAULT=1
-pipy -p -ne --native-provider openai-codex --native-model gpt-6.1-sol 'Summarise the README'
-printf 'Line one\nLine two\n' | pipy -p -c -ne \
+pipy -p --native-provider openai-codex --native-model gpt-6.1-sol 'Summarise the README'
+printf 'Line one\nLine two\n' | pipy -p -c \
   --native-provider openai-codex --native-model gpt-6.1-sol
-pipy --mode json -c -ne \
+pipy --mode json -c \
   --native-provider openai-codex --native-model gpt-6.1-sol 'And now in one sentence'
 ```
 
@@ -255,8 +255,13 @@ per run (a call past it gets `tool budget exhausted (limit 50)`) and a run
 that fails on the third malformed call in a row (`DurableRunFailed`,
 reason `tool_malformed`); see
 [ordinary tool stops](durable-tools.md#ordinary-tool-stops-de44i).
-`--no-tools` binds none. A store keeps the tools it was created with:
-continuing it with another set refuses `tools`.
+`--no-tools` binds none. Since DE44l the run also binds the activated
+extensions' and the configured MCP servers' tools and honours `--tools`,
+`--exclude-tools`, `--no-builtin-tools`, `-e`/`-ne`, `--no-mcp`,
+extension flags and the `defaultTools` setting, as ordinary print does
+(see [the ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)).
+A store keeps the catalog it was created with: continuing it with another
+selection or other extensions or MCP servers refuses `tools`.
 
 Under `1`, `-c` and non-interactive `-r` whose latest session is a legacy
 tree stop with `legacy_choice_required`: reopen it with `--session` or
@@ -289,11 +294,15 @@ explicit `--input-runtime` is checked as at ordinary startup.
 
 What the binding cannot keep refuses by name with status 2 before any
 session write or provider call (`… is not supported by a durable ordinary
-session yet; …`): `tools` (`--tools`, `--exclude-tools`,
-`--no-builtin-tools`, a `defaultTools` setting other than the built-ins,
-or a store created with other tools or by `pipy durable start` with
-tools), `tool_budget` (a `--tool-budget` other than 50), `extensions`
-(pass `-ne` and no `-e`: extension and MCP tools are not bound), `api_key`,
+session yet; …`): `tools` (a store created with another catalog, or by
+`pipy durable start` with tools), `codemode` (in `--tools` or the
+`defaultTools` setting, activated for a code-mode MCP server, or for
+code-mode tools the built-in `tool_search` could load),
+`reaching_tools` (an extension tool that reaches other tools),
+`deferred_tools` (a selection that names a deferred tool),
+`extension_hooks` (an activated extension that
+registers hooks), `mcp_resources` (MCP resource tools the selection
+declares or `tool_search` can load), `tool_budget` (a `--tool-budget` other than 50), `api_key`,
 `provider` (no catalog model, or the fake provider), a
 prompt that starts with `/` (`commands`) or holds an `@path`/`@image:`
 reference (`file_references`), and `--system-prompt`,

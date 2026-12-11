@@ -89,6 +89,10 @@ class LegacyMigrationError(ValueError):
     """The native tree cannot be migrated as requested."""
 
 
+class StageUnsupported(LegacyMigrationError):
+    """The tree is valid, but the requested binding cannot carry it yet."""
+
+
 @dataclass(frozen=True, slots=True)
 class SourceSnapshot:
     """The exact bytes of one strictly valid native tree and their fingerprint."""
@@ -304,6 +308,8 @@ def stage_legacy_session(
             raise LegacyMigrationError("native session identity changed")
         if workspace.resolve() != Path(snapshot.cwd):
             raise LegacyMigrationError("workspace does not match the native session")
+        if agent is not None:
+            _require_no_system_state(snapshot)
         _require_free(destination)
         if _routes_selecting(destination):
             raise LegacyMigrationError("destination is selected by a session route")
@@ -340,6 +346,23 @@ def stage_legacy_session(
         finally:
             shutil.rmtree(private, ignore_errors=True)
         return StagedSession(destination, identity, source, snapshot.sha256)
+
+
+def _require_no_system_state(snapshot: SourceSnapshot) -> None:
+    """An agent plans its own prompt sections and tool declarations against
+    the replayed branch, so it would replace the system messages the
+    ordinary loop recorded (DE44l limit 7, a DE44h blocker). Read from the
+    snapshot held under the fence, as the coding context projects it
+    (system anchors from messages and compaction checkpoints alike)."""
+    from .legacy_seed import _strict_tree
+
+    context = _strict_tree(snapshot.raw).build_coding_context()
+    if context.system_anchors:
+        raise StageUnsupported(
+            "extension and MCP tools are not bound to a session whose "
+            "history carries system prompt sections or tool declarations yet "
+            "(an agent would replace them); stage with --no-tools"
+        )
 
 
 def _write_stage(

@@ -195,10 +195,10 @@ runs unchanged:
 | A JSONL tree, a new session under `0` or unset, `--no-session` under `0` | The ordinary TUI |
 
 ```bash
-PIPY_DURABLE_DEFAULT=1 pipy -ne \
+PIPY_DURABLE_DEFAULT=1 pipy \
   --native-provider openai-codex --native-model gpt-6.1-sol
 # later, under either value: continue the same store
-pipy -c -ne --native-provider openai-codex --native-model gpt-6.1-sol
+pipy -c --native-provider openai-codex --native-model gpt-6.1-sol
 ```
 
 Everything above applies (committed rows, the resumed unfinished run,
@@ -210,8 +210,12 @@ system prompt is the ordinary one with the same tools (listing the skills
 the read tool can load, unless `--no-skills`). The seven built-in
 tools are bound (DE44i) with the ordinary loop's
 [tool stops](durable-tools.md#ordinary-tool-stops-de44i) stored in the
-session; `--no-tools` binds none, and a store continues only with the
-tools it was created with. A positional prompt is sent as the first
+session; `--no-tools` binds none. Since DE44l the activated extensions'
+and the configured MCP servers' tools are bound too, with the ordinary
+tool flags and `defaultTools` setting
+([the ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l));
+their notices appear in the transcript. A store continues only with the
+catalog it was created with. A positional prompt is sent as the first
 input, as in the ordinary TUI.
 
 `-r` on a terminal under either policy opens the ordinary session picker over both
@@ -231,11 +235,14 @@ above the committed rows (DE44j, `DurableViewer.imported_history()`).
 What the binding cannot keep refuses by name before any session write
 (`pipy: <capability> is not supported by a durable ordinary session yet;
 <next action>`, exit code 2): no terminal on stdin and stderr (`terminal`;
-pass the prompt with `-p`), a tool selection other than the built-ins or
-none (`tools`: `--tools`, `--exclude-tools`, `--no-builtin-tools`, a
-`defaultTools` setting, a store created with other tools), a
-`--tool-budget` other than 50 (`tool_budget`), extensions (`extensions`;
-pass `-ne`), `--skill`, `--prompt-template` and
+pass the prompt with `-p`), a store created with another tool catalog
+(`tools`), `codemode` in `--tools` or the `defaultTools` setting, for a
+code-mode MCP server or for code-mode tools `tool_search` could load, an
+extension tool that reaches other tools (`reaching_tools`), a selection
+that names a deferred tool (`deferred_tools`), an extension that registers hooks (`extension_hooks`), MCP resource tools
+declared or loadable through `tool_search` (`mcp_resources`), a
+`--tool-budget`
+other than 50 (`tool_budget`), `--skill`, `--prompt-template` and
 `--theme` (`resources`), an `--input-runtime` other than `auto`
 (`input_runtime`; the terminal editor is always used), `--api-key`, `--system-prompt`,
 `--append-system-prompt`, `--no-context-files` and `--no-skills` when

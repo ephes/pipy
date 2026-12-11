@@ -191,6 +191,33 @@ entries oldest-first, and a version bump shows the new entries at startup.
   sandbox fingerprint changes; the codemode module version is 3, and an
   undecided start of version 2 is refused on a rerun. See
   `docs/durable-tools.md#declared-host-globals-de38a1`.
+- Extension and MCP tools on the ordinary durable routes (DE44l): under
+  `PIPY_DURABLE_DEFAULT=1`, `pipy -p`, `--mode json`, `--mode rpc`, plain
+  `pipy` and the ordinary SDK bind the tool catalog an ordinary session of
+  the same invocation offers: the built-in tools, the activated
+  extensions' tools and the configured MCP servers' tools, narrowed by
+  `--tools`, `--exclude-tools`, `--no-builtin-tools`, `--no-tools`,
+  `-e`/`-ne`, `--no-mcp`, extension flags and the `defaultTools` setting
+  (the SDK: global extensions, `resources` extension options, MCP with
+  `mcp=McpOptions(...)`). Before, these flags and any extension refused
+  (`-ne` was required). The catalog is bound in the store's creation
+  commit through the explicit host's adapters; reopening with another
+  catalog refuses `tools`. `pipy durable migrate stage` binds the same
+  catalog with the ordinary default flags (and refuses extension or MCP
+  tools on a branch with system messages). Project trust is resolved as
+  the ordinary startup resolves it, a global extension's `project_trust`
+  decision included. Still refused by name: `codemode` in `--tools` or
+  `defaultTools`, an extension that registers hooks (`extension_hooks`),
+  MCP resource tools (`mcp_resources`), extension commands, and in the SDK
+  `tool_search=True`, `codemode` and `settings`; a code-mode MCP server
+  refuses `codemode` while `autoEnableCodemode` is on, as do code-mode
+  tools the built-in `tool_search` could load; otherwise they are not
+  bound. Extension tools that reach other tools (`reaching_tools`) and a
+  selection naming a deferred tool (`deferred_tools`) refuse by name. A session bound with extension or MCP tools does not fork,
+  clone or (migrated) reverse yet.
+  Reverse export writes a tool result without its structured content, as
+  the native session file holds it. See
+  [The ordinary tool catalog](docs/durable-tools.md#the-ordinary-tool-catalog-de44l).
 - Provider retries inside one durable attempt (Pi `stream.maxRetries`,
   DE45c-R5, P18): the host's `stream.maxRetries` and `stream.maxRetryDelayMs`
   are frozen with the prepared request (`stream` in the prepared provider

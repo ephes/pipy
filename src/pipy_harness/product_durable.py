@@ -19,12 +19,20 @@ its runs stop after the ordinary tool budget and on the third malformed
 call in a row, also when another opener drives them; a store with tools
 but without the stops (the explicit SDK's) refuses ``tools``.
 
+Extensions and MCP (DE44l): the session binds the tools of the extensions
+the ordinary SDK activates (the global ones, with ``resources``' extension
+options) and, with ``mcp``, of the MCP servers it starts, through the
+explicit durable host's adapters (``ordinary_catalog``); the selection is
+the ordinary one (``defaultTools`` with ``tools=None``). The host is closed
+with the session.
+
 What the durable product cannot bind yet is refused by name before any
 effect (:class:`DurableOrdinaryUnsupported`), never approximated: a live
 ``ProviderPort`` (durable recovery reconstructs the provider from a
 ``DurableProviderProfile``), plain tool ports (they carry no recovery
-identity), settings, resources, codemode, tool search, MCP, commands and
-file references in a prompt. Limits are listed in the DE44 work order.
+identity), settings, resources other than extension options, codemode,
+tool search, extension hooks, commands and file references in a prompt.
+Limits are listed in the DE44 work order.
 Session transitions (fork, clone, new session, switch, DE44a2) keep the
 lifetime's tool registrations; a fork or clone child copies its parent's
 tool stops.
@@ -83,6 +91,7 @@ from pipy_harness.native.workspace_context import (
     default_workspace_instruction_loader,
     empty_workspace_instruction_loader,
 )
+from pipy_harness.ordinary_catalog import OrdinaryCatalog
 from pipy_harness.ordinary_session_transition import (
     CLOSE_FAILED,
     Operation,
@@ -94,9 +103,9 @@ from pipy_harness.product_api import ProductSession
 _CREATE = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
 _OPEN = "a durable store always opens durably"
 STORE_TOOLS = (
-    "pass the tools this store was created with (a store the explicit "
-    "durable SDK created with tools has no ordinary tool stops: open it "
-    "with the durable SDK)"
+    "pass the tools this store was created with (the same tool selection, "
+    "extensions and MCP servers; a store the explicit durable SDK created "
+    "with tools has no ordinary tool stops: open it with the durable SDK)"
 )
 
 
@@ -120,6 +129,20 @@ def _refuse(capability: str, action: str, suffix: str) -> Never:
     raise DurableOrdinaryUnsupported(capability, f"{action}, {suffix}")
 
 
+# The ``RuntimeResourceOptions`` fields a durable ordinary session binds
+# (DE44l): extension and MCP options. Skills, prompt templates and themes
+# wait with settings (DE44c limit 6).
+_EXTENSION_RESOURCES = frozenset(
+    {
+        "extension_paths",
+        "no_extensions",
+        "extension_flag_tokens",
+        "no_mcp",
+        "builtin_extensions",
+    }
+)
+
+
 def durable_arguments(
     *,
     provider: object,
@@ -132,7 +155,8 @@ def durable_arguments(
     opening: bool,
 ) -> tuple[DurableProviderProfile, Mapping[str, ToolRegistration] | None]:
     """The profile and the tool registrations (``None``: the built-in
-    tools), or a refusal by capability name."""
+    tools), or a refusal by capability name. ``resources`` may carry
+    extension options and ``mcp`` an ``McpOptions`` (DE44l)."""
     suffix = _OPEN if opening else _CREATE
     if type(provider) is not DurableProviderProfile:
         _refuse(
@@ -153,20 +177,74 @@ def durable_arguments(
         )
     if settings is not None:
         _refuse("settings", "omit settings (the product keeps its defaults)", suffix)
-    if resources is not None:
+    if resources is not None and _unbound_resources(resources):
         _refuse(
             "resources",
-            "omit resources (extensions, skills and prompt templates wait for "
-            "DE36-DE38)",
+            "pass only extension options in resources (skills, prompt "
+            "templates and themes wait for DE36-DE38)",
             suffix,
         )
     if codemode is not None:
         _refuse("codemode", "omit codemode (durable codemode waits for DE36)", suffix)
     if tool_search is not False:
         _refuse("tool_search", "omit tool_search", suffix)
-    if mcp is not None:
-        _refuse("mcp", "omit mcp (MCP tools wait for DE38)", suffix)
+    from pipy_harness.native.mcp.options import McpOptions
+
+    if mcp is not None and not isinstance(mcp, McpOptions):
+        raise TypeError("mcp must be McpOptions or None")
     return provider, None if tools is None else dict(tools)
+
+
+def _unbound_resources(resources: object) -> bool:
+    import dataclasses
+
+    from pipy_harness.native.resource_loading import RuntimeResourceOptions
+
+    if not isinstance(resources, RuntimeResourceOptions):
+        return True
+    empty = RuntimeResourceOptions.empty()
+    return any(
+        getattr(resources, f.name) != getattr(empty, f.name)
+        for f in dataclasses.fields(resources)
+        if f.name not in _EXTENSION_RESOURCES
+    )
+
+
+def sdk_catalog(
+    workspace: Path,
+    tools: Mapping[str, ToolRegistration] | None,
+    resources: object,
+    mcp: object,
+    suffix: str,
+) -> OrdinaryCatalog:
+    """The ordinary SDK's catalog (DE44l): the built-in registrations as
+    given (``None``: the production tools under ``defaultTools``), the
+    extensions the ordinary SDK activates without settings (global ones;
+    the project is untrusted) and, with ``mcp``, its MCP servers."""
+    from pipy_harness.native.resource_loading import RuntimeResourceOptions
+    from pipy_harness.native.tool_capabilities import ToolFilterOptions
+    from pipy_harness.ordinary_catalog import bind_catalog
+
+    options = (
+        resources
+        if isinstance(resources, RuntimeResourceOptions)
+        else RuntimeResourceOptions.empty()
+    )
+    from pipy_harness.native.mcp.options import McpOptions
+
+    return bind_catalog(
+        workspace,
+        SettingsManager.for_workspace(workspace, project_trusted=False),
+        ToolFilterOptions.empty(),
+        options,
+        suffix,
+        builtins=tools,
+        # The ordinary SDK starts MCP only when asked, whatever the
+        # ``extensions`` settings say; ``no_mcp`` still turns it off.
+        mcp=mcp is not None and not options.no_mcp,
+        mcp_options=mcp if isinstance(mcp, McpOptions) else None,
+        offer_tool_search=False,
+    )
 
 
 def unbound_input(content: str) -> str | None:
@@ -221,6 +299,7 @@ def ordinary_system_prompt(
     system_prompt_source: str | None = None,
     append_sources: list[str] | None = None,
     no_skills: bool = False,
+    declared: Mapping[str, Any] | None = None,
 ) -> str:
     """The system prompt the ordinary session composes with the same tools
     (``None``: the built-in tools), so a durable request carries the same
@@ -229,13 +308,17 @@ def ordinary_system_prompt(
     ``settings`` project sources fail closed, as in the ordinary session
     without settings; the CLI passes the settings its trust decision
     built (DE44d). ``no_skills`` is the CLI's ``--no-skills``: with tools,
-    the prompt lists no skills found by default (DE44i review round 1)."""
+    the prompt lists no skills found by default (DE44i review round 1).
+    ``declared`` are the ports of a bound catalog's declared tools (DE44l:
+    built-in, extension and MCP tools), listed instead of ``tools``."""
     from pipy_harness.native.resource_loading import RuntimeResourceOptions
 
     adapter = CodingSessionAdapter(
         provider=_PromptOnly(profile),
         tool_registry=(
-            None
+            dict(declared)
+            if declared is not None
+            else None
             if tools is None
             else {name: registration.port for name, registration in tools.items()}
         ),
@@ -349,9 +432,13 @@ class DurableBackedProductSession(ProductSession):
         diagnostic_sink: Callable[[str], None] | None,
         *,
         tools: Mapping[str, ToolRegistration] | None,
+        catalog: OrdinaryCatalog | None = None,
     ) -> None:
         # The lifetime is the durable product's; no native lifetime is built.
         self._thread = threading.current_thread()
+        # The extensions and MCP servers of the bound catalog (DE44l),
+        # closed after the store.
+        self._catalog = catalog
         # The binding's tool registrations (DE44i): a transition's child
         # binds them and its replacement opens with them (DE44a2).
         self._tools = tools
@@ -408,8 +495,15 @@ class DurableBackedProductSession(ProductSession):
                     )
         except BaseException:
             self._closed = True
-            sync.close()
+            try:
+                sync.close()
+            finally:
+                self._close_catalog()
             raise
+
+    def _close_catalog(self) -> None:
+        if self._catalog is not None:
+            self._catalog.close()
 
     def _project(
         self, projection: CommittedEventProjection, completed: CompletedSnapshot
@@ -616,7 +710,10 @@ class DurableBackedProductSession(ProductSession):
             try:
                 self._settle_abort()
             finally:
-                self._sync.close()
+                try:
+                    self._sync.close()
+                finally:
+                    self._close_catalog()
 
     def __enter__(self) -> DurableBackedProductSession:
         with self._entry():
@@ -649,7 +746,8 @@ def create_ephemeral(
     mcp: object,
 ) -> ProductSession:
     """A new ephemeral durable session on Memory (selection ``memory``)
-    with the ordinary tool stops (DE44i)."""
+    with the ordinary tool stops (DE44i) and the ordinary SDK's catalog
+    (DE44l)."""
     profile, registrations = durable_arguments(
         provider=provider,
         tools=tools,
@@ -660,18 +758,28 @@ def create_ephemeral(
         mcp=mcp,
         opening=False,
     )
-    prompt = ordinary_system_prompt(
-        workspace, profile, load_context_files, tools=registrations
-    )
-    sync = create_memory_sync_session(
-        workspace=workspace,
-        profile=profile,
-        tools=registrations,
-        system_prompt=prompt,
-        tool_stops=True,
-    )
+    catalog = sdk_catalog(workspace, registrations, resources, mcp, _CREATE)
+    try:
+        prompt = ordinary_system_prompt(
+            workspace,
+            profile,
+            load_context_files,
+            tools=catalog.tools,
+            declared=catalog.declared,
+        )
+        sync = create_memory_sync_session(
+            workspace=workspace,
+            profile=profile,
+            tools=catalog.tools,
+            system_prompt=prompt,
+            tool_stops=True,
+            agent=catalog.agent,
+        )
+    except BaseException:
+        catalog.close()
+        raise
     return DurableBackedProductSession(
-        sync, profile, observer, diagnostic_sink, tools=registrations
+        sync, profile, observer, diagnostic_sink, tools=catalog.tools, catalog=catalog
     )
 
 
@@ -689,11 +797,14 @@ def open_store(
     tool_search: object,
     mcp: object,
     require_projection: bool = False,
+    catalog: OrdinaryCatalog | None = None,
 ) -> ProductSession:
     """Open the selected SQLite store, validating its binding under the
     lease (``expected_binding``). ``require_projection`` (DE44d's JSON
     mode) raises ``HistoryNotProjectable`` before the activity marker when
-    the event projection cannot show the committed history."""
+    the event projection cannot show the committed history. ``catalog`` is
+    a command line's bound catalog (DE44l, owned by the session from here
+    on); without one the SDK's is bound."""
     if selection.workspace.resolve() != workspace:
         raise ValueError("native session workspace does not match")
     profile, registrations = durable_arguments(
@@ -707,6 +818,8 @@ def open_store(
         opening=True,
     )
     assert selection.path is not None
+    if catalog is None:
+        catalog = sdk_catalog(workspace, registrations, resources, mcp, _OPEN)
     try:
         # Checked under the lease before any session write: a store bound
         # with other tools would admit an input its next run refuses as a
@@ -716,15 +829,20 @@ def open_store(
             selection.path,
             workspace=workspace,
             profile=profile,
-            tools=registrations,
+            tools=catalog.tools,
+            agent=catalog.agent,
             expected_binding=selection.binding,
             _require_bound_tools=True,
             _require_projection=require_projection,
         )
     except ToolCatalogNotBound:
+        catalog.close()
         _refuse("tools", STORE_TOOLS, _OPEN)
+    except BaseException:
+        catalog.close()
+        raise
     return DurableBackedProductSession(
-        sync, profile, observer, diagnostic_sink, tools=registrations
+        sync, profile, observer, diagnostic_sink, tools=catalog.tools, catalog=catalog
     )
 
 

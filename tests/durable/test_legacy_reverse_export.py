@@ -592,3 +592,68 @@ def test_host_document_refuses(tmp_path):
         reverse_migration(source, path, workspace=workspace)
     assert HOST_STATE in str(refused.value)
     assert read_route(SEEDED) == route and source.read_bytes() == frozen
+
+
+def test_a_tool_result_exports_without_its_structured_content(tmp_path):
+    """Pi keeps ``structuredContent`` on the tool result and leaves it out of
+    the message it stores; the native record has no field for it. Every MCP
+    result carries one (DE44l: the ordinary routes bind MCP tools), so the
+    export writes the result without it, as the ordinary session file holds
+    it, and proves the rest on Memory and SQLite (found by DE44l's
+    rehearsal: reverse refused after an MCP call)."""
+    from pipy_harness.native.agent.content import NO_STRUCTURED_CONTENT
+    from pipy_harness.native.agent.messages import (
+        AgentToolCall,
+        AgentToolResultMessage,
+    )
+    from pipy_harness.native.durable.generation import message_entry
+    from pipy_harness.native.durable.product_binding import header
+    from pipy_harness.native.durable.sqlite import open_sqlite_storage
+
+    source, workspace, path, frozen, _e, _w = prompted(tmp_path, prompts=("one",))
+    storage = open_sqlite_storage(
+        str(path), mode="open", schema_policy="validate_current"
+    )
+    try:
+        cid = header(storage, path, workspace.resolve())["conversation"]
+    finally:
+        storage.close()
+    call = AgentAssistantMessage(
+        ProductContent(""),
+        (AgentToolCall("call-9", "mcp__srv__echo", ProductContent('{"x": 2}')),),
+    )
+    result = AgentToolResultMessage(
+        "pipy-tool-9",
+        "mcp__srv__echo",
+        ProductContent('{"x": 2}'),
+        "call-9",
+        details={"server": "srv", "tool": "echo"},
+        structured_content={"content": [{"type": "text", "text": '{"x": 2}'}]},
+    )
+    commit(
+        path,
+        lambda tx: [
+            tx.append_entry(cid, message_entry(call)),
+            tx.append_entry(cid, message_entry(result)),
+            tx.append_entry(
+                cid, message_entry(AgentAssistantMessage(ProductContent("done")))
+            ),
+        ],
+    )
+    session, memory, value = memory_copy(path, workspace)
+    try:
+        from_memory = export_store(memory, value, frozen)
+    finally:
+        session.close(timeout=10)
+    assert b"structured" not in from_memory.raw
+    reverse_migration(source, path, workspace=workspace)
+    assert_exported(source, path, workspace, frozen)
+    assert b"structured" not in source.read_bytes()
+    (exported,) = [
+        e.message
+        for e in exported_messages(source, frozen)
+        if isinstance(e.message, AgentToolResultMessage)
+    ]
+    assert exported.structured_content is NO_STRUCTURED_CONTENT
+    assert exported.details == {"server": "srv", "tool": "echo"}
+    assert exported.content.value == '{"x": 2}'

@@ -196,11 +196,19 @@ def run_migration(command: MigrateCommand) -> dict[str, Any]:
 def _stage(
     command: MigrateCommand, found: LegacySession, store: Path, workspace: Path
 ) -> None:
-    """Stage with the execution profile ``pipy durable start`` binds: the
-    provider, model and thinking level, and the built-in plus the
-    workspace's extension and MCP tools (none with ``--no-tools``)."""
+    """Stage with the execution profile ``pipy durable start`` binds (the
+    provider, model and thinking level) and the tool catalog the ordinary
+    routes bind with their default flags (DE44l): the built-in tools, the
+    workspace's extension tools and its MCP servers' tools, as an ordinary
+    reopen of the migrated session binds them (none with ``--no-tools``).
+    What the ordinary binding refuses (an extension with hooks, a
+    ``defaultTools`` setting with ``codemode``) refuses the stage."""
     from . import durable_cli
+    from .headless_durable import resolved_settings
+    from .native.resource_loading import RuntimeResourceOptions
     from .native.session_migration import stage_legacy_session
+    from .native.tool_capabilities import ToolFilterOptions
+    from .ordinary_catalog import bind_catalog
 
     profiled = DurableCommand(
         "start",
@@ -217,28 +225,41 @@ def _stage(
         None,
         None,
     )
-    profile = durable_cli.build_profile(profiled)
-    host = durable_cli.open_agent(profiled)
+    # The trust an ordinary print reopen resolves (a global extension's
+    # ``project_trust`` decision included), for the catalog and the profile.
+    settings = resolved_settings(workspace.resolve(), "print", RuntimeResourceOptions())
+    profile = durable_cli.build_profile(profiled, settings)
+    catalog = bind_catalog(
+        workspace,
+        settings,
+        ToolFilterOptions(no_tools=command.no_tools),
+        RuntimeResourceOptions(),
+        "stage again without them",
+        offer_tool_search=True,
+    )
     try:
         stage_legacy_session(
             found.tree,
             store,
             workspace=workspace,
             profile=profile,
-            tools={} if command.no_tools else None,
+            tools=catalog.tools,
             expected_identity=found.session_id,
-            agent=host.agent,
+            agent=catalog.agent,
         )
     finally:
-        host.close()
+        catalog.close()
 
 
 def _refusal(error: Exception) -> MigrationRefused | None:
     """DE41's refusal as a fixed code; its messages hold no paths."""
-    from .native.session_migration import LegacyMigrationError
+    from .native.session_migration import LegacyMigrationError, StageUnsupported
     from .native.session_routes import RouteRecoveryRequired, SessionMigrated
     from .native.session_writer_fence import LegacyWriterBusy, WriterFenceUnavailable
+    from .product_durable import DurableOrdinaryUnsupported
 
+    if isinstance(error, (DurableOrdinaryUnsupported, StageUnsupported)):
+        return MigrationRefused("unsupported", str(error))
     if isinstance(error, LegacyWriterBusy):
         return MigrationRefused("busy", str(error))
     if isinstance(error, LegacyMigrationError):

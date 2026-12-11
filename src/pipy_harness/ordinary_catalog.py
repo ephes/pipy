@@ -1,0 +1,519 @@
+"""The ordinary tool catalog on the durable routes (DE44l).
+
+An ordinary session's tools are the built-in tools, the tools its
+extensions register and the tools of its MCP servers, narrowed by
+``--tools``, ``--exclude-tools``, ``--no-builtin-tools``, ``--no-tools`` and
+the ``defaultTools`` setting. Under the durable policy the ordinary routes
+(print, JSON, RPC, TUI and the ordinary SDK) bind that catalog once, when a
+session is created or opened, through the explicit durable host's adapters
+(``durable_host_agent.open_host_agent``, ``tool_adapters``): extension tools
+are registry tools of their extension, MCP tools of the ``pipy.mcp``
+extension, and ``tool_search`` comes with the ``tool-search`` extension
+(DE34d). With
+any of them the selected built-in tools are registry tools too (of the
+``pipy.builtin`` extension, first): with an agent the durable generation
+offers the model the registry's tools only.
+
+The selection is the ordinary one: :class:`NativeToolCapabilities` is built
+over the same ports, filter options and ``defaultTools`` reader as the
+ordinary session's, and the binding keeps
+
+* a tool the model calls directly (built-in, extension, ``direct`` MCP
+  tool) when the ordinary selection declares it,
+* a ``deferred`` tool when the ordinary filters keep it registered and the
+  selection declares ``tool_search``, which reaches it, and
+* no ``codemode`` tool (code mode is not bound, so nothing could call it).
+
+``tool_search`` is installed exactly when the ordinary selection declares
+it (with the ``tool-search`` extension, DE34d).
+
+What the binding cannot keep refuses by name before any store write
+(``DurableOrdinaryUnsupported``): a selection that declares ``codemode``
+(DE36), an activated extension that registers hooks (the durable hosts
+take only tools from extensions) and MCP resource tools the selection
+declares (they have no registry form). The project trust is resolved as
+the ordinary startup resolves it, a global extension's ``project_trust``
+decision included. The catalog belongs to the store: a
+store opens only with the catalog it was created with (DE44i), so a later
+open whose selection, extensions or MCP servers differ refuses ``tools``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, cast
+
+from pipy_harness.durable_host_agent import HostAgent, McpOffer, open_host_agent
+from pipy_harness.native.durable.prompt import PromptSection
+from pipy_harness.native.durable.tool_execution import (
+    ToolRegistration,
+    builtin_registrations,
+)
+
+if TYPE_CHECKING:
+    from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
+    from pipy_harness.native.durable.generation_agent import AgentSource, DurableTool
+    from pipy_harness.native.mcp.options import McpOptions
+    from pipy_harness.native.resource_loading import RuntimeResourceOptions
+    from pipy_harness.native.settings import SettingsManager
+    from pipy_harness.native.tool_capabilities import ToolFilterOptions
+    from pipy_harness.native.tools.base import ToolPort
+
+TOOL_SEARCH = "tool_search"
+CODEMODE = "codemode"
+# The MCP tools' extension on the ordinary routes: in the ``pipy.``
+# namespace with ``pipy.builtin``, apart from a workspace extension ``mcp``.
+MCP_EXTENSION = "pipy.mcp"
+
+
+@dataclass
+class OrdinaryCatalog:
+    """The bound catalog and the host that keeps its tools alive.
+
+    ``tools`` are the built-in registrations (``None``: all seven, as DE44i
+    binds them), ``host.agent`` the extension and MCP tools, ``declared``
+    the ports the ordinary system prompt lists, ``settings`` the settings
+    it was bound under (a route's provider profile reads the same ones).
+    ``close`` after the product session closed (idempotent)."""
+
+    tools: dict[str, ToolRegistration] | None
+    host: HostAgent = field(default_factory=HostAgent)
+    declared: dict[str, ToolPort] = field(default_factory=dict)
+    settings: SettingsManager | None = None
+
+    @property
+    def agent(self) -> AgentSource | None:
+        return self.host.agent
+
+    def close(self) -> None:
+        self.host.close()
+
+
+def _refuse(capability: str, action: str, suffix: str) -> Exception:
+    from pipy_harness.product_durable import DurableOrdinaryUnsupported
+
+    return DurableOrdinaryUnsupported(capability, f"{action}, {suffix}")
+
+
+def cli_catalog(
+    args: Any,
+    settings: SettingsManager,
+    workspace: Path,
+    suffix: str,
+    *,
+    notify: Callable[[str], None] | None = None,
+) -> OrdinaryCatalog:
+    """The catalog of an ordinary command line (print, JSON, RPC, TUI):
+    its tool flags as the ordinary command parses them (an invalid
+    combination raises its ordinary ``ValueError``), its resource flags
+    (``-e``, ``-ne``, ``--no-mcp``, extension flags) and ``settings``."""
+    from pipy_harness.cli import (
+        _resource_options_from_args,
+        _tool_filter_options_from_args,
+    )
+
+    catalog = bind_catalog(
+        workspace,
+        settings,
+        _tool_filter_options_from_args(args),
+        _resource_options_from_args(args),
+        suffix,
+        notify=notify,
+        offer_tool_search=True,
+    )
+    catalog.settings = settings
+    return catalog
+
+
+def bind_catalog(
+    workspace: Path,
+    settings: SettingsManager,
+    options: ToolFilterOptions,
+    resources: RuntimeResourceOptions,
+    suffix: str,
+    *,
+    builtins: Mapping[str, ToolRegistration] | None = None,
+    mcp: bool | None = None,
+    mcp_options: McpOptions | None = None,
+    notify: Callable[[str], None] | None = None,
+    offer_tool_search: bool,
+) -> OrdinaryCatalog:
+    """Activate the extensions and start the MCP servers the ordinary
+    session would, and bind the tools its selection offers.
+
+    ``builtins`` are the built-in registrations (``None``: the production
+    tools, whose selection reads ``defaultTools`` as the ordinary one does;
+    a mapping is the SDK caller's, taken as given). ``mcp`` overrides
+    whether MCP starts (the SDK's ``mcp`` argument). ``offer_tool_search``
+    says whether the ordinary session offers ``tool_search``."""
+    if _wants_codemode(options, settings, builtins):
+        raise _refuse(
+            "codemode",
+            "drop codemode from --tools and the defaultTools setting "
+            "(durable code mode waits for DE36)",
+            suffix,
+        )
+    registrations = dict(builtin_registrations() if builtins is None else builtins)
+    if options.no_tools:
+        # Nothing is registered: the extensions still activate (their hooks
+        # refuse below), no MCP server starts.
+        mcp = False
+    select = _Selector(
+        workspace,
+        settings,
+        options,
+        resources,
+        registrations,
+        builtins is None,
+        offer_tool_search,
+        suffix,
+    )
+    host = open_host_agent(
+        workspace,
+        settings,
+        mcp_options=mcp_options,
+        notify=notify,
+        resources=resources,
+        mcp=mcp,
+        select=select,
+        builtins=select.builtins,
+        sections=(system_prompt_section(),),
+        # The ordinary session reserves its own tools' names (the SDK
+        # caller's included) against extension tools.
+        reserved=tuple(registrations),
+        mcp_extension=MCP_EXTENSION,
+    )
+    try:
+        _refuse_hooks(host, suffix)
+        tools = select.builtins(None)
+        ports: dict[str, ToolPort] = {n: r.port for n, r in tools.items()}
+        if host.agent is not None:
+            for _, tool in host.agent.registry.snapshot().tools():
+                if _direct(tool) and tool.name in select.declared:
+                    ports.setdefault(tool.name, _port(tool))
+        full = builtins is None and tools.keys() == registrations.keys()
+        return OrdinaryCatalog(None if full else tools, host, ports)
+    except BaseException:
+        host.close()
+        raise
+
+
+class _Selector:
+    """The host's ``select``: the ordinary selection over the tools the
+    host found (``open_host_agent`` calls it once, also without any)."""
+
+    def __init__(
+        self,
+        workspace: Path,
+        settings: SettingsManager,
+        options: ToolFilterOptions,
+        resources: RuntimeResourceOptions,
+        registrations: dict[str, ToolRegistration],
+        production: bool,
+        offer_tool_search: bool,
+        suffix: str,
+    ) -> None:
+        self._inputs = (workspace, settings, options, resources)
+        self._suffix = suffix
+        self._registrations = registrations
+        self._production = production
+        self._offer_tool_search = offer_tool_search
+        self.declared: frozenset[str] = frozenset()
+
+    def __call__(
+        self,
+        groups: list[tuple[str, tuple[DurableTool, ...]]],
+        offer: McpOffer,
+    ) -> tuple[frozenset[str], bool | None]:
+        workspace, settings, options, resources = self._inputs
+        found = (*[t for _, tools in groups for t in tools], *offer.tools)
+        owned = {name: r.port for name, r in self._registrations.items()}
+        # Every extension tool, ``hidden`` ones included: in the ordinary
+        # composition each owns its name against the built-in optional
+        # tools and the MCP tools.
+        extension_ports = {
+            **offer.hidden_ports,
+            **{t.name: _port(t) for _, tools in groups for t in tools},
+        }
+        others = owned.keys() | extension_ports.keys()
+        if (
+            self._offer_tool_search
+            and CODEMODE in offer.exposures
+            and offer.auto_enable_codemode
+            and CODEMODE not in others
+            and _codemode_eligible(settings, options, resources)
+        ):
+            # The ordinary MCP discovery registers and activates the
+            # built-in code mode for this server (when its runtime is
+            # available, which is not probed here).
+            raise _refuse(
+                "codemode",
+                "a configured MCP server exposes tools through code mode, which "
+                "the ordinary session activates (autoEnableCodemode); set "
+                "autoEnableCodemode to false or exclude codemode with "
+                "--exclude-tools (durable code mode waits for DE36)",
+                self._suffix,
+            )
+        declared, loadable, kept = _ordinary_selection(
+            workspace,
+            settings,
+            options,
+            resources,
+            owned,
+            self._production,
+            extension_ports,
+            {**{t.name: _port(t) for t in offer.tools}, **offer.resource_ports},
+            self._offer_tool_search,
+            offer.exposures,
+        )
+        # The built-in ``tool_search`` as the ordinary selection decides:
+        # bound when it declares it and no other tool owns the name (a
+        # caller's or extension's ``tool_search`` is its own tool, which
+        # reaches nothing).
+        search = TOOL_SEARCH in declared and TOOL_SEARCH not in others
+        if not search:
+            loadable = frozenset()
+        reaching = sorted(
+            name
+            for name, port in extension_ports.items()
+            if name in kept
+            and name not in offer.hidden_ports
+            and (
+                port.definition.reaches_tools is not None
+                or port.definition.prepare_loadout is not None
+            )
+        )
+        if reaching:
+            # A tool that reaches or presents other tools (an extension's
+            # ``codemode`` or ``tool_search``): the ordinary session may
+            # declare or activate it, durable execution cannot run it.
+            raise _refuse(
+                "reaching_tools",
+                "extension tools that reach other tools ("
+                + ", ".join(reaching)
+                + ") cannot run in a durable session yet; exclude them with "
+                "--exclude-tools",
+                self._suffix,
+            )
+        early = sorted(t.name for t in found if t.deferred and t.name in declared)
+        if early:
+            # The ordinary session declares a deferred tool the selection
+            # names from the start; the durable binding offers it only after
+            # ``tool_search`` loaded it.
+            raise _refuse(
+                "deferred_tools",
+                "a selection that names deferred tools ("
+                + ", ".join(early)
+                + ") declares them from the start, which a durable session "
+                "cannot yet; leave them to tool_search",
+                self._suffix,
+            )
+        reachable = declared | loadable
+        if {n for n in offer.resource_ports if n in reachable and n not in others}:
+            # The ordinary session offers them; the durable binding has no
+            # registry form for them, so dropping them would change the
+            # offer silently.
+            raise _refuse(
+                "mcp_resources",
+                "exclude list_mcp_resources, list_mcp_resource_templates and "
+                "read_mcp_resource with --exclude-tools, or disable the "
+                "server's resources (MCP resource tools are not bound)",
+                self._suffix,
+            )
+        # A tool the model calls directly is kept when declared, one
+        # ``tool_search`` can load when the binding can load it too (a
+        # deferred tool); a code-mode tool it could load refuses, since the
+        # binding has no search route for it.
+        reached = {
+            t.name
+            for t in found
+            if (t.name in declared if _direct(t) else t.deferred and t.name in loadable)
+        }
+        unreached = loadable - reached - owned.keys()
+        if unreached:
+            raise _refuse(
+                "codemode",
+                "tool_search could load code-mode tools ("
+                + ", ".join(sorted(unreached))
+                + "), which a durable session cannot bind yet; exclude them "
+                "with --exclude-tools (durable code mode waits for DE36)",
+                self._suffix,
+            )
+        self.declared = declared
+        return frozenset(reached), search
+
+    def builtins(self, _kept: frozenset[str] | None) -> dict[str, ToolRegistration]:
+        """The selected built-in registrations, in the ordinary order."""
+        return {n: r for n, r in self._registrations.items() if n in self.declared}
+
+
+SYSTEM_SECTION = "pipy-system-prompt"
+
+
+def system_prompt_section() -> PromptSection:
+    """The ordinary system prompt as the agent's first section, untagged.
+
+    With an agent the durable generation sends no system prompt of the
+    request template's, only the agent's sections (Pi). The section renders
+    the system prompt of the store's current request template, which the
+    creating route composed as the ordinary session does (DE44d), so a
+    reopened store keeps the prompt it was created with."""
+    from pipy_harness.native.durable.canonical_codec import decode_canonical
+    from pipy_harness.native.durable.prompt import PromptInput
+    from pipy_harness.native.durable.recovery_catalog import HEADER
+
+    async def render(prompt: PromptInput) -> str | None:
+        found = await prompt.read.asnapshot(HEADER)
+        if found is None:
+            return None
+        value = cast("dict[str, Any]", found.value.thaw())
+        template = cast(
+            "AgentProviderRequestSnapshot", decode_canonical(value["template"])
+        )
+        return template.request.system_prompt or None
+
+    return PromptSection(SYSTEM_SECTION, render, tag=False)
+
+
+def _port(tool: DurableTool) -> ToolPort:
+    """The port the host adapted (its own declaration, with its exposure)."""
+    registration = tool.registration
+    shown = registration.port
+    return getattr(shown, "port", shown)  # type: ignore[no-any-return]
+
+
+def _direct(tool: DurableTool) -> bool:
+    """Whether the model calls the tool without ``tool_search``."""
+    return not tool.deferred and (tool.callers is None or "model" in tool.callers)
+
+
+def _wants_codemode(
+    options: ToolFilterOptions,
+    settings: SettingsManager,
+    builtins: Mapping[str, ToolRegistration] | None,
+) -> bool:
+    """Whether the ordinary selection names ``codemode`` (in the allowlist,
+    the default selection or a modifier) without excluding it."""
+    from pipy_harness.native.tool_capabilities import apply_tool_modifiers
+
+    if options.no_tools or options.excludes("codemode"):
+        return False
+    if options.allow:
+        # Named, not matched: a pattern such as ``*`` binds the other tools
+        # (the ordinary session declares code mode only when its runtime is
+        # available, which a durable session does not bind).
+        return "codemode" in options.allow
+    configured = (
+        settings.get_default_tools()
+        if builtins is None and not options.no_builtin_tools
+        else None
+    )
+    selected = apply_tool_modifiers(configured or (), options.modifiers)
+    return "codemode" in selected
+
+
+def _codemode_eligible(
+    settings: SettingsManager,
+    options: ToolFilterOptions,
+    resources: RuntimeResourceOptions,
+) -> bool:
+    """Whether the ordinary ``pipy`` session could register its built-in
+    ``codemode`` (the ``codemode`` built-in extension is on and the filters
+    keep it), decided without the runtime probe."""
+    from pipy_harness.native.tool_capabilities import _filters_keep_codemode
+
+    enabled = resources.builtin_extension_enabled(
+        CODEMODE, configured=settings.builtin_extension_enabled(CODEMODE)
+    )
+    return enabled and _filters_keep_codemode(options)
+
+
+def _ordinary_selection(
+    workspace: Path,
+    settings: SettingsManager,
+    options: ToolFilterOptions,
+    resources: RuntimeResourceOptions,
+    builtin_ports: Mapping[str, ToolPort],
+    production: bool,
+    extension_ports: Mapping[str, ToolPort],
+    mcp_ports: Mapping[str, ToolPort],
+    offer_tool_search: bool,
+    exposures: frozenset[str],
+) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
+    """The names the ordinary session declares, those its ``tool_search``
+    may load (``loadable_tools``) and those its filters keep registered, from its own capability composition after
+    its MCP discovery (Pi ``ensureDiscoveryActive``) activated
+    ``tool_search`` for deferred tools. Code mode is not offered to it (the
+    caller decides it without the probe a registration would run)."""
+    from pipy_harness.native.mcp.discovery import McpDiscovery
+    from pipy_harness.native.tool_capabilities import (
+        NativeToolCapabilities,
+        _kept_names,
+    )
+    from pipy_harness.native.tools.registry import ProductionToolRegistry
+
+    registry: dict[str, ToolPort] = (
+        ProductionToolRegistry(builtin_ports) if production else dict(builtin_ports)
+    )
+    capabilities = NativeToolCapabilities(
+        registry,
+        {},
+        workspace_root=workspace,
+        filter_options=options,
+        cancel_join_timeout_seconds=1.0,
+        default_tools=settings.get_default_tools,
+        optional_builtins=frozenset({TOOL_SEARCH})
+        if offer_tool_search
+        else frozenset(),
+        builtin_extension_enabled=lambda name: resources.builtin_extension_enabled(
+            name, configured=settings.builtin_extension_enabled(name)
+        ),
+    )
+    capabilities.publish(capabilities.prepare_extensions(extension_ports))
+    capabilities.publish_mcp_tools(mcp_ports)
+    McpDiscovery(
+        configured_exposures=lambda: exposures - {CODEMODE},
+        auto_enable_codemode=False,
+        tools=capabilities,
+        notify=lambda _level, _message: None,
+    ).ensure_active()
+    return (
+        frozenset(capabilities.declared_tool_names()),
+        frozenset(d.name for d in capabilities.loadable_tools()),
+        frozenset(_kept_names(capabilities.state)),
+    )
+
+
+def _refuse_hooks(host: HostAgent, suffix: str) -> None:
+    """An activated extension with hooks: the durable hosts take only its
+    tools, so its hooks would silently not run."""
+    runtime = host._runtime
+    if runtime is None:
+        return
+    hooks = (
+        runtime.tool_call_hooks,
+        runtime.input_hooks,
+        runtime.before_agent_start_hooks,
+        runtime.tool_result_hooks,
+        runtime.user_bash_hooks,
+        runtime.before_provider_headers_hooks,
+        runtime.before_provider_request_hooks,
+        runtime.session_before_switch_hooks,
+        runtime.session_before_fork_hooks,
+        runtime.session_before_compact_hooks,
+        runtime.session_before_tree_hooks,
+        *runtime.lifecycle_hooks.values(),
+    )
+    if any(hooks):
+        raise _refuse(
+            "extension_hooks",
+            "pass -ne or disable the extensions that register event hooks "
+            "(a durable session binds extension tools only; hooks wait for "
+            "DE36)",
+            suffix,
+        )
+
+
+__all__ = ["OrdinaryCatalog", "bind_catalog", "cli_catalog"]

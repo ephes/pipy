@@ -129,7 +129,7 @@ def use_wire(wire, root: Path) -> list:
     """Every profile the route builds is the fixture profile on ``wire``."""
     built = []
 
-    def build(command):
+    def build(command, settings=None):
         built.append(command)
         return profile(root, wire)
 
@@ -246,7 +246,7 @@ def test_the_cli_routes_a_durable_selection_to_the_durable_server(
     monkeypatch.setenv(ENV, "1")
     wire = TextWire()
     monkeypatch.setattr(
-        durable_cli, "build_profile", lambda _c: profile(tmp_path, wire)
+        durable_cli, "build_profile", lambda *_a: profile(tmp_path, wire)
     )
     lines = json.dumps({"id": "p", "type": "prompt", "message": "ROOT"}) + "\n"
     monkeypatch.setattr(sys, "stdin", io.StringIO(lines))
@@ -346,12 +346,9 @@ def test_a_new_store_reopens_durably_under_the_legacy_policy(
 @pytest.mark.parametrize(
     ("argv", "capability"),
     [
-        # DE44i: the built-in tools are bound; other selections refuse.
-        ((*BASE, "--tools", "read"), "tools"),
-        ((*TOOLS, "--exclude-tools", "bash"), "tools"),
-        ((*TOOLS, "--tools", ""), "tools"),
-        ((*TOOLS, "--tools", "read,+write"), "tools"),
-        ((*BASE, "--no-builtin-tools"), "tools"),
+        # DE44l: tool selections bind the ordinary catalog
+        # (test_ordinary_extension_catalog.py); code mode is not bound.
+        ((*TOOLS, "--tools", "read,codemode"), "codemode"),
         ((*TOOLS, "--tool-budget", "10"), "tool_budget"),
         (("--mode", "rpc", "--no-tools"), "provider"),
         (
@@ -369,15 +366,12 @@ def test_a_new_store_reopens_durably_under_the_legacy_policy(
         ((*BASE, "--api-key", "k"), "api_key"),
         ((*BASE, "--system-prompt", "x"), "system_prompt"),
         ((*BASE, "--append-system-prompt", "x"), "system_prompt"),
-        ((*BASE, "-e", "ext.py"), "resources"),
         ((*BASE, "--skill", "s"), "resources"),
         ((*BASE, "--prompt-template", "t"), "resources"),
         ((*BASE, "--models", "gpt*"), "models"),
         ((*BASE, "--thinking", "bogus"), "thinking"),
         ((*BASE, "-a"), "trust"),
         ((*BASE, "--no-approve"), "trust"),
-        # An extension flag's value parses as the positional prompt.
-        ((*BASE, "--ext-flag", "value"), "resources"),
     ],
 )
 @pytest.mark.parametrize("flags", [(), ("--no-session",)])

@@ -23,6 +23,7 @@ from typing import Any
 from .agent.messages import AgentAssistantMessage, AgentUserMessage
 from .agent.request import AgentProviderRequestSnapshot
 from .durable.canonical_codec import decode_canonical, encode_canonical
+from .durable.generation_agent import AgentSource
 from .durable.inbox import INBOX
 from .durable.inspection_read import entries, peek_document, tasks
 from .durable.legacy_import import CHILD_KIND
@@ -176,10 +177,12 @@ def publish(
     system_prompt: str = "",
     name: str | None = None,
     branch: Branch | None = None,
+    agent: AgentSource | None = None,
 ) -> None:
     """Snapshot an unopened fork source or use a branch from its writer.
 
-    The child binds ``tools`` (``None``: the built-in tools) and stores
+    The child binds ``tools`` (``None``: the built-in tools) and the
+    extension and MCP tools of ``agent`` (DE44l), and stores
     the branch's tool stops, or the ordinary ones without a branch or when
     the branch's parent has none (see the module docstring)."""
     if selection.source is not None:
@@ -204,6 +207,7 @@ def publish(
         request_template=template,
         system_prompt=system_prompt,
         initialize=initialize,
+        agent=agent,
     )
 
 
@@ -219,7 +223,11 @@ def publish_startup(
     prompt: str,
     name: str | None,
     tools: Mapping[str, ToolRegistration] | None,
+    agent: AgentSource | None = None,
 ) -> None:
     """A startup ``new`` or ``--fork`` store: the CLI's tools and system
-    prompt (the template advertises the tools, DE44i)."""
-    publish(selection, profile, tools=tools, system_prompt=prompt, name=name)
+    prompt (the template advertises the tools, DE44i), with the extension
+    and MCP tools of ``agent`` (DE44l)."""
+    publish(
+        selection, profile, tools=tools, system_prompt=prompt, name=name, agent=agent
+    )

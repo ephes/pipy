@@ -10,17 +10,21 @@ server (``DurableRpcServer``): the same framing, committed events with
 and startup recovery as ``pipy durable rpc``. A JSONL tree or no session
 returns ``None``: the ordinary server runs unchanged.
 
-Tools (DE44i): the route binds the seven built-in tools (``--no-tools``:
-none) and a store it creates keeps the ordinary loop's tool stops; another
-tool selection and a ``--tool-budget`` other than 50 refuse
-``tools``/``tool_budget`` (``headless_durable.bound_tools``).
+Tools (DE44i, DE44l): the route binds the ordinary catalog
+(``ordinary_catalog.cli_catalog``: the built-in tools and the tools of the
+extensions and MCP servers the command line activates, narrowed by the tool
+flags and ``defaultTools``), and a store it creates keeps the ordinary
+loop's tool stops; a ``--tool-budget`` other than 50 refuses
+``tool_budget``. The extensions and MCP servers are closed when the server
+ends.
 
 What the durable route cannot bind yet is refused by name before any store
 write (:class:`DurableOrdinaryUnsupported`, as the DE44c SDK refuses):
 a provider other than an explicit
 catalog ``--native-provider``/``--native-model``, ``--api-key``, system
 prompt flags, ``--no-context-files`` on an existing store, ``--approve`` and
-``--no-approve``, explicit resources and extension flags,
+``--no-approve``, skill, prompt-template and theme flags, ``codemode`` in
+the tool selection, extensions with event hooks,
 ``--models`` and an invalid ``--thinking``. Inputs whose text needs commands or file references answer
 ``unsupported: <capability>``, unless their request ID is already
 committed (a resend is answered with its submission). Limits are listed in the DE44 work order.
@@ -66,6 +70,8 @@ from pipy_harness.product_durable import (
 )
 
 if TYPE_CHECKING:
+    from pipy_harness.ordinary_catalog import OrdinaryCatalog
+
     from .native.durable.completed_values import CompletedSnapshot
     from .native.durable.reports import OnReport
     from .ordinary_session_transition import Operation
@@ -161,14 +167,8 @@ _UNBOUND: tuple[tuple[str, Callable[[Any, Selection], object], str], ...] = (
     ),
     (
         "resources",
-        lambda a, _s: (
-            a.extensions
-            or a.skills
-            or a.prompt_templates
-            or a.themes
-            or a.extension_flag_tokens
-        ),
-        "omit resource and extension flags (extensions, skills and prompt "
+        lambda a, _s: a.skills or a.prompt_templates or a.themes,
+        "omit skill, prompt-template and theme flags (skills and prompt "
         "templates wait for DE36-DE38)",
     ),
     ("models", lambda a, _s: a.scoped_models is not None, "omit --models"),
@@ -203,14 +203,23 @@ def _check_flags(args: Any, selection: Selection) -> DurableCommand:
     )
 
 
-def _tools(args: Any, command: DurableCommand) -> dict[str, ToolRegistration] | None:
-    """The ordinary binding's tools (DE44i), checked against the workspace
-    settings ``pipy durable rpc`` reads (``defaultTools``)."""
-    from pipy_harness import durable_cli, headless_durable
+def _catalog(
+    args: Any,
+    command: DurableCommand,
+    suffix: str,
+    notify: Callable[[str], None],
+) -> OrdinaryCatalog:
+    """The ordinary catalog (DE44i, DE44l) under the settings and project
+    trust the ordinary RPC startup resolves (``defaultTools``,
+    ``extensions``, a global extension's ``project_trust`` decision)."""
+    from pipy_harness import headless_durable
+    from pipy_harness.ordinary_catalog import cli_catalog
 
     headless_durable._check_tool_budget(args)
-    settings = durable_cli.workspace_settings(command, dict(os.environ))
-    return headless_durable.bound_tools(args, settings)
+    assert command.workspace is not None
+    workspace = command.workspace.resolve()
+    settings = headless_durable._settings(args, workspace, "rpc")
+    return cli_catalog(args, settings, workspace, suffix, notify=notify)
 
 
 def _admit(content: str) -> str | None:
@@ -233,7 +242,6 @@ def run_if_durable(
         return None
     # Named refusals first: an extension flag's value parses as the prompt.
     command = _check_flags(args, selection)
-    tools = _tools(args, command)
     if args.prompt is not None:
         raise ValueError(
             "--mode rpc does not accept a positional prompt; send a "
@@ -247,8 +255,42 @@ def run_if_durable(
         errors.write(f"pipy: {line}\n")
         errors.flush()
 
+    catalog = _catalog(
+        args, command, _OPEN if selection.action == "open" else _CREATE, notice
+    )
+    try:
+        return _serve(
+            args,
+            selection,
+            command,
+            catalog,
+            notice,
+            load_context_files,
+            no_skills,
+            stdin=stdin,
+            stdout_buffer=stdout_buffer,
+            errors=errors,
+        )
+    finally:
+        catalog.close()
+
+
+def _serve(
+    args: Any,
+    selection: Selection,
+    command: DurableCommand,
+    catalog: OrdinaryCatalog,
+    notice: Callable[[str], None],
+    load_context_files: bool,
+    no_skills: bool,
+    *,
+    stdin: TextIO | None,
+    stdout_buffer: BinaryIO | None,
+    errors: TextIO,
+) -> int:
+    tools, agent = catalog.tools, catalog.agent
     # DE39f: each report is one content-free line among the diagnostics.
-    on_report = report_sink(notice)
+    on_report = report_sink(notice, None if agent is None else agent.registry)
 
     async def open_product() -> DurableProductSession:
         # Imported lazily: the provider catalog is only built for a run.
@@ -257,7 +299,8 @@ def run_if_durable(
         from .native.session_children import publish_startup
         from .ordinary_session_transition import named
 
-        profile = durable_cli.build_profile(command)
+        # The settings the catalog was bound under: one trust decision.
+        profile = durable_cli.build_profile(command, catalog.settings)
         workspace = selection.workspace
         if selection.kind == "memory":
             memory = await create_memory_product_session(
@@ -270,19 +313,32 @@ def run_if_durable(
                     load_context_files,
                     tools=tools,
                     no_skills=no_skills,
+                    declared=catalog.declared,
                 ),
                 on_report=on_report,
                 tool_stops=True,
+                agent=agent,
             )
             return await named(memory, args.session_name)
         assert selection.path is not None
         binding = selection.binding
         if selection.action in ("new", "fork"):
             prompt = ordinary_system_prompt(
-                workspace, profile, load_context_files, tools=tools, no_skills=no_skills
+                workspace,
+                profile,
+                load_context_files,
+                tools=tools,
+                no_skills=no_skills,
+                declared=catalog.declared,
             )
             await asyncio.to_thread(
-                publish_startup, selection, profile, prompt, args.session_name, tools
+                publish_startup,
+                selection,
+                profile,
+                prompt,
+                args.session_name,
+                tools,
+                agent,
             )
             binding = (selection.session_id, None)
         try:
@@ -292,6 +348,7 @@ def run_if_durable(
                 workspace=workspace,
                 profile=profile,
                 tools=tools,
+                agent=agent,
                 expected_binding=binding,
                 require_bound_tools=True,
             )
