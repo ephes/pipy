@@ -1459,6 +1459,7 @@ def test_activation_producer_and_cleanup_reporting_inventories() -> None:
         ),
     }
     assert cleanup_reporters == {
+        ("headless_durable.py", "resolved_settings"),
         ("native/extension_hooks.py", "_activate_workspace_extensions"),
         (
             "native/extension_provider_catalog.py",
