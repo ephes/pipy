@@ -1090,47 +1090,72 @@ def test_a_call_already_cancelled_sends_nothing_through_the_port(tmp_path):
 # -- review round 1 ------------------------------------------------------------------
 
 
-def test_a_successful_answer_that_echoes_a_credential_is_scrubbed(tmp_path):
-    """Review round 1: a provider could put the key or a configured header
-    value into an answer's text or keys; neither reaches the result."""
-    providers = {"openrouter": {"headers": {"X-Pin": "a1b2"}}}
-    answers = {
-        **WIRE_ANSWERS,
-        "category": {
-            "type": "choice",
-            "choice": f"success {KEY}",
-            "probabilities": {KEY: 0.9, "a1b2": 0.1},
-            "confidence": 0.8,
-        },
-    }
-    h = host(tmp_path, ok({"answers": answers}), providers=providers)
-    result = classify(h).structured_output
-    assert result["stopReason"] == "stop"
-    assert MARK not in json.dumps(result)
-    assert result["answers"]["category"]["choice"] == "success [REDACTED]"
-    assert set(result["answers"]["category"]["probabilities"]) == {"[REDACTED]"}
-
-
-def test_short_header_values_and_a_credential_at_the_cut_are_scrubbed(tmp_path):
-    """Review round 1: a short configured header value standing alone is
-    scrubbed too, and the body is scrubbed before it is cut, so no prefix
-    of a credential survives at the 4000-character boundary."""
-    providers = {"openrouter": {"headers": {"X-Pin": "a1b2"}}}
-    echo = (f"bad {KEY} pin a1b2 online").encode()
-    h = host(tmp_path, OperationReply(400, echo), providers=providers)
-    message = classify(h).structured_output["errorMessage"]
-    assert KEY[:6] not in message
-    assert " a1b2 " not in message
-    assert "pin [REDACTED] online" in message
-    root = tmp_path / "cut"
-    root.mkdir()
-    cut = ("y" * 3995 + KEY).encode()
-    message = classify(host(root, OperationReply(500, cut))).structured_output[
-        "errorMessage"
+def test_a_successful_answer_that_echoes_a_credential_is_an_error(tmp_path):
+    """Review rounds 1 and 2: a provider could put the key or a configured
+    header value into an answer's text or keys; the reply is refused whole
+    (nothing is rewritten), its billed usage kept."""
+    providers = {"openrouter": {"headers": {"X-Tenant": f"{MARK}-tenant"}}}
+    echoes = [
+        {"choice": f"success {KEY}"},
+        {"probabilities": {f"{MARK}-tenant": 0.9, "failure": 0.1}},
     ]
-    assert KEY[:4] not in message
-    # Only the marker is cut, never a credential prefix.
-    assert message.endswith("y[REDA... [truncated 5 chars]")
+    for index, change in enumerate(echoes):
+        root = tmp_path / str(index)
+        root.mkdir()
+        answers = {
+            **WIRE_ANSWERS,
+            "category": {**WIRE_ANSWERS["category"], **change},
+        }
+        reply = ok(
+            {"answers": answers, "usage": {"input_tokens": 3, "output_tokens": 1}}
+        )
+        result = classify(host(root, reply, providers=providers)).structured_output
+        assert result["stopReason"] == "error"
+        assert result["errorMessage"] == (
+            "System One API returned a reply that echoes a request credential"
+        )
+        assert result["answers"] == {}
+        assert result["usage"]["input"] == 3
+        assert MARK not in json.dumps(result)
+
+
+def test_an_echoed_credential_withholds_the_error_body_in_any_spelling(tmp_path):
+    """Review rounds 1 and 2: the key at the 4000-character cut, a header
+    value echoed JSON-escaped (quote, backslash, non-ASCII) or with ``\\/``
+    escapes, and a short API key inside a longer word: the body is withheld
+    whole, so no prefix or escaped copy survives."""
+    tricky = f'{MARK}"q\\b/ü'
+    providers = {"openrouter": {"headers": {"X-Tenant": tricky}}}
+    bodies = [
+        ("y" * 3995 + KEY).encode(),
+        json.dumps({"error": f"tenant {tricky}"}).encode(),
+        json.dumps({"error": f"tenant {tricky}"}, ensure_ascii=False).encode(),
+        json.dumps({"error": f"tenant {tricky}"}).replace("/", "\\/").encode(),
+    ]
+    for index, body in enumerate(bodies):
+        root = tmp_path / str(index)
+        root.mkdir()
+        h = host(root, OperationReply(400, body), providers=providers)
+        message = classify(h).structured_output["errorMessage"]
+        assert message == (
+            "System One API error (400): response body withheld, it echoes a "
+            "request credential"
+        ), (index, message)
+    short = tmp_path / "short"
+    short.mkdir()
+    h = host(short, OperationReply(500, b"bad token xk7y"), key="k7")
+    assert "k7" not in classify(h).structured_output["errorMessage"]
+    # A short header value is no credential: ordinary text stays readable.
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    h = host(
+        plain,
+        OperationReply(503, b"service is on fire"),
+        providers={"openrouter": {"headers": {"X-Flag": "on"}}},
+    )
+    assert classify(h).structured_output["errorMessage"] == (
+        "System One API error (503): service is on fire"
+    )
 
 
 def test_a_configured_base_url_moves_the_endpoint_with_its_credentials(tmp_path):
@@ -1205,4 +1230,51 @@ def test_a_malformed_location_is_still_a_refused_redirect():
     ):
         result = real(base).classify(served_row(base), CONTEXT, ModelCallOptions())
     assert result["errorMessage"] == "System One API error (302): redirect refused"
+    assert len(seen) == 1
+
+
+# -- review round 2 ------------------------------------------------------------------
+
+
+def test_the_endpoint_and_its_credentials_come_from_one_config_snapshot(tmp_path):
+    """Review round 2: the catalog publishes its config and the derived
+    request configs one after the other; a call that lands between them
+    must not pair one entry's endpoint with another entry's key."""
+    providers = {
+        "openrouter": {
+            "baseUrl": "https://gateway.example/v1",
+            "apiKey": f"{MARK}-gateway-key",
+        }
+    }
+    h = host(tmp_path, key=None, providers=providers)
+    # Mid-reload: the derived request configs already name another key.
+    from pipy_harness.native.models_json import ProviderRequestConfig
+
+    h.state.catalog.provider_request_configs = {
+        "openrouter": ProviderRequestConfig(api_key=f"{MARK}-other-key")
+    }
+    classify(h)
+    (sent,) = h.http.sent
+    assert sent.url == "https://gateway.example/v1/systemone"
+    assert sent.header("Authorization") == f"Bearer {MARK}-gateway-key"
+
+
+def test_a_stalled_error_body_reports_the_timeout():
+    """Review round 2: a 500 whose body never comes is the timeout, not a
+    bare status."""
+    release = threading.Event()
+
+    def stall(handler: http.server.BaseHTTPRequestHandler, _seen: list[Seen]) -> None:
+        handler.send_response(500)
+        handler.send_header("Content-Length", "100")
+        handler.end_headers()
+        handler.wfile.flush()
+        release.wait(10)
+
+    with server(stall) as (base, seen):
+        transport = replace(real(base), timeout_seconds=0.5)
+        result = transport.classify(served_row(base), CONTEXT, ModelCallOptions())
+        release.set()
+    assert result["stopReason"] == "error"
+    assert result["errorMessage"] == "Request timed out after 500ms"
     assert len(seen) == 1

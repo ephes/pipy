@@ -27,8 +27,9 @@ OpenRouter detected by provider id or host), ``src/api/system-one-shared.ts``
   redirect refused``.
 - Every failure is an error result (``aborted`` once the call's ``cancel``
   is set), with Pi's texts. No resolved credential value (the key or a
-  configured header's value) appears in any result: a provider body or
-  answer that echoes one has it replaced by ``[REDACTED]``.
+  configured header's value) appears in any result: a provider error body
+  that echoes one is withheld, a successful reply that echoes one is an
+  error.
 
 Declared differences: no retry (Pi ``postClassifierRequest`` retries
 twice); a 300-second socket timeout per operation (Pi sets none); a token count must be a whole number (Pi keeps any positive
@@ -41,7 +42,6 @@ from __future__ import annotations
 
 import json
 import math
-import re
 import sys
 import time
 from collections.abc import Callable, Mapping
@@ -76,10 +76,11 @@ DATA_URL_TYPES: Final = frozenset({"image/png", "image/jpeg", "image/webp"})
 IMAGE_INPUTS: Final = frozenset({"assets", "images", "state-image-urls"})
 ABORTED_MESSAGE: Final = "This operation was aborted"
 REDACTED: Final = "[REDACTED]"
-# A credential value shorter than this is scrubbed only where it stands
-# alone (not inside a longer word), so short header values such as ``on``
-# do not mangle ordinary text; longer ones are scrubbed wherever they occur.
-_SHORT_SECRET_LENGTH: Final = 8
+# A configured or model header value counts as a credential from this
+# length; shorter ones (``on``, ``true``) would match ordinary text. The
+# API key always counts (review round 2).
+_HEADER_SECRET_LENGTH: Final = 8
+ECHO_MESSAGE: Final = f"{LABEL} returned a reply that echoes a request credential"
 # The default per-operation socket timeout: Pi sets none, but a connect or
 # TLS handshake that stalls before the socket is registered for
 # cancellation would otherwise hold the paid call forever (declared
@@ -145,11 +146,11 @@ class SystemOneClassifier:
             usage = _usage(result.get("usage"), model.cost)
             if usage is not None:
                 output["usage"] = usage
-            # A provider could echo a credential into an answer's text or
-            # keys; none may reach the durable result (review round 1).
-            output["answers"] = _scrubbed_value(
-                _answers(result.get("answers"), context), secrets
-            )
+            # A reply that echoes a credential in any form is refused whole,
+            # so none reaches the durable result (review rounds 1 and 2).
+            if _echoes(reply.body, secrets):
+                raise _Failure(ECHO_MESSAGE)
+            output["answers"] = _answers(result.get("answers"), context)
             return output
         except Exception as error:  # noqa: BLE001 - Pi: classify never rejects
             cancelled = options.cancel is not None and options.cancel.is_set()
@@ -319,43 +320,64 @@ def _merge(*sources: Mapping[str, str]) -> dict[str, str]:
 
 
 def _secrets(resolved: ResolvedRequestAuth) -> list[str]:
-    """The resolved key and every configured or model header value."""
+    """The resolved key and every configured or model header value of
+    :data:`_HEADER_SECRET_LENGTH` characters or more."""
 
-    values = [resolved.api_key or ""]
-    values.extend(resolved.headers.values())
-    values.extend(resolved.configured_headers.values())
-    return [value for value in set(values) if value.strip()]
+    found = {
+        value
+        for value in (*resolved.headers.values(), *resolved.configured_headers.values())
+        if len(value) >= _HEADER_SECRET_LENGTH
+    }
+    if resolved.api_key:
+        found.add(resolved.api_key)
+    return list(found)
 
 
 def _scrubbed(text: str, secrets: list[str]) -> str:
+    """The last guard on an error text: every credential replaced."""
+
     # Longest first, so a value containing another is replaced whole.
     for secret in sorted(set(secrets), key=len, reverse=True):
-        if len(secret) >= _SHORT_SECRET_LENGTH:
-            text = text.replace(secret, REDACTED)
-        else:
-            text = re.sub(
-                rf"(?<![0-9A-Za-z]){re.escape(secret)}(?![0-9A-Za-z])",
-                REDACTED,
-                text,
-            )
+        text = text.replace(secret, REDACTED)
     return text
 
 
-def _scrubbed_value(value: Any, secrets: list[str]) -> Any:
-    """``value`` with every string and key scrubbed (JSON values only)."""
+def _contains(value: Any, secrets: list[str]) -> bool:
+    if isinstance(value, str):
+        return any(secret in value for secret in secrets)
+    if isinstance(value, dict):
+        return any(
+            _contains(key, secrets) or _contains(item, secrets)
+            for key, item in value.items()
+        )
+    if isinstance(value, list):
+        return any(_contains(item, secrets) for item in value)
+    return False
+
+
+def _echoes(body: bytes, secrets: list[str]) -> bool:
+    """Whether a reply carries a credential: literally, JSON-escaped, or in
+    any string or key once decoded (any escape style)."""
 
     if not secrets:
-        return value
-    if isinstance(value, str):
-        return _scrubbed(value, secrets)
-    if isinstance(value, dict):
-        return {
-            _scrubbed(key, secrets): _scrubbed_value(item, secrets)
-            for key, item in value.items()
+        return False
+    text = body.decode("utf-8", "replace")
+    for secret in secrets:
+        forms = {
+            secret,
+            json.dumps(secret)[1:-1],
+            json.dumps(secret, ensure_ascii=False)[1:-1],
         }
-    if isinstance(value, list):
-        return [_scrubbed_value(item, secrets) for item in value]
-    return value
+        if any(form in text for form in forms):
+            return True
+    try:
+        decoded = json.loads(text)
+    except (ValueError, RecursionError):
+        return False
+    try:
+        return _contains(decoded, secrets)
+    except RecursionError:
+        return True
 
 
 # -- the reply -------------------------------------------------------------------------
@@ -363,11 +385,16 @@ def _scrubbed_value(value: Any, secrets: list[str]) -> Any:
 
 def _status_message(status: int, body: bytes, secrets: list[str]) -> str:
     """Pi ``formatProviderError`` for ``httpError``: the trimmed body, cut
-    at :data:`MAX_ERROR_BODY_CHARS`, else the bare status text. The body is
-    scrubbed before the cut, so no credential straddles it (review round
-    1)."""
+    at :data:`MAX_ERROR_BODY_CHARS`, else the bare status text. A body that
+    echoes a credential in any form is withheld whole (review rounds 1 and
+    2)."""
 
-    text = _scrubbed(body.decode("utf-8", "replace"), secrets).strip()
+    if _echoes(body, secrets):
+        return (
+            f"{LABEL} error ({status}): response body withheld, it echoes a "
+            "request credential"
+        )
+    text = body.decode("utf-8", "replace").strip()
     if not text:
         return f"{LABEL} error ({status}): {LABEL} returned {status}"
     if len(text) > MAX_ERROR_BODY_CHARS:

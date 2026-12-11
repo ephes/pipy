@@ -30,21 +30,69 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
-from pipy_harness.native.auth_store import ResolvedRequestAuth, resolve_request_auth
+from pipy_harness.native.auth_store import (
+    ProviderAuthRequestConfig,
+    ResolvedRequestAuth,
+    resolve_request_auth,
+)
 from pipy_harness.native.catalog_state import ProviderCatalogState
 from pipy_harness.native.catalog_types import NativeClassifierModelSpec
 from pipy_harness.native.client_identity import ClientIdentity
 from pipy_harness.native.model_operation_http import OperationHTTP, UrllibOperationHTTP
-from pipy_harness.native.model_operations import (
-    ClassifierImplementation,
-    ModelCallOptions,
-    ModelOperations,
-)
+from pipy_harness.native.model_operations import ModelCallOptions, ModelOperations
 from pipy_harness.native.providers.system_one import SystemOneClassifier
 
 
 def _now_ms() -> int:
     return int(time.time() * 1000)
+
+
+def _provider_entry(state: ProviderCatalogState, provider: str) -> Any:
+    """The provider's merged ``models.json`` entry (one snapshot: the
+    catalog replaces its whole config when it reloads)."""
+
+    config = getattr(state.catalog, "_config", None)
+    providers = getattr(config, "providers", None)
+    return providers.get(provider) if isinstance(providers, Mapping) else None
+
+
+def _request_config(entry: Any) -> ProviderAuthRequestConfig | None:
+    """What ``ProviderCatalogState._models_json_auth`` derives, from the
+    same entry the endpoint comes from."""
+
+    if entry is None or not (entry.api_key or entry.headers or entry.auth_header):
+        return None
+    return ProviderAuthRequestConfig(
+        api_key=entry.api_key, headers=entry.headers, auth_header=entry.auth_header
+    )
+
+
+def _base_url(entry: Any) -> str | None:
+    base_url = getattr(entry, "base_url", None)
+    return base_url if isinstance(base_url, str) and base_url else None
+
+
+def configured_base_url(state: ProviderCatalogState, provider: str) -> str | None:
+    """The provider's ``models.json`` ``baseUrl``, if it sets one."""
+
+    return _base_url(_provider_entry(state, provider))
+
+
+def _resolve(state: ProviderCatalogState, row: Any, entry: Any) -> ResolvedRequestAuth:
+    provider = row.provider_name
+    store = state.auth_store
+    if store is None:
+        return ResolvedRequestAuth(
+            ok=False, error=f"No API key for provider: {provider}"
+        )
+    return resolve_request_auth(
+        provider,
+        store=store,
+        env=state._env(),
+        runtime_api_key=state.runtime_api_key_for(provider),
+        models_json_config=_request_config(entry),
+        model_headers=row.headers,
+    )
 
 
 def catalog_request_auth(
@@ -53,41 +101,21 @@ def catalog_request_auth(
     """A resolver for a typed row's request auth (key and headers)."""
 
     def resolve(row: Any) -> ResolvedRequestAuth:
-        provider = row.provider_name
-        store = state.auth_store
-        if store is None:
-            return ResolvedRequestAuth(
-                ok=False, error=f"No API key for provider: {provider}"
-            )
-        return resolve_request_auth(
-            provider,
-            store=store,
-            env=state._env(),
-            runtime_api_key=state.runtime_api_key_for(provider),
-            models_json_config=state._models_json_auth(provider),
-            model_headers=row.headers,
-        )
+        return _resolve(state, row, _provider_entry(state, row.provider_name))
 
     return resolve
-
-
-def configured_base_url(state: ProviderCatalogState, provider: str) -> str | None:
-    """The provider's ``models.json`` ``baseUrl``, if it sets one."""
-
-    config = getattr(state.catalog, "_config", None)
-    providers = getattr(config, "providers", None)
-    entry = providers.get(provider) if isinstance(providers, Mapping) else None
-    base_url = getattr(entry, "base_url", None)
-    return base_url if isinstance(base_url, str) and base_url else None
 
 
 @dataclass(frozen=True, slots=True)
 class _ConfiguredEndpoint:
     """A classifier whose row's base URL follows the provider's
-    ``models.json`` ``baseUrl``, read at each call with its credentials."""
+    ``models.json`` ``baseUrl``. The endpoint and the configured
+    credentials come from one snapshot of the provider's entry per call,
+    so a reload in between cannot pair a new gateway's key with the old
+    endpoint (review round 2)."""
 
     state: ProviderCatalogState
-    classifier: ClassifierImplementation
+    classifier: SystemOneClassifier
 
     def classify(
         self,
@@ -95,10 +123,14 @@ class _ConfiguredEndpoint:
         context: dict[str, Any],
         options: ModelCallOptions,
     ) -> Any:
-        base_url = configured_base_url(self.state, model.provider_name)
+        entry = _provider_entry(self.state, model.provider_name)
+        base_url = _base_url(entry)
         if base_url is not None:
             model = replace(model, base_url=base_url)
-        return self.classifier.classify(model, context, options)
+        classifier = replace(
+            self.classifier, auth=lambda row: _resolve(self.state, row, entry)
+        )
+        return classifier.classify(model, context, options)
 
 
 def host_model_operations(

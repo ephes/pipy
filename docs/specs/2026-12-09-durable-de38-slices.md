@@ -624,7 +624,10 @@ took:
    the provider that sets `baseUrl` moves the row's endpoint, as it moves
    the provider's chat rows (Pi's provider override), so a key or header
    configured for a gateway only goes to that gateway (review round 1);
-   otherwise the row's base URL is the endpoint.
+   otherwise the row's base URL is the endpoint. The endpoint and the
+   configured credentials come from one snapshot of the provider's entry
+   per call, so a reload in between cannot pair them wrongly (review
+   round 2).
 4. **Headers in Pi's order.** Client identity (User-Agent, OpenRouter
    attribution) below `Authorization: Bearer <key>` and `Content-Type`,
    below the image opt-in, below the configured and model headers; names
@@ -650,12 +653,18 @@ took:
    `This operation was aborted`. Once the call is cancelled the stop
    reason is `aborted` and the message stays the error that ended the call
    (Pi: `signal.aborted` decides the reason, `formatProviderError` the
-   text). Every resolved credential value (the key and every configured or
-   model header value; one shorter than 8 characters only where it stands
-   alone) is replaced by `[REDACTED]` in error texts, in a provider body
-   before it is cut, and in a successful answer's strings and keys, so a
-   provider that echoes the request cannot carry it into the child's
-   durable result (review round 1).
+   text). The credentials are the resolved key and every configured or
+   model header value of at least 8 characters (shorter ones such as `on`
+   would match ordinary text). A reply that carries one, literally,
+   JSON-escaped or in any string or key once decoded, is never copied:
+   an error body is withheld (`System One API error (<status>): response
+   body withheld, it echoes a request credential`), a successful reply is
+   the error `System One API returned a reply that echoes a request
+   credential` (its billed usage kept), and every other error text has
+   each credential replaced by `[REDACTED]` (review rounds 1 and 2: round
+   1's rewriting scrub of answers and bodies could change fixed answer
+   fields, collapse keys and miss escaped echoes, so round 2 replaced it
+   with this refusal).
 7. **Redirects are refused.** `open_url_cancellable(...,
    follow_redirects=False)` (`http.py`) adds a redirect handler that
    never follows and never parses the `Location`; a 3xx reaches the
@@ -713,7 +722,7 @@ cuts of a paid child are b5/b6's.
 | chat-only provider unsupported | `test_a_chat_only_provider_stays_unsupported` |
 | cancellation (`signal.aborted`) | `test_a_cancel_during_the_request_aborts_it`, `test_a_cancel_after_the_reply_still_aborts`, `test_a_cancel_closes_the_real_request_while_the_server_holds_it`, `test_a_call_already_cancelled_sends_nothing_through_the_port` |
 | b3 row: cross-origin redirect refused, target gets no request; no duplicate dispatch | `test_a_cross_origin_redirect_is_refused_and_its_target_gets_no_request` (5 statuses), `test_a_retryable_status_is_never_sent_again` (4), `test_a_dropped_connection_is_never_sent_again`, `test_the_real_transport_posts_once_and_parses_the_answer` |
-| review round 1 | `test_a_successful_answer_that_echoes_a_credential_is_scrubbed`, `test_short_header_values_and_a_credential_at_the_cut_are_scrubbed`, `test_a_configured_base_url_moves_the_endpoint_with_its_credentials`, `test_bare_nan_or_infinity_is_not_json`, `test_a_redirect_whose_body_never_comes_is_refused_at_once`, `test_a_malformed_location_is_still_a_refused_redirect` (all red on the round-1 code) |
+| review rounds 1 and 2 | `test_a_successful_answer_that_echoes_a_credential_is_an_error`, `test_an_echoed_credential_withholds_the_error_body_in_any_spelling`, `test_a_configured_base_url_moves_the_endpoint_with_its_credentials`, `test_the_endpoint_and_its_credentials_come_from_one_config_snapshot`, `test_a_stalled_error_body_reports_the_timeout`, `test_bare_nan_or_infinity_is_not_json`, `test_a_redirect_whose_body_never_comes_is_refused_at_once`, `test_a_malformed_location_is_still_a_refused_redirect` (each red on the code before its round) |
 | catalog row | `test_the_registered_openrouter_system_one_row`, `tests/test_native_catalog_types.py::test_the_builtin_catalog_has_openrouters_classifier_row_and_no_image_rows_yet` |
 
 Limits: no live provider call (c2's probe); one built-in row and no
@@ -730,6 +739,15 @@ redirect's body was read (a held body held the call), a malformed
 not cancellable without a timeout, bare `NaN` passed; all fixed with
 regression tests. Declined: "an aborted result keeps a non-abort
 message" (Pi keeps the error's own text; the stop reason is `aborted`).
+Round 2 (ISSUES, four Critical, two Warning): the endpoint and the
+configured key were read from two catalog fields a reload publishes one
+after the other; three findings on round 1's rewriting scrub (a short API
+key inside a word survived, rewriting could change an answer's `type` or
+collapse keys, a JSON-escaped echo survived), self-inflicted, so the
+scrub was replaced by the simpler refusal above; a stalled error body
+read as an empty reply instead of the timeout; the guide still promised
+`This operation was aborted` for every cancelled call. All fixed with
+regression tests.
 
 ## DE38b4 decisions (2026-12-11)
 

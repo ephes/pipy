@@ -110,6 +110,12 @@ class UrllibOperationHTTP:
                 return OperationReply(status=exc.code, body=b"")
             try:
                 payload = exc.read()
+            except TimeoutError:
+                # A stalled error body is the timeout, not an empty reply
+                # (review round 2).
+                exc.close()
+                cancel_token.raise_if_cancelled()
+                raise
             except (OSError, http.client.HTTPException, ValueError, AttributeError):
                 payload = b""
             finally:
