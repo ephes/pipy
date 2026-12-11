@@ -1352,9 +1352,14 @@ the real guest. Decisions the worker took:
    on; the copy is the reopened session. SQLite runs a host process that
    SIGKILLs itself at the cut (the hook blocks after the kill). Each cut
    is resumed twice: a second host is cut again right after the stored
-   outcome's commit (or ends, for `result`, where nothing is left to
-   decide), then a third finishes. The provider logs every request to a
-   file, so the count covers all three processes.
+   outcome's commit, then a third finishes; after a `result` cut the
+   second host must end normally, since the stored outcome is reused and
+   never decided again. The provider logs every request to a file (on
+   Memory read when the state is copied), so the count covers all three
+   processes. The cut script stores its answer and the conversation's
+   next codemode call reads it back: the store write of the decided
+   outcome is applied once by its receipt, also after a `result` cut,
+   and a diverged rerun stores nothing.
 5. **The interrupted child.** Cut inside its request, the reopen ends the
    unsafe child interrupted (its `unsafe` replay policy) and never
    sends it again; the parent reattaches to the key, the script's call
@@ -1385,6 +1390,16 @@ through the real guest).
 | "resolves a model call that failed with its result", `finishRow`, validation rejects | `test_declared_failures_resolve_with_error_rows_and_refusals_reject` (both operations; a declared failure's image noted) |
 | crash cuts, repeated resume | `test_a_memory_cut_resumes_with_one_child_one_request_one_charge`, `test_a_sigkill_cut_resumes_with_one_child_one_request_one_charge` (five cuts each) |
 | `earlier`: another call at a historical key | `test_a_historical_mismatch_admits_no_fresh_effect_on_memory`, `test_a_historical_mismatch_admits_no_fresh_effect_after_a_sigkill` (operation, context, id) |
+
+Review: Codex `gpt-6.2-sol` high. Round 1 (ISSUES, five Warnings, all
+on tests and docs, all accepted): the second SQLite host's exit is now
+the one each cut expects (a kill, or a normal end after `result`, which
+proves the stored outcome is reused); the cut script writes the store and
+a second call reads it; the Memory test takes the request log at the
+copy, not after the first host finished; the changelog and plan no
+longer promise a charge for the interrupted child; the note is kept in
+the preview's tail only when the token budget has room for it (as Pi).
+No behaviour finding, so no further round.
 
 Limits: the note's text keeps Pi's `models.generateImages()` spelling
 (DE37's pinned output); the replayed count is a declared difference

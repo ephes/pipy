@@ -3,10 +3,10 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "4105a396ee3fecd8c49e231781a4d12fbcb7cc6d059a19c912088cf92bd867c1"
+    "definition_publication": "c2c41190548d2becdfcee4b4acb29c81172dbcef5c4dfe7e44dac0e9a38cfd19"
   },
   "closure": {
-    "CHANGELOG.md": "161436890e809ec0f60dedc264e93c9e695168a1191637a48bebddc433382ca1",
+    "CHANGELOG.md": "7431d7f4d53b0ce33555cc49fda17802d0d0e06b96cfb76a8a20fb87e1e9a305",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "51fa86fe7e74878e62e5d5c43c60907d58608d458ae07c6a6d458beaa2967629",
-    "docs/durable-tools.md": "686ddd4267982a3a5448dfd1c6018cc4daa100b2a67369d0a60f05f2e67bd2d2",
+    "docs/durable-tools.md": "2827fb4b49e5445e026da4696e393d9a0eddb3a40a6afea3cfad882ced6ff72f",
     "docs/evidence/2026-10-28-de14b2-live-restart-policy.md": "bf52efd58771c920f0517a5b6bc609417b56bee56a78e735212bcd127baa7baa",
     "docs/evidence/de14b3-definition-publication.md": "8728c98e034a584f0cc6f55983e1c82ce13632af04b7f2b27687905e2fe641d3",
     "docs/evidence/de14b4-orphan-missing-definition.md": "7aeb37069f8e707ea1a4ee70969216a8d5568aa836b5ce4ac21738b13f4fc127",

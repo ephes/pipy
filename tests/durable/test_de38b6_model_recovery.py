@@ -52,6 +52,7 @@ from test_de38b5_model_children import (
     ledger,
     paid_children,
     paid_host,
+    paid_registry,
     rows_of,
 )
 from test_durable_codemode_models import session_on_fixture
@@ -63,6 +64,7 @@ from test_durable_codemode_tool import (
     nested_keys,
     tool_rows,
 )
+from test_durable_tool_search import DONE, Host, call, entries, tool_results
 from test_tool_boundaries import isolated
 
 from pipy_harness.native.durable import codemode_journal, tool_nested
@@ -73,6 +75,7 @@ from pipy_harness.native.durable.codemode_model_tools import (
     GENERATE_IMAGES_TOOL,
     count_images,
 )
+from pipy_harness.native.durable.codemode_tool import CODEMODE_TOOL_NAME
 from pipy_harness.native.durable.env.local import LocalExecutionEnv
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.session_core import Session
@@ -365,9 +368,14 @@ if load("op") == "paint":
     got = run(lambda: models.generate_images(painter, paint(load("tag"))))
 else:
     got = run(lambda: models.classify(judge, ask(load("tag"))))
+store("painted", got)
 text(got)
 """
 )
+# The next codemode call of the conversation reads what the cut call
+# stored (DE37's pending writes, applied by its receipt).
+READ = 'text(["read", load("painted")])'
+
 STORE = {"op": "paint", "tag": "1 shot", "extra": False}
 CUTS = ("gate", "accepted", "receipt", "journal", "result")
 
@@ -402,7 +410,11 @@ class Cutter:
                 entry["id"] == PAID_ID for entry in value["entries"]
             ):
                 self.reach("journal")
-            elif event == "result":
+            elif event == "result" and any(
+                row["name"] == "models.generate_images"
+                for row in value["details"]["calls"]
+            ):
+                # The cut call's stored outcome (not the reading call's).
                 self.reach("result")
 
         codemode_journal._observe = observe
@@ -427,7 +439,7 @@ def start_with(store: dict[str, Any]) -> Callable[..., Any]:
 
     def start_of(*args: Any, **kwargs: Any) -> dict[str, Any]:
         start = real(*args, **kwargs)
-        start["store"] = store_texts(store)
+        start["store"] = {**start["store"], **store_texts(store)}
         return start
 
     return start_of
@@ -451,7 +463,7 @@ def host_main(root: Path, phase: str, cut: str) -> None:
         session = Session(
             open_sqlite_storage(str(root / "session.sqlite"), mode="create")
         )
-        host = paid_host(session, root, CUT, paid)
+        host = cut_host(session, root, paid)
         host.submit(host.create())
         raise AssertionError("the cut was not reached")
     finish(
@@ -471,6 +483,24 @@ host_main(Path(sys.argv[2]), sys.argv[3], sys.argv[4])
 """
 
 
+def cut_host(session: Session, root: Path, paid: Painter) -> Host:
+    """The conversation: the cut call, then a call reading its store."""
+    return Host(
+        session,
+        root,
+        [
+            call(CODEMODE_TOOL_NAME, {"code": CUT}, "cut"),
+            call(CODEMODE_TOOL_NAME, {"code": READ}, "read"),
+            DONE,
+        ],
+        paid_registry(root, paid),
+    )
+
+
+def codemode_results(session: Session, cid: int) -> list[Any]:
+    return [r for r in tool_results(entries(session, cid)) if r.tool_name == "codemode"]
+
+
 def in_child(root: Path, phase: str, cut: str, *, killed: bool = True) -> None:
     child = subprocess.run(
         [sys.executable, "-c", CHILD, str(TESTS_DIR), str(root), phase, cut],
@@ -479,8 +509,8 @@ def in_child(root: Path, phase: str, cut: str, *, killed: bool = True) -> None:
         text=True,
         check=False,
     )
-    allowed = (-signal.SIGKILL,) if killed else (-signal.SIGKILL, 0)
-    assert child.returncode in allowed, child.stderr[-4000:]
+    expected = -signal.SIGKILL if killed else 0
+    assert child.returncode == expected, child.stderr[-4000:]
     with closing(sqlite3.connect(root / "session.sqlite")) as db:
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
 
@@ -489,7 +519,7 @@ def finish(session: Session, root: Path, paid: Painter) -> dict[str, Any]:
     """Reopen: recover the generation and wait for its end; the codemode
     result, the ledger and the paid children it left."""
     try:
-        host = paid_host(session, root, CUT, paid)
+        host = cut_host(session, root, paid)
         scheduler = host.open()
         generation = next(
             r for r in scheduler.inspect() if r.to_tree()["kind"] == "pi.generation"
@@ -500,8 +530,10 @@ def finish(session: Session, root: Path, paid: Painter) -> dict[str, Any]:
         tree: dict[str, Any] = record.to_tree()
         assert tree["state"]["outcome"]["status"] == "completed", tree
         cid = tree["conversationId"]
+        result, read = codemode_results(session, cid)
         return {
-            "result": codemode_result(session, cid),
+            "result": result,
+            "read": json.loads(output_of(read)),
             "ledger": ledger(session, cid),
             "children": paid_children(session),
             "keys": nested_keys(session),
@@ -526,16 +558,25 @@ class MemoryCuts:
         self.root = root
         self.monkeypatch = monkeypatch
         self.copies: list[MemoryStorage] = []
+        # The provider's requests when each copy was taken.
+        self.requests: list[list[str]] = []
         monkeypatch.setattr(codemode_journal, "_start_of", start_with(STORE))
 
     def arm(self, cut: str, paid: Painter, storage: MemoryStorage) -> Cutter:
+        log = paid.log
+        assert log is not None
+
+        def act() -> None:
+            self.copies.append(copied(storage))
+            self.requests.append(logged(log))
+
         self.monkeypatch.setattr(codemode_journal, "_observe", None)
         self.monkeypatch.setattr(
             tool_nested.DurableNestedCalls,
             "execute",
             tool_nested.DurableNestedCalls.execute,
         )
-        cutter = Cutter(cut, lambda: self.copies.append(copied(storage)))
+        cutter = Cutter(cut, act)
         cutter.install(paid)
         return cutter
 
@@ -545,29 +586,35 @@ class MemoryCuts:
         cutter = self.arm(cut, paid, storage)
         session = Session(storage)
         try:
-            host = paid_host(session, self.root, CUT, paid)
+            host = cut_host(session, self.root, paid)
             host.submit(host.create())
         finally:
             session.close(timeout=10)
         assert cutter.done, f"the cut {cut} was not reached"
         return self.copies[-1]
 
-    def again(self, storage: MemoryStorage, log: Path) -> MemoryStorage:
+    def again(self, cut: str, storage: MemoryStorage, log: Path) -> MemoryStorage:
+        """The second reopen, cut again at the cut call's stored outcome;
+        after a ``result`` cut that outcome is reused, never decided again,
+        so the run ends uncut."""
         paid = Painter(log)
         cutter = self.arm("result", paid, storage)
         finish(Session(storage), self.root, paid)
-        # Not cut (nothing was left to decide): the state it closed with.
-        return self.copies[-1] if cutter.done else copied(storage)
+        assert cutter.done == (cut != "result")
+        if cutter.done:
+            assert self.requests[-1] == logged(log)
+            return self.copies[-1]
+        return copied(storage)
 
 
 def edit_store(session: Session, store: dict[str, Any]) -> None:
     """Change the pinned start's ``store`` of the codemode call, as another
     script would read it on the rerun."""
-    (task,) = [
+    task = min(
         int(row["id"])
         for row in tool_rows(session)
         if row["input"].get("kind") != "nested"
-    ]
+    )
 
     def change(tx: Any) -> None:
         run = tx.doc(RUN_DOC, task_id=task)
@@ -598,8 +645,11 @@ def expected_outcome(cut: str, found: dict[str, Any]) -> None:
         assert child["state"]["outcome"]["status"] == "failed", child
         assert child["state"]["outcome"]["error"]["message"] == INTERRUPTED
         assert found["ledger"] == {}
+        assert found["read"] == ["read", got]
         return
     assert output_of(result) == '["stop", 1]\n' + note(1)
+    # The store write of the decided outcome, applied by its receipt.
+    assert found["read"] == ["read", ["stop", 1]]
     assert text.count("Note: models.generateImages()") == 1
     assert rows[0]["status"] == "ok"
     assert found["ledger"] == {GENERATE_IMAGES_TOOL: IMAGE_USAGE}
@@ -625,14 +675,14 @@ def test_a_memory_cut_resumes_with_one_child_one_request_one_charge(
     isolated(monkeypatch, tmp_path)
     cuts = MemoryCuts(tmp_path, monkeypatch)
     first = cuts.first(cut, tmp_path / "first.runs")
-    runs = logged(tmp_path / "first.runs")
-    at_cut = runs[: 0 if cut == "gate" else 1]
+    # The requests sent when the state was copied, not after.
+    at_cut = cuts.requests[0]
     inspect = Session(copied(first))
     try:
         before_cut(cut, inspect, at_cut)
     finally:
         inspect.close(timeout=10)
-    second = cuts.again(first, tmp_path / "again.runs")
+    second = cuts.again(cut, first, tmp_path / "again.runs")
     found = finish(Session(second), tmp_path, Painter(tmp_path / "last.runs"))
     expected_outcome(cut, found)
     resumed = logged(tmp_path / "again.runs") + logged(tmp_path / "last.runs")
@@ -657,7 +707,9 @@ def test_a_sigkill_cut_resumes_with_one_child_one_request_one_charge(
         before_cut(cut, inspect, runs)
     finally:
         inspect.close(timeout=10)
-    in_child(tmp_path, "again", cut, killed=False)
+    # Killed again at the stored outcome; after a ``result`` cut that
+    # outcome is reused, never decided again, so the host ends normally.
+    in_child(tmp_path, "again", cut, killed=cut != "result")
     monkeypatch.setattr(codemode_journal, "_start_of", start_with(STORE))
     found = finish(
         Session(open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="open")),
@@ -694,8 +746,9 @@ def expected_divergence(found: dict[str, Any], start: str) -> None:
     assert text.startswith(DIVERGED + start), text
     assert [c["input"]["key"] for c in found["children"]] == [f"c{PAID_ID}"]
     assert found["keys"] == [f"c{PAID_ID}"]
-    # The settled child's charge, nothing new.
+    # The settled child's charge, nothing new; nothing stored.
     assert found["ledger"] == {GENERATE_IMAGES_TOOL: IMAGE_USAGE}
+    assert found["read"] == ["read", None]
 
 
 @needs_runtime

@@ -185,8 +185,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   it), also when a rerun answers the call by reattaching to its key; a
   paid call cut before its issued count, inside its request, after its
   child's receipt, after its journal entry or after the stored outcome
-  resumes with one child per key, one request in all (an interrupted
-  unsafe child is never sent again) and one charge; another operation,
+  resumes with one child per key and one request in all, its store write
+  applied once; a settled child is charged once, an unsafe child
+  interrupted inside its request is never sent again and charged nothing
+  (no usage was reported); another operation,
   context or id at a historical key diverges with no new effect. See
   `docs/durable-tools.md#paid-model-call-recovery-and-images-de38b6`.
 - Durable codemode scripts call the two paid model operations (DE38b5, Pi

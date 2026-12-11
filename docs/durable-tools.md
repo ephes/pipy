@@ -1919,8 +1919,10 @@ generated-image note (Pi durable `codemode/codemode.ts` `callTool`,
   error, nothing is charged. Killed after the child's receipt but before
   the script got it, after its journal entry, or after the script's
   stored outcome, the rerun reattaches to the key (or returns the stored
-  outcome) with no request: one child under `c<id>`, its charge once. A
-  second kill and reopen changes none of it.
+  outcome) with no request: one child under `c<id>`, its charge once, the
+  script's store write applied once by the call's receipt. A second kill
+  and reopen changes none of it (after the stored outcome the rerun
+  returns it without deciding again).
 - **Another call at a historical key.** A rerun whose call at an
   admitted key is the other operation, has another context or model, or
   is another call at that id (an extra call before it) diverges before
@@ -1934,8 +1936,10 @@ generated-image note (Pi durable `codemode/codemode.ts` `callTool`,
   `output` items of type `image` (Pi `countImages`), whatever its stop
   reason; when the script showed no image at all, the result gets Pi's
   note "models.generateImages() returned N image(s) that the script did
-  not show" once, with the sum over its calls, before the output is cut
-  (so a long output keeps it in its tail and in `output.txt`). Any shown
+  not show" once, with the sum over its calls, before the output is cut,
+  as part of the text: `output.txt` holds it whole, the preview's tail
+  keeps it when the token budget leaves room for it (a very small
+  `max_output_tokens` cuts it, as in Pi). Any shown
   image, also one the script made itself, suppresses it; a shown image
   keeps DE37's saved-path label before its block. A call answered on a
   rerun by reattachment counts its own result, each call once, so a
