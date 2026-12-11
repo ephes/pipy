@@ -94,7 +94,8 @@ def block(value: object) -> dict[str, Any]:
 
 def message(value: object) -> dict[str, Any]:
     if type(value) is AgentUserMessage:
-        return {"role": "user", "content": value.content.value}
+        images = {"images": [block(i) for i in value.images]} if value.images else {}
+        return {"role": "user", "content": value.content.value, **images}
     if type(value) is AgentAssistantMessage:
         return {
             "role": "assistant",

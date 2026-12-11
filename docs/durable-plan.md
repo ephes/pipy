@@ -358,6 +358,11 @@ runtime key, RPC uses the settings' defaults, trust flags and `--models`,
 the SDK takes `settings` and every resource option. File references and
 `--input-runtime` stay DE44h blockers.
 [DE44m](specs/2026-12-09-durable-de44-slices.md#work-orders-and-acceptance)
+DE44n: RPC `prompt`/`steer`/`follow_up` admit `images` under the ordinary
+image limits; the user message stores them as Pi does and the provider gets
+them as the ordinary loop sends a turn's images (the first request of the
+turn), also after a kill between admission and the provider call.
+[Images on the durable RPC](durable-rpc.md#images-de44n)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

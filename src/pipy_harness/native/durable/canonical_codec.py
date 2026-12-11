@@ -266,6 +266,18 @@ SCHEMAS_V5 = {
 }
 
 
+# V6 (DE44n): a user message's image blocks (Pi ``content: [text,
+# ...images]``), stored only when it has any.
+SCHEMAS_V6 = {
+    **SCHEMAS_V5,
+    AgentUserMessage: {**SCHEMAS_V5[AgentUserMessage], "images": [ImageContent]},
+}
+
+
+class _NeedsV6(Exception):
+    pass
+
+
 class _NeedsV5(Exception):
     pass
 
@@ -293,6 +305,8 @@ def _schemas(codec_version: int) -> dict[type[Any], dict[str, Any]]:
         return SCHEMAS_V4
     if codec_version == 5:
         return SCHEMAS_V5
+    if codec_version == 6:
+        return SCHEMAS_V6
     _fail()
 
 
@@ -304,12 +318,12 @@ ENUMS: tuple[type[Any], ...] = (
     AgentCancellationReason,
     ToolDetailsState,
 )
-TAGS: dict[str, type[Any]] = {cls.__name__: cls for cls in (*SCHEMAS_V5, *ENUMS)}
+TAGS: dict[str, type[Any]] = {cls.__name__: cls for cls in (*SCHEMAS_V6, *ENUMS)}
 
 
 def _class(value: object) -> type[Any] | None:
     # Identity checks avoid foreign metaclass __hash__/__eq__ on ingress.
-    return next((cls for cls in (*SCHEMAS_V5, *ENUMS) if type(value) is cls), None)
+    return next((cls for cls in (*SCHEMAS_V6, *ENUMS) if type(value) is cls), None)
 
 
 def _fail() -> NoReturn:
@@ -570,12 +584,37 @@ def _cost_values(
     return values
 
 
+def _user_schema(
+    schema: dict[str, Any], values: dict[str, Any], codec_version: int
+) -> dict[str, Any]:
+    """V6 stores a user message's images only when it has any."""
+    if codec_version < 6:
+        return schema
+    if values.get("images", None) in ((), []):
+        _fail()
+    return {
+        key: spec for key, spec in schema.items() if key != "images" or key in values
+    }
+
+
+def _user_values(
+    value: AgentUserMessage, values: dict[str, object], codec_version: int
+) -> dict[str, object]:
+    """Images need V6; a message without them omits the key."""
+    if value.images and codec_version < 6:
+        raise _NeedsV6
+    if not value.images:
+        values.pop("images", None)
+    return values
+
+
 # DTOs whose keys are present only when set, by codec version.
 _OPTIONAL_SCHEMAS: dict[
     type[Any], Callable[[dict[str, Any], dict[str, Any], int], dict[str, Any]]
 ] = {
     AgentAssistantMessage: _assistant_schema,
     AgentToolResultMessage: _result_schema,
+    AgentUserMessage: _user_schema,
     AgentUsageCost: _cost_schema,
 }
 _OPTIONAL_VALUES: dict[
@@ -583,6 +622,7 @@ _OPTIONAL_VALUES: dict[
 ] = {
     AgentAssistantMessage: _assistant_values,
     AgentToolResultMessage: _result_values,
+    AgentUserMessage: _user_values,
     AgentUsageCost: _cost_values,
 }
 
@@ -661,15 +701,17 @@ def encode_canonical(
 ) -> dict[str, object]:
     """Choose the oldest lossless arena; saved v1 values retain their bytes."""
     if codec_version is not None and (
-        type(codec_version) is not int or codec_version not in (1, 2, 3, 4, 5)
+        type(codec_version) is not int or codec_version not in (1, 2, 3, 4, 5, 6)
     ):
         _fail()
     selected = 1 if codec_version is None else codec_version
     while True:
         try:
             return _encode_canonical(value, selected)
-        except (_NeedsV2, _NeedsV3, _NeedsV4, _NeedsV5) as needed:
-            minimum = {_NeedsV2: 2, _NeedsV3: 3, _NeedsV4: 4, _NeedsV5: 5}[type(needed)]
+        except (_NeedsV2, _NeedsV3, _NeedsV4, _NeedsV5, _NeedsV6) as needed:
+            minimum = {_NeedsV2: 2, _NeedsV3: 3, _NeedsV4: 4, _NeedsV5: 5, _NeedsV6: 6}[
+                type(needed)
+            ]
             if codec_version is not None or selected >= minimum:
                 raise CanonicalCodecError(
                     f"Value requires canonical version {minimum}"
@@ -837,6 +879,7 @@ def decode_canonical(tree: object) -> object:
             3,
             4,
             5,
+            6,
         ):
             _fail()
         codec_version = owned["codec_version"]

@@ -35,8 +35,15 @@ import re
 import stat
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pipy_harness.native.tools.path_utils import resolve_read_path
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from pipy_harness.native.agent.content import ImageContent
+    from pipy_harness.native.agent.messages import AgentMessage
 
 MAX_IMAGE_ATTACHMENTS_PER_TURN: int = 4
 MAX_IMAGE_ATTACHMENT_BYTES: int = 5 * 1024 * 1024
@@ -346,6 +353,121 @@ def _resolve_one(
     )
 
 
+class ImageBlocksRefused(ValueError):
+    """Image blocks the ordinary limits refuse before admission (DE44n).
+
+    ``reason`` is the ordinary loader's label for a limit, or ``None`` for a
+    value that is no list of Pi ``ImageContent`` blocks.
+    """
+
+    def __init__(self, reason: str | None) -> None:
+        super().__init__(reason or "invalid image blocks")
+        self.reason = reason
+
+
+def checked_image_blocks(
+    value: object,
+    *,
+    max_attachments: int = MAX_IMAGE_ATTACHMENTS_PER_TURN,
+    max_attachment_bytes: int = MAX_IMAGE_ATTACHMENT_BYTES,
+    max_total_bytes: int = MAX_TOTAL_IMAGE_ATTACHMENT_BYTES,
+) -> tuple[ImageContent, ...]:
+    """Pi RPC ``images`` (``{"type": "image", "data", "mimeType"}`` blocks)
+    under the limits an ``@image:`` reference meets: at most
+    ``max_attachments`` images, each at most ``max_attachment_bytes`` and
+    ``max_total_bytes`` together once decoded, and a PNG/JPEG/GIF/WebP whose
+    magic bytes match its ``mimeType``. Where the ordinary loader skips a
+    reference, an RPC input is refused whole (:class:`ImageBlocksRefused`).
+    """
+    from pipy_harness.native.agent.content import ImageContent
+
+    decoded = _decoded_blocks(value)
+    if len(decoded) > max_attachments:
+        raise ImageBlocksRefused(_BUDGET_REASON)
+    total = 0
+    for _, mime_type, data in decoded:
+        if len(data) > max_attachment_bytes:
+            raise ImageBlocksRefused(_OVERSIZED_REASON)
+        total += len(data)
+        if total > max_total_bytes:
+            raise ImageBlocksRefused(_BUDGET_REASON)
+        detected = detect_image_media_type(data)
+        if detected not in SUPPORTED_IMAGE_MEDIA_TYPES or detected != mime_type:
+            raise ImageBlocksRefused(_UNSUPPORTED_REASON)
+    return tuple(ImageContent(text, mime_type) for text, mime_type, _ in decoded)
+
+
+def _decoded_blocks(value: object) -> list[tuple[str, str, bytes]]:
+    """Each block's base64 text, declared type and decoded bytes."""
+    if value is None:
+        return []
+    if type(value) is not list:
+        raise ImageBlocksRefused(None)
+    decoded: list[tuple[str, str, bytes]] = []
+    for block in value:
+        if (
+            type(block) is not dict
+            or set(block) != {"type", "data", "mimeType"}
+            or block["type"] != "image"
+            or type(block["data"]) is not str
+            or type(block["mimeType"]) is not str
+        ):
+            raise ImageBlocksRefused(None)
+        try:
+            data = base64.b64decode(block["data"], validate=True)
+        except ValueError:
+            raise ImageBlocksRefused(None) from None
+        decoded.append((block["data"], block["mimeType"], data))
+    return decoded
+
+
+def image_block_attachments(
+    images: tuple[ImageContent, ...],
+) -> tuple[ProviderImageAttachment, ...]:
+    """A user message's image blocks as the attachments an adapter sends."""
+    attachments = []
+    for index, image in enumerate(images, 1):
+        try:
+            data = base64.b64decode(image.data)
+        except ValueError:
+            data = b""
+        attachments.append(
+            ProviderImageAttachment(
+                media_type=image.mime_type,
+                data_base64=image.data,
+                byte_count=len(data),
+                sha256=hashlib.sha256(data).hexdigest(),
+                source_label=f"image {index}",
+            )
+        )
+    return tuple(attachments)
+
+
+def turn_image_attachments(
+    history: Sequence[AgentMessage],
+) -> tuple[ProviderImageAttachment, ...]:
+    """The attachments of a durable request's turn (DE44n): the images of
+    the user messages that end ``history`` as a provider sees it (failed or
+    aborted answers skipped), in order. The ordinary loop sends a turn's
+    images with the turn's first request, riding on the latest user
+    message; a tool round and a later turn send none."""
+    from pipy_harness.native.agent.messages import (
+        AgentUserMessage,
+        provider_replay_messages,
+    )
+
+    trailing: list[AgentUserMessage] = []
+    for message in reversed(provider_replay_messages(tuple(history))):
+        if type(message) is not AgentUserMessage:
+            break
+        trailing.insert(0, message)
+    return tuple(
+        attachment
+        for message in trailing
+        for attachment in image_block_attachments(message.images)
+    )
+
+
 def _display_label(raw: str) -> str:
     """Return a terminal-safe rendering of a raw reference token."""
 
@@ -359,9 +481,13 @@ __all__ = [
     "MAX_TOTAL_IMAGE_ATTACHMENT_BYTES",
     "SUPPORTED_IMAGE_MEDIA_TYPES",
     "ImageAttachmentResolution",
+    "ImageBlocksRefused",
     "ProviderImageAttachment",
     "ResolvedImageAttachment",
+    "checked_image_blocks",
     "detect_image_media_type",
+    "image_block_attachments",
     "parse_image_references",
     "resolve_image_attachments",
+    "turn_image_attachments",
 ]

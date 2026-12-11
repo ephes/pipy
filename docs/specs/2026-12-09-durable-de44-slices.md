@@ -106,6 +106,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44k | Migrated sessions get the ordinary tool stops | b (stage, activation, reverse), i (`pipy.tool-stops`), g's rehearsal. Found by i (limit 4); blocks h. |
 | DE44l | Extension, MCP and tool selections on the ordinary entry points | i, k, DE24e2c host adapters, DE34d tool search, g's rehearsal. Lifts i limit 2 and k limit 2 (blockers of h). |
 | DE44m | Settings and resources on the ordinary entry points: each start's system prompt and tool budget stored at the open boundary, commands, `--api-key`, RPC startup resolution | l, DE43c5 template bindings, g's rehearsal. Lifts DE44c limit 6 except file references and `input_runtime` (blockers of h). |
+| DE44n | RPC image attachments on the ordinary durable route: stored as Pi stores them, sent as the ordinary loop sends a turn's images, recovered once, under the ordinary image limits | e, m, DE37 image blocks, DE39 privacy. Lifts DE44e limit 5 (a blocker of h). |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -931,6 +932,7 @@ reconnected under `0` with `-c` and a keyed resend). Worker decisions
      `--native-provider`/`--native-model` (DE43c5).
   5. The differences of `pipy durable rpc` from `--mode rpc` apply (no
      `message_update`, no system message events, images refused).
+     *Images lifted by DE44n.*
   6. DE44a2 sets `sessionName` from the active header.
   7. An existing store keeps the request template its creator bound
      (system prompt and context files read then), as DE44c limit 3; a
@@ -1186,6 +1188,8 @@ Worker decisions and findings (DE44g):
   3. Branches: RPC `get_tree` answers `unsupported` (DE44e limit 3); ordinary file forks are covered by DE44a2.
   4. Attachments: an RPC image prompt answers `unsupported` (DE44e limit
      5) and writes nothing; file references refuse by name (DE44c).
+     *Since DE44n an image is admitted; the rehearsal's non-image bytes
+     refuse `images: unsupported_or_non_image_type`.*
   5. DE44a2 covers picker deletion of born stores. A reversed store stays
      on disk (DE44b limit 2).
   6. Streaming: answers appear when committed (DE44c limit 1, DE44f limit
@@ -2229,3 +2233,110 @@ no diagnostic). Worker decisions (DE44m):
    DE44l limit 2); reverse after extension or MCP use (DE44l limit 3);
    busy input and streaming in the terminal (DE44f limits 3–4); RPC
    image attachments (DE44e limit 5).
+
+**DE44n — RPC image attachments on the ordinary durable route.** Lift the
+DE44h blocker "RPC image attachments" (DE44e limit 5). A `prompt`, `steer`
+or `follow_up` with `images` is admitted, stored and replayed as Pi
+durable does at `f9a26365` (`UserInput = UserMessage["content"]`: text
+then image blocks, in the `pi.user` entry and in a queued inbox item); the
+provider gets the request the ordinary route sends; a SIGKILL between
+admission and the provider call resends the same images exactly once;
+inspection and export follow DE39; the ordinary size/MIME limits refuse.
+Memory, SQLite and reopened SQLite.
+
+*Status (2026-12-11): DE44n implemented.* [Images on the durable RPC](../durable-rpc.md#images-de44n)
+Tests: `tests/durable/test_ordinary_rpc_images.py` (Memory and SQLite: a
+prompt with a PNG and a JPEG is shown in `message_end` and `get_messages`
+as `[text, image, image]`, the Anthropic wire's user message carries both
+after the text, a later turn sends none and a reopened store replays the
+same keyed rows without a provider call; a tool round's request carries
+none; a steer and a follow-up keep their images and, placed at one
+boundary, both ride the run's latest user message; eleven malformed or
+over-limit values refuse on `prompt`, `steer` and `follow_up` before
+admission and an empty list is no image; `images.blockImages` sends the
+placeholder line and keeps the stored images; `pipy durable inspect`
+(text and JSON) and the report lines carry no image data; a SIGKILL on
+either side of an image prompt's admission commit, reconnected under `0`
+with a keyed resend, sends the images in one provider call and a third
+process runs nothing), `test_canonical_codec.py` (a message with images
+needs codec version 6, one without stays version 1, an empty image list
+is malformed), `test_legacy_reverse_export.py` (a user message with
+images refuses reverse migration `a message has no lossless native
+session form`), and the updated refusals in `test_ordinary_rpc.py` and
+`test_adoption_rehearsal.py`. Worker decisions (DE44n):
+
+- *Storage as Pi.* `AgentUserMessage` gained `images` (Pi `ImageContent`
+  blocks after the text); canonical codec version 6 stores the key only
+  for a message with images, so every existing value keeps its bytes. A
+  queued input's inbox `content` is Pi's `UserInput`: the text, or a text
+  block followed by the image blocks. Events and `get_messages` serialize
+  Pi's `content: [text, ...images]`; the durable JSON output adds
+  `images`. A user image counts 4800 characters in the token estimates
+  (Pi `estimateMessageTokens`).
+- *The wire is the ordinary loop's.* pipy's adapters send a user's images
+  only as the current turn's `attachments`, riding on the latest user
+  message (the ordinary `@image:` route), and the ordinary loop sends them
+  with the turn's first request only. Prepare now derives a request's
+  attachments from the user messages that end its context (failed and
+  aborted answers skipped, as the adapters skip them), and a next round's
+  seed (tool round, continuation) carries none. So the frozen request
+  holds the images, a recovered or retried prepare derives the same ones,
+  and nothing is resent on a tool round or a later turn. Pi instead keeps
+  user images in every later request's history; sending them there would
+  need every adapter to render history images, a larger change than this
+  slice. A seed's explicit attachments still take precedence (round one
+  only now; no product route sets them).
+- *Limits are the ordinary `@image:` ones* (`image_attachment.py`): at
+  most 4 images, 5 MiB each and 16 MiB together decoded, PNG/JPEG/GIF/WebP
+  by magic bytes, which must equal `mimeType`. Where the ordinary loader
+  skips one bad reference, an RPC input is refused whole with the loader's
+  label (`images: <label>`; a value that is no list of blocks, or not
+  strict base64, `invalid_request`), so nothing is admitted that is not
+  sent. Pi resizes prompt images (`processImage`) and turns a failure into
+  a hint; pipy's ordinary route has no such step, so none is added.
+- *Both durable RPC routes.* The check lives in the shared
+  `DurableRpcServer`, so `pipy durable rpc` admits images too. A resend of
+  a committed string `id` skips the check, as the other input checks.
+- *Finding (not changed): the ordinary non-durable `--mode rpc` never
+  reads `images`* (`automation/rpc.py` admits the text only), although
+  its docs list the field. So "the same request as the ordinary
+  non-durable RPC route" is taken as the ordinary loop's image request
+  (the `@image:` turn's attachments after the text, Anthropic shape
+  asserted on the wire). `automation-rpc.md` now says so; forwarding them
+  on the non-durable server is ordinary-RPC work outside DE44.
+- *Privacy (DE39).* Inspection stays metadata-only and report lines
+  content-free (asserted for the image bytes, their base64 and its hex
+  form); `get_messages`, events and the viewer carry the base64 as Pi's
+  RPC does. The native session file keeps a user message's text only, so
+  reverse export refuses such a store as lossy rather than dropping them.
+- *Limits (documented, not handled).*
+  1. The images of several inputs that start one run (a steer and a
+     follow-up placed at one boundary) all ride its latest user message,
+     in order; Pi sends each with its own message.
+  2. Adapters that render no user attachments (OpenAI Completions and the
+     others the ordinary `@image:` route does not reach) send the text
+     only, as the ordinary route; a model whose catalog row has no image
+     input still gets them, as the ordinary loop sends them.
+  3. No resize or re-encoding (Pi `processImage`, `images.autoResize`).
+  4. The Python SDKs accept an `AgentUserMessage` with images on
+     `submit` (async also `steer`/`follow_up`) without the RPC's limits
+     check; the terminal shows such a message's text only.
+  5. A store holding a user image cannot be reverse migrated.
+
+*DE44h blockers after DE44n:*
+
+1. File references (`file_references`), owner DE44c with the DE39
+   privacy rules (unchanged from DE44m).
+2. `input_runtime` other than `auto`, owner DE42 (unchanged).
+3. Unchanged from DE44l: the unbound extension parts (limit 4: codemode,
+   hooks, extension commands, MCP resource tools, reaching tools, named
+   deferred tools); catalog drift (limit 1); migrating a branch with
+   system messages with extension or MCP tools (limit 7); trust hooks
+   without a UI in the terminal (limit 8, DE44f limit 5); children of
+   sessions with tool calls, compaction, labels, a migrated store or
+   extension and MCP tools, and RPC `get_tree` (DE44a2, DE44e limit 3,
+   DE44l limit 2); reverse after extension or MCP use (DE44l limit 3);
+   busy input and streaming in the terminal (DE44f limits 3–4).
+4. RPC image attachments are no longer a blocker (DE44n); the ordinary
+   non-durable `--mode rpc` ignoring `images` is recorded above, not a
+   blocker of the durable switch.

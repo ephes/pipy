@@ -440,11 +440,15 @@ def _with_system(
             _authorized_tools(request, anchors)
     if any(anchor.position > len(history) for anchor in anchors):
         _fail()
+    from pipy_harness.native.image_attachment import turn_image_attachments
+
     return replace(
         request,
         system_prompt=prompt + suffix,
         messages=history,
         system_messages=anchors,
+        # DE44n: a turn's images ride its first request, as the ordinary loop.
+        attachments=request.attachments or turn_image_attachments(history),
     )
 
 
@@ -1957,6 +1961,7 @@ class _Generation:
                 replace(
                     snapshot.request,
                     provider_turn_index=snapshot.request.provider_turn_index + 1,
+                    attachments=(),
                 )
             )
             next_value = await tx.doc(PREPARE_DOC)

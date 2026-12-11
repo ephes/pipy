@@ -395,6 +395,10 @@ Prompting / run control:
 | `abort` | (none) | none | Abort the current run. |
 | `new_session` | (none) | `{ cancelled: boolean }` | Starts a fresh native session through the native transition owner; a supplied legacy `parentSession` is refused until a later lineage contract. |
 
+`images` reach the provider only on a durable session
+([durable RPC images](durable-rpc.md#images-de44n)); the non-durable
+server accepts the field and sends the text alone.
+
 State / introspection:
 
 | Command | Args | Response `data` |

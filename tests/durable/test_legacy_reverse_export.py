@@ -41,6 +41,7 @@ from pipy_harness.native.durable.canonical_codec import encode_canonical
 from pipy_harness.native.legacy_export import (
     EXPORT_ID_PREFIX,
     LIVE,
+    LOSSY,
     UNREPRESENTABLE,
     ExportRefused,
     export_store,
@@ -388,6 +389,33 @@ def test_entry_without_a_native_form_refuses(tmp_path, draft):
     with pytest.raises(LegacyMigrationError, match="new writes") as refused:
         reverse_migration(source, path, workspace=workspace)
     assert UNREPRESENTABLE in str(refused.value)
+    assert read_route(SEEDED) == route and source.read_bytes() == frozen
+
+
+def test_a_user_message_with_images_has_no_native_form(tmp_path):
+    """DE44n: the native session file stores a user message's text only, so
+    a durable RPC input with images refuses reverse migration."""
+    from pipy_harness.native.agent.content import ImageContent
+    from pipy_harness.native.durable.product_binding import header
+    from pipy_harness.native.durable.sqlite import open_sqlite_storage
+
+    source, workspace, path, frozen, _e, _w = prompted(tmp_path, prompts=("one",))
+    storage = open_sqlite_storage(
+        str(path), mode="open", schema_policy="validate_current"
+    )
+    try:
+        cid = header(storage, path, workspace.resolve())["conversation"]
+    finally:
+        storage.close()
+    message = AgentUserMessage(
+        ProductContent("look"), (ImageContent("iVBORw0KGgo=", "image/png"),)
+    )
+    draft = {"kind": "pi.user", "model": [encode_canonical(message)]}
+    commit(path, lambda tx: tx.append_entry(cid, draft))
+    route = read_route(SEEDED)
+    with pytest.raises(LegacyMigrationError, match="new writes") as refused:
+        reverse_migration(source, path, workspace=workspace)
+    assert LOSSY in str(refused.value)
     assert read_route(SEEDED) == route and source.read_bytes() == frozen
 
 

@@ -255,7 +255,7 @@ async def admit_input(
 
 async def _queue_item(tx: AsyncTx, cid: int, draft: InputDraft) -> dict[str, Any]:
     """A busy input waits in ``pi.inbox`` for the run's next boundary."""
-    from .inbox import INBOX
+    from .inbox import INBOX, user_input
 
     assert draft.message is not None
     row = await tx.create_submission(
@@ -269,7 +269,7 @@ async def _queue_item(tx: AsyncTx, cid: int, draft: InputDraft) -> dict[str, Any
     item: dict[str, Any] = {
         "id": row.id,
         "mode": "steer" if draft.when_busy == "steer" else "followUp",
-        "content": draft.message.content.value,
+        "content": user_input(draft.message),
     }
     if draft.entry is not None:
         item["entry"] = draft.entry

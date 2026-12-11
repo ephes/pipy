@@ -217,9 +217,13 @@ def serialize_message(message: AgentTranscriptMessage) -> dict[str, Any]:
     if isinstance(message, AgentSystemMessage):
         return system_message_to_json(message)
     if isinstance(message, AgentUserMessage):
+        # Pi ``content: [text, ...images]`` (DE44n: a durable RPC input).
         return {
             "role": "user",
-            "content": [{"type": "text", "text": message.content.value}],
+            "content": [
+                {"type": "text", "text": message.content.value},
+                *tool_result_blocks_to_json(message.images),
+            ],
         }
     if isinstance(message, AgentAssistantMessage):
         assistant: dict[str, Any] = {

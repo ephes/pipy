@@ -276,6 +276,22 @@ entries oldest-first, and a version bump shows the new entries at startup.
   Before, each of these refused by name. Still refused: file references
   (`file_references`), `--input-runtime` other than `auto`, and extension
   commands (`commands`).
+- Image attachments on the durable RPC routes (DE44n): `prompt`, `steer`
+  and `follow_up` with `images` (Pi `ImageContent` blocks) are admitted
+  on `--mode rpc` under `PIPY_DURABLE_DEFAULT=1` and on `pipy durable rpc`;
+  before, they answered `unsupported`. The user message stores them as Pi
+  does (`content: [text, ...images]`, a queued input in its inbox item;
+  canonical codec version 6, only for a message with images), events and
+  `get_messages` show them, and the provider receives them as the ordinary
+  loop sends an `@image:` turn: as the attachments of the turn's first
+  request, so a recovered or retried request sends the same images and a
+  tool round or a later turn sends none. The ordinary image limits refuse
+  before admission (`images: unsupported_or_non_image_type`,
+  `images: oversized_image`, `images: attachment_budget_exhausted`;
+  malformed blocks `invalid_request`); `images.blockImages` sends the
+  placeholder line instead. A store holding one refuses reverse migration
+  (the native session file keeps the text only). The ordinary non-durable
+  `--mode rpc` still ignores `images`.
 - Extension and MCP tools on the ordinary durable routes (DE44l): under
   `PIPY_DURABLE_DEFAULT=1`, `pipy -p`, `--mode json`, `--mode rpc`, plain
   `pipy` and the ordinary SDK bind the tool catalog an ordinary session of

@@ -263,7 +263,7 @@ def test_explicit_registry_has_no_unnoticed_new_dto_fields():
         "prompt_guidelines",
         "execution_mode",
     }
-    for cls, schema in c.SCHEMAS_V5.items():
+    for cls, schema in c.SCHEMAS_V6.items():
         if cls is not ToolDefinition:
             assert {f.name for f in fields(cls)} == set(schema)
     assert {type(value) for value in VALUES if type(value) in c.SCHEMAS} == set(
@@ -542,7 +542,7 @@ def malformed_trees():
         None,
         {},
         {"codec_version": True, "nodes": [leaf]},
-        {"codec_version": 6, "nodes": [leaf]},
+        {"codec_version": 7, "nodes": [leaf]},
         {"codec_version": 1, "nodes": []},
         {"codec_version": 1, "nodes": [leaf], "extra": None},
         {"codec_version": 1, "nodes": [{"tag": "unknown", "value": "PRIVATE_PAYLOAD"}]},
@@ -839,3 +839,30 @@ def test_requested_thinking_level_malformed_arenas_are_refused(mutant):
         tree["codec_version"] = 3
     with pytest.raises(c.CanonicalCodecError):
         c.decode_canonical(tree)
+
+
+def test_user_message_images_need_v6_and_plain_messages_keep_v1():
+    """DE44n: a user message's image blocks are stored only when it has any,
+    in the oldest arena that holds them."""
+    plain = AgentUserMessage(ProductContent("look"))
+    assert c.encode_canonical(plain)["codec_version"] == 1
+    assert c.encode_canonical(plain, codec_version=6) == {
+        **c.encode_canonical(plain),
+        "codec_version": 6,
+    }
+    message = AgentUserMessage(
+        ProductContent("look"),
+        (ImageContent("iVBORw0KGgo=", "image/png"), ImageContent("/9j/", "image/jpeg")),
+    )
+    tree = c.encode_canonical(message)
+    assert tree["codec_version"] == 6
+    assert c.decode_canonical(tree) == message
+    with pytest.raises(c.CanonicalCodecError, match="requires canonical version 6"):
+        c.encode_canonical(message, codec_version=5)
+    # An empty list is never stored: a message without images omits the key.
+    broken = copy.deepcopy(tree)
+    user = next(n for n in broken["nodes"] if n["tag"] == "AgentUserMessage")
+    images = broken["nodes"][user["children"][1]]
+    images["children"] = []
+    with pytest.raises(c.CanonicalCodecError):
+        c.decode_canonical(broken)

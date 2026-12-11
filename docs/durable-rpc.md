@@ -122,6 +122,33 @@ it. Each durable report is one content-free `pipy: Durable report: …` line
 on stderr; stdout carries the protocol only. Limits are listed in the
 [DE44 work order](specs/2026-12-09-durable-de44-slices.md).
 
+## Images (DE44n)
+
+`prompt`, `steer` and `follow_up` take `images`, a list of Pi
+`ImageContent` blocks (`{"type": "image", "data": <base64>, "mimeType"}`),
+on `--mode rpc` under the durable policy and on `pipy durable rpc`. The
+ordinary `@image:` limits apply before anything is admitted: at most 4
+images, each at most 5 MiB and 16 MiB together once decoded, PNG, JPEG,
+GIF or WebP whose magic bytes match `mimeType`. A violation answers
+`images: oversized_image`, `images: attachment_budget_exhausted` or
+`images: unsupported_or_non_image_type`, a value that is not such a list
+`invalid_request`, unless the string `id` is already committed (that
+resend is answered with its submission). An empty list is no image.
+
+The user message stores the images after its text, as Pi does: events and
+`get_messages` show `content: [{"type": "text", ...}, {"type": "image",
+"data", "mimeType"}, ...]`, and a queued input keeps them in its inbox
+item. The provider receives them as the ordinary loop sends an `@image:`
+turn: as the attachments of the turn's first request, riding on its
+latest user message; a tool round and a later turn send none, and the
+images of several inputs that start one run (a steer and a follow-up
+placed at one boundary) all ride the latest one, in order. A request is
+derived from the stored context, so a recovered or retried request sends
+the same images once. With `images.blockImages` the request carries the
+placeholder line instead; the stored message keeps its images. Inspection
+and report lines carry no image data. A store holding such a message
+refuses reverse migration (the native session file keeps the text only).
+
 ## Protocol
 
 One JSON command per LF-delimited line on stdin; responses (with the
@@ -133,7 +160,7 @@ dying); the next mode opens the same path.
 
 | Command | Durable behaviour |
 | --- | --- |
-| `prompt` | Admits the message with the request `id` as its request ID, answers `{"disposition": "started"}` for a placed input or `{"disposition": "queued"}` for a receipt without a run, which is an input waiting for placement when first admitted. RPC drives the run; while a `compact` here drives runs from items a failed run kept, RPC starts no resume beside it: the compaction drives a prompt queued on its run, and the last pending `compact` here starts the resume for what remains. A `compact` sent while a run executed here drives nothing a later prompt starts, so that prompt resumes at once and its resume finishes the compaction; while such a `compact` drives what that run left (after it ended), it counts as an idle one. Resending a prompt with the same string `id` returns the same submission and runs nothing twice; the disposition then reflects the stored receipt, not its settlement, so a replay of an input that was withdrawn or settled `unanswered` before any boundary placed it still answers `queued` (one placed before its run failed keeps its run and answers `started`) (`pendingMessageCount` and the event stream show the committed state); a prompt without a string `id` is not deduplicated. `images` are refused (`unsupported`). |
+| `prompt` | Admits the message with the request `id` as its request ID, answers `{"disposition": "started"}` for a placed input or `{"disposition": "queued"}` for a receipt without a run, which is an input waiting for placement when first admitted. RPC drives the run; while a `compact` here drives runs from items a failed run kept, RPC starts no resume beside it: the compaction drives a prompt queued on its run, and the last pending `compact` here starts the resume for what remains. A `compact` sent while a run executed here drives nothing a later prompt starts, so that prompt resumes at once and its resume finishes the compaction; while such a `compact` drives what that run left (after it ended), it counts as an idle one. Resending a prompt with the same string `id` returns the same submission and runs nothing twice; the disposition then reflects the stored receipt, not its settlement, so a replay of an input that was withdrawn or settled `unanswered` before any boundary placed it still answers `queued` (one placed before its run failed keeps its run and answers `started`) (`pendingMessageCount` and the event stream show the committed state); a prompt without a string `id` is not deduplicated. `images` are admitted under the ordinary limits ([Images](#images-de44n)). |
 | `bash`, `abort_bash` | As `--mode rpc` (DE43f): the command runs in the workspace through the same allowlisted command sandbox, with the same `bash_execution_update` deltas and the same response; `abort_bash` cancels running commands. Before answering, the execution is recorded as a `bashExecution` display-only entry through the host commit, so every mode that opens the store shows it; see below. |
 | `get_state` | From the completed view: `messageCount` counts the listed messages (a migrated store's imported branch, DE44j, then committed entries and recorded bash executions), `pendingMessageCount` counts queued input submissions (including items a failed run kept), `isStreaming` is true while a run executes here (a resume RPC started, while it holds the product control and until it returns) and its written events have not ended it; it stays false for a run only a `compact` drives, also while a resume waits behind that compaction (the compaction's own state is `isCompacting`). `model`, `thinkingLevel`, `steeringMode`, `followUpMode` and `autoCompactionEnabled` are the effective configuration (DE43c5: the header's selection, the stored settings over the host's; `thinkingLevel` is `off` when neither sets one), `isCompacting` is true while the committed `pipy.live` lists a compaction (DE29h), `sessionId` is the store's conversation ID. |
 | `get_messages` | The committed conversation entries (user, assistant, tool result) in the ordinary message shape, with each recorded bash execution as a `bashExecution` message (`command`, `output`, `exitCode`, `cancelled`, `truncated`, as Pi lists its bash executions) at its committed place. A migrated store's imported branch (DE44j) comes first, its system messages included, as the ordinary `get_messages` lists a tree; `get_state.messageCount` and `get_last_assistant_text` count it, `get_session_stats` does not. [Imported history](durable-legacy-migration.md#imported-history-on-every-view) |
@@ -161,7 +188,8 @@ A string `id` identifies an input across reconnects. Resending it
 acknowledges the same submission even after placement. Each fresh key
 requires an active run (`idle` otherwise). A legacy active run without
 submission membership refuses `incompatible`. Empty text returns
-`invalid_request` on all three durable interfaces. Images are unsupported.
+`invalid_request` on all three durable interfaces. RPC `steer` and
+`follow_up` take `images` as `prompt` does ([Images](#images-de44n)).
 
 Both SDKs expose `steer(content, request_id=...)` and
 `follow_up(content, request_id=...)`. The returned `DurableAdmission` names

@@ -16,6 +16,7 @@ from pipy_harness.native.agent._validation import (
 )
 from pipy_harness.native.agent.content import (
     NO_STRUCTURED_CONTENT,
+    ImageContent,
     ProductContent,
     TextContent,
     ThinkingContent,
@@ -61,14 +62,25 @@ class AgentToolCall:
 
 @dataclass(frozen=True, slots=True)
 class AgentUserMessage:
-    """One user message retained by the reusable agent loop."""
+    """One user message retained by the reusable agent loop.
+
+    ``images`` are Pi's image blocks after the text (``content: [text,
+    ...images]``); only a durable RPC input carries them (DE44n). The
+    provider receives them as the first request's attachments of their
+    turn, as the ordinary loop sends a turn's images.
+    """
 
     content: ProductContent
+    images: tuple[ImageContent, ...] = ()
     CONTENT_MAX_LENGTH: ClassVar[int] = 256 * 1024
 
     def __post_init__(self) -> None:
         if not isinstance(self.content, ProductContent):
             raise TypeError("AgentUserMessage.content must be ProductContent")
+        if type(self.images) is not tuple or any(
+            type(image) is not ImageContent for image in self.images
+        ):
+            raise TypeError("AgentUserMessage.images must be a tuple of ImageContent")
         if len(self.content.value) > self.CONTENT_MAX_LENGTH:
             raise ValueError(
                 f"AgentUserMessage.content exceeds {self.CONTENT_MAX_LENGTH} characters"
