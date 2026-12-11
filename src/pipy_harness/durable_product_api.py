@@ -2676,12 +2676,14 @@ class DurableProductSession:
             raise self._product_error(error) from None
         return outcome
 
-    def _pending(
-        self, start: tuple[str | None, int | None]
+    @staticmethod
+    def _pending_over(
+        held: tuple[str | None, int | None] | None,
+        start: tuple[str | None, int | None],
     ) -> tuple[str | None, int | None]:
-        """``start`` over the start pending for an import's seeding
+        """``start`` over a start ``held`` for an import's seeding
         admission, field by field."""
-        held = self._seeding_start or (None, None)
+        held = held or (None, None)
         return (
             held[0] if start[0] is None else start[0],
             held[1] if start[1] is None else start[1],
@@ -2697,7 +2699,7 @@ class DurableProductSession:
         to the committed one leaves nothing pending. Nothing to write now."""
         from .native.durable.start_configuration import start_writes
 
-        merged = self._pending(start)
+        merged = self._pending_over(self._seeding_start, start)
         self._seeding_start = merged if start_writes(storage, value, *merged) else None
         return (None, None)
 
@@ -2782,10 +2784,10 @@ class DurableProductSession:
 
         storage = self._session._owner.storage
 
-        def template(value: Tree) -> AgentProviderRequestSnapshot:
+        def template(value: Tree, prompt: str | None) -> AgentProviderRequestSnapshot:
             current = decode_canonical(value["template"])
             assert type(current) is AgentProviderRequestSnapshot
-            current = with_prompt(current, start[0])
+            current = with_prompt(current, prompt)
             request = replace(
                 current.request,
                 provider_name=profile._selection[0],
@@ -2802,19 +2804,19 @@ class DurableProductSession:
                 raise DurableProductError("incompatible") from None
 
         async def rebind(tx: AsyncTx) -> str:
-            nonlocal start
             value = self._header()
             if value["selection"] == list(profile._selection):
                 return await self._store_bound(tx, value, fields, start)
-            rows = tasks(storage)
             if self._live_tasks():
                 raise DurableProductError("busy")
-            if _unseeded(value):
-                # A model change writes at once (limit 4): with it the
-                # pending start, which no longer waits once this commit
-                # publishes.
-                taken.append(self._seeding_start)
-                start = self._pending(start)
+            return await self._taking_pending(
+                value, start, lambda taken: rebound(tx, value, taken)
+            )
+
+        async def rebound(
+            tx: AsyncTx, value: Tree, start: tuple[str | None, int | None]
+        ) -> str:
+            rows = tasks(storage)
             newest = max((row["id"] for row in rows), default=0)
             kept = list(value.get("bindings", ()))
             binding = await tx.doc(HEADER)
@@ -2828,22 +2830,38 @@ class DurableProductSession:
                 )
                 binding["bindings"] = kept
             binding["selection"] = list(profile._selection)
-            binding["template"] = encode_canonical(template(value))
+            binding["template"] = encode_canonical(template(value, start[0]))
             if fields:
                 await self._write_settings(tx, fields)
             await store_budget(tx, storage, start[1])
             self._rebinding = profile
             return "rebound"
 
-        taken: list[tuple[str | None, int | None] | None] = []
         try:
-            rebound = await self._paused_commit(rebind)
+            outcome = await self._paused_commit(rebind)
         finally:
             self._rebinding = None
-        if taken and self._seeding_start is taken[-1]:
-            # Published: unless a later start replaced it meanwhile.
-            self._seeding_start = None
-        await self._after_rebind(rebound, profile)
+        await self._after_rebind(outcome, profile)
+
+    async def _taking_pending(
+        self,
+        value: Tree,
+        start: tuple[str | None, int | None],
+        write: Callable[[tuple[str | None, int | None]], Awaitable[str]],
+    ) -> str:
+        """In a model change's commit, on the line: on an import not yet
+        seeded the change writes at once (limit 4), with the pending start
+        under ``start``. The pending start is taken in this commit, so no
+        later start sees it; a refusal leaves it pending."""
+        if not _unseeded(value):
+            return await write(start)
+        held = self._seeding_start
+        self._seeding_start = None
+        try:
+            return await write(self._pending_over(held, start))
+        except BaseException:
+            self._seeding_start = held
+            raise
 
     async def _store_bound(
         self,

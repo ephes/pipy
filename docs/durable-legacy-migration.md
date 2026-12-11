@@ -418,9 +418,10 @@ commit with the seed. A `configure` of a model or of other settings
 before it writes at once, and reverse migration then refuses the store
 (`it has writes but no seeded history`) until it is seeded. From the
 first admission on reverse migration exports the store's writes
-([below](#reverse-export-after-new-writes)). A process
-killed before that commit leaves the store unchanged since activation (no
-entry, task or submission; reverse migration still applies); killed after
+([below](#reverse-export-after-new-writes)). The admission's commit is
+atomic: a process killed before it adds no entry, task or submission (the
+store keeps whatever committed earlier, so reverse migration applies
+unless a model or settings change was committed before); killed after
 it, the seed, the input and its generation exist together, a resume sends
 the seeded request and repeated reopens append no second seed. These cuts run
 as SIGKILL tests in `tests/durable/test_legacy_seed.py`, which also compares

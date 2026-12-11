@@ -3,7 +3,7 @@
   "phase": "task-orphan-failed-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_task_too_old": "afb24db79049f527179e83f0478cf258d25f9e7bbbaaabe37d81d5e286574780"
+    "orphan_task_too_old": "29903cf80b8fff003d6cac1085b6fd7464b2640c660aa2769a372c3058810850"
   },
   "closure": {
     "CHANGELOG.md": "1070b2daa7c61cb5c29ab47771b97f42d26bfe512e92fa0bbfff221e21d11109",
@@ -135,7 +135,7 @@
     "src/pipy_harness/durable_cli.py": "66788c694821c5f3f007fbf8e1a04b45afefbc44b8b59c9ba98ff07db0676ec8",
     "src/pipy_harness/durable_host_agent.py": "cf1751d179d6b53bcd801b67752de235398b73ed3689696e2379265b8c51959a",
     "src/pipy_harness/durable_migrate.py": "da0ecdfc28f02fe9a208cc6f931936828201312b9559c9df0dcb46b352d393b4",
-    "src/pipy_harness/durable_product_api.py": "21060c8b158f5551827b4ca78fa369f7a214866f0f28a72ef1b2fbced7727f1d",
+    "src/pipy_harness/durable_product_api.py": "9a3eae104f05cbda5ee32339f33184761ba7919550a953703d03905deee230ae",
     "src/pipy_harness/durable_rpc.py": "2da70ca86c39bfcae4a85a3aa90967d9c73087eace77725751c258e0e351db67",
     "src/pipy_harness/durable_rpc_settings.py": "417626f29eed49844f2db8992c15c9face57c97a6b0b2cd753587b7fefa11e5b",
     "src/pipy_harness/durable_rpc_viewer.py": "906f59369d22c730117a7ab731990105e13f95779c6c2a194ec119f09fad31fc",

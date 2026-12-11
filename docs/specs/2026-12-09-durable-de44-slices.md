@@ -2177,6 +2177,19 @@ no diagnostic). Worker decisions (DE44m):
   RPC pages say which writes keep a migrated store reversible. (3) the
   model-change tests assert the committed start right after
   `configure(profile=…)`.
+- *Review round 8 (gpt-6.2-sol, last round): 1 Critical, 2 Warning, all
+  accepted*: (1) the pending start was cleared after the model change's
+  commit released the Session line, so a settings-only change queued on
+  the line could copy it and the seeding admission then overwrote the
+  model change's start. Simpler design: the model change takes the
+  pending start inside its own commit, on the line, and restores it only
+  if that commit body refuses; no post-commit bookkeeping remains. A
+  regression test drives that ordering and fails on the round-7 repair
+  commit. (2), (3) docs: the admission's atomicity is distinct from
+  reverse eligibility; only a `set_model` that changes the model takes
+  the pending start. The loop escalated (3 findings in each of rounds
+  6–8, all in the pending start of migrated stores); the review ends here
+  with that repair.
 - *Limits (documented, not handled).*
   1. A retry (`authorize_retry`) of a run seeded before a prompt change
      refuses `incompatible`, as after a model change (DE43c5): the

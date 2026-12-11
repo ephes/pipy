@@ -1623,3 +1623,60 @@ def test_a_refused_model_change_keeps_the_pending_start(tmp_path, monkeypatch):
     systems = [m["content"] for m in body["messages"] if m["role"] == "system"]
     assert systems == ["Pending A."] and body["model"] != "gpt-other"
     assert stops(path)["budget"] == budget + 1
+
+
+# -- review round 8 ---------------------------------------------------------------
+
+
+def test_a_published_model_change_leaves_no_stale_pending_start(tmp_path):
+    """The model change takes the pending start in its own commit, so a
+    settings-only change that runs right after that commit finds nothing
+    pending, and the seeding admission keeps the model change's start."""
+    import asyncio
+    from dataclasses import replace
+
+    import test_legacy_seed as legacy
+    from test_product_configure import make_profile
+
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import AgentAssistantMessage
+
+    _source, workspace, path = _migrated(
+        tmp_path,
+        AgentUserMessage(ProductContent("legacy question")),
+        AgentAssistantMessage(ProductContent("legacy answer")),
+    )
+    other = replace(legacy.IMAGE_SPEC, model_id="gpt-other", display_name="Other")
+    wire = Wire()
+    budget = stops(path)["budget"]
+
+    async def run():
+        async with await sdk.open_durable_product_session(
+            path, workspace=workspace, profile=legacy.profile(tmp_path, wire), tools={}
+        ) as product:
+            real = product._paused_commit
+
+            async def then_settings(change):
+                result = await real(change)
+                if getattr(change, "__name__", "") == "rebind":
+                    # A queued settings-only change, before the caller
+                    # resumes.
+                    await product._store_settings({"follow_up_mode": "all"}, None)
+                return result
+
+            product._paused_commit = then_settings  # type: ignore[method-assign]
+            await product.configure(system_prompt="Pending A.", tool_budget=budget + 1)
+            await product.configure(
+                profile=make_profile(tmp_path, wire, other),
+                system_prompt="Model B.",
+                tool_budget=budget + 2,
+            )
+            assert product._seeding_start is None
+            await product.submit("after")
+            await product.resume()
+            assert await _committed(product) == ("Model B.", budget + 2)
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+    body = wire.calls[0][1]["body"]
+    systems = [m["content"] for m in body["messages"] if m["role"] == "system"]
+    assert systems == ["Model B."] and body["model"] == "gpt-other"
