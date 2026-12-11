@@ -3,10 +3,10 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "fca42a38d9ce5ad92e0d602fcb64a69833b9df89a00a37c34d4f5df290a22c22"
+    "canonical-checkpoint": "ae703bda82fa9548e90567e0da5c7b5284053c68c93950e7272e91aa83e79c96"
   },
   "closure": {
-    "CHANGELOG.md": "d5c79849db1b93130f364ca4bdd2f3704b10223d55696e67afcce91c52c9b99b",
+    "CHANGELOG.md": "d064b13e96905a8363e4d51c4741ed074518cce54c48625eabaf5513ade7119b",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-canonical-codec.md": "6c8e0e3b117c9b26defa3638ac9edf6913157bc0434b05d6ca8963e07ca4642f",
@@ -287,7 +287,7 @@
     "src/pipy_harness/native/model_operations.py": "2949387cae30ffbd59548efbe1fac4fbdd317131a6a8a97bbd0a58baa4abc355",
     "src/pipy_harness/native/model_resolver.py": "e089dca5c5b1938d783837c5d39efa12fc3a2e03d451f89fcb7ae17e035e339d",
     "src/pipy_harness/native/models.py": "70388fffa3a75f0a22578b41d95ec0d8b0f2e195ba42c6d015d6f285892352d6",
-    "src/pipy_harness/native/models_json.py": "e50ea3dd5bcc7411342fa7e96ba87313739eb72d00e3407abd508319dd738088",
+    "src/pipy_harness/native/models_json.py": "403ff9a278dbcc57671ccdf2cc4ce61c01f9c143a2641182758f90dcaefa3c57",
     "src/pipy_harness/native/oauth_providers.py": "2510907e42fb6bcece13ec64a6532cd6fca11b868ba890d77a05509376fdb262",
     "src/pipy_harness/native/openai_codex_provider.py": "6cbbe12fc9d4f54fdf20defeb1a44ab15aee17dbcd1a86ccb63cf8ef2b528771",
     "src/pipy_harness/native/overlay_state.py": "30a584a2822938f7535539c54c16c32333032548b279bb2e64f6dab2374b351d",
@@ -732,7 +732,7 @@
     "src/pipy_harness/native/durable/codemode_model_tools.py": "168623d0cd935e8466b17e1b0bd80b73385ae6f8e490242989a627041a206721",
     "src/pipy_harness/native/model_operation_hosts.py": "ff5f232d822af7962baf80c2ddef8dd581cc8769df7a6305443149e15d86ecd6",
     "src/pipy_harness/native/model_operation_http.py": "8b68c6a17d59ba5b3da8ef3e05746430ec776ac35c1e84d6f3fdad73a24b4703",
-    "src/pipy_harness/native/providers/system_one.py": "26cd20f01a96518e1284c131369aa48a8c6e0dfa77eff42054a3ebc7eea5a91d"
+    "src/pipy_harness/native/providers/system_one.py": "3a903c8536ff037353c3cdde52faaa63babe11e2c771fe45763c1c3c419b4cda"
   },
   "reference_sources": {
     "packages/ai/src/api/anthropic-messages.ts": "f1348f1919aa9c4d2ed69767e4f64727e29df0455e8998a7da55773197fce48b",

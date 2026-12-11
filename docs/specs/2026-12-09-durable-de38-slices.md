@@ -630,7 +630,10 @@ took:
    dynamically registered provider, as the catalog merges them), so a
    reload in between cannot pair them wrongly and a registered OpenRouter
    gateway is honoured as availability honours it (review rounds 2 and
-   3). The auth store is published after the catalog on a combined
+   3). `ModelCatalog.refresh` keeps the published file config until its
+   reread replaces it, so a call during any refresh (a provider
+   registration triggers one) never falls back to the built-in endpoint
+   with a gateway's stored key (review round 4). The auth store is published after the catalog on a combined
    reload, so a call between the two reads the new endpoint with the old
    stored key, as a chat request does at that moment (declined in round 3:
    host semantics shared with chat, not b2's).
@@ -663,10 +666,15 @@ took:
    model header value of at least 8 characters, with each such
    whitespace-separated part (the token of a configured `Authorization:
    Bearer` override); shorter ones such as `on` would match ordinary text
-   (round 3 asked for them too; declined, a limit). A reply that carries
-   one, literally or behind JSON escapes (decoded wherever they stand, up
-   to four levels, so a duplicate field or a body that is not JSON hides
-   nothing), is never copied: an error body is withheld (`System One API
+   (round 3 asked for them too; declined, a limit), and the resolved key
+   trimmed as well as padded. A reply that carries one, literally, in the
+   credential's own JSON spellings or behind JSON escapes (decoded
+   wherever they stand, up to four levels, so a duplicate field or a body
+   that is not JSON hides nothing), is never copied; the parsed answers
+   and usage are checked as kept (a number in exponent notation can spell
+   a numeric credential), and a transport error's text that carries one
+   is withheld (`System One API request failed: reason withheld, it
+   echoes a request credential`): an error body is withheld (`System One API
    error (<status>): response body withheld, it echoes a request
    credential`), a successful reply is the error `System One API returned
    a reply that echoes a request credential` (its billed usage kept
@@ -708,8 +716,9 @@ took:
     UTF-16 units); bare `NaN`/`Infinity` in a reply are not JSON, as for
     `JSON.parse` (review round 1).
 11. **Fixtures.** The three new modules are product sources, so every
-    comparison closure that lists all of `src` lists them; `http.py` and
-    `catalog_types.py` changed; the manifests are rehashed. No codemode
+    comparison closure that lists all of `src` lists them; `http.py`,
+    `catalog_types.py` and `models_json.py` changed; the manifests are
+    rehashed. No codemode
     module version bump: nothing in the guest, start or journal changed.
 
 ### Pi's cases and the native tests
@@ -733,7 +742,7 @@ cuts of a paid child are b5/b6's.
 | chat-only provider unsupported | `test_a_chat_only_provider_stays_unsupported` |
 | cancellation (`signal.aborted`) | `test_a_cancel_during_the_request_aborts_it`, `test_a_cancel_after_the_reply_still_aborts`, `test_a_cancel_closes_the_real_request_while_the_server_holds_it`, `test_a_call_already_cancelled_sends_nothing_through_the_port` |
 | b3 row: cross-origin redirect refused, target gets no request; no duplicate dispatch | `test_a_cross_origin_redirect_is_refused_and_its_target_gets_no_request` (5 statuses), `test_a_retryable_status_is_never_sent_again` (4), `test_a_dropped_connection_is_never_sent_again`, `test_the_real_transport_posts_once_and_parses_the_answer` |
-| review rounds 1 to 3 | `test_a_dynamically_registered_openrouter_entry_moves_endpoint_and_key`, `test_an_escaped_credential_is_found_in_any_json_shape`, `test_the_token_of_a_configured_authorization_header_is_a_credential`, `test_usage_that_carries_a_credential_is_not_kept`, `test_a_successful_answer_that_echoes_a_credential_is_an_error`, `test_an_echoed_credential_withholds_the_error_body_in_any_spelling`, `test_a_configured_base_url_moves_the_endpoint_with_its_credentials`, `test_the_endpoint_and_its_credentials_come_from_one_config_snapshot`, `test_a_stalled_error_body_reports_the_timeout`, `test_bare_nan_or_infinity_is_not_json`, `test_a_redirect_whose_body_never_comes_is_refused_at_once`, `test_a_malformed_location_is_still_a_refused_redirect` (each red on the code before its round) |
+| review rounds 1 to 4 | `test_an_escaped_credential_behind_many_backslashes_is_found`, `test_a_parsed_answer_that_spells_a_credential_is_an_error`, `test_a_transport_error_that_echoes_a_credential_is_withheld`, `test_a_padded_key_is_protected_trimmed_too`, `test_a_refresh_in_progress_keeps_the_gateway_endpoint`, `test_a_dynamically_registered_openrouter_entry_moves_endpoint_and_key`, `test_an_escaped_credential_is_found_in_any_json_shape`, `test_the_token_of_a_configured_authorization_header_is_a_credential`, `test_usage_that_carries_a_credential_is_not_kept`, `test_a_successful_answer_that_echoes_a_credential_is_an_error`, `test_an_echoed_credential_withholds_the_error_body_in_any_spelling`, `test_a_configured_base_url_moves_the_endpoint_with_its_credentials`, `test_the_endpoint_and_its_credentials_come_from_one_config_snapshot`, `test_a_stalled_error_body_reports_the_timeout`, `test_bare_nan_or_infinity_is_not_json`, `test_a_redirect_whose_body_never_comes_is_refused_at_once`, `test_a_malformed_location_is_still_a_refused_redirect` (each red on the code before its round) |
 | catalog row | `test_the_registered_openrouter_system_one_row`, `tests/test_native_catalog_types.py::test_the_builtin_catalog_has_openrouters_classifier_row_and_no_image_rows_yet` |
 
 Limits: no live provider call (c2's probe); one built-in row and no
@@ -769,7 +778,15 @@ credential; usage built from an echoed numeric credential was kept; all
 fixed with regression tests (escape decoding replaces the body parse).
 Declined: header credentials under 8 characters (would refuse ordinary
 replies) and the catalog-then-auth publish order (host semantics shared
-with chat).
+with chat). Round 4 (ISSUES, five Critical, two Warning): a long
+backslash run outlasted the bounded escape decoding; a parsed answer in
+exponent notation could spell a numeric credential; a transport error's
+text was only scrubbed literally; a padded key was protected only
+padded; `ModelCatalog.refresh` cleared the file config while rereading
+it, so a call in that window used the built-in endpoint; the guide and
+release note lacked the limits and the registered-provider precedence.
+All fixed with regression tests and doc updates; no further round (the
+remaining spellings are the documented limits).
 
 ## DE38b4 decisions (2026-12-11)
 

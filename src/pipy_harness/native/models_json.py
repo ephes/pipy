@@ -1056,8 +1056,9 @@ class ModelCatalog:
     def refresh(self) -> None:
         # ``provider_request_configs`` is replaced by one assignment in
         # ``_merge`` and never emptied first: MCP request threads read it.
+        # ``_config`` likewise keeps the published file config until the
+        # reread replaces it (a paid classifier call reads it, DE38b2).
         self.error = None
-        self._config = None
         self._reload_identity = object()
 
         file_config = self._load_models_json()
@@ -1195,6 +1196,7 @@ class ModelCatalog:
         config, error = self._read_models_json()
         if error is not None:
             self.error = error
+            self._config = None
             return None
         self._config = config
         return config

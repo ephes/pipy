@@ -1711,9 +1711,13 @@ result = classify_call(
   call (runtime `--api-key` for OpenRouter, stored credential,
   environment, `models.json`; a `models.json` or registered `baseUrl`
   for OpenRouter moves the endpoint with them); the script supplies none
-  of them. No credential value appears in a result: an error body that
-  echoes one (literally or behind JSON escapes) is withheld, and a
-  successful reply that echoes one is an error.
+  of them. A credential echoed by the provider does not reach a result:
+  an error body or transport error that echoes one (literally or behind
+  JSON escapes) is withheld, and a successful reply that echoes one is an
+  error. Limits: a header value or token under 8 characters is not
+  treated as a credential (it would match ordinary text), and escapes are
+  decoded up to four levels deep besides the credential's own JSON
+  spellings.
 - **No redirect, no retry.** A 3xx is refused (`System One API error
   (302): redirect refused`) and nothing is sent to its target; a 429, 5xx
   or broken connection is an error result after exactly one request (Pi

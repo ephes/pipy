@@ -47,6 +47,7 @@ from pipy_harness.native.model_operation_hosts import (
 )
 from pipy_harness.native.model_operation_http import (
     OperationReply,
+    OperationTransportError,
     UrllibOperationHTTP,
 )
 from pipy_harness.native.model_operations import ModelCallOptions, ModelOperations
@@ -1367,3 +1368,92 @@ def test_usage_that_carries_a_credential_is_not_kept(tmp_path):
         "System One API returned a reply that echoes a request credential"
     )
     assert pin not in json.dumps(result)
+
+
+# -- review round 4 ------------------------------------------------------------------
+
+WITHHELD_400 = (
+    "System One API error (400): response body withheld, it echoes a request credential"
+)
+
+
+def test_an_escaped_credential_behind_many_backslashes_is_found(tmp_path):
+    """Review round 4: the escape decoding halves a backslash run per
+    level, so a long run before an escaped credential outlasts it; the
+    credential's own JSON spellings are checked directly too."""
+    tenant = f"ü{MARK}-tenant"
+    providers = {"openrouter": {"headers": {"X-Tenant": tenant}}}
+    body = ("\\" * 15 + json.dumps(tenant)[1:-1]).encode()
+    h = host(tmp_path, OperationReply(400, body), providers=providers)
+    assert classify(h).structured_output["errorMessage"] == WITHHELD_400
+
+
+def test_a_parsed_answer_that_spells_a_credential_is_an_error(tmp_path):
+    """Review round 4: a score in exponent notation reads as the digits of
+    a numeric header credential once parsed."""
+    pin = "73915824"
+    providers = {"openrouter": {"headers": {"X-Pin": pin}}}
+    answers = {
+        **WIRE_ANSWERS,
+        "satisfaction": {"type": "score", "score": 0, "confidence": 0.7},
+    }
+    body = json.dumps({"answers": answers}).replace(
+        '"score": 0', '"score": 7.3915824e7'
+    )
+    result = classify(host(tmp_path, ok(body.encode()), providers=providers))
+    output = result.structured_output
+    assert output["errorMessage"] == (
+        "System One API returned a reply that echoes a request credential"
+    )
+    assert pin not in json.dumps(output)
+
+
+def test_a_transport_error_that_echoes_a_credential_is_withheld(tmp_path):
+    """Review round 4: a malformed status line can carry an escaped
+    credential into the transport's error text."""
+    tenant = f"ü{MARK}-tenant"
+    providers = {"openrouter": {"headers": {"X-Tenant": tenant}}}
+    failure = OperationTransportError(f"BadStatusLine('{json.dumps(tenant)[1:-1]}')")
+    result = classify(host(tmp_path, failure, providers=providers)).structured_output
+    assert result["stopReason"] == "error"
+    assert result["errorMessage"] == (
+        "System One API request failed: reason withheld, it echoes a request credential"
+    )
+    assert MARK not in json.dumps(result)
+
+
+def test_a_padded_key_is_protected_trimmed_too(tmp_path):
+    """Review round 4: a stored key with surrounding whitespace can be
+    accepted trimmed; the trimmed key echoed back is a credential echo."""
+    h = host(
+        tmp_path,
+        OperationReply(401, f"token {MARK}-padded rejected".encode()),
+        key=f"  {MARK}-padded  ",
+    )
+    result = classify(h).structured_output
+    assert len(h.http.sent) == 1
+    assert MARK not in json.dumps(result)
+
+
+def test_a_refresh_in_progress_keeps_the_gateway_endpoint(tmp_path, monkeypatch):
+    """Review round 4: while the catalog rereads ``models.json`` (any
+    provider registration refreshes it), a call still sees the published
+    gateway entry, never the built-in endpoint with the gateway's key."""
+    from pipy_harness.native.models_json import ModelCatalog, ProviderConfig
+
+    providers = {"openrouter": {"baseUrl": "https://gateway.example/v1"}}
+    h = host(tmp_path, providers=providers)
+    original = ModelCatalog._read_models_json
+    during: list[Any] = []
+
+    def read(catalog: ModelCatalog) -> Any:
+        if not during:
+            during.append(classify(h).structured_output)
+        return original(catalog)
+
+    monkeypatch.setattr(ModelCatalog, "_read_models_json", read)
+    h.state.catalog.register_provider("other", ProviderConfig(api="openai"))
+    assert during and during[0]["stopReason"] == "stop"
+    assert [sent.url for sent in h.http.sent] == [
+        "https://gateway.example/v1/systemone"
+    ]

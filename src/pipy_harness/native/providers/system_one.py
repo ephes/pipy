@@ -152,12 +152,17 @@ class SystemOneClassifier:
             # so none reaches the durable result (review rounds 1 to 3).
             if _echoes(reply.body, secrets):
                 raise _Failure(ECHO_MESSAGE)
-            output["answers"] = _answers(result.get("answers"), context)
+            answers = _answers(result.get("answers"), context)
+            # A parsed number can spell a credential its wire form does not
+            # (``7.3915824e7``), so the answers are checked as kept (round 4).
+            if _echoes(json.dumps(answers).encode(), secrets):
+                raise _Failure(ECHO_MESSAGE)
+            output["answers"] = answers
             return output
         except Exception as error:  # noqa: BLE001 - Pi: classify never rejects
             cancelled = options.cancel is not None and options.cancel.is_set()
             output["stopReason"] = "aborted" if cancelled else "error"
-            output["errorMessage"] = _scrubbed(_message(error, self), secrets)
+            output["errorMessage"] = _error_text(error, self, secrets)
             return output
 
     def _headers(
@@ -333,7 +338,8 @@ def _secrets(resolved: ResolvedRequestAuth) -> list[str]:
             if len(part) >= _HEADER_SECRET_LENGTH:
                 found.add(part)
     if resolved.api_key:
-        found.add(resolved.api_key)
+        # A padded key can be accepted trimmed (review round 4).
+        found.update(key for key in (resolved.api_key, resolved.api_key.strip()) if key)
     return list(found)
 
 
@@ -366,6 +372,15 @@ def _echoes(body: bytes, secrets: list[str]) -> bool:
     if not secrets:
         return False
     text = body.decode("utf-8", "replace")
+    # The credentials' own JSON spellings, which a long backslash run
+    # before them can keep from the bounded decoding (review round 4).
+    for secret in secrets:
+        spellings = (
+            json.dumps(secret)[1:-1],
+            json.dumps(secret, ensure_ascii=False)[1:-1],
+        )
+        if any(spelling in text for spelling in spellings):
+            return True
     for _ in range(_UNESCAPE_LEVELS):
         if any(secret in text for secret in secrets):
             return True
@@ -556,6 +571,21 @@ def _usage(value: Any, cost: NativeModelCost) -> dict[str, Any] | None:
             "total": cost_in + cost_out,
         },
     }
+
+
+def _error_text(
+    error: Exception, classifier: SystemOneClassifier, secrets: list[str]
+) -> str:
+    """The error's text, withheld when it carries a credential in any
+    spelling (a transport error can quote a provider's status line, review
+    round 4); ``_scrubbed`` stays the last literal guard."""
+
+    text = _message(error, classifier)
+    if not isinstance(error, _Failure) and _echoes(text.encode(), secrets):
+        return (
+            f"{LABEL} request failed: reason withheld, it echoes a request credential"
+        )
+    return _scrubbed(text, secrets)
 
 
 def _message(error: Exception, classifier: SystemOneClassifier) -> str:
