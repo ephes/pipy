@@ -521,7 +521,8 @@ def results_text(session, cid):
         {},
         {"action": "fly"},
         {"action": "status", "x": 1},
-        {"action": "send", "name": 3},
+        # Pi coerces a number to its text (DE45c-R3, U49); an object is not.
+        {"action": "send", "name": {"n": 3}},
     ],
 )
 def test_malformed_arguments_fail_the_call(harness, arguments):

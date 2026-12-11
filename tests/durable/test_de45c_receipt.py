@@ -164,15 +164,25 @@ def test_verdict_is_open_exactly_when_a_gap_is_listed(pid):
 
 def test_every_repair_belongs_to_its_rows():
     # An open repair owns a gap on each of its rows; a landed or repaired one
-    # owns none.
+    # owns none. A landed repair names its evidence, which each of its rows
+    # checks, or the finding it repaired.
     for repair in REPAIRS.values():
         assert repair.get("status", "open") in REPAIR_STATUS, repair
+        landed = repair.get("status") == "landed"
+        if landed:
+            assert repair.get("evidence") or any(
+                f.get("repaired_by") == repair["id"] for f in RECEIPT_VALUE["findings"]
+            ), repair
         for pid in repair["rows"]:
             owned = any(gap["owner"] == repair["id"] for gap in ROWS[pid]["gaps"])
             assert owned == (repair.get("status", "open") == "open"), (
                 repair["id"],
                 pid,
             )
+            if landed and "evidence" in repair:
+                assert any(
+                    repair["id"] in check["item"] for check in ROWS[pid]["checks"]
+                ), (repair["id"], pid)
         # A repaired slice names its commits, which this tree holds.
         if repair.get("status") == "repaired":
             assert repair["commits"], repair

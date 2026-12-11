@@ -121,7 +121,9 @@ text when they are not JSON or nest beyond the parser; for refused
 `beforeTool` replacements, the replacement), `code`, which names the Harness's result
 (`None` for one the tool returned), `message`, the message of the Harness's
 diagnostic for `tool_unavailable`, `invalid_arguments` and `blocked`, whose
-results have no output (Pi carries it in the result's `diagnostics`;
+results have no output, and for the `aborted`, `interrupted` and
+`abandoned` results of an abort (DE45c-R4; Pi carries it in the result's
+`diagnostics`;
 `None` otherwise, and for every hook after one that made the result a
 success, since the diagnostic is then gone, DE24e2d), and `parent`: for a
 nested call a
@@ -147,19 +149,27 @@ At the restart limit the hooks run on the `restart_limit` result; once the
 task was cut off more often than that they do not run, since they may be
 what cuts it off (Pi `salvageable`).
 
-**Open parity gap (abort results).** Pi runs `afterTool` on every result a
-tool task writes, including `tool_unavailable` and the results of an abort.
-Since DE25a native settles an unoffered call in its own `pi.tool` version 3
-task (input `unoffered`), through `afterTool`, as Pi does
-([tool rounds](durable-tools.md#tool-rounds-de25a)). Abort results are
-still open: Pi's tool abort handler writes an `aborted`, `interrupted` or
-`abandoned` result (`tool_unavailable` for an unoffered call) through
-`afterTool`, unless the attempt is at the restart limit. An aborted native
-tool task writes no new result. It appends a receipt already stored;
-otherwise its aborted outcome records at most the reason `interrupted`, and
-the generation's abort closure writes the round's missing results without
-hooks. Until that lands, an extension that must see every result cannot
-rely on `afterTool` for aborts.
+**Abort results (DE45c-R4).** Pi runs `afterTool` on every result a tool
+task writes, the results of an abort included. Since DE25a an unoffered
+call settles `tool_unavailable` in its own task through `afterTool`
+([tool rounds](durable-tools.md#tool-rounds-de25a)). Since DE45c-R4 the
+tool task's abort handler (`abort_tool_task`) settles a call without a
+receipt as Pi's does: `tool_unavailable` for an unoffered call, `aborted`
+for an abort that is not a restart, after a restart `interrupted` (it may
+have run) or `abandoned` (not started), each with the output, details and
+diagnostics the call reported so far and the code's diagnostic
+(`fromSlot`; a nested call keeps no output). The hooks run unless the
+attempt is the last the restart limit allows (`restarts < limit - 1`,
+since they may be what cuts it off); the result is bounded by the called
+tool's output limits after them (Pi `toolForLimits`; none for an
+unoffered call), also a nested call's result for its caller and at the
+last attempt, where no hook runs and none is checked. A model-issued call appends its result
+entry and a nested call stores its result for its caller; the
+generation's abort keeps the entry and writes results, without hooks, only
+for calls that never started. A receipt that committed before the abort
+still settles the call. Declared difference: nested calls a settling or
+restarted caller ends in its own commit (`end_nested`, DE24c) settle as
+built, without `afterTool`.
 
 Pi carries the result's code in its diagnostics; native passes it as
 `call.code`.
@@ -168,7 +178,9 @@ Pi carries the result's code in its diagnostics; native passes it as
 
 `beforeProviderRequest({"model": spec, "payload": request}, api, context)`
 runs before every new provider request of the request phase: a fresh one,
-a retried one and one recovered after a crash or close. A poll of a deferred
+a retried one and one recovered after a crash or close. It is a generation
+hook: a compaction's summarizer request runs only `beforeCompact` and is
+sent as the compaction built it (Pi, U47; DE45c-R4). A poll of a deferred
 request sends no new request and runs no transform (its hooks are still
 checked). Each handler gets detached copies of the model (its mappings and
 sequences such as a list or tuple `compat`, every mapping inside as a read-only copy) and of the request (through the canonical codec, keeping

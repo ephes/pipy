@@ -17,11 +17,13 @@ against the tool's ``output_schema``:
 
 The ordinary (non-durable) loop does not check structured content; this is
 a durable-only rule, as in Pi, where only the durable Harness has it.
-The schema check uses the stdlib keyword set of ``tools.foreign_schema``.
+The schema check is pi-schema's as ``tools.foreign_schema`` ports it
+(``pi_schema_errors``, DE45c-R3): its first error names the mismatch.
 """
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
@@ -33,8 +35,12 @@ from pipy_harness.native.agent.content import (
 )
 from pipy_harness.native.agent.messages import AgentToolCall, AgentToolResultMessage
 from pipy_harness.native.agent.tools import ToolExecutionOutcome, ToolExecutor
-from pipy_harness.native.tools.base import ToolArgumentError
-from pipy_harness.native.tools.foreign_schema import _Validator
+from pipy_harness.native.tools.base import ToolArgumentError, ToolPort
+from pipy_harness.native.tools.pi_schema import (
+    pi_error_path,
+    pi_schema_errors,
+    pi_tool_arguments,
+)
 
 from .tool_output_values import bound_text
 from .tool_output_window import truncated_tree
@@ -65,7 +71,7 @@ def contract_error(name: str, schema: Tree | None, result: Any) -> str | None:
     if value is NO_STRUCTURED_CONTENT:
         return None if result.is_error else f"Tool {name} returned no structuredOutput"
     try:
-        _Validator(name, schema).check(schema, value, ())
+        errors = pi_schema_errors(schema, value)
     except RecursionError:
         # A recursive schema follows the value down; one nested deeper than
         # the validator can go breaks the contract like any other mismatch.
@@ -73,14 +79,11 @@ def contract_error(name: str, schema: Tree | None, result: Any) -> str | None:
             f"Tool {name} returned structuredOutput that does not match its "
             "schema: root: nested too deeply"
         )
-    except ToolArgumentError as error:
-        path = ".".join(error.field_path)
-        prefix = name + ("." + path if path else "") + ": "
-        message = str(error)
-        message = message[len(prefix) :] if message.startswith(prefix) else message
+    if errors:
+        path, message = errors[0]
         return (
             f"Tool {name} returned structuredOutput that does not match its "
-            f"schema: {path or 'root'}: {message}"
+            f"schema: {pi_error_path(path)}: {message}"
         )
     return None
 
@@ -120,12 +123,67 @@ class HarnessExecutor(ToolExecutor):
     diagnostic budget before the result is built: a tool's
     ``prepare_arguments`` error or a validator's message may be longer than
     a result message holds (``CONTENT_MAX_LENGTH``), which would fault the
-    task instead of settling ``invalid_arguments``."""
+    task instead of settling ``invalid_arguments``.
+
+    Arguments are checked as Pi's ``validateToolArguments`` checks them
+    (DE45c-R3, U49): coerced by pi-schema's three passes and refused with
+    its text, before and after ``beforeTool``. A schema pipy wrote itself
+    (``schema_mode="strict"``) keeps pipy's rule that an object without
+    ``additionalProperties`` is closed, as pi-schema's ``obj()`` is."""
 
     def error_result(
         self, call: AgentToolCall, output_text: str
     ) -> AgentToolResultMessage:
         return super().error_result(call, _shortened(output_text, 0))
+
+    def _checked_arguments(
+        self, call: AgentToolCall, tool: ToolPort, arguments: object
+    ) -> dict[str, Any] | ToolExecutionOutcome:
+        definition = tool.definition
+        schema = definition.input_schema
+        if definition.schema_mode != "foreign":
+            schema = _closed(schema)
+        try:
+            return pi_tool_arguments(
+                tool_name=call.tool_name, schema=schema, arguments=arguments
+            )
+        except ToolArgumentError as error:
+            return ToolExecutionOutcome(
+                self.error_result(call, str(error)), malformed_arguments=True
+            )
+
+
+class CommittedExecutor(ToolExecutor):
+    """The ``execute`` phase's executor: the tool runs with the arguments
+    its intent committed, as Pi's ``run`` executes what ``validate``
+    returned, without checking or coercing them again (DE45c-R3). A check
+    by other rules could refuse, or change, what the ``call`` phase
+    accepted, on a fresh run and on a replay alike."""
+
+    def _checked_arguments(
+        self, call: AgentToolCall, tool: ToolPort, arguments: object
+    ) -> dict[str, Any] | ToolExecutionOutcome:
+        if type(arguments) is dict:
+            return copy.deepcopy(arguments)
+        return super()._checked_arguments(call, tool, arguments)
+
+
+def _closed(schema: Any) -> Any:
+    """A strict schema with ``additionalProperties: false`` written out on
+    each object that leaves it out (pipy's strict default)."""
+    if not isinstance(schema, Mapping):
+        return schema
+    closed = dict(schema)
+    if closed.get("type") == "object":
+        closed.setdefault("additionalProperties", False)
+    properties = closed.get("properties")
+    if isinstance(properties, Mapping):
+        closed["properties"] = {
+            name: _closed(child) for name, child in properties.items()
+        }
+    if isinstance(closed.get("items"), Mapping):
+        closed["items"] = _closed(closed["items"])
+    return closed
 
 
 def output_value(result: Any, limits: Tree | None = None) -> object:

@@ -360,13 +360,6 @@ DIFFERENCES: dict[str, tuple[Any, Any, str]] = {
         "native renders a diagnostic's code in the <harness> block (DE13b; "
         "DE24e2d decision 2)",
     ),
-    "/modelWrong/reports/0": (
-        "Tool wrong returned structuredOutput that does not match its schema: "
-        "count: expected number, got string",
-        "Tool wrong returned structuredOutput that does not match its schema: "
-        "count: expected number",
-        "pi-schema error wording (U49)",
-    ),
     "/nested/received/9/1/value": (
         "a\n",
         "a",

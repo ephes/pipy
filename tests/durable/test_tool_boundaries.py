@@ -786,7 +786,8 @@ def test_malformed_prepared_args_commit_actual_flag_without_invoking(
 
     def malformed(raw):
         port.prepared += 1
-        return {"x": True}
+        # Pi coerces ``true`` to 1 for an integer (DE45c-R3, U49); a word not.
+        return {"x": "yes"}
 
     port.prepare_arguments = malformed
     tool = define_tool_task(

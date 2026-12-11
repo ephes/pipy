@@ -319,6 +319,15 @@ async def phase_hooks(
     )
 
 
+async def phase_agent(source: AgentSource | None, runtime: TaskRuntime) -> Any:
+    """The conversation's agent, read like :func:`phase_hooks` but without
+    checking its hooks: for a phase that runs none of them."""
+    if source is None:
+        return None
+    agent, _ = await _resolve(source, runtime)
+    return agent
+
+
 async def selects_hook(
     source: AgentSource | None, runtime: TaskRuntime, task_name: str, name: str
 ) -> bool:

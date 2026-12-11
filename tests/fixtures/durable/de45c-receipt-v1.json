@@ -103,7 +103,9 @@
       "rows": [
         "P20"
       ],
-      "scope": "U49: pi-schema coercion and validation wording"
+      "scope": "U49: pi-schema coercion and validation wording",
+      "status": "landed",
+      "evidence": "test_de45c_tool_arguments (137 cases captured from the pin; durable tool tasks on Memory and SQLite)"
     },
     {
       "id": "DE45c-R4",
@@ -111,7 +113,9 @@
       "rows": [
         "P25"
       ],
-      "scope": "U45: afterTool on abort results; U47 compaction exclusion evidence"
+      "scope": "U45: afterTool on abort results; U47 compaction exclusion evidence",
+      "status": "landed",
+      "evidence": "test_de45c_abort_hooks (aborted calls before and while they run, nested calls, the restart limit, a compaction request; Memory and SQLite)"
     },
     {
       "id": "DE45c-R5",
@@ -1329,6 +1333,14 @@
             "sqlite",
             "sqlite-reopen"
           ]
+        },
+        {
+          "module": "test_de45c_tool_arguments",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
         }
       ],
       "checks": [
@@ -1370,23 +1382,27 @@
           "tests": [
             "test_tool_callers_structured::test_native_registry_tools_match_pi_callers_and_structured_output"
           ]
+        },
+        {
+          "item": "pi-schema coercion and validation wording against the pinned capture (U49, DE45c-R3)",
+          "tests": [
+            "test_de45c_tool_arguments::test_arguments_are_coerced_and_refused_like_pi",
+            "test_de45c_tool_arguments::test_a_broken_structured_output_is_reported_like_pi",
+            "test_de45c_tool_arguments::test_a_model_call_runs_with_its_arguments_coerced",
+            "test_de45c_tool_arguments::test_the_tool_runs_with_the_arguments_its_call_committed",
+            "test_de45c_tool_arguments::test_a_hooks_replacement_is_coerced_again",
+            "test_de45c_tool_arguments::test_invalid_arguments_carry_pis_message"
+          ]
         }
       ],
       "differences": [
         {
           "source": "tests/durable/test_tool_callers_structured.py#DIFFERENCES",
-          "reason": "Native renders a Harness error as [error (<code>)] where Pi renders [error]; schema error wording is pipy's validator's",
+          "reason": "Native renders a Harness error as [error (<code>)] where Pi renders [error]",
           "owner": "DE24e2d (declared projection)"
         }
       ],
-      "gaps": [
-        {
-          "item": "pi-schema coercion and validation error wording (U49)",
-          "kind": "behavior",
-          "owner": "DE45c-R3",
-          "detail": "docs/durable-tools.md records U49 as open: arguments are checked by pipy's own validator, so coercion and the error text differ from pi-schema"
-        }
-      ],
+      "gaps": [],
       "bridge": [
         "U45",
         "U46",
@@ -1394,7 +1410,7 @@
         "U60",
         "U61"
       ],
-      "verdict": "open",
+      "verdict": "holds-with-declared-differences",
       "deferred": []
     },
     {
@@ -1918,6 +1934,14 @@
             "sqlite",
             "sqlite-reopen"
           ]
+        },
+        {
+          "module": "test_de45c_abort_hooks",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
         }
       ],
       "checks": [
@@ -1937,10 +1961,11 @@
           ]
         },
         {
-          "item": "beforeProviderRequest on every round (U47)",
+          "item": "beforeProviderRequest on every round, not for a compaction request (U47, DE45c-R4)",
           "tests": [
             "test_generation_hooks::test_before_provider_request_composes_for_one_request",
-            "test_generation_hooks::test_every_round_runs_the_hook"
+            "test_generation_hooks::test_every_round_runs_the_hook",
+            "test_de45c_abort_hooks::test_before_provider_request_does_not_run_for_a_compaction_request"
           ]
         },
         {
@@ -1964,23 +1989,30 @@
             "test_durable_hooks::test_hook_reads_see_raw_history_of_the_task_conversation",
             "test_after_run::test_a_hook_reads_the_runs_history"
           ]
-        }
-      ],
-      "differences": [],
-      "gaps": [
-        {
-          "item": "afterTool on the results of an abort (aborted, interrupted, abandoned; U45)",
-          "kind": "behavior",
-          "owner": "DE45c-R4",
-          "detail": "docs/durable-hooks.md records an open parity gap: the generation's abort closure writes those results without the hooks"
         },
         {
-          "item": "beforeProviderRequest does not run for compaction requests (U47)",
-          "kind": "evidence",
-          "owner": "DE45c-R4",
-          "detail": "No test installs the hook and checks that the summarizer request is untouched"
+          "item": "afterTool on the results of an abort, bounded by the tool's output limits, skipped at the restart limit (U45, DE45c-R4)",
+          "tests": [
+            "test_de45c_abort_hooks::test_a_call_aborted_before_it_ran_settles_through_after_tool",
+            "test_de45c_abort_hooks::test_a_call_aborted_while_it_runs_settles_through_after_tool",
+            "test_de45c_abort_hooks::test_a_caller_aborted_during_its_nested_call_settles_through_after_tool",
+            "test_de45c_abort_hooks::test_the_last_attempt_the_restart_limit_allows_skips_the_hooks",
+            "test_de45c_abort_hooks::test_an_abort_result_is_bounded_by_the_tools_output_limits",
+            "test_de45c_abort_hooks::test_a_nested_abort_result_is_bounded_by_the_tools_output_limits",
+            "test_de45c_abort_hooks::test_the_restart_limit_still_resolves_the_tools_limits",
+            "test_de45c_abort_hooks::test_the_last_attempt_checks_no_hook",
+            "test_de45c_abort_hooks::test_a_nested_abort_result_reports_no_cut_of_the_output_it_discards"
+          ]
         }
       ],
+      "differences": [
+        {
+          "source": "src/pipy_harness/native/durable/tool_nested.py#end_nested",
+          "reason": "Nested calls a settling or restarted caller ends in its own commit (DE24c) settle their aborted or abandoned result as built, without afterTool; Pi's settle aborts them through their abort handler, which runs the hooks",
+          "owner": "DE24c (declared: one caller commit)"
+        }
+      ],
+      "gaps": [],
       "bridge": [
         "U43",
         "U45",
@@ -1988,7 +2020,7 @@
         "U48",
         "U60"
       ],
-      "verdict": "open",
+      "verdict": "holds-with-declared-differences",
       "deferred": []
     },
     {

@@ -392,7 +392,9 @@ def test_a_failed_child_fails_the_call(rig):
     assert final_text(session, rig["conversation"]) == PARENT_ANSWER
 
 
-@pytest.mark.parametrize("arguments", [{}, {"task": 3}, {"task": "x", "y": 1}])
+# A number for ``task`` is no longer malformed: Pi coerces it to its text
+# (DE45c-R3, U49); a list is not.
+@pytest.mark.parametrize("arguments", [{}, {"task": [3]}, {"task": "x", "y": 1}])
 def test_malformed_arguments_create_no_child(rig, arguments):
     """The call refuses arguments without a text ``task`` before any
     commit: an error result, no child."""

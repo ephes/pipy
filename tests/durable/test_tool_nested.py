@@ -161,6 +161,7 @@ def nested_definitions(
     cut="",
     hooks=(),
     extra=(),
+    limits=None,
 ):
     database(root)
     keyed = Keyed(root, "keyed", barrier, cut)
@@ -173,7 +174,9 @@ def nested_definitions(
     tool = define_tool_task(
         {
             "caller": ToolRegistration(port, "fixture.caller", "1", caller),
-            "keyed": ToolRegistration(keyed, "fixture.keyed", "1", nested),
+            "keyed": ToolRegistration(
+                keyed, "fixture.keyed", "1", nested, output_limits=limits
+            ),
             "later": ToolRegistration(later, "fixture.later", "1", nested),
             "stopper": ToolRegistration(stopper, "fixture.stopper", "1", nested),
             "inner": ToolRegistration(inner, "fixture.inner", "1", nested),

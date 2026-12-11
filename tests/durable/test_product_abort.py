@@ -147,7 +147,8 @@ def test_abort_during_the_tool_round_aborts_the_round(tmp_path):
                 if type(m.decode()).__name__ == "AgentToolResultMessage"
             ]
             assert result_message.is_error
-            assert result_message.details["code"] in ("aborted", "interrupted")
+            # The call's task settled Pi's ``aborted`` result (DE45c-R4).
+            assert "[error (aborted)] Tool" in result_message.content.value
             assert counts(tmp_path)["applications"] == 1
             again = await product.submit("again")
             result = await product.resume()

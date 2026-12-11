@@ -2477,6 +2477,25 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Changed
 
+- Durable tool calls validate their arguments as Pi 1.5.0 does
+  (DE45c-R3, U49): pi-schema's coercion (`"42"` to 42, `1` to `"1"`,
+  `"TRUE"` to `true`, a single value to a one-item array, an optional
+  `null` dropped) before and after `beforeTool`, and an `invalid_arguments`
+  result with Pi's `Validation failed for tool "<name>":` text, one line
+  per failing keyword and the received arguments. A broken structured
+  output is reported with pi-schema's first error. The tool runs with the
+  arguments the call committed, without a second check. The ordinary loop
+  is unchanged. See `docs/durable-tools.md#argument-validation-as-pi-de45c-r3`.
+- An aborted durable tool call settles its result through `afterTool`, as
+  Pi 1.5.0's tool abort handler does (DE45c-R4, U45): `aborted`,
+  `interrupted`, `abandoned` or `tool_unavailable`, skipped only at the
+  last attempt the restart limit allows. A model-issued call's result
+  carries what the call reported so far; a nested call's result discards
+  it (and reports no cut of it). The result, also a hook's replacement, is
+  bounded by the tool's output limits. A model-issued call writes its own
+  result entry, so an aborted call that may have run now reads
+  `Tool <name> was aborted` instead of the uncertain-result text. See
+  `docs/durable-hooks.md`.
 - Durable Harness results take Pi's shape (DE24e2d): a `tool_unavailable`,
   `invalid_arguments`, `blocked` or `aborted` result has no output and one
   coded `error` diagnostic, which the model reads in a `<harness>` block
