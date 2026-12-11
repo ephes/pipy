@@ -116,11 +116,13 @@
     },
     {
       "id": "DE45c-R5",
+      "status": "landed",
       "rows": [
         "P18",
         "P19"
       ],
-      "scope": "limits left by DE45c-R2: inner SDK retries from frozen stream options; usage reported by extension tools"
+      "scope": "limits left by DE45c-R2: inner SDK retries from frozen stream options; usage reported by extension tools",
+      "evidence": "test_de45c_r5_inner_retries (stream.maxRetries frozen with the request and retried inside one attempt as pi-ai's retryProviderRequest; generation and compaction; Memory, SQLite and reopened SQLite); test_de45c_r5_extension_tool_usage (an extension tool's ToolResult.usage stored and charged per tool; Memory, SQLite and reopened SQLite)"
     }
   ],
   "cuts": [
@@ -396,9 +398,10 @@
         "tests": [
           "test_de17_generation::test_retry_provider_error_until_budget",
           "test_ordinary_headless::test_the_ordinary_retry_policy_bounds_the_generation",
-          "test_de45c_r2_classifiers::test_every_transport_call_is_one_stored_attempt"
-        ],
-        "gap": "inner SDK retries are not applied inside one attempt (P18, DE45c-R5)"
+          "test_de45c_r2_classifiers::test_every_transport_call_is_one_stored_attempt",
+          "test_de45c_r5_inner_retries::test_stream_retries_run_inside_one_attempt",
+          "test_de45c_r5_inner_retries::test_an_exhausted_inner_retry_is_one_stored_attempt"
+        ]
       },
       {
         "aspect": "overflow",
@@ -1018,6 +1021,14 @@
             "sqlite",
             "sqlite-reopen"
           ]
+        },
+        {
+          "module": "test_de45c_r5_inner_retries",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
         }
       ],
       "checks": [
@@ -1066,6 +1077,20 @@
           "tests": [
             "test_de45c_r2_classifiers::test_every_transport_call_is_one_stored_attempt"
           ]
+        },
+        {
+          "item": "inner SDK retries (DE45c-R5): stream.maxRetries and maxRetryDelayMs frozen with the prepared request; a 408/409/429/5xx or connection failure before anything streamed is sent again inside one stored attempt with pi-ai's waits; (1 + stream.maxRetries)(1 + retry.maxRetries) calls; compaction requests too",
+          "tests": [
+            "test_de45c_r5_inner_retries::test_stream_retries_run_inside_one_attempt",
+            "test_de45c_r5_inner_retries::test_an_exhausted_inner_retry_is_one_stored_attempt",
+            "test_de45c_r5_inner_retries::test_without_stream_retries_each_attempt_is_one_call",
+            "test_de45c_r5_inner_retries::test_only_the_statuses_pi_ai_retries_are_sent_again",
+            "test_de45c_r5_inner_retries::test_the_frozen_options_hold_for_the_generation_and_the_next_reads_them",
+            "test_de45c_r5_inner_retries::test_a_compaction_request_retries_with_the_stream_options",
+            "test_de45c_r5_inner_retries::test_the_waits_follow_pi_ai",
+            "test_de45c_r5_inner_retries::test_a_streamed_failure_is_not_sent_again",
+            "test_de45c_r5_inner_retries::test_an_abort_during_the_wait_ends_the_attempt"
+          ]
         }
       ],
       "differences": [
@@ -1073,21 +1098,34 @@
           "source": "tests/durable/test_compaction_comparison.py#_masked",
           "reason": "Pi's pi.system baseline entries are dropped and a non-retryable summarizer error is compared by its 'Summarization failed:' prefix",
           "owner": "DE29i (declared projection)"
-        }
-      ],
-      "gaps": [
+        },
         {
-          "item": "inner SDK retries (Pi streamOptions.maxRetries) inside one durable attempt",
-          "kind": "behavior",
-          "owner": "DE45c-R5",
-          "detail": "Native resolves the stream settings but applies none and the durable transport makes one attempt; honouring them needs the frozen stream options in the request checkpoint shape"
+          "source": "src/pipy_harness/native/durable/generation_transport.py#INNER_RETRY_FAMILIES",
+          "reason": "The Codex adapter's own retry loop (pi-ai openai-codex-responses: its own status and body classifier, 1 s base delay, the WebSocket transport) is not applied inside a durable attempt; a durable Codex request makes one call per stored attempt whatever stream.maxRetries says",
+          "owner": "DE45c-R5 (declared: Codex keeps one call per attempt)"
+        },
+        {
+          "source": "src/pipy_harness/native/durable/generation_transport.py#inner_retry_delay_ms",
+          "reason": "The native adapters do not keep a response's retry-after, retry-after-ms or x-should-retry headers, so the inner retries wait pi-ai's exponential schedule and maxRetryDelayMs applies only to a wait an adapter reports (retry_after_seconds); the attempt count and the retried statuses are pi-ai's",
+          "owner": "DE45c-R5 (declared: server wait headers not read)"
+        },
+        {
+          "source": "src/pipy_harness/native/durable/generation.py#retry",
+          "reason": "A stored retry resends the frozen request with its frozen stream options (native's frozen request, DE07); Pi prepares the retry again and reads the current settings. The next generation reads them",
+          "owner": "DE07 (declared: frozen request across retries)"
+        },
+        {
+          "source": "src/pipy_harness/native/durable/generation_transport.py#DeferredProvider",
+          "reason": "A host DeferredProvider owns the transport of a deferred start and poll; the frozen stream options are not passed to it",
+          "owner": "DE45c-R5 (declared: host deferred transport)"
         }
       ],
+      "gaps": [],
       "bridge": [
         "U04",
         "U61"
       ],
-      "verdict": "open",
+      "verdict": "holds-with-declared-differences",
       "deferred": []
     },
     {
@@ -1181,6 +1219,14 @@
             "sqlite",
             "sqlite-reopen"
           ]
+        },
+        {
+          "module": "test_de45c_r5_extension_tool_usage",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
         }
       ],
       "checks": [
@@ -1237,23 +1283,24 @@
             "test_de45c_r2_tool_usage::test_the_session_file_saves_and_reloads_the_usage",
             "test_de45c_r2_tool_usage::test_an_unresolved_stored_result_keeps_its_usage"
           ]
+        },
+        {
+          "item": "extension tool usage (DE45c-R5): an extension tool's ToolResult.usage is stored on the result and added to pi.usage.tools under the tool's name; another kind of value is the tool's error",
+          "tests": [
+            "test_de45c_r5_extension_tool_usage::test_an_extension_tool_reports_its_usage",
+            "test_de45c_r5_extension_tool_usage::test_an_extension_tool_without_usage_charges_nothing",
+            "test_de45c_r5_extension_tool_usage::test_usage_of_another_kind_is_the_tools_error"
+          ]
         }
       ],
       "differences": [],
-      "gaps": [
-        {
-          "item": "usage reported by extension tools",
-          "kind": "behavior",
-          "owner": "DE45c-R5",
-          "detail": "The extension tool result has no usage field, so an extension tool cannot report its own spend; native tools and afterTool hooks carry it"
-        }
-      ],
+      "gaps": [],
       "bridge": [
         "U20",
         "U60",
         "U61"
       ],
-      "verdict": "open",
+      "verdict": "holds",
       "deferred": []
     },
     {

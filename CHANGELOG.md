@@ -124,6 +124,26 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Provider retries inside one durable attempt (Pi `stream.maxRetries`,
+  DE45c-R5, P18): the host's `stream.maxRetries` and `stream.maxRetryDelayMs`
+  are frozen with the prepared request (`stream` in the prepared provider
+  settings, only when set), and for the families pi-ai retries itself
+  (OpenAI completions, Cloudflare Workers AI chat, Responses, Azure,
+  Anthropic, Google, Vertex) the durable transport sends a request that
+  failed with status 408, 409, 429 or 5xx, or as a network failure, again
+  before anything streamed, with pi-ai's waits; those calls are not stored,
+  so a request that always fails is sent `(1 + stream.maxRetries) * (1 +
+  retry.maxRetries)` times, as in Pi. The compaction task's summarizer
+  request does the same. Codex keeps one call per attempt and the native
+  adapters read no `retry-after` header (declared differences); the
+  ordinary routes set no `stream` options. See `docs/durable-sleep-retry.md`.
+- Extension tools report usage (Pi `AgentToolResult.usage`, DE45c-R5, P19):
+  `ToolResult(..., usage=AgentMessageUsage(...))` is stored with the result
+  and, on the durable route, added to `pi.usage.tools` under the tool's
+  name; another kind of value makes the result the error `extension tool
+  error: invalid result usage`. `tool_result` handlers see
+  `ToolResultEvent.usage` and may replace it with `ToolResultTransform.usage`
+  (Pi `ToolResultEventResult.usage`). See `docs/extension-api.md`.
 - Tool usage settlement (Pi `AgentToolResult.usage`, DE45c-R2): a tool may
   report the spend of its own execution as `ToolExecutionResult.usage`, and
   an `afterTool` hook may replace it (`AgentToolResultTransform.usage`;
@@ -131,7 +151,7 @@ entries oldest-first, and a version bump shows the new entries at startup.
   automation events and canonical codec version 5, only when set), and the
   durable tool task adds it to the conversation's `pi.usage.tools` under
   the tool's name in the commit that appends the result. Extension tools
-  cannot report usage yet. See `docs/durable-tools.md`.
+  report usage since DE45c-R5. See `docs/durable-tools.md`.
 - Provider-reported cost totals (Pi `Usage.cost.totalFromProvider`, U61,
   DE45c-R2): an OpenRouter answer with complete usage accounting (on
   OpenRouter, an OpenAI-compatible or an Anthropic Messages model whose

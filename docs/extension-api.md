@@ -461,6 +461,8 @@ class ToolResult:
     # ImageContent values; their text is then the result's text.
     blocks: tuple["TextContent | ImageContent", ...] = ()
     terminate: bool = False
+    # Pi's usage: the spend of the execution itself, an AgentMessageUsage.
+    usage: "AgentMessageUsage | None" = None
 
 
 @dataclass(frozen=True)
@@ -1104,6 +1106,15 @@ Python value instead of the text, also from a result with `is_error=True`; a
 tool without an `output_schema` gives scripts its text, and its failures raise
 `ToolError` there. See [codemode](codemode.md#writing-a-script).
 
+**Usage.** A tool that spends something itself, such as a model call it
+makes, reports it as `ToolResult(..., usage=AgentMessageUsage(...))`, Pi's
+`AgentToolResult.usage` (`AgentMessageUsage` and `AgentUsageCost` come from
+`pipy_harness.native.agent`). It is stored with the result, never sent to
+the provider and not counted as context; on the durable route it is added
+to the conversation's tool usage under the tool's name
+([tool usage](durable-tools.md#tool-usage-de45c-r2)). Any other value there
+makes the result the error `extension tool error: invalid result usage`.
+
 **Images.** A result with images is Pi's content array: return
 `ToolResult(content="", blocks=(TextContent("..."), ImageContent(data,
 "image/png")))` with `TextContent` and `ImageContent` from
@@ -1177,7 +1188,8 @@ blocks the call with `tool_call hooks left arguments that are not JSON`.
 `tool_name`, `content` (the result's text), `blocks` (Pi's content array of
 `TextContent` and `ImageContent` when the result has an image, else empty),
 `is_error`, `structured_content` (`NO_STRUCTURED_CONTENT` when there is none;
-`None` is the value `null`), `details`, `input` (the arguments the tool ran
+`None` is the value `null`), `details`, `usage` (the execution's own spend,
+`None` when the tool reported none), `input` (the arguments the tool ran
 with), `tool_call_id` and `parent_tool_call_id` (as for
 [call hooks](#extension-tool-metadata)); treat the values as read-only. It may
 return a `ToolResultTransform`, Pi's `ToolResultEventResult`; a field it
@@ -1198,12 +1210,14 @@ leaves at its default stays as it is:
   `UNCHANGED_TOOL_DETAILS` keeps the value; `NO_TOOL_DETAILS` clears it; any finite
   JSON value, including `None` (null), replaces it. The result's `terminate` hint stays as the tool set it (see
   [ending the batch](#ending-the-batch)).
+- `usage`, an `AgentMessageUsage`, replaces the execution's own spend, Pi's
+  `ToolResultEventResult.usage`; left at `None` it stays.
 
 Later handlers see what earlier ones left. A handler that returns nothing,
 raises, or returns a field of the wrong kind changes nothing. A call whose
 arguments failed validation, or that a `tool_call` handler blocked, reaches no
-`tool_result` handler, as in Pi. Pi's transform can also replace usage; pipy
-counts no usage of tools (DEV-13).
+`tool_result` handler, as in Pi. Usage of nested calls is not added to the
+calling tool's (DEV-13).
 
 **Listing tools.** `ctx.get_all_tools()` returns a `ToolInfo` for every
 registered tool, built-in and extension, active or not (the built-in

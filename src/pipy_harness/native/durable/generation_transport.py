@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import math
+import random
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Protocol, TypeVar
+from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 
 from pipy_harness.native.agent.assistant_blocks import PartialAssistantContent
 from pipy_harness.native.agent.content import TextContent, ThinkingContent
@@ -23,9 +25,13 @@ from pipy_harness.native.agent.provider_turn import (
 )
 from pipy_harness.native.models import ProviderRequest, ProviderResult
 from pipy_harness.native.provider import ProviderPort
+from pipy_harness.status import HarnessStatus
 
 from .records import safe_integer
 from .scheduler import TaskContext
+
+if TYPE_CHECKING:
+    from .provider_checkpoint import PreparedProviderSettings
 
 T = TypeVar("T")
 
@@ -89,11 +95,120 @@ def _no_reissue() -> None:
     raise RuntimeError("Each durable dispatch has one transport allowance")
 
 
+# The families whose pi-ai adapter wraps its request in ``retryProviderRequest``
+# (``ai/src/utils/provider-retry.ts`` at the 1.5.0 pin ``f9a26365``): the
+# OpenAI completions (Cloudflare Workers AI chat too), Responses, Azure,
+# Anthropic and Google adapters. Mistral, Bedrock and the faux provider pass
+# no ``maxRetries``; Codex has its own loop (a documented limit, DE45c-R5).
+INNER_RETRY_FAMILIES = frozenset(
+    {
+        "openai-completions",
+        "openai-responses",
+        "azure-openai-responses",
+        "anthropic-messages",
+        "google-generative-ai",
+        "google-vertex",
+        "cloudflare-workers-ai",
+    }
+)
+DEFAULT_MAX_RETRY_DELAY_MS = 60_000
+
+
+def inner_retry_delay_ms(
+    result: ProviderResult | None,
+    retry_index: int,
+    max_retry_delay_ms: float,
+    draw: Callable[[], float] = random.random,
+) -> float | None:
+    """Pi ``retryProviderRequest``'s wait before retry ``retry_index`` (from
+    0) of a failed request, or ``None`` when it is not retried.
+
+    Retried are a response with status 408, 409, 429 or 5xx and a network
+    failure without a status (pipy's ``retryable`` transport flag; Pi's SDK
+    connection error). A server-requested wait (``retry_after_seconds``)
+    above ``max_retry_delay_ms`` (``0``: no limit) is not waited for;
+    otherwise ``min(0.5 * 2^i, 8)`` seconds less up to a quarter of jitter.
+    """
+
+    if result is None or result.status is not HarnessStatus.FAILED:
+        return None
+    metadata = result.metadata if isinstance(result.metadata, dict) else {}
+    status = metadata.get("http_status")
+    if type(status) is int:
+        if status not in (408, 409, 429) and status < 500:
+            return None
+    elif metadata.get("retryable") is not True:
+        return None
+    requested = metadata.get("retry_after_seconds")
+    if isinstance(requested, int | float) and not isinstance(requested, bool):
+        if math.isfinite(requested):
+            delay = max(0.0, float(requested) * 1000)
+            return None if 0 < max_retry_delay_ms < delay else delay
+    return float(min(0.5 * 2**retry_index, 8) * 1000 * (1 - draw() * 0.25))
+
+
+def _inner_retries(
+    request: ProviderRequest, settings: PreparedProviderSettings | None
+) -> tuple[int, float]:
+    """The frozen ``stream.maxRetries`` and ``maxRetryDelayMs`` of a
+    request whose family retries inside one attempt; ``(0, …)`` otherwise."""
+
+    if settings is None or settings.to_tree()["api"] not in INNER_RETRY_FAMILIES:
+        return 0, DEFAULT_MAX_RETRY_DELAY_MS
+    stream: dict[str, Any] = settings.stream
+    limit = stream.get("max_retry_delay_ms", DEFAULT_MAX_RETRY_DELAY_MS)
+    return int(stream.get("max_retries", 0)), float(limit)
+
+
 async def execute_provider(
     provider: ProviderPort,
     request: ProviderRequest,
     context: TaskContext,
     save: PartialSink | None = None,
+    settings: PreparedProviderSettings | None = None,
+) -> tuple[ProviderTurnOutcome, tuple[TextContent | ThinkingContent, ...]]:
+    """One durable attempt: one transport call, then, for a family pi-ai
+    retries inside the request, up to the frozen ``stream.maxRetries`` more
+    while a call fails retryably before anything streamed (Pi
+    ``retryProviderRequest``). The retries are not stored; an abort during
+    the wait ends the attempt with the last result (DE45c-R5)."""
+
+    retries, max_delay_ms = _inner_retries(request, settings)
+    retry_index = 0
+    while True:
+        streamed = threading.Event()
+
+        def sink(kind: str, delta: str, streamed: threading.Event = streamed) -> None:
+            streamed.set()
+            if save is not None:
+                save(kind, delta)
+
+        outcome, blocks = await _execute_once(provider, request, context, sink)
+        result = outcome.result
+        # pi-ai retries the request until its response arrives, never a
+        # stream that has begun: anything received keeps the failure.
+        if (
+            retry_index >= retries
+            or streamed.is_set()
+            or blocks
+            or (result is not None and (result.content_blocks or result.tool_calls))
+        ):
+            return outcome, blocks
+        delay = inner_retry_delay_ms(result, retry_index, max_delay_ms)
+        if delay is None or context.signal.cancelled:
+            return outcome, blocks
+        try:
+            await asyncio.wait_for(context.signal.wait(), delay / 1000)
+            return outcome, blocks
+        except TimeoutError:
+            retry_index += 1
+
+
+async def _execute_once(
+    provider: ProviderPort,
+    request: ProviderRequest,
+    context: TaskContext,
+    save: PartialSink | None,
 ) -> tuple[ProviderTurnOutcome, tuple[TextContent | ThinkingContent, ...]]:
     loop = asyncio.get_running_loop()
 

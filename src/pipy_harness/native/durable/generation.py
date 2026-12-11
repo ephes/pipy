@@ -1188,6 +1188,8 @@ class _Generation:
                 pricing=self.pricing,
                 json_client=self.http_client is not None,
                 material_id=material,
+                # Pi freezes ``settings.stream`` with the request (DE45c-R5).
+                stream=None if registry is None else registry.settings.stream,
             )
         )
         request = _frame(
@@ -1616,7 +1618,7 @@ class _Generation:
             throttle = _PartialThrottle(runtime, frame, self.partial_interval_ms)
             try:
                 streamed = await execute_provider(
-                    provider, outgoing, context, throttle.observe
+                    provider, outgoing, context, throttle.observe, frame.settings
                 )
             finally:
                 await throttle.stop()

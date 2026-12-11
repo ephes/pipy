@@ -727,6 +727,7 @@ class SessionCollaborators:
             details=result.details,
             nested_call_evidence=result.nested_call_evidence,
             blocks=result.blocks,
+            usage=result.usage,
         )
 
     def dispatch_resource_effect(

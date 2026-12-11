@@ -43,8 +43,10 @@ from .provider_inputs import own_construction_inputs
 from .provider_settings import (
     decode_options,
     decode_pricing,
+    decode_stream,
     encode_options,
     encode_pricing,
+    encode_stream,
     refuse,
 )
 
@@ -118,6 +120,13 @@ class PreparedProviderSettings:
         return decode_pricing(self.to_tree()["pricing"])
 
     @property
+    def stream(self) -> dict[str, object]:
+        """The frozen request options a transport applies (DE45c-R5): empty
+        when the host set none, and in checkpoints of earlier versions."""
+        value = self.to_tree().get("stream")
+        return {} if value is None else decode_stream(value)
+
+    @property
     def thinking(self) -> str | None:
         """The thinking level the host requested for this request; an empty
         setting names no level."""
@@ -128,6 +137,7 @@ class PreparedProviderSettings:
 def decode_provider_settings(value: object) -> PreparedProviderSettings:
     try:
         tree = OwnedJson(value).thaw()
+        stream = tree.pop("stream", None) if type(tree) is dict else None
         _shape(
             tree,
             {
@@ -175,6 +185,9 @@ def decode_provider_settings(value: object) -> PreparedProviderSettings:
         decode_options(tree["options"])
         decode_pricing(tree["pricing"])
         RequestMaterialRef.from_tree(tree["material"])
+        if stream is not None:
+            # Present only when the host set an applied stream option.
+            tree["stream"] = decode_stream(stream)
         return PreparedProviderSettings(OwnedJson(tree))
     except (TypeError, ValueError, RecursionError, OverflowError):
         refuse()
@@ -265,8 +278,13 @@ def prepare_provider_settings(
     json_client: bool = False,
     credentials: OAuthCredentialCache | None = None,
     material_id: str | None = None,
+    stream: Mapping[str, object] | None = None,
 ) -> PreparedProviderSettings:
-    """Resolve/capture privately before checkpoint adoption; no provider effect."""
+    """Resolve/capture privately before checkpoint adoption; no provider effect.
+
+    ``stream`` is the host's resolved ``stream`` settings (Pi
+    ``settings.stream``); the fields a native transport applies are frozen
+    with the request, so a resend after recovery uses them unchanged."""
     try:
         if (
             type(json_client) is not bool
@@ -314,6 +332,9 @@ def prepare_provider_settings(
             auth_path, _binding(tree), sources, material_id=material_id
         )
         tree["material"] = ref.to_tree()
+        frozen = encode_stream(stream)
+        if frozen is not None:
+            tree["stream"] = frozen
         return decode_provider_settings(tree)
     except Exception:  # noqa: BLE001 - private failures must never reach persisted diagnostics
         refuse()

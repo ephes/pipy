@@ -1817,5 +1817,10 @@ keeps the result's, as Pi's `afterResult.usage ?? result.usage` does.
 Session JSON and the automation event stream carry it as Pi's `usage`. A
 fork's ledger starts empty.
 
-Limits: extension tools have no way to report usage (their result has no
-such field; DE45c-R5). Usage of nested calls belongs to DE38b4.
+An extension tool reports it as `ToolResult.usage`, an
+`AgentMessageUsage` (DE45c-R5, Pi `AgentToolResult.usage`); the extension
+tool port copies it onto the execution result, and any other value there
+makes the result the error `extension tool error: invalid result usage`.
+The ordinary loop's `tool_result` handlers see it as
+`ToolResultEvent.usage` and replace it with `ToolResultTransform.usage`.
+Usage of nested calls belongs to DE38b4.

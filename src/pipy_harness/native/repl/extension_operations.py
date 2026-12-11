@@ -16,7 +16,7 @@ from collections.abc import Callable, Mapping, MutableMapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from pipy_harness.native.agent import ProductContent
+from pipy_harness.native.agent import AgentMessageUsage, ProductContent
 from pipy_harness.native.agent.content import NO_STRUCTURED_CONTENT, ToolResultBlock
 from pipy_harness.native.agent.loop_policy import (
     AgentProviderRequestPolicyInput,
@@ -263,9 +263,11 @@ class SessionExtensionOperations:
         details: Any = NO_TOOL_DETAILS,
         blocks: tuple[ToolResultBlock, ...] = (),
         nested_call_evidence: NestedCallEvidence | None = None,
+        usage: AgentMessageUsage | None = None,
     ) -> AgentToolResultTransform:
         """The result as the ``tool_result`` hooks leave it; the result's own
-        content and structured content when no hook changed it."""
+        content and structured content when no hook changed it. The
+        handlers see the execution's ``usage`` and may replace it."""
 
         projection, ui_driver, generation_id = self._projection()
         hooks = projection.hooks.tool_result
@@ -291,6 +293,7 @@ class SessionExtensionOperations:
             details=details,
             nested_call_evidence=nested_call_evidence,
             blocks=blocks,
+            usage=usage,
         )
         if transformed is None:
             return unchanged
@@ -301,6 +304,7 @@ class SessionExtensionOperations:
             blocks=transformed.blocks,
             is_error=transformed.is_error,
             details=transformed.details,
+            usage=transformed.usage,
         )
 
     def session_allows(

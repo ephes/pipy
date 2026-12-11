@@ -108,9 +108,11 @@ def sent(monkeypatch: pytest.MonkeyPatch) -> list[ProviderRequest]:
     requests: list[ProviderRequest] = []
     execute = generation_transport.execute_provider
 
-    async def record(provider: Any, request: ProviderRequest, context: Any) -> Any:
+    async def record(
+        provider: Any, request: ProviderRequest, context: Any, *args: Any, **kw: Any
+    ) -> Any:
         requests.append(request)
-        return await execute(provider, request, context)
+        return await execute(provider, request, context, *args, **kw)
 
     monkeypatch.setattr(
         "pipy_harness.native.durable.compaction_task.execute_provider", record

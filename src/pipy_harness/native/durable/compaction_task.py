@@ -465,9 +465,8 @@ class _Compaction:
         if spec is None:
             await self._no_model(runtime, None)
             return
-        policy = compaction_policy(
-            self.settings(runtime), spec.provider_name, spec.model_id
-        )
+        settings = self.settings(runtime)
+        policy = compaction_policy(settings, spec.provider_name, spec.model_id)
         view = await runtime.context(runtime.conversation_id)
         cut = select_cut(view, policy.keep_recent_tokens)
         if cut is None:
@@ -503,6 +502,8 @@ class _Compaction:
                 pricing=self.pricing,
                 json_client=self.http_client is not None,
                 material_id=material,
+                # Pi forwards ``settings.stream`` but ``deferred`` (DE45c-R5).
+                stream=settings.stream,
             )
         )
         checkpoint = {
@@ -588,7 +589,9 @@ class _Compaction:
         )
         if context.signal.cancelled:
             return
-        outcome, buffered = await execute_provider(provider, outgoing, context)
+        outcome, buffered = await execute_provider(
+            provider, outgoing, context, settings=saved
+        )
         # An abort mark or close: the abort invocation or the reopened task
         # handles the committed state.
         if context.signal.cancelled:

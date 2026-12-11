@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+from collections.abc import Mapping
 from typing import NoReturn
 
 from pipy_harness.native.agent.usage import AgentTokenPricing, AgentTokenPricingTier
@@ -151,3 +153,51 @@ def decode_options(value: object) -> ConstructionOptions:
         )
     except (TypeError, ValueError, OverflowError):
         refuse()
+
+
+# Pi ``ConversationStreamOptions`` fields a native transport applies: the
+# provider/SDK retries inside one request attempt (``maxRetries``) and the
+# longest server-requested wait they accept (``maxRetryDelayMs``), frozen in
+# the request checkpoint when preparation commits (DE45c-R5).
+STREAM = ("max_retries", "max_retry_delay_ms")
+SAFE_INTEGER = 2**53 - 1
+
+
+def _stream_value(key: str, value: object) -> bool:
+    if key == "max_retries":
+        return type(value) is int and 0 <= value <= SAFE_INTEGER
+    return (
+        type(value) in (int, float)
+        and math.isfinite(value)  # type: ignore[arg-type]
+        and value >= 0  # type: ignore[operator]
+    )
+
+
+def encode_stream(stream: Mapping[str, object] | None) -> dict[str, object] | None:
+    """The applied fields of the host's resolved ``stream`` settings, or
+    ``None`` when it sets neither. A value pi-ai would not read as a count
+    or a delay (not a non-negative safe integer, or not a non-negative
+    finite number) is left out, so its default applies: no retries, a
+    60-second limit."""
+
+    if stream is None:
+        return None
+    frozen = {
+        key: stream[name]
+        for key, name in zip(STREAM, ("maxRetries", "maxRetryDelayMs"), strict=True)
+        if _stream_value(key, stream.get(name))
+    }
+    return frozen or None
+
+
+def decode_stream(value: object) -> dict[str, object]:
+    """A stored ``stream`` entry: a non-empty object of the applied fields."""
+
+    if (
+        type(value) is not dict
+        or not value
+        or not set(value) <= set(STREAM)
+        or not all(_stream_value(key, item) for key, item in value.items())
+    ):
+        refuse()
+    return dict(value)

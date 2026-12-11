@@ -74,6 +74,7 @@ if TYPE_CHECKING:
 from pipy_harness.native.agent import (
     AgentEvent,
     AgentEventSink,
+    AgentMessageUsage,
     AgentRunCompleted,
     AgentRunStarted,
     TurnCompleted,
@@ -667,6 +668,7 @@ def dispatch_tool_result_hooks(
     details: Any = NO_TOOL_DETAILS,
     blocks: tuple[ToolResultBlock, ...] = (),
     nested_call_evidence: NestedCallEvidence | None = None,
+    usage: AgentMessageUsage | None = None,
 ) -> ToolResultTransform | None:
     """Run `tool_result` hooks over a finalized tool result (Pi `emitToolResult`).
 
@@ -676,8 +678,9 @@ def dispatch_tool_result_hooks(
     registration order. A transform's `blocks` (Pi's content array) or
     `content` replace the whole content, images included; replaced content
     drops the structured content unless the transform carries one.
-    `structured_content`, `is_error` and `details` replace their field when
-    given. A hook that raises, or returns a transform with a field of the
+    `structured_content`, `is_error`, `details` and `usage` (the execution's
+    own spend, an `AgentMessageUsage`) replace their field when given. A
+    hook that raises, or returns a transform with a field of the
     wrong kind, is fail-safe: the result stays as it was. Replaced text is
     bounded to `TOOL_RESULT_MAX_CHARS`; images are kept whole.
     `KeyboardInterrupt` / `SystemExit` propagate.
@@ -688,7 +691,9 @@ def dispatch_tool_result_hooks(
 
     if not hooks:
         return None
-    state = _ToolResultState(content, blocks, structured_content, is_error, details)
+    state = _ToolResultState(
+        content, blocks, structured_content, is_error, details, usage
+    )
     arguments = dict(tool_input or {})
     ctx = _CommandContext(
         cwd,
@@ -711,6 +716,7 @@ def dispatch_tool_result_hooks(
                     details=copy_tool_details(state.details),
                     nested_call_evidence=nested_call_evidence,
                     blocks=state.blocks,
+                    usage=state.usage,
                 ),
                 ctx,
             )
@@ -732,6 +738,7 @@ def dispatch_tool_result_hooks(
         details=copy_tool_details(state.details)
         if state.details_modified
         else UNCHANGED_TOOL_DETAILS,
+        usage=state.usage,
     )
 
 
@@ -749,6 +756,7 @@ class _ToolResultState:
         "is_error",
         "modified",
         "structured_content",
+        "usage",
     )
 
     def __init__(
@@ -758,12 +766,14 @@ class _ToolResultState:
         structured_content: object,
         is_error: bool,
         details: Any,
+        usage: AgentMessageUsage | None,
     ) -> None:
         self.content = content
         self.blocks = blocks
         self.structured_content = structured_content
         self.is_error = is_error
         self.details = details
+        self.usage = usage
         self.details_modified = False
         self.modified = False
 
@@ -789,6 +799,8 @@ class _ToolResultState:
         if details is not UNCHANGED_TOOL_DETAILS:
             self.details = details
             self.details_modified = True
+        if transform.usage is not None:
+            self.usage = transform.usage
         self.modified = True
 
     def _prepared(
@@ -804,6 +816,10 @@ class _ToolResultState:
         replaced = _replaced_content(transform)
         if transform.is_error is not None and type(transform.is_error) is not bool:
             raise TypeError("is_error must be a bool")
+        if transform.usage is not None and type(transform.usage) is not (
+            AgentMessageUsage
+        ):
+            raise TypeError("usage must be an AgentMessageUsage")
         details: Any = UNCHANGED_TOOL_DETAILS
         if transform.details is not UNCHANGED_TOOL_DETAILS:
             details = copy_forwarded_tool_details(transform.details)

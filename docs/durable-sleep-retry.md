@@ -144,18 +144,42 @@ like Pi's `413` message pattern. The one pattern with an unbounded gap
 (`input token count.*exceeds the maximum`) is two literal scans per line,
 so a long body costs linear time and no backtracking state.
 
-There is no retry layer inside one attempt: `HarnessSettings.stream` is
-resolved but not applied, and every transport call is one stored durable
-attempt. The ordinary durable print, JSON and TUI routes map
-`retry.provider.maxRetries` (Pi's provider/SDK retries) over
-`retry.maxRetries` onto the generation's retries, so the transport sees
-`1 + retries` calls, each with its stored error entry;
+Provider retries inside one attempt (DE45c-R5): when preparation commits,
+the request's prepared provider settings freeze the host's
+`stream.maxRetries` and `stream.maxRetryDelayMs` (Pi `settings.stream`,
+frozen in the `request` checkpoint) as `stream` (`max_retries`,
+`max_retry_delay_ms`; present only when set, so earlier checkpoints read
+as none). A value pi-ai cannot read as a count (a non-negative safe
+integer) or a delay (a non-negative finite number) is not frozen and keeps
+its default: no retries, a 60-second limit. For the families whose pi-ai
+adapter wraps its request in `retryProviderRequest` (OpenAI completions,
+Cloudflare Workers AI chat, Responses, Azure, Anthropic, Google, Vertex),
+the durable transport sends a failed request again, up to `max_retries`
+times, when it failed with status 408, 409, 429 or 5xx, or without a status
+as a network failure (`retryable`), before anything streamed. It waits
+`min(0.5 * 2^i, 8)` seconds less up to a quarter of jitter, or a wait the
+adapter reports when it is within the limit (`0`: no limit; above it the
+failure stands). An abort during the wait ends the attempt with the last
+failure. These calls are not stored: the attempt that fails after them is
+one stored error, so a request that always fails is sent
+`(1 + stream.maxRetries) * (1 + retry.maxRetries)` times, as in Pi. The
+compaction task's summarizer request does the same with the settings it
+reads. Pi's faux cases freeze the options with the request and read them
+again at the next preparation; native freezes them for the whole
+generation, because a stored retry resends the frozen request.
+
+Limits (declared): Codex keeps one call per attempt (pi-ai's Codex adapter
+has its own retry loop and classifier); the native adapters keep no
+`retry-after`, `retry-after-ms` or `x-should-retry` header, so the waits
+follow the exponential schedule; a host `DeferredProvider` owns its own
+transport. Mistral, Bedrock and the faux provider take no `maxRetries` in
+pi-ai either. The ordinary durable print, JSON and TUI routes set no
+`stream` options: they map `retry.provider.maxRetries` (Pi's provider/SDK
+retries) over `retry.maxRetries` onto the generation's retries, so the
+transport sees `1 + retries` calls, each with its stored error entry;
 `tests/durable/test_de45c_r2_classifiers.py` counts them at the wire on
-Memory, SQLite and reopened SQLite. Pi 1.5.0 retries inside one attempt when
-`stream.maxRetries` is set (`retryProviderRequest`, unstored, up to
-`(1 + stream.maxRetries)(1 + retry.maxRetries)` calls); honouring it needs
-the frozen stream options in the request checkpoint and is left to its own
-slice (DE45c-R5).
+Memory, SQLite and reopened SQLite, and
+`tests/durable/test_de45c_r5_inner_retries.py` the inner retries.
 
 A running request or poll recovered with a restart count consumes its stored
 one-based attempt. A single Session commit converts any stored text and thinking

@@ -522,8 +522,8 @@ The native side ran the 68 modules the receipt names once.
 | **P15** | holds after repair | checkpoint; details and reporting (rerun after DE45c-R1) | — |
 | **P16** | open | generation | live path (owner, live evidence); cache e2e ports (DE45h) |
 | **P17** | open | generation; headless (rerun after DE45c-R1) | live path (owner, live evidence) |
-| **P18** | open | generation | inner SDK retries (DE45c-R5); U61 classifiers and counted retries repaired (DE45c-R2) |
-| **P19** | open | generation | extension-tool usage (DE45c-R5); `totalFromProvider` and tool usage settlement repaired (DE45c-R2) |
+| **P18** | holds, declared difference | generation | — (U61 classifiers and counted retries repaired by DE45c-R2; inner SDK retries closed by DE45c-R5; Codex's own loop and server wait headers declared) |
+| **P19** | holds | generation | — (`totalFromProvider` and tool usage settlement repaired by DE45c-R2; extension-tool usage closed by DE45c-R5) |
 | **P20** | holds, declared projection | tool | — (U49 closed by DE45c-R3) |
 | **P21** | holds | interrupted, `tool-recovery-v1` | — |
 | **P22** | open | `harness-round-v1` | overlapping parallel execution (owner decision DE25e) |
@@ -806,6 +806,84 @@ a compaction's summarizer request (U47: Pi's compaction task runs only
 5. **The generation's results for calls without a task result stay**
    for stored rounds of an older pipy and for calls never started (Pi
    writes those without hooks too).
+
+### DE45c-R5 — inner SDK retries and extension-tool usage (P18, P19)
+
+**Status: landed on branch evidence (2026-12-11).** The two limits
+DE45c-R2 left. The receipt marks DE45c-R5 `landed` with its evidence, P18
+`holds-with-declared-differences` and P19 `holds`, and its wire compare list
+names no gap; `coverage.json` keeps the rows `OPEN` until DE45h.
+
+- **Inner SDK retries (P18).** Pi freezes `settings.stream` in the
+  `request` checkpoint and pi-ai's adapters retry the request inside one
+  attempt (`retryProviderRequest`). Native's prepared provider settings now
+  carry `stream` (`max_retries`, `max_retry_delay_ms`, only when set) from
+  the phase settings of a generation that reads an agent, and from the
+  compaction task's settings; the durable transport
+  (`generation_transport.execute_provider`) sends a failure with status
+  408, 409, 429 or 5xx, or a network failure without a status, again up to
+  `max_retries` times before anything streamed, with pi-ai's waits and an
+  abort ending the wait. `test_de45c_r5_inner_retries.py` runs it on
+  Memory, SQLite and reopened SQLite: two retries inside one stored
+  attempt, `(1 + stream.maxRetries)(1 + retry.maxRetries)` calls for a
+  request that always fails, the statuses pi-ai retries, the options frozen
+  while the host lowers them, a compaction request, the waits, a streamed
+  failure and an abort.
+- **Extension-tool usage (P19).** `ToolResult.usage` (an
+  `AgentMessageUsage`, Pi `AgentToolResult.usage`) reaches the execution
+  result through the extension tool port, so the DE45c-R2 settlement stores
+  and charges it; `test_de45c_r5_extension_tool_usage.py` runs an extension
+  tool through the durable tool task on Memory, SQLite and reopened SQLite.
+  The ordinary loop's `tool_result` handlers see `ToolResultEvent.usage`
+  and replace it with `ToolResultTransform.usage` (Pi
+  `ToolResultEventResult.usage`; `tests/test_native_extension_tool_usage.py`).
+
+Decided by the worker:
+
+1. **Freeze only what a native transport applies.** Pi freezes the whole
+   `ConversationStreamOptions`; native has no transport for `timeoutMs`,
+   `headers`, `metadata`, `cacheRetention` or `transport` from these
+   settings, so freezing them would only store values nothing reads. The
+   entry is absent when neither applied field is set, so every request
+   prepared without it keeps its bytes and earlier checkpoints decode
+   unchanged.
+2. **A value pi-ai would not read keeps the default.** `maxRetries` must be
+   a non-negative safe integer and `maxRetryDelayMs` a non-negative finite
+   number; anything else is not frozen (no retries, a 60-second limit).
+   pi-ai would loop on a fraction or `NaN`, which a durable task must not.
+3. **pi-ai's retry policy, not the agent-level classifier.** The inner
+   retries follow `retryProviderRequest`'s status rule; a body label
+   (`provider_error_class`) does not decide here, as in pi-ai, where a 429
+   with a usage-limit body is sent again inside the attempt and only the
+   agent-level retry refuses it. A failure that received content (deltas,
+   blocks, tool calls) is never sent again, because pi-ai retries only until
+   the response arrives.
+4. **Only the families pi-ai retries.** OpenAI completions (Cloudflare
+   Workers AI chat goes through it in pi-ai), Responses, Azure, Anthropic,
+   Google and Vertex. Mistral, Bedrock and the faux provider take no
+   `maxRetries` in pi-ai, so one call per attempt is Pi's behaviour.
+5. **Declared differences.** Codex keeps one call per attempt: pi-ai's
+   Codex adapter has its own loop (its own status and body classifier, a
+   1-second base, the WebSocket path), a policy of its own beyond this
+   slice. The native adapters keep no `retry-after`, `retry-after-ms` or
+   `x-should-retry` header, so the waits follow the exponential schedule
+   and `maxRetryDelayMs` bounds only a wait an adapter reports; reading the
+   headers would change seven adapters' error metadata. A stored retry
+   resends the frozen request with its options (native's frozen request);
+   Pi prepares the retry again. A host `DeferredProvider` owns its
+   transport.
+6. **The ordinary routes keep their mapping.** The print, JSON and TUI
+   routes set no `stream` options and keep DE45c-R2's mapping of
+   `retry.provider.maxRetries` onto stored attempts, which makes the same
+   number of calls; moving them to inner retries would change what their
+   session files store.
+7. **The public extension façade is unchanged.** Extensions build usage
+   from `pipy_harness.native.agent` (`AgentMessageUsage`,
+   `AgentUsageCost`); `pipy_harness.extensions` keeps its guarded 122 names.
+8. **A usage of another kind.** A tool result whose `usage` is not an
+   `AgentMessageUsage` becomes the error `extension tool error: invalid
+   result usage`, as invalid blocks do; a `tool_result` transform with one
+   changes nothing, as a field of the wrong kind does.
 
 ## Process, wire and privacy evidence (b–e)
 

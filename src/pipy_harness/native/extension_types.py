@@ -52,6 +52,7 @@ if TYPE_CHECKING:  # pragma: no cover - type-checker-only forward references
     # runtime import, so ``extension_types`` remains a runtime leaf with no
     # import cycle.
     from pipy_harness.native.agent.content import ToolResultBlock
+    from pipy_harness.native.agent.messages import AgentMessageUsage
     from pipy_harness.native.mcp.registry import RegisteredMcpServer
     from pipy_harness.native.session_tree import NativeSessionTree
     from pipy_harness.native.themes import ChromePalette
@@ -901,7 +902,9 @@ class ToolResultEvent:
     null) and `details` the result's local details; treat both as read-only
     and return a `ToolResultTransform` to change them. `tool_call_id`,
     `parent_tool_call_id` and `input` (the arguments the tool ran with) are
-    those of the call, as `ToolCallEvent` has them.
+    those of the call, as `ToolCallEvent` has them. `usage` is the spend of
+    the tool's execution itself (Pi `ToolResultEvent.usage`), `None` when
+    the tool reported none.
     """
 
     tool_name: str
@@ -914,6 +917,7 @@ class ToolResultEvent:
     details: Any = NO_TOOL_DETAILS
     blocks: tuple[ToolResultBlock, ...] = ()
     nested_call_evidence: NestedCallEvidence | None = None
+    usage: AgentMessageUsage | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -931,6 +935,8 @@ class ToolResultTransform:
     here (`None` is the JSON value null); a value that is not JSON is
     dropped. `is_error` replaces the flag; `details` replaces with any finite JSON value.
     UNCHANGED_TOOL_DETAILS keeps it; NO_TOOL_DETAILS clears it; None sets null.
+    `usage`, an `AgentMessageUsage`, replaces the execution's own spend (Pi
+    `ToolResultEventResult.usage`); `None` keeps it.
     """
 
     content: str | None = None
@@ -938,6 +944,7 @@ class ToolResultTransform:
     blocks: tuple[ToolResultBlock, ...] | None = None
     is_error: bool | None = None
     details: Any = UNCHANGED_TOOL_DETAILS
+    usage: AgentMessageUsage | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -970,6 +977,12 @@ class ToolResult:
     response asks for it, no automatic follow-up provider turn runs and the
     run ends. A result that is not the model's call's (one that
     `ctx.execute_tool` returns) does not end anything.
+
+    `usage`, an `AgentMessageUsage`, is the spend of the execution itself,
+    such as a model call the tool made (Pi `AgentToolResult.usage`). It is
+    stored with the result and, on the durable route, added to the
+    conversation's tool usage under the tool's name; it is never sent to the
+    provider. Anything else there makes the result an error.
     """
 
     content: str
@@ -979,6 +992,7 @@ class ToolResult:
     blocks: "tuple[ToolResultBlock, ...]" = ()
     terminate: bool = False
     nested_call_evidence: NestedCallEvidence | None = None
+    usage: AgentMessageUsage | None = None
 
 
 @dataclass(frozen=True, slots=True)

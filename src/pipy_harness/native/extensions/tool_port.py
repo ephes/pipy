@@ -13,6 +13,7 @@ from pipy_harness.native.agent.content import (
     ToolResultBlock,
     tool_result_text,
 )
+from pipy_harness.native.agent.messages import AgentMessageUsage
 from pipy_harness.native.agent.tool_details import (
     NO_TOOL_DETAILS,
 )
@@ -236,6 +237,16 @@ class _ExtensionToolPort:
                 provider_correlation_id=request.provider_correlation_id,
             )
         cap = ToolExecutionResult.OUTPUT_TEXT_MAX_LENGTH
+        usage = result.usage if isinstance(result, ToolResult) else None
+        if usage is not None and type(usage) is not AgentMessageUsage:
+            # Pi ``AgentToolResult.usage`` is a ``Usage``; anything else
+            # could not be stored or added up (DE45c-R5).
+            return ToolExecutionResult(
+                tool_request_id=request.tool_request_id,
+                output_text="extension tool error: invalid result usage",
+                is_error=True,
+                provider_correlation_id=request.provider_correlation_id,
+            )
         blocks: tuple[ToolResultBlock, ...] = ()
         if isinstance(result, ToolResult) and result.blocks:
             bounded = bounded_result_blocks(result.blocks, cap, _TRUNCATED)
@@ -281,4 +292,5 @@ class _ExtensionToolPort:
             blocks=blocks,
             # Pi ``terminate === true``: only an exact True asks.
             terminate=isinstance(result, ToolResult) and result.terminate is True,
+            usage=usage,
         )
