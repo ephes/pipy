@@ -45,6 +45,8 @@ from pipy_harness.product_durable import DurableOrdinaryUnsupported
 
 ENV = "PIPY_DURABLE_DEFAULT"
 BASE = ["--no-tools", "-ne"]
+# A catalog model, so the RPC model list resolves the starting row.
+MODEL = "gpt-6.1-sol"
 SUPPORT = str(Path(__file__).parent)
 
 
@@ -1003,7 +1005,7 @@ def test_the_rpc_model_list_takes_the_runtime_key(tmp_path, workspace, monkeypat
     def providers(key):
         args = SimpleNamespace(
             native_provider="openai",
-            native_model="gpt-test",
+            native_model=MODEL,
             thinking=None,
             api_key=key,
         )
@@ -1168,7 +1170,7 @@ def test_the_runtime_key_authenticates_its_provider_alone(workspace, monkeypatch
     def providers(key):
         args = SimpleNamespace(
             native_provider="openai",
-            native_model="gpt-test",
+            native_model=MODEL,
             thinking=None,
             api_key=key,
         )
@@ -1217,30 +1219,146 @@ def test_concurrent_model_and_prompt_changes_land_in_one_order(tmp_path):
     asyncio.run(asyncio.wait_for(run(), 30))
 
 
-def test_an_unseedable_import_takes_a_start(tmp_path):
+def _migrated(tmp_path, *messages):
+    import test_legacy_seed as legacy
+
+    source, workspace = legacy.tree_with(tmp_path, *messages)
+    return source, workspace, legacy.migrate(tmp_path, source, workspace)
+
+
+def _reversed_texts(source, store, workspace):
+    from pipy_harness.native.session_migration import reverse_migration
+    from pipy_harness.native.session_tree import MessageEntry, NativeSessionTree
+
+    reverse_migration(source, store, workspace=workspace)
+    tree = NativeSessionTree.open(source, persist=False)
+    return [
+        cast(Any, e.message).content.value
+        for e in tree.get_branch()
+        if isinstance(e, MessageEntry)
+    ]
+
+
+def test_an_unseedable_import_opens_and_reverses_without_a_start(tmp_path):
     """A migrated store whose imported history cannot be seeded refuses
-    input and execution only: an ordinary start's prompt is still stored,
-    so the terminal opens it to read."""
+    input and execution, so an ordinary start stores nothing there: it
+    still opens (the terminal reads it) and reverses (review rounds 3, 4)."""
     import asyncio
 
     import test_legacy_seed as legacy
 
-    source, workspace = legacy.tree_with(tmp_path, *legacy.OPEN)
-    path = legacy.migrate(tmp_path, source, workspace)
+    source, workspace, path = _migrated(tmp_path, *legacy.OPEN)
+    before = source.read_bytes()
     wire = Wire()
 
     async def run():
         async with await sdk.open_durable_product_session(
             path, workspace=workspace, profile=legacy.profile(tmp_path, wire), tools={}
         ) as product:
-            await product.configure(system_prompt="Imported preamble.", tool_budget=9)
             value = await product._read(product._header)
-            assert stored_prompt(value) == "Imported preamble."
+            await product.configure(system_prompt="Imported preamble.", tool_budget=9)
+            assert await product._read(product._header) == value
             with pytest.raises(sdk.DurableProductError, match="imported_history"):
                 await product.submit("hello")
 
     asyncio.run(asyncio.wait_for(run(), 30))
     assert not wire.calls
+    from pipy_harness.native.session_migration import reverse_migration
+
+    reverse_migration(source, path, workspace=workspace)
+    assert source.read_bytes() == before
+
+
+def test_an_unseeded_import_takes_its_start_with_its_seed(tmp_path):
+    """A migrated store's first write is its seed, so a start configured
+    before any input is stored by the seeding admission's commit: opened
+    and configured without input, the store is unwritten and reverses; the
+    first input then runs with the start (review round 4)."""
+    import asyncio
+
+    import test_legacy_seed as legacy
+    from test_sync_product_session import texts
+
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import AgentAssistantMessage
+
+    source, workspace, path = _migrated(
+        tmp_path,
+        AgentUserMessage(ProductContent("legacy question")),
+        AgentAssistantMessage(ProductContent("legacy answer")),
+    )
+    before = source.read_bytes()
+    wire = Wire()
+
+    async def configured_only():
+        async with await sdk.open_durable_product_session(
+            path, workspace=workspace, profile=legacy.profile(tmp_path, wire), tools={}
+        ) as product:
+            value = await product._read(product._header)
+            await product.configure(system_prompt="Seeded preamble.")
+            assert await product._read(product._header) == value
+
+    asyncio.run(asyncio.wait_for(configured_only(), 30))
+    from pipy_harness.native.session_migration import reverse_migration
+
+    reverse_migration(source, path, workspace=workspace)
+    assert source.read_bytes() == before
+    # Migrated again (the reversed store is set aside).
+    for stale in path.parent.glob(path.name + "*"):
+        stale.unlink()
+    path = legacy.migrate(tmp_path, source, workspace)
+
+    async def first_input():
+        async with await sdk.open_durable_product_session(
+            path, workspace=workspace, profile=legacy.profile(tmp_path, wire), tools={}
+        ) as product:
+            await product.configure(system_prompt="Seeded preamble.")
+            await product.submit("after")
+            result = await product.resume()
+            assert texts(result.completed)[-2:] == ["after", "done"]
+            value = await product._read(product._header)
+            assert "legacy_seed" in value
+            assert stored_prompt(value) == "Seeded preamble."
+
+    asyncio.run(asyncio.wait_for(first_input(), 30))
+    system = wire.calls[0][1]["body"]["messages"][0]
+    assert system["role"] == "system" and system["content"] == "Seeded preamble."
+    assert _reversed_texts(source, path, workspace) == [
+        "legacy question",
+        "legacy answer",
+        "after",
+        "done",
+    ]
+
+
+def test_the_runtime_key_follows_the_resolved_row(workspace, monkeypatch):
+    """Providers whose names differ only by case stay apart: the key
+    belongs to the provider of the row startup resolves for the starting
+    provider and model (review round 4)."""
+    from types import SimpleNamespace
+
+    from pipy_harness.durable_rpc_settings import CatalogModels
+    from pipy_harness.native.catalog_state import ProviderCatalogState
+
+    rows = [
+        SimpleNamespace(provider_name="openai", model_id="gpt-a"),
+        SimpleNamespace(provider_name="OpenAI", model_id="gpt-b"),
+    ]
+    monkeypatch.setattr(ProviderCatalogState, "get_all", lambda self: rows)
+    settings = SettingsManager.for_workspace(workspace, project_trusted=False)
+    args = SimpleNamespace(
+        native_provider="OpenAI", native_model="gpt-a", thinking=None, api_key="k"
+    )
+    models = CatalogModels(SimpleNamespace(workspace=workspace), args, settings)
+    seen = []
+    monkeypatch.setattr(
+        headless_durable,
+        "headless_profile",
+        lambda chosen, *_a: seen.append((chosen.native_provider, chosen.api_key)),
+    )
+    models.profile("OpenAI", "gpt-b")
+    models.profile("OPENAI", "gpt-a")
+    assert seen == [("OpenAI", None), ("OPENAI", "k")]
 
 
 def test_the_runtime_key_follows_the_resolved_provider(workspace, monkeypatch):
@@ -1256,7 +1374,7 @@ def test_the_runtime_key_follows_the_resolved_provider(workspace, monkeypatch):
             monkeypatch.delenv(name)
     settings = SettingsManager.for_workspace(workspace, project_trusted=False)
     args = SimpleNamespace(
-        native_provider="OpenAI", native_model="gpt-test", thinking=None, api_key="k"
+        native_provider="OpenAI", native_model=MODEL, thinking=None, api_key="k"
     )
     models = CatalogModels(SimpleNamespace(workspace=workspace), args, settings)
     assert "openai" in {provider for provider, _model in models.available()}
@@ -1266,5 +1384,5 @@ def test_the_runtime_key_follows_the_resolved_provider(workspace, monkeypatch):
         "headless_profile",
         lambda chosen, *_a: seen.append(chosen.api_key),
     )
-    models.profile("openai", "gpt-test")
+    models.profile("openai", MODEL)
     assert seen == ["k"]

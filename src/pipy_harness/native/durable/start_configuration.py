@@ -62,6 +62,18 @@ def prompt_changes(value: Tree, system_prompt: str | None) -> bool:
     return bool(_template(value).request.system_prompt != system_prompt)
 
 
+def start_writes(
+    storage: Storage, value: Tree, system_prompt: str | None, tool_budget: int | None
+) -> bool:
+    """Whether storing the start writes anything (:func:`store_start`)."""
+    from .tool_stops import stored
+
+    if prompt_changes(value, system_prompt):
+        return True
+    stops = None if tool_budget is None else stored(storage)
+    return stops is not None and stops["budget"] != tool_budget
+
+
 def with_prompt(snapshot: Any, system_prompt: str | None) -> Any:
     """``snapshot`` with ``system_prompt`` (``None``: unchanged)."""
     if system_prompt is None:
@@ -140,6 +152,7 @@ def stored_start(storage: Storage, value: Tree) -> tuple[str, int | None]:
 __all__ = [
     "check_start",
     "prompt_changes",
+    "start_writes",
     "store_budget",
     "store_start",
     "stored_start",

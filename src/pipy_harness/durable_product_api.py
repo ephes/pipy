@@ -568,6 +568,9 @@ class DurableProductSession:
         # seed entry its first admission appends, or the reason its imported
         # history cannot become a model context (no input or run then).
         self._legacy_seed: Tree | None = None
+        # An ordinary start configured before an import's seeding admission,
+        # which stores it (DE44m).
+        self._seeding_start: tuple[str | None, int | None] | None = None
         self._imported_refusal: str | None = None
 
     def _check(self, method: str, *, closing: bool = False) -> None:
@@ -590,12 +593,9 @@ class DurableProductSession:
         else:
             self._legacy_seed = found
 
-    def _closed_gate(self) -> None:
+    def _mutation_gate(self) -> None:
         if self._closing:
             raise DurableProductError("closed")
-
-    def _mutation_gate(self) -> None:
-        self._closed_gate()
         if self._imported_refusal is not None:
             raise DurableProductError("imported_history", reason=self._imported_refusal)
 
@@ -643,18 +643,12 @@ class DurableProductSession:
         gate.set_result(None)
         return work
 
-    def _start_owned(
-        self, body: Callable[[], Awaitable[T]], *, imported: bool = True
-    ) -> asyncio.Task[T]:
-        """``body`` under the control. ``imported=False`` (an ordinary
-        start's prompt, DE44m) leaves an unseedable imported history open
-        to configuration: it refuses only input and execution."""
-        gate = self._mutation_gate if imported else self._closed_gate
-        gate()
+    def _start_owned(self, body: Callable[[], Awaitable[T]]) -> asyncio.Task[T]:
+        self._mutation_gate()
 
         async def serialized() -> T:
             async with self._control:
-                gate()
+                self._mutation_gate()
                 try:
                     return await body()
                 except (DurableProductError, InspectionError, ResolutionError):
@@ -666,10 +660,8 @@ class DurableProductSession:
 
         return self._spawn(serialized)
 
-    async def _owned(
-        self, body: Callable[[], Awaitable[T]], *, imported: bool = True
-    ) -> T:
-        return await asyncio.shield(self._start_owned(body, imported=imported))
+    async def _owned(self, body: Callable[[], Awaitable[T]]) -> T:
+        return await asyncio.shield(self._start_owned(body))
 
     @staticmethod
     async def _settle(work: asyncio.Task[Any]) -> None:
@@ -1047,15 +1039,16 @@ class DurableProductSession:
                 idle_modes=queue_modes(self._queue_modes),
             )
         await tx.conversation(cid)
-        if "legacy_import" in value and "legacy_seed" not in value:
+        template = decode_canonical(value["template"])
+        assert type(template) is AgentProviderRequestSnapshot
+        if _unseeded(value):
             # The first write after DE41 activation: the imported history
             # becomes the context in the commit of the first admission.
             if self._legacy_seed is None:
                 raise DurableProductError("imported_history")
             seeded = await tx.append_entry(cid, self._legacy_seed)
             (await tx.doc(HEADER))["legacy_seed"] = seeded.id
-        template = decode_canonical(value["template"])
-        assert type(template) is AgentProviderRequestSnapshot
+            template = await self._store_seeding_start(tx, storage, value, template)
         saved = peek_document(storage, LIVE, cid)
         failure = None if saved is None else saved["value"].get("runFailure")
         if kind == "continue":
@@ -2591,6 +2584,12 @@ class DurableProductSession:
         # starting meanwhile captures its catalog before or after it,
         # never between the commit and the scheduler's rebinding.
         start = (system_prompt, tool_budget)
+        if self._imported_refusal is not None:
+            # An imported history that cannot be seeded refuses input and
+            # execution, so no run would take the start; it stores none and
+            # the store stays reversible (an unseeded store's first write
+            # must be its seed).
+            start = (None, None)
 
         async def apply() -> None:
             outcome = await self._store_settings(fields, selection, start)
@@ -2600,9 +2599,7 @@ class DurableProductSession:
                 assert profile is not None
                 await self._owned(lambda: self._rebind_model(profile, fields, start))
             elif outcome == "restart":
-                await self._owned(
-                    lambda: self._restart(profile, fields, start), imported=False
-                )
+                await self._owned(lambda: self._restart(profile, fields, start))
 
         await asyncio.shield(self._spawn(apply))
 
@@ -2652,12 +2649,23 @@ class DurableProductSession:
         change (DE44m) writes nothing here: ``"busy"`` while the open
         scheduler runs work (its catalog identity holds the header), else
         ``"restart"`` for :meth:`_restart` under the control."""
-        from .native.durable.start_configuration import prompt_changes, store_start
+        from .native.durable.start_configuration import (
+            prompt_changes,
+            start_writes,
+            store_start,
+        )
 
         async def write(tx: AsyncTx) -> str:
+            nonlocal start
             value = self._header()
             if selection is not None and value["selection"] != list(selection):
                 return "busy" if self._live_tasks() else "rebind"
+            storage = self._session._owner.storage
+            if _unseeded(value) and start_writes(storage, value, *start):
+                # An imported store's first write is its seed (reverse
+                # migration exports the writes after it): the start is
+                # stored by the seeding admission's commit.
+                self._seeding_start, start = start, (None, None)
             if prompt_changes(value, start[0]):
                 return "busy" if self._scheduler_runs() else "restart"
             if fields:
@@ -2671,6 +2679,24 @@ class DurableProductSession:
         except Exception as error:  # noqa: BLE001 - payload-free refusals
             raise self._product_error(error) from None
         return outcome
+
+    async def _store_seeding_start(
+        self,
+        tx: AsyncTx,
+        storage: Storage,
+        value: Tree,
+        template: AgentProviderRequestSnapshot,
+    ) -> AgentProviderRequestSnapshot:
+        """In the seeding admission's commit: the ordinary start configured
+        before it (DE44m); the template the admitted run is seeded from."""
+        from .native.durable.start_configuration import store_start, with_prompt
+
+        start = self._seeding_start
+        if start is None:
+            return template
+        await store_start(tx, storage, value, *start)
+        seeded: AgentProviderRequestSnapshot = with_prompt(template, start[0])
+        return seeded
 
     async def _restart(
         self,
@@ -2690,7 +2716,6 @@ class DurableProductSession:
         if profile is not None:
             selection = await self._read(lambda: self._header()["selection"])
             if selection != list(profile._selection):
-                self._mutation_gate()
                 await self._rebind_model(profile, fields, start)
                 return
 
@@ -3437,3 +3462,8 @@ def _route_selects(identity: str, path: Path, record: Tree) -> bool:
     if (record.get("source"), record.get("sha256")) != (route.source, route.sha256):
         raise DurableProductError("recovery_required")
     return True
+
+
+def _unseeded(value: Tree) -> bool:
+    """An imported store before its first admission (DE41)."""
+    return "legacy_import" in value and "legacy_seed" not in value

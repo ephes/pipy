@@ -247,8 +247,12 @@ waited for, the change refuses `busy` without a write while the open
 scheduler runs work, and after it the open scheduler is rebound to the new
 header (its recovery catalog). A prompt change decided against a header a
 concurrent model change has since replaced is decided again with that
-model change. A migrated store whose imported history cannot be seeded
-still takes the start: it refuses only input and execution. A retry of
+model change. On a migrated store (DE41) a start is stored by the commit
+of the first admission, which seeds the imported history: before any
+input the store stays unwritten, so it still reverses. A migrated store
+whose imported history cannot be seeded stores no start at all (it
+refuses input and execution); its other configuration, a model change
+included, refuses as before. A retry of
 a run seeded before a prompt change refuses `incompatible`.
 `configuration()` returns the effective
 `DurableConfiguration`: provider and model from the header, the stored

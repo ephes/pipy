@@ -85,17 +85,27 @@ class CatalogModels:
         return self._catalog
 
     def _started(self, state: ProviderCatalogState) -> str | None:
-        """The starting provider, named as the catalog names it: startup
-        resolves ``--native-provider`` without regard to case."""
-        started: str | None = getattr(self._args, "native_provider", None)
-        if started is None and self._settings is not None:
-            started = self._settings.get_default_provider()
-        if started is None:
-            return None
-        names = {
-            row.provider_name.lower(): row.provider_name for row in state.get_all()
-        }
-        return names.get(started.lower(), started)
+        """The starting model's provider as startup resolves it: the catalog
+        row of the CLI's (else the settings' default) provider and model
+        (``headless_profile``, ``find``)."""
+        from pipy_harness.cli import _settings_str
+
+        args = self._args
+        merged = {} if self._settings is None else self._settings.merged_file_settings()
+        provider = getattr(args, "native_provider", None) or _settings_str(
+            merged, "defaultProvider"
+        )
+        model = getattr(args, "native_model", None) or _settings_str(
+            merged, "defaultModel"
+        )
+        return self._resolved(state, provider, model)
+
+    @staticmethod
+    def _resolved(
+        state: ProviderCatalogState, provider: str | None, model: str | None
+    ) -> str | None:
+        spec = None if not (provider and model) else state.find(provider, model)
+        return None if spec is None else spec.provider_name
 
     def profile(self, provider: str, model: str) -> DurableProviderProfile | None:
         from pipy_harness import durable_cli
@@ -109,6 +119,13 @@ class CatalogModels:
             )
         except DurableCLIError:
             return None
+
+    def _keyed(self, provider: str, model: str) -> bool:
+        """Whether ``--api-key`` belongs to the model's provider: the row
+        the profile resolves is of the starting model's provider."""
+        state = self._state()
+        started = state.runtime_api_key_provider
+        return started is not None and self._resolved(state, provider, model) == started
 
     def _ordinary(self, provider: str, model: str) -> DurableProviderProfile | None:
         from types import SimpleNamespace
@@ -124,7 +141,7 @@ class CatalogModels:
             native_provider=provider,
             native_model=model,
             thinking=getattr(args, "thinking", None),
-            api_key=key if provider == self._state().runtime_api_key_provider else None,
+            api_key=key if self._keyed(provider, model) else None,
         )
         try:
             return headless_durable.headless_profile(

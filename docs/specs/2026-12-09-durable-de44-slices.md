@@ -2131,6 +2131,20 @@ no diagnostic). Worker decisions (DE44m):
   catalog's name, as startup resolves it without regard to case. (4)
   docs: a refused switch stores no start (opening still touches the
   activity marker); a new sibling starts with the ordinary tool stops.
+- *Review round 4 (gpt-6.2-sol): 2 Critical, 1 Warning, all accepted*,
+  each Critical with a test that fails on the round-3 repair commit: (1)
+  a start written to a migrated store before its first input moved the
+  store's commit sequence, and reverse migration requires an imported
+  store's writes to follow its seed. A start cannot seed the store
+  itself (the header admits no seed entry without its admission), so
+  the start configured before an import's first admission is held in
+  memory and stored by that admission's commit together with the seed;
+  an unseedable import (which refuses input and execution) stores no
+  start, so the round-3 gate bypass is withdrawn. (2) RPC's key provider
+  matched provider names without regard to case; it is the provider of
+  the catalog row startup resolves (`find(provider, model)`), and a
+  target gets the key only when its row is of that provider. (3) docs:
+  the unseedable exception is for the start alone.
 - *Limits (documented, not handled).*
   1. A retry (`authorize_retry`) of a run seeded before a prompt change
      refuses `incompatible`, as after a model change (DE43c5): the

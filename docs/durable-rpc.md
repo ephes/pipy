@@ -84,7 +84,9 @@ the profile is the print route's (the CLI's provider and model, else the
 settings' defaults, under the trust `--approve`/`--no-approve` and a
 global extension's decision resolve), `--api-key` is the starting
 model's runtime key (never stored; it also authenticates that provider's
-models for `cycle_model`), `--models` scopes `cycle_model` (`isScoped`),
+models for `cycle_model`: the key belongs to the provider of the catalog
+row startup resolves, and a model of another row's provider gets none),
+`--models` scopes `cycle_model` (`isScoped`),
 and the start's system prompt (prompt flags, context files, skills,
 `--skill`) and `--tool-budget` are stored when the store opens, also when
 continuing one, and in the replacement of `new_session`,
