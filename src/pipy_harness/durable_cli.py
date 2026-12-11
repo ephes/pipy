@@ -53,7 +53,12 @@ if TYPE_CHECKING:
     from pipy_harness.native.settings import SettingsManager
 
 
-def build_profile(command: DurableCommand) -> DurableProviderProfile:
+def build_profile(
+    command: DurableCommand, settings: "SettingsManager | None" = None
+) -> DurableProviderProfile:
+    """The provider profile of ``command``; ``settings`` are the workspace
+    settings it reads (default: :func:`workspace_settings`; the ordinary
+    routes pass the ones their catalog was bound under, DE44l)."""
     # Called only on the CLI owner thread for explicitly profiled execution.
     # Passive inspection/terminal reopening never constructs this catalog.
     from pipy_harness.native.catalog_state import ProviderCatalogState
@@ -66,7 +71,8 @@ def build_profile(command: DurableCommand) -> DurableProviderProfile:
     if catalog.error is not None or spec is None:
         raise DurableCLIError("incompatible", exit_code=1)
     assert catalog.auth_store is not None
-    settings = workspace_settings(command, environment)
+    if settings is None:
+        settings = workspace_settings(command, environment)
     return DurableProviderProfile(
         spec,
         auth_path=catalog.auth_store.path.absolute(),

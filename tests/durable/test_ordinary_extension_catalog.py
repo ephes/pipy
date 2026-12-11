@@ -43,10 +43,21 @@ BUILTIN = ["bash", "edit", "find", "grep", "ls", "read", "write"]
 CALLS = ("greet", "mcp__srv__echo")
 
 
+def _auto_codemode(root: Path, value: bool) -> None:
+    config = root / "PIPY_CONFIG_HOME" / "mcp.json"
+    data = json.loads(config.read_text())
+    data["autoEnableCodemode"] = value
+    config.write_text(json.dumps(data))
+
+
 @pytest.fixture
 def root(tmp_path, monkeypatch):
     for name, value in host_workspace(tmp_path).items():
         monkeypatch.setenv(name, value)
+    # ``coded`` stays unreachable, as in the ordinary session with this
+    # setting; with it on the ordinary session activates code mode, which a
+    # durable session refuses (``test_a_code_mode_server_refuses_codemode``).
+    _auto_codemode(tmp_path, False)
     monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", str(tmp_path / "locks"))
     monkeypatch.delenv(ENV, raising=False)
     monkeypatch.delenv("PI_SESSION_DIR", raising=False)
@@ -680,3 +691,150 @@ def test_a_session_without_extension_or_mcp_tools_binds_no_agent(root, monkeypat
             bytes(r).decode() for (r,) in db.execute("SELECT record FROM entries")
         ]
     assert not [r for r in records if '"pi.system"' in r]
+
+
+# -- review round 2 -----------------------------------------------------------------
+
+
+def test_a_deferred_server_brings_tool_search_as_the_ordinary_discovery_does(
+    root, monkeypatch
+):
+    """With the default flags the ordinary MCP discovery activates
+    ``tool_search`` for a deferred server; the durable route binds it and
+    reaches the deferred tool through it."""
+    monkeypatch.setenv(ENV, "1")
+    _rewrite_server(root, entry={"exposure": "deferred"})
+    use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "--no-session", "hi")
+    assert code == 0, streams.stderr
+    assert sorted(offered(root)[0]) == sorted([*BUILTIN, "greet", "tool_search"])
+
+
+def test_a_code_mode_server_refuses_codemode(root, monkeypatch):
+    """With ``autoEnableCodemode`` on (the default) the ordinary session
+    activates code mode for ``coded``: the durable route refuses by name
+    before any file, and binds without it when ``codemode`` is excluded."""
+    monkeypatch.setenv(ENV, "1")
+    _auto_codemode(root, True)
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "hi")
+    assert code == 2 and "codemode is not supported" in streams.stderr
+    assert session_files(root) == [] and wire.calls == []
+    code, streams = run(
+        monkeypatch, root, "-p", "--no-session", "--exclude-tools", "codemode", "hi"
+    )
+    assert code == 0, streams.stderr
+
+
+def test_a_callers_tool_search_is_its_own_tool(root, monkeypatch):
+    """An SDK caller's ``tool_search`` is an ordinary tool of the caller's:
+    no built-in ``tool_search`` is installed beside it, also with a
+    deferred server."""
+    from tool_support import Keyed, counts
+
+    from pipy_harness.native.durable.tool_execution import ToolRegistration
+    from pipy_harness.native.mcp.options import McpOptions
+
+    monkeypatch.setenv(ENV, "1")
+    _rewrite_server(root, entry={"exposure": "deferred"})
+    port = Keyed(root, "tool_search")
+    tools = {"tool_search": ToolRegistration(port, "caller.search", "1")}
+    wire = CountedWire(root, ("tool_search",))
+    with sdk.create_product_session(
+        workspace=root / "work",
+        provider=profile(root, wire),
+        tools=tools,
+        mcp=McpOptions(),
+    ) as session:
+        result = session.submit("hi")
+    assert sorted(offered(root)[0]) == ["greet", "tool_search"]
+    assert result.tool_invocation_count == 1 and counts(root)["calls"] == 1
+
+
+def test_a_shadowed_resource_tool_name_does_not_refuse(root, monkeypatch):
+    """An extension tool named like an MCP resource tool wins, as in the
+    ordinary composition: nothing refuses and the extension's tool is
+    offered."""
+    monkeypatch.setenv(ENV, "1")
+    _rewrite_server(
+        root,
+        resources=[{"uri": "file:///a.txt", "name": "a"}],
+        capabilities={"tools": {}, "resources": {}},
+    )
+    (root / "PIPY_CONFIG_HOME" / "extensions" / "res.py").write_text(
+        "from pipy_harness.extensions import ExtensionTool, ToolResult\n"
+        "def activate(api):\n"
+        "    for name in ('list_mcp_resources', 'list_mcp_resource_templates',\n"
+        "                 'read_mcp_resource'):\n"
+        "        api.register_tool(ExtensionTool(name=name, description=name,\n"
+        "            input_schema={'type': 'object'},\n"
+        "            handler=lambda ctx, a: ToolResult('r')))\n",
+        encoding="utf-8",
+    )
+    use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "--no-session", "hi")
+    assert code == 0, streams.stderr
+    assert "read_mcp_resource" in offered(root)[0]
+
+
+def test_resource_tools_tool_search_can_load_refuse(root, monkeypatch):
+    """``--tools tool_search`` with a deferred server that has resources:
+    ``tool_search`` could load the resource tools, so the route refuses."""
+    monkeypatch.setenv(ENV, "1")
+    _rewrite_server(
+        root,
+        entry={"exposure": "deferred"},
+        resources=[{"uri": "file:///a.txt", "name": "a"}],
+        capabilities={"tools": {}, "resources": {}},
+    )
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "--tools", "tool_search", "hi")
+    assert code == 2 and "mcp_resources is not supported" in streams.stderr
+    assert session_files(root) == [] and wire.calls == []
+
+
+def test_the_rpc_profile_reads_the_catalogs_settings(root, monkeypatch):
+    """The RPC provider profile reads the settings the catalog was bound
+    under, so one trust decision (the extension's) governs both."""
+    from test_ordinary_rpc import Ordinary, ask, ends
+    from test_ordinary_rpc import profile as rpc_profile
+
+    from pipy_harness import durable_cli
+
+    monkeypatch.setenv(ENV, "1")
+    monkeypatch.setenv("PIPY_NATIVE_SESSIONS_ROOT", str(root / "XDG_STATE_HOME"))
+    config = root / "PIPY_CONFIG_HOME"
+    (config / "settings.json").write_text(json.dumps({"defaultProjectTrust": "never"}))
+    (config / "extensions" / "trust.py").write_text(
+        "def activate(api):\n"
+        "    @api.on('project_trust')\n"
+        "    def trust(event, ctx):\n"
+        "        return {'trusted': 'yes'}\n",
+        encoding="utf-8",
+    )
+    (root / "work" / ".pipy").mkdir()
+    (root / "work" / ".pipy" / "settings.json").write_text("{}")
+    trusted: list[bool] = []
+    wire = CountedWire(root, ())
+
+    def build(command, settings=None):
+        trusted.append(None if settings is None else settings.project_trusted)
+        return rpc_profile(root, wire)
+
+    monkeypatch.setattr(durable_cli, "build_profile", build)
+    rpc = Ordinary(
+        root,
+        "--mode",
+        "rpc",
+        "--native-provider",
+        "openai",
+        "--native-model",
+        "gpt-test",
+        "--no-session",
+    )
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "go"})["success"]
+        rpc.until(ends(1))
+    finally:
+        assert rpc.close() == 0
+    assert trusted == [True]

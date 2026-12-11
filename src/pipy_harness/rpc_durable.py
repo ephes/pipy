@@ -299,7 +299,8 @@ def _serve(
         from .native.session_children import publish_startup
         from .ordinary_session_transition import named
 
-        profile = durable_cli.build_profile(command)
+        # The settings the catalog was bound under: one trust decision.
+        profile = durable_cli.build_profile(command, catalog.settings)
         workspace = selection.workspace
         if selection.kind == "memory":
             memory = await create_memory_product_session(

@@ -156,8 +156,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   decision included. Still refused by name: `codemode` in `--tools` or
   `defaultTools`, an extension that registers hooks (`extension_hooks`),
   MCP resource tools (`mcp_resources`), extension commands, and in the SDK
-  `tool_search=True`, `codemode` and `settings`; code-mode MCP tools are
-  not bound. A session bound with extension or MCP tools does not fork,
+  `tool_search=True`, `codemode` and `settings`; a code-mode MCP server
+  refuses `codemode` while `autoEnableCodemode` is on, and its code-mode
+  tools are not bound otherwise. A session bound with extension or MCP tools does not fork,
   clone or (migrated) reverse yet.
   Reverse export writes a tool result without its structured content, as
   the native session file holds it. See

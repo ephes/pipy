@@ -69,7 +69,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.delenv("PIPY_DURABLE_DEFAULT", raising=False)
     # The catalog is not consulted: stage binds the fixture profile.
     monkeypatch.setattr(
-        durable_cli, "build_profile", lambda _command: profile(tmp_path, Wire())
+        durable_cli, "build_profile", lambda *_a: profile(tmp_path, Wire())
     )
 
 
@@ -447,7 +447,7 @@ from pipy_harness import durable_cli
 import pipy_harness.native.session_migration as migration
 import pipy_harness.native.session_routes as routes
 cut, tmp, argv = sys.argv[2], Path(sys.argv[3]), sys.argv[4:]
-durable_cli.build_profile = lambda _command: profile(tmp, Wire())
+durable_cli.build_profile = lambda *_a: profile(tmp, Wire())
 def hold(*args):
     print("ready", flush=True)
     # Racing operations run now; then the parent sends SIGKILL.
@@ -787,6 +787,59 @@ def test_stage_with_extension_tools_refuses_imported_system_state(
         assert source.with_suffix(".sqlite").exists()
 
 
+def test_stage_resolves_trust_as_the_ordinary_reopen(tmp_path, capsys):
+    """A global extension's ``project_trust`` decision binds the stage as it
+    binds the ordinary routes: with ``trusted: no`` the project's extension
+    is not activated, whatever ``defaultProjectTrust`` says."""
+    from test_legacy_seed import tree_with
+
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import (
+        AgentAssistantMessage,
+        AgentUserMessage,
+    )
+
+    config = Path(os.environ["PIPY_CONFIG_HOME"])
+    (config / "extensions").mkdir(parents=True)
+    (config / "settings.json").write_text('{"defaultProjectTrust": "always"}')
+    (config / "extensions" / "trust.py").write_text(
+        "def activate(api):\n"
+        "    @api.on('project_trust')\n"
+        "    def trust(event, ctx):\n"
+        "        return {'trusted': 'no'}\n",
+        encoding="utf-8",
+    )
+    source, workspace = tree_with(
+        tmp_path,
+        AgentUserMessage(ProductContent("hi")),
+        AgentAssistantMessage(ProductContent("hello")),
+    )
+    marker = tmp_path / "project-activated"
+    project = workspace / ".pipy" / "extensions"
+    project.mkdir(parents=True)
+    (project / "proj.py").write_text(
+        "from pathlib import Path\n"
+        "def activate(api):\n"
+        f"    Path({str(marker)!r}).write_text('x')\n",
+        encoding="utf-8",
+    )
+    source = in_bucket(source, workspace)
+    code, out, err = cli(
+        capsys,
+        "stage",
+        "--session",
+        IDENTITY,
+        "--workspace",
+        str(workspace),
+        "--provider",
+        "openai",
+        "--model",
+        "gpt-test",
+    )
+    assert code == 0, err
+    assert not marker.exists()
+
+
 def test_tree_replaced_after_selection_refuses_under_the_fence(
     tmp_path, capsys, monkeypatch
 ):
@@ -800,7 +853,7 @@ def test_tree_replaced_after_selection_refuses_under_the_fence(
     other.close_writer()
     assert other.path is not None
 
-    def swap(_command):
+    def swap(*_a):
         os.replace(other.path, source)
         return profile(tmp_path, Wire())
 

@@ -807,18 +807,24 @@ servers, narrowed by `--tools`, `--exclude-tools`, `--no-builtin-tools`,
 reuses the explicit host's adapters (`durable_host_agent.open_host_agent`,
 [MCP and extension tools](#mcp-and-extension-tools-output-limits-de24e2a)):
 extension tools are registry tools of their extension, MCP tools of the
-`pipy.mcp` extension, and `tool_search` (the `tool-search` extension,
-DE34d) is bound exactly when the ordinary selection declares it; a
-deferred MCP tool is bound only then, a code-mode tool never (code mode is
-not bound). With any extension or MCP tool the selected built-in tools are
+`pipy.mcp` extension, and the built-in `tool_search` (the `tool-search`
+extension, DE34d) is bound exactly when the ordinary selection declares
+it, after the ordinary MCP discovery activated it for a `deferred` server;
+a deferred MCP tool is bound only then. A server with `codemode` tools,
+for which the ordinary session activates code mode (`autoEnableCodemode`,
+the default, while the filters keep `codemode`), refuses `codemode`; with
+`autoEnableCodemode: false` or `--exclude-tools codemode` its code-mode
+tools stay unreachable, as in the ordinary session, and are not bound. With any extension or MCP tool the selected built-in tools are
 registry tools of a first `pipy.builtin` extension, which also carries the
 ordinary system prompt as a prompt section (with an agent the generation
 offers the registry's tools only and sends the agent's prompt), and the
 `pipy.mcp` extension adds the ordinary `<mcp_servers>` section when the
 manager lists a server. Without one no agent is bound: a configured server
 whose tools are all filtered out leaves a plain DE44i store. Project trust
-is resolved as the ordinary startup resolves it, a global extension's
-`project_trust` decision included. The ordinary SDK reads global
+is resolved as the ordinary startup resolves it without asking, a global
+extension's `project_trust` decision included, and the catalog, the
+provider profile and `migrate stage` read the settings of that one
+decision. The ordinary SDK reads global
 extensions only (as its ordinary form without settings), reserves its
 `tools` mapping's names against extension tools, and starts MCP servers
 only with `mcp=McpOptions(...)`.
@@ -837,9 +843,9 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   before any write. Start a new session, or continue it with the flags it
   was created with. What the check compares is each tool's name,
   declaration and implementation revision (DE24e2a): a changed extension
-  handler with the same declaration, or an MCP tool whose exposure moved
-  (for example from `direct` to `codemode`), is not detected and the next
-  run uses what is configured then.
+  handler with the same declaration, or an MCP tool that changes from
+  `direct` to `deferred` while `tool_search` stays bound, is not detected
+  and the next run uses what is configured then.
 - **Recovery.** A kill before an extension or MCP call starts, or after
   its result is committed, is recovered by the next open with the same
   catalog without running the call again. Extension and MCP tools are
@@ -852,17 +858,21 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   extensions and MCP servers), so the ordinary routes continue a migrated
   session that uses them. When that catalog has extension or MCP tools and
   the branch carries system messages (prompt sections or tool
-  declarations the ordinary loop recorded), the stage refuses
-  `unsupported`: the agent would replace them. `reverse` of a session that
+  declarations the ordinary loop recorded, also a compaction's system
+  checkpoint), the stage refuses `unsupported` under the migration fence:
+  the agent would replace them. `reverse` of a session that
   ran with extension or MCP tools refuses (see the limits); a tool result
   is exported without its structured content, which Pi leaves out of the
   message it stores.
 - **Refused by name before any write:** `codemode` in `--tools` or the
-  `defaultTools` setting (durable code mode waits for DE36), an activated
+  `defaultTools` setting, or activated for a code-mode MCP server (durable
+  code mode waits for DE36), an activated
   extension that registers hooks (`extension_hooks`; the durable routes
   take only tools from extensions), MCP resource tools the selection
-  declares (`mcp_resources`; exclude `list_mcp_resources`,
-  `list_mcp_resource_templates` and `read_mcp_resource`), an extension
+  declares or `tool_search` could load (`mcp_resources`; exclude
+  `list_mcp_resources`, `list_mcp_resource_templates` and
+  `read_mcp_resource`; a built-in, caller or extension tool of that name
+  wins as in the ordinary session and refuses nothing), an extension
   named `pipy.builtin` or `pipy.mcp`, an unknown extension flag (status
   2, as the ordinary command), and in the SDK `tool_search=True`,
   `codemode` and `settings`.
@@ -871,9 +881,13 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   not bound. A session bound with extension or MCP tools does not fork or
   clone (its prompt-section row is not copied) and, migrated, does not
   reverse (the export proof refuses the agent's system row). A catalog
-  cannot change at a run boundary. When an extension decides project
-  trust, the global extensions are activated twice (once for the
-  decision, once for the binding). The explicit `pipy durable` commands
+  cannot change at a run boundary. When the workspace has protected
+  resources, the global extensions are activated twice (once for the
+  `project_trust` decision, then disposed, once for the binding); the
+  terminal runs `project_trust` hooks without a UI, as it resolves trust
+  without the startup question (DE44f limit 5). An SDK caller's or
+  extension's tool named `tool_search` is its own tool and reaches no
+  deferred tool. The explicit `pipy durable` commands
   keep their own host (extension tools offered without the built-ins).
 
 Tests: `tests/durable/test_ordinary_extension_catalog.py` (print, JSON,

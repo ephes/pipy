@@ -58,18 +58,28 @@ if TYPE_CHECKING:
 MCP_EXTENSION = "mcp"
 BUILTIN_EXTENSION = "pipy.builtin"
 
-# The ordinary selection (DE44l): given the extension tools by extension,
-# the MCP tools and the MCP resource tool ports (which have no registry
-# form), the names of those the binding keeps and whether the
+
+@dataclass(frozen=True, slots=True)
+class McpOffer:
+    """What the MCP servers offer an ordinary selection (DE44l): their
+    registry tools, the resource tool ports (which have no registry form),
+    the exposures the configuration gives the enabled servers' tools and
+    whether ``autoEnableCodemode`` is on (Pi ``ensureDiscoveryActive``
+    decides from both)."""
+
+    tools: tuple[DurableTool, ...] = ()
+    resource_ports: Mapping[str, ToolPort] = field(default_factory=dict)
+    exposures: frozenset[str] = frozenset()
+    auto_enable_codemode: bool = True
+
+
+# The ordinary selection (DE44l): given the extension tools by extension
+# and the MCP offer, the names of those the binding keeps and whether the
 # ``tool-search`` extension is installed whatever is deferred (the ordinary
 # selection declares ``tool_search``) or not at all (it does not); ``None``
 # keeps the explicit hosts' rule (installed when a kept tool is deferred).
 Select = Callable[
-    [
-        list[tuple[str, tuple[DurableTool, ...]]],
-        tuple[DurableTool, ...],
-        Mapping[str, "ToolPort"],
-    ],
+    [list[tuple[str, tuple[DurableTool, ...]]], McpOffer],
     tuple[frozenset[str], bool | None],
 ]
 
@@ -171,7 +181,13 @@ def open_host_agent(
                 if name in (BUILTIN_EXTENSION, mcp_extension):
                     # The ordinary routes' own groups: refused, not replaced.
                     raise ValueError(f"extension name {name!r} is reserved")
-            kept, search = select(groups, mcp_tools, _resource_ports(ports))
+            offer = McpOffer(
+                mcp_tools,
+                _resource_ports(ports),
+                frozenset() if manager is None else manager.configured_exposures(),
+                manager is None or manager.auto_enable_codemode,
+            )
+            kept, search = select(groups, offer)
             groups = [
                 (name, tuple(t for t in tools if t.name in kept))
                 for name, tools in groups

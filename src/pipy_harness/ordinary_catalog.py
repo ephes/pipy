@@ -45,7 +45,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from pipy_harness.durable_host_agent import HostAgent, open_host_agent
+from pipy_harness.durable_host_agent import HostAgent, McpOffer, open_host_agent
 from pipy_harness.native.durable.prompt import PromptSection
 from pipy_harness.native.durable.tool_execution import (
     ToolRegistration,
@@ -62,6 +62,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.tools.base import ToolPort
 
 TOOL_SEARCH = "tool_search"
+CODEMODE = "codemode"
 # The MCP tools' extension on the ordinary routes: in the ``pipy.``
 # namespace with ``pipy.builtin``, apart from a workspace extension ``mcp``.
 MCP_EXTENSION = "pipy.mcp"
@@ -73,12 +74,14 @@ class OrdinaryCatalog:
 
     ``tools`` are the built-in registrations (``None``: all seven, as DE44i
     binds them), ``host.agent`` the extension and MCP tools, ``declared``
-    the ports the ordinary system prompt lists. ``close`` after the product
-    session closed (idempotent)."""
+    the ports the ordinary system prompt lists, ``settings`` the settings
+    it was bound under (a route's provider profile reads the same ones).
+    ``close`` after the product session closed (idempotent)."""
 
     tools: dict[str, ToolRegistration] | None
     host: HostAgent = field(default_factory=HostAgent)
     declared: dict[str, ToolPort] = field(default_factory=dict)
+    settings: SettingsManager | None = None
 
     @property
     def agent(self) -> AgentSource | None:
@@ -111,7 +114,7 @@ def cli_catalog(
         _tool_filter_options_from_args,
     )
 
-    return bind_catalog(
+    catalog = bind_catalog(
         workspace,
         settings,
         _tool_filter_options_from_args(args),
@@ -120,6 +123,8 @@ def cli_catalog(
         notify=notify,
         offer_tool_search=True,
     )
+    catalog.settings = settings
+    return catalog
 
 
 def bind_catalog(
@@ -220,23 +225,53 @@ class _Selector:
     def __call__(
         self,
         groups: list[tuple[str, tuple[DurableTool, ...]]],
-        mcp_tools: tuple[DurableTool, ...],
-        resource_ports: Mapping[str, ToolPort],
+        offer: McpOffer,
     ) -> tuple[frozenset[str], bool | None]:
         workspace, settings, options, resources = self._inputs
-        found = (*[t for _, tools in groups for t in tools], *mcp_tools)
-        declared, kept = _ordinary_selection(
+        found = (*[t for _, tools in groups for t in tools], *offer.tools)
+        owned = {name: r.port for name, r in self._registrations.items()}
+        extension_ports = {t.name: _port(t) for _, tools in groups for t in tools}
+        selection = _ordinary_selection(
             workspace,
             settings,
             options,
             resources,
-            {name: r.port for name, r in self._registrations.items()},
+            owned,
             self._production,
-            {t.name: _port(t) for _, tools in groups for t in tools},
-            {**{t.name: _port(t) for t in mcp_tools}, **resource_ports},
+            extension_ports,
+            {**{t.name: _port(t) for t in offer.tools}, **offer.resource_ports},
             self._offer_tool_search,
+            offer,
         )
-        if declared & resource_ports.keys():
+        if selection.codemode:
+            raise _refuse(
+                "codemode",
+                "a configured MCP server exposes tools through code mode, which "
+                "the ordinary session activates (autoEnableCodemode); set "
+                "autoEnableCodemode to false or exclude codemode with "
+                "--exclude-tools (durable code mode waits for DE36)",
+                self._suffix,
+            )
+        declared, kept = selection.declared, selection.kept
+        # ``tool_search`` as the ordinary selection decides: offered when it
+        # declares the built-in one (a caller or extension tool of that name
+        # is an ordinary tool of its own, which reaches nothing), never
+        # otherwise.
+        search = (
+            TOOL_SEARCH in declared
+            and TOOL_SEARCH not in owned
+            and TOOL_SEARCH not in extension_ports
+        )
+        # A resource tool the model can reach (declared, or loadable through
+        # ``tool_search``) and not shadowed by a built-in, caller or
+        # extension tool of its name.
+        reachable = declared | (kept if search else frozenset())
+        resources_reached = {
+            name
+            for name in offer.resource_ports
+            if name in reachable and name not in owned and name not in extension_ports
+        }
+        if resources_reached:
             # The ordinary session offers them; the durable binding has no
             # registry form for them, so dropping them would change the
             # offer silently.
@@ -248,12 +283,10 @@ class _Selector:
                 self._suffix,
             )
         self.declared = declared
-        # As the ordinary selection decides: ``tool_search`` is offered when
-        # it declares it, never otherwise. A tool the model calls directly
-        # is kept when declared, a deferred one when the filters keep it and
-        # ``tool_search`` reaches it; a code-mode tool never (code mode is
-        # not bound, so nothing could call it).
-        search = TOOL_SEARCH in declared
+        # A tool the model calls directly is kept when declared, a deferred
+        # one when the filters keep it and ``tool_search`` reaches it; a
+        # code-mode tool never (code mode is not bound, so nothing could
+        # call it).
         reached = {
             t.name
             for t in found
@@ -335,6 +368,15 @@ def _wants_codemode(
     return "codemode" in selected
 
 
+@dataclass(frozen=True, slots=True)
+class _Selection:
+    declared: frozenset[str]
+    kept: frozenset[str]
+    # Whether the ordinary session would activate code mode for the MCP
+    # servers' code-mode tools.
+    codemode: bool
+
+
 def _ordinary_selection(
     workspace: Path,
     settings: SettingsManager,
@@ -345,9 +387,16 @@ def _ordinary_selection(
     extension_ports: Mapping[str, ToolPort],
     mcp_ports: Mapping[str, ToolPort],
     offer_tool_search: bool,
-) -> tuple[frozenset[str], frozenset[str]]:
+    offer: McpOffer,
+) -> _Selection:
     """The names the ordinary session declares and those its filters keep
-    registered, from its own capability composition."""
+    registered, from its own capability composition, after its MCP
+    discovery (Pi ``ensureDiscoveryActive``) activated ``tool_search`` for
+    deferred tools. Code mode is offered with ``tool_search`` (the ``pipy``
+    command's built-in extensions; the SDK offers neither) and is not
+    probed: whether the ordinary session would activate it for a code-mode
+    server is decided from the configuration and the filters."""
+    from pipy_harness.native.mcp.discovery import McpDiscovery
     from pipy_harness.native.tool_capabilities import (
         NativeToolCapabilities,
         _kept_names,
@@ -364,7 +413,7 @@ def _ordinary_selection(
         filter_options=options,
         cancel_join_timeout_seconds=1.0,
         default_tools=settings.get_default_tools,
-        optional_builtins=frozenset({TOOL_SEARCH})
+        optional_builtins=frozenset({TOOL_SEARCH, CODEMODE})
         if offer_tool_search
         else frozenset(),
         builtin_extension_enabled=lambda name: resources.builtin_extension_enabled(
@@ -373,8 +422,25 @@ def _ordinary_selection(
     )
     capabilities.publish(capabilities.prepare_extensions(extension_ports))
     capabilities.publish_mcp_tools(mcp_ports)
+    codemode = (
+        CODEMODE in offer.exposures
+        and offer.auto_enable_codemode
+        and capabilities.codemode_selectable()
+    )
+    # Only ``tool_search``: code mode is decided above, without the probe
+    # ``register_codemode`` would run.
+    McpDiscovery(
+        configured_exposures=lambda: offer.exposures - {CODEMODE},
+        auto_enable_codemode=False,
+        tools=capabilities,
+        notify=lambda _level, _message: None,
+    ).ensure_active()
     state = capabilities.state
-    return capabilities.declared_tool_names(), frozenset(_kept_names(state))
+    return _Selection(
+        frozenset(capabilities.declared_tool_names()),
+        frozenset(_kept_names(state)),
+        codemode,
+    )
 
 
 def _refuse_hooks(host: HostAgent, suffix: str) -> None:

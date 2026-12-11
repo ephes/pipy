@@ -129,7 +129,7 @@ def use_wire(wire, root: Path) -> list:
     """Every profile the route builds is the fixture profile on ``wire``."""
     built = []
 
-    def build(command):
+    def build(command, settings=None):
         built.append(command)
         return profile(root, wire)
 
@@ -246,7 +246,7 @@ def test_the_cli_routes_a_durable_selection_to_the_durable_server(
     monkeypatch.setenv(ENV, "1")
     wire = TextWire()
     monkeypatch.setattr(
-        durable_cli, "build_profile", lambda _c: profile(tmp_path, wire)
+        durable_cli, "build_profile", lambda *_a: profile(tmp_path, wire)
     )
     lines = json.dumps({"id": "p", "type": "prompt", "message": "ROOT"}) + "\n"
     monkeypatch.setattr(sys, "stdin", io.StringIO(lines))

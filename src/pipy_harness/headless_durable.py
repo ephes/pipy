@@ -69,6 +69,7 @@ from pipy_harness.product_durable import (
 )
 
 if TYPE_CHECKING:
+    from pipy_harness.native.resource_loading import RuntimeResourceOptions
     from pipy_harness.native.settings import SettingsManager
     from pipy_harness.ordinary_catalog import OrdinaryCatalog
 
@@ -192,18 +193,50 @@ def _settings(args: Any, workspace: Path, app_mode: str) -> SettingsManager:
     decision, ``--approve``/``--no-approve``, a global extension's
     ``project_trust`` decision (DE44l: extensions are bound now, so their
     decision applies as in the ordinary run) and ``defaultProjectTrust``."""
+    from pipy_harness.cli import _resource_options_from_args
+
+    return resolved_settings(
+        workspace,
+        app_mode,
+        _resource_options_from_args(args),
+        getattr(args, "trust_override", None),
+    )
+
+
+def resolved_settings(
+    workspace: Path,
+    app_mode: str,
+    resources: RuntimeResourceOptions,
+    trust_override: bool | None = None,
+) -> SettingsManager:
+    """The layered settings under the project trust the ordinary startup
+    resolves for ``app_mode`` without asking. The pre-trust extension batch
+    the ``project_trust`` hooks ran in is disposed: the durable host
+    activates its own (DE44l limit: global extensions activate twice when
+    the workspace has protected resources)."""
+    from types import SimpleNamespace
+
     from pipy_harness.cli import (
         _build_runtime_settings,
         _resolve_runtime_project_trust_startup,
-        _resource_options_from_args,
     )
 
-    resolution, _pending = _resolve_runtime_project_trust_startup(
-        args,
+    resolution, pending = _resolve_runtime_project_trust_startup(
+        SimpleNamespace(trust_override=trust_override),
         workspace,
         app_mode=app_mode,
-        resource_options=_resource_options_from_args(args),
+        resource_options=resources,
     )
+    if pending is not None:
+        from pipy_harness.native.extensions.activation import (
+            _dispose_activation_results,
+            _report_activation_cleanup,
+        )
+
+        _report_activation_cleanup(
+            _dispose_activation_results(pending.activated),
+            lambda line: print(f"pipy: {line}", file=sys.stderr),
+        )
     return _build_runtime_settings(workspace, project_trusted=resolution.trusted)
 
 

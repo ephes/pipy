@@ -13,7 +13,6 @@ A refusal prints a fixed code and, for a DE41 refusal, DE41's fixed reason.
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -205,6 +204,7 @@ def _stage(
     What the ordinary binding refuses (an extension with hooks, a
     ``defaultTools`` setting with ``codemode``) refuses the stage."""
     from . import durable_cli
+    from .headless_durable import resolved_settings
     from .native.resource_loading import RuntimeResourceOptions
     from .native.session_migration import stage_legacy_session
     from .native.tool_capabilities import ToolFilterOptions
@@ -225,23 +225,19 @@ def _stage(
         None,
         None,
     )
-    profile = durable_cli.build_profile(profiled)
+    # The trust an ordinary print reopen resolves (a global extension's
+    # ``project_trust`` decision included), for the catalog and the profile.
+    settings = resolved_settings(workspace.resolve(), "print", RuntimeResourceOptions())
+    profile = durable_cli.build_profile(profiled, settings)
     catalog = bind_catalog(
         workspace,
-        durable_cli.workspace_settings(profiled, dict(os.environ)),
+        settings,
         ToolFilterOptions(no_tools=command.no_tools),
         RuntimeResourceOptions(),
         "stage again without them",
         offer_tool_search=True,
     )
     try:
-        if catalog.agent is not None and _system_state(found.tree):
-            raise MigrationRefused(
-                "unsupported",
-                "extension and MCP tools are not bound to a session whose "
-                "history carries system prompt sections or tool declarations "
-                "yet (an agent would replace them); stage with --no-tools",
-            )
         stage_legacy_session(
             found.tree,
             store,
@@ -255,31 +251,14 @@ def _stage(
         catalog.close()
 
 
-def _system_state(tree: Path) -> bool:
-    """Whether the tree's active branch carries a system message (prompt
-    sections or tool declarations the ordinary loop recorded). With an
-    agent the durable generation plans the agent's sections and tools
-    against that replay and would remove what the branch holds (DE44l
-    limit: a DE44h blocker)."""
-    from .native.agent.messages import AgentSystemMessage
-    from .native.session_tree import MessageEntry, NativeSessionTree
-
-    branch = NativeSessionTree.open(tree, persist=False).get_branch()
-    return any(
-        isinstance(entry, MessageEntry)
-        and isinstance(entry.message, AgentSystemMessage)
-        for entry in branch
-    )
-
-
 def _refusal(error: Exception) -> MigrationRefused | None:
     """DE41's refusal as a fixed code; its messages hold no paths."""
-    from .native.session_migration import LegacyMigrationError
+    from .native.session_migration import LegacyMigrationError, StageUnsupported
     from .native.session_routes import RouteRecoveryRequired, SessionMigrated
     from .native.session_writer_fence import LegacyWriterBusy, WriterFenceUnavailable
     from .product_durable import DurableOrdinaryUnsupported
 
-    if isinstance(error, DurableOrdinaryUnsupported):
+    if isinstance(error, (DurableOrdinaryUnsupported, StageUnsupported)):
         return MigrationRefused("unsupported", str(error))
     if isinstance(error, LegacyWriterBusy):
         return MigrationRefused("busy", str(error))

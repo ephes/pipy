@@ -1853,6 +1853,34 @@ reverses as before). Worker decisions (DE44l):
   changed handler or exposure with the same declaration is not detected.
   Hashing extension code or MCP routing into the revision would change
   the explicit stores' catalog identity; documented instead (limit 1).
+- *Review round 2 (gpt-6.2-sol, base d9a2874c): 6 Critical, 4 Warning.*
+  Accepted and repaired with regression tests (seven new tests, each
+  failing on the round-1 commit): (1) the ordinary MCP discovery
+  activates `tool_search` for a deferred server, which the selection
+  skipped; `_ordinary_selection` runs `McpDiscovery` on its capability
+  value (for `tool_search` only). The same discovery activates code mode
+  for a `codemode` server when `autoEnableCodemode` is on, so such a
+  server now refuses `codemode` (decided from the configuration and the
+  filters, without the runtime probe: it refuses also where the ordinary
+  session's probe would fail). (2) an SDK caller's or extension's
+  `tool_search` counted as the built-in; the built-in is bound only when
+  no other tool owns the name. (3) `migrate stage` resolved trust without
+  the extension decision; it reads the settings of the ordinary print
+  resolution (`headless_durable.resolved_settings`) for its catalog and
+  profile. (4) the system-state check read the tree outside the fence and
+  missed compaction checkpoints; `stage_legacy_session` checks the coding
+  context of the snapshot it holds under the fence (`StageUnsupported`).
+  (5) the RPC provider profile resolved trust apart from the catalog;
+  `build_profile` takes the catalog's settings. (7) a resource tool name
+  owned by another tool refused; only an unshadowed one refuses. (8) a
+  resource tool `tool_search` could load (`--tools tool_search`, deferred
+  server) was dropped silently; it refuses `mcp_resources`. (9) the
+  pre-trust batch was dropped without disposal; it is disposed (the
+  double activation stays, limit 8). (10) docs: the drift example.
+  Disputed (6): the terminal runs `project_trust` hooks without a UI.
+  DE44f limit 5 resolves the terminal's trust headlessly (no startup
+  question); giving hooks a terminal UI before the durable terminal
+  paints is the same open decision, recorded there (limit 8).
 - *Limits (documented, not handled).*
   1. Catalog drift: a store opens only with its catalog, so continuing a
      session with other tool flags, without an MCP server it was created
@@ -1894,6 +1922,12 @@ reverses as before). Worker decisions (DE44l):
      the stage refuses `unsupported` (`--no-tools` stages it without
      tools). Keeping them needs the agent to adopt the imported system
      state. DE44h blocker; owner: the DE41 seed with the DE44l binding.
+  8. Trust resolution: when the workspace has protected resources the
+     global extensions activate twice (the `project_trust` decision's
+     batch is disposed, the binding activates its own), and the terminal
+     runs `project_trust` hooks without a UI (DE44f limit 5). A server
+     with code-mode tools refuses `codemode` whether or not the code-mode
+     runtime is available (no probe).
 
 *DE44h blockers after DE44l:* settings and resources (DE44c limit 6:
 the SDK's `settings`, skills, prompt templates and themes, RPC
@@ -1901,7 +1935,8 @@ the SDK's `settings`, skills, prompt templates and themes, RPC
 when continuing, `input_runtime`, `tool_budget`, commands and file
 references); the unbound extension parts (limit 4: codemode, hooks,
 commands, MCP resource tools); catalog drift (limit 1); migrating a
-branch with system messages with extension or MCP tools (limit 7); children of sessions with tool calls,
+branch with system messages with extension or MCP tools (limit 7); trust
+hooks without a UI in the terminal (limit 8, with DE44f limit 5); children of sessions with tool calls,
 compaction, labels, a migrated store or extension and MCP tools, and RPC
 `get_tree` (DE44a2, DE44e limit 3, limit 2); reverse after extension or
 MCP use (limit 3); busy input and streaming in the terminal (DE44f limits
