@@ -247,9 +247,13 @@ waited for, the change refuses `busy` without a write while the open
 scheduler runs work, and after it the open scheduler is rebound to the new
 header (its recovery catalog). A prompt change decided against a header a
 concurrent model change has since replaced is decided again with that
-model change. On a migrated store (DE41) a start is stored by the commit
-of the first admission, which seeds the imported history: before any
-input the store stays unwritten, so it still reverses. A migrated store
+model change. On a migrated store (DE41) not yet seeded a start waits
+for the commit of the first admission, which seeds the imported history
+(fields given later replace the waiting ones), so a store opened with
+only a start stays unwritten and still reverses. A model change or the
+other settings write at once (the store then no longer reverses before
+its first admission), and a model change stores the waiting start with
+it once its commit publishes. A migrated store
 whose imported history cannot be seeded stores no start at all (it
 refuses input and execution); its other configuration, a model change
 included, refuses as before. A retry of

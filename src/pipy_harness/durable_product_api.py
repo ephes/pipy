@@ -2811,8 +2811,10 @@ class DurableProductSession:
                 raise DurableProductError("busy")
             if _unseeded(value):
                 # A model change writes at once (limit 4): with it the
-                # pending start, which then no longer waits.
-                start, self._seeding_start = self._pending(start), None
+                # pending start, which no longer waits once this commit
+                # publishes.
+                taken.append(self._seeding_start)
+                start = self._pending(start)
             newest = max((row["id"] for row in rows), default=0)
             kept = list(value.get("bindings", ()))
             binding = await tx.doc(HEADER)
@@ -2833,10 +2835,14 @@ class DurableProductSession:
             self._rebinding = profile
             return "rebound"
 
+        taken: list[tuple[str | None, int | None] | None] = []
         try:
             rebound = await self._paused_commit(rebind)
         finally:
             self._rebinding = None
+        if taken and self._seeding_start is taken[-1]:
+            # Published: unless a later start replaced it meanwhile.
+            self._seeding_start = None
         await self._after_rebind(rebound, profile)
 
     async def _store_bound(

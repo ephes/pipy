@@ -412,8 +412,13 @@ difference from the ordinary request (for example a system message after
 only user messages, which durable derivation moves to the front). Nothing
 is committed then, so reverse migration stays possible.
 
-The first admission is the first durable write: from it on reverse migration
-exports the store's writes ([below](#reverse-export-after-new-writes)). A process
+The first admission is the first durable write of an ordinary start: an
+ordinary route's system prompt and tool budget (DE44m) wait for it and
+commit with the seed. A `configure` of a model or of other settings
+before it writes at once, and reverse migration then refuses the store
+(`it has writes but no seeded history`) until it is seeded. From the
+first admission on reverse migration exports the store's writes
+([below](#reverse-export-after-new-writes)). A process
 killed before that commit leaves the store unchanged since activation (no
 entry, task or submission; reverse migration still applies); killed after
 it, the seed, the input and its generation exist together, a resume sends

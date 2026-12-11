@@ -1518,6 +1518,9 @@ def test_a_model_change_takes_the_pending_start(tmp_path):
                 system_prompt="Model B.",
                 tool_budget=budget + 2,
             )
+            # Committed with the model change, nothing left pending.
+            assert await _committed(product) == ("Model B.", budget + 2)
+            assert product._seeding_start is None
             await product.submit("after")
             await product.resume()
 
@@ -1553,6 +1556,8 @@ def test_a_model_change_keeps_a_pending_prompt_it_does_not_name(tmp_path):
         ) as product:
             await product.configure(system_prompt="Pending A.")
             await product.configure(profile=make_profile(tmp_path, wire, other))
+            assert (await _committed(product))[0] == "Pending A."
+            assert product._seeding_start is None
             await product.submit("after")
             await product.resume()
 
@@ -1560,3 +1565,61 @@ def test_a_model_change_keeps_a_pending_prompt_it_does_not_name(tmp_path):
     body = wire.calls[0][1]["body"]
     systems = [m["content"] for m in body["messages"] if m["role"] == "system"]
     assert systems == ["Pending A."] and body["model"] == "gpt-other"
+
+
+async def _committed(product):
+    """The committed system prompt and tool budget of an open product."""
+    from pipy_harness.native.durable.start_configuration import stored_start
+
+    return await product._read(
+        lambda: stored_start(product._session._owner.storage, product._header())
+    )
+
+
+# -- review round 7 ---------------------------------------------------------------
+
+
+def test_a_refused_model_change_keeps_the_pending_start(tmp_path, monkeypatch):
+    """A model change on an import not yet seeded that refuses before its
+    commit publishes leaves the pending start for the seeding admission."""
+    import asyncio
+    from dataclasses import replace
+
+    import test_legacy_seed as legacy
+    from test_product_configure import make_profile
+
+    from pipy_harness import durable_product_api
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import AgentAssistantMessage
+
+    _source, workspace, path = _migrated(
+        tmp_path,
+        AgentUserMessage(ProductContent("legacy question")),
+        AgentAssistantMessage(ProductContent("legacy answer")),
+    )
+    other = replace(legacy.IMAGE_SPEC, model_id="gpt-other", display_name="Other")
+    wire = Wire()
+    budget = stops(path)["budget"]
+
+    def refused(*_args, **_kwargs):
+        raise sdk.DurableProductError("incompatible")
+
+    async def run():
+        async with await sdk.open_durable_product_session(
+            path, workspace=workspace, profile=legacy.profile(tmp_path, wire), tools={}
+        ) as product:
+            before = await _committed(product)
+            await product.configure(system_prompt="Pending A.", tool_budget=budget + 1)
+            with monkeypatch.context() as patch:
+                patch.setattr(durable_product_api, "_template", refused)
+                with pytest.raises(sdk.DurableProductError, match="incompatible"):
+                    await product.configure(profile=make_profile(tmp_path, wire, other))
+            assert await _committed(product) == before
+            await product.submit("after")
+            await product.resume()
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+    body = wire.calls[0][1]["body"]
+    systems = [m["content"] for m in body["messages"] if m["role"] == "system"]
+    assert systems == ["Pending A."] and body["model"] != "gpt-other"
+    assert stops(path)["budget"] == budget + 1

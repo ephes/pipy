@@ -92,7 +92,8 @@ and the start's system prompt (prompt flags, context files, skills,
 continuing one, and in the replacement of `new_session`,
 `switch_session`, `fork` and `clone`; a run seeded before keeps its
 prompt. A migrated store stores the start with its first, seeding
-admission; one whose imported history cannot be seeded stores none.
+admission (a `set_model` before it writes at once and takes the start
+with it); one whose imported history cannot be seeded stores none.
 
 Ordinary RPC accepts `--fork` and `--name`. On an idle store, `clone`,
 `fork` with an `entryId` from `get_fork_messages`, and `new_session`

@@ -2169,6 +2169,14 @@ no diagnostic). Worker decisions (DE44m):
   one for the seeding admission to restore; it writes at once (limit 4),
   so it takes the pending fields under its own and clears them. (3)
   docs: reversibility holds for an open with only a start.
+- *Review round 7 (gpt-6.2-sol): 1 Critical, 2 Warning, all accepted*:
+  (1) a model change cleared the pending start before its commit could
+  still refuse (`incompatible`), losing it; it is cleared once the
+  commit publishes, unless a later start replaced it (test fails on the
+  round-6 repair commit). (2) docs: the product session, migration and
+  RPC pages say which writes keep a migrated store reversible. (3) the
+  model-change tests assert the committed start right after
+  `configure(profile=…)`.
 - *Limits (documented, not handled).*
   1. A retry (`authorize_retry`) of a run seeded before a prompt change
      refuses `incompatible`, as after a model change (DE43c5): the
