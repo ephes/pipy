@@ -1709,9 +1709,10 @@ result = classify_call(
   Usage `{input_tokens, output_tokens}` is priced from the row.
 - **Credentials.** The key and headers come from the host's auth at each
   call (runtime `--api-key` for OpenRouter, stored credential,
-  environment, `models.json`); the script supplies none of them. No
-  credential value appears in a result: an error body that echoes one
-  has it replaced by `[REDACTED]`.
+  environment, `models.json`; a `models.json` `baseUrl` for OpenRouter
+  moves the endpoint with them); the script supplies none of them. No
+  credential value appears in a result: an error body or answer that
+  echoes one has it replaced by `[REDACTED]`.
 - **No redirect, no retry.** A 3xx is refused (`System One API error
   (302): redirect refused`) and nothing is sent to its target; a 429, 5xx
   or broken connection is an error result after exactly one request (Pi
@@ -1719,7 +1720,8 @@ result = classify_call(
 - **Failures resolve.** Every failure is an error result with Pi's text
   (`System One API error (400): <body>`, `System One API did not return
   an answer for q1`, ...), `aborted` with `This operation was aborted`
-  once the call is cancelled; the cancel shuts the open socket down. A
+  once the call is cancelled; the cancel shuts the open socket down, and
+  each socket operation times out after 300 seconds. A
   provider without a classifier (every one but OpenRouter) gets
   `Provider <name> does not support classification` without a request.
 

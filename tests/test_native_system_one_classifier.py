@@ -307,7 +307,9 @@ def test_choice_score_and_bool_go_out_as_system_one_with_bool_as_noul(tmp_path):
     called = classify(h)
     (sent,) = h.http.sent
     assert sent.url == "https://openrouter.ai/api/v1/systemone"
-    assert sent.timeout_seconds is None
+    # Pi sets no timeout; native bounds each socket operation so a stalled
+    # connect cannot hold the call (review round 1).
+    assert sent.timeout_seconds == 300.0
     assert sent.header("Authorization") == f"Bearer {KEY}"
     assert sent.header("Content-Type") == "application/json"
     assert sent.header("TypeSafe-Danger-Zone-Images") is None
@@ -1083,3 +1085,124 @@ def test_a_call_already_cancelled_sends_nothing_through_the_port(tmp_path):
     result = classify(h, cancel=cancel).structured_output
     assert h.http.sent == []
     assert result["stopReason"] == "aborted"
+
+
+# -- review round 1 ------------------------------------------------------------------
+
+
+def test_a_successful_answer_that_echoes_a_credential_is_scrubbed(tmp_path):
+    """Review round 1: a provider could put the key or a configured header
+    value into an answer's text or keys; neither reaches the result."""
+    providers = {"openrouter": {"headers": {"X-Pin": "a1b2"}}}
+    answers = {
+        **WIRE_ANSWERS,
+        "category": {
+            "type": "choice",
+            "choice": f"success {KEY}",
+            "probabilities": {KEY: 0.9, "a1b2": 0.1},
+            "confidence": 0.8,
+        },
+    }
+    h = host(tmp_path, ok({"answers": answers}), providers=providers)
+    result = classify(h).structured_output
+    assert result["stopReason"] == "stop"
+    assert MARK not in json.dumps(result)
+    assert result["answers"]["category"]["choice"] == "success [REDACTED]"
+    assert set(result["answers"]["category"]["probabilities"]) == {"[REDACTED]"}
+
+
+def test_short_header_values_and_a_credential_at_the_cut_are_scrubbed(tmp_path):
+    """Review round 1: a short configured header value standing alone is
+    scrubbed too, and the body is scrubbed before it is cut, so no prefix
+    of a credential survives at the 4000-character boundary."""
+    providers = {"openrouter": {"headers": {"X-Pin": "a1b2"}}}
+    echo = (f"bad {KEY} pin a1b2 online").encode()
+    h = host(tmp_path, OperationReply(400, echo), providers=providers)
+    message = classify(h).structured_output["errorMessage"]
+    assert KEY[:6] not in message
+    assert " a1b2 " not in message
+    assert "pin [REDACTED] online" in message
+    root = tmp_path / "cut"
+    root.mkdir()
+    cut = ("y" * 3995 + KEY).encode()
+    message = classify(host(root, OperationReply(500, cut))).structured_output[
+        "errorMessage"
+    ]
+    assert KEY[:4] not in message
+    # Only the marker is cut, never a credential prefix.
+    assert message.endswith("y[REDA... [truncated 5 chars]")
+
+
+def test_a_configured_base_url_moves_the_endpoint_with_its_credentials(tmp_path):
+    """Review round 1: a ``models.json`` OpenRouter entry that points at a
+    gateway moves the classifier row's endpoint too, so the gateway's key
+    and headers never go to openrouter.ai."""
+    providers = {
+        "openrouter": {
+            "baseUrl": "https://gateway.example/or/v1/",
+            "apiKey": f"{MARK}-gateway-key",
+            "headers": {"X-Gateway": f"{MARK}-gateway-header"},
+        }
+    }
+    h = host(tmp_path, key=None, providers=providers)
+    assert h.state.error is None
+    called = classify(h)
+    assert called.structured_output["stopReason"] == "stop"
+    (sent,) = h.http.sent
+    assert sent.url == "https://gateway.example/or/v1/systemone"
+    assert sent.header("Authorization") == f"Bearer {MARK}-gateway-key"
+    # The public row keeps no URL either way.
+    assert "baseUrl" not in public_model_info(BUILTIN_CLASSIFIER_MODEL_ROWS[0])
+
+
+def test_bare_nan_or_infinity_is_not_json(tmp_path):
+    """Review round 1: ``JSON.parse`` refuses them, so the whole reply is
+    invalid even when the answers are fine."""
+    for constant in (b"NaN", b"Infinity", b"-Infinity"):
+        root = tmp_path / constant.decode()
+        root.mkdir()
+        body = (
+            b'{"answers": '
+            + json.dumps(WIRE_ANSWERS).encode()
+            + b', "x": '
+            + constant
+            + b"}"
+        )
+        result = classify(host(root, ok(body))).structured_output
+        assert result["stopReason"] == "error"
+        assert result["errorMessage"] == "System One API returned invalid JSON"
+
+
+def test_a_redirect_whose_body_never_comes_is_refused_at_once():
+    """Review round 1: the refused redirect's body is not read, so a server
+    that sends the 3xx headers and holds the body cannot hold the call."""
+    release = threading.Event()
+
+    def hold(handler: http.server.BaseHTTPRequestHandler, _seen: list[Seen]) -> None:
+        handler.send_response(302)
+        handler.send_header("Location", "http://127.0.0.1:9/elsewhere")
+        handler.send_header("Content-Length", "100")
+        handler.end_headers()
+        handler.wfile.flush()
+        release.wait(10)
+
+    with server(hold) as (base, seen):
+        started = time.monotonic()
+        result = real(base).classify(served_row(base), CONTEXT, ModelCallOptions())
+        elapsed = time.monotonic() - started
+        release.set()
+    assert result["errorMessage"] == "System One API error (302): redirect refused"
+    assert elapsed < 5
+    assert len(seen) == 1
+
+
+def test_a_malformed_location_is_still_a_refused_redirect():
+    """Review round 1: the ``Location`` is not parsed when redirects are
+    refused, so a malformed one cannot turn the 3xx into another error."""
+    with server(lambda h, _seen: send(h, 302, b"", Location="http://[::1")) as (
+        base,
+        seen,
+    ):
+        result = real(base).classify(served_row(base), CONTEXT, ModelCallOptions())
+    assert result["errorMessage"] == "System One API error (302): redirect refused"
+    assert len(seen) == 1

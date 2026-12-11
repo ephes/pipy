@@ -27,11 +27,11 @@ OpenRouter detected by provider id or host), ``src/api/system-one-shared.ts``
   redirect refused``.
 - Every failure is an error result (``aborted`` once the call's ``cancel``
   is set), with Pi's texts. No resolved credential value (the key or a
-  configured header's value) appears in any result: a provider body that
-  echoes one has it replaced by ``[REDACTED]``.
+  configured header's value) appears in any result: a provider body or
+  answer that echoes one has it replaced by ``[REDACTED]``.
 
 Declared differences: no retry (Pi ``postClassifierRequest`` retries
-twice); a token count must be a whole number (Pi keeps any positive
+twice); a 300-second socket timeout per operation (Pi sets none); a token count must be a whole number (Pi keeps any positive
 number), anything else counts 0 as Pi's malformed counts do; body text is
 cut by code points (Pi by UTF-16 units). See
 ``docs/specs/2026-12-09-durable-de38-slices.md`` (DE38b2).
@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sys
 import time
 from collections.abc import Callable, Mapping
@@ -75,9 +76,15 @@ DATA_URL_TYPES: Final = frozenset({"image/png", "image/jpeg", "image/webp"})
 IMAGE_INPUTS: Final = frozenset({"assets", "images", "state-image-urls"})
 ABORTED_MESSAGE: Final = "This operation was aborted"
 REDACTED: Final = "[REDACTED]"
-# A configured header value shorter than this is not scrubbed from texts
-# (it cannot be a credential and would mangle ordinary words).
-_MIN_SECRET_LENGTH: Final = 8
+# A credential value shorter than this is scrubbed only where it stands
+# alone (not inside a longer word), so short header values such as ``on``
+# do not mangle ordinary text; longer ones are scrubbed wherever they occur.
+_SHORT_SECRET_LENGTH: Final = 8
+# The default per-operation socket timeout: Pi sets none, but a connect or
+# TLS handshake that stalls before the socket is registered for
+# cancellation would otherwise hold the paid call forever (declared
+# difference, review round 1).
+DEFAULT_TIMEOUT_SECONDS: Final = 300.0
 
 
 class _Failure(Exception):
@@ -96,8 +103,8 @@ class SystemOneClassifier:
     auth: Callable[[NativeClassifierModelSpec], ResolvedRequestAuth]
     http: OperationHTTP = UrllibOperationHTTP()
     identity: ClientIdentity | None = None
-    # Pi ``timeoutMs`` is unset by default: no timeout, the cancel ends it.
-    timeout_seconds: float | None = None
+    # Per socket operation (connect, each read); see DEFAULT_TIMEOUT_SECONDS.
+    timeout_seconds: float | None = DEFAULT_TIMEOUT_SECONDS
     clock: Callable[[], int] = _now_ms
 
     def classify(
@@ -132,13 +139,17 @@ class SystemOneClassifier:
                     timeout_seconds=self.timeout_seconds,
                     cancel_token=token,
                 )
-            result = _reply_object(reply.status, reply.body)
+            result = _reply_object(reply.status, reply.body, secrets)
             # Set before parsing answers: a request with malformed answers
             # was still billed.
             usage = _usage(result.get("usage"), model.cost)
             if usage is not None:
                 output["usage"] = usage
-            output["answers"] = _answers(result.get("answers"), context)
+            # A provider could echo a credential into an answer's text or
+            # keys; none may reach the durable result (review round 1).
+            output["answers"] = _scrubbed_value(
+                _answers(result.get("answers"), context), secrets
+            )
             return output
         except Exception as error:  # noqa: BLE001 - Pi: classify never rejects
             cancelled = options.cancel is not None and options.cancel.is_set()
@@ -308,30 +319,55 @@ def _merge(*sources: Mapping[str, str]) -> dict[str, str]:
 
 
 def _secrets(resolved: ResolvedRequestAuth) -> list[str]:
+    """The resolved key and every configured or model header value."""
+
     values = [resolved.api_key or ""]
     values.extend(resolved.headers.values())
     values.extend(resolved.configured_headers.values())
-    found = {value for value in values if len(value) >= _MIN_SECRET_LENGTH}
-    if resolved.api_key:
-        found.add(resolved.api_key)
-    return list(found)
+    return [value for value in set(values) if value.strip()]
 
 
 def _scrubbed(text: str, secrets: list[str]) -> str:
     # Longest first, so a value containing another is replaced whole.
     for secret in sorted(set(secrets), key=len, reverse=True):
-        text = text.replace(secret, REDACTED)
+        if len(secret) >= _SHORT_SECRET_LENGTH:
+            text = text.replace(secret, REDACTED)
+        else:
+            text = re.sub(
+                rf"(?<![0-9A-Za-z]){re.escape(secret)}(?![0-9A-Za-z])",
+                REDACTED,
+                text,
+            )
     return text
+
+
+def _scrubbed_value(value: Any, secrets: list[str]) -> Any:
+    """``value`` with every string and key scrubbed (JSON values only)."""
+
+    if not secrets:
+        return value
+    if isinstance(value, str):
+        return _scrubbed(value, secrets)
+    if isinstance(value, dict):
+        return {
+            _scrubbed(key, secrets): _scrubbed_value(item, secrets)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_scrubbed_value(item, secrets) for item in value]
+    return value
 
 
 # -- the reply -------------------------------------------------------------------------
 
 
-def _status_message(status: int, body: bytes) -> str:
+def _status_message(status: int, body: bytes, secrets: list[str]) -> str:
     """Pi ``formatProviderError`` for ``httpError``: the trimmed body, cut
-    at :data:`MAX_ERROR_BODY_CHARS`, else the bare status text."""
+    at :data:`MAX_ERROR_BODY_CHARS`, else the bare status text. The body is
+    scrubbed before the cut, so no credential straddles it (review round
+    1)."""
 
-    text = body.decode("utf-8", "replace").strip()
+    text = _scrubbed(body.decode("utf-8", "replace"), secrets).strip()
     if not text:
         return f"{LABEL} error ({status}): {LABEL} returned {status}"
     if len(text) > MAX_ERROR_BODY_CHARS:
@@ -342,20 +378,27 @@ def _status_message(status: int, body: bytes) -> str:
     return f"{LABEL} error ({status}): {text}"
 
 
-def _reply_object(status: int, body: bytes) -> dict[str, Any]:
+def _reply_object(status: int, body: bytes, secrets: list[str]) -> dict[str, Any]:
     """The reply's System One output object, or the failure Pi reports:
     a redirect is refused, any other non-2xx is ``formatProviderError``."""
 
     if 300 <= status < 400:
         raise _Failure(f"{LABEL} error ({status}): redirect refused")
     if not 200 <= status < 300:
-        raise _Failure(_status_message(status, body))
+        raise _Failure(_status_message(status, body, secrets))
     return _output(_decoded(body))
 
 
+def _no_constant(name: str) -> Any:
+    raise ValueError(f"{name} is not JSON")
+
+
 def _decoded(body: bytes) -> Any:
+    """``JSON.parse``: bare ``NaN`` and ``Infinity`` are not JSON (review
+    round 1)."""
+
     try:
-        return json.loads(body.decode("utf-8"))
+        return json.loads(body.decode("utf-8"), parse_constant=_no_constant)
     except (UnicodeDecodeError, ValueError, RecursionError):
         raise _Failure(f"{LABEL} returned invalid JSON") from None
 

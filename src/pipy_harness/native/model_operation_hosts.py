@@ -16,21 +16,30 @@ the runtime ``--api-key`` for its own provider, the stored credential, the
 environment, then ``models.json``'s ``apiKey``, ``headers`` and
 ``authHeader``; the row's own headers). Like the typed catalog's reads
 (DE38a2 decision 8) it reads the auth store from the call's thread; the
-store replaces whole mappings when it reloads. c1 binds the result into the
-durable host. See ``docs/specs/2026-12-09-durable-de38-slices.md`` (DE38b2).
+store replaces whole mappings when it reloads. A ``models.json`` entry for
+the provider that sets ``baseUrl`` moves the typed row's endpoint too, as
+it moves the provider's chat rows (Pi's provider override), so a key or
+header configured for a gateway is only ever sent to that gateway (review
+round 1). c1 binds the result into the durable host. See ``docs/specs/2026-12-09-durable-de38-slices.md`` (DE38b2).
 """
 
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
 from typing import Any
 
 from pipy_harness.native.auth_store import ResolvedRequestAuth, resolve_request_auth
 from pipy_harness.native.catalog_state import ProviderCatalogState
+from pipy_harness.native.catalog_types import NativeClassifierModelSpec
 from pipy_harness.native.client_identity import ClientIdentity
 from pipy_harness.native.model_operation_http import OperationHTTP, UrllibOperationHTTP
-from pipy_harness.native.model_operations import ModelOperations
+from pipy_harness.native.model_operations import (
+    ClassifierImplementation,
+    ModelCallOptions,
+    ModelOperations,
+)
 from pipy_harness.native.providers.system_one import SystemOneClassifier
 
 
@@ -62,6 +71,36 @@ def catalog_request_auth(
     return resolve
 
 
+def configured_base_url(state: ProviderCatalogState, provider: str) -> str | None:
+    """The provider's ``models.json`` ``baseUrl``, if it sets one."""
+
+    config = getattr(state.catalog, "_config", None)
+    providers = getattr(config, "providers", None)
+    entry = providers.get(provider) if isinstance(providers, Mapping) else None
+    base_url = getattr(entry, "base_url", None)
+    return base_url if isinstance(base_url, str) and base_url else None
+
+
+@dataclass(frozen=True, slots=True)
+class _ConfiguredEndpoint:
+    """A classifier whose row's base URL follows the provider's
+    ``models.json`` ``baseUrl``, read at each call with its credentials."""
+
+    state: ProviderCatalogState
+    classifier: ClassifierImplementation
+
+    def classify(
+        self,
+        model: NativeClassifierModelSpec,
+        context: dict[str, Any],
+        options: ModelCallOptions,
+    ) -> Any:
+        base_url = configured_base_url(self.state, model.provider_name)
+        if base_url is not None:
+            model = replace(model, base_url=base_url)
+        return self.classifier.classify(model, context, options)
+
+
 def host_model_operations(
     state: ProviderCatalogState,
     *,
@@ -75,15 +114,18 @@ def host_model_operations(
     return ModelOperations(
         provider_configured=state.provider_configured,
         classifiers={
-            "openrouter": SystemOneClassifier(
-                auth=catalog_request_auth(state),
-                http=transport,
-                identity=identity,
-                clock=clock,
+            "openrouter": _ConfiguredEndpoint(
+                state,
+                SystemOneClassifier(
+                    auth=catalog_request_auth(state),
+                    http=transport,
+                    identity=identity,
+                    clock=clock,
+                ),
             )
         },
         clock=clock,
     )
 
 
-__all__ = ["catalog_request_auth", "host_model_operations"]
+__all__ = ["catalog_request_auth", "configured_base_url", "host_model_operations"]

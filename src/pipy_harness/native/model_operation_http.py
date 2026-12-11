@@ -101,7 +101,13 @@ class UrllibOperationHTTP:
                 response, cancel_token=cancel_token
             )
         except urllib.error.HTTPError as exc:
-            # A status reply, a refused redirect included.
+            # A status reply. A refused redirect is closed unread: its body
+            # is never used, and a server holding it open must not hold the
+            # call (review round 1).
+            if 300 <= exc.code < 400:
+                exc.close()
+                cancel_token.raise_if_cancelled()
+                return OperationReply(status=exc.code, body=b"")
             try:
                 payload = exc.read()
             except (OSError, http.client.HTTPException, ValueError, AttributeError):

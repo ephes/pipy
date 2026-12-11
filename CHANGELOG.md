@@ -148,8 +148,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `bool` questions as `noul`, images as `image_url` parts before the
   state), answers, catalog-priced usage and error texts; the key comes
   from the host's auth at each call and never appears in a result; a
-  redirect is refused without contacting its target and a failed request
-  is never sent again (Pi retries twice; a declared difference). The
+  redirect is refused without contacting its target, a failed request
+  is never sent again (Pi retries twice; a declared difference) and each
+  socket operation times out after 300 seconds. A `models.json`
+  OpenRouter `baseUrl` moves the classifier endpoint with the key and
+  headers configured there. The
   shared paid-operation HTTP boundary is `model_operation_http.py`
   (`open_url_cancellable(follow_redirects=False)`). The durable host
   binds the port with DE38c1. See

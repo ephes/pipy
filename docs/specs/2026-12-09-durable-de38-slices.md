@@ -620,8 +620,11 @@ took:
    catalog reads do (DE38a2 decision 8). A failed resolution or an empty
    key is the error result `No API key for provider: <provider>` without
    a request. Pi's `applyAuth` base-URL override (an OAuth credential's
-   endpoint) does not apply to OpenRouter keys; the row's base URL is the
-   endpoint.
+   endpoint) does not apply to OpenRouter keys. A `models.json` entry for
+   the provider that sets `baseUrl` moves the row's endpoint, as it moves
+   the provider's chat rows (Pi's provider override), so a key or header
+   configured for a gateway only goes to that gateway (review round 1);
+   otherwise the row's base URL is the endpoint.
 4. **Headers in Pi's order.** Client identity (User-Agent, OpenRouter
    attribution) below `Authorization: Bearer <key>` and `Content-Type`,
    below the image opt-in, below the configured and model headers; names
@@ -644,13 +647,20 @@ took:
    (<status>): <trimmed body>` (cut at 4000 characters, else `System One
    API returned <status>`), `System One API request failed: <reason>`,
    `System One API returned invalid JSON` (Pi shows the parser's text),
-   `This operation was aborted`. A resolved credential value (the key,
-   and configured or model header values of at least 8 characters) is
-   replaced by `[REDACTED]` in any error text, so a provider body that
-   echoes the request cannot carry it into the child's durable result.
+   `This operation was aborted`. Once the call is cancelled the stop
+   reason is `aborted` and the message stays the error that ended the call
+   (Pi: `signal.aborted` decides the reason, `formatProviderError` the
+   text). Every resolved credential value (the key and every configured or
+   model header value; one shorter than 8 characters only where it stands
+   alone) is replaced by `[REDACTED]` in error texts, in a provider body
+   before it is cut, and in a successful answer's strings and keys, so a
+   provider that echoes the request cannot carry it into the child's
+   durable result (review round 1).
 7. **Redirects are refused.** `open_url_cancellable(...,
    follow_redirects=False)` (`http.py`) adds a redirect handler that
-   never follows; a 3xx reaches the transport as a reply and becomes
+   never follows and never parses the `Location`; a 3xx reaches the
+   transport as a reply, closed without reading its body (review round
+   1), and becomes
    `System One API error (<status>): redirect refused`. Nothing is sent
    to the `Location`, same origin or not, so the target never sees the
    provider credential (Node's fetch follows and drops `Authorization`
@@ -666,13 +676,17 @@ took:
    event to a `CancelToken` for the one request (a watcher thread polling
    every 20 ms, joined before the call returns); the token shuts the
    socket down during the header wait or body read, as on the chat path.
-   No timeout by default (Pi's `timeoutMs` is unset); a configured one
+   The socket gets a 300-second timeout per operation (declared
+   difference: Pi's `timeoutMs` is unset), because the socket is registered
+   for cancellation only after connect and the TLS handshake, which a
+   stalled server could otherwise hold forever (review round 1); a timeout
    reports `Request timed out after <n>ms`.
 10. **Smaller declared differences.** A token count must be a whole
     number (pipy's usage counts are integers), anything else counts 0 as
     Pi's malformed counts do; an integer beyond a float's range is not
     finite (Pi's `Infinity`); body text is cut by code points (Pi by
-    UTF-16 units).
+    UTF-16 units); bare `NaN`/`Infinity` in a reply are not JSON, as for
+    `JSON.parse` (review round 1).
 11. **Fixtures.** The three new modules are product sources, so every
     comparison closure that lists all of `src` lists them; `http.py` and
     `catalog_types.py` changed; the manifests are rehashed. No codemode
@@ -699,12 +713,23 @@ cuts of a paid child are b5/b6's.
 | chat-only provider unsupported | `test_a_chat_only_provider_stays_unsupported` |
 | cancellation (`signal.aborted`) | `test_a_cancel_during_the_request_aborts_it`, `test_a_cancel_after_the_reply_still_aborts`, `test_a_cancel_closes_the_real_request_while_the_server_holds_it`, `test_a_call_already_cancelled_sends_nothing_through_the_port` |
 | b3 row: cross-origin redirect refused, target gets no request; no duplicate dispatch | `test_a_cross_origin_redirect_is_refused_and_its_target_gets_no_request` (5 statuses), `test_a_retryable_status_is_never_sent_again` (4), `test_a_dropped_connection_is_never_sent_again`, `test_the_real_transport_posts_once_and_parses_the_answer` |
+| review round 1 | `test_a_successful_answer_that_echoes_a_credential_is_scrubbed`, `test_short_header_values_and_a_credential_at_the_cut_are_scrubbed`, `test_a_configured_base_url_moves_the_endpoint_with_its_credentials`, `test_bare_nan_or_infinity_is_not_json`, `test_a_redirect_whose_body_never_comes_is_refused_at_once`, `test_a_malformed_location_is_still_a_refused_redirect` (all red on the round-1 code) |
 | catalog row | `test_the_registered_openrouter_system_one_row`, `tests/test_native_catalog_types.py::test_the_builtin_catalog_has_openrouters_classifier_row_and_no_image_rows_yet` |
 
 Limits: no live provider call (c2's probe); one built-in row and no
-`models.json` way to add another (DE38a2 decision 4); a `models.json`
-OpenRouter `baseUrl` override does not move the classifier row; the
-durable host does not bind the port yet (c1); no retry by design.
+`models.json` way to add another (DE38a2 decision 4); the durable host
+does not bind the port yet (c1); no retry by design; a cancel during a
+stalled connect or TLS handshake waits for the 300-second timeout.
+
+Review: Codex `gpt-6.2-sol` high. Round 1 (ISSUES, three Critical, five
+Warning): a successful answer could echo a credential, short header
+values and a credential straddling the 4000-character cut escaped the
+scrub, a `models.json` gateway key went to openrouter.ai, a refused
+redirect's body was read (a held body held the call), a malformed
+`Location` turned the refusal into another error, a stalled handshake was
+not cancellable without a timeout, bare `NaN` passed; all fixed with
+regression tests. Declined: "an aborted result keeps a non-abort
+message" (Pi keeps the error's own text; the stop reason is `aborted`).
 
 ## DE38b4 decisions (2026-12-11)
 

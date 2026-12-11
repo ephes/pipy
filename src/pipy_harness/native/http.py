@@ -157,11 +157,19 @@ def _registering_connection(
 class _RefuseRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Never follows a redirect: urllib then raises the 3xx as ``HTTPError``,
     so no request (and no ``Authorization`` or custom header) reaches the
-    ``Location`` (DE38 decision 4)."""
+    ``Location`` (DE38 decision 4). The ``Location`` is not even parsed, so a
+    malformed one still ends as the 3xx."""
 
     def redirect_request(self, *args: Any, **kwargs: Any) -> None:
         del args, kwargs
         return None
+
+    def _refuse(self, *args: Any, **kwargs: Any) -> None:
+        del args, kwargs
+        return None
+
+    http_error_301 = http_error_302 = http_error_303 = _refuse
+    http_error_307 = http_error_308 = _refuse
 
 
 def _build_cancellable_opener(
