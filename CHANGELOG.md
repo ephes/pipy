@@ -138,6 +138,21 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- OpenRouter image generation for codemode's `models.generate_images`
+  (DE38b3, pi-ai's `openrouter-images` API): the built-in typed catalog
+  has four OpenRouter image rows (`black-forest-labs/flux.2-pro`,
+  `google/gemini-2.5-flash-image`, `google/gemini-3-pro-image`,
+  `openai/gpt-5-image`), apart from the chat rows that accept images, and
+  `host_model_operations` registers the native image transport for
+  OpenRouter. One `POST <baseUrl>/chat/completions` per call with the
+  input in order as one user message and `modalities` from the row; the
+  output is the text, then the base64 data-URL images in reply order,
+  with the response id and row-priced usage (kept on a malformed reply).
+  Credentials, the credential-echo rule, refused redirects, no retry and
+  cancellation are DE38b2's, now shared in `model_operation_replies.py`;
+  a call cancelled before it is sent sends nothing (also for the
+  classifier), and each socket operation times out after 600 seconds.
+  See `docs/durable-tools.md#image-transport-de38b3`.
 - OpenRouter classification for codemode's `models.classify` (DE38b2,
   pi-ai's TypeSafe System One API): the built-in typed catalog has the
   classifier row `openrouter/~typesafe/jev-latest`, and

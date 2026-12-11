@@ -12,7 +12,8 @@ Pi pi-ai (pin ``f9a26365``) ``src/types.ts`` (``BaseModel``, ``Model``,
   rows are their own types (:class:`NativeImageModelSpec`,
   :class:`NativeClassifierModelSpec`). A chat row that accepts images is
   still a chat row. The built-in classifier table holds OpenRouter's
-  System One row (DE38b2); the image table is empty until DE38b3.
+  System One row (DE38b2), the image table OpenRouter's image-generating
+  rows (DE38b3).
 - **Reads** keep catalog order. A provider filter and a lookup match the
   provider and the id exactly (DE38 decision 2; the CLI's lookup folds
   case). *Available* means the provider has configured auth (a runtime
@@ -89,9 +90,67 @@ class NativeClassifierModelSpec:
 
 AnyModelSpec = NativeModelSpec | NativeImageModelSpec | NativeClassifierModelSpec
 
-# The built-in image rows: none until DE38b3 adds the capable OpenRouter
-# models.
-BUILTIN_IMAGE_MODEL_ROWS: Final[tuple[NativeImageModelSpec, ...]] = ()
+
+def _openrouter_image(
+    model_id: str,
+    name: str,
+    input: tuple[str, ...],
+    output: tuple[str, ...],
+    cost: tuple[float, float, float, float],
+) -> NativeImageModelSpec:
+    return NativeImageModelSpec(
+        provider_name="openrouter",
+        model_id=model_id,
+        display_name=name,
+        api="openrouter-images",
+        base_url="https://openrouter.ai/api/v1",
+        input=input,
+        output=output,
+        cost=NativeModelCost(
+            input=cost[0], output=cost[1], cache_read=cost[2], cache_write=cost[3]
+        ),
+    )
+
+
+# The built-in image rows (DE38b3): OpenRouter's image-generating models on
+# its chat completions endpoint with image output (Pi
+# ``catalog/sources/openrouter.ts``: type image, api ``openrouter-images``,
+# base URL ``https://openrouter.ai/api/v1``, input and output modalities
+# from the ``output_modalities=image`` listing). Hand-authored like
+# ``catalog_data``'s chat rows and deliberately smaller than Pi's generated
+# table, in its order: the image-only FLUX.2 Pro and three models that also
+# return text, with values from Pi's generated OpenRouter catalog. A chat
+# row that only accepts images stays a chat row.
+BUILTIN_IMAGE_MODEL_ROWS: Final[tuple[NativeImageModelSpec, ...]] = (
+    _openrouter_image(
+        "black-forest-labs/flux.2-pro",
+        "Black Forest Labs: FLUX.2 Pro",
+        ("text", "image"),
+        ("image",),
+        (0.0, 0.0, 0.0, 0.0),
+    ),
+    _openrouter_image(
+        "google/gemini-2.5-flash-image",
+        "Google: Nano Banana (Gemini 2.5 Flash Image)",
+        ("image", "text"),
+        ("image", "text"),
+        (0.3, 2.5, 0.03, 0.083333),
+    ),
+    _openrouter_image(
+        "google/gemini-3-pro-image",
+        "Google: Nano Banana Pro (Gemini 3 Pro Image)",
+        ("image", "text"),
+        ("image", "text"),
+        (2.0, 12.0, 0.2, 0.375),
+    ),
+    _openrouter_image(
+        "openai/gpt-5-image",
+        "OpenAI: GPT-5 Image",
+        ("image", "text"),
+        ("image", "text"),
+        (10.0, 10.0, 1.25, 0.0),
+    ),
+)
 # The built-in classifier rows (DE38b2): OpenRouter's decision models on
 # TypeSafe's System One protocol, which OpenRouter serves at
 # ``/api/v1/systemone`` (Pi ``catalog/sources/openrouter.ts``: type

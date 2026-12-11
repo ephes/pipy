@@ -12,7 +12,7 @@
     "packages/durable/test/codemode.test.ts": "5b176b07a22cb794b15dd5ea17cd59cc5fd7d68521a5fbbc85da0835bff1d417"
   },
   "closure": {
-    "src/pipy_harness/native/catalog_types.py": "4378bb9332bd8672fa95f01d3d1464865375c52d9c12601d383af297d90c2029",
+    "src/pipy_harness/native/catalog_types.py": "84d48dd5641425ea492d98838b81dbba1d72a2554cdc086fdd628b16c5c8ce65",
     "src/pipy_harness/native/codemode/deterministic.py": "391d88a4ff8c19c965d844f649aa6c694ce45eac8336f16b0ecd6da1cbc1dca3",
     "src/pipy_harness/native/codemode/host.py": "e42d31e8c21d670b1643c8d86f2f75e305acc5227728ea227751f32b9f88ae86",
     "src/pipy_harness/native/codemode/host_globals.py": "c2ef5021f25187f04a337ca66b59ef2c22429721e26e246f92039996e0e0f4b0",
