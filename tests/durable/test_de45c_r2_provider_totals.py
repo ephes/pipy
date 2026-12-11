@@ -295,3 +295,27 @@ def test_the_ordinary_run_total_adds_the_billed_amount(pricing):
         AgentProviderUsageSample.from_mapping({**raw, PROVIDER_COST_TOTAL: 0.5})
     )
     assert accumulator.agent_usage().cost_usd == 0.5
+
+
+def test_reported_totals_stay_bounded_so_every_sum_is_finite():
+    """Totals above 2**53 dollars are not kept: the run total and
+    ``pi.usage`` add reported totals and must stay finite (review 2)."""
+    assert openrouter_reported_cost({"cost": 1e16, "is_byok": False}) is None
+    assert openrouter_reported_cost({"cost": 2.0**53, "is_byok": False}) == 2.0**53
+    accumulator = AgentUsageAccumulator()
+    for _ in range(2):
+        accumulator.absorb(
+            AgentProviderUsageSample.from_mapping(
+                {"input_tokens": 1, PROVIDER_COST_TOTAL: 2.0**53}
+            )
+        )
+    assert accumulator.agent_usage().cost_usd == 2.0**54
+    with pytest.raises(ValueError):
+        AgentProviderUsageSample(provider_cost_total=1e308)
+
+
+def test_the_codec_refuses_a_flag_that_is_not_a_bool():
+    cost = AgentUsageCost(total=1)
+    object.__setattr__(cost, "total_from_provider", 1)
+    with pytest.raises(CanonicalCodecError):
+        encode_canonical(cost)

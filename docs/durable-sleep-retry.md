@@ -137,8 +137,11 @@ retry patterns over the status and the whole raw error body where it reads
 them and keeps only the label `provider_error_class` in the result's
 metadata (DE45c-R2): `context_overflow`, `usage_limit`, or `transient` for
 a retryable body behind a status Pi would not retry by itself (a 400 saying
-"model is at capacity"). A structured HTTP status 413 (Codex and Bedrock
-build their own errors) counts as overflow like Pi's `413` message pattern.
+"model is at capacity"). The label decides when present (a 413 whose body
+says "rate limit" is no overflow, as in Pi); without one, a structured HTTP
+status 413 (Codex and Bedrock build their own errors) counts as overflow
+like Pi's `413` message pattern. The one pattern with an unbounded gap
+(`input token count.*exceeds the maximum`) is matched in linear time.
 
 There is no retry layer inside one attempt: `HarnessSettings.stream` is
 resolved but not applied, and every transport call is one stored durable

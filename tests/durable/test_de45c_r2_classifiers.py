@@ -217,6 +217,8 @@ def failed(metadata: dict[str, Any], message: str) -> ProviderResult:
             True,
         ),
         (400, {"error": {"message": "bad request"}}, None, False, False),
+        # Pi's non-overflow patterns win over the 413 status (review 2).
+        (413, {"error": {"message": "rate limit reached"}}, "transient", False, True),
         # A match after a long echoed payload still counts (no prefix cap).
         (
             429,
@@ -387,3 +389,24 @@ def test_every_transport_call_is_one_stored_attempt(
         texts = stored()
         assert len(texts) == 1 + calls
         assert texts[0] == "hello" and texts[-1] == ("done" if code == 0 else "")
+
+
+def test_the_split_overflow_pattern_is_linear_and_unchanged():
+    """``input token count.*exceeds the maximum`` keeps Pi's matches and
+    stays linear on a long echoed body (review 2)."""
+    import time
+
+    assert classify_provider_error_text(
+        "400 input token count of 9 exceeds the maximum of 8"
+    ) == ("context_overflow")
+    assert classify_provider_error_text(
+        "400 input token count input token count 9 exceeds the maximum"
+    ) == ("context_overflow")
+    assert (
+        classify_provider_error_text("400 input token count 9\nexceeds the maximum")
+        is None
+    )
+    body = "input token count " * 200_000
+    began = time.monotonic()
+    assert classify_provider_error_text(f"400 {body}", 400) is None
+    assert time.monotonic() - began < 5

@@ -561,6 +561,8 @@ def _cost_values(
     value: AgentUsageCost, values: dict[str, object], codec_version: int
 ) -> dict[str, object]:
     """A provider-reported total needs V5; an estimate omits the flag."""
+    if type(value.total_from_provider) is not bool:
+        raise CanonicalCodecError("AgentUsageCost.total_from_provider must be a bool")
     if value.total_from_provider is True and codec_version < 5:
         raise _NeedsV5
     if value.total_from_provider is False and codec_version >= 5:

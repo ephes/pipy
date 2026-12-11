@@ -53,6 +53,10 @@ def _is_counter(value: object) -> TypeGuard[int | float]:
 # ``ProviderResult.usage``. Never an allowlisted counter: no provider body
 # field passes through under this name.
 PROVIDER_COST_TOTAL = "provider_cost_total"
+# The largest billed amount kept (2**53 dollars). Pi has no bound; a larger
+# one is not real accounting, and the bound keeps every sum of reported
+# totals (the run total, ``pi.usage``) finite.
+MAX_REPORTED_COST = float(2**53)
 
 
 def _cost(value: object) -> float | None:
@@ -66,7 +70,9 @@ def _cost(value: object) -> float | None:
         number = float(value)
     except OverflowError:
         return None
-    return number if math.isfinite(number) and number >= 0 else None
+    return (
+        number if math.isfinite(number) and 0 <= number <= MAX_REPORTED_COST else None
+    )
 
 
 def openrouter_reported_cost(reported: object) -> float | None:

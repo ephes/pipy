@@ -2072,7 +2072,7 @@
     },
     {
       "path": "src/pipy_harness/native/durable/canonical_codec.py",
-      "current_sha256": "d5dce89cf66b42a6d4aacfe381cc29a6c8d880ff57e0e61d44a50d1be2e5ab83",
+      "current_sha256": "795641e24d5740c06825f5ab6edb5bf5a68a33cd06cd5690b88959840d1bd162",
       "disposition": "Recorded v1 schema preserved; oldest-lossless v2 presence and finite typed evidence; no global codec flip."
     },
     {

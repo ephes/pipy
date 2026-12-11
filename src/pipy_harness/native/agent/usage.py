@@ -13,6 +13,8 @@ from pipy_harness.native.agent.results import AgentUsage
 # provider's billed total (``pipy_harness.native.usage.PROVIDER_COST_TOTAL``;
 # this layer may not import the adapter helpers).
 PROVIDER_COST_TOTAL = "provider_cost_total"
+# ``pipy_harness.native.usage.MAX_REPORTED_COST``: 2**53 dollars.
+MAX_REPORTED_COST = float(2**53)
 
 
 @dataclass(frozen=True, slots=True)
@@ -530,14 +532,15 @@ def turn_cost_parts(
 
 
 def _reported_total(value: object) -> float | None:
-    """A finite nonnegative billed total, else ``None`` (no float overflow)."""
+    """A finite nonnegative billed total up to ``MAX_REPORTED_COST``, else
+    ``None`` (no float overflow; the bound keeps every sum finite)."""
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
     try:
         number = float(value)
     except OverflowError:
         return None
-    return number if isfinite(number) and number >= 0 else None
+    return number if isfinite(number) and 0 <= number <= MAX_REPORTED_COST else None
 
 
 def uncached_input_tokens(sample: AgentProviderUsageSample) -> int:

@@ -194,7 +194,11 @@ _OVERFLOW_PATTERNS = tuple(
         r"(?: of [\d,]+ tokens?|\s*\([\d,]+\))",
         # LiteLLM's pre-call ContextWindowExceededError (U61).
         r"context window exceeded",
-        r"input token count.*exceeds the maximum",
+        # Pi's ``input token count.*exceeds the maximum``, matched in linear
+        # time: a start never scans past the next ``input token count`` (the
+        # last one before a match always matches), so a whole echoed body
+        # stays cheap.
+        r"input token count(?:(?!input token count).)*?exceeds the maximum",
         r"maximum prompt length is \d+",
         r"reduce the length of the messages",
         r"maximum context length is \d+ tokens",
@@ -312,12 +316,17 @@ def is_context_overflow_result(result: ProviderResult) -> bool:
 
     if result.status is not HarnessStatus.FAILED:
         return False
+    label = _label(result)
+    if label is not None:
+        # The adapter read the whole body: its classification decides (a
+        # 413 whose body says "rate limit" is no overflow in Pi either).
+        return label == CONTEXT_OVERFLOW
     metadata = result.metadata
     # Pi's ``413`` pattern reads the status at the start of the SDK message;
-    # adapters that build their own error keep it as the structured status.
+    # adapters that build their own error keep only the structured status.
     if isinstance(metadata, dict) and metadata.get("http_status") == 413:
         return True
-    return _label(result) == CONTEXT_OVERFLOW or is_context_overflow_error_text(
+    return is_context_overflow_error_text(
         retry_error_text(result), result.provider_name
     )
 
