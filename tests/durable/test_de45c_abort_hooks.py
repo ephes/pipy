@@ -341,3 +341,65 @@ def test_the_restart_limit_still_resolves_the_tools_limits(
     _, _, _, seen = _aborted(session, tmp_path, "invoke-before-effect", restart_limit=1)
     assert seen == []
     assert agents and agents[-1] is not None
+
+
+def test_the_last_attempt_checks_no_hook(session, tmp_path, monkeypatch):
+    """At the last attempt no hook runs, so none is checked: a hook check
+    that would refuse does not keep the call from its ``aborted`` result."""
+    import inspect
+
+    from pipy_harness.native.durable import tool_execution
+    from pipy_harness.native.durable.hooks import UnadaptedHook
+
+    checked = tool_execution.phase_hooks
+
+    async def refusing(*args, **kwargs):
+        if any(f.function == "abort_tool_task" for f in inspect.stack()):
+            raise UnadaptedHook("afterTool was reloaded unadapted")
+        return await checked(*args, **kwargs)
+
+    monkeypatch.setattr(tool_execution, "phase_hooks", refusing)
+    conversation, task, rows, seen = _aborted(
+        session, tmp_path, "invoke-before-effect", restart_limit=1
+    )
+    assert seen == []
+    (entry,) = results(session, conversation)
+    assert "[error (aborted)] Tool keyed was aborted" in model(entry).content.value
+
+
+@pytest.mark.parametrize("session", ["memory", "sqlite"], indirect=True)
+@pytest.mark.parametrize("replaced", [False, True])
+def test_a_nested_abort_result_reports_no_cut_of_the_output_it_discards(
+    session, tmp_path, monkeypatch, replaced
+):
+    """A nested abort result discards what the call reported, so Pi's
+    limits report no cut of it; a hook's text they cut is still reported."""
+    import test_tool_nested
+
+    class Reporting(test_tool_nested.Keyed):
+        def invoke(self, request, context):
+            context.output("one\ntwo\nthree\n")
+            return super().invoke(request, context)
+
+    monkeypatch.setattr(test_tool_nested, "Keyed", Reporting)
+    documents = nested_documents(session)
+
+    def audit(call, result, api, context):
+        if replaced and call.parent is not None:
+            return ProductContent("four\nfive\nsix")
+        return None
+
+    generation, tool, snapshot = nested_definitions(
+        tmp_path,
+        "two",
+        barrier=_marking(session, generation=False),
+        cut="effect",
+        hooks=(("afterTool", audit),),
+        limits=OutputLimits(max_lines=1, retain="tail", pi=True),
+    )
+    admit(session, generation, snapshot)
+    rows = _rows(drain(session, [generation, tool]))
+    ended = result_of(documents, caller_row(rows)["id"])
+    assert ended.is_error is True
+    assert "one" not in ended.content and "three" not in ended.content
+    assert ("truncated" in ended.content) is replaced, ended.content

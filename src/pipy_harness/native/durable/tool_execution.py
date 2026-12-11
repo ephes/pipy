@@ -44,6 +44,7 @@ from .hooks import (
     HookRunner,
     ToolHookParent,
     UnadaptedHook,
+    phase_agent,
     phase_hooks,
     scheduler_source,
 )
@@ -1533,18 +1534,31 @@ async def abort_tool_task(
     if ending is None:
         await runtime.commit(settle_aborted_tool, context)
         return
-    # The agent resolves the tool's limits also when the hooks do not run.
-    runner = await phase_hooks(scheduler_source(runtime), runtime, context, TOOL_NAME)
-    if is_nested(record):
-        value = record["input"]
-        runner.parent = ToolHookParent(value["parent"], value["parentCallId"])
+    source = scheduler_source(runtime)
+    runner = None
+    resolved = True
+    if _hooks_may_run(runtime, record):
+        runner = await phase_hooks(source, runtime, context, TOOL_NAME)
+        if is_nested(record):
+            value = record["input"]
+            runner.parent = ToolHookParent(value["parent"], value["parentCallId"])
+        agent = runner.agent
+    else:
+        # No hook runs, so none is checked; the agent still resolves the
+        # tool's limits, and a tool it cannot resolve has none.
+        try:
+            agent = await phase_agent(source, runtime)
+        except Exception:  # noqa: BLE001 - the result is settled regardless
+            agent, resolved = None, False
     settled = await after_tool(
-        runner if _hooks_may_run(runtime, record) else None,
+        runner,
         ending.call,
         ending.arguments,
         ending.outcome,
         ending.code,
-        ending.builder(_abort_limits(driver, runner.agent, record, ending.call)),
+        ending.builder(
+            _abort_limits(driver, agent, record, ending.call) if resolved else None
+        ),
         message=ending.message,
     )
 
@@ -1762,7 +1776,8 @@ async def _abort_ending(tx: TaskTx, current: Tree) -> _AbortEnding | None:
                 if limits is None
                 else harness_result_diagnostics(
                     limits,
-                    _NO_SLOT if retained is None else retained,
+                    # A nested result discards what the call reported.
+                    _NO_SLOT if retained is None or nested else retained,
                     value.result.content == outcome.result.content,
                     value.result.content.value,
                 )
