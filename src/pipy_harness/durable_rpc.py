@@ -97,6 +97,7 @@ from pipy_harness.durable_rpc_settings import (
     setting,
 )
 from pipy_harness.durable_sync_api import _LoopOwner
+from pipy_harness.native.agent.content import ImageContent, ProductContent
 from pipy_harness.native.agent.events import AgentEvent
 from pipy_harness.native.agent.messages import (
     AgentAssistantMessage,
@@ -133,6 +134,10 @@ from pipy_harness.native.durable.event_projection import CommittedEventProjectio
 from pipy_harness.native.durable.inspection_values import InspectionPage
 from pipy_harness.native.durable.product_values import DurableProductError
 from pipy_harness.native.durable.tool_execution import ToolRegistration
+from pipy_harness.native.image_attachment import (
+    ImageBlocksRefused,
+    checked_image_blocks,
+)
 from pipy_harness.native.local_shell_record import (
     BASH_EXECUTION_KIND,
     bash_execution_fields,
@@ -505,8 +510,8 @@ class DurableRpcServer:
                 else "invalid_request"
             )
             self._respond_error(cid, command, reason)
-        elif fields.get("images"):
-            self._respond_error(cid, command, UNSUPPORTED)
+        elif (images := self._images(cid, command, fields.get("images"))) is None:
+            return
         elif (
             self._admit is not None
             and (refused := self._admit(message))
@@ -515,14 +520,43 @@ class DurableRpcServer:
             self._respond_error(cid, command, refused)
         elif (message := self._expanded(cid, command, message)) is None:
             return
-        elif command == "prompt":
-            self._call(
-                lambda: self._prompt(
-                    cid, message, fields.get("streamingBehavior") == "steer"
-                )
-            )
         else:
-            self._call(lambda: self._busy_input(cid, command, message))
+            # DE44n: Pi's ``content: [text, ...images]``.
+            content: str | AgentUserMessage = message
+            if images:
+                try:
+                    content = AgentUserMessage(ProductContent(message), images)
+                except (TypeError, ValueError):
+                    # As the product refuses the same text without images.
+                    self._respond_error(cid, command, "invalid_request")
+                    return
+            if command == "prompt":
+                self._call(
+                    lambda: self._prompt(
+                        cid, content, fields.get("streamingBehavior") == "steer"
+                    )
+                )
+            else:
+                self._call(lambda: self._busy_input(cid, command, content))
+
+    def _images(
+        self, cid: Any, command: str, value: object
+    ) -> tuple[ImageContent, ...] | None:
+        """``images`` under the ordinary limits (DE44n), or ``None`` once a
+        refusal is answered; a resend of a committed request is answered
+        with its submission whatever its images."""
+        try:
+            return checked_image_blocks(value)
+        except ImageBlocksRefused as refused:
+            if self._request_known(cid):
+                return ()
+            reason = refused.reason
+            self._respond_error(
+                cid,
+                command,
+                "invalid_request" if reason is None else f"images: {reason}",
+            )
+            return None
 
     def _expanded(self, cid: Any, command: str, message: str) -> str | None:
         """The text ``message`` admits (DE44m), or ``None`` once a refusal
@@ -722,7 +756,9 @@ class DurableRpcServer:
 
     # -- loop thread: commands ------------------------------------------------
 
-    async def _prompt(self, cid: Any, message: str, steer: bool) -> None:
+    async def _prompt(
+        self, cid: Any, message: str | AgentUserMessage, steer: bool
+    ) -> None:
         product, gate = self._product, self._gate
         assert product is not None and gate is not None
         while True:
@@ -896,7 +932,9 @@ class DurableRpcServer:
                     cid, "compact", f"compaction {result.status}{detail}"
                 )
 
-    async def _busy_input(self, cid: Any, command: str, message: str) -> None:
+    async def _busy_input(
+        self, cid: Any, command: str, message: str | AgentUserMessage
+    ) -> None:
         product, gate = self._product, self._gate
         assert product is not None and gate is not None
         control = product.steer if command == "steer" else product.follow_up

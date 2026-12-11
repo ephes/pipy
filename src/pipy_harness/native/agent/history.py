@@ -326,6 +326,8 @@ def estimate_message_tokens(message: AgentMessage) -> int:
     chars = len(message.content.value)
     if isinstance(message, AgentToolResultMessage):
         chars += ESTIMATED_IMAGE_CHARS * len(tool_result_images(message.blocks))
+    if isinstance(message, AgentUserMessage):
+        chars += ESTIMATED_IMAGE_CHARS * len(message.images)
     if isinstance(message, AgentAssistantMessage):
         chars += sum(len(block.thinking) for block in message.thinking_blocks())
         chars += sum(

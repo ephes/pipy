@@ -16,6 +16,7 @@ from pipy_harness.native.agent._validation import (
 )
 from pipy_harness.native.agent.content import (
     NO_STRUCTURED_CONTENT,
+    ImageContent,
     ProductContent,
     TextContent,
     ThinkingContent,
@@ -61,14 +62,25 @@ class AgentToolCall:
 
 @dataclass(frozen=True, slots=True)
 class AgentUserMessage:
-    """One user message retained by the reusable agent loop."""
+    """One user message retained by the reusable agent loop.
+
+    ``images`` are Pi's image blocks after the text (``content: [text,
+    ...images]``); only a durable RPC input carries them (DE44n). The
+    provider receives them as the first request's attachments of their
+    turn, as the ordinary loop sends a turn's images.
+    """
 
     content: ProductContent
+    images: tuple[ImageContent, ...] = ()
     CONTENT_MAX_LENGTH: ClassVar[int] = 256 * 1024
 
     def __post_init__(self) -> None:
         if not isinstance(self.content, ProductContent):
             raise TypeError("AgentUserMessage.content must be ProductContent")
+        if type(self.images) is not tuple or any(
+            type(image) is not ImageContent for image in self.images
+        ):
+            raise TypeError("AgentUserMessage.images must be a tuple of ImageContent")
         if len(self.content.value) > self.CONTENT_MAX_LENGTH:
             raise ValueError(
                 f"AgentUserMessage.content exceeds {self.CONTENT_MAX_LENGTH} characters"
@@ -560,14 +572,18 @@ def without_blocked_images(
 
     In every tool result each image becomes the text
     :data:`BLOCKED_IMAGE_PLACEHOLDER`, and of consecutive text blocks with
-    that text only the first is kept (also a text the tool wrote). The
-    stored history is not changed.
+    that text only the first is kept (also a text the tool wrote). A user
+    message's image blocks (DE44n) are left out: its turn's attachments
+    carry them, and their placeholder line is the turn's
+    (:func:`with_user_images_blocked`). The stored history is not changed.
     """
 
     blocked = tuple(
         _with_images_blocked(message)
         if isinstance(message, AgentToolResultMessage)
         and tool_result_images(message.blocks)
+        else replace(message, images=())
+        if isinstance(message, AgentUserMessage) and message.images
         else message
         for message in messages
     )

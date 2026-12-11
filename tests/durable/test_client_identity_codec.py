@@ -127,7 +127,7 @@ def test_identity_malformed_arenas_are_closed(mutant):
     elif mutant == "old-version":
         bad["codec_version"] = 2
     else:
-        bad["codec_version"] = 6
+        bad["codec_version"] = 7
     with pytest.raises(CanonicalCodecError):
         decode_canonical(bad)
 

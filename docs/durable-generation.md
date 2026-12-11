@@ -249,7 +249,14 @@ them, so a recovered dispatch applies the setting current at its dispatch.
 The headless CLI (`pipy durable start/resume`, `tui` and `rpc`) passes the
 workspace's settings getter: global settings, plus the project's when the
 saved trust or `defaultProjectTrust` admits it (headless, nothing asks).
-Image input is read from
+A user message's images (a durable RPC input, DE44n) are sent as the
+ordinary loop sends an `@image:` turn: prepare derives the request's
+attachments from the user messages that end the final history and are
+inputs placed in the request's run (matched from the end, so an earlier
+run's input sends nothing), within the per-turn budget, so they ride the turn's first request and a recovered or
+retried prepare sends the same ones; a next round's seed carries none, so
+a tool round or a continuation sends only its own. A seed's explicit
+attachments take precedence over the derived ones. Image input is read from
 the `input` of the spec the definition or profile is given: a hand-built
 `NativeModelSpec` defaults to `("text",)`, so it must declare
 `("text", "image")` to send tool result images, where the ordinary loop

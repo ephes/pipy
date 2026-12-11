@@ -604,11 +604,13 @@ def test_busy_controls_settings_shell_and_refusals_through_the_ordinary_route(
         assert shown[-1]["role"] == "bashExecution"
         assert ask(rpc, {"id": "r", "type": "abort_retry"})["error"] == "incompatible"
         assert ask(rpc, {"id": "a", "type": "abort"})["success"] is True
+        # DE44n: images are admitted under the ordinary limits
+        # (test_ordinary_rpc_images.py); these bytes are no PNG.
         image = {"type": "image", "data": "AAAA", "mimeType": "image/png"}
         images = ask(
             rpc, {"id": "i", "type": "prompt", "message": "x", "images": [image]}
         )
-        assert images["error"] == "unsupported"
+        assert images["error"] == "images: unsupported_or_non_image_type"
         assert ask(rpc, {"id": "g", "type": "get_commands"})["data"] == {"commands": []}
         assert ask(rpc, {"id": "tree", "type": "get_tree"})["error"] == "unsupported"
     finally:

@@ -144,6 +144,20 @@ def _tree(entry: EntryRecord) -> dict[str, Any]:
     return cast(dict[str, Any], entry.to_tree())
 
 
+def placed_users(
+    view: ContextView, entries: frozenset[int]
+) -> tuple[AgentUserMessage, ...]:
+    """The user messages ``view``'s ``entries`` contribute (DE44n: a run's
+    placed inputs)."""
+    return tuple(
+        message
+        for entry, contributed in zip(view.entries, view.contributions, strict=True)
+        if entry.id in entries
+        for message in contributed
+        if type(message) is AgentUserMessage
+    )
+
+
 def decode_messages(value: object) -> tuple[AgentTranscriptMessage, ...]:
     """Decode one entry's or edit's canonical model messages, or refuse."""
 

@@ -172,7 +172,8 @@ def estimate_message_tokens(message: AgentTranscriptMessage) -> int:
     """pi-ai 1.5 ``estimateMessageTokens`` of one native transcript message."""
 
     if type(message) is AgentUserMessage:
-        return _tokens(utf16_length(message.content.value))
+        images = ESTIMATED_IMAGE_CHARS * len(message.images)
+        return _tokens(utf16_length(message.content.value) + images)
     if type(message) is AgentToolResultMessage:
         return _result_tokens(message)
     if type(message) is AgentSystemMessage:

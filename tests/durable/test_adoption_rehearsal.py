@@ -645,14 +645,15 @@ def final_rpc(
         listed = mode.ask({"id": "m", "type": "get_messages"})["data"]["messages"]
         assert state["messageCount"] == len(listed)
         stats = mode.ask({"id": "t", "type": "get_session_stats"})["data"]
-        # Session navigation waits for DE44a2 (DE44e limit 3); an image
-        # attachment is refused before admission (DE44e limit 5).
+        # Session navigation waits for DE44a2 (DE44e limit 3). Since DE44n an
+        # image is admitted under the ordinary limits; these bytes are no PNG
+        # and refuse before admission.
         assert mode.ask({"id": "g", "type": "get_tree"})["error"] == "unsupported"
         image = {"type": "image", "data": "aGk=", "mimeType": "image/png"}
         attached = mode.ask(
             {"id": "i", "type": "prompt", "message": "look", "images": [image]}
         )
-        assert attached["error"] == "unsupported"
+        assert attached["error"] == "images: unsupported_or_non_image_type"
         keys = [r["durableKey"] for r in mode.records if "durableKey" in r]
         code, _, err = mode.finish()
     finally:

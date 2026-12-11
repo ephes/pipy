@@ -194,7 +194,7 @@ async def continue_run(
         )
     index = snapshot.request.provider_turn_index + 1
     seed = snapshot_provider_request(
-        replace(snapshot.request, provider_turn_index=index)
+        replace(snapshot.request, provider_turn_index=index, attachments=())
     )
     following = await tx.doc(PREPARE_DOC)
     following["seed"] = encode_canonical(seed)

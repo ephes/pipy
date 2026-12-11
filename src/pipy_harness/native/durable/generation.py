@@ -93,6 +93,7 @@ from .context import (
     ContextView,
     RunCut,
     derive_context,
+    placed_users,
     run_range,
 )
 from .documents import Doc, define_doc
@@ -416,6 +417,7 @@ def _with_system(
     anchors: tuple[ProviderSystemMessage, ...],
     initial: ProviderRequest,
     suffix: str = "",
+    placed: tuple[AgentUserMessage, ...] = (),
 ) -> ProviderRequest:
     """Prompt state from this prepare's context, never from an earlier round.
 
@@ -426,7 +428,9 @@ def _with_system(
     anchors came from an earlier context); its anchors must still fit
     ``history`` and are checked against this request's authorized tools like
     transcript anchors (DE21). ``suffix`` is the compaction summary of an
-    active imported history (DE41), appended as the ordinary loop does.
+    active imported history (DE41), appended as the ordinary loop does. The
+    images of the run's ``placed`` inputs that end ``history`` ride as
+    attachments (DE44n), unless the seed has its own.
     """
 
     if anchors:
@@ -440,11 +444,14 @@ def _with_system(
             _authorized_tools(request, anchors)
     if any(anchor.position > len(history) for anchor in anchors):
         _fail()
+    from pipy_harness.native.image_attachment import turn_image_attachments
+
     return replace(
         request,
         system_prompt=prompt + suffix,
         messages=history,
         system_messages=anchors,
+        attachments=request.attachments or turn_image_attachments(history, placed),
     )
 
 
@@ -1124,6 +1131,10 @@ class _Generation:
             seed, history, anchors, cutoff, view = await _context(
                 tx, initial_seed, current, product=self.catalog is not None
             )
+            from .submissions import run_input_entries
+
+            cid, task_id = current["conversationId"], current["id"]
+            placed = placed_users(view, await run_input_entries(tx._tx, cid, task_id))
             stop = await self._before_request(
                 tx, current, frame, history, view, seed_blocking
             )
@@ -1135,12 +1146,15 @@ class _Generation:
             chosen.extend(
                 (seed, history, anchors, cutoff, session_id, view, state, authority)
             )
+            chosen.append(placed)
             return None
 
         await runtime.commit(capture)
         if not chosen:
             return
-        seed, history, anchors, cutoff, session_id, view, state, authority = chosen
+        seed, history, anchors, cutoff, session_id, view, state, authority, placed = (
+            chosen
+        )
         request, fallback = seed.request, initial_seed.request
         if registry is not None:
             assert source is not None
@@ -1166,6 +1180,7 @@ class _Generation:
                 anchors,
                 fallback,
                 legacy_summary(view),
+                placed,
             ),
             messages=history,
         )
@@ -1957,6 +1972,7 @@ class _Generation:
                 replace(
                     snapshot.request,
                     provider_turn_index=snapshot.request.provider_turn_index + 1,
+                    attachments=(),
                 )
             )
             next_value = await tx.doc(PREPARE_DOC)

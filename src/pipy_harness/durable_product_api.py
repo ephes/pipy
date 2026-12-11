@@ -2377,23 +2377,25 @@ class DurableProductSession:
         return None
 
     async def steer(
-        self, content: str, *, request_id: str | None = None
+        self, content: str | AgentUserMessage, *, request_id: str | None = None
     ) -> DurableAdmission:
-        """Queue text for the active run's next postTools or final boundary."""
+        """Queue input for the active run's next postTools or final boundary."""
         return await self._busy_input("steer", content, request_id)
 
     async def follow_up(
-        self, content: str, *, request_id: str | None = None
+        self, content: str | AgentUserMessage, *, request_id: str | None = None
     ) -> DurableAdmission:
-        """Queue text for the active run's final boundary."""
+        """Queue input for the active run's final boundary."""
         return await self._busy_input("followUp", content, request_id)
 
     async def _busy_input(
-        self, mode: str, content: str, request_id: str | None
+        self, mode: str, content: str | AgentUserMessage, request_id: str | None
     ) -> DurableAdmission:
         self._check("durable_busy_input")
         self._mutation_gate()
-        if type(content) is not str or not content:
+        if not (
+            (type(content) is str and content) or type(content) is AgentUserMessage
+        ):
             raise DurableProductError("invalid_request")
         draft = InputDraft(
             "input",

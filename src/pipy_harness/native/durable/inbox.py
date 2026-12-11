@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal, cast
 
-from pipy_harness.native.agent.content import ProductContent
+from pipy_harness.native.agent.content import ImageContent, ProductContent
 from pipy_harness.native.agent.messages import AgentAssistantMessage, AgentUserMessage
 
 from .canonical_codec import decode_canonical, encode_canonical
@@ -245,13 +245,38 @@ def _reset_write(entry: dict[str, Any]) -> bool:
 
 
 def user_message(content: object) -> AgentUserMessage:
-    """The user message a queued input places; native input is text."""
+    """The user message a queued input places: Pi ``UserInput``, its text,
+    or (DE44n) one text block followed by image blocks."""
     try:
-        if type(content) is not str:
-            raise TypeError("Queued input content is text")
-        return AgentUserMessage(ProductContent(content))
-    except (TypeError, ValueError):
+        if type(content) is str:
+            return AgentUserMessage(ProductContent(content))
+        if type(content) is not list or len(content) < 2:
+            raise TypeError("Queued input content is text or blocks")
+        first, *images = content
+        if first != {"type": "text", "text": first.get("text")} or any(
+            set(block) != {"type", "data", "mimeType"} or block["type"] != "image"
+            for block in images
+        ):
+            raise TypeError("Queued input blocks are one text and images")
+        return AgentUserMessage(
+            ProductContent(first["text"]),
+            tuple(ImageContent(block["data"], block["mimeType"]) for block in images),
+        )
+    except (TypeError, ValueError, AttributeError):
         raise DurableProductError("invalid_request") from None
+
+
+def user_input(message: AgentUserMessage) -> str | list[dict[str, str]]:
+    """Pi ``UserInput`` of ``message``, as a queued item stores it."""
+    if not message.images:
+        return message.content.value
+    return [
+        {"type": "text", "text": message.content.value},
+        *(
+            {"type": "image", "data": image.data, "mimeType": image.mime_type}
+            for image in message.images
+        ),
+    ]
 
 
 def input_entry(message: AgentUserMessage, entry: object) -> dict[str, Any]:
@@ -320,7 +345,7 @@ async def prepare_boundary(tx: AsyncTx, cid: int, modes: QueueModes) -> Boundary
     unusable = set()
     for item in queued:
         if item["mode"] != "write":
-            if type(item["content"]) is not str or not _text(item["content"]):
+            if not _text(item["content"]):
                 unusable.add(item["id"])
             continue
         target = item["entry"].get("head")
@@ -342,7 +367,7 @@ async def prepare_boundary(tx: AsyncTx, cid: int, modes: QueueModes) -> Boundary
     return Boundary(cid, items, queued, steering, follow_up, head, frozenset(unusable))
 
 
-def _text(content: str) -> bool:
+def _text(content: object) -> bool:
     try:
         user_message(content)
     except DurableProductError:
