@@ -964,6 +964,42 @@ def test_running_children_end_with_the_script(session_on, tmp_path, monkeypatch,
     )
 
 
+FOUR_RUNNING = (
+    PRELUDE
+    + """
+pending = [models.classify.submit(judge, ask(i)) for i in range(4)]
+hold()
+text("ended")
+"""
+)
+
+
+@needs_runtime
+def test_four_blocked_children_leave_the_session_its_commits(
+    session_on, tmp_path, monkeypatch
+):
+    """On a one-CPU host the loop's default executor has five threads: the
+    codemode call and four providers that wait for their cancel would take
+    all of them if tools ran there, and the closing commit, which the
+    session runs on that executor, could never publish the cancel. Tools
+    run on threads of their own (review round 2), so the script's end
+    still reaches all four."""
+    monkeypatch.setattr(os, "process_cpu_count", lambda: 1)
+    paid = Paid(gated=True)
+    ending = Ending(session_on, "end", lambda: paid.in_flight == 4)
+    ending.install(monkeypatch)
+    host = paid_host(
+        session_on, tmp_path, ending.code(FOUR_RUNNING), paid, (ending.global_,)
+    )
+    cid = host.create()
+    finish(host, cid, "end")
+    deadline = time.monotonic() + WAIT
+    while not all(r["state"]["status"] == "terminal" for r in tool_rows(session_on)):
+        assert time.monotonic() < deadline, tool_rows(session_on)
+        time.sleep(0.02)
+    assert sorted(paid.cancelled) == ["0", "1", "2", "3"]
+
+
 # -- SIGKILL between admission and settlement, and inside a slot wait (SQLite) --------
 
 ADMITTED = (

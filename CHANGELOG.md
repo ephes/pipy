@@ -157,7 +157,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   side (a script's other nested tools still run one at a time); a paid
   call whose admission commit comes after the script ended creates no
   child, and one admitted while the script ended is never started, so
-  neither sends a request. See `docs/durable-tools.md#paid-model-calls-de38b5`.
+  neither sends a request. A durable tool's `invoke` now runs on a thread
+  of its own instead of the event loop's default executor, which the
+  session's commits share. See `docs/durable-tools.md#paid-model-calls-de38b5`.
 - Durable nested calls settle their execution usage (DE38b4, Pi durable's
   `settle` with `recordUsage`): the usage a nested call's result holds
   after its `afterTool` hooks is stored with the result in the caller's

@@ -396,7 +396,8 @@ async def _invoked(
     """The outcome of the tool's run, or its failure and the seconds run."""
     try:
         outcome = await owned_call(
-            lambda: _invoke(executor, call, context, arguments, reporter)
+            lambda: _invoke(executor, call, context, arguments, reporter),
+            own_thread=True,
         )
     except _InvocationFailure as error:
         return None, "invocation_exception", error.seconds

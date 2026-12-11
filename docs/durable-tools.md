@@ -679,7 +679,10 @@ its tool tasks are `pi.tool` version 3 and an older pipy refuses the store
 bump. Copy the store first if an older pipy must still read it.
 
 Tool tasks still run one at a time, also in a parallel round; concurrent
-execution is revisited after DE26 (owner decision, DE25e).
+execution is revisited after DE26 (owner decision, DE25e). Only codemode's
+paid calls run their children side by side (DE38b5). Each tool's `invoke`
+runs on a thread of its own (DE38b5), not on the loop's default executor
+that the session's commits use.
 
 ## Round settlement (DE25b1)
 
@@ -1626,9 +1629,10 @@ pending = [models.generate_images.submit(painter, {"input": [...]}) for _ in ran
   as a task of its own (end and seal checks at each reservation, the
   drain's failure boundary around each child), and the drain ends only
   when none runs. A script's ordinary nested tools and other owned work
-  still run one at a time (DE25e): a tool waiting for nested calls of its
-  own holds an executor thread, so running those side by side could use
-  up the threads their descendants need.
+  still run one at a time (DE25e). A tool's `invoke` runs on a thread of
+  its own, not on the loop's default executor that the session's commits
+  share, so four providers blocked until their cancel never keep the
+  commit that publishes the cancel from running.
 - **The end of a script.** A paid call handed over before the script
   ended but whose admission commit comes after the end admits nothing:
   its admission checks the script's stop in its own commit, so no child

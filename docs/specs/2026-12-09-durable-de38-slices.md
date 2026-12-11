@@ -751,7 +751,8 @@ worker took:
    a tool waiting for nested calls of its own holds an executor thread,
    so running those side by side could use up the threads their
    descendants and the session's commits need (review round 1, which
-   first found this with every nested child concurrent). Concurrent
+   first found this with every nested child concurrent; since round 2
+   every tool's `invoke` runs on a thread of its own). Concurrent
    settlements are separate commits on the session line, so b4's charge
    stays once per call. Paid calls hand over one at a time, each until
    its admission has passed, in slot order (`_model_turn`, an asyncio
@@ -832,6 +833,32 @@ does not hold natively: a nested call's authority follows the registry
 and the tool's `callers`, not the seed's authorized tools, so with the
 extension installed the hidden tools always answer (checked with a seed
 that leaves them out: the paid call ran).
+
+Round 2 (ISSUES, two Critical, two Warning), checked at the source.
+Accepted: tool `invoke` ran on the loop's default executor
+(`asyncio.to_thread`), which the session's commits share; on a one-CPU
+host (five threads) the codemode call and four providers blocked until
+their cancel took all of them, so the closing commit could not publish
+the cancel. A tool's `invoke` now runs on a thread of its own
+(`owned_call(..., own_thread=True)`, the caller's context copied as
+`to_thread` does);
+`test_four_blocked_children_leave_the_session_its_commits` (one CPU)
+hangs without it. The closing test's echo could be admitted before the
+hold, since handoffs run on threads of their own; it is now handed over
+only once the hold runs. Declined: a paid child admitted before the
+stop but reserved by the drain after it may still start; that is a stop
+after the admission (decision 7, DE36 decision 4, as in Pi, where a
+paid call past its slot check is executed whatever happens next): the
+closing commit ends it and its cancel reaches the provider, and the
+model port refuses a call already cancelled before sending (b1). The
+second check closes only the window inside the admission's own commit,
+which the acceptance names. Also declined: leaf scheduling follows the
+hidden tool's name, so an extension that replaces that reserved name
+with a tool making nested calls would run beside the others; with tool
+invocations on threads of their own that can no longer use up the
+executor, so only DE25e's in-turn order would differ, for a tool that
+deliberately takes codemode's internal name (`reaches_tools` is
+declared, not enforced, so it cannot tell a leaf either).
 
 ## Review decisions
 
