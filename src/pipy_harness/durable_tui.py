@@ -150,7 +150,8 @@ class TerminalBinding:
     returns the product session and the host agent to close after it.
     ``store`` is the store path (``None`` on Memory), ``created`` whether
     this lifetime makes the session, ``admit`` an optional check of a typed
-    prompt that returns the notice a refused one shows. Ordinary
+    prompt that returns the notice a refused one shows, ``resource`` the
+    expansion of a typed skill, template or custom command (DE44m). Ordinary
     outer-session forks create a sibling store that binds ``tools`` (the
     ordinary binding's registrations, ``None``: the built-in tools, DE44i).
     """
@@ -163,6 +164,10 @@ class TerminalBinding:
     admit: Callable[[str], str | None] | None = None
     outer_sessions: bool = False
     tools: dict[str, ToolRegistration] | None = None
+    # A typed ``/`` line's resource (DE44m): ``None`` when the line names no
+    # skill, prompt template or custom command, else the text to send
+    # (``None``: nothing is sent) and the notice to show.
+    resource: Callable[[str], tuple[str | None, str | None] | None] | None = None
 
 
 def command_binding(command: DurableCommand) -> TerminalBinding:
@@ -544,12 +549,35 @@ class DurableTerminalSession:
             self._read_only_reason = VIEW_REFUSED
         return self.read_only
 
-    def prompt(self, text: str) -> None:
+    def command_line(self, text: str) -> None:
+        """A typed ``/`` or ``!`` line the terminal's own commands did not
+        take: a skill, template or custom command runs as the ordinary TUI
+        runs it after its built-ins (DE44m: the expansion is the prompt);
+        other commands and shell lines mean something else in the ordinary
+        TUI and are never sent to the model."""
+        resolve = self._binding.resource
+        found = (
+            None
+            if resolve is None or not text.lstrip().startswith("/")
+            else resolve(text)
+        )
+        if found is None:
+            self._transcript.add_notice(COMMANDS_UNAVAILABLE)
+            return
+        send, notice = found
+        if notice:
+            self._transcript.add_notice(notice)
+        if send is not None:
+            self.prompt(send, expanded=True)
+
+    def prompt(self, text: str, *, expanded: bool = False) -> None:
         self._view_refused()
         if self.read_only:
             self._transcript.add_notice(self._read_only_reason)
             return
-        refused = None if self._admit is None else self._admit(text)
+        # A resource's expansion is sent as it is (the ordinary resource
+        # turn reads no file reference in it).
+        refused = None if self._admit is None or expanded else self._admit(text)
         if refused is not None:
             # Never sent: the binding cannot read it as the ordinary TUI does.
             self._transcript.add_notice(refused)
@@ -750,9 +778,7 @@ def _dispatch(session: DurableTerminalSession, text: str) -> None:
         command, _, argument = text.strip().partition(" ")
         session.session_command(command, argument.strip())
     elif text.lstrip().startswith(("/", "!")):
-        # Commands and shell lines mean something else in the ordinary
-        # TUI; never send them to the model as a prompt.
-        session.notice(COMMANDS_UNAVAILABLE)
+        session.command_line(text)
     elif text.strip():
         session.prompt(text)
 

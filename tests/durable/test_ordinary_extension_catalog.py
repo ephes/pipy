@@ -492,18 +492,12 @@ def test_the_sdk_opens_a_print_store_with_its_catalog(root, monkeypatch):
     assert greeted(root) == [{"x": 1}] and len(server_calls(root)) == 1
 
 
-def test_the_sdk_still_refuses_skill_resources(root, monkeypatch):
+def test_the_sdk_binds_extension_resources(root, monkeypatch):
+    """DE44l bound the extension options (DE44m the rest of ``resources``,
+    test_ordinary_start.py)."""
     from pipy_harness.native.resource_loading import RuntimeResourceOptions
-    from pipy_harness.product_durable import DurableOrdinaryUnsupported
 
     monkeypatch.setenv(ENV, "1")
-    with pytest.raises(DurableOrdinaryUnsupported) as refused:
-        sdk.create_product_session(
-            workspace=root / "work",
-            provider=profile(root, Wire()),
-            resources=RuntimeResourceOptions(no_skills=True),
-        )
-    assert refused.value.capability == "resources"
     # Extension options are bound: -ne drops the global extension.
     from test_ordinary_sdk import record_requests
 
@@ -529,8 +523,11 @@ def test_the_ordinary_rpc_calls_extension_and_mcp_tools(root, monkeypatch, flags
 
     monkeypatch.setenv(ENV, "1")
     monkeypatch.setenv("PIPY_NATIVE_SESSIONS_ROOT", str(root / "XDG_STATE_HOME"))
-    # ``use_rpc_wire`` replaces the profile builder; restore it afterwards.
+    # ``use_rpc_wire`` replaces the profile builders; restore them afterwards.
     monkeypatch.setattr(durable_cli, "build_profile", durable_cli.build_profile)
+    monkeypatch.setattr(
+        headless_durable, "headless_profile", headless_durable.headless_profile
+    )
     wire = CountedWire(root, CALLS)
     use_rpc_wire(wire, root)
     argv = (
@@ -803,8 +800,6 @@ def test_the_rpc_profile_reads_the_catalogs_settings(root, monkeypatch):
     from test_ordinary_rpc import Ordinary, ask, ends
     from test_ordinary_rpc import profile as rpc_profile
 
-    from pipy_harness import durable_cli
-
     monkeypatch.setenv(ENV, "1")
     monkeypatch.setenv("PIPY_NATIVE_SESSIONS_ROOT", str(root / "XDG_STATE_HOME"))
     config = root / "PIPY_CONFIG_HOME"
@@ -821,11 +816,12 @@ def test_the_rpc_profile_reads_the_catalogs_settings(root, monkeypatch):
     trusted: list[bool] = []
     wire = CountedWire(root, ())
 
-    def build(command, settings=None):
-        trusted.append(None if settings is None else settings.project_trusted)
+    def build(args, workspace, settings):
+        trusted.append(settings.project_trusted)
         return rpc_profile(root, wire)
 
-    monkeypatch.setattr(durable_cli, "build_profile", build)
+    # DE44m: the RPC start resolves its profile as the print route does.
+    monkeypatch.setattr(headless_durable, "headless_profile", build)
     rpc = Ordinary(
         root,
         "--mode",

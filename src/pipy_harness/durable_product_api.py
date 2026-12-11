@@ -2524,10 +2524,18 @@ class DurableProductSession:
         follow_up_mode: str | None = None,
         auto_compaction: bool | None = None,
         auto_retry: bool | None = None,
+        system_prompt: str | None = None,
+        tool_budget: int | None = None,
         **unsupported: object,
     ) -> None:
         """Store configuration in one commit (DE43c5; Pi
         ``Conversation.configure``).
+
+        ``system_prompt`` and ``tool_budget`` are an ordinary start's (DE44m,
+        Pi's ``instructions`` and ``maxTurns``): runs seeded later use the
+        prompt (a seeded run keeps its own), the budget holds from the next
+        call decision; also while a run executes
+        (``native/durable/start_configuration.py``).
 
         Queue modes apply at the next inbox boundary, the thinking level at
         the next prepare, auto-compaction at the next prepare's threshold and
@@ -2542,6 +2550,9 @@ class DurableProductSession:
         self._check("durable_configure")
         if profile is not None and type(profile) is not DurableProviderProfile:
             raise DurableProductError("invalid_request")
+        from .native.durable.start_configuration import check_start
+
+        check_start(system_prompt, tool_budget)
         fields = settings_change(
             {
                 "thinking": thinking,
@@ -2563,6 +2574,10 @@ class DurableProductSession:
         # One shielded operation: a cancelled caller withdraws neither the
         # decision nor the rebind it hands to.
         async def apply() -> None:
+            if system_prompt is not None or tool_budget is not None:
+                await self._store_start(system_prompt, tool_budget)
+                if not fields and selection is None:
+                    return
             outcome = await self._store_settings(fields, selection)
             if outcome == "busy":
                 raise DurableProductError("busy")
@@ -2571,6 +2586,30 @@ class DurableProductSession:
                 await self._owned(lambda: self._rebind_model(profile, fields))
 
         await asyncio.shield(self._spawn(apply))
+
+    async def _store_start(
+        self, system_prompt: str | None, tool_budget: int | None
+    ) -> None:
+        """An ordinary start's prompt and budget in one commit (DE44m)."""
+        from .native.durable.start_configuration import store_start
+
+        async def start(tx: AsyncTx) -> bool:
+            storage = self._session._owner.storage
+            return await store_start(
+                tx, storage, self._header(), system_prompt, tool_budget
+            )
+
+        # One commit on the session line, as the settings' commit: a run
+        # seeded before it holds a lower task ID than ``bindings`` keeps, one
+        # seeded after it reads the new template. Nothing is paused, so an
+        # attached scheduler (an RPC server's) keeps running.
+        try:
+            changed: bool = await self._session.acommit(start)
+            del changed
+        except DurableProductError:
+            raise
+        except Exception as error:  # noqa: BLE001 - payload-free refusals
+            raise self._product_error(error) from None
 
     def _live_tasks(self) -> bool:
         return any(

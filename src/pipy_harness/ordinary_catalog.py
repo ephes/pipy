@@ -87,6 +87,10 @@ class OrdinaryCatalog:
     def agent(self) -> AgentSource | None:
         return self.host.agent
 
+    def command_names(self) -> frozenset[str]:
+        """The extension commands (and ``/mcp``) a prompt may not name."""
+        return self.host.command_names()
+
     def close(self) -> None:
         self.host.close()
 

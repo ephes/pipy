@@ -414,11 +414,16 @@ through the durable SDK) and open it here.
 What the durable product cannot bind yet raises
 `DurableOrdinaryUnsupported` (a `ValueError` with `capability` and the next
 action) before any provider call or effect: a live `ProviderPort`, `tools`
-given as plain tool ports (they carry no recovery identity), `settings`,
-`resources` with skill, prompt-template or theme options, `codemode`,
+given as plain tool ports (they carry no recovery identity), `codemode`,
 `tool_search=True`, an extension that registers hooks
-(`extension_hooks`), a text starting with `/` or
-holding an `@path`/`@image:` reference. Persistent ordinary sessions support
+(`extension_hooks`), a text naming an extension command (`commands`) or
+holding an `@path`/`@image:` reference (`file_references`). `settings`
+and every `resources` option are the ordinary SDK's (DE44m): the session
+composes the ordinary system prompt under them, a `/name` text a skill,
+prompt template or custom command claims is submitted as its expansion,
+and opening a store stores this session's system prompt (an equal one
+writes nothing; a run seeded before keeps its prompt) and keeps the
+store's tool budget. Persistent ordinary sessions support
 `fork`, `clone`, `new_session` and exact-path `switch_session` for
 [these sources and targets](durable-session-selection.md#children-and-picker-edits-de44a2).
 Observer events arrive once the submission settles,

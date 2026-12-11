@@ -28,7 +28,6 @@ from tool_support import CountedWire
 from pipy_harness import durable_product_api as api
 from pipy_harness import durable_tui
 from pipy_harness.durable_tui import (
-    COMMANDS_UNAVAILABLE,
     FORK_USAGE,
     fork_refusal,
     fork_request,
@@ -487,6 +486,11 @@ class _Session:
     def hotkey(self, marker: str) -> None:
         self.calls.append(("hotkey", marker))
 
+    def command_line(self, text: str) -> None:
+        # DE44m: other ``/`` and ``!`` lines go to the session, which runs a
+        # skill or template and otherwise shows COMMANDS_UNAVAILABLE.
+        self.calls.append(("command_line", text))
+
 
 def test_prompts_route_fork_and_clone() -> None:
     session = _Session()
@@ -500,7 +504,7 @@ def test_prompts_route_fork_and_clone() -> None:
         ("fork", None),
         ("notice", FORK_USAGE),
         ("tree", None),
-        ("notice", COMMANDS_UNAVAILABLE),
+        ("command_line", "/tree 2"),
         ("prompt", "hello"),
     ]
 

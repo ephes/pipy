@@ -21,14 +21,19 @@ executor or session file exists:
 store is opened here, a picked legacy tree is handed to the ordinary TUI as
 an exact ``--session`` choice.
 
+Settings and resources (DE44m): the start is composed as in the print
+route (prompt flags, skills, prompt templates, themes, ``--tool-budget``,
+``--api-key``) and its prompt and budget are stored when the store opens;
+a typed or initial ``/name`` line that a skill or prompt template claims
+expands as in the ordinary terminal.
+
 What the binding cannot keep refuses by name before any session write
 (:class:`DurableOrdinaryUnsupported`, status 2): a terminal is required,
-a ``--tool-budget`` other than 50 (DE44i), ``codemode`` in the tool
-selection and extensions with event hooks (DE44l), skill,
-prompt-template and theme flags, ``--input-runtime``, ``--api-key``, prompt
-flags when continuing a store, and a positional
-prompt that is a command or ``!`` line or holds a file reference. A typed
-prompt that needs file references shows a notice and is not sent. Limits are
+``codemode`` in the tool selection and extensions with event hooks
+(DE44l), ``--input-runtime``, and a positional prompt that is a ``!``
+line, a ``/name`` no skill or template claims, or holds a file reference.
+A typed line that needs file references or an unclaimed command shows a
+notice and is not sent. Limits are
 listed in the DE44 work order.
 """
 
@@ -56,6 +61,7 @@ from pipy_harness.product_durable import (
 )
 
 if TYPE_CHECKING:
+    from pipy_harness.native.resources import WorkspaceResources
     from pipy_harness.native.session_discovery import SessionCandidate
     from pipy_harness.native.session_tree_commands import SessionListEntry
     from pipy_harness.ordinary_catalog import OrdinaryCatalog
@@ -97,19 +103,14 @@ def run_if_durable(
             "run it on a terminal, or pass the prompt with -p (the durable "
             "session has no line-mode REPL)",
         )
-    headless_durable._refuse_unbound_flags(args)
     _refuse_terminal_flags(args)
-    if selection.action == "open":
-        headless_durable._refuse_prompt_flags(args)
     headless_durable._check_tool_budget(args)
     workspace = selection.workspace
     if not workspace.is_dir():
         raise ValueError(f"cwd is not a directory: {workspace}")
     workspace = workspace.resolve()
     initial = None if args.prompt is None else str(args.prompt)
-    if initial is not None:
-        _refuse_initial(initial)
-    binding, catalog = _binding(args, selection, workspace)
+    binding, catalog = _binding(args, selection, workspace, initial)
     try:
         return durable_tui.run_terminal(binding, initial=initial, failure=FAILURE)
     finally:
@@ -118,12 +119,6 @@ def run_if_durable(
 
 def _refuse_terminal_flags(args: Any) -> None:
     """Flags the ordinary TUI honours that the durable session cannot."""
-    if args.skills or args.prompt_templates or args.themes:
-        raise _refuse(
-            "resources",
-            "omit --skill, --prompt-template and --theme (skills, prompt "
-            "templates and themes are not loaded by the durable session)",
-        )
     if args.input_runtime != "auto":
         # ``auto`` (the default) selects the terminal editor here.
         raise _refuse(
@@ -133,16 +128,28 @@ def _refuse_terminal_flags(args: Any) -> None:
         )
 
 
-def _refuse_initial(text: str) -> None:
+def _refuse_initial(
+    text: str, resource: Callable[[str], tuple[str | None, str | None] | None]
+) -> None:
     """The positional prompt is dispatched as a typed line, which strips
-    it to recognise commands and ``!`` lines: refuse those by the same
-    rule, and file references, before any store exists."""
+    it to recognise commands and ``!`` lines: refuse those the durable
+    session does not run (a ``/`` line that names no skill, template or
+    custom command) and file references, before any store exists."""
     stripped = text.strip()
     if stripped.startswith("!"):
         raise _refuse(
             "commands",
             "send the text without a leading '!' (shell lines are not run by "
             "the durable session)",
+        )
+    if stripped.startswith("/"):
+        if resource(text) is not None:
+            return
+        raise _refuse(
+            "commands",
+            "send the text without a leading '/' (only skill, prompt-template "
+            "and custom commands, /compact, /tree and the session commands run "
+            "in the durable session)",
         )
     refuse_unbound_text(stripped, _NEXT)
     refuse_unbound_text(text, _NEXT)
@@ -339,6 +346,15 @@ def pick_session(
         ui.components.screen.close()
 
 
+def _apply_theme(settings: Any) -> None:
+    """The settings' ``theme`` as the ordinary start applies it (DE44m); the
+    theme registry with ``--theme`` paths is installed with the start's
+    resources."""
+    from pipy_harness.cli import _apply_settings_theme_env
+
+    _apply_settings_theme_env(settings.merged_file_settings())
+
+
 def _admit(text: str) -> str | None:
     """A typed prompt the binding cannot read as the ordinary TUI does.
     Commands never get here: the terminal session handles ``/`` lines."""
@@ -360,8 +376,31 @@ class _Notices:
             sys.stderr.flush()
 
 
+def _resource_line(
+    resources: WorkspaceResources,
+) -> Callable[[str], tuple[str | None, str | None] | None]:
+    """A typed line's skill, prompt template or custom command, as the
+    ordinary TUI resolves it after its built-ins (``dispatch_resource_command``
+    without ``prompt``): the expansion to send and the message; a skill that
+    cannot run sends the line as it stands, an empty expansion sends
+    nothing (DE44m)."""
+    from pipy_harness.native.resources import dispatch_resource_command
+
+    def resolve(text: str) -> tuple[str | None, str | None] | None:
+        found = dispatch_resource_command(text, resources)
+        if found is None:
+            return None
+        if found.is_run:
+            return found.provider_text or "", found.message or None
+        if found.is_pass_through:
+            return text, found.message or None
+        return None, found.message or None
+
+    return resolve
+
+
 def _binding(
-    args: Any, selection: Selection, workspace: Path
+    args: Any, selection: Selection, workspace: Path, initial: str | None
 ) -> tuple[durable_tui.TerminalBinding, OrdinaryCatalog]:
     from pipy_harness.durable_product_api import (
         ToolCatalogNotBound,
@@ -373,15 +412,27 @@ def _binding(
 
     from .native.session_children import publish_startup
     from .ordinary_catalog import cli_catalog
-    from .ordinary_session_transition import named
+    from .ordinary_session_transition import configured, named
 
     settings = headless_durable._settings(args, workspace, "interactive")
+    _apply_theme(settings)
     profile = headless_durable.headless_profile(args, workspace, settings)
     # DE44i, DE44l: the ordinary catalog under stored stops, bound before
     # the terminal paints so its refusals are status 2; ``run_if_durable``
     # closes its extensions and MCP servers after the terminal session.
     notices = _Notices()
     catalog = cli_catalog(args, settings, workspace, _NEXT, notify=notices)
+    try:
+        # DE44m: the start's prompt, budget and resources.
+        start = headless_durable.start_composer(args, workspace, settings)(
+            catalog, profile
+        )
+        resource = _resource_line(start.resources)
+        if initial is not None:
+            _refuse_initial(initial, resource)
+    except BaseException:
+        catalog.close()
+        raise
     tools, agent = catalog.tools, catalog.agent
     created = selection.action in ("new", "ephemeral")
 
@@ -390,32 +441,25 @@ def _binding(
         # DE39f: one content-free notice per report.
         on_report = report_sink(notice, None if agent is None else agent.registry)
         if selection.kind == "memory":
-            # Composed only for a new session: an existing store keeps the
-            # request template it was created with.
-            prompt = headless_durable._system_prompt(
-                args, workspace, profile, settings, catalog
-            )
             memory = await create_memory_product_session(
                 workspace=workspace,
                 profile=profile,
                 tools=tools,
-                system_prompt=prompt,
+                system_prompt=start.system_prompt,
                 on_report=on_report,
                 tool_stops=True,
                 agent=agent,
             )
+            await configured(memory, start)
             return await named(memory, args.session_name), None
         assert selection.path is not None
         binding = selection.binding
         if selection.action in ("new", "fork"):
-            prompt = headless_durable._system_prompt(
-                args, workspace, profile, settings, catalog
-            )
             await asyncio.to_thread(
                 publish_startup,
                 selection,
                 profile,
-                prompt,
+                start.system_prompt,
                 args.session_name,
                 tools,
                 agent,
@@ -436,6 +480,8 @@ def _binding(
             # A store bound with other tools, or with tools but without the
             # ordinary stops (the explicit SDK's).
             raise DurableCLIError("tools", exit_code=1) from None
+        # The start's prompt and budget, before any admission (DE44m).
+        await configured(product, start)
         return await named(
             product, args.session_name if selection.action == "open" else None
         ), None
@@ -450,6 +496,7 @@ def _binding(
         admit=_admit,
         outer_sessions=True,
         tools=tools,
+        resource=resource,
     ), catalog
 
 

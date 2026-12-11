@@ -14,18 +14,23 @@ Tools (DE44i, DE44l): the route binds the ordinary catalog
 (``ordinary_catalog.cli_catalog``: the built-in tools and the tools of the
 extensions and MCP servers the command line activates, narrowed by the tool
 flags and ``defaultTools``), and a store it creates keeps the ordinary
-loop's tool stops; a ``--tool-budget`` other than 50 refuses
-``tool_budget``. The extensions and MCP servers are closed when the server
-ends.
+loop's tool stops. The extensions and MCP servers are closed when the
+server ends.
+
+Settings and resources (DE44m): the route resolves its profile and start
+as the print route does (``headless_durable.headless_profile`` and
+``start_composer``): settings defaults for the provider and model,
+``--api-key``, ``--approve``/``--no-approve``, ``--models`` (the scope of
+``cycle_model``), the prompt flags, skills, prompt templates and themes,
+and ``--tool-budget``; the start's prompt and budget are stored when the
+store opens. A prompt, steer or follow-up expands a skill or prompt
+template ``/name`` as the ordinary RPC does.
 
 What the durable route cannot bind yet is refused by name before any store
-write (:class:`DurableOrdinaryUnsupported`, as the DE44c SDK refuses):
-a provider other than an explicit
-catalog ``--native-provider``/``--native-model``, ``--api-key``, system
-prompt flags, ``--no-context-files`` on an existing store, ``--approve`` and
-``--no-approve``, skill, prompt-template and theme flags, ``codemode`` in
-the tool selection, extensions with event hooks,
-``--models`` and an invalid ``--thinking``. Inputs whose text needs commands or file references answer
+write (:class:`DurableOrdinaryUnsupported`, as the DE44c SDK refuses): a
+provider and model that are not a catalog model, ``codemode`` in the tool
+selection, extensions with event hooks and an invalid ``--thinking``.
+Inputs that name an extension command or hold file references answer
 ``unsupported: <capability>``, unless their request ID is already
 committed (a resend is answered with its submission). Limits are listed in the DE44 work order.
 """
@@ -63,14 +68,11 @@ from pipy_harness.native.session_selection import (
     select_session,
     session_request,
 )
-from pipy_harness.product_durable import (
-    DurableOrdinaryUnsupported,
-    ordinary_system_prompt,
-    unbound_input,
-)
+from pipy_harness.product_durable import DurableOrdinaryUnsupported
 
 if TYPE_CHECKING:
     from pipy_harness.ordinary_catalog import OrdinaryCatalog
+    from pipy_harness.product_durable import OrdinaryStart
 
     from .native.durable.completed_values import CompletedSnapshot
     from .native.durable.reports import OnReport
@@ -127,52 +129,6 @@ def _refuse(capability: str, action: str, suffix: str) -> Never:
 # next action. Checked in this order before any store write.
 _UNBOUND: tuple[tuple[str, Callable[[Any, Selection], object], str], ...] = (
     (
-        "provider",
-        lambda a, _s: (
-            a.native_provider is None
-            or a.native_model is None
-            or a.native_provider == "fake"
-        ),
-        "pass --native-provider and --native-model of a catalog model "
-        "(settings defaults and the fake provider are not bound)",
-    ),
-    (
-        "api_key",
-        lambda a, _s: a.api_key is not None,
-        "configure the provider's auth instead (a runtime key cannot be "
-        "reconstructed for recovery)",
-    ),
-    (
-        "system_prompt",
-        lambda a, _s: a.system_prompt is not None or a.append_system_prompt,
-        "omit the system prompt flags",
-    ),
-    (
-        "context_files",
-        lambda a, s: a.no_context_files and s.action == "open",
-        "omit --no-context-files (an existing store keeps the request template "
-        "it was created with)",
-    ),
-    (
-        "no_skills",
-        lambda a, s: bool(getattr(a, "no_skills", False)) and s.action == "open",
-        "omit --no-skills (an existing store keeps the request template it "
-        "was created with)",
-    ),
-    (
-        "trust",
-        lambda a, _s: a.trust_override is not None,
-        "omit --approve/--no-approve (the provider profile reads project "
-        "settings under the saved or default trust)",
-    ),
-    (
-        "resources",
-        lambda a, _s: a.skills or a.prompt_templates or a.themes,
-        "omit skill, prompt-template and theme flags (skills and prompt "
-        "templates wait for DE36-DE38)",
-    ),
-    ("models", lambda a, _s: a.scoped_models is not None, "omit --models"),
-    (
         "thinking",
         lambda a, _s: a.thinking is not None and a.thinking not in THINKING_LEVELS,
         "pass a valid --thinking level",
@@ -211,7 +167,8 @@ def _catalog(
 ) -> OrdinaryCatalog:
     """The ordinary catalog (DE44i, DE44l) under the settings and project
     trust the ordinary RPC startup resolves (``defaultTools``,
-    ``extensions``, a global extension's ``project_trust`` decision)."""
+    ``extensions``, a global extension's ``project_trust`` decision,
+    ``--approve``/``--no-approve`` and ``--models``, DE44m)."""
     from pipy_harness import headless_durable
     from pipy_harness.ordinary_catalog import cli_catalog
 
@@ -222,9 +179,20 @@ def _catalog(
     return cli_catalog(args, settings, workspace, suffix, notify=notify)
 
 
-def _admit(content: str) -> str | None:
-    capability = unbound_input(content)
-    return None if capability is None else f"unsupported: {capability}"
+def _expander(
+    start: OrdinaryStart, suffix: str, notify: Callable[[str], None]
+) -> Callable[[str], tuple[str, str | None]]:
+    """An input's admitted text, or the RPC error a refusal answers
+    (``unsupported: <capability>``), DE44m."""
+    expand = start.expander(suffix, notify)
+
+    def admitted(content: str) -> tuple[str, str | None]:
+        try:
+            return expand(content), None
+        except DurableOrdinaryUnsupported as refused:
+            return content, f"unsupported: {refused.capability}"
+
+    return admitted
 
 
 def run_if_durable(
@@ -248,8 +216,6 @@ def run_if_durable(
             '{"type":"prompt","message":"..."} command on stdin'
         )
     errors = sys.stderr if error_stream is None else error_stream
-    load_context_files = not args.no_context_files
-    no_skills = bool(getattr(args, "no_skills", False))
 
     def notice(line: str) -> None:
         errors.write(f"pipy: {line}\n")
@@ -265,8 +231,6 @@ def run_if_durable(
             command,
             catalog,
             notice,
-            load_context_files,
-            no_skills,
             stdin=stdin,
             stdout_buffer=stdout_buffer,
             errors=errors,
@@ -281,61 +245,50 @@ def _serve(
     command: DurableCommand,
     catalog: OrdinaryCatalog,
     notice: Callable[[str], None],
-    load_context_files: bool,
-    no_skills: bool,
     *,
     stdin: TextIO | None,
     stdout_buffer: BinaryIO | None,
     errors: TextIO,
 ) -> int:
+    from pipy_harness import headless_durable
+
     tools, agent = catalog.tools, catalog.agent
     # DE39f: each report is one content-free line among the diagnostics.
     on_report = report_sink(notice, None if agent is None else agent.registry)
+    settings = catalog.settings
+    assert settings is not None
+    workspace = selection.workspace.resolve()
+    # DE44m: the ordinary startup resolution (settings defaults, thinking,
+    # retry, ``--api-key``) under the settings the catalog was bound under,
+    # and the start's prompt, budget and resources.
+    profile = headless_durable.headless_profile(args, workspace, settings)
+    start = headless_durable.start_composer(args, workspace, settings)(catalog, profile)
+    suffix = _OPEN if selection.action == "open" else _CREATE
 
     async def open_product() -> DurableProductSession:
-        # Imported lazily: the provider catalog is only built for a run.
-        from pipy_harness import durable_cli
-
         from .native.session_children import publish_startup
-        from .ordinary_session_transition import named
+        from .ordinary_session_transition import configured, named
 
-        # The settings the catalog was bound under: one trust decision.
-        profile = durable_cli.build_profile(command, catalog.settings)
-        workspace = selection.workspace
         if selection.kind == "memory":
             memory = await create_memory_product_session(
                 workspace=workspace,
                 profile=profile,
                 tools=tools,
-                system_prompt=ordinary_system_prompt(
-                    workspace,
-                    profile,
-                    load_context_files,
-                    tools=tools,
-                    no_skills=no_skills,
-                    declared=catalog.declared,
-                ),
+                system_prompt=start.system_prompt,
                 on_report=on_report,
                 tool_stops=True,
                 agent=agent,
             )
+            await configured(memory, start)
             return await named(memory, args.session_name)
         assert selection.path is not None
         binding = selection.binding
         if selection.action in ("new", "fork"):
-            prompt = ordinary_system_prompt(
-                workspace,
-                profile,
-                load_context_files,
-                tools=tools,
-                no_skills=no_skills,
-                declared=catalog.declared,
-            )
             await asyncio.to_thread(
                 publish_startup,
                 selection,
                 profile,
-                prompt,
+                start.system_prompt,
                 args.session_name,
                 tools,
                 agent,
@@ -352,6 +305,8 @@ def _serve(
                 expected_binding=binding,
                 require_bound_tools=True,
             )
+            # The start's prompt and budget, before any admission (DE44m).
+            await configured(product, start)
             return await named(
                 product, args.session_name if selection.action == "open" else None
             )
@@ -367,9 +322,9 @@ def _serve(
         stdin=sys.stdin if stdin is None else stdin,
         stdout_buffer=sys.stdout.buffer if stdout_buffer is None else stdout_buffer,
         error_stream=errors,
-        models=CatalogModels(command),
+        models=CatalogModels(command, args, settings),
         session_id=selection.session_id,
-        admit=_admit,
+        expand=_expander(start, suffix, notice),
     )
     server.on_report = on_report
     server.tools = tools

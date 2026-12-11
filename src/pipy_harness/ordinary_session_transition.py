@@ -33,6 +33,7 @@ from .native.session_discovery import _named_id
 
 if TYPE_CHECKING:
     from .durable_tui_tree import ForkChoice
+    from .product_durable import OrdinaryStart
 
 Operation = Literal["fork", "clone", "switch", "new"]
 
@@ -193,6 +194,21 @@ async def named(
         except BaseException:
             await product.close()
             raise
+    return product
+
+
+async def configured(
+    product: DurableProductSession, start: OrdinaryStart
+) -> DurableProductSession:
+    """Store an ordinary start's system prompt and tool budget before any
+    admission (DE44m); a refusal closes the product."""
+    try:
+        await product.configure(
+            system_prompt=start.system_prompt, tool_budget=start.tool_budget
+        )
+    except BaseException:
+        await product.close()
+        raise
     return product
 
 

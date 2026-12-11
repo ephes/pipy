@@ -96,6 +96,18 @@ class HostAgent:
     _manager: McpManager | None = None
     _runtime: _ExtensionRuntime | None = None
     _lock: threading.Lock = field(default_factory=threading.Lock)
+    # Whether the built-in MCP (and its ``/mcp`` command) is on (DE44m).
+    _mcp_on: bool = False
+
+    def command_names(self) -> frozenset[str]:
+        """The names of the activated extensions' commands and, with MCP on,
+        ``mcp``, which a durable host does not run (DE44m: a prompt naming one
+        refuses)."""
+        runtime = self._runtime
+        names = set() if runtime is None else set(runtime.commands)
+        if self._mcp_on:
+            names.add("mcp")
+        return frozenset(names)
 
     def close(self) -> None:
         """Stop the MCP servers and dispose the extensions; once."""
@@ -174,9 +186,10 @@ def open_host_agent(
             fresh = _fresh(tools, taken)
             if fresh:
                 groups.append((name, fresh))
+        host._mcp_on = _mcp_enabled(settings, resources, mcp)
         manager, ports, exposures = (
             _mcp(workspace, settings, runtime, mcp_options, stream)
-            if _mcp_enabled(settings, resources, mcp)
+            if host._mcp_on
             else (None, {}, {})
         )
         host._manager = manager

@@ -14,7 +14,6 @@ import pytest
 
 from pipy_harness import durable_tui
 from pipy_harness.durable_tui import (
-    COMMANDS_UNAVAILABLE,
     compact_instructions,
     compaction_notice,
 )
@@ -81,6 +80,11 @@ class _Session:
     def hotkey(self, marker: str) -> None:
         self.calls.append(("hotkey", marker))
 
+    def command_line(self, text: str) -> None:
+        # DE44m: other ``/`` and ``!`` lines go to the session, which runs a
+        # skill or template and otherwise shows COMMANDS_UNAVAILABLE.
+        self.calls.append(("command_line", text))
+
 
 def test_prompts_route_compact_and_keep_other_commands_refused() -> None:
     session = _Session()
@@ -89,8 +93,8 @@ def test_prompts_route_compact_and_keep_other_commands_refused() -> None:
     assert session.calls == [
         ("compact", None),
         ("compact", "keep it"),
-        ("notice", COMMANDS_UNAVAILABLE),
-        ("notice", COMMANDS_UNAVAILABLE),
+        ("command_line", "/settings"),
+        ("command_line", "!ls"),
         ("prompt", "hello"),
     ]
 

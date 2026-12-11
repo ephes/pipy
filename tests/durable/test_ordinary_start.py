@@ -1,0 +1,834 @@
+"""DE44m: settings and resources on the ordinary durable routes.
+
+Under ``PIPY_DURABLE_DEFAULT=1`` every ordinary route (print, JSON, RPC, the
+ordinary SDK and the terminal) resolves a start as the ordinary session
+does and stores it at the boundary, before its input is admitted (Pi
+``configure`` with ``instructions`` and ``maxTurns``):
+
+* the system prompt is composed at every start (``--system-prompt``,
+  ``--append-system-prompt``, ``--no-context-files``, ``--no-skills``,
+  ``--skill``, the settings and trust of that start); a continued store
+  takes it, and a run keeps the prompt it was seeded with;
+* ``--tool-budget`` is the store's budget from that start on;
+* skill commands, prompt templates and custom commands in a prompt are
+  expanded and the expansion is the admitted input; an extension command
+  refuses ``commands``;
+* ``--api-key`` is the starting model's runtime key (never stored);
+* RPC takes its provider from the settings' defaults, ``--approve`` and
+  ``--models``; the SDK takes ``settings`` and every resource option.
+
+SQLite evidence comes from fresh processes: a print writer SIGKILLed after
+its start was stored, and one SIGKILLed after a run seeded with another
+prompt was admitted, recovered by JSON in another process.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import signal
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+from generation_support import SPEC, Wire
+from sqlite_child_support import Child
+from test_ordinary_sdk import Recording, record_requests
+from test_ordinary_tool_stops import Script
+
+from pipy_harness import cli, headless_durable, sdk
+from pipy_harness.native.agent.messages import AgentUserMessage
+from pipy_harness.native.durable.canonical_codec import decode_canonical
+from pipy_harness.native.resource_loading import RuntimeResourceOptions
+from pipy_harness.native.settings import SettingsManager
+from pipy_harness.product_durable import DurableOrdinaryUnsupported
+
+ENV = "PIPY_DURABLE_DEFAULT"
+BASE = ["--no-tools", "-ne"]
+SUPPORT = str(Path(__file__).parent)
+
+
+@pytest.fixture(autouse=True)
+def isolated(tmp_path, monkeypatch):
+    for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME"):
+        monkeypatch.setenv(name, str(tmp_path / name))
+    monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", str(tmp_path / "locks"))
+    monkeypatch.setenv("PIPY_NATIVE_SESSIONS_ROOT", str(tmp_path / "sessions"))
+    monkeypatch.delenv(ENV, raising=False)
+    monkeypatch.delenv("PI_SESSION_DIR", raising=False)
+    monkeypatch.delenv("PIPY_THEME", raising=False)
+
+
+@pytest.fixture
+def workspace(tmp_path):
+    path = tmp_path / "work"
+    path.mkdir()
+    return path
+
+
+def profile(root, wire, key="fixture-key"):
+    return sdk.DurableProviderProfile(
+        SPEC,
+        auth_path=root / "auth" / "auth.json",
+        env={},
+        runtime_api_key=key,
+        http_client=wire,
+    )
+
+
+@pytest.fixture
+def wire(tmp_path, monkeypatch):
+    """Offline injection: the profile the ordinary start resolves; the
+    arguments it was resolved from are kept."""
+    value = Wire()
+    value.args = []
+
+    def resolve(args, *_rest, **_kwargs):
+        value.args.append(args)
+        return profile(tmp_path, value)
+
+    monkeypatch.setattr(headless_durable, "headless_profile", resolve)
+    return value
+
+
+class Stdin(io.StringIO):
+    tty = False
+
+    def isatty(self):
+        return self.tty
+
+
+class Streams:
+    def __init__(self, monkeypatch, tty=False):
+        self.out = io.BytesIO()
+        self.err = io.StringIO()
+        stdout = io.TextIOWrapper(self.out, encoding="utf-8", write_through=True)
+        monkeypatch.setattr("sys.stdout", stdout)
+        monkeypatch.setattr("sys.stderr", self.err)
+        stdin = Stdin("")
+        stdin.tty = tty
+        monkeypatch.setattr("sys.stdin", stdin)
+
+    @property
+    def stdout(self):
+        return self.out.getvalue().decode("utf-8")
+
+    @property
+    def stderr(self):
+        return self.err.getvalue()
+
+
+def run(monkeypatch, workspace, *argv, tty=False):
+    streams = Streams(monkeypatch, tty)
+    code = cli.main([*argv, "--cwd", str(workspace)])
+    return code, streams
+
+
+def stores(root):
+    return sorted(p for p in root.rglob("*.sqlite") if p.name != "effects.sqlite")
+
+
+def session_files(root):
+    return sorted(
+        p.relative_to(root).as_posix()
+        for p in root.rglob("*")
+        if p.suffix in (".sqlite", ".jsonl") and p.name != "effects.sqlite"
+    )
+
+
+def header(store, workspace):
+    """The store's binding header, read by an independent owner."""
+    with sdk.open_durable_sync_session(store, workspace=workspace) as session:
+        return session._product._header()
+
+
+def stored_prompt(value):
+    return decode_canonical(value["template"]).request.system_prompt
+
+
+def stops(store):
+    from pipy_harness.native.durable import tool_stops
+    from pipy_harness.native.durable.sqlite import open_sqlite_storage
+
+    storage = open_sqlite_storage(str(store), mode="open")
+    try:
+        return tool_stops.stored(storage)
+    finally:
+        storage.close()
+
+
+def user_text(request):
+    return request.messages[-1].content.value
+
+
+def _skill(tmp_path):
+    skills = tmp_path / "PIPY_CONFIG_HOME" / "skills"
+    skills.mkdir(parents=True)
+    (skills / "lint.md").write_text(
+        "---\nname: lint\ndescription: Lint the code\n---\nRun the linter.\n"
+    )
+
+
+def _template(tmp_path) -> Path:
+    path = tmp_path / "greet.md"
+    path.write_text("---\ndescription: Greet\n---\nHello $1, from the template.\n")
+    return path
+
+
+# -- the system prompt of each start ---------------------------------------------
+
+
+FLAGS = {
+    "system_prompt": ["--system-prompt", "Other preamble."],
+    "append_system_prompt": ["--append-system-prompt", "More rules."],
+    "no_context_files": ["--no-context-files"],
+    "no_skills": ["--no-skills"],
+    "skill": ["--skill", "SKILL"],
+}
+
+
+@pytest.mark.parametrize("flag", sorted(FLAGS))
+def test_continuing_a_store_takes_the_starts_system_prompt(
+    tmp_path, workspace, monkeypatch, wire, flag
+):
+    """The ordinary session composes its prompt at every start, so a store
+    continued with prompt flags sends the prompt a new session with them
+    sends (here: Memory), and a start without them sends the default again.
+    Each run keeps the template it was seeded from (``bindings``)."""
+    monkeypatch.setenv(ENV, "1")
+    _skill(tmp_path)
+    (workspace / "AGENTS.md").write_text("Project rules: be brief.\n")
+    extra = tmp_path / "extra"
+    extra.mkdir()
+    (extra / "fmt.md").write_text(
+        "---\nname: fmt\ndescription: Format the code\n---\nRun the formatter.\n"
+    )
+    flags = [str(extra / "fmt.md") if f == "SKILL" else f for f in FLAGS[flag]]
+    seen = record_requests(monkeypatch)
+    # With tools: the prompt lists the skills the read tool can load.
+    base = ["-ne"]
+    assert run(monkeypatch, workspace, "-p", *base, "first")[0] == 0
+    code, streams = run(monkeypatch, workspace, "-p", "-c", *base, *flags, "second")
+    assert code == 0, streams.stderr
+    assert run(monkeypatch, workspace, "-p", "-c", *base, "third")[0] == 0
+    (store,) = stores(tmp_path)
+    code, streams = run(
+        monkeypatch, workspace, "-p", "--no-session", *base, *flags, "x"
+    )
+    assert code == 0, streams.stderr
+    default, changed, again, memory = (r.system_prompt for r in seen)
+    assert changed == memory and changed != default and again == default
+    assert [user_text(r) for r in seen] == ["first", "second", "third", "x"]
+    # Reopened twice by independent owners: each run kept its template and
+    # nothing runs again.
+    for _ in range(2):
+        value = header(store, workspace)
+        assert stored_prompt(value) == default
+        assert [stored_prompt(b) for b in value["bindings"]] == [default, changed]
+        assert len(seen) == 4 and len(wire.calls) == 4
+
+
+def test_reopening_with_the_same_start_writes_nothing(
+    tmp_path, workspace, monkeypatch, wire
+):
+    monkeypatch.setenv(ENV, "1")
+    assert run(monkeypatch, workspace, "-p", *BASE, "first")[0] == 0
+    (store,) = stores(tmp_path)
+    assert run(monkeypatch, workspace, "-p", "-c", *BASE, "second")[0] == 0
+    assert "bindings" not in header(store, workspace)
+
+
+def test_the_print_route_reads_the_project_prompt_under_its_trust(
+    tmp_path, workspace, monkeypatch, wire
+):
+    """``--approve`` admits the project's ``.pipy/APPEND_SYSTEM.md`` as the
+    ordinary start does; continuing without it leaves it out again."""
+    monkeypatch.setenv(ENV, "1")
+    (workspace / ".pipy").mkdir()
+    (workspace / ".pipy" / "APPEND_SYSTEM.md").write_text("Project addendum.\n")
+    seen = record_requests(monkeypatch)
+    assert run(monkeypatch, workspace, "-p", *BASE, "--approve", "a")[0] == 0
+    assert run(monkeypatch, workspace, "-p", "-c", *BASE, "--no-approve", "b")[0] == 0
+    assert "Project addendum." in seen[0].system_prompt
+    assert "Project addendum." not in seen[1].system_prompt
+
+
+def test_a_migrated_store_takes_the_starts_prompt_and_reverses(
+    tmp_path, workspace, monkeypatch, wire
+):
+    """A migrated session keeps its staged template until a start stores
+    another; the reverse export carries the later writes as before."""
+    from test_legacy_seed import migrate
+
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import AgentAssistantMessage
+    from pipy_harness.native.session_migration import reverse_migration
+    from pipy_harness.native.session_tree import MessageEntry, NativeSessionTree
+
+    monkeypatch.setenv(ENV, "1")
+    tree = NativeSessionTree.create(workspace)
+    tree.append_message(AgentUserMessage(ProductContent("legacy question")))
+    tree.append_message(AgentAssistantMessage(ProductContent("legacy answer")))
+    tree.close_writer()
+    assert tree.path is not None
+    (tmp_path / "stores").mkdir(mode=0o700)
+    store = migrate(tmp_path, tree.path, workspace, prompt="Migrated preamble.")
+    assert stored_prompt(header(store, workspace)) == "Migrated preamble."
+    flags = ["--system-prompt", "Other preamble."]
+    code, streams = run(
+        monkeypatch,
+        workspace,
+        "-p",
+        "--session",
+        str(tree.path),
+        *BASE,
+        *flags,
+        "after",
+    )
+    assert (code, streams.stdout) == (0, "done\n"), streams.stderr
+    system = wire.calls[0][1]["body"]["messages"][0]
+    assert system["role"] == "system"
+    assert "Other preamble." in system["content"]
+    assert "Migrated preamble." not in system["content"]
+    assert "Other preamble." in stored_prompt(header(store, workspace))
+    reverse_migration(tree.path, store, workspace=workspace)
+    reopened = NativeSessionTree.open(tree.path, persist=False)
+    texts = [
+        cast(Any, e.message).content.value
+        for e in reopened.get_branch()
+        if isinstance(e, MessageEntry)
+    ]
+    assert texts == ["legacy question", "legacy answer", "after", "done"]
+
+
+# -- the tool budget of each start ---------------------------------------------------
+
+
+def _budget_wire(tmp_path, monkeypatch, *rounds):
+    value = Script(*rounds)
+    monkeypatch.setattr(
+        headless_durable,
+        "headless_profile",
+        lambda *_a, **_k: profile(tmp_path, value),
+    )
+    return value
+
+
+def _exhausted(wire, request):
+    return any(
+        "tool budget exhausted (limit 1)" in str(m.get("content"))
+        for m in wire.calls[request][1]["body"]["messages"]
+        if m["role"] == "tool"
+    )
+
+
+@pytest.mark.parametrize("flags", [[], ["--no-session"]], ids=["sqlite", "memory"])
+def test_the_tool_budget_is_the_starts(tmp_path, workspace, monkeypatch, flags):
+    monkeypatch.setenv(ENV, "1")
+    (workspace / "a.txt").write_text("a\n")
+    calls = (("ls", '{"path": "."}'), ("ls", '{"path": "."}'))
+    wire = _budget_wire(tmp_path, monkeypatch, calls, ())
+    code, streams = run(
+        monkeypatch, workspace, "-p", "-ne", *flags, "--tool-budget", "1", "go"
+    )
+    assert code == 0, streams.stderr
+    # The second call of the round is over the budget of 1.
+    assert _exhausted(wire, 1)
+    if flags:
+        return
+    (store,) = stores(tmp_path)
+    assert stops(store) == {"budget": 1, "malformed": 3}
+    _budget_wire(tmp_path, monkeypatch)
+    for budget, expected in (("7", 7), (None, 50)):
+        extra = [] if budget is None else ["--tool-budget", budget]
+        code, streams = run(monkeypatch, workspace, "-p", "-c", "-ne", *extra, "x")
+        assert code == 0, streams.stderr
+        assert stops(store) == {"budget": expected, "malformed": 3}
+
+
+# -- commands in a prompt -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("mode", [["-p"], ["--mode", "json"]], ids=["print", "json"])
+@pytest.mark.parametrize("flags", [[], ["--no-session"]], ids=["sqlite", "memory"])
+def test_skill_and_template_commands_expand_into_the_input(
+    tmp_path, workspace, monkeypatch, wire, mode, flags
+):
+    from pipy_harness.native.resources import dispatch_resource_command
+    from pipy_harness.product_durable import ordinary_resources
+
+    monkeypatch.setenv(ENV, "1")
+    _skill(tmp_path)
+    template = _template(tmp_path)
+    seen = record_requests(monkeypatch)
+    argv = [*mode, *BASE, *flags, "--prompt-template", str(template)]
+    code, streams = run(monkeypatch, workspace, *argv, "/greet Bob")
+    assert code == 0, streams.stderr
+    assert user_text(seen[0]) == "Hello Bob, from the template.\n"
+    assert "ran prompt template 'greet'" in streams.stderr
+    if flags:
+        return
+    resources = ordinary_resources(
+        workspace, SettingsManager.for_workspace(workspace, project_trusted=False), None
+    )
+    skill = dispatch_resource_command("/skill:lint now", resources, prompt=True)
+    assert skill is not None and skill.is_run
+    code, streams = run(monkeypatch, workspace, *mode, "-c", *BASE, "/skill:lint now")
+    assert code == 0, streams.stderr
+    assert user_text(seen[1]) == skill.provider_text
+    assert "Run the linter." in user_text(seen[1])
+    # Any other ``/name`` is the prompt as it stands (Pi ``prompt``).
+    code, streams = run(monkeypatch, workspace, *mode, "-c", *BASE, "/compact now")
+    assert code == 0, streams.stderr
+    assert user_text(seen[2]) == "/compact now"
+    (store,) = stores(tmp_path)
+    with sdk.open_durable_sync_session(store, workspace=workspace) as session:
+        users = [
+            m.decode().content.value
+            for m in session.completed().messages
+            if type(m.decode()) is AgentUserMessage
+        ]
+    assert users == [
+        "Hello Bob, from the template.\n",
+        skill.provider_text,
+        "/compact now",
+    ]
+
+
+def _command_extension(tmp_path):
+    extensions = tmp_path / "PIPY_CONFIG_HOME" / "extensions"
+    extensions.mkdir(parents=True)
+    (extensions / "hello.py").write_text(
+        "def activate(api):\n"
+        "    api.register_command('hello', 'Say hi', lambda ctx, args: None)\n"
+    )
+
+
+def test_an_extension_command_refuses_before_any_file(
+    tmp_path, workspace, monkeypatch, wire
+):
+    monkeypatch.setenv(ENV, "1")
+    _command_extension(tmp_path)
+    code, streams = run(monkeypatch, workspace, "-p", "--no-tools", "/hello there")
+    assert code == 2 and "commands is not supported" in streams.stderr
+    assert session_files(tmp_path) == [] and wire.calls == []
+
+
+def test_file_references_still_refuse(tmp_path, workspace, monkeypatch, wire):
+    monkeypatch.setenv(ENV, "1")
+    (workspace / "notes.txt").write_text("private")
+    code, streams = run(monkeypatch, workspace, "-p", *BASE, "read @notes.txt")
+    assert code == 2 and "file_references is not supported" in streams.stderr
+    assert session_files(tmp_path) == [] and wire.calls == []
+
+
+# -- the runtime API key ------------------------------------------------------------
+
+
+def test_api_key_reaches_the_start(tmp_path, workspace, monkeypatch, wire):
+    monkeypatch.setenv(ENV, "1")
+    code, streams = run(monkeypatch, workspace, "-p", *BASE, "--api-key", "k-1", "x")
+    assert code == 0, streams.stderr
+    assert [a.api_key for a in wire.args] == ["k-1"]
+
+
+def test_the_start_profile_carries_the_runtime_key(tmp_path, workspace):
+    """``headless_profile`` gives ``--api-key`` to the starting model as its
+    runtime key; a prepared generation saves only that one was given."""
+    from types import SimpleNamespace
+
+    from pipy_harness.native.catalog_state import ProviderCatalogState
+
+    spec = next(
+        s for s in ProviderCatalogState(env={}).catalog.get_all() if s.api != "fake"
+    )
+    args = SimpleNamespace(
+        native_provider=spec.provider_name,
+        native_model=spec.model_id,
+        thinking=None,
+        api_key="k-2",
+    )
+    settings = SettingsManager.for_workspace(workspace, project_trusted=False)
+    found = headless_durable.headless_profile(args, workspace, settings)
+    assert found._driver.runtime_api_key == "k-2"
+    args.api_key = None
+    assert (
+        headless_durable.headless_profile(
+            args, workspace, settings
+        )._driver.runtime_api_key
+        is None
+    )
+
+
+# -- the ordinary SDK -----------------------------------------------------------------
+
+
+def test_the_sdk_takes_settings_and_resources_as_the_ordinary_sdk(
+    tmp_path, workspace, monkeypatch
+):
+    """The same settings and resource options give the durable SDK the
+    ordinary SDK's system prompt, and a prompt template its expansion."""
+    _skill(tmp_path)
+    template = _template(tmp_path)
+    (workspace / ".pipy").mkdir()
+    (workspace / ".pipy" / "APPEND_SYSTEM.md").write_text("Project addendum.\n")
+    resources = RuntimeResourceOptions(prompt_template_paths=(template,))
+
+    def settings():
+        return SettingsManager.for_workspace(workspace, project_trusted=True)
+
+    ordinary = Recording()
+    with sdk.create_product_session(
+        workspace=workspace,
+        provider=ordinary,
+        tools={},
+        settings=settings(),
+        resources=resources,
+        load_context_files=False,
+    ) as session:
+        session.submit("/greet Ann")
+    [expected] = ordinary.requests
+
+    monkeypatch.setenv(ENV, "1")
+    seen = record_requests(monkeypatch)
+    with sdk.create_product_session(
+        workspace=workspace,
+        provider=profile(tmp_path, Wire()),
+        tools={},
+        settings=settings(),
+        resources=resources,
+        load_context_files=False,
+    ) as session:
+        result = session.submit("/greet Ann")
+    assert seen[0].system_prompt == expected.system_prompt
+    assert "Project addendum." in seen[0].system_prompt
+    assert (
+        user_text(seen[0]) == expected.user_prompt == "Hello Ann, from the template.\n"
+    )
+    assert result.messages[0].content.value == "Hello Ann, from the template.\n"
+
+
+def test_the_sdk_opens_a_store_with_its_start(tmp_path, workspace, monkeypatch, wire):
+    """``open_product_session`` composes the prompt from its own arguments
+    and stores it before the first input, as an ordinary open does."""
+    monkeypatch.setenv(ENV, "1")
+    seen = record_requests(monkeypatch)
+    assert run(monkeypatch, workspace, "-p", *BASE, "first")[0] == 0
+    (store,) = stores(tmp_path)
+    (workspace / ".pipy").mkdir()
+    (workspace / ".pipy" / "APPEND_SYSTEM.md").write_text("Project addendum.\n")
+    with sdk.open_product_session(
+        workspace=workspace,
+        session_path=store,
+        provider=profile(tmp_path, wire),
+        tools={},
+        settings=SettingsManager.for_workspace(workspace, project_trusted=True),
+    ) as session:
+        session.submit("second")
+    assert "Project addendum." not in seen[0].system_prompt
+    assert "Project addendum." in seen[1].system_prompt
+    with pytest.raises(DurableOrdinaryUnsupported) as refused:
+        with sdk.open_product_session(
+            workspace=workspace,
+            session_path=store,
+            provider=profile(tmp_path, wire),
+            tools={},
+        ) as session:
+            session.submit("see @notes.txt")
+    assert refused.value.capability == "file_references"
+    assert len(seen) == 2
+
+
+# -- RPC ------------------------------------------------------------------------------
+
+
+def _rpc(root, *argv):
+    from test_ordinary_rpc import Ordinary
+
+    return Ordinary(root, "--mode", "rpc", *argv)
+
+
+def test_rpc_takes_its_start_from_the_ordinary_resolution(tmp_path, monkeypatch, wire):
+    """Without provider flags (the settings' defaults), with ``--approve``,
+    ``--models``, system prompt, skill and template flags: the route serves,
+    composes the ordinary prompt and expands the template."""
+    from test_ordinary_rpc import ask, ends
+
+    monkeypatch.setenv(ENV, "1")
+    config = tmp_path / "PIPY_CONFIG_HOME"
+    config.mkdir(parents=True, exist_ok=True)
+    (config / "settings.json").write_text(
+        json.dumps({"defaultProvider": "openai", "defaultModel": "gpt-test"})
+    )
+    _skill(tmp_path)
+    template = _template(tmp_path)
+    seen = record_requests(monkeypatch)
+    argv = (
+        "--no-tools",
+        "-ne",
+        "--approve",
+        "--models",
+        "openai/*",
+        "--append-system-prompt",
+        "RPC rules.",
+        "--prompt-template",
+        str(template),
+    )
+    rpc = _rpc(tmp_path, *argv)
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "/greet Cy"})[
+            "success"
+        ]
+        rpc.until(ends(1))
+        messages = ask(rpc, {"id": "m", "type": "get_messages"})["data"]["messages"]
+    finally:
+        assert rpc.close() == 0
+    assert messages[0]["content"][0]["text"] == "Hello Cy, from the template.\n"
+    assert "RPC rules." in seen[0].system_prompt
+    (args,) = wire.args
+    assert args.native_provider is None and args.trust_override is True
+
+
+def test_rpc_continues_a_store_with_its_starts_prompt(tmp_path, monkeypatch, wire):
+    from test_ordinary_rpc import ask, ends
+
+    monkeypatch.setenv(ENV, "1")
+    seen = record_requests(monkeypatch)
+    for number, flags in enumerate(((), ("-c", "--system-prompt", "RPC preamble."))):
+        rpc = _rpc(tmp_path, "--no-tools", "-ne", *flags)
+        try:
+            # A committed request ID is a resend: each input gets its own.
+            ask_id = f"p{number}"
+            assert ask(rpc, {"id": ask_id, "type": "prompt", "message": "go"})[
+                "success"
+            ]
+            rpc.until(ends(1))
+        finally:
+            assert rpc.close() == 0
+    assert "RPC preamble." not in seen[0].system_prompt
+    assert seen[1].system_prompt.startswith("RPC preamble.")
+    assert len(stores(tmp_path)) == 1
+
+
+def test_rpc_cycles_the_scoped_models(tmp_path, workspace):
+    """``cycle_model`` cycles the models ``enabledModels`` (``--models``)
+    keeps and says so, as the ordinary ``cycle_model``."""
+    from types import SimpleNamespace
+
+    from pipy_harness.durable_rpc_settings import CatalogModels
+
+    settings = SettingsManager.for_workspace(workspace, project_trusted=False)
+    models = CatalogModels(
+        SimpleNamespace(workspace=workspace), SimpleNamespace(), settings
+    )
+    specs = [
+        SimpleNamespace(provider_name="a", model_id="one"),
+        SimpleNamespace(provider_name="a", model_id="two"),
+        SimpleNamespace(provider_name="b", model_id="three"),
+    ]
+    models._catalog = SimpleNamespace(get_available=lambda: specs)
+    assert models.available() == [("a", "one"), ("a", "two"), ("b", "three")]
+    assert models.scoped is False
+    scoped = SettingsManager.for_workspace(
+        workspace, project_trusted=False, overrides={"enabledModels": ["a/*"]}
+    )
+    models._settings = scoped
+    assert models.available() == [("a", "one"), ("a", "two")]
+    assert models.scoped is True
+
+
+# -- the terminal ---------------------------------------------------------------------
+
+
+def test_the_terminal_expands_typed_resource_commands(tmp_path, workspace):
+    """After the terminal's own commands, a typed skill, template or custom
+    command is sent as its expansion; other ``/`` lines are not sent."""
+    from pipy_harness import durable_tui, tui_durable
+    from pipy_harness.product_durable import ordinary_resources
+
+    template = _template(tmp_path)
+    resources = ordinary_resources(
+        workspace,
+        SettingsManager.for_workspace(workspace, project_trusted=False),
+        RuntimeResourceOptions(prompt_template_paths=(template,)),
+    )
+    resolve = tui_durable._resource_line(resources)
+
+    class Session:
+        def __init__(self):
+            self.sent, self.notices = [], []
+            self._outer_sessions = True
+            self._binding = type("B", (), {"resource": staticmethod(resolve)})()
+            self._transcript = type(
+                "T", (), {"add_notice": lambda _s, text: self.notices.append(text)}
+            )()
+
+        command_line = durable_tui.DurableTerminalSession.command_line
+
+        def prompt(self, text, *, expanded=False):
+            self.sent.append((text, expanded))
+
+        def notice(self, text):
+            self.notices.append(text)
+
+    session = Session()
+    durable_tui._dispatch(session, "/greet Dee")
+    durable_tui._dispatch(session, "/model")
+    durable_tui._dispatch(session, "!ls")
+    assert session.sent == [("Hello Dee, from the template.\n", True)]
+    assert session.notices[0] == "pipy: ran prompt template 'greet'."
+    assert session.notices[1:] == [durable_tui.COMMANDS_UNAVAILABLE] * 2
+
+
+def test_the_terminal_stores_its_start_and_takes_its_flags(
+    tmp_path, workspace, monkeypatch, wire
+):
+    """The terminal route takes ``--prompt-template`` and the prompt flags
+    and stores its start when it opens a store; a positional template
+    prompt is accepted, any other ``/`` line still refuses."""
+    import asyncio
+
+    from pipy_harness import durable_tui, tui_durable
+
+    monkeypatch.setenv(ENV, "1")
+    assert run(monkeypatch, workspace, "-p", *BASE, "first")[0] == 0
+    (store,) = stores(tmp_path)
+    template = _template(tmp_path)
+    driven = []
+
+    def drive(binding, *, initial=None, failure=None):
+        async def open_and_close():
+            product, _host = await binding.open(lambda _line: None)
+            await product.close()
+
+        asyncio.run(asyncio.wait_for(open_and_close(), 30))
+        driven.append((binding, initial))
+        return 0
+
+    monkeypatch.setattr(tui_durable, "_terminal", lambda: True)
+    monkeypatch.setattr(cli, "_startup_stdin_is_tty", lambda: True)
+    monkeypatch.setattr(tui_durable, "_stderr_is_tty", lambda: True)
+    monkeypatch.setattr(durable_tui, "run_terminal", drive)
+    argv = [
+        "-c",
+        *BASE,
+        "--append-system-prompt",
+        "Terminal rules.",
+        "--prompt-template",
+        str(template),
+        "--tool-budget",
+        "4",
+        "/greet Eve",
+    ]
+    code, streams = run(monkeypatch, workspace, *argv, tty=True)
+    assert code == 0, streams.stderr
+    ((binding, initial),) = driven
+    assert initial == "/greet Eve"
+    assert binding.resource("/greet Eve")[0] == "Hello Eve, from the template.\n"
+    value = header(store, workspace)
+    assert "Terminal rules." in stored_prompt(value)
+    assert stops(store) == {"budget": 4, "malformed": 3}
+    _command_extension(tmp_path)
+    code, streams = run(monkeypatch, workspace, "-c", "--no-tools", "/hello", tty=True)
+    assert code == 2 and "commands is not supported" in streams.stderr
+
+
+# -- cuts where the start is stored --------------------------------------------------
+
+
+PRINT_PROGRAM = r"""
+import os
+from pathlib import Path
+sys.path.insert(0,sys.argv[2])
+root=Path(sys.argv[1]);cut=sys.argv[3]
+for name in ('HOME','PIPY_AUTH_DIR','PIPY_CONFIG_HOME','XDG_STATE_HOME'):
+    os.environ[name]=str(root/name)
+os.environ['PIPY_NATIVE_WRITER_LOCK_DIR']=str(root/'locks')
+os.environ['PIPY_NATIVE_SESSIONS_ROOT']=str(root/'sessions')
+os.environ['PIPY_DURABLE_DEFAULT']='1'
+from contextlib import redirect_stdout
+from generation_support import SPEC
+from tool_support import CountedWire,counts
+from pipy_harness import cli,headless_durable,sdk
+from pipy_harness.durable_sync_api import DurableSyncSession
+from pipy_harness.native.durable import sqlite
+event_stream=sys.stdout
+def say(event,**fields):
+    event_stream.write(json.dumps({'event':event,'pid':os.getpid(),**fields})+'\n');event_stream.flush()
+def barrier(stage):
+    say(stage,counts=counts(root))
+    assert command()=='release'
+wire=CountedWire(root,())
+profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
+headless_durable.headless_profile=lambda *a,**k:profile
+original=DurableSyncSession.configure
+def configure(self,**options):
+    original(self,**options)
+    if cut=='configured': barrier(cut)
+DurableSyncSession.configure=configure
+def committed(db):
+    if cut!='admitted':return
+    rows=[sqlite._decode(r[0]) for r in db.execute('SELECT record FROM tasks')]
+    if sum(r['kind']=='pi.generation' for r in rows)==2: barrier(cut)
+sqlite._after_commit=committed
+with (root/'killed-print-output.txt').open('w') as output,redirect_stdout(output):
+    cli.main(['-p','-c','--no-tools','-ne','--system-prompt','Killed preamble.','--cwd',str(root/'work'),'second'])
+raise AssertionError('required kill barrier absent')
+"""
+
+
+@pytest.mark.parametrize("cut", ["configured", "admitted"])
+def test_a_kill_after_the_start_was_stored_recovers_with_the_seeded_prompt(
+    tmp_path, workspace, monkeypatch, cut
+):
+    """Killed after the start stored its prompt (before any admission): the
+    next start stores its own and its input runs with it. Killed after the
+    input was admitted (its run seeded with the killed start's prompt): the
+    recovered run sends that prompt, the next input the recovering start's."""
+    from tool_support import CountedWire, database
+
+    monkeypatch.setenv(ENV, "1")
+    database(tmp_path)
+    first = CountedWire(tmp_path, ())
+    monkeypatch.setattr(
+        headless_durable, "headless_profile", lambda *_a, **_k: profile(tmp_path, first)
+    )
+    seen = record_requests(monkeypatch)
+    assert run(monkeypatch, workspace, "-p", *BASE, "first")[0] == 0
+    default = seen[0].system_prompt
+    (store,) = stores(tmp_path)
+    with Child(PRINT_PROGRAM, str(tmp_path), SUPPORT, cut, home=tmp_path) as child:
+        before = child.expect(cut)
+        child.kill_child_only()
+        assert child.wait() == -signal.SIGKILL
+        child.wait_stdout_eof()
+    assert before["counts"]["providers"] == 1
+    killed = stored_prompt(header(store, workspace))
+    assert killed.startswith("Killed preamble.")
+    wire = CountedWire(tmp_path, ())
+    monkeypatch.setattr(
+        headless_durable, "headless_profile", lambda *_a, **_k: profile(tmp_path, wire)
+    )
+    code, streams = run(monkeypatch, workspace, "--mode", "json", "-c", *BASE, "third")
+    assert code == 0, streams.stderr
+    recovered = [r.system_prompt for r in seen[1:]]
+    if cut == "configured":
+        # Nothing was admitted: only the recovering input runs.
+        assert recovered == [default]
+    else:
+        # The killed input's run keeps its seeded prompt.
+        assert recovered == [killed, default]
+    value = header(store, workspace)
+    assert stored_prompt(value) == default
+    for _ in range(2):
+        with sdk.open_durable_sync_session(store, workspace=workspace) as session:
+            users = [
+                m.decode().content.value
+                for m in session.completed().messages
+                if type(m.decode()) is AgentUserMessage
+            ]
+        expected = (
+            ["first", "third"] if cut == "configured" else ["first", "second", "third"]
+        )
+        assert users == expected
+    assert len(seen) == 1 + len(recovered)

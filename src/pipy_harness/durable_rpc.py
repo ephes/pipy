@@ -322,6 +322,7 @@ class DurableRpcServer:
         models: ModelSource | None = None,
         session_id: str | None = None,
         admit: Callable[[str], str | None] | None = None,
+        expand: Callable[[str], tuple[str, str | None]] | None = None,
     ) -> None:
         self._open_product = open_product
         # DE44e: the ordinary route's outer session ID (``get_state``,
@@ -329,6 +330,9 @@ class DurableRpcServer:
         # an input's text (an error string refuses it before admission).
         self._session_id = session_id
         self._admit = admit
+        # DE44m: the text an input admits and an error string that refuses
+        # it (the ordinary route expands skills, templates and commands).
+        self._expand = expand
         # Where ``set_model``/``cycle_model`` find models (DE43c5).
         self._models = models
         self.store = store
@@ -509,6 +513,8 @@ class DurableRpcServer:
             and not self._request_known(cid)
         ):
             self._respond_error(cid, command, refused)
+        elif (message := self._expanded(cid, command, message)) is None:
+            return
         elif command == "prompt":
             self._call(
                 lambda: self._prompt(
@@ -517,6 +523,20 @@ class DurableRpcServer:
             )
         else:
             self._call(lambda: self._busy_input(cid, command, message))
+
+    def _expanded(self, cid: Any, command: str, message: str) -> str | None:
+        """The text ``message`` admits (DE44m), or ``None`` once a refusal
+        is answered; a resend of a committed request is answered with its
+        submission whatever its text."""
+        if self._expand is None:
+            return message
+        text, refused = self._expand(message)
+        if refused is None:
+            return text
+        if self._request_known(cid):
+            return message
+        self._respond_error(cid, command, refused)
+        return None
 
     def _request_known(self, cid: Any) -> bool:
         """A string ``id`` a committed submission already holds: its resend
@@ -952,7 +972,7 @@ class DurableRpcServer:
                     data = {
                         "model": data,
                         "thinkingLevel": after.thinking,
-                        "isScoped": False,
+                        "isScoped": bool(getattr(models, "scoped", False)),
                     }
         elif ctype == "cycle_thinking_level":
             profile = product._profile
