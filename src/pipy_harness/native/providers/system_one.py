@@ -340,13 +340,9 @@ def _secrets(resolved: ResolvedRequestAuth) -> set[str]:
                 form for form in _canonical(part) if len(form) >= _HEADER_SECRET_LENGTH
             )
     if resolved.api_key:
-        forms = {form for form in _canonical(resolved.api_key) if form}
-        # A key without letters or digits is compared as it stands, padded
-        # and trimmed (review round 5).
-        found.update(
-            forms
-            or {key for key in (resolved.api_key, resolved.api_key.strip()) if key}
-        )
+        # A key without letters or digits has no form and is not compared
+        # (a declared limit; review rounds 5 and 6).
+        found.update(form for form in _canonical(resolved.api_key) if form)
     return found
 
 
@@ -411,12 +407,11 @@ def _canonical(text: str) -> tuple[str, str, str]:
 
 
 def _carries(text: str, secrets: set[str]) -> bool:
-    """Whether ``text`` carries a credential (given as canonical forms, a
-    key without letters or digits as it stands)."""
+    """Whether ``text`` carries a credential (given as canonical forms)."""
 
     if not secrets:
         return False
-    views = (text, *_canonical(text))
+    views = _canonical(text)
     return any(secret in view for view in views for secret in secrets)
 
 

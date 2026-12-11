@@ -1719,7 +1719,8 @@ result = classify_call(
   escaping hide nothing; a text that carries one is withheld whole, or
   the call is an error, never rewritten. Limits: a header value or token
   with fewer than 8 letters and digits is not treated as a credential (it
-  would match ordinary text; the key counts at any length); a raw
+  would match ordinary text; the key counts at any length, unless it has
+  no letter or digit at all); a raw
   backslash right before a credential that itself contains `u` and four
   hex digits can hide an escaped copy of it; and encodings other than
   JSON's (base64, percent or HTML escapes) are out of scope: the rule

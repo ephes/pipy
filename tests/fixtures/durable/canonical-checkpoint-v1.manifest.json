@@ -3,7 +3,7 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "b1e605ce425163c2a83a3183052bfe664ab7803e2e2bc75ae9e169c721df978e"
+    "task-runtime": "0bc7fb4bb46c0f4f3bf71c320ad2b6f9883cc27a9eda2a3af9b5d4d6bde715c1"
   },
   "closure": {
     "CHANGELOG.md": "a8b7da68039fbd984a4e0cc114eff76211bd6286b4690c1535674f4f1d05c0dc",
@@ -722,7 +722,7 @@
     "src/pipy_harness/native/durable/codemode_model_tools.py": "168623d0cd935e8466b17e1b0bd80b73385ae6f8e490242989a627041a206721",
     "src/pipy_harness/native/model_operation_hosts.py": "ff5f232d822af7962baf80c2ddef8dd581cc8769df7a6305443149e15d86ecd6",
     "src/pipy_harness/native/model_operation_http.py": "8b68c6a17d59ba5b3da8ef3e05746430ec776ac35c1e84d6f3fdad73a24b4703",
-    "src/pipy_harness/native/providers/system_one.py": "41a55af3922b7185b2290de969d4b964cad40e5327a915b9f7faca5b30057f6a"
+    "src/pipy_harness/native/providers/system_one.py": "c93ad7e457b9227e2ef2240efeb7691746fe96e6c9554351ef2faa74ea5aa20b"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

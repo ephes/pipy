@@ -3,7 +3,7 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "8c86ee5aed937a50159fa3f4440137d57a0686e5c2e0aedcdcb1b4428d8e9549"
+    "canonical-checkpoint": "276468fa8d1d2d6da148fc20de98217f5a88084cc4f5fa451e3b69986e483671"
   },
   "closure": {
     "CHANGELOG.md": "a8b7da68039fbd984a4e0cc114eff76211bd6286b4690c1535674f4f1d05c0dc",
@@ -732,7 +732,7 @@
     "src/pipy_harness/native/durable/codemode_model_tools.py": "168623d0cd935e8466b17e1b0bd80b73385ae6f8e490242989a627041a206721",
     "src/pipy_harness/native/model_operation_hosts.py": "ff5f232d822af7962baf80c2ddef8dd581cc8769df7a6305443149e15d86ecd6",
     "src/pipy_harness/native/model_operation_http.py": "8b68c6a17d59ba5b3da8ef3e05746430ec776ac35c1e84d6f3fdad73a24b4703",
-    "src/pipy_harness/native/providers/system_one.py": "41a55af3922b7185b2290de969d4b964cad40e5327a915b9f7faca5b30057f6a"
+    "src/pipy_harness/native/providers/system_one.py": "c93ad7e457b9227e2ef2240efeb7691746fe96e6c9554351ef2faa74ea5aa20b"
   },
   "reference_sources": {
     "packages/ai/src/api/anthropic-messages.ts": "f1348f1919aa9c4d2ed69767e4f64727e29df0455e8998a7da55773197fce48b",

@@ -1553,11 +1553,14 @@ def test_a_control_escape_spelled_with_unicode_escapes_is_found(tmp_path):
         )
 
 
-def test_a_key_without_letters_or_digits_is_still_protected(tmp_path):
-    """Review round 5: a key with no letter or digit has no canonical
-    form; it is compared as it stands."""
-    key = "~!@#$%^&*()+"
-    h = host(tmp_path, OperationReply(401, f"token {key} rejected".encode()), key=key)
-    result = classify(h).structured_output
-    assert h.http.sent[0].header("Authorization") == f"Bearer {key}"
-    assert key not in json.dumps(result), result
+def test_a_key_without_letters_or_digits_refuses_no_clean_reply(tmp_path):
+    """Review round 6: a key without letters or digits has no canonical
+    form and is not compared (a declared limit), so its characters in the
+    JSON syntax of a clean reply (``:``) never make the call an error."""
+    reply = ok(
+        {"answers": WIRE_ANSWERS, "usage": {"input_tokens": 3, "output_tokens": 1}}
+    )
+    result = classify(host(tmp_path, reply, key=":")).structured_output
+    assert result["stopReason"] == "stop", result.get("errorMessage")
+    assert result["answers"] == ANSWERS
+    assert result["usage"]["input"] == 3
