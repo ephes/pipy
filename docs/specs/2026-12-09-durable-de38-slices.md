@@ -247,13 +247,22 @@ worker took:
    the attempt stopped starts nothing and an executor starts before the
    stop or never; one let start before it runs to its end and its answer
    is dropped, the boundary a nested call admitted before the end has
-   (DE36 decision 4; review rounds 1 and 2).
+   (DE36 decision 4; review rounds 1 and 2). "Let start" is the admission
+   under that lock: the executor is called right after the lock is
+   released, so a stop landing in between finds an admitted executor that
+   may start with `cancel` already set and must return. Review round 3
+   asked to close that gap; holding the lock across the executor call
+   would make the stop wait for the executor, and the gap does not change
+   anything an executor observes beyond "cancel set when it starts", so the
+   finding was declined.
    `DurableCodemodeTool` takes the options' globals once, checks and keeps
    that tuple: a later change to a mutable sequence is neither checked late
    nor pinned (review round 1).
 2. **Outcomes.** A value is detached (`OwnedJson`) and journaled as
    `{"ok": true, "value"}`; an exception's text, or `<name>() failed`
-   when it has none or its text cannot be formatted (review round 2), as
+   when it has none or its text cannot be formatted (review round 2; a
+   `str` subclass from `__str__` is copied to a plain `str` before any of
+   its methods run, review round 3), as
    `{"ok": false, "message"}`; any `BaseException`
    counts, a cancellation the executor raises itself included, which would
    otherwise end the attempt's task without a reply (review round 1), which raises

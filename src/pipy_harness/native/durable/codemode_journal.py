@@ -1246,7 +1246,8 @@ class CodemodeCall:
             # On the executor's thread, under the gate ``_halt`` sets the
             # stop under: a call queued before the attempt stopped starts
             # nothing (review rounds 1 and 2); one let start before the
-            # stop runs to its end and its answer is dropped, as a nested
+            # stop (it may then start with ``cancel`` already set, review
+            # round 3) runs to its end and its answer is dropped, as a nested
             # call admitted before the end is (DE36 decision 4). Every
             # exception, a cancellation of the executor's own included, is
             # the executor's failure (``asyncio`` would otherwise end this
@@ -1388,15 +1389,17 @@ def _argument_refusal(arguments: object) -> str | None:
 def _failure_text(error: BaseException, name: str) -> str:
     """An executor's exception as the script's error: its text, or
     ``<name>() failed`` when it has none, cannot be formatted or is not
-    durable JSON (review round 2; a lone surrogate is durable JSON)."""
+    durable JSON (review round 2; a lone surrogate is durable JSON). A
+    ``str`` subclass from ``__str__`` is copied to a plain ``str`` first, so
+    none of its own methods run past this guard (review round 3)."""
 
     try:
-        text = str(error)
-    except BaseException:  # noqa: BLE001 - any formatting failure
-        text = ""
-    if not text or _json_refusal(text) is not None:
-        return f"{name}() failed"
-    return text
+        text = str.__str__(str(error))
+        if text and _json_refusal(text) is None:
+            return text
+    except BaseException:  # noqa: BLE001, S110 - any formatting failure
+        pass
+    return f"{name}() failed"
 
 
 def _json_refusal(value: object) -> str | None:

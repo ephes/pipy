@@ -1411,9 +1411,10 @@ raises `ValueError`.
   no durable API, and irreversible work belongs in a tool. `call.cancel`
   is set when the answer has nowhere to go (script ended, call stopped,
   divergence): an executor that ends after it answers nothing and leaves
-  no entry, and one not started before the call stopped is never started.
+  no entry, and one not admitted before the call stopped is never started
+  (one admitted just before may start with `cancel` already set).
   Any exception an executor raises, a cancellation of its own included,
-  is the script's error. The attempt's end waits for running executors,
+  is the script's error, with its text or `<name>() failed`. The attempt's end waits for running executors,
   so one must honour `cancel`.
 
 Starts of module version 2 or earlier get the version refusal before any

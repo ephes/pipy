@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_failed_migration": "c496ba2ed616632efc349be704358aabdbc4b2ae7639e8cbeacdddf8f01aaaca"
+    "orphan_failed_migration": "c702dd294157d6b120b6fff90ef66ebc9bb0d98d1eed89e0572c89cae7112ad1"
   },
   "closure": {
     "CHANGELOG.md": "b8554b8b40cdf2275c23257b96e0bc19a0c231ee20882ee19f0024c827336aa4",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "51fa86fe7e74878e62e5d5c43c60907d58608d458ae07c6a6d458beaa2967629",
-    "docs/durable-tools.md": "2761e6930f8da50d3fc1f8fb2d545068baaa4be9334693f8c960b1e592e1d885",
+    "docs/durable-tools.md": "70f50003125db978eee1d6109aef1300b029dbd305a5d98f05fe6aa3400d86ae",
     "docs/evidence/2026-10-28-de14b2-live-restart-policy.md": "bf52efd58771c920f0517a5b6bc609417b56bee56a78e735212bcd127baa7baa",
     "docs/evidence/de14b3-definition-publication.md": "8728c98e034a584f0cc6f55983e1c82ce13632af04b7f2b27687905e2fe641d3",
     "docs/evidence/de14b4-orphan-missing-definition.md": "7aeb37069f8e707ea1a4ee70969216a8d5568aa836b5ce4ac21738b13f4fc127",
@@ -913,7 +913,7 @@
     "src/pipy_harness/native/codemode/deterministic.py": "f9d47024ebf2a75824f52c635ce41dc175d81ad3ab9802a13ca83beaf4c4fe48",
     "src/pipy_harness/native/durable/tool_output_window.py": "69fa50adeff229f5700f0438c64923c5cadeddc496e5509f4ea2265a593e1c22",
     "src/pipy_harness/native/durable/codemode_docs.py": "b1270ef540368e29d8291d3bd0b3ce72e4ff333f425d485df8c7ae384bb81c49",
-    "src/pipy_harness/native/durable/codemode_journal.py": "e016556d195c492fffc14e37b2a04d5df29494e735e8840b8a49af5b0ac87ee3",
+    "src/pipy_harness/native/durable/codemode_journal.py": "8070182ebc7b5a4333d2a8a2b547e9738396d673ede4add8097fcc7536f9b801",
     "src/pipy_harness/native/durable/codemode_tool.py": "3410b6077b42b3ef3b6def9a8f6a1b70d76346bae23cfed586ffdf19c8271c3a",
     "src/pipy_harness/native/durable/coding_tools/extension.py": "8906da3ab27af1fd180279d9954bf5cb173c43eefac2aecfa44408b8ac53956f",
     "src/pipy_harness/native/durable/env/list_files.py": "80b841a130e0dd5d224a8ab3ba6bb7a9f0a19d1c24d9461649cafe3a12c3fd0f",

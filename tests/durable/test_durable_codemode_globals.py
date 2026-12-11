@@ -734,6 +734,37 @@ def test_an_executor_error_without_usable_text_is_name_failed(rig, tmp_path, tex
     assert output_of(result) == "fetch() failed"
 
 
+class _Treacherous(str):
+    """A text whose truth test and length raise a cancellation."""
+
+    def __bool__(self) -> bool:
+        raise asyncio.CancelledError
+
+    def __len__(self) -> int:
+        raise asyncio.CancelledError
+
+
+class _TreacherousError(Exception):
+    def __str__(self) -> str:
+        return _Treacherous("boom")
+
+
+@needs_runtime
+def test_an_executor_error_whose_text_object_raises_keeps_its_text(rig, tmp_path):
+    """Review round 3: ``__str__`` may return a ``str`` subclass whose own
+    methods raise; the script still gets the plain text, not a cancelled
+    call."""
+
+    def execute(args: Any, call: GlobalCall) -> Any:
+        raise _TreacherousError
+
+    port = GlobalAttempts(tmp_path, never, [CodemodeGlobal("fetch", execute)])
+    code = "try:\n    fetch()\nexcept ValueError as error:\n    text(str(error))\n"
+    result = rig.run(code, port)
+    assert not result.is_error, result.content.value
+    assert output_of(result) == "boom"
+
+
 # -- declarations at the tool ----------------------------------------------------------
 
 
