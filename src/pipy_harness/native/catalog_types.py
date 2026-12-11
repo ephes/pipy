@@ -197,12 +197,12 @@ class TypedModelCatalog:
                 authed[name] = self.state.provider_configured(name)
             if authed[name]:
                 available.append(row)
+        if model_type == "chat":
+            # Chat rows only; the account filter keeps their order.
+            chat = [row for row in available if isinstance(row, NativeModelSpec)]
+            available = list(self.state.filter_account_models(chat))
         _check(cancel)
-        if model_type != "chat":
-            return available
-        # Chat rows only; the account filter keeps their order.
-        chat = [row for row in available if isinstance(row, NativeModelSpec)]
-        return list(self.state.filter_account_models(chat))
+        return available
 
 
 def _check(cancel: threading.Event | None) -> None:

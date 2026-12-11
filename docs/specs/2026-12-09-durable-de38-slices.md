@@ -397,7 +397,8 @@ worker took:
    second auth check (review round 1); a non-chat row of an
    authenticated provider is available, as Pi's `getAllAvailable` without
    `filterAllModels`. The call's `cancel` is checked before each
-   provider's check and before answering, so a read ends once the script
+   provider's check and after the account filter, before answering
+   (review round 2), so a read ends once the script
    or host stops the call; a provider check already running is local and
    synchronous and is not interrupted (Pi races its auth promise against
    the abort signal).
@@ -428,6 +429,14 @@ worker took:
 The unit cases (types, order, exact matching, availability, projection,
 error texts, the `models` reservation) are in
 `tests/test_native_catalog_types.py`. c2 owns the pinned comparison.
+
+Review: Codex `gpt-6.2-sol` high. Round 1 (ISSUES): the runtime key
+counted for every provider (Critical, fixed with a regression test), auth
+checked again per chat row, a vacuous cancellation test, no guest
+classifier availability, stale fixture difference texts (all fixed).
+Round 2 (ISSUES, one Warning): no cancel check after the account filter;
+fixed with a unit case and no further round, since an answer after the
+attempt's stop is dropped anyway (DE38a1 decision 2).
 
 Limits: no built-in image or classifier row (b2/b3) and no `models.json`
 way to add one; the codemode section does not describe `models` yet (c1);

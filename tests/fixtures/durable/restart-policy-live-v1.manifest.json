@@ -3,7 +3,7 @@
   "phase": "restart-policy-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "migration": "59295835515ad9b0da85e08df05d809e6105191da135fe21b1820ccf5dcc351e"
+    "migration": "ece9d1e11970b3d884e528f684785e0ff1fe5a7c4e2006ec21e7475272379d32"
   },
   "closure": {
     "CHANGELOG.md": "9b29d8457998eddbce96a21bef7fc9dd7e55f647d16c4b027530faf665ae19ca",
@@ -897,7 +897,7 @@
     "src/pipy_harness/ordinary_session_transition.py": "269a5eecf9d587de170381dc6d740291d98c0814f1476f24580b530de4de7023",
     "src/pipy_harness/native/tools/pi_schema.py": "a970bb6cf8392013d639095d3e60b0465a504768f056d7f1e0808a8fc6b3406c",
     "src/pipy_harness/native/codemode/host_globals.py": "83dddf22f0a8b956a60eb80e87f36a4d58edf4021f19d6476e8e12c9896b2e5d",
-    "src/pipy_harness/native/catalog_types.py": "02e7179537bb1c128d1354e570369c732aa8e751ae0b9f6c958912505f1b9146",
+    "src/pipy_harness/native/catalog_types.py": "c19200f49c339d289cf8f0962d4f4537bbf25a50e0643346de050e095cace6de",
     "src/pipy_harness/native/durable/codemode_models.py": "d4caaab94a621607defac4a45aa23eff3261f313547491b0627bf34f1c85a952"
   },
   "reference_sources": {

@@ -223,6 +223,18 @@ def test_an_availability_read_stops_when_cancelled():
     with pytest.raises(ModelCatalogCancelled):
         value.available_of_type("image", cancel=cancel)
     assert state.checked == ["acme"]
+    # Cancelled during the account filter (review round 2): no answer.
+    cancel = threading.Event()
+    state.inside = None
+    real_filter = state.filter_account_models
+
+    def filtering(rows: list[NativeModelSpec]) -> list[NativeModelSpec]:
+        cancel.set()
+        return real_filter(rows)
+
+    state.filter_account_models = filtering  # type: ignore[method-assign]
+    with pytest.raises(ModelCatalogCancelled):
+        value.available_of_type("chat", cancel=cancel)
 
 
 # -- the public projection ---------------------------------------------------------------
