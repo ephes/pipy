@@ -2709,8 +2709,9 @@ does; tools removed from the workspace before the seed or after an
 adopting run are removed by the agent; reverse after one extension and
 one MCP call, then the ordinary loop continues the exported tree with
 the store's last request and declares nothing; after the store's catalog
-dropped the tools reverse refuses, with them back it completes; a branch without system messages refuses
-reverse and keeps the store; Memory and SQLite export the agent's rows
+dropped the tools reverse refuses, with them back it completes, and an
+imported removal the agent's request hides refuses; a branch without
+system messages refuses reverse and keeps the store; Memory and SQLite export the agent's rows
 alike; SIGKILL before and after the stage publish and before the
 activation's route rename leaves the tree selected, after that rename
 the store; SIGKILL after the export rename or before the reverse route
@@ -2777,7 +2778,10 @@ Worker decisions (DE44r):
   does; round 2 showed that unsound (the agent's request hides a dropped
   tool's declarations, `generation_agent.project_history`, the native
   tree keeps them for providers with native tool changes), so that
-  reverse refuses until a run with the tools back. Its sections are the
+  reverse refuses from the run that bound the catalog without them until
+  a run with the tools back. Round 3: the same holds for a removal of a
+  tool the catalog does not offer, so every name a system message
+  declares or removes must be offered. Its sections are the
   ordinary names, so the ordinary loop on the exported tree declares
   nothing new.
 - *Limits (documented, not handled).*
@@ -2797,9 +2801,9 @@ Worker decisions (DE44r):
      request`: Pi durable leads with the agent's first row, which a
      native record cannot. Lifting it needs the export to re-root the
      branch behind a leading system record (copying the imported
-     entries) or a model-aware proof. Reverse after the workspace
-     dropped a tool the history declares refuses the same way until a
-     run with the tool back (the agent's request hides its declaration).
+     entries) or a model-aware proof. Reverse after a run bound a catalog
+     without a tool the history declares or removes refuses too, until a
+     run with the tool back (the agent's request hides those).
 
 *DE44h blockers after DE44r:*
 

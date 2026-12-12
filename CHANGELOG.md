@@ -2819,8 +2819,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   agent's system rows as native system messages instead of refusing; the
   ordinary loop then continues the tree without declaring anything new.
   A branch written before system messages still refuses reverse there,
-  as does a store whose workspace dropped a tool its history declares
-  (until a run with the tool back).
+  as does a store after a run bound a catalog without a tool its history
+  declares or removes (until a run with the tool back).
   Stores written before keep their `pipy-system-prompt` section until
   their next request replaces it.
 - Durable catalog drift (DE44p): under `PIPY_DURABLE_DEFAULT=1` the

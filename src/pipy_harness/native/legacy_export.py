@@ -342,13 +342,24 @@ def _prove(
         }
     )
     try:
-        # DE44r: no declarations of earlier bindings. The agent's request
-        # hides a declaration the catalog no longer offers
-        # (``generation_agent.project_history``); the native tree keeps it
-        # and its removal, which a provider with native tool changes sends.
         durable = context_request(template.request, (*rows, probe))
     except GenerationError:
         raise ExportRefused(DIFFERENT) from None
+    # DE44r: an agent's request hides every declaration and removal of a
+    # tool the catalog does not offer (``generation_agent.project_history``);
+    # the native tree keeps them, and a provider with native tool changes
+    # sends them. So every name an anchor declares or removes must be
+    # offered.
+    offered = {tool.name for tool in durable.available_tools}
+    if any(
+        name not in offered
+        for anchor in durable.system_messages
+        for name in (
+            *(tool.name for tool in anchor.message.tools_added),
+            *anchor.message.tools_removed,
+        )
+    ):
+        raise ExportRefused(DIFFERENT)
     # The durable request keeps structured content the native form leaves
     # out (``_native``); no provider is sent it.
     durable = replace(durable, messages=tuple(map(_native, durable.messages)))

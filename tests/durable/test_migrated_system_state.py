@@ -462,6 +462,26 @@ def test_reverse_after_tools_were_removed_from_the_store(root, monkeypatch, caps
     assert [m for m in system_messages(path)[before:] if m is not None] == []
 
 
+def test_reverse_refuses_a_removal_the_agents_request_hides(root, monkeypatch, capsys):
+    """An imported removal of a tool the active history never declared:
+    the agent's request hides it (``project_history``), the native tree
+    keeps it for a provider with native tool changes, so reverse refuses."""
+    path = new_tree(root)
+    ordinary_turn(root, path, "hello")
+    tree = NativeSessionTree.open(path)
+    tree.append_message(AgentSystemMessage(tools_removed=("ghost",)))
+    tree.close_writer()
+    assert migrate(root, "stage") == 0
+    assert migrate(root, "activate") == 0
+    (sent,) = durable_turn(root, path, "first", monkeypatch)
+    assert "ghost" in sent.hidden_tool_names
+    capsys.readouterr()
+    assert migrate(root, "reverse") == 1
+    assert "another request" in capsys.readouterr().err
+    route = read_route(IDENTITY)
+    assert route is not None and route.store == "sqlite"
+
+
 def test_an_imported_tool_name_is_escaped_in_the_refusal(root, capsys):
     gone = AgentToolDeclaration("gone\x1b[2J\nforged", "Gone", '{"type":"object"}')
     tree = NativeSessionTree.create(workspace_of(root), session_id=IDENTITY)
