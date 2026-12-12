@@ -52,7 +52,8 @@ also binds the activated extensions' and the configured MCP servers' tools
 and honours `--tools`, `--exclude-tools`, `--no-builtin-tools`, `-e`/`-ne`,
 `--no-mcp`, extension flags and the `defaultTools` setting
 ([the ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)).
-A store reopens only with the catalog it was created with; a session
+Another catalog on an existing store is taken from its next run on
+(DE44p); a session
 bound with extension or MCP tools answers `clone` and `fork` with
 `not_supported`.
 

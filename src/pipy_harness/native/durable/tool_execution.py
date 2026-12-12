@@ -630,13 +630,18 @@ class _Tool:
         nothing supported to run, or a model-issued call whose tool the
         product catalog withdrew since its run was bound (DE44p: the current
         catalog does not cover the run's and nothing runs the tool as it was
-        offered; Pi ``resolveTool`` finds none)."""
+        offered, with its implementation and revision; Pi ``resolveTool``
+        finds none)."""
         missing = registration is None or not registration.supported
         if nested:
             return missing
         if self.catalog is None or self.catalog.covers:
             return False
-        return missing or not self._offered(model, cast(_Registration, registration))
+        return (
+            missing
+            or not self.catalog.same(model.call.tool_name)
+            or not self._offered(model, cast(_Registration, registration))
+        )
 
     def _offered(self, model: Any, registration: _Registration) -> bool:
         offered = next(

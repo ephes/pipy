@@ -496,6 +496,27 @@ def test_hidden_tools_pass_and_removed_unauthorized_tools_fail(tmp_path):
         )
 
 
+def test_a_removed_declaration_passes_only_as_an_earlier_binding_offered_it(
+    tmp_path,
+):
+    """DE44p: after a catalog change an anchor may still declare a tool a
+    later anchor removes, but only as an earlier binding offered it."""
+    history = (user("go"),)
+    request = _tools_request(tmp_path, ("read",))
+    removed = AgentSystemMessage(tools_removed=("historical",))
+    anchors = _anchored(_declared("historical", "read"), removed)
+    (offered, _read) = _declared("historical", "read").tools_added
+    passed = _with_system(request, history, anchors, request, historical=(offered,))
+    assert passed.system_messages == anchors
+    other = tool_declaration(ToolDefinition("historical", "other", {"type": "object"}))
+    with pytest.raises(GenerationError):
+        _with_system(request, history, anchors, request, historical=(other,))
+    # Not removed later: the current authorization alone decides.
+    kept = _anchored(_declared("historical", "read"))
+    with pytest.raises(GenerationError):
+        _with_system(request, history, kept, request, historical=(offered,))
+
+
 def test_seed_anchors_must_fit_the_history(tmp_path):
     initial = replace(
         seed(tmp_path).request,

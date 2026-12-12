@@ -29,10 +29,15 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any, cast
 
+from pipy_harness.native.agent.messages import AgentToolDeclaration
+from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
+from pipy_harness.native.agent.system_messages import tool_declaration
+
 from .canonical_codec import decode_canonical, encode_canonical
 from .codec import OwnedJson
 from .execution_support import ExecutionSupport
-from .product_values import DurableProductError
+from .recovery_catalog import RecoveryCatalog
+from .tool_values import refuse
 
 Tree = dict[str, Any]
 
@@ -47,11 +52,10 @@ def catalog_differs(value: Tree, current: Tree) -> bool:
 def rebind_catalog(header: Any, value: Tree, current: Tree, newest: int) -> None:
     """Write ``current`` as the catalog of the header draft ``header``
     (committed value ``value``); ``newest`` is the newest task's ID."""
-    from pipy_harness.native.agent.request import (
-        AgentProviderRequestSnapshot,
-        snapshot_provider_request,
-    )
+    from pipy_harness.native.agent.request import snapshot_provider_request
     from pipy_harness.native.tools.base import ToolDefinition
+
+    from .product_values import DurableProductError
 
     template = decode_canonical(value["template"])
     if type(template) is not AgentProviderRequestSnapshot:
@@ -83,3 +87,38 @@ def rebind_catalog(header: Any, value: Tree, current: Tree, newest: int) -> None
 
 
 __all__ = ["catalog_differs", "rebind_catalog"]
+
+
+def under(
+    catalog: RecoveryCatalog,
+    header: Tree,
+    cid: int,
+    seeds: tuple[AgentProviderRequestSnapshot, AgentProviderRequestSnapshot],
+    agent: bool,
+) -> tuple[
+    AgentProviderRequestSnapshot,
+    AgentProviderRequestSnapshot,
+    tuple[AgentToolDeclaration, ...],
+]:
+    """A run's seeds under the current recovery catalog, and what earlier
+    bindings authorized.
+
+    ``seeds`` are the run's initial seed and the round's. An agent may offer
+    the initial seed's tools narrowed to what the catalog still has as the
+    run's (DE25c), so it never offers a withdrawn tool; without an agent the
+    round's seed is the request and is narrowed the same way when the
+    catalog does not cover the run's (DE44p). The declarations are those of
+    every template kept in ``bindings``: a ``pi.system`` row may still
+    declare one of them until a later row removes it (Pi ``planTools``).
+    """
+    initial, seed = seeds
+    authority = catalog.next_snapshot(header, cid, initial) if agent else initial
+    if not agent and not catalog.covers:
+        seed = catalog.next_snapshot(header, cid, seed)
+    earlier: list[AgentToolDeclaration] = []
+    for row in header.get("bindings", ()):
+        template = decode_canonical(row["template"])
+        if type(template) is not AgentProviderRequestSnapshot:
+            refuse()
+        earlier.extend(map(tool_declaration, template.request.available_tools))
+    return authority, seed, tuple(earlier)

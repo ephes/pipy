@@ -90,16 +90,20 @@ def _narrowed(storage: Storage, row: Tree, current: Tree) -> bool:
     """Whether ``row`` is a pre-intent call under a catalog ``current``
     that lacks or changed a tool of the product store's (DE44p): it runs
     its tool as offered or settles ``tool_unavailable``, so nothing holds
-    it (``False`` outside a product store)."""
+    it (``False`` outside an ordinary product store)."""
     if row["state"]["checkpoint"]["phase"] != "call":
         return False
     from .product_binding import stored_header
     from .product_values import DurableProductError
     from .recovery_catalog import RecoveryCatalog
+    from .tool_stops import stored
 
     try:
         header = stored_header(storage)
-        return not RecoveryCatalog.capture(header, current).covers  # type: ignore[arg-type]
+        # Only the ordinary binding (its stores have tool stops) narrows.
+        ordinary = stored(storage) is not None
+        catalog = RecoveryCatalog.capture(header, current, ordinary)  # type: ignore[arg-type]
+        return ordinary and not catalog.covers
     except (DurableProductError, ValueError, TypeError, KeyError):
         return False
 

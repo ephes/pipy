@@ -38,6 +38,7 @@ from pipy_harness.native.agent.messages import (
     AgentMessageUsage,
     AgentStopReason,
     AgentSystemMessage,
+    AgentToolDeclaration,
     AgentToolResultMessage,
     AgentTranscriptMessage,
     AgentUserMessage,
@@ -84,6 +85,7 @@ from pipy_harness.status import HarnessStatus
 
 from . import generation_run_end as run_end
 from .canonical_codec import decode_canonical, encode_canonical
+from .catalog_rebinding import under
 from .checkpoint_codec import CanonicalCheckpoint, decode_checkpoint, encode_checkpoint
 from .codec import OwnedJson
 from .context import (
@@ -377,15 +379,18 @@ def _correlations(history: list[AgentMessage]) -> None:
 
 
 def _authorized_tools(
-    request: ProviderRequest, anchors: tuple[ProviderSystemMessage, ...]
+    request: ProviderRequest,
+    anchors: tuple[ProviderSystemMessage, ...],
+    historical: tuple[AgentToolDeclaration, ...] = (),
 ) -> None:
     """System-message tools a provider may see must be the authorized ones.
 
     Hidden and undeclared names are filtered by every provider projection.
     Every other declaration in an anchor must equal the authorized
-    declaration of that name until a later anchor removes it: a removed
-    declaration is history (DE44p, Pi ``planTools`` after a catalog change;
-    Anthropic's native tool changes send it as written). No anchor may
+    declaration of that name, or, when a later anchor removes it, one an
+    earlier binding of the store authorized (``historical``, DE44p: Pi
+    ``planTools`` after a catalog change; Anthropic's native tool changes
+    send it as written). No anchor may
     declare a name twice (a leading anchor's additions are sent as
     written), and the final replay must offer exactly the authorized tools
     in order.
@@ -407,7 +412,9 @@ def _authorized_tools(
             name for later in messages[index + 1 :] for name in later.tools_removed
         }
         for tool in visible:
-            if tool.name not in removed and authorized.get(tool.name) != tool:
+            if authorized.get(tool.name) != tool and not (
+                tool.name in removed and tool in historical
+            ):
                 _fail()
     final = tuple(tool for tool in current_tools(messages) if tool.name not in hidden)
     if final != tuple(authorized.values()):
@@ -420,6 +427,7 @@ def _with_system(
     anchors: tuple[ProviderSystemMessage, ...],
     initial: ProviderRequest,
     suffix: str = "",
+    historical: tuple[AgentToolDeclaration, ...] = (),
 ) -> ProviderRequest:
     """Prompt state from this prepare's context, never from an earlier round.
 
@@ -435,14 +443,14 @@ def _with_system(
     """
 
     if anchors:
-        _authorized_tools(request, anchors)
+        _authorized_tools(request, anchors, historical)
         replay = current_system_message(anchor.message for anchor in anchors)
         assert replay is not None
         prompt = system_message_text(replay)
     else:
         prompt, anchors = initial.system_prompt, initial.system_messages
         if anchors:
-            _authorized_tools(request, anchors)
+            _authorized_tools(request, anchors, historical)
     if any(anchor.position > len(history) for anchor in anchors):
         _fail()
     return replace(
@@ -1121,6 +1129,7 @@ class _Generation:
         source = self._source(runtime)
         initial_seed = _seed(record["input"])
         chosen: list[Any] = []
+        historical: list[AgentToolDeclaration] = []
         # The registry snapshot of this phase, taken once at its start (Pi).
         registry = None if source is None else phase_snapshot(source, runtime)
         # Without an agent, the blocking threshold is checked in capture.
@@ -1138,7 +1147,10 @@ class _Generation:
                 return stop
             session_id = await _provider_session(tx, seed)
             state = await agent_state(tx, source)
-            authority = await self._authority(tx, current, initial_seed, source)
+            authority, seed, earlier = await self._under_catalog(
+                tx, current, (initial_seed, seed), source is not None
+            )
+            historical.extend(earlier)
             chosen.extend(
                 (seed, history, anchors, cutoff, session_id, view, state, authority)
             )
@@ -1173,6 +1185,7 @@ class _Generation:
                 anchors,
                 fallback,
                 legacy_summary(view),
+                tuple(historical),
             ),
             messages=history,
         )
@@ -1215,20 +1228,21 @@ class _Generation:
 
         await runtime.commit(prepared)
 
-    async def _authority(
+    async def _under_catalog(
         self,
         tx: TaskTx,
         current: Tree,
-        seed: AgentProviderRequestSnapshot,
-        source: AgentSource | None,
-    ) -> AgentProviderRequestSnapshot:
-        """What the agent may offer: the seed's tools, which on a product run
-        the current recovery catalog narrows (DE25c), so an agent never
-        offers a tool the current catalog withdrew."""
-        if source is None or self.catalog is None:
-            return seed
+        seeds: tuple[AgentProviderRequestSnapshot, AgentProviderRequestSnapshot],
+        agent: bool,
+    ) -> tuple[Any, Any, tuple[AgentToolDeclaration, ...]]:
+        """The authority, the round's seed and the declarations earlier
+        bindings offered, under the product's recovery catalog (DE25c,
+        DE44p; ``catalog_rebinding.under``)."""
+        if self.catalog is None:
+            return *seeds, ()
         header = (await tx.doc(HEADER)).snapshot().thaw()
-        return self.catalog.next_snapshot(header, current["conversationId"], seed)
+        cid = current["conversationId"]
+        return under(self.catalog, header, cid, seeds, agent)
 
     async def _agent_context(
         self,
@@ -2212,13 +2226,6 @@ def _safe(
             # Names only host extensions and hooks: safe to persist.
             raise
         except Exception:  # noqa: BLE001 - transport/private construction diagnostics cannot enter task faults
-            import traceback
-
-            traceback.print_exc(
-                file=open(
-                    "/private/tmp/claude-501/s/810222548385/scratchpad/gexc.txt", "a"
-                )
-            )
             _fail()
 
     return invoke

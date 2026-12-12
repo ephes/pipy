@@ -2537,13 +2537,19 @@ the earlier calls in the history and store the earlier template in
 and servers dropped and added back are offered and run again; a server
 listing other tools and a changed extension declaration; code mode bound
 and unbound at run boundaries; a server turning `deferred` brings
-`tool_search` and back; SIGKILL after the provider answered with calls,
-after a call's intent and during a provider request, each reopened with
-a wider and a narrower catalog), and the refusal tests turned around in
+`tool_search` and back; SIGKILL before a run without an agent prepared
+its first request, after the provider answered with calls, after a
+call's intent and during a provider request, reopened with a wider or a
+narrower catalog; a recovered call whose tool changed only its revision
+does not run), the refusal tests turned around in
 `test_ordinary_extension_catalog.py`, `test_ordinary_headless.py`,
-`test_ordinary_rpc.py`, `test_ordinary_tui.py`, `test_ordinary_tool_stops.py`
-and `test_ordinary_start.py` (a migrated store takes another catalog with
-its seed). Worker decisions (DE44p):
+`test_ordinary_rpc.py`, `test_ordinary_tui.py` and
+`test_ordinary_tool_stops.py`, which also has a run behind items a
+failed run kept taking the new catalog and a live compaction not holding
+the rebind back, `test_ordinary_start.py` (a migrated store takes
+another catalog with its seed) and `test_context_generation.py` (a
+removed declaration passes only as an earlier binding offered it).
+Worker decisions (DE44p):
 
 - *Pi reference.* Pi durable keeps no catalog of its own: each prepare
   plans `pi.system` entries from the agent's current tools
@@ -2557,24 +2563,30 @@ its seed). Worker decisions (DE44p):
   retry prepares again with the current tools.
 - *The catalog is per run, like the model (DE43c5) and the prompt
   (DE44m).* An ordinary open (`require_bound_tools`) compares the
-  selection's catalog with the store's. When it differs and no task is
-  live it rebinds in the open's validate commit: the header's `tools`
+  selection's catalog with the store's. When it differs and no run is
+  live (a compaction offers no tools and does not count) it rebinds in
+  the open's validate commit: the header's `tools`
   and the template's offered tools become the current ones
   (`catalog_rebinding.py`), the earlier template stays in `bindings` with
   the catalog it ran with (an earlier row without `tools` gets the old
-  catalog), and the runs before keep theirs. With a live task (a
-  recovered run) the open keeps the stored catalog and the rebind waits
-  for the next run boundary: the next admission or the deferred boundary
-  after the run, before the run's inbox is consumed. An unseeded import
+  catalog), and the runs before keep theirs. With a live run (a
+  recovered one) the open keeps the stored catalog and the rebind waits
+  for the next run boundary: the next admission (also one placed behind
+  items a failed run kept) or the deferred boundary after the run, before
+  the run's inbox is consumed. An unseeded import
   (DE41) rebinds in its seeding admission's commit. An equal catalog
   writes nothing. `bindings` rows with `tools` are a forward-only format:
   an opener before DE44p refuses such a store.
 - *A recovered run keeps the catalog it started with.* When the current
   catalog covers it (each stored tool unchanged; more tools are fine)
-  recovery is unchanged. Otherwise the DE13e narrowing applies on the
-  ordinary routes too: the next requests offer only the tools that are
-  still the same, a call of a withdrawn or changed tool before its intent
-  settles `tool_unavailable` as Pi `resolveTool`, an unsafe call after
+  recovery is unchanged; this widening holds on the ordinary binding only,
+  an explicit session's catalog must stay the same (`RecoveryCatalog`
+  `widening`). Otherwise the DE13e narrowing applies on the ordinary
+  routes too: the next requests offer only the tools that are still the
+  same, with or without an agent (a run without one narrows its round's
+  seed, also before its first request), a call of a tool that was
+  withdrawn or changed (declaration, implementation or revision) before
+  its intent settles `tool_unavailable` as Pi `resolveTool`, an unsafe call after
   its intent settles `interrupted` (never run again), and inspection no
   longer holds such a run for a call that is only withdrawn. The next run
   then offers the current catalog.
@@ -2582,7 +2594,8 @@ its seed). Worker decisions (DE44p):
   longer offered stay in the history and are sent as they were. With an
   agent the next prepare writes the `pi.system` removals and additions as
   Pi `planTools`; the DE21 authorization check now accepts an earlier
-  declaration that a later anchor removed. A store whose history has
+  declaration that a later anchor removed, and only one that a template
+  kept in `bindings` offered (`catalog_rebinding.under`). A store whose history has
   `pi.system` rows keeps an agent (the `pipy.builtin` sections) even when
   the new selection binds none (`-ne`, `--no-mcp`, `--tools read`,
   `--no-tools`), so its earlier rows stay valid.
@@ -2608,6 +2621,10 @@ its seed). Worker decisions (DE44p):
   6. DE44l limit 6 is partly lifted: a stage written before DE44l with
      ordinary stops rebinds like any ordinary store; a store `pipy
      durable` created with tools still refuses.
+  7. A recovered run under a narrower catalog still passes the DE13e
+     changed-catalog frontier (`changed_frontier`): a pending terminating
+     receipt or a sequential call slot not started yet refuses the run
+     `incompatible`, as on the explicit API (review round 1).
 
 *DE44h blockers after DE44p:*
 

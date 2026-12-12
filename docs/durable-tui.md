@@ -214,8 +214,8 @@ session; `--no-tools` binds none. Since DE44l the activated extensions'
 and the configured MCP servers' tools are bound too, with the ordinary
 tool flags and `defaultTools` setting
 ([the ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l));
-their notices appear in the transcript. A store continues only with the
-catalog it was created with. A positional prompt is sent as the first
+their notices appear in the transcript. A store continued with another
+catalog takes it from its next run on (DE44p). A positional prompt is sent as the first
 input, as in the ordinary TUI.
 
 `-r` on a terminal under either policy opens the ordinary session picker over both
@@ -235,7 +235,7 @@ above the committed rows (DE44j, `DurableViewer.imported_history()`).
 What the binding cannot keep refuses by name before any session write
 (`pipy: <capability> is not supported by a durable ordinary session yet;
 <next action>`, exit code 2): no terminal on stdin and stderr (`terminal`;
-pass the prompt with `-p`), a store created with another tool catalog
+pass the prompt with `-p`), a store `pipy durable` created with tools
 (`tools`), `codemode` under `codemode.mode: "only"` or for an
 extension's code-mode tools `tool_search` could load, an
 extension tool that reaches other tools (`reaching_tools`), a selection

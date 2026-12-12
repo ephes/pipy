@@ -1032,6 +1032,8 @@ class DurableProductSession:
         self._admission_gates(
             value, kind, when_idle, busy_only=busy_only, explicit=explicit
         )
+        # A new run, also one behind kept items, takes this catalog (DE44p).
+        value = await self._boundary_catalog(tx, value)
         if (
             kind == "input"
             and doc_stored(tx, INBOX, cid)
@@ -1047,7 +1049,6 @@ class DurableProductSession:
                 idle_modes=queue_modes(self._queue_modes),
             )
         await tx.conversation(cid)
-        value = await self._boundary_catalog(tx, value)
         template = decode_canonical(value["template"])
         assert type(template) is AgentProviderRequestSnapshot
         if _unseeded(value):
@@ -1343,7 +1344,9 @@ class DurableProductSession:
         storage = self._session._owner.storage
 
         try:
-            catalog = RecoveryCatalog.capture(value, _tool_tree(self._tool))
+            catalog = RecoveryCatalog.capture(
+                value, _tool_tree(self._tool), self._rebinds
+            )
             for row in live_children:
                 if row["state"].get("checkpoint", {}).get("phase") != "execute":
                     continue
@@ -1876,7 +1879,7 @@ class DurableProductSession:
                 raise DurableProductError("profile_required")
             adjudication.refuse_second_decision(storage, value, task_id)
             current = _tool_tree(self._tool)
-            catalog = RecoveryCatalog.capture(value, current)
+            catalog = RecoveryCatalog.capture(value, current, self._rebinds)
             if self._scheduler is not None and self._catalog != catalog:
                 raise DurableProductError("incompatible")
             return adjudication.prepare(
@@ -1928,7 +1931,9 @@ class DurableProductSession:
 
         async def authorize() -> ResolutionResult:
             value = await self._read(self._header)
-            catalog = RecoveryCatalog.capture(value, _tool_tree(self._tool))
+            catalog = RecoveryCatalog.capture(
+                value, _tool_tree(self._tool), self._rebinds
+            )
             if not catalog.unchanged:
                 raise DurableProductError("incompatible")
             scheduler = await self._scheduler_for_run(value, catalog)
@@ -2562,7 +2567,7 @@ class DurableProductSession:
         except DurableProductError as error:
             if error.code != "selection_required":
                 raise
-        catalog = RecoveryCatalog.capture(value, _tool_tree(self._tool))
+        catalog = RecoveryCatalog.capture(value, _tool_tree(self._tool), self._rebinds)
         for id in reached:
             found = storage.task(TaskId(id))
             row = None if found is None else cast(Tree, found.to_tree())
@@ -2973,7 +2978,7 @@ class DurableProductSession:
 
         if value is None:
             value = await self._read(self._header)
-        catalog = RecoveryCatalog.capture(value, _tool_tree(self._tool))
+        catalog = RecoveryCatalog.capture(value, _tool_tree(self._tool), self._rebinds)
         builtins = self._builtins(
             profile, catalog, self._policy_in_use or self._after_failed_run
         )
@@ -3592,14 +3597,16 @@ def _open_catalog(
 def _rebind_idle(
     header: Any, storage: Storage, value: Tree, current: Tree, *, seeding: bool = False
 ) -> bool:
-    """Rebind the catalog when no task is live (DE44p); else the rebind
-    waits for the next run boundary. An imported store not seeded yet is
+    """Rebind the catalog when no run is live (DE44p); else the rebind
+    waits for the next run boundary. A compaction offers no tools, so a
+    live one does not hold it back. An imported store not seeded yet is
     rebound only by its ``seeding`` admission, whose commit writes first."""
     from .native.durable.catalog_rebinding import rebind_catalog
 
     rows = tasks(storage)
     if (_unseeded(value) and not seeding) or any(
-        row["state"]["status"] != "terminal" for row in rows
+        row["state"]["status"] != "terminal" and row["kind"] != "pi.compaction"
+        for row in rows
     ):
         return False
     rebind_catalog(header, value, current, max((row["id"] for row in rows), default=0))

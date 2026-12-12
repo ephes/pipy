@@ -53,9 +53,14 @@ def _identity(header: object) -> Tree:
 class RecoveryCatalog:
     identity: OwnedJson
     current: OwnedJson
+    # DE44p: the ordinary binding recovers a run unchanged under a catalog
+    # with more tools; an explicit session's catalog must stay the same.
+    widening: bool = False
 
     @classmethod
-    def capture(cls, header: Tree, current: Tree) -> RecoveryCatalog:
+    def capture(
+        cls, header: Tree, current: Tree, widening: bool = False
+    ) -> RecoveryCatalog:
         saved = ExecutionSupport(header["tools"]).to_tree()
         actual = ExecutionSupport(current).to_tree()
         if (
@@ -71,7 +76,7 @@ class RecoveryCatalog:
                 declaration(row["descriptor"])
                 if type(definition) is not ToolDefinition or definition.name != name:
                     refuse()
-        return cls(OwnedJson(_identity(header)), OwnedJson(actual))
+        return cls(OwnedJson(_identity(header)), OwnedJson(actual), widening)
 
     @property
     def unchanged(self) -> bool:
@@ -79,14 +84,28 @@ class RecoveryCatalog:
 
     @property
     def covers(self) -> bool:
-        """Whether the current catalog has every saved tool as saved (it may
-        have more): a run bound to the saved catalog recovers unchanged."""
+        """Whether a run bound to the saved catalog recovers unchanged: the
+        current catalog has every saved tool as saved and, unless
+        ``widening``, nothing more."""
+        if not self.widening:
+            return self.unchanged
         saved = cast(Tree, self.identity.thaw())["tools"]
         current = cast(Tree, self.current.thaw())
         return saved["workspace"] == current["workspace"] and all(
             name in current["tools"]
             and OwnedJson(row) == OwnedJson(current["tools"][name])
             for name, row in saved["tools"].items()
+        )
+
+    def same(self, name: str) -> bool:
+        """Whether the saved catalog's tool ``name`` is in the current one
+        exactly as saved (declaration, implementation and revision)."""
+        saved = cast(Tree, self.identity.thaw())["tools"]["tools"]
+        current = cast(Tree, self.current.thaw())["tools"]
+        return (
+            name in saved
+            and name in current
+            and OwnedJson(saved[name]) == OwnedJson(current[name])
         )
 
     def validate(self, actual: object, cid: int) -> Tree:

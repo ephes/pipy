@@ -854,7 +854,7 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   invocation's selection. Another selection, a missing MCP server or
   extension, a server that lists other tools or a changed declaration
   takes effect at the next run boundary, as Pi durable takes the current
-  tools at each prepare: an open with no live task rebinds the store's
+  tools at each prepare: an open with no live run rebinds the store's
   catalog and offered tools in its first commit; with a recovered run in
   progress the run keeps its catalog and the next run (the next prompt,
   or the queued input after the run) takes the new one. The earlier

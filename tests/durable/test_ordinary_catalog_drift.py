@@ -292,6 +292,8 @@ def committed(db):
     tools=[r for r in rows if r['kind']=='pi.tool']
     if cut=='tool-calls' and tools: barrier(cut)
     if cut=='intent' and any(r['state'].get('checkpoint',{}).get('phase')=='execute' for r in tools): barrier(cut)
+    runs=[r for r in rows if r['kind']=='pi.generation']
+    if cut=='prepare' and any(r['state'].get('checkpoint',{}).get('phase')=='prepare' for r in runs): barrier(cut)
 sqlite._after_commit=committed
 with (root/'killed-print-output.txt').open('w') as output,redirect_stdout(output):
     cli.main(['-p','--cwd',str(root/'work'),'--tools',sys.argv[4],'input'])
@@ -383,6 +385,54 @@ def test_a_kill_in_flight_recovers_under_a_narrower_catalog(root, monkeypatch):
     assert sorted(offered_names(after)) == sorted([*BUILTIN, "greet"])
     value = header(store, root)
     assert names(value["tools"]) == sorted([*BUILTIN, "greet"])
+
+
+def test_a_run_without_an_agent_asks_with_its_catalog_narrowed(root, monkeypatch):
+    """Built-ins only (no agent is bound): killed after the run was admitted
+    and before its first request was prepared, reopened with ``--tools
+    read``. The recovered run's first request offers what is left of its
+    catalog, as with an agent; the next run offers the new catalog."""
+    _killed(root, "prepare", "ls,read", ("ls",))
+    (store,) = stores(root)
+    monkeypatch.setenv(ENV, "1")
+    _wire(root, monkeypatch, plan=[()])
+    code, streams = run(
+        monkeypatch, root, "--mode", "json", "-c", "--tools", "read", "after"
+    )
+    assert code == 0, streams.stderr
+    sent = bodies(root)
+    assert offered_names(sent[0]) == ["read"]
+    after = next(b for b in sent if b["messages"][-1].get("content") == "after")
+    assert offered_names(after) == ["read"]
+    assert names(header(store, root)["tools"]) == ["read"]
+
+
+def test_a_recovered_call_does_not_run_a_tool_whose_revision_changed(
+    root,
+    monkeypatch,
+):
+    """Killed before ``greet`` started; the extension then gives it an
+    output schema, which the model's declaration does not show but its
+    revision does. The recovered call must not run the changed tool: it
+    settles ``tool_unavailable`` as one the catalog withdrew."""
+    _killed(root, "tool-calls", "greet", ("greet",))
+    greet = root / "PIPY_CONFIG_HOME" / "extensions" / "greet.py"
+    greet.write_text(
+        greet.read_text().replace(
+            "handler=greet)", "handler=greet, output_schema={'type': 'object'})"
+        )
+    )
+    (store,) = stores(root)
+    monkeypatch.setenv(ENV, "1")
+    _wire(root, monkeypatch, plan=[()])
+    code, streams = run(
+        monkeypatch, root, "--mode", "json", "-c", "--tools", "greet", "after"
+    )
+    assert code == 0, streams.stderr
+    assert greeted(root) == []
+    recovered = next(b for b in bodies(root) if b["messages"][-1]["role"] == "tool")
+    assert any("not available" in r for r in tool_results(recovered))
+    assert offered_names(recovered) == []
 
 
 def test_a_call_killed_after_its_intent_settles_interrupted_without_its_tool(
