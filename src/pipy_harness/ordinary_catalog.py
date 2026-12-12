@@ -677,7 +677,8 @@ def _ordinary_selection(
 
 def _refuse_hooks(host: HostAgent, suffix: str) -> None:
     """An activated extension with hooks for an event the durable routes do
-    not run (DE44v, DE44z: ``before_agent_start``, ``mcp_servers_change``):
+    not run (DE44v, DE44z: ``before_agent_start``, ``before_provider_request``,
+    ``before_provider_headers``, ``mcp_servers_change``):
     its hooks would silently not run."""
     from pipy_harness.ordinary_hooks import unbound_events
 
@@ -691,7 +692,8 @@ def _refuse_hooks(host: HostAgent, suffix: str) -> None:
             "pass -ne or disable the extensions that register "
             + ", ".join(events)
             + " hooks (a durable session runs every hook except "
-            "before_agent_start and mcp_servers_change)",
+            "before_agent_start, before_provider_request, "
+            "before_provider_headers and mcp_servers_change)",
             suffix,
         )
 

@@ -40,11 +40,6 @@ DE44z binds the other events (``ordinary_events``):
   committed projection delivers (``observe``), ``session_start`` and
   ``session_shutdown`` when the route's lifetime opens and closes and
   around a session transition (``start``, ``shutdown``).
-* ``before_provider_request`` and ``before_provider_headers`` run as the
-  ``beforeProviderRequest`` generation hook (DE22c) before every provider
-  request, a recovered or retried one included: the transform and the
-  header callback change that attempt only and are never stored, as Pi
-  durable's ``beforeProviderRequest``.
 * ``session_before_switch`` and ``session_before_fork`` gate a transition
   (``allows``); ``session_before_compact`` runs as the ``beforeCompact``
   compaction hook, a refusal declines the compaction.
@@ -52,7 +47,8 @@ DE44z binds the other events (``ordinary_events``):
   durable route runs a shell line or navigates the tree (the terminal
   refuses both before any hook would run).
 
-``before_agent_start`` and ``mcp_servers_change`` still refuse
+``before_agent_start``, ``before_provider_request``,
+``before_provider_headers`` and ``mcp_servers_change`` still refuse
 ``extension_hooks`` by name before any store write (DE44z limits).
 
 The hooks and commands get the context the durable route gives extension
@@ -95,14 +91,19 @@ class HookContext:
 def unbound_events(runtime: _ExtensionRuntime) -> list[str]:
     """The events an activated extension registered hooks for that the
     durable routes do not run, in a stable order (DE44z: only
-    ``before_agent_start`` and ``mcp_servers_change``)."""
+    ``before_agent_start``, ``before_provider_request``,
+    ``before_provider_headers`` and ``mcp_servers_change``)."""
     from pipy_harness.native.extensions.activation import (
         EVENT_BEFORE_AGENT_START,
+        EVENT_BEFORE_PROVIDER_HEADERS,
+        EVENT_BEFORE_PROVIDER_REQUEST,
         EVENT_MCP_SERVERS_CHANGE,
     )
 
     found = {
         EVENT_BEFORE_AGENT_START: runtime.before_agent_start_hooks,
+        EVENT_BEFORE_PROVIDER_HEADERS: runtime.before_provider_headers_hooks,
+        EVENT_BEFORE_PROVIDER_REQUEST: runtime.before_provider_request_hooks,
         EVENT_MCP_SERVERS_CHANGE: runtime.lifecycle_hooks.get(
             EVENT_MCP_SERVERS_CHANGE, ()
         ),
@@ -128,14 +129,12 @@ class OrdinaryHooks:
 
     def tool_extension(self) -> Extension[Any] | None:
         """The ``pipy.hooks`` registry extension with the ``tool_call`` and
-        ``tool_result`` hooks and the generation and compaction hooks
-        (``ordinary_events``), ``None`` without any."""
+        ``tool_result`` hooks and the compaction hook (``ordinary_events``),
+        ``None`` without any."""
         from pipy_harness.native.durable.registry import Extension, Hook
 
         handlers: dict[str, Callable[..., Any]] = {}
-        # ``before_provider_request`` may withhold a tool: its calls are
-        # blocked here (DE44z).
-        if self.runtime.tool_call_hooks or self.runtime.before_provider_request_hooks:
+        if self.runtime.tool_call_hooks:
             handlers["beforeTool"] = self._before_tool
         if self.runtime.tool_result_hooks:
             handlers["afterTool"] = self._after_tool
@@ -146,8 +145,8 @@ class OrdinaryHooks:
         return Extension(HOOKS_EXTENSION, hooks=tuple(hooks))
 
     def needs_agent(self) -> bool:
-        """Whether a hook runs on every request or compaction, so the
-        session needs an agent although no tool can be called."""
+        """Whether a hook runs on every compaction, so the session needs an
+        agent although no tool can be called."""
         return bool(self.events.registry_hooks())
 
     async def _before_tool(
@@ -155,11 +154,7 @@ class OrdinaryHooks:
     ) -> dict[str, Any] | None:
         from pipy_harness.native.extension_hooks import dispatch_tool_call_hooks
 
-        # The ordinary loop refuses a call its request did not authorize
-        # before any ``tool_call`` hook (``AgentToolPolicyAction.UNAUTHORIZED``).
-        if call.parent is None and call.name in self.events.withheld:
-            return {"block": f"Tool {call.name} is not available"}
-        if type(call.arguments) is not dict or not self.runtime.tool_call_hooks:
+        if type(call.arguments) is not dict:
             return None
         arguments: dict[str, object] = copy.deepcopy(call.arguments)
         context = self.context

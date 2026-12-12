@@ -20,19 +20,6 @@ route has the same moment:
   (:meth:`OrdinaryEvents.transition`). Observers change nothing that is
   sent or stored; their return values are ignored, a raising one is
   skipped (``dispatch_lifecycle_hooks``).
-* **Provider requests.** ``before_provider_request`` and
-  ``before_provider_headers`` run as the ``beforeProviderRequest``
-  generation hook of the ``pipy.hooks`` registry extension (DE22c), before
-  every new provider request, a recovered or retried one included. The
-  ordinary transform (system prompt, user prompt, monotonic tool narrowing)
-  and the header callback change that attempt only: neither is stored, the
-  saved request snapshot stays the run's, so recovery runs them again as Pi
-  durable runs ``beforeProviderRequest`` again. A tool the transform
-  withheld stays unauthorized for the calls that attempt's answer issues,
-  as in the ordinary loop: the ``beforeTool`` hook blocks a model-issued
-  call to it (:attr:`OrdinaryEvents.withheld`, kept in memory only: a
-  crash between the answer's commit and the call's intent authorizes the
-  recovered call by the saved request, Pi durable's rule).
 * **Session gates.** ``session_before_switch`` (a new or switched session)
   and ``session_before_fork`` (a fork or clone) are asked before the
   replacement is published (:meth:`OrdinaryEvents.allows`); a refusal is the
@@ -41,6 +28,12 @@ route has the same moment:
   compaction (manual and automatic, ``trigger`` ``manual`` or ``auto``); the
   decline is kept by the compaction task's commit and a crash before it
   asks again (Pi ``HookRunner``).
+
+``before_provider_request`` and ``before_provider_headers`` still refuse
+(``ordinary_hooks.unbound_events``): a tool the transform withholds would
+have to stay unauthorized for the answer's calls, stored with the answer
+for recovery and for nested calls, and a compaction's summary request has
+no header seam (DE44z limit 2).
 """
 
 from __future__ import annotations
@@ -48,7 +41,7 @@ from __future__ import annotations
 import asyncio
 import threading
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -56,7 +49,6 @@ if TYPE_CHECKING:
     from pipy_harness.native.agent.events import AgentEvent
     from pipy_harness.native.durable.registry import Hook
     from pipy_harness.native.extensions.contracts import _ExtensionRuntime
-    from pipy_harness.native.models import ProviderRequest
     from pipy_harness.ordinary_hooks import HookContext
 
 # The ordinary transition reasons (``session_transition._REASONS``).
@@ -70,16 +62,13 @@ REASONS: Mapping[str, str] = {
 
 @dataclass
 class OrdinaryEvents:
-    """The lifecycle, provider and session-gate hooks of one durable route."""
+    """The lifecycle and session-gate hooks of one durable route."""
 
     runtime: _ExtensionRuntime
     context: HookContext
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _started: bool = False
     _closed: bool = False
-    # The tools the latest transformed attempt withheld (its answer's calls
-    # to them are blocked).
-    withheld: frozenset[str] = frozenset()
 
     # -- lifecycle observers ---------------------------------------------------
 
@@ -210,127 +199,13 @@ class OrdinaryEvents:
     # -- registry hooks ----------------------------------------------------------
 
     def registry_hooks(self) -> list[Hook]:
-        """The ``pipy.generation`` and ``pi.compaction`` hooks of the
-        ``pipy.hooks`` extension (empty when no such hook is registered)."""
+        """The ``pi.compaction`` hook of the ``pipy.hooks`` extension (empty
+        when no ``session_before_compact`` hook is registered)."""
         from pipy_harness.native.durable.registry import Hook
 
-        runtime = self.runtime
-        hooks: list[Hook] = []
-        if (
-            runtime.before_provider_request_hooks
-            or runtime.before_provider_headers_hooks
-        ):
-            hooks.append(
-                Hook("pi.generation", {"beforeProviderRequest": self._before_request})
-            )
-        if runtime.session_before_compact_hooks:
-            hooks.append(Hook("pi.compaction", {"beforeCompact": self._before_compact}))
-        return hooks
-
-    async def _before_request(
-        self, value: Mapping[str, Any], _api: object, _context: object
-    ) -> dict[str, Any] | None:
-        request = value["payload"]
-        return await asyncio.to_thread(self._transform, request)
-
-    def _transform(self, request: ProviderRequest) -> dict[str, Any] | None:
-        """The ordinary ``before_provider_request`` transform and the
-        ``before_provider_headers`` callback of one attempt."""
-        runtime = self.runtime
-        changed = request
-        if runtime.before_provider_request_hooks:
-            changed = self._request(request)
-            offered = {tool.name for tool in changed.available_tools}
-            self.withheld = frozenset(
-                tool.name
-                for tool in request.available_tools
-                if tool.name not in offered
-            )
-        if runtime.before_provider_headers_hooks:
-            changed = replace(changed, provider_header_callback=self._headers)
-        if changed is request:
-            return None
-        return {"payload": changed}
-
-    def _request(self, request: ProviderRequest) -> ProviderRequest:
-        from pipy_harness.native.agent.content import ProductContent
-        from pipy_harness.native.agent.messages import AgentUserMessage
-        from pipy_harness.native.agent.request import snapshot_provider_request
-        from pipy_harness.native.agent_request import _MonotonicToolHookPolicy
-        from pipy_harness.native.extension_hooks import (
-            dispatch_before_provider_request_hooks,
-        )
-
-        # The ordinary event's user prompt is the run's accepted input: the
-        # request's own prompt, else its last user message (a durable request
-        # carries its input in the history), which a rewrite replaces.
-        index = next(
-            (
-                position
-                for position in range(len(request.messages) - 1, -1, -1)
-                if type(request.messages[position]) is AgentUserMessage
-            ),
-            None,
-        )
-        prompt = request.user_prompt
-        if not prompt and index is not None:
-            prompt = request.messages[index].content.value
-        shown = replace(request, user_prompt=prompt)
-        policy = _MonotonicToolHookPolicy(request.available_tools)
-        context = self.context
-        transform = dispatch_before_provider_request_hooks(
-            tuple(
-                policy.guard(hook)
-                for hook in self.runtime.before_provider_request_hooks
-            ),
-            shown,
-            cwd=context.cwd,
-            has_ui=False,
-            notify_sink=context.sink,
-            flags=context.flags,
-            project_trusted=context.project_trusted,
-        )
-        system = transform.system_prompt
-        user = transform.user_prompt
-        tools = transform.available_tools
-        if (
-            system == request.system_prompt
-            and (user is None or user == prompt)
-            and tools is None
-        ):
-            return request
-        messages = None
-        user_prompt = None
-        # A rewrite with no user message to carry it changes nothing sent.
-        if user is not None and user != prompt and index is not None:
-            listed = list(request.messages)
-            listed[index] = replace(listed[index], content=ProductContent(user))
-            messages = tuple(listed)
-            if request.user_prompt:
-                user_prompt = user
-        return snapshot_provider_request(
-            request,
-            system_prompt=system,
-            user_prompt=user_prompt,
-            messages=messages,
-            available_tool_names=tools,
-        ).request
-
-    def _headers(self, headers: Any) -> None:
-        from pipy_harness.native.extension_hooks import (
-            dispatch_before_provider_headers_hooks,
-        )
-
-        context = self.context
-        dispatch_before_provider_headers_hooks(
-            self.runtime.before_provider_headers_hooks,
-            headers,
-            cwd=context.cwd,
-            has_ui=False,
-            notify_sink=context.sink,
-            flags=context.flags,
-            project_trusted=context.project_trusted,
-        )
+        if not self.runtime.session_before_compact_hooks:
+            return []
+        return [Hook("pi.compaction", {"beforeCompact": self._before_compact})]
 
     async def _before_compact(
         self, compaction: Mapping[str, Any], _api: object, _context: object

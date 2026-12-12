@@ -909,7 +909,8 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
 - **Refused by name before any write:** code mode under `codemode.mode`
   `"only"` (`codemode`), an activated
   extension that registers hooks for an event the durable routes do not
-  run (`extension_hooks`: `before_agent_start`, `mcp_servers_change`;
+  run (`extension_hooks`: `before_agent_start`, `before_provider_request`,
+  `before_provider_headers`, `mcp_servers_change`;
   every other event runs since DE44v and DE44z, see [ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v)), MCP resource tools the selection
   declares or `tool_search` can load (`mcp_resources`; exclude
   `list_mcp_resources`, `list_mcp_resource_templates` and

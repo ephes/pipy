@@ -75,7 +75,7 @@ write, with the supported next action:
 | `codemode` | `codemode.mode: "only"` with code mode selected or activated (durable code mode is installed otherwise, DE38c1), or an extension's code-mode tools the built-in `tool_search` could load (the message names them) |
 | `reaching_tools` | an extension tool that reaches or presents other tools |
 | `deferred_tools` | the selection names a deferred tool (declared from the start) |
-| `extension_hooks` | an activated extension registers `before_agent_start` or `mcp_servers_change` hooks (every other event runs: [DE44v](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v), [DE44z](durable-hooks.md#the-other-events-de44z)) |
+| `extension_hooks` | an activated extension registers `before_agent_start`, `before_provider_request`, `before_provider_headers` or `mcp_servers_change` hooks (every other event runs: [DE44v](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v), [DE44z](durable-hooks.md#the-other-events-de44z)) |
 | `mcp_resources` | the selection declares an MCP resource tool (`list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource`), `tool_search` can load one, or code-mode scripts can call one |
 | `provider` | neither `--native-provider`/`--native-model` nor the `defaultProvider`/`defaultModel` settings name a catalog model, or they name the fake provider |
 | `thinking` | an invalid `--thinking` level |

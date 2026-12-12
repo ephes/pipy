@@ -5,7 +5,8 @@ Under ``PIPY_DURABLE_DEFAULT=1`` the ordinary routes run an extension's
 ``afterTool`` hooks of a ``pipy.hooks`` registry extension), its ``input``
 hooks at the prompt boundary and its commands as the ordinary prompt mode
 runs them; a hook for an event no durable route runs (since DE44z:
-``before_agent_start``, ``mcp_servers_change``) refuses ``extension_hooks``
+``before_agent_start``, ``before_provider_request``,
+``before_provider_headers``, ``mcp_servers_change``) refuses ``extension_hooks``
 by name before any store write. The workspace is ``test_ordinary_extension_catalog``'s
 (a global extension ``greet``, the stdio MCP server ``srv``) with one more
 global extension, ``watch``, that logs every hook and command it runs.
@@ -643,7 +644,15 @@ def test_the_terminal_accepts_an_initial_extension_command():
 # -- refusals before any file -----------------------------------------------------
 
 
-@pytest.mark.parametrize("event", ["before_agent_start", "mcp_servers_change"])
+@pytest.mark.parametrize(
+    "event",
+    [
+        "before_agent_start",
+        "before_provider_request",
+        "before_provider_headers",
+        "mcp_servers_change",
+    ],
+)
 @pytest.mark.parametrize("mode", [["-p"], ["--mode", "json"]], ids=["print", "json"])
 def test_an_unbound_event_refuses_by_name_before_any_file(
     root, monkeypatch, event, mode

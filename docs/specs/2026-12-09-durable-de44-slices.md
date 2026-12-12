@@ -117,7 +117,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44v | Extension hooks and commands on the ordinary durable routes: `tool_call`, `tool_result` and `input` hooks with the ordinary meaning, kept by the intent, the receipt and the admission (rerun on recovery only before that commit, as Pi durable); extension commands dispatched as the ordinary prompt mode and terminal; every other hook event refused by name | l, m, u, DE22b tool hooks. Lifts DE44l limit 4 for hooks of those events and commands (a blocker of h) |
 | DE44w | `--input-runtime` other than `auto` under the durable policy: the ordinary rule (the editor for `auto` on a terminal, else the line-mode REPL) selects a line-mode loop over the same durable session, with the ordinary input adapters and line-mode renderer, Ctrl+C aborting a run, resume after SIGKILL | f, s, t, u. Lifts the DE44h blocker "`input_runtime`" (DE44m blocker item 2) and the DE44f non-terminal refusal. |
 | DE44x | The last system-state edges: a startup `--fork` whose child binds an agent adopts the branch's system messages as a migrated store's seed does and sends the ordinary loop's request for the same fork; reverse after extension or MCP use of a branch written before system messages | q, r. Lifts DE44q limit 6 and DE44r limit 5 (DE44h blocker item 1 after DE44w, system-state parts). |
-| DE44z | The remaining extension hook events on the ordinary durable routes (lifecycle observers, provider request and header hooks, session gates) with the ordinary meaning; providers, renderers and messages; `/mcp` | v, x. Lifts DE44v limit 1 except `before_agent_start` and `mcp_servers_change` (part of DE44h blocker item 1 after DE44x) |
+| DE44z | The remaining extension hook events on the ordinary durable routes (lifecycle observers, session gates) with the ordinary meaning; providers, renderers and messages; `/mcp` | v, x. Lifts DE44v limit 1 except `before_agent_start`, `before_provider_request`, `before_provider_headers` and `mcp_servers_change` (part of DE44h blocker item 1 after DE44x) |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -1977,7 +1977,8 @@ reverses as before). Worker decisions (DE44l):
      commands are dispatched on every ordinary route; hooks for every
      other event still refuse `extension_hooks` (DE44v limit 1), `/mcp`
      still refuses `commands`.* *Narrowed by DE44z: hooks of every event
-     run except `before_agent_start` and `mcp_servers_change`; providers,
+     run except `before_agent_start`, `before_provider_request`,
+     `before_provider_headers` and `mcp_servers_change`; providers,
      renderers and messages and `/mcp` stay (DE44z limits 1–4).*
   5. Explicit host finding (not changed): `pipy durable start`, `tui` and
      `rpc` with extension tools offer only the registry's tools (the
@@ -3627,8 +3628,9 @@ comes from a `session_start` or `turn_end` hook). Worker decisions
      `before_agent_start`, `before_provider_request`,
      `before_provider_headers`, `user_bash` and the `session_before_*`
      decisions. DE44h blocker; owner: a later DE44 slice.
-     *Narrowed by DE44z: only `before_agent_start` and
-     `mcp_servers_change` still refuse (DE44z limit 1).*
+     *Narrowed by DE44z: only `before_agent_start`,
+     `before_provider_request`, `before_provider_headers` and
+     `mcp_servers_change` still refuse (DE44z limits 1 and 2).*
   2. No UI for hooks and commands (`ctx.has_ui` false, also in the
      terminal and RPC): a dialog gets its no-UI answer where the ordinary
      TUI or RPC would ask. Notices go to stderr or the transcript, also
@@ -4025,43 +4027,36 @@ What cannot be proven equal to the ordinary loop refuses by name before
 any store write. Memory, SQLite and reopened SQLite; SIGKILL mid-run.
 
 *Status (2026-12-12): DE44z implemented for (1) except
-`before_agent_start` and `mcp_servers_change`; (2) and (3) stay limits.*
+`before_agent_start`, `before_provider_request`, `before_provider_headers`
+and `mcp_servers_change`; (2) and (3) stay limits.*
 [The other events](../durable-hooks.md#the-other-events-de44z)
 Tests: `tests/durable/test_ordinary_extension_events.py` (a global
 extension `events` logging each event): print and JSON on SQLite and
 Memory run `session_start` (`startup`), `agent_start`, `turn_start` and
 `turn_end` per turn, `agent_end`, `agent_settled` and `session_shutdown`
-(`quit`) in the ordinary order, without UI; every provider request
-carries the `before_provider_request` system prompt once, lacks the tool
-it narrowed away and sends the `before_provider_headers` header; the
-event's `user_prompt` is the run's input; the tools run once; a reopen
-fires no observer for restored history and sends the hooks' text once
-(the store kept the untransformed request); `--no-tools` with provider
-hooks binds an agent and transforms the request; a handled prompt still
-brackets the lifetime with `session_start` and `session_shutdown`; the
-SDK runs the observers and the provider hooks; RPC on SQLite runs the
-observers per run, refuses a clone `session_before_fork` refuses
-(`extension_refusal`, no child), declines a compaction
-`session_before_compact` refuses (no summary request, the ordinary
-notice, `compact` answers `{}`) and on an allowed clone runs
-`session_shutdown` and `session_start` (`fork`) naming the next and the
-previous store; the terminal's line mode runs the observers per run,
-refuses a clone at the leaf and on `/new` asks `session_before_switch`
-(`new`) and runs the `new` transition; a print writer SIGKILLed inside
-the second provider request (hooked, after the tool ran), recovered by
-JSON in another process: the recovered request carries the hooks' text
-once and the header, the tool did not run again, the killed writer ran
-no `session_shutdown`, and two independent SDK reopens run no hook; the
-rewritten input is the attempt's last user message (stored unrewritten);
-a model-issued call to a tool the hook withheld settles `Tool greet is
-not available` without running; the editor shows a session change's hook
-notices after its redraw. All twelve fail on the base commit
-(`test_generation_hooks.py` adds a non-callable header callback, reported
-and dropped). `test_ordinary_extension_hooks.py`'s
-refusal test now covers `before_agent_start` and `mcp_servers_change`;
-`test_ordinary_extension_catalog.py`, `test_tui_trust.py` and
-`test_durable_migrate_cli.py` now take their refusal from a
-`before_agent_start` hook. Worker decisions (DE44z):
+(`quit`) in the ordinary order, without UI; the tools run once; a reopen
+fires no observer for restored history; a handled prompt still brackets
+the lifetime with `session_start` and `session_shutdown`; the SDK runs
+the observers; RPC on SQLite, with tools and under `--no-tools` (the
+compaction gate binds an agent), runs the observers per run, refuses a
+clone `session_before_fork` refuses (`extension_refusal`, no child),
+declines a compaction `session_before_compact` refuses (no summary
+request, the ordinary notice, `compact` answers `{}`) and on an allowed
+clone runs `session_shutdown` and `session_start` (`fork`) naming the
+next and the previous store; the terminal's line mode runs the observers
+per run, refuses a clone at the leaf and on `/new` asks
+`session_before_switch` (`new`) and runs the `new` transition; the
+editor shows the notices a session change's hooks give through the
+host's notice line after its redraw; a print writer SIGKILLed inside a
+run's second provider request (after the tool ran), recovered by JSON in
+another process: the tool did not run again, the killed writer ran no
+`session_shutdown`, the recovering lifetime runs the observers, and two
+independent SDK reopens run no hook. All eleven fail on the base
+commit; `test_ordinary_extension_hooks.py`'s refusal test now covers
+`before_agent_start`, `before_provider_request`, `before_provider_headers`
+and `mcp_servers_change`; `test_ordinary_extension_catalog.py`,
+`test_tui_trust.py` and `test_durable_migrate_cli.py` now take their
+refusal from a `before_agent_start` hook. Worker decisions (DE44z):
 
 - *Observers on the route's committed projection.* `agent_start`,
   `turn_start`, `turn_end`, `agent_end` and `agent_settled` run on the
@@ -4093,52 +4088,37 @@ refusal test now covers `before_agent_start` and `mcp_servers_change`;
   ordinary notice and writes nothing. Once the replacement opened it runs
   `session_shutdown` naming the next store and `session_start` naming the
   previous one with the ordinary reasons (`new`, `resume`, `fork`), off
-  the product's loop.
-- *Provider hooks as the DE22c generation hook.* `before_provider_request`
-  and `before_provider_headers` run as one `beforeProviderRequest`
-  handler of `pipy.hooks`: the ordinary dispatcher with the ordinary
-  monotonic tool narrowing (`agent_request._MonotonicToolHookPolicy`),
-  the result applied with `snapshot_provider_request` (a replaced system
-  prompt collapses the system messages, as in the ordinary loop), the
-  header hooks as the attempt's header callback. Pi durable runs
-  `beforeProviderRequest` on every attempt and stores nothing it
-  returns; so does native, which keeps the saved request snapshot, so a
-  recovered request is transformed once again (SIGKILL test). DE22c's
-  rule that the Harness replaces a replacement's header callback now
-  keeps one the replacement sets if it is callable (the codec never
-  stores one; the outgoing request had none). A `user_prompt` rewrite
-  replaces the request's last user message for the attempt (and the
-  request's own prompt when it has one), as the ordinary loop rewrites
-  the accepted message (review round 1, Critical: a rewrite failed
-  validation and the attempt fell back to the unhooked request).
-- *Withheld tools stay unauthorized (review round 1, Critical).* A tool
-  the transform withheld is kept in memory for the attempt
-  (`OrdinaryEvents.withheld`); the `pi.tool` `beforeTool` hook blocks a
-  model-issued call to it (`Tool <name> is not available`, the ordinary
-  unauthorized text), before any `tool_call` hook, kept by the call's
-  intent. Chosen over storing the narrowed snapshot (the request
-  transform is attempt-only, as in Pi durable, and `generation.py` is at
-  the god-file ceiling). A call recovered between the answer's commit
-  and its intent is authorized by the saved request (Pi durable's rule;
-  limit 4), and invalid arguments report the validation error first.
-- *Terminal notices after a session change (review round 1).* The
-  editor holds the notices a change gives (the replacement's
-  `session_start` hooks run inside it) and shows them after the redraw
-  that clears the transcript.
+  the product's loop. The editor holds the notices a change gives (the
+  replacement's `session_start` hooks run inside it; the host's notice
+  line now goes through the editor's `notice`) and shows them after the
+  redraw that clears the transcript (review round 2).
 - *Compaction gate as `beforeCompact`.* `session_before_compact` runs as
   the `pi.compaction` `beforeCompact` handler: a refusal returns Pi
   durable's `decline`, kept by the compaction task's commit (a crash
   before it asks again). Trigger `manual`, or `auto` for `threshold` and
-  `overflow` (the ordinary triggers).
-- *Agent without tools.* A provider-request, header or compaction hook
-  runs on every request or compaction, which needs an agent: with the
-  built-in extension installed it binds one also under `--no-tools`
-  (DE44l: the agent's section renders the stored prompt, so the request
-  is the same).
+  `overflow` (the ordinary triggers). With the built-in extension
+  installed the hook binds an agent also under `--no-tools` (DE44l: the
+  agent's section renders the stored prompt, so the request is the
+  same).
 - *Nothing to run.* `user_bash` and `session_before_tree` are no longer
   refused: no durable route runs a shell line or navigates the tree (the
   terminal refuses `!` lines and lists `/tree` only), so the ordinary
   loop never asks them where the durable route would not.
+- *Provider hooks refused (review rounds 1–2, simpler design).* Round 1
+  bound `before_provider_request` and `before_provider_headers` as an
+  attempt-only `beforeProviderRequest` handler (Pi durable's rule: never
+  stored, rerun on recovery). The reviews showed it is not provably the
+  ordinary meaning: a tool the transform withholds must stay
+  unauthorized for the answer's calls, but the durable answer's tool
+  tasks, the scheduler's admission check and recovery authorize by the
+  saved request (an in-memory block lost the narrowing after a crash and
+  missed nested codemode calls); a `user_prompt` rewrite has no single
+  accepted message once a steer is queued; the ordinary compaction runs
+  the header hooks on its summary request, which the durable compaction
+  task builds from the provider profile without an extension seam. Both
+  events therefore refuse `extension_hooks` by name before any store
+  write, as before DE44z, and DE22c's header-callback contract is
+  unchanged.
 - *Still refused by name.* `before_agent_start` changes the system prompt
   (appended text and prompt sections) of every request of a run; keeping
   it as the admission keeps an input would need a per-run system record
@@ -4150,38 +4130,38 @@ refusal test now covers `before_agent_start` and `mcp_servers_change`;
   1. `before_agent_start` and `mcp_servers_change` hooks refuse
      `extension_hooks` (above). DE44h blocker; owner: a later DE44 slice
      (a per-run system record with the admission).
-  2. Extension providers, renderers and messages (DE36–DE38 parts of
+  2. `before_provider_request` and `before_provider_headers` hooks refuse
+     `extension_hooks` (above). DE44h blocker; owner: a later DE44 slice
+     that stores the answer's effective tool authorization with its
+     receipt (also for nested calls) and gives the compaction summary a
+     header seam.
+  3. Extension providers, renderers and messages (DE36–DE38 parts of
      DE44l limit 4) are not bound: a provider an extension registers is
      no catalog model (`provider` refusal), renderers draw nothing on a
      durable route (custom messages never reach a store, tool rows are
      the durable transcript's), messages a hook, command or activation
      queues are dropped (DE44v limit 4). DE44h blocker; owner: DE38
      models and installation with a durable record of custom messages.
-  3. `/mcp` still refuses `commands`: the ordinary command reads and
+  4. `/mcp` still refuses `commands`: the ordinary command reads and
      changes the live MCP manager (connect, disconnect, auth), which the
-     bound catalog does not expose; not proven equal.
-  4. Timing and the remaining differences listed in
+     bound catalog does not expose; not proven equal. Timing and the
+     remaining differences are listed in
      [the other events](../durable-hooks.md#the-other-events-de44z): in
      print, JSON and the SDK the observers run when the run settles;
-     `agent_settled` per settled run; a call to a narrowed tool is
-     blocked from memory, so one recovered between the answer's commit
-     and its intent is authorized by the saved request; a compaction with nothing to compact asks no
-     gate, and a declined one answers RPC `compact` with `{}`.
-  5. A compaction's summary request runs no `before_provider_headers`
-     hook (the ordinary compaction does): the compaction task builds it
-     from the provider profile (`define_compaction`), which has no
-     extension seam; giving it one changes the SDK profile's compaction
-     contract. Review round 1 (Warning) accepted as this limit. Owner: a
-     later DE44 slice with the profile's header seam.
+     `agent_settled` per settled run; a compaction with nothing to
+     compact asks no gate, and a declined one answers RPC `compact` with
+     `{}`.
 
 *DE44h blockers after DE44z:*
 
 1. The unbound extension parts (DE44l limit 4, codemode only under
-   DE38c1 limits 1–2): `before_agent_start` and `mcp_servers_change`
-   hooks (DE44z limit 1), providers, renderers and messages (DE44z limit
-   2), `/mcp` (DE44z limit 3), MCP resource tools, reaching tools and
-   named deferred tools.
-2. Hooks of the other events (lifecycle observers, provider request and
-   header hooks, session gates, `user_bash`, `session_before_tree`) are
-   no longer a blocker (DE44z), nor is anything the list after DE44x
-   names in item 2.
+   DE38c1 limits 1–2): `before_agent_start`, `before_provider_request`,
+   `before_provider_headers` and `mcp_servers_change` hooks (DE44z limits
+   1–2), providers, renderers and messages (DE44z limit 3), `/mcp`
+   (DE44z limit 4), MCP resource tools, reaching tools and named deferred
+   tools.
+2. Hooks of the lifecycle events and the session gates (`session_start`,
+   `session_shutdown`, `agent_*`, `turn_*`, `session_before_switch`,
+   `session_before_fork`, `session_before_compact`, `user_bash`,
+   `session_before_tree`) are no longer a blocker (DE44z), nor is
+   anything the list after DE44x names in item 2.

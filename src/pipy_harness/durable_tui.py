@@ -343,9 +343,7 @@ class DurableTerminalSession:
     # -- loop-thread bodies ---------------------------------------------------
 
     async def _connect(self) -> None:
-        self._product, self._host = await self._binding.open(
-            self._transcript.add_notice
-        )
+        self._product, self._host = await self._binding.open(self.notice)
         await self._attach()
         hooks = self._binding.hooks
         if hooks is not None:
