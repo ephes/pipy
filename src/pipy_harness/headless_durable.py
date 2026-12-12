@@ -315,13 +315,20 @@ def headless_profile(
 
 
 def route_profile(
-    args: Any, workspace: Path, settings: SettingsManager, catalog: OrdinaryCatalog
+    args: Any,
+    workspace: Path,
+    settings: SettingsManager,
+    catalog: OrdinaryCatalog,
+    *,
+    row: bool = False,
 ) -> DurableProviderProfile:
     """The profile of an ordinary route over its bound ``catalog``: a model
     the ordinary startup resolves to an activated extension's row runs on
     the extension's provider (DE44zd: ``OrdinaryCatalog.extension_model``);
     every other model is :func:`headless_profile`'s, refused by name when
-    the extension hides its built-in row (``OrdinaryCatalog.provider_profile``)."""
+    the extension hides its built-in row (``OrdinaryCatalog.provider_profile``).
+    With ``row`` (RPC ``set_model``) the selection names a catalog row
+    exactly (``OrdinaryCatalog.listed_model``)."""
     from pipy_harness.cli import (
         _construction_options_for,
         _settings_str,
@@ -334,7 +341,12 @@ def route_profile(
     file_settings = settings.merged_file_settings()
     provider = args.native_provider or _settings_str(file_settings, "defaultProvider")
     model = args.native_model or _settings_str(file_settings, "defaultModel")
-    spec = catalog.extension_model(provider, model)
+    if row:
+        spec = catalog.listed_model(provider or "", model or "")
+        if spec is None and (provider or "").lower() in catalog.hidden_providers():
+            raise catalog.unlisted(provider or "")
+    else:
+        spec = catalog.extension_model(provider, model)
     if spec is None:
         return catalog.provider_profile(headless_profile(args, workspace, settings))
     level = _startup_thinking_level(_validated_thinking_level(args.thinking), settings)

@@ -501,7 +501,9 @@ ordinary result validation accepts. The SDK names the row with
 "extension-provider"), auth_path=..., env=...)` (no key, client or
 `models.json` auth; a `deferred` provider is kept); the explicit durable
 entry points (no ordinary catalog) refuse such a profile `incompatible`.
-RPC `set_model` takes an extension model; `cycle_model` and
+RPC `set_model` takes an extension model by its exact provider and id
+(the ordinary session switches only to a listed row; anything else
+answers `unknown provider/model`); `cycle_model` and
 `get_available_models` do not list them.
 
 ## Trust

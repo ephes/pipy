@@ -4955,6 +4955,10 @@ Worker decisions (DE44zd):
   registry on every request (`runtime.models.getModel`), extension
   providers included, and stores only the reference; pipy durable stores
   the reference and rebuilds the port per attempt the same way.
+- *RPC `set_model` names a row.* As the ordinary session, which switches
+  only to a listed catalog row, `set_model` binds the extension row of
+  exactly that provider and id (review round 3); the startup selection
+  goes through the ordinary startup resolver.
 - *Limits (documented, not handled).*
   1. RPC `cycle_model` and `get_available_models` do not list extension
      models (DE44za limit 3, unchanged); `set_model` takes them.
@@ -4999,16 +5003,28 @@ ext --native-model ext/m` and a bare unique `m` refused) are accepted
 with a simpler remedy: the hand-written matching is gone and the route
 asks the ordinary startup's `resolve_cli_selection` over the ordinary
 rows, so every form picks the ordinary model. Disputed in part: the
-reviewer asked for exact ids first; the ordinary resolver (Pi
-`tryMatchModel`) treats two ids differing only in case as an ambiguous
-exact match and takes the fuzzy order, so `ext/MODEL` picks `model` in
-both sessions; equality with the ordinary session decides. An empty key
+reviewer asked for exact ids first; the ordinary session does not prefer
+the exact spelling (its resolver treats ids differing only in case as an
+ambiguous exact match, Pi `tryMatchModel`), and equality with the
+ordinary session decides (round 3 completes it). An empty key
 or a falsy client on an extension profile was accepted (truthiness
 check); each is now checked against `None`. The changelog still named
 the owning extension as stored; fixed. Six new tests fail on the
 round-1 repair commit (five cases of
 `test_the_selection_resolves_as_the_ordinary_startup`, the key/client
 refusal); `default-upper` guards a case the old code got right.
+Round 3 (cumulative from round 2's recorded baseline): 2 Critical, both
+accepted. (1) The route bound the resolver's id; the ordinary session
+builds the port from the row `resolve_spec` finds for it
+(`ProviderCatalogState.find`, case-insensitive, the default first), so
+with `MODEL` and `model` listed the two factories received different
+ids; the route now binds that row's id. (2) RPC `set_model` went through
+the startup resolver (prefix stripping, fuzzy matching), so `ext/new`
+picked `newer` and a partial id switched the model; the ordinary session
+switches only to a listed row (`_rpc_available_models`), so `set_model`
+binds the extension row of exactly that provider and id
+(`OrdinaryCatalog.listed_model`) and answers `unknown provider/model`
+otherwise. Three new tests fail on the round-2 repair commit.
 
 *(2) `before_provider_request` and `before_provider_headers`: refusal
 kept (decision, 2026-12-12).* Both still refuse `extension_hooks` by name

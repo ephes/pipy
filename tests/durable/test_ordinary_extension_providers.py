@@ -231,7 +231,8 @@ def test_the_ordinary_selection_forms_resolve_to_the_extension(
         (("MODEL", "model"), "model", ("--native-provider", "ext"), "model"),
         (("MODEL", "model"), "MODEL", ("--native-provider", "ext"), "MODEL"),
         (("m", "gpt-5.5"), "m", ("--native-provider", "openai"), "gpt-5.5"),
-        (("MODEL", "model"), "MODEL", ("--native-model", "ext/MODEL"), "model"),
+        (("MODEL", "model"), "MODEL", ("--native-model", "ext/MODEL"), "MODEL"),
+        (("model", "MODEL"), "MODEL", ("--native-model", "ext/model"), "MODEL"),
     ],
     ids=[
         "provider-and-ref",
@@ -240,6 +241,7 @@ def test_the_ordinary_selection_forms_resolve_to_the_extension(
         "default-upper",
         "builtin-default",
         "case-only-ids",
+        "case-only-ids-default",
     ],
 )
 def test_the_selection_resolves_as_the_ordinary_startup(
@@ -250,9 +252,11 @@ def test_the_selection_resolves_as_the_ordinary_startup(
     reference next to its provider, a bare model id only the extension
     lists, the extension's declared default (never another id of the same
     letters), the built-in provider's default id when the extension of that
-    name lists it. Ids that differ only in case resolve as the ordinary
-    resolver orders them (Pi ``tryMatchModel``: an ambiguous exact match
-    falls to the fuzzy order), not by the exact spelling."""
+    name lists it. Ids that differ only in case reach the factory as the
+    ordinary session's: the resolver's id (Pi ``tryMatchModel``: an
+    ambiguous exact match falls to the fuzzy order), then the first row of
+    it found case-insensitively, the default first (``resolve_spec``,
+    review round 3)."""
     from pipy_harness.native.catalog_state import ProviderCatalogState
     from pipy_harness.native.repl_state import resolve_cli_selection
 
@@ -271,12 +275,14 @@ def test_the_selection_resolves_as_the_ordinary_startup(
     registered = RegisteredProvider(
         ExtensionProvider(name, default, models, factory=lambda ctx: None), "models"
     )
-    rows = ProviderCatalogState(extension_providers=(registered,)).get_all()
+    state = ProviderCatalogState(extension_providers=(registered,))
     flags = dict(zip(select[::2], select[1::2], strict=True))
     selection, _ = resolve_cli_selection(
-        flags.get("--native-provider"), flags.get("--native-model"), rows
+        flags.get("--native-provider"), flags.get("--native-model"), state.get_all()
     )
-    assert selection is not None and selection.model_id == chosen
+    assert selection is not None
+    row = state.find(selection.provider_name, selection.model_id)
+    assert row is not None and row.model_id == chosen
 
 
 def test_a_port_answering_as_its_delegate_adapter_is_accepted(root, monkeypatch):
@@ -419,6 +425,42 @@ def test_rpc_runs_the_extension_provider_and_switches_to_it(root, monkeypatch):
         ("m", "please greet"),
         ("n", "two"),
     ]
+
+
+def test_rpc_set_model_takes_a_listed_row_only(root, monkeypatch):
+    """``set_model`` names a catalog row exactly, as the ordinary session's
+    ``_rpc_available_models`` (review round 3): ``ext/new`` is that row
+    (never the fuzzy ``newer``), a partial id or another case answers
+    ``unknown provider/model`` and keeps the model."""
+    from test_ordinary_rpc import ask, ends
+
+    _models(root, models=("m", "newer", "ext/new"))
+    rpc = _rpc(root, monkeypatch, *SELECT)
+    try:
+        for provider, model in (("ext", "new"), ("ext", "NEWER"), ("EXT", "newer")):
+            refused = ask(
+                rpc,
+                {
+                    "id": "r",
+                    "type": "set_model",
+                    "provider": provider,
+                    "modelId": model,
+                },
+            )
+            assert not refused["success"], refused
+            assert refused["error"] == "unknown provider/model"
+        chosen = ask(
+            rpc,
+            {"id": "s", "type": "set_model", "provider": "ext", "modelId": "ext/new"},
+        )
+        assert chosen["success"], chosen
+        assert ask(rpc, {"id": "q", "type": "prompt", "message": "two"})["success"]
+        rpc.until(ends(1))
+        state = ask(rpc, {"id": "g", "type": "get_state"})["data"]
+        assert state["model"]["id"] == "ext/new"
+    finally:
+        assert rpc.close() == 0
+    assert [(r["model"], r["text"]) for r in answered(root)] == [("ext/new", "two")]
 
 
 def test_the_sdk_runs_the_extension_provider(root, monkeypatch):

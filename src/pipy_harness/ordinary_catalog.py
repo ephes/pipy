@@ -216,18 +216,36 @@ class OrdinaryCatalog:
         runtime = self.host._runtime
         if not shown or runtime is None or (provider is None and model is None):
             return None
-        rows = ProviderCatalogState(
+        state = ProviderCatalogState(
             env=dict(os.environ),
             extension_providers=runtime.providers,
             extension_unregistered_providers=runtime.unregistered_providers,
-        ).get_all()
-        selection, _ = resolve_cli_selection(provider, model, rows)
+        )
+        selection, _ = resolve_cli_selection(provider, model, state.get_all())
         if selection is None:
             return None
         registered = shown.get(selection.provider_name.lower())
         if registered is None:
             return None
-        return self._bind(registered, selection.model_id)
+        # The ordinary session builds the port from the row it finds for
+        # the selection (``resolve_spec``: ``find``, case-insensitive).
+        row = state.find(selection.provider_name, selection.model_id)
+        return self._bind(
+            registered, selection.model_id if row is None else row.model_id
+        )
+
+    def listed_model(self, provider: str, model: str) -> NativeModelSpec | None:
+        """The extension row of exactly ``provider`` and ``model``, bound
+        (RPC ``set_model``: the ordinary session switches only to a listed
+        catalog row, ``_rpc_available_models``); ``None`` otherwise."""
+        registered = self._shown_providers().get(provider.lower())
+        if (
+            registered is None
+            or registered.provider.name != provider
+            or model not in registered.provider.models
+        ):
+            return None
+        return self._bind(registered, model)
 
     def _bind(self, registered: RegisteredProvider, model: str) -> NativeModelSpec:
         from pipy_harness.native.durable import extension_provider

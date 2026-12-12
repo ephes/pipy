@@ -141,6 +141,7 @@ class CatalogModels:
                     self._command.workspace.resolve(),
                     self._settings,
                     self._bound,
+                    row=True,
                 )
             return headless_durable.headless_profile(
                 chosen, self._command.workspace.resolve(), self._settings
