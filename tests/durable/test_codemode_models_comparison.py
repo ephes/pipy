@@ -32,7 +32,7 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from test_de38b5_model_children import Ending
@@ -79,6 +79,7 @@ from pipy_harness.native.durable.codemode_tool import (
 from pipy_harness.native.durable.generation import USAGE_DOC
 from pipy_harness.native.durable.registry import Extension, Registry
 from pipy_harness.native.durable.session_core import CommitCallback, Session
+from pipy_harness.native.durable.tool_nested import NESTED_CALL_DOC
 from pipy_harness.native.durable.tool_values import read_native_tool_output
 from pipy_harness.native.durable.usage_ledger import usage_tree
 from pipy_harness.native.model_operations import ModelOperations
@@ -373,6 +374,13 @@ def _leaked(session: Session, root: Path, committed: list[bool], *values: Any) -
     return any(PLANTED.encode() in p.read_bytes() for p in root.glob("*.sqlite*"))
 
 
+def _nested_call(change: Any) -> bool:
+    """A changed document of the caller's nested-call family."""
+    return hasattr(change, "value") and (
+        change.record.to_tree()["kind"] == NESTED_CALL_DOC.kind
+    )
+
+
 def _settlement(value: Any) -> dict[str, Any] | None:
     """A child's result as its settlement commit writes it to the caller's
     nested-call document (``{taskId, result: {taskId, output}}``, retired
@@ -402,12 +410,15 @@ def _watch(
                 value = change.to_tree()
             elif hasattr(change, "value"):  # a document's new value and ops
                 value = [change.value.thaw(), change.ops.thaw()]
-                if (found := _settlement(value[0])) is not None:
-                    settled.append(found)
             else:  # a retirement or a copy
                 value = repr(change)
             if PLANTED in json.dumps(value, default=repr):
                 committed.append(True)
+            # Only the nested-call family holds a child's settlement, as
+            # Pi's driver matches ``pi.tool.nested-call`` (review round 2).
+            if _nested_call(change):
+                if (found := _settlement(value[0])) is not None:
+                    settled.append(found)
 
     session.observe_commits(CommitCallback(observe))
 
@@ -801,3 +812,25 @@ def test_a_double_charge_is_reported(session_on, tmp_path, monkeypatch):
     native = run_case("hidden-classify", session_on, tmp_path, monkeypatch)
     found = compare_case("hidden-classify", native)
     assert "hidden-classify.spend.pi_codemode__models_classify.cost.total" in found
+
+
+def test_only_nested_call_documents_count_as_settlements():
+    """Another document holding a ``result.output`` is neither counted nor
+    decoded, and its planted value is still found (review round 2)."""
+
+    class Doc:
+        def __init__(self, kind: str, value: Any) -> None:
+            tree = {"kind": kind}
+            self.record = type("R", (), {"to_tree": lambda _self: tree})()
+            self.value = type("V", (), {"thaw": lambda _self: value})()
+            self.ops = type("V", (), {"thaw": lambda _self: []})()
+
+    callbacks: list[Any] = []
+    session = type("S", (), {"observe_commits": lambda _s, cb: callbacks.append(cb)})
+    committed: list[bool] = []
+    settled: list[dict[str, Any]] = []
+    _watch(cast(Session, session()), committed, settled)
+    other = {"result": {"taskId": 1, "output": "not a tool output"}, "h": PLANTED}
+    publication = type("P", (), {"changes": [Doc("ext.other", other)]})()
+    callbacks[0].advance(publication, None)
+    assert committed == [True] and settled == []

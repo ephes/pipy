@@ -1713,6 +1713,18 @@ message the script caught; both scripts return it in a list, and
 capability notes named the wrong outcome for a model of another provider
 (its lookup fails first).
 
+*Review round 2 (base 11b84f4e): 4 Warning, all accepted.* (1) A failed
+driver copy left a partial driver that refused the next run; cleanup now
+starts right after the exclusive create
+(`test_a_failed_driver_copy_leaves_no_driver`). (2) The native watcher
+decoded any document with a `result.output` as a settlement; it matches
+the nested-call family as Pi's driver does, after the leak check
+(`test_only_nested_call_documents_count_as_settlements`). (3) The
+incomplete-receipt fixtures lacked the pinned reference and runtime, so
+the round-0 check refused them too; they now carry both and must be
+refused as incomplete. (4) The provider catalog names the wrong-type
+error for a registered row of any other type.
+
 ## Review decisions
 
 - The work-order link uses the hosted documentation build's heading slug

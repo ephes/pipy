@@ -64,7 +64,8 @@ def test_a_malformed_difference_list_refuses(monkeypatch, edit):
 
 def inventories(tmp_path, **fields):
     """A reference layout: a snapshot, both inventories listing one file
-    and a schema-2 receipt with ``fields``."""
+    and a schema-2 receipt with the pinned reference and runtime (what the
+    round-0 check compared) and ``fields``."""
     snapshot = tmp_path / "snapshot"
     snapshot.mkdir()
     (snapshot / "a.ts").write_text("a")
@@ -75,32 +76,50 @@ def inventories(tmp_path, **fields):
         "schema_version": 2,
         "source_inventory_sha256": m.o.sha(tmp_path / "source-sha256.json"),
         "dependency_inventory_sha256": m.o.sha(tmp_path / "dependency-sha256.json"),
+        "reference": m.o.manifest()["reference"],
+        "runtime": m.o.contract.RUNTIME,
         **fields,
     }
     (tmp_path / "run.json").write_text(json.dumps(run))
 
 
 @pytest.mark.parametrize(
-    "fields",
+    ("fields", "refusal"),
     [
-        {"status": "failed"},
-        {"status": "reference-verified", "complete": False},
-        {
-            "status": "reference-verified",
-            "complete": True,
-            "required_cases": [],
-            "cases": [],
-        },
+        ({"status": "failed"}, "Verified pinned reference required|Incomplete"),
+        ({"status": "reference-verified", "complete": False}, "Incomplete"),
+        (
+            {
+                "status": "reference-verified",
+                "complete": True,
+                "required_cases": [],
+                "cases": [],
+            },
+            "Incomplete",
+        ),
     ],
     ids=["unverified", "incomplete", "no-cases"],
 )
-def test_an_unverified_or_incomplete_reference_refuses(tmp_path, fields):
+def test_an_unverified_or_incomplete_reference_refuses(tmp_path, fields, refusal):
     """The parent phases' attestation (as ``codemode-output-v1``): a
-    receipt without a complete, fresh run of every required case refuses
-    before Node runs anything (review round 1)."""
+    receipt with the pinned identity but without a complete, fresh run of
+    every required case refuses before Node runs anything (review rounds
+    1 and 2)."""
     inventories(tmp_path, **fields)
-    with pytest.raises(m.o.EvidenceError):
+    with pytest.raises(m.o.EvidenceError, match=refusal):
         m.verified_snapshot(tmp_path, {})
+
+
+def test_a_failed_driver_copy_leaves_no_driver(monkeypatch, tmp_path):
+    """Cleanup starts as soon as the exclusive create succeeds: a failed
+    copy leaves no partial driver that would refuse the next run (review
+    round 2)."""
+    snapshot, seen = fake(monkeypatch, tmp_path)
+    monkeypatch.setattr(m, "DRIVER", tmp_path / "absent.mts")
+    with pytest.raises(FileNotFoundError):
+        m.run(tmp_path / "reference", tmp_path / "output")
+    assert seen == ["node-version"]
+    assert not (snapshot / m.COPY).exists() and not (snapshot / m.COPY).is_symlink()
 
 
 def test_an_inventory_without_this_phases_sources_refuses(tmp_path, monkeypatch):

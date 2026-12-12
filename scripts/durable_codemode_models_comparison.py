@@ -184,13 +184,15 @@ def run(reference: Path, output: Path) -> int:
     driver = snapshot / COPY
     # Created exclusively (no entry, not even a link, may exist), so two
     # runs over one reference never share, overwrite or remove each
-    # other's driver; only the file this run created is removed.
+    # other's driver; the file this run created is removed whatever fails
+    # after its creation, a partial copy included.
     try:
-        with open(driver, "xb") as out:
-            out.write(DRIVER.read_bytes())
+        out = open(driver, "xb")
     except FileExistsError as error:
         raise o.EvidenceError("Driver entry already exists in the snapshot") from error
     try:
+        with out:
+            out.write(DRIVER.read_bytes())
         captured = parse(
             execute(
                 ["node", "--import", str(snapshot / o.RESOLVER), str(driver)],

@@ -1001,9 +1001,11 @@ operation can be called:
 A chat row that accepts images is not an image-generation row, and no
 other provider implements either operation. A script names its model by
 provider and id against the typed catalog, so any other model fails its
-lookup in the script before a request: an id the operation's type does
-not list raises the unknown-model error, a chat row the wrong-type error
-(both `ValueError`). The error result `Provider <name> does not support
+lookup in the script before a request: a provider and id pair that no
+catalog type lists raises the unknown-model error, a registered row of
+any other type (a chat row, an image row passed to `classify`, a
+classifier row passed to `generate_images`) the wrong-type error (both
+`ValueError`). The error result `Provider <name> does not support
 classification` (or `image generation`) answers only a typed row whose
 provider has no transport, which the built-in catalog does not have (an
 injected catalog can).
