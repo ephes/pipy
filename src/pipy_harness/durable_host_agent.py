@@ -110,6 +110,9 @@ class Presented:
     descriptions: Mapping[str, str] = field(default_factory=dict)
     hidden: frozenset[str] = frozenset()
     scripted: frozenset[str] = frozenset()
+    # Of ``scripted``, the tools durable scripts may not reach (the route
+    # refuses them once the unit is installed).
+    unscriptable: tuple[str, ...] = ()
 
 
 # The ordinary selection (DE44l): given the extension tools by extension
@@ -713,7 +716,11 @@ def _present(
         if description is not None and description != tool.definition.description:
             tool = presented_tool(tool, description)
         if tool.name in hidden:
-            if tool.callers is not None and "tools" not in tool.callers:
+            # A tool only the model may call (by its callers, or an SDK
+            # caller's ``model-only`` port) is unreachable once hidden.
+            if (
+                tool.callers is not None and "tools" not in tool.callers
+            ) or tool.definition.exposure == "model-only":
                 continue
             tool = replace(tool, callers=("tools",), deferred=False)
         found.append(tool)

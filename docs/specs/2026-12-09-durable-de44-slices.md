@@ -4432,7 +4432,7 @@ declares what the ordinary SDK declares (`codemode` alone) with the same
 `<tools>` and `<rules>` blocks; `--tools '*'` installs durable code mode
 after the host's probe; an extension's code-mode tool `hid` under
 `--tools +tool_search` is loaded by the durable `tool_search` and runs
-once, on SQLite and Memory; review round 1 added six). All 13 tests of
+once, on SQLite and Memory; review round 1 added six, round 2 four). All 13 tests of
 the first commit fail on the base commit (the two code-mode refusal tests of `test_durable_codemode_host.py`
 and DE44y's `test_a_presenting_tool_still_refuses_by_name` are removed;
 `test_ordinary_extension_catalog.py`'s
@@ -4525,14 +4525,14 @@ probe for `*`). Worker decisions (DE44zb):
      stored apart from the catalog's declarations (review round 1,
      disputed: the same rule as any declaration or exposure change).
   8. A presented description over 4 KiB is declared as the ordinary
-     loadout declares it, a foreign schema copy; the durable argument
-     check reads that copy, so an extra property a strict object schema
-     would refuse is accepted for that tool (the ordinary loop checks
-     against the registered definition).
-  9. Under `codemode.mode: "only"` a `direct` tool whose name has the
-     durable code mode's internal prefix (`pi_codemode__`) refuses
-     `codemode`: the ordinary loadout hides it for its scripts, durable
-     scripts cannot call it.
+     loadout declares it, a foreign schema copy. *Resolved in review
+     round 2: arguments are checked in the registered schema mode
+     (`_PinnedPort.checked_mode`), as the ordinary loop checks them.*
+  9. Under `codemode.mode: "only"` a `direct` tool durable scripts cannot
+     reach refuses `codemode`: a name with the durable code mode's
+     internal prefix (`pi_codemode__`), and one whose script identifier
+     another callable tool shares (`class_` and `class`; the ordinary
+     scripts call both, the durable guest keeps one per identifier).
 
 - *Review round 1 (`gpt-6.2-sol` high, base 12f4a3ed): 6 Critical, 2
   Warnings; 7 accepted, 1 disputed.* Repairs, each with a test in
@@ -4550,6 +4550,18 @@ probe for `*`). Worker decisions (DE44zb):
   sees caller ports without `prepare_loadout`. (7) The DE38c1 row of
   `durable-plan.md` said `only` refuses. Disputed: a presentation that
   changes between a kill and its recovery (limit 7).
+- *Review round 2 (`gpt-6.2-sol` high, base: round 1's recorded
+  baseline): 4 Critical, 2 Warnings, all accepted.* Repairs, each with a
+  test in `test_ordinary_loadout.py` failing on the round-1 repair
+  commit: (1) the oversized foreign copy also loosened the argument
+  check of a strict tool; the pinned port keeps the registered mode for
+  the check. (2) A falsy but callable caller `prepare_loadout` slipped
+  past the strip; presence is checked with `is not None`. (3) Scripts'
+  identifier collisions under `only` refuse `codemode` (limit 9). (4) A
+  hidden SDK caller's `model-only` tool became callable by tools; it is
+  left unbound, as unreachable as in the ordinary loop. (5, 6) The guide
+  and release note describe recovery under a changed presentation and
+  the `only` refusal.
 
 *DE44h blockers after DE44zb:*
 

@@ -193,10 +193,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
   tool carries the presented description, a hidden declaration is not
   offered to the model but stays callable by tools and scripts, and the
   system prompt leaves it out. The presented declarations are the store's
-  catalog, so a reopen and a recovered run send them and a changed
-  presentation is taken at the next run boundary. `codemode.mode: "only"`
-  no longer refuses `codemode`: the model is offered `codemode` and the
-  tools scripts cannot call. A `--tools` pattern such as `*` installs
+  catalog, so a reopen and a recovered run send them; a changed
+  description is taken at the next run boundary (a recovered run does not
+  offer that tool until then) and a changed hidden set at once.
+  `codemode.mode: "only"` no longer refuses `codemode`: the model is
+  offered `codemode` and the tools scripts cannot call, except that a
+  hidden tool durable scripts could not reach (the `pi_codemode__`
+  prefix, a shared script identifier) refuses `codemode` naming it. A `--tools` pattern such as `*` installs
   durable code mode where the ordinary session registers it, and an
   extension's code-mode tool the built-in `tool_search` could load is
   loadable. A presenting tool beside `tool_search` with tools to load or

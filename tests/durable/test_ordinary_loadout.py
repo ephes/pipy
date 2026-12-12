@@ -688,3 +688,144 @@ def test_codemode_only_refuses_a_tool_durable_scripts_cannot_call(
     assert "pi_codemode__custom" in streams.stderr
     assert bodies(coded) == [] and stores(coded) == []
     assert wire is not None
+
+
+# -- review round 2 --------------------------------------------------------------------
+
+
+def test_an_oversized_presentation_keeps_the_registered_argument_check(
+    root, monkeypatch
+):
+    """A strict SDK tool redescribed past 4 KiB is declared as a foreign
+    copy, but its calls are checked against the registered strict schema,
+    as in the ordinary loop: an unknown field is refused and the tool does
+    not run."""
+    from test_tool_execution import KeyedTool
+
+    from pipy_harness.native.durable.tool_execution import ToolRegistration
+
+    _presenter(root, "descriptions={'mine': 'M' * 5000}")
+    calls: list[object] = []
+    monkeypatch.setenv(ENV, "1")
+    wire = ArgWire(root, (("mine", {"x": 1, "extra": 2}),))
+    profile = sdk.DurableProviderProfile(
+        SPEC,
+        auth_path=root / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=wire,
+    )
+    with sdk.create_product_session(
+        workspace=root / "work",
+        provider=profile,
+        tools={"mine": ToolRegistration(KeyedTool("mine", calls), "f.mine", "1")},
+    ) as session:
+        session.submit("go")
+    assert described(root)[0]["mine"] == "M" * 5000
+    assert calls == []
+    sent = [m for m in bodies(root)[1]["messages"] if m["role"] == "tool"]
+    assert "extra" in json.dumps(sent)
+
+
+def test_a_falsy_caller_presenter_never_runs(root, monkeypatch):
+    """A caller's ``prepare_loadout`` that is falsy but callable is still
+    left out of the selection (review round 2)."""
+    from dataclasses import replace
+
+    from test_tool_execution import KeyedTool
+
+    from pipy_harness.native.durable.tool_execution import ToolRegistration
+
+    ran: list[int] = []
+
+    class Falsy:
+        def __bool__(self) -> bool:
+            return False
+
+        def __call__(self, _loadout):
+            ran.append(1)
+
+    port = KeyedTool("mine", [])
+    port.definition = replace(port.definition, prepare_loadout=Falsy())
+    monkeypatch.setenv(ENV, "1")
+    wire = ArgWire(root, ())
+    profile = sdk.DurableProviderProfile(
+        SPEC,
+        auth_path=root / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=wire,
+    )
+    with pytest.raises(sdk.DurableOrdinaryUnsupported):
+        sdk.create_product_session(
+            workspace=root / "work",
+            provider=profile,
+            tools={"mine": ToolRegistration(port, "fixture.mine", "1", "safe")},
+        )
+    assert ran == []
+
+
+def test_a_hidden_model_only_caller_tool_stays_out_of_reach(root, monkeypatch):
+    """An SDK caller's ``model-only`` tool a presenter hides is unreachable
+    in the ordinary loop (hidden from the model, never callable by tools);
+    a reaching tool's call of it fails and it never runs."""
+    from dataclasses import replace
+
+    from test_tool_execution import KeyedTool
+
+    from pipy_harness.native.durable.tool_execution import ToolRegistration
+
+    _module(
+        root,
+        "presenter",
+        "from pipy_harness.extensions import ToolLoadoutChanges\n"
+        "def run(ctx, a):\n"
+        "    got = ctx.execute_tool('mine', {'x': 1})\n"
+        "    return ToolResult(str(got.is_error))\n"
+        "def activate(api):\n"
+        "    api.register_tool(ExtensionTool(name='present', description='P',\n"
+        "        input_schema={'type': 'object'}, handler=run,\n"
+        "        reaches_tools=lambda a: 'all',\n"
+        "        prepare_loadout=lambda l: ToolLoadoutChanges("
+        "hidden_declarations=frozenset({'mine'}))))\n",
+    )
+    calls: list[object] = []
+    port = KeyedTool("mine", calls)
+    port.definition = replace(port.definition, exposure="model-only")
+    monkeypatch.setenv(ENV, "1")
+    wire = ArgWire(root, (("present", {}),))
+    profile = sdk.DurableProviderProfile(
+        SPEC,
+        auth_path=root / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=wire,
+    )
+    with sdk.create_product_session(
+        workspace=root / "work",
+        provider=profile,
+        tools={"mine": ToolRegistration(port, "fixture.mine", "1", "safe")},
+    ) as session:
+        session.submit("go")
+    assert "mine" not in offered(root)[0]
+    sent = [m for m in bodies(root)[1]["messages"] if m["role"] == "tool"]
+    assert sent and "True" in json.dumps(sent)
+    assert calls == []
+
+
+def test_codemode_only_refuses_colliding_script_identifiers(
+    coded, monkeypatch, services
+):
+    """``class_`` and ``class`` share the durable script identifier
+    ``class_``: the ordinary ``only`` loadout hides both, durable scripts
+    reach one, so the other would be unreachable: refused by name."""
+    only(coded)
+    _extension(coded, "odd", _tool("class_") + _tool("class"))
+    monkeypatch.setenv(ENV, "1")
+    wire = scripted(coded, monkeypatch, "text(1)")
+    selection = ("--no-mcp", "--tools", "read,class_,class,codemode")
+    code, streams = run(monkeypatch, coded, "-p", *selection, "hi")
+    assert code == 2 and "codemode is not supported" in streams.stderr
+    assert "class" in streams.stderr
+    assert bodies(coded) == [] and stores(coded) == []
+    assert wire is not None

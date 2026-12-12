@@ -141,7 +141,8 @@ class HarnessExecutor(ToolExecutor):
     ) -> dict[str, Any] | ToolExecutionOutcome:
         definition = tool.definition
         schema = definition.input_schema
-        if definition.schema_mode != "foreign":
+        mode = getattr(tool, "checked_mode", None) or definition.schema_mode
+        if mode != "foreign":
             schema = _closed(schema)
         try:
             return pi_tool_arguments(

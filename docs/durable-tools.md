@@ -857,11 +857,16 @@ scripts, as Pi durable's `modelTools` narrows the offer) and left out of
 the system prompt's tool list and rules. A failing `prepare_loadout`
 changes nothing and shows the ordinary warning once. The presented
 declarations are the store's catalog: a reopen and a recovered run send
-them, and a presentation that changes between opens is taken at the
-next run boundary. Under `codemode.mode: "only"` the `direct` tools
+them, and a presented description that changes between opens is taken
+at the next run boundary (a recovered run does not offer a tool whose
+presented description changed until then, as for any changed
+declaration; a changed hidden set applies at once, as an exposure
+change does). Under `codemode.mode: "only"` the `direct` tools
 scripts can call are bound the same way once durable code mode is
 installed, so the model is offered `codemode` and the tools scripts
-cannot call. With any extension or MCP tool the selected built-in tools are
+cannot call; a hidden tool durable scripts could not reach (a name with
+the `pi_codemode__` prefix, or one whose script identifier another tool
+shares) refuses `codemode` naming it. With any extension or MCP tool the selected built-in tools are
 registry tools of a first `pipy.builtin` extension, which also carries the
 ordinary system prompt as prompt sections named as the ordinary loop names
 them (`preamble`, `tools`, `rules`, ..., `cwd`; DE44r), so the agent's
@@ -2095,7 +2100,9 @@ another revision of the `codemode` tool). The MCP servers' namespaces
   `codemode` and the tools scripts cannot call (DE44zb): the `direct`
   tools scripts call are bound callable by tools only, as Pi durable's
   `modelTools: [codemode]`; the tool keeps Pi durable's description and
-  section, which lists them.
+  section, which lists them. A tool durable scripts could not reach (the
+  `pi_codemode__` prefix, a script identifier another tool shares)
+  refuses `codemode` naming it.
 - **Hidden.** The two internal tools are in no model declaration, not in
   `tools`, `ALL_TOOLS`, `search_tools`, `describe_tool` or the prompt
   section; they are in the store's catalog (implementations

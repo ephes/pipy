@@ -263,6 +263,10 @@ class _PinnedPort:
     definition: ToolDefinition
     invoke_function: Any
     prepare_function: Any
+    # The schema mode a call's arguments are checked in: the registered
+    # one, also when the declaration is a foreign copy of an oversized
+    # presented description (DE44zb review round 2).
+    checked_mode: str | None = None
 
     def invoke(self, request: Any, context: ToolContext) -> Any:
         # The port's entry is a claim of the task's signal (DE36 decision
@@ -353,7 +357,7 @@ def _capture(name: str, raw: ToolRegistration) -> _Registration:
     if raw.on_receipt is not None and not callable(raw.on_receipt):
         refuse()
     return _Registration(
-        _PinnedPort(definition, raw.port.invoke, prepare),
+        _PinnedPort(definition, raw.port.invoke, prepare, _own_mode(raw.port)),
         OwnedJson(descriptor),
         source.exposure not in ("hidden", "codemode")
         and source.reaches_tools is None
@@ -362,6 +366,16 @@ def _capture(name: str, raw: ToolRegistration) -> _Registration:
         raw.on_receipt,
         _own_declaration(raw.port),
     )
+
+
+def _own_mode(port: Any) -> str | None:
+    """The schema mode of the declaration a host adapter wrapped, when it
+    differs from the declared one (an oversized presented description is
+    declared as a foreign copy, DE44zb); ``None`` otherwise."""
+    if type(port) is not _RegistryPort or port.source_definition is None:
+        return None
+    mode = port.source_definition.schema_mode
+    return None if mode == port.definition.schema_mode else mode
 
 
 def _own_declaration(port: Any) -> ToolDefinition:

@@ -94,7 +94,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.session_builtins import CodemodeOptions
     from pipy_harness.native.settings import SettingsManager
     from pipy_harness.native.tool_capabilities import ToolFilterOptions
-    from pipy_harness.native.tools.base import ToolPort
+    from pipy_harness.native.tools.base import ToolDefinition, ToolPort
     from pipy_harness.ordinary_events import Observe
     from pipy_harness.ordinary_hooks import OrdinaryHooks
 
@@ -356,7 +356,9 @@ class _Selector:
         owned = {name: r.port for name, r in self._registrations.items()}
         # A caller's presenter refuses below; its function never runs.
         quiet = {
-            name: _Unpresented(port) if port.definition.prepare_loadout else port
+            name: _Unpresented(port)
+            if port.definition.prepare_loadout is not None
+            else port
             for name, port in owned.items()
         }
         # Every extension tool, ``hidden`` ones included: in the ordinary
@@ -399,7 +401,7 @@ class _Selector:
             sorted(
                 name
                 for name, port in listed.items()
-                if port.definition.prepare_loadout
+                if port.definition.prepare_loadout is not None
                 and (name in declared or name in loadable)
             )
         )
@@ -470,11 +472,7 @@ class _Selector:
             reached |= {t.name for t in found if not _direct(t) and t.name in kept}
         self.declared = declared
         self._descriptions = presented.descriptions
-        # Durable scripts never reach a name with the internal prefix: the
-        # ordinary ``only`` hides it, the binding would leave it unreachable.
-        self.unscriptable = tuple(
-            sorted(n for n in presented.scripted if n.startswith(CODEMODE_INTERNAL_PREFIX))
-        )
+        self.unscriptable = presented.unscriptable
         # A tool of the session's own (an SDK caller's) or a ``hidden``
         # extension tool owns its name: an MCP tool of that name is not
         # registered in the ordinary composition.
@@ -768,10 +766,13 @@ def _ordinary_selection(
     snapshot = NativeToolCapabilitySnapshot(capabilities, state)
     shown = snapshot.definitions()
     scripted: frozenset[str] = frozenset()
+    unscriptable: tuple[str, ...] = ()
     if only:
         registered = tuple(p.definition for n, p in state.registry.items() if n in kept)
-        loadout = ToolLoadout(shown, snapshot.callable_tools(), registered)
+        callable_tools = snapshot.callable_tools()
+        loadout = ToolLoadout(shown, callable_tools, registered)
         scripted = CodemodeLoadout(mode="only")(loadout).hidden_declarations
+        unscriptable = _unscriptable(scripted, callable_tools)
     return (
         frozenset(capabilities.declared_tool_names()),
         frozenset(d.name for d in capabilities.loadable_tools()),
@@ -780,7 +781,32 @@ def _ordinary_selection(
             {d.name: d.description for d in shown},
             snapshot.hidden_declarations(),
             scripted,
+            unscriptable,
         ),
+    )
+
+
+def _unscriptable(
+    scripted: frozenset[str], callable_tools: tuple[ToolDefinition, ...]
+) -> tuple[str, ...]:
+    """The tools the ordinary ``only`` loadout hides for its scripts that
+    durable scripts may not reach (DE44zb review rounds 1-2): a name with
+    durable code mode's internal prefix, and one whose script identifier
+    another callable tool shares (the durable guest keeps one per
+    identifier)."""
+    from pipy_harness.native.codemode.declarations import to_codemode_identifier
+
+    owners: dict[str, int] = {}
+    for tool in callable_tools:
+        key = to_codemode_identifier(tool.name)
+        owners[key] = owners.get(key, 0) + 1
+    return tuple(
+        sorted(
+            name
+            for name in scripted
+            if name.startswith(CODEMODE_INTERNAL_PREFIX)
+            or owners.get(to_codemode_identifier(name), 0) > 1
+        )
     )
 
 
