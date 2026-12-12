@@ -76,6 +76,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar
 
 if TYPE_CHECKING:
+    from .native.settings import SettingsManager
     from .ordinary_session_transition import Operation
     from .product_durable import OrdinaryStart
 
@@ -129,6 +130,12 @@ HOTKEY_MARKER = "\x00"
 COMMANDS_UNAVAILABLE = (
     "Commands other than /compact, /tree, /fork and /clone, and shell lines, are not "
     "available in the durable TUI yet; /quit or Ctrl+D disconnects."
+)
+TRUST_COMMAND = "/trust"
+# The ordinary TUI's warning (Pi ``renderProjectTrustWarningIfNeeded``).
+UNTRUSTED = (
+    "This project is not trusted. Project .pipy resources and packages are "
+    "ignored. Use /trust to save a trust decision, then restart pipy."
 )
 HOTKEY_UNAVAILABLE = (
     "Model and thinking changes are not available in the durable TUI; the "
@@ -187,6 +194,10 @@ class TerminalBinding:
     resource: Callable[[str], tuple[str | None, str | None, bool] | None] | None = None
     # The start a transition's replacement stores (DE44m).
     start: OrdinaryStart | None = None
+    # The settings under the project trust the ordinary startup resolved
+    # (DE44u): an untrusted project with protected resources shows the
+    # ordinary warning, and ``/trust`` saves a decision for the next start.
+    settings: SettingsManager | None = None
 
 
 def command_binding(command: DurableCommand) -> TerminalBinding:
@@ -552,6 +563,9 @@ class DurableTerminalSession:
             f"({'new store' if created else 'reopened'})."
         )
         self._worker.schedule(self._connect).result()
+        if self._untrusted():
+            # After the session's rows, as the ordinary TUI shows it.
+            self._transcript.add_notice(UNTRUSTED)
         # Resume only what the store left unfinished: an ended run needs no
         # dispatch, and the editor is ready at once.
         if self._view_refused():
@@ -735,7 +749,11 @@ class DurableTerminalSession:
         take: a skill, template or custom command runs as the ordinary TUI
         runs it after its built-ins (DE44m: the expansion is the prompt);
         other commands and shell lines mean something else in the ordinary
-        TUI and are never sent to the model."""
+        TUI and are never sent to the model. ``/trust`` is the ordinary
+        one on an ordinary start (DE44u)."""
+        if text.strip() == TRUST_COMMAND and self._binding.settings is not None:
+            self._trust()
+            return
         resolve = self._binding.resource
         found = (
             None
@@ -920,6 +938,31 @@ class DurableTerminalSession:
 
     def notice(self, text: str) -> None:
         self._transcript.add_notice(text)
+
+    def _untrusted(self) -> bool:
+        from pipy_harness.native.project_trust import (
+            has_trust_requiring_project_resources,
+        )
+
+        settings = self._binding.settings
+        return (
+            settings is not None
+            and not settings.project_trusted
+            and has_trust_requiring_project_resources(self._binding.workspace)
+        )
+
+    def _trust(self) -> None:
+        """The ordinary ``/trust``: the trust selector on this terminal,
+        saved for the next start (this lifetime keeps its trust)."""
+        from pipy_harness.native.repl.selector_actions import handle_trust_command
+
+        assert self._binding.settings is not None
+        handle_trust_command(
+            terminal_ui=self._ui,
+            error_stream=sys.stderr,
+            cwd=self._binding.workspace,
+            settings=self._binding.settings,
+        )
 
     def disconnect(self) -> None:
         self._worker.schedule(self._disconnect).result()

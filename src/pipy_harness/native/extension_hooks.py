@@ -151,6 +151,7 @@ from pipy_harness.native.extensions.activation import (
     LIFECYCLE_EVENTS,
     _dispose_activation_results,
     _report_activation_cleanup,
+    activate_extension_batch,
     activate_extensions,
 )
 from pipy_harness.native.extensions.collectors import (
@@ -300,6 +301,7 @@ def _activate_workspace_extensions(
     include_default_extensions: bool = True,
     include_workspace_defaults: bool = False,
     activation_batch: ExtensionActivationBatch | None = None,
+    preloaded: ExtensionActivationBatch | None = None,
     diagnostic: Callable[[str], None] | None = None,
 ) -> _ExtensionRuntime:
     """Discover + activate extensions and project their contributions.
@@ -313,7 +315,9 @@ def _activate_workspace_extensions(
     extension code; any failing extension is disabled by
     ``activate_extensions`` without affecting the session. Workspace extension
     discovery is fail-closed unless the caller supplies a resolved trusted
-    project state.
+    project state. ``preloaded`` is a pending pre-trust batch (the one a
+    ``project_trust`` decision activated): it is finalized in the discovered
+    order, so its extensions are not activated again.
     """
 
     activated: list[ActivatedExtension] = []
@@ -338,6 +342,17 @@ def _activate_workspace_extensions(
                     if descriptor.source_kind == "cli"
                     or is_resource_enabled(descriptor.name, list(extension_patterns))
                 ]
+            if preloaded is not None:
+                activation_batch = activate_extension_batch(
+                    descriptors,
+                    reserved_command_names=reserved,
+                    reserved_tool_names=extension_reserved_tool_names(
+                        reserved_tool_names
+                    ),
+                    preloaded=preloaded,
+                    diagnostic=diagnostic,
+                )
+        if activation_batch is None:
             outbox: list[QueuedUserMessage] = []
             custom_outbox: list[QueuedCustomMessage] = []
             message_routing = GenerationMessageRouting(outbox, custom_outbox)
@@ -365,9 +380,12 @@ def _activate_workspace_extensions(
         )
     except BaseException:
         # This boundary owns every supplied or newly activated candidate host
-        # until the runtime ownership value is constructed.
+        # until the runtime ownership value is constructed; a pending batch's
+        # hosts the finalization did not claim too (claimed ones are empty).
         _report_activation_cleanup(
-            _dispose_activation_results(activated),
+            _dispose_activation_results(
+                [*activated, *(() if preloaded is None else preloaded.activated)]
+            ),
             diagnostic,
         )
         raise

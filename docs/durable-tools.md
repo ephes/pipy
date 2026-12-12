@@ -834,10 +834,13 @@ offers the registry's tools only and sends the agent's prompt), and the
 `pipy.mcp` extension adds the ordinary `<mcp_servers>` section when the
 manager lists a server. Without one no agent is bound: a configured server
 whose tools are all filtered out leaves a plain DE44i store. Project trust
-is resolved as the ordinary startup resolves it without asking, a global
-extension's `project_trust` decision included, and the catalog, the
-provider profile and `migrate stage` read the settings of that one
-decision. The ordinary SDK reads global
+is resolved as the ordinary startup resolves it, a global extension's
+`project_trust` decision included (the terminal asks its startup question
+and gives the hooks its UI, DE44u; the other routes ask nothing), and the
+catalog, the provider profile and `migrate stage` read the settings of
+that one decision. The catalog finalizes the extensions that decision
+activated instead of activating them again (DE44u; `migrate stage`
+still activates them twice). The ordinary SDK reads global
 extensions only (as its ordinary form without settings), reserves its
 `tools` mapping's names against extension tools, and starts MCP servers
 only with `mcp=McpOptions(...)`.
@@ -919,11 +922,10 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   that carries system messages (from a JSONL tree or a store that copied
   one) refuses `not_supported` when the child would bind an agent
   (extension or MCP tools, or the built-in `tool_search` or `codemode`; DE44l limit 7). Migrated, such a
-  session does not reverse (the export proof refuses the agent's system row). When the workspace has protected
-  resources, the global extensions are activated twice (once for the
-  `project_trust` decision, then disposed, once for the binding); the
-  terminal runs `project_trust` hooks without a UI, as it resolves trust
-  without the startup question (DE44f limit 5). An SDK caller's or
+  session does not reverse (the export proof refuses the agent's system row).
+  `migrate stage` activates the global extensions twice when the
+  workspace has protected resources (once for the `project_trust`
+  decision, then disposed, once for its catalog; DE44u limit 2). An SDK caller's or
   extension's tool named `tool_search` is its own tool and reaches no
   deferred tool. The explicit `pipy durable` commands
   keep their own host (extension tools offered without the built-ins).

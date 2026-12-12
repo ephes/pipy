@@ -396,6 +396,12 @@ queue back into the editor) through the product's busy admission, shows the
 store's queue, and draws the run's held streamed partial until the
 committed answer replaces it.
 [Busy input and streaming](durable-tui.md#busy-input-and-streaming-de44s)
+DE44u: plain `pipy` under the durable policy resolves project trust as the
+ordinary TUI does (the startup question, `project_trust` hooks with the
+terminal's UI, the same saved decision, the untrusted warning and
+`/trust`), and every ordinary durable route activates the global
+extensions once, finalizing the `project_trust` decision's batch.
+[Project trust](durable-tui.md#project-trust-de44u)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

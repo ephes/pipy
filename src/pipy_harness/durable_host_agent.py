@@ -62,7 +62,10 @@ from pipy_harness.native.durable.registry import Extension, Registry
 from pipy_harness.native.durable.tool_execution import ToolRegistration
 
 if TYPE_CHECKING:
-    from pipy_harness.native.extensions.contracts import _ExtensionRuntime
+    from pipy_harness.native.extensions.contracts import (
+        ExtensionActivationBatch,
+        _ExtensionRuntime,
+    )
     from pipy_harness.native.mcp.manager import McpManager
     from pipy_harness.native.mcp.options import McpOptions
     from pipy_harness.native.resource_loading import RuntimeResourceOptions
@@ -167,6 +170,7 @@ def open_host_agent(
     reserved: tuple[str, ...] | None = None,
     mcp_extension: str = MCP_EXTENSION,
     codemode: CodemodeChoice | None = None,
+    preloaded: ExtensionActivationBatch | None = None,
 ) -> HostAgent:
     """Activate the workspace's extensions and start its MCP servers, and
     return the agent source over their tools (``None`` when there is none).
@@ -195,12 +199,14 @@ def open_host_agent(
     routes use one no extension file can be named, so a workspace
     extension named ``mcp`` keeps its tools). ``codemode`` is the host's
     choice for the ``codemode`` extension (default: ``models`` on, the
-    settings' inline budget).
+    settings' inline budget). ``preloaded`` is the pending batch the
+    startup's ``project_trust`` decision activated (DE44u): the host owns it
+    and finalizes it instead of activating its extensions again.
     """
     stream = _line(_stderr if notify is None else notify)
     host = HostAgent()
     try:
-        runtime = _activate(workspace, settings, stream, resources, reserved)
+        runtime = _activate(workspace, settings, stream, resources, reserved, preloaded)
         host._runtime = runtime
         registry: Registry[DurableTool] = Registry()
         taken: set[str] = set()
@@ -414,6 +420,7 @@ def _activate(
     stream: Callable[[str], None],
     resources: RuntimeResourceOptions | None = None,
     reserved: tuple[str, ...] | None = None,
+    preloaded: ExtensionActivationBatch | None = None,
 ) -> _ExtensionRuntime:
     from pipy_harness.native.durable.tool_execution import builtin_registrations
     from pipy_harness.native.extension_hooks import _activate_workspace_extensions
@@ -438,6 +445,7 @@ def _activate(
         explicit_extension_paths=() if resources is None else resources.extension_paths,
         include_default_extensions=discovered,
         include_workspace_defaults=trusted,
+        preloaded=preloaded,
         diagnostic=stream,
     )
 
