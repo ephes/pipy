@@ -898,7 +898,7 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   with its prompt-section rows since DE44q; a startup `--fork` of a branch
   that carries system messages (from a JSONL tree or a store that copied
   one) refuses `not_supported` when the child would bind an agent
-  (extension or MCP tools, or the built-in `tool_search`; DE44l limit 7). Migrated, such a
+  (extension or MCP tools, or the built-in `tool_search` or `codemode`; DE44l limit 7). Migrated, such a
   session does not reverse (the export proof refuses the agent's system row). A catalog
   cannot change at a run boundary. When the workspace has protected
   resources, the global extensions are activated twice (once for the

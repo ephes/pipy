@@ -201,7 +201,7 @@ entries oldest-first, and a version bump shows the new entries at startup.
   message that is its entry's only message (a migrated store's imported
   prompts are no fork points unless the seed holds one prompt). A startup
   `--fork` of a branch with system messages still refuses when the child
-  would bind an agent (extension or MCP tools, `tool_search`). The ordinary durable RPC answers `get_tree` and `get_entries`
+  would bind an agent (extension or MCP tools, `tool_search`, `codemode`). The ordinary durable RPC answers `get_tree` and `get_entries`
   in Pi's shape (one linear branch of the listed messages, durable entry
   IDs, epoch timestamps). See `docs/durable-session-selection.md` and
   `docs/durable-rpc.md`.

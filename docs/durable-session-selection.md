@@ -258,7 +258,7 @@ run) and are no fork points, unless the seed holds a single prompt. A
 clone copies them. A startup `--fork` of a branch with system messages
 (a JSONL tree's, or a store's that copied them) refuses `not_supported`
 when the child would bind an agent (extension or MCP tools, or the
-built-in `tool_search`), which would replace them (as a stage refuses,
+built-in `tool_search` or `codemode`), which would replace them (as a stage refuses,
 DE44l limit 7). A legacy JSONL source is read strictly
 under its writer fence and copied as its active branch projects for the
 ordinary loop (the projection a migration seeds). Model and thinking

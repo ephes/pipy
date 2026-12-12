@@ -146,6 +146,12 @@ def test_get_entries_since_returns_what_was_committed_after_the_cursor(
         (result,) = polled["data"]["entries"]
         assert result["message"]["role"] == "toolResult"
         assert polled["data"]["leafId"] == result["id"]
+        # The tree's leaf stays the end of the listed branch (the shell
+        # record below the result), which parent links walk back from.
+        paused = ask(rpc, {"id": "t0", "type": "get_tree"})["data"]
+        shown = chain(paused["tree"])
+        assert [row["id"] for row in shown[-2:]] == [result["id"], cursor]
+        assert paused["leafId"] == cursor
         again = ask(rpc, {"id": "e3", "type": "get_entries", "since": result["id"]})
         assert again["data"] == {"entries": [], "leafId": result["id"]}
         wire.release.set()

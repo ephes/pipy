@@ -88,7 +88,7 @@ def tree_line(cid: Any, rows: Sequence[dict[str, Any]]) -> str:
         + ',"data":{"tree":'
         + tree
         + ',"leafId":'
-        + _dumps(leaf(rows))
+        + _dumps(rows[-1]["id"] if rows else None)
         + "}}"
     )
 
@@ -111,9 +111,11 @@ def since(
 
 
 def leaf(rows: Sequence[dict[str, Any]]) -> str | None:
-    """``leafId``: the newest committed row, the cursor ``since`` advances
-    from (the last listed row unless a tool result committed after a shell
-    record listed after it)."""
+    """``get_entries``' ``leafId``: the newest committed row, the cursor
+    ``since`` advances from (the last listed row unless a tool result
+    committed after a shell record listed after it). ``get_tree``'s
+    ``leafId`` is the end of the listed branch, which its parent links
+    walk."""
     return max((row["id"] for row in rows), key=_commit, default=None)
 
 

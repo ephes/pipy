@@ -3,10 +3,10 @@
   "phase": "normal-details-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "headless": "7d61f511146a369b6eb3fc925e22daeeb0c4bbc94f059a072485560f7fcfd71f"
+    "headless": "2bc83fa56cb21885e15b5a29c9afa3fca81d53e8904d6ccb1f58de44f56fa3eb"
   },
   "closure": {
-    "CHANGELOG.md": "0c302aba6528d101a8170d5efb2888605b4af7c10259245cf828c907ef53c8cd",
+    "CHANGELOG.md": "5a65248a425636be46c348c5b69ce8085d5b5edbd647437b41b6bf995c9df456",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "51fa86fe7e74878e62e5d5c43c60907d58608d458ae07c6a6d458beaa2967629",
-    "docs/durable-tools.md": "7577ad277ce27a0aeb132ccf01dfe6a804f852bc26942ef9c0de5460435fedc9",
+    "docs/durable-tools.md": "596630d7707e0c7eb787de3f7271c4003ae4dbb1f351fdc3df6c4bc0da597bc0",
     "docs/harness-spec.md": "5e7754a5e86d8f98c2b281aea8fb16194f3ef15d6c07d6f1cb533961e3093bd6",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "2575f54ad6d174eb5967ae12c2062d9ebd19d7fb16a69bdc951d2e4db8d87a15",
@@ -87,7 +87,7 @@
     "src/pipy_harness/cli.py": "7a530c79597b47c5d4dd1bafcfed84ea647e03205938dcc4ab38d2528844990f",
     "src/pipy_harness/durable_cli.py": "66788c694821c5f3f007fbf8e1a04b45afefbc44b8b59c9ba98ff07db0676ec8",
     "src/pipy_harness/durable_product_api.py": "a2684f71edaaf946ca846ac06ed457bdfe932bbbe1b2aad90fe32c4b9e8384e3",
-    "src/pipy_harness/durable_rpc_tree.py": "ba9ef318a5729108877469e897697d4d04a50cf3e23bcd778da7eeda153b67ae",
+    "src/pipy_harness/durable_rpc_tree.py": "3b5eb5fac1e49898483885fffecd7f29cc26cc92e93374464aecbaf35f9c239f",
     "src/pipy_harness/exit_signals.py": "608a9c7f2cbb0f3e7439d1c3de58ae6a0dbf7005f29d70e0575ec5fd566f89c8",
     "src/pipy_harness/extensions.py": "24695c5d4c50704330badf3111616134f707a9c93cdcd036fdd7215d1d3594c3",
     "src/pipy_harness/models.py": "bf55b18a0f105b871eeada3a14fc9b84d7b059a3a014dd395434315989156ef3",

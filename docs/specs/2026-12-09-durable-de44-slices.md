@@ -2597,16 +2597,18 @@ the updated `get_tree` checks in `test_ordinary_rpc.py` and
   entry, in list order: a tool result is listed after its call, so it can
   precede a shell record committed while the tool ran, and a positional
   slice would skip it (Pi's entries are appended, so its `since` means
-  committed after). `leafId` is the newest committed row, the cursor
-  `since` advances from, so polling from it returns nothing again; in a
-  linear history it is the last listed row.
+  committed after). Its `leafId` is the newest committed row, the cursor
+  `since` advances from, so polling from it returns nothing again;
+  `get_tree`'s `leafId` stays the end of the listed branch, which parent
+  links walk (both are the last listed row unless a tool result committed
+  after a shell record).
 - *Agent preparation.* The proof derives the child's request without
   agent preparation. A child created by its parent's binding binds the
   parent's agent, whose prompt-section rows it copies, so preparation
   plans the same entries in parent and child. A startup `--fork` whose
   branch carries system messages (prompt sections, tool declarations;
   from a JSONL tree or from a store) and whose child would bind an agent
-  (extension or MCP tools, `tool_search`) refuses `not_supported` before
+  (extension or MCP tools, `tool_search`, `codemode`) refuses `not_supported` before
   any store exists: the agent would replace the recorded sections, as
   DE44l limit 7 refuses a stage. This also refuses the startup `--fork`
   of a store bound with an agent; its RPC and terminal forks and clones
