@@ -358,7 +358,10 @@ class DurableViewer:
             return None
         if self._proven is None:
             try:
-                self._proven = legacy_seed(self._storage, value)
+                # Passive: the writer's agent is unknown here. The draft
+                # is the same with or without one (DE44r); a store whose
+                # writer cannot seed it refuses input on its own.
+                self._proven = legacy_seed(self._storage, value, agent=True)
             except SeedRefused:
                 return None
         return self._proven

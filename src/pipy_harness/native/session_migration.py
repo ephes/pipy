@@ -22,6 +22,7 @@ from typing import Any
 
 from pipy_harness.durable_product_api import create_bound_store
 from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
+from pipy_harness.native.durable.canonical_codec import decode_canonical
 from pipy_harness.native.durable.generation_agent import AgentSource
 from pipy_harness.native.durable.legacy_import import (
     IMPORT_VERSION,
@@ -308,8 +309,6 @@ def stage_legacy_session(
             raise LegacyMigrationError("native session identity changed")
         if workspace.resolve() != Path(snapshot.cwd):
             raise LegacyMigrationError("workspace does not match the native session")
-        if agent is not None:
-            _require_no_system_state(snapshot)
         _require_free(destination)
         if _routes_selecting(destination):
             raise LegacyMigrationError("destination is selected by a session route")
@@ -342,26 +341,53 @@ def stage_legacy_session(
                 )
             except Exception as exc:  # noqa: BLE001 - no paths or payloads
                 raise LegacyMigrationError("staged store cannot be created") from exc
+            if agent is not None:
+                _require_adoptable(store, destination, workspace, snapshot)
             _publish(store, destination)
         finally:
             shutil.rmtree(private, ignore_errors=True)
         return StagedSession(destination, identity, source, snapshot.sha256)
 
 
-def _require_no_system_state(snapshot: SourceSnapshot) -> None:
-    """An agent plans its own prompt sections and tool declarations against
-    the replayed branch, so it would replace the system messages the
-    ordinary loop recorded (DE44l limit 7, a DE44h blocker). Read from the
-    snapshot held under the fence, as the coding context projects it
-    (system anchors from messages and compaction checkpoints alike)."""
-    from .legacy_seed import _strict_tree
+def _require_adoptable(
+    store: Path, destination: Path, workspace: Path, snapshot: SourceSnapshot
+) -> None:
+    """DE44r: an agent adopts the system messages the ordinary loop
+    recorded on the branch (DE44l limit 7). It plans its sections against
+    them by name and declares the tools they lack, but removes no imported
+    declaration its catalog does not authorize: such a branch refuses
+    ``imported_tools``, naming them, before the stage is published. Read
+    from the snapshot held under the fence, as the coding context projects
+    it (system anchors from messages and compaction checkpoints alike); a
+    branch that does not project refuses at its first input, as before."""
+    from .legacy_seed import _strict_tree, unadoptable_tools
 
-    context = _strict_tree(snapshot.raw).build_coding_context()
-    if context.system_anchors:
+    try:
+        context = _strict_tree(snapshot.raw).build_coding_context()
+    except Exception:  # noqa: BLE001 - the seed proof refuses it later
+        return
+    if not context.system_anchors:
+        return
+    try:
+        storage = open_sqlite_storage(
+            str(store), mode="open", schema_policy="validate_current"
+        )
+        try:
+            value = header(storage, destination, workspace.resolve())
+        finally:
+            storage.close()
+        template = decode_canonical(value["template"])
+    except Exception as exc:  # noqa: BLE001 - no paths or payloads
+        raise LegacyMigrationError("staged store cannot be created") from exc
+    assert type(template) is AgentProviderRequestSnapshot
+    names = unadoptable_tools(template.request, context)
+    if names:
         raise StageUnsupported(
-            "extension and MCP tools are not bound to a session whose "
-            "history carries system prompt sections or tool declarations yet "
-            "(an agent would replace them); stage with --no-tools"
+            "imported_tools: the session's history declares tools the "
+            "extension and MCP catalog does not offer as declared ("
+            # Imported names are any nonempty string: quoted and escaped.
+            + ", ".join(map(repr, names))
+            + "); stage with them bound, or with --no-tools"
         )
 
 

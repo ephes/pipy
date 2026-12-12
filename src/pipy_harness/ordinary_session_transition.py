@@ -209,7 +209,14 @@ async def _child_context(
     def snapshot() -> tuple[Branch | None, object]:
         value = product._header()
         branch = (
-            None if empty else read_branch(product._session._owner.storage, value, at)
+            None
+            if empty
+            else read_branch(
+                product._session._owner.storage,
+                value,
+                at,
+                agent=product._agent is not None,
+            )
         )
         return branch, decode_canonical(value["template"])
 

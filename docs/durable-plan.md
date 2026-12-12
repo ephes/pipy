@@ -396,6 +396,12 @@ queue back into the editor) through the product's busy admission, shows the
 store's queue, and draws the run's held streamed partial until the
 committed answer replaces it.
 [Busy input and streaming](durable-tui.md#busy-input-and-streaming-de44s)
+DE44r: a branch with the ordinary loop's prompt sections and tool
+declarations stages with extension and MCP tools; the agent's sections
+carry the ordinary names, so it adopts the imported state, and reverse
+exports its system rows. A child of such a store binds the agent its
+parent binds and sends the parent's request.
+[Imported system state](durable-legacy-migration.md#imported-system-state-de44r)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

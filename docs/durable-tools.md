@@ -829,8 +829,10 @@ deferred tools (scripts still call them); an extension's code-mode tool
 the search could load still refuses `codemode` naming it (exclude it
 with `--exclude-tools`). With any extension or MCP tool the selected built-in tools are
 registry tools of a first `pipy.builtin` extension, which also carries the
-ordinary system prompt as a prompt section (with an agent the generation
-offers the registry's tools only and sends the agent's prompt), and the
+ordinary system prompt as prompt sections named as the ordinary loop names
+them (`preamble`, `tools`, `rules`, ..., `cwd`; DE44r), so the agent's
+`pi.system` rows hold what the ordinary loop records (with an agent the
+generation offers the registry's tools only and sends the agent's prompt), and the
 `pipy.mcp` extension adds the ordinary `<mcp_servers>` section when the
 manager lists a server. Without one no agent is bound: a configured server
 whose tools are all filtered out leaves a plain DE44i store. Project trust
@@ -889,14 +891,18 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
 - **Migrated sessions.** `pipy durable migrate stage` binds the same
   catalog with the ordinary default flags (all built-ins, the workspace's
   extensions and MCP servers), so the ordinary routes continue a migrated
-  session that uses them. When that catalog has extension or MCP tools and
-  the branch carries system messages (prompt sections or tool
-  declarations the ordinary loop recorded, also a compaction's system
-  checkpoint), the stage refuses `unsupported` under the migration fence:
-  the agent would replace them. `reverse` of a session that
-  ran with extension or MCP tools refuses (see the limits); a tool result
-  is exported without its structured content, which Pi leaves out of the
-  message it stores.
+  session that uses them. When the branch carries system messages (prompt
+  sections or tool declarations the ordinary loop recorded, also a
+  compaction's system checkpoint) the agent adopts them (DE44r): it
+  patches the imported sections by name and declares the tools they lack,
+  as the ordinary loop does, and an imported declaration the catalog does
+  not offer as declared refuses the stage (`imported_tools`, naming it).
+  `reverse` exports the agent's `pi.system` rows as native system
+  messages ([imported system state](durable-legacy-migration.md#imported-system-state-de44r);
+  a branch written before system messages still refuses, the store led
+  with the agent's first row);
+  a tool result is exported without its structured content, which Pi
+  leaves out of the message it stores.
 - **Refused by name before any write:** code mode under `codemode.mode`
   `"only"` (`codemode`), an activated
   extension that registers hooks (`extension_hooks`; the durable routes
@@ -918,8 +924,9 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   with its prompt-section rows since DE44q; a startup `--fork` of a branch
   that carries system messages (from a JSONL tree or a store that copied
   one) refuses `not_supported` when the child would bind an agent
-  (extension or MCP tools, or the built-in `tool_search` or `codemode`; DE44l limit 7). Migrated, such a
-  session does not reverse (the export proof refuses the agent's system row). When the workspace has protected
+  (extension or MCP tools, or the built-in `tool_search` or `codemode`; DE44q limit 6). Migrated, such a
+  session reverses only a branch that already carried the ordinary loop's
+  system messages (DE44r limit 5). When the workspace has protected
   resources, the global extensions are activated twice (once for the
   `project_trust` decision, then disposed, once for the binding); the
   terminal runs `project_trust` hooks without a UI, as it resolves trust

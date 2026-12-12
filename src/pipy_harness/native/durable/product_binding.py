@@ -88,6 +88,7 @@ def header(storage: Storage, path: Path, workspace: Path) -> Tree:
                 "session_id",
                 "session_name",
                 "parent_session",
+                "history_agent",
                 "verification",
                 "bindings",
             }
@@ -116,6 +117,12 @@ def header(storage: Storage, path: Path, workspace: Path) -> Tree:
     ):
         raise DurableProductError("incompatible")
     if "parent_session" in value and "session_id" not in value:
+        raise DurableProductError("incompatible")
+    # A child whose parent continues with the history agent (DE44q with
+    # DE44r): it continues with it as well, whatever its copied rows show.
+    if "history_agent" in value and (
+        value["history_agent"] is not True or "parent_session" not in value
+    ):
         raise DurableProductError("incompatible")
     _legacy_keys(value)
     # The first DE13e verifier decision marks the store (storage format, not

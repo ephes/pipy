@@ -3515,7 +3515,11 @@ async def _open_session(
                 require_bound_tools,
                 (agent, history_agent),
             )
-            seeding.extend(_seeding(session._owner.storage, value, path))
+            seeding.extend(
+                _seeding(
+                    session._owner.storage, value, path, agent=chosen[0] is not None
+                )
+            )
             # DE43c5: the stored settings, read at open.
             configured.update(stored_settings(session._owner.storage))
             if selection is not None:
@@ -3572,24 +3576,50 @@ async def _open_session(
 
 def _system_rows(storage: Storage, value: Tree) -> bool:
     """Whether the bound conversation's history has ``pi.system`` entries
-    (an agent's prompt sections and tool declarations)."""
+    (an agent's prompt sections and tool declarations) or imported system
+    messages, which an agent adopts without writing one (DE44r). A child's
+    copied system messages (DE44q) count as its parent's did, and a child
+    whose parent's history had them is marked so (``history_agent``, also
+    when its copied context has none, as after a reset): the child binds
+    the agent its parent binds, so it sends the parent's request."""
+    from .native.agent.messages import AgentSystemMessage
+    from .native.durable.canonical_codec import decode_canonical
     from .native.durable.context import SYSTEM_KIND
+    from .native.durable.legacy_import import CHILD_KIND
+    from .native.legacy_seed import SeedRefused, imported_transcript, seed_draft
 
-    return any(
-        record.to_tree()["kind"] == SYSTEM_KIND
-        for record in entries(storage, value["conversation"]).values()
-    )
+    if value.get("history_agent") is True:
+        return True
+    for record in entries(storage, value["conversation"]).values():
+        row = cast(Tree, record.to_tree())
+        if row["kind"] == SYSTEM_KIND or (
+            row["kind"] == CHILD_KIND
+            and type(decode_canonical(row["model"][0])) is AgentSystemMessage
+        ):
+            return True
+
+    def draft() -> Tree | None:
+        try:
+            return seed_draft(storage)[0]
+        except SeedRefused:
+            return None
+
+    imported = imported_transcript(storage, value, value["conversation"], draft)
+    return any(type(message) is AgentSystemMessage for message in imported)
 
 
-def _seeding(storage: Storage, value: Tree, path: Path) -> list[Tree | str]:
+def _seeding(
+    storage: Storage, value: Tree, path: Path, *, agent: bool
+) -> list[Tree | str]:
     """For an activated store not seeded yet, its proven seed entry or why
-    its imported history cannot be seeded (DE41); else nothing."""
+    its imported history cannot be seeded (DE41); else nothing. With an
+    ``agent`` it adopts the imported declarations (DE44r)."""
     from .native.legacy_seed import SeedRefused, legacy_seed
 
     if not _imported(storage, value, path) or "legacy_seed" in value:
         return []
     try:
-        return [legacy_seed(storage, value)]
+        return [legacy_seed(storage, value, agent=agent)]
     except SeedRefused as refused:
         return [refused.reason]
 

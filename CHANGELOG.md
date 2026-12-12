@@ -2836,6 +2836,26 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Changed
 
+- Durable imported system state (DE44r): under `PIPY_DURABLE_DEFAULT=1`
+  `pipy durable migrate stage` binds extension and MCP tools also for a
+  branch whose history carries the ordinary loop's prompt sections and
+  tool declarations (before, it refused `unsupported`). The agent's
+  prompt sections now carry the ordinary loop's section names
+  (`preamble`, `tools`, ..., `cwd`, `mcp_servers`), so a migrated session
+  continues with the request the ordinary loop sends on the same tree and
+  patches a changed section by name. An imported declaration the bound
+  catalog does not offer as declared refuses the stage
+  (`unsupported: imported_tools`, naming it). An open without extension
+  or MCP tools continues such a session with the agent, which removes the
+  imported declarations the workspace no longer offers. `migrate reverse`
+  of a session that ran with extension or MCP tools now exports the
+  agent's system rows as native system messages instead of refusing; the
+  ordinary loop then continues the tree without declaring anything new.
+  A branch written before system messages still refuses reverse there,
+  as does a store after a run bound a catalog without a tool its history
+  declares or removes (until a run with the tool back).
+  Stores written before keep their `pipy-system-prompt` section until
+  their next request replaces it.
 - Durable catalog drift (DE44p): under `PIPY_DURABLE_DEFAULT=1` the
   ordinary routes (`pipy -p`, `--mode json`, `--mode rpc`, plain `pipy`
   and the ordinary SDK) continue a session with other tool flags, without
@@ -3138,6 +3158,19 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- A durable fork or clone of a migrated session whose imported history
+  carries system messages now binds the agent its parent binds (DE44q
+  with DE44r): without extension or MCP tools the child sent the
+  imported prompt without the ordinary sections the parent's agent adds,
+  so its first request differed from the parent's (and from the ordinary
+  loop's on the same tree). The child records that binding in its
+  header (`history_agent`), so it also holds after a reset or handoff
+  left no system message in the copied context. A clone of such a store
+  before its first run whose branch lacks a declaration the agent adds,
+  a child after the catalog dropped an imported tool (also before the
+  agent's run removed it, and a clone of such a child), and a
+  startup `--fork` of such a store before its first run no longer refuse
+  `not_supported`.
 - A durable codemode call row of a call that resolved with an error
   result's value (a paid call's provider-declared failure) no longer
   reads "Tool pi_codemode__models_classify failed": as Pi's `finishRow`,

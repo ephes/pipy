@@ -1069,11 +1069,11 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(
     assert requests(root) == sent_calls
 
     if extensions:
-        # DE44l limit: a migrated session that ran with extension or MCP
-        # tools does not reverse. Its bound agent's system row (the
-        # ordinary system prompt as a prompt section) has no native place,
-        # so the export proof refuses and the store stays selected; a DE44h
-        # blocker owned by the reverse export (DE41).
+        # DE44r limit 5: this branch was written before system messages,
+        # so the store leads with its bound agent's first system row (Pi
+        # ``leadWithSystem``), which no native record can; the export proof
+        # refuses and the store stays selected. A branch with the ordinary
+        # system state reverses (test_migrated_system_state.py).
         code, out, err = run(
             root,
             workspace,

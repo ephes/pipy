@@ -61,9 +61,9 @@ from pipy_harness.native.legacy_seed import (
     PROBE,
     SeedRefused,
     canonical_view,
-    legacy_seed,
     open_call,
     ordinary_request,
+    seed_draft,
 )
 from pipy_harness.native.session_tree import (
     MessageEntry,
@@ -227,7 +227,9 @@ def _seed_rows(storage: Storage, value: Tree) -> list[EntryRecord]:
         raise ExportRefused(NOT_SEEDED)
     seed = rows[0].to_tree()
     try:
-        proven = legacy_seed(storage, value)
+        # The request the seed sends with the rows after it is proven by
+        # ``_prove`` under the store's current catalog (DE44r).
+        proven, _context = seed_draft(storage)
     except SeedRefused:
         raise ExportRefused(SEED) from None
     if (
@@ -343,6 +345,21 @@ def _prove(
         durable = context_request(template.request, (*rows, probe))
     except GenerationError:
         raise ExportRefused(DIFFERENT) from None
+    # DE44r: an agent's request hides every declaration and removal of a
+    # tool the catalog does not offer (``generation_agent.project_history``);
+    # the native tree keeps them, and a provider with native tool changes
+    # sends them. So every name an anchor declares or removes must be
+    # offered.
+    offered = {tool.name for tool in durable.available_tools}
+    if any(
+        name not in offered
+        for anchor in durable.system_messages
+        for name in (
+            *(tool.name for tool in anchor.message.tools_added),
+            *anchor.message.tools_removed,
+        )
+    ):
+        raise ExportRefused(DIFFERENT)
     # The durable request keeps structured content the native form leaves
     # out (``_native``); no provider is sent it.
     durable = replace(durable, messages=tuple(map(_native, durable.messages)))

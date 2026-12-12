@@ -65,20 +65,27 @@ pipy durable migrate reverse --session 0b7c --workspace . --format json
   catalog the ordinary routes bind with their default flags (DE44l): the
   built-in tools and the workspace's extension and MCP tools, or none with
   `--no-tools` ([the ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)).
-  An extension that registers hooks, `codemode` in the `defaultTools`
-  setting or for a code-mode MCP server, and extension or MCP tools on a branch that carries system
-  messages (prompt sections or tool declarations, which the bound agent
-  would replace) refuse the stage by name (`Durable migration refused:
-  unsupported: …`); `--no-tools` stages such a branch without tools. The other actions take no profile; a later writer
+  An extension that registers hooks and `codemode` in the `defaultTools`
+  setting or for a code-mode MCP server refuse the stage by name
+  (`Durable migration refused: unsupported: …`). A branch that carries
+  system messages (the prompt sections and tool declarations the ordinary
+  loop records) stages with extension and MCP tools too (DE44r): the
+  agent adopts them ([imported system state](#imported-system-state-de44r)).
+  An imported declaration the bound catalog does not offer as declared
+  refuses `unsupported: imported_tools (names)` before the stage exists;
+  `--no-tools` stages such a branch without tools. The other actions take no profile; a later writer
   (for example `pipy durable tui --store`) brings its own. The stage also
   stores the ordinary loop's tool stops (`pipy.tool-stops`, DE44k) in its
   creation commit, as the ordinary binding does, so after `activate` the
   ordinary routes run the session's tools under the same stops
   ([Ordinary tool stops](durable-tools.md#ordinary-tool-stops-de44i)).
-  `reverse` of a session that ran with extension or MCP tools refuses
-  (`the exported tree would send another request`: the bound agent's
-  system row has no place in the tree); a tool result is exported without
-  its structured content, which the native session file never holds.
+  `reverse` of a session that ran with extension or MCP tools exports the
+  agent's system rows as native system messages (DE44r) when the imported
+  branch carries the ordinary loop's system state; on a branch written
+  before system messages it still refuses (`the exported tree would send
+  another request`: the store leads with the agent's first row, which no
+  native record can). A tool result is exported without its structured
+  content, which the native session file never holds.
 - Each action is the DE41 call below under its own fences, so repeating
   it after a lost acknowledgement gives DE41's answer: `stage` refuses
   (`destination already exists`; validate that stage), `validate` checks
@@ -543,6 +550,116 @@ migrator, activation, picker delete and product open in
 | Before the rename | The tree holds the frozen bytes and the store stays selected; a leftover `.pipy-export-*.tmp` can be deleted. |
 | After the rename, before the record | The tree holds the export but the store stays selected, so no native writer is admitted. The store keeps taking writes; the next rollback recognizes the earlier records (same IDs, kept timestamps) and exports again, now including the later writes. |
 | During or after the record replacement | The complete old or new record; a repeated rollback returns the new one or publishes it. |
+
+## Imported system state (DE44r)
+
+A native tree the ordinary loop wrote records its system prompt as named
+sections (`preamble`, `tools`, `rules`, `docs`, `addendum`,
+`project_context`, `skills`, `cwd`, `resume`, and a run's own sections
+such as `mcp_servers`) and its tool declarations as system messages. A
+session migrated with extension or MCP tools continues with the ordinary
+catalog's agent (DE44l), which plans its sections and tools before each
+request against what the transcript shows (Pi `planSystemEntries`). The
+agent's sections are the ordinary loop's: the stored template's prompt
+split into those names (`ordinary_catalog.ordinary_sections`; a prompt
+the ordinary loop did not compose is one `preamble`, as the ordinary
+loop records it) and the `<mcp_servers>` section. So the agent adopts the
+imported state:
+
+- With the configuration the branch was written with, the first durable
+  request after migration is the ordinary loop's request on the same tree
+  (prompt, messages, system messages and declarations) and the agent
+  writes no `pi.system` row, as the ordinary loop declares nothing then.
+- A changed section (for example new project instructions) is patched
+  by name, as the ordinary loop patches it; tools the branch lacks are
+  declared, as the ordinary loop declares them.
+- The seed proof of such a store takes the imported declarations as the
+  authority (`legacy_seed.adopted_authority`): each must be a tool the
+  bound catalog offers with the same declaration. One it does not refuses
+  the stage (`imported_tools`, naming it, quoted and escaped): the agent
+  never removes an imported declaration it did not authorize. A tool the
+  branch declared and removed again may be any the catalog offers, as for
+  the run.
+- An open whose selection binds no extension or MCP tool still continues
+  with the agent when the history holds imported system messages (also
+  after an adopting run that wrote no `pi.system` row, or before the
+  seed), so the agent removes the declarations the workspace no longer
+  offers, as the ordinary loop does. That holds for an imported system
+  message without sections as well (a compaction checkpoint's saved
+  prompt, as in the DE41 fixture): the agent's first request is the
+  ordinary loop's on the same tree, the imported prompt followed by the
+  ordinary sections and the imported compaction summary.
+- A fork or clone of such a store binds the agent its parent binds: its
+  copied system messages count as the parent's imported ones, and its
+  proof uses the parent's adopted authority, so the child sends the
+  parent's request before the seed is written and after
+  ([children](durable-session-selection.md#children-and-picker-edits-de44a2)).
+
+Reverse after extension or MCP use exports the agent's `pi.system` rows
+as native system messages where their entries stand, and the export
+proof is unchanged: the ordinary request on the exported tree must equal
+durable preparation of the same entries, system message positions
+included, and every tool a system message declares or removes must be
+one the store's current catalog offers (as declared). The agent's request
+hides the declarations and removals of a tool the catalog does not offer
+(`generation_agent.project_history`), while the native tree keeps them
+and a provider with native tool changes sends them. So once a run has
+bound a catalog without a tool the history declares (dropping the tool
+from the workspace alone changes nothing until the next run) reverse
+refuses, and it completes again after a run with the tool back; an
+imported removal of a tool the catalog does not offer refuses the same
+way.
+On a branch with the ordinary system state the agent's rows are patches
+after the imported leading system message, so the positions agree. On a
+branch written before system messages Pi durable leads with the agent's
+first row (`leadWithSystem`); a native record cannot lead before the
+imported history, and a model that takes system messages
+mid-conversation would be sent it as a later update, so reverse refuses
+there. The exported rows carry the ordinary section names, so the
+ordinary loop continues the tree with the store's last request and
+declares nothing new when its configuration is the same.
+
+Tests: `tests/durable/test_migrated_system_state.py` (the ordinary SDK on
+a copy of the tree is the oracle; a branch the ordinary loop wrote, a
+changed project instruction file, an unoffered imported declaration and
+its escaped name, a tool the branch removed and the catalog offers
+again, tools removed from the workspace before the seed and after an
+adopting run; reverse after extension and MCP calls, then the ordinary
+loop on the exported tree; the refused reverse after the store's catalog
+dropped the tools and the completed one after they came back; the
+refused reverse of an imported removal the agent's request hides and of
+a branch without system messages; Memory
+and SQLite exports alike; SIGKILL before and after the stage publish and
+before the activation's route rename leaves the tree selected, after
+that rename the store; SIGKILL after the export rename or before the
+reverse route rename leaves the store selected and a repeated reverse
+completes; a clone of a store whose branch lacks a declaration the agent
+adds, before and after the seed),
+`test_session_children_history.py` (the DE41 tree's sectionless system
+message and compaction summary without extension or MCP tools: the first
+request is the ordinary loop's, and a clone sends it too, before and
+after the seed) and `test_adoption_rehearsal.py` (its migrated branch was
+written before system messages, so with extension and MCP tools its
+reverse still refuses, limit 3).
+
+Limits (DE44r):
+
+1. Where the agent's patch differs from the ordinary loop's: Pi's
+   planner re-sends every section in order when a section is added before
+   existing ones (the ordinary loop appends it, so its prompt then lists
+   it last), and re-declares every tool when the desired order differs.
+2. Placement: the agent's row follows the turn's user message, the
+   ordinary loop's precedes it. A model that takes system messages in
+   mid-conversation (`supportsMidConvoSystemMessages`) sees the update on
+   the other side of that message; every other provider sends the same
+   request.
+3. Reverse after extension or MCP use of a branch written before system
+   messages refuses (the store led with the agent's first row), and so
+   does reverse once a run bound a catalog without a tool the history
+   declares or removes (the agent's request hides those). The check does
+   not depend on the writer: a store a writer without an agent continued
+   (the explicit SDK, which hides nothing) refuses too, since the
+   ordinary routes continue it with the agent.
 
 ## Not yet available
 
