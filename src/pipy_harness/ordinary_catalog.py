@@ -40,7 +40,8 @@ What the binding cannot keep refuses by name before any store write
 hosts take only tools from extensions) and MCP resource tools the
 selection declares (they have no registry form). The project trust is resolved as
 the ordinary startup resolves it, a global extension's ``project_trust``
-decision included. The catalog is bound per run (DE44p): an
+decision included, and the extensions that decision activated are
+finalized, not activated again (DE44u). The catalog is bound per run (DE44p): an
 open whose selection, extensions or MCP servers differ from the store's
 rebinds the store at its next run boundary
 (``native/durable/catalog_rebinding.py``); a store whose history carries
@@ -67,6 +68,7 @@ from pipy_harness.native.durable.tool_execution import (
 if TYPE_CHECKING:
     from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
     from pipy_harness.native.durable.generation_agent import AgentSource, DurableTool
+    from pipy_harness.native.extensions.contracts import ExtensionActivationBatch
     from pipy_harness.native.mcp.options import McpOptions
     from pipy_harness.native.resource_loading import RuntimeResourceOptions
     from pipy_harness.native.session_builtins import CodemodeOptions
@@ -127,11 +129,14 @@ def cli_catalog(
     suffix: str,
     *,
     notify: Callable[[str], None] | None = None,
+    preloaded: ExtensionActivationBatch | None = None,
 ) -> OrdinaryCatalog:
     """The catalog of an ordinary command line (print, JSON, RPC, TUI):
     its tool flags as the ordinary command parses them (an invalid
     combination raises its ordinary ``ValueError``), its resource flags
-    (``-e``, ``-ne``, ``--no-mcp``, extension flags) and ``settings``."""
+    (``-e``, ``-ne``, ``--no-mcp``, extension flags) and ``settings``.
+    ``preloaded`` is the batch the startup's ``project_trust`` decision
+    activated, which the catalog finalizes (DE44u; it owns it)."""
     from pipy_harness.cli import (
         _resource_options_from_args,
         _tool_filter_options_from_args,
@@ -148,6 +153,7 @@ def cli_catalog(
         offer_tool_search=True,
         # The command line offers code mode under its settings.
         codemode=CodemodeOptions(),
+        preloaded=preloaded,
     )
     catalog.settings = settings
     return catalog
@@ -166,6 +172,7 @@ def bind_catalog(
     notify: Callable[[str], None] | None = None,
     offer_tool_search: bool,
     codemode: CodemodeOptions | None = None,
+    preloaded: ExtensionActivationBatch | None = None,
 ) -> OrdinaryCatalog:
     """Activate the extensions and start the MCP servers the ordinary
     session would, and bind the tools its selection offers.
@@ -176,7 +183,8 @@ def bind_catalog(
     whether MCP starts (the SDK's ``mcp`` argument). ``offer_tool_search``
     says whether the ordinary session offers ``tool_search``; ``codemode``
     whether it offers code mode, and with which options (``None``: it
-    does not, as the ordinary SDK without its ``codemode`` option)."""
+    does not, as the ordinary SDK without its ``codemode`` option).
+    ``preloaded``: see :func:`cli_catalog`."""
     registrations = dict(builtin_registrations() if builtins is None else builtins)
     if options.no_tools:
         # Nothing is registered: the extensions still activate (their hooks
@@ -210,6 +218,7 @@ def bind_catalog(
         codemode=None
         if codemode is None
         else CodemodeChoice(codemode.models, codemode.inline_budget),
+        preloaded=preloaded,
     )
     try:
         _refuse_hooks(host, suffix)

@@ -1445,6 +1445,13 @@ def test_activation_producer_and_cleanup_reporting_inventories() -> None:
             "activate_extensions",
             True,
         ),
+        # DE44u: a durable catalog finalizes the pending pre-trust batch.
+        (
+            "native/extension_hooks.py",
+            "_activate_workspace_extensions",
+            "activate_extension_batch",
+            True,
+        ),
         (
             "native/extension_provider_catalog.py",
             "load_extension_provider_contributions",
@@ -1459,7 +1466,7 @@ def test_activation_producer_and_cleanup_reporting_inventories() -> None:
         ),
     }
     assert cleanup_reporters == {
-        ("headless_durable.py", "resolved_settings"),
+        ("headless_durable.py", "release"),
         ("native/extension_hooks.py", "_activate_workspace_extensions"),
         (
             "native/extension_provider_catalog.py",

@@ -186,6 +186,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Project trust in the durable terminal (DE44u): plain `pipy` under
+  `PIPY_DURABLE_DEFAULT=1` asks the ordinary `Trust project folder?`
+  question before the durable terminal paints, runs global extensions'
+  `project_trust` hooks with the terminal's UI, saves the answer in the
+  same trust store, shows the ordinary untrusted-project warning and takes
+  `/trust`. The ordinary durable routes (terminal, print, JSON, RPC) now
+  activate the global extensions once: the catalog finalizes the batch
+  the `project_trust` decision activated instead of activating it again.
 - Busy input and streaming in the durable terminal (DE44s): plain `pipy`
   under `PIPY_DURABLE_DEFAULT=1` and `pipy durable tui` keep the editor
   open while a run executes. Enter queues a steer and Alt+Enter a follow-up

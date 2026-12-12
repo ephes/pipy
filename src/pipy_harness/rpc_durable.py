@@ -168,15 +168,21 @@ def _catalog(
     """The ordinary catalog (DE44i, DE44l) under the settings and project
     trust the ordinary RPC startup resolves (``defaultTools``,
     ``extensions``, a global extension's ``project_trust`` decision,
-    ``--approve``/``--no-approve`` and ``--models``, DE44m)."""
+    ``--approve``/``--no-approve`` and ``--models``, DE44m); the extensions
+    that decision activated are finalized, not activated again (DE44u)."""
     from pipy_harness import headless_durable
     from pipy_harness.ordinary_catalog import cli_catalog
 
     headless_durable._check_tool_budget(args)
     assert command.workspace is not None
     workspace = command.workspace.resolve()
-    settings = headless_durable._settings(args, workspace, "rpc")
-    return cli_catalog(args, settings, workspace, suffix, notify=notify)
+    settings, pending = headless_durable._settings(args, workspace, "rpc")
+    try:
+        return cli_catalog(
+            args, settings, workspace, suffix, notify=notify, preloaded=pending
+        )
+    finally:
+        headless_durable.release(pending)
 
 
 def _expander(

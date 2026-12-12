@@ -112,6 +112,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44q | Children of every ordinary history (tool calls, compaction, labels, a migrated store, extension and MCP tools) and RPC `get_tree`/`get_entries` on the ordinary durable route | a2, e, l, DE41 seed. Lifts the DE44h blocker "children of sessions … and RPC `get_tree`" (DE44a2, DE44e limit 3, DE44l limit 2). |
 | DE44r | Imported system state on the ordinary durable routes: a migrated branch with the ordinary loop's prompt sections and tool declarations stages with extension and MCP tools and the agent adopts them; reverse after extension or MCP use exports the agent's system rows | b, l, p, DE41 seed and reverse export. Lifts DE44l limits 3 and 7 (blockers of h). |
 | DE44s | Busy input and streaming in the ordinary durable terminal: Enter and Alt+Enter queue a steer or follow-up through the product's busy admission (the ordinary RPC's), shown as the ordinary queue; Alt+Up and Escape take the queue back into the editor; the run's streamed partial is drawn live and replaced by the committed rows | e, f, DE43b–g busy controls, DE26 partials. Lifts DE44f limits 3–4 (a blocker of h). |
+| DE44u | Project trust on the ordinary durable terminal: the ordinary startup question, `project_trust` hooks with the terminal's UI, the same saved decision; the global extensions activated once on every ordinary durable route (the `project_trust` decision's batch finalized by the catalog) | f, l, m. Lifts DE44l limit 8 (trust part) with DE44f limit 5 (a blocker of h). |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -1061,7 +1062,9 @@ decisions (DE44f):
      kill at a stored partial through this route.*
   5. Trust is resolved as for a headless start: the saved decision or the
      default, without the ordinary startup question; the settings' theme is
-     not applied.
+     not applied. *Resolved: the theme applies since DE44m; trust is
+     resolved as the ordinary TUI resolves it since DE44u (the startup
+     question, hooks with the terminal's UI, the warning and `/trust`).*
   6. A non-terminal interactive start refuses `terminal` under `1` (the
      ordinary piped REPL is not offered for durable sessions).
   7. A migrated store whose history cannot be seeded paints no imported
@@ -1988,7 +1991,10 @@ reverses as before). Worker decisions (DE44l):
      batch is disposed, the binding activates its own), and the terminal
      runs `project_trust` hooks without a UI (DE44f limit 5). A server
      with code-mode tools refuses `codemode` whether or not the code-mode
-     runtime is available (no probe).
+     runtime is available (no probe). *Trust part resolved by DE44u: the
+     ordinary routes finalize the decision's batch (one activation) and
+     the terminal gives the hooks its UI; `migrate stage` still activates
+     twice (DE44u limit 2). The code-mode probe part stays.*
 
 *DE44h blockers after DE44l:* settings and resources (DE44c limit 6:
 the SDK's `settings`, skills, prompt templates and themes, RPC
@@ -3198,3 +3204,118 @@ bound). Decisions:
 4. Busy input and streaming in the terminal (DE44s), children of
    sessions and RPC `get_tree` (DE44q) and catalog drift (DE44p) are no
    blockers; otherwise unchanged from DE44o item 4.
+
+
+**DE44u — project trust on the ordinary durable terminal.** Lift the DE44h
+blocker "trust hooks without a UI in the terminal" (DE44l limit 8, DE44f
+limit 5): plain `pipy` under the durable policy resolves project trust as
+the ordinary non-durable TUI does (the startup question, `project_trust`
+hooks with the terminal's UI context, the same persisted decision) and the
+global extensions activate once, their batch reused by the binding.
+Headless routes keep their behaviour unless the ordinary route differs.
+Refusals before any store write. Memory, SQLite and reopened SQLite.
+
+*Status (2026-12-12): DE44u implemented.* [Project trust](../durable-tui.md#project-trust-de44u)
+Tests: `tests/durable/test_tui_trust.py` (plain `pipy` in a real PTY: the
+`Trust project folder?` question on a new SQLite store, `Trust` saved and
+the project's `APPEND_SYSTEM.md` sent, `-c` reopening without asking and
+sending it again; `Do not trust` on Memory saved, the ordinary warning
+once, the project prompt not sent, `/trust` saving `Trust` for the next
+start while the lifetime stays untrusted; a global extension's
+`project_trust` hook drawing its `select` on the terminal, its remembered
+decision saved and the extension activated once. In process, one
+activation per start on the terminal (SQLite, reopened, Memory), print and
+JSON (SQLite, Memory) and RPC, and after the binding refuses
+`extension_hooks` with no store written). Each failed before the change (two
+activations, no question, no hook dialog). Worker decisions (DE44u):
+
+- *The ordinary resolution, not a copy.* The durable terminal calls the
+  ordinary startup resolution (`cli._resolve_runtime_project_trust_startup`
+  through `headless_durable._settings`) with `interactive_tty` from the
+  startup's stdin check, as the ordinary TUI does: the override, the
+  no-resources rung, the extensions' decision (`mode` `tui`, `has_ui`, the
+  startup UI driver), the saved decision, `defaultProjectTrust`, then the
+  question (`run_startup_project_trust_selector`). It runs after the
+  session is selected (the `-r` picker first, as in the ordinary start)
+  and before the provider profile, the catalog or any store write; the
+  question and the hooks' dialogs use the same temporary terminal UI on
+  stdout as in the ordinary start, closed before the durable terminal
+  paints on stderr.
+- *One activation: finalize, never re-activate.* `headless_durable._settings`
+  returns the pending batch the `project_trust` hooks ran in;
+  `cli_catalog(preloaded=...)` hands it through `bind_catalog` and
+  `open_host_agent` to `_activate_workspace_extensions(preloaded=...)`,
+  which finalizes it with `activate_extension_batch(preloaded=...)` in the
+  discovered order and the binding's reserved names, as the ordinary start
+  does (`_build_extension_activation_batch(preloaded=...)`): a global
+  extension keeps its activation, a project extension trust admitted is
+  activated then, and one no longer discovered is disposed. Ownership: the
+  route calls `headless_durable.release(pending)` once the catalog is
+  bound or the start failed; disposal is idempotent (a claimed activation
+  is empty), so the finally needs no state. Print, JSON and RPC take the
+  same path, which matches their ordinary forms (one activation each).
+- *Pi's warning and `/trust`.* An untrusted project with protected
+  resources shows the ordinary warning after the session's rows (Pi
+  `renderProjectTrustWarningIfNeeded`); its advice names `/trust`, so the
+  terminal takes `/trust` on an ordinary start (`handle_trust_command`, the
+  ordinary selector on the terminal's UI), saved for the next start; the
+  running session keeps its trust, as in the ordinary TUI and Pi.
+  `pipy durable tui` keeps its explicit host (no question, no `/trust`).
+- *Headless routes compared.* The ordinary print, JSON and RPC starts
+  resolve trust with `interactive_tty` off: no question, hooks with
+  `has_ui` false and their mode. The durable routes did and still do the
+  same; only their double activation differed and is gone. The SDK
+  resolves no trust (`project_trusted=False`, unchanged).
+- *Pi and tmux comparison.* The pinned Pi durable 1.5.0 has no interactive
+  mode (design decision 6), so Pi 1.9's interactive mode is the Pi
+  reference. Sampled tmux frames (110x40, 100 ms) of the durable terminal,
+  the ordinary TUI and Pi 1.9 in a workspace with protected resources: the
+  durable and ordinary question frames are identical (title, path, two
+  explanation rows, five choices, `→ Trust` first); after `Do not trust`
+  both show the same warning once under the startup rows and saved
+  `false`; `/trust` opens the same `Project trust` selector (saved and
+  current decision rows, cursor on the saved choice) and shows the same
+  `saved trust decision: trusted. Restart pipy ...` notice. Pi asks the
+  same five choices and shows the same warning, `/trust` selector and
+  notice in its own wording (an ordinary-pipy difference, not a durable
+  one). No frame repeated a row or left the question on screen.
+- *Review round 1 (gpt-6.2-sol, high): 1 Warning, 2 Suggestions.* (1)
+  "the hooks get a UI with stdout redirected": accepted at first and
+  repaired with a second stdout check, but round 2 showed the startup
+  check the terminal is given (`cli._startup_stdin_is_tty`) already
+  requires stdin and stdout to be terminals; the round-1 failure came
+  from the in-process fixture replacing that check. The extra check was
+  removed; `test_a_redirected_stdout_gives_the_hooks_no_ui` keeps the
+  real check as a guard. (2) the unsupported-command notice names `/trust`
+  on an ordinary start. (3) the docs say the hooks stop at the first
+  decision.
+- *Review round 2 (gpt-6.2-sol, high): 1 Warning, accepted* (the record
+  and the test above); no behaviour change, so no further round.
+- *Limits (documented, not handled).*
+  1. As in the ordinary start, the question and the hooks' dialogs need
+     stdout to be a terminal: `pipy > file` under the durable policy (stdin
+     and stderr a terminal) asks nothing, runs the hooks without a UI
+     and an undecided project stays untrusted for that lifetime, not
+     saved.
+  2. `pipy durable migrate stage` still resolves trust with the headless
+     resolution and disposes the decision's batch, so its catalog
+     activates the global extensions a second time (an explicit command;
+     its code is DE44r's, changed in parallel).
+  3. The hooks run, and the question is asked, before the durable terminal
+     paints, as in the ordinary start; their notifications go to stderr
+     there, not to the transcript.
+
+*DE44h blockers after DE44u:*
+
+1. File references (`file_references`), owner DE44c with the DE39
+   privacy rules (unchanged).
+2. `input_runtime` other than `auto`, owner DE42 (unchanged).
+3. The unbound extension parts (DE44l limit 4, codemode only under
+   DE38c1 limits 1–2), a startup `--fork` of a branch with system
+   messages whose child binds an agent (DE44q limit 6), reverse after
+   extension or MCP use only for a branch written before system messages
+   (DE44r limit 5).
+4. Trust hooks without a UI in the terminal are no longer a blocker
+   (DE44u), nor are busy input and streaming in the terminal (DE44s),
+   imported system state on migration (DE44r), children of sessions and
+   RPC `get_tree` (DE44q) or catalog drift (DE44p).

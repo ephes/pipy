@@ -3314,6 +3314,11 @@ def test_r3b_call_inventory_is_complete_and_installed_across_package() -> None:
         # wraps. The inventory is exhaustive by name, so a legitimate second
         # `release` has to be listed rather than filtered out.
         ("release", "native/ui/paint_lock.py", ("class:PaintLock", "function:release")),
+        # Unrelated to reload: an ordinary durable route disposes what its
+        # catalog did not claim of the `project_trust` decision's batch
+        # (DE44u). Keep the scan exhaustive.
+        ("release", "tui_durable.py", ("function:_binding",)),
+        ("release", "rpc_durable.py", ("function:_catalog",)),
         ("drain", hooks, sequencer),
         # Unrelated to reload: durable recovery validates its immutable catalog
         # before constructing the next saved request. Keep the scan exhaustive.

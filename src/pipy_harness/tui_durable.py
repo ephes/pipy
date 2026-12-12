@@ -110,7 +110,10 @@ def run_if_durable(
         raise ValueError(f"cwd is not a directory: {workspace}")
     workspace = workspace.resolve()
     initial = None if args.prompt is None else str(args.prompt)
-    binding, catalog = _binding(args, selection, workspace, initial)
+    # DE44u: the startup check (stdin and stdout are terminals) decides, as
+    # in the ordinary start, whether the trust question and the
+    # ``project_trust`` hooks' dialogs (drawn on stdout) are offered.
+    binding, catalog = _binding(args, selection, workspace, initial, stdin_is_tty())
     try:
         return durable_tui.run_terminal(binding, initial=initial, failure=FAILURE)
     finally:
@@ -407,7 +410,11 @@ def _resource_line(
 
 
 def _binding(
-    args: Any, selection: Selection, workspace: Path, initial: str | None
+    args: Any,
+    selection: Selection,
+    workspace: Path,
+    initial: str | None,
+    interactive_tty: bool,
 ) -> tuple[durable_tui.TerminalBinding, OrdinaryCatalog]:
     from pipy_harness.durable_product_api import (
         ToolCatalogNotBound,
@@ -421,14 +428,25 @@ def _binding(
     from .ordinary_catalog import cli_catalog
     from .ordinary_session_transition import configured, named
 
-    settings = headless_durable._settings(args, workspace, "interactive")
-    _apply_theme(settings)
-    profile = headless_durable.headless_profile(args, workspace, settings)
-    # DE44i, DE44l: the ordinary catalog under stored stops, bound before
-    # the terminal paints so its refusals are status 2; ``run_if_durable``
-    # closes its extensions and MCP servers after the terminal session.
+    # DE44u: the ordinary startup's trust, on the terminal (its question
+    # and the ``project_trust`` hooks' UI) before the durable terminal
+    # paints; the catalog finalizes the extensions the hooks ran in.
+    settings, pending = headless_durable._settings(
+        args, workspace, "interactive", interactive_tty=interactive_tty
+    )
     notices = _Notices()
-    catalog = cli_catalog(args, settings, workspace, _NEXT, notify=notices)
+    try:
+        _apply_theme(settings)
+        profile = headless_durable.headless_profile(args, workspace, settings)
+        # DE44i, DE44l: the ordinary catalog under stored stops, bound
+        # before the terminal paints so its refusals are status 2;
+        # ``run_if_durable`` closes its extensions and MCP servers after the
+        # terminal session.
+        catalog = cli_catalog(
+            args, settings, workspace, _NEXT, notify=notices, preloaded=pending
+        )
+    finally:
+        headless_durable.release(pending)
     try:
         # DE44m: the start's prompt, budget and resources.
         start = headless_durable.start_composer(args, workspace, settings)(
@@ -506,6 +524,7 @@ def _binding(
         tools=tools,
         resource=resource,
         start=start,
+        settings=settings,
     ), catalog
 
 

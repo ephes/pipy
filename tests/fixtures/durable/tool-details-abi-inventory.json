@@ -2097,7 +2097,7 @@
     },
     {
       "path": "src/pipy_harness/native/extension_hooks.py",
-      "current_sha256": "b2684822dbc06810541a7f11ad64d4e6a5f530f2ea142688618fb25147cc7942",
+      "current_sha256": "ff44d3222b82328443d23b80fa03276a4ce97b0b965bb3d080878565c509bde2",
       "disposition": "Owned generic event details; explicit replacement uses established JSON text forwarding with atomic invalid-transform refusal; absent/null/unchanged and original nested evidence remain distinct."
     },
     {

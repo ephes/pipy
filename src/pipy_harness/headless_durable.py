@@ -76,6 +76,7 @@ from pipy_harness.product_durable import (
 )
 
 if TYPE_CHECKING:
+    from pipy_harness.native.extensions.contracts import ExtensionActivationBatch
     from pipy_harness.native.resource_loading import RuntimeResourceOptions
     from pipy_harness.native.settings import SettingsManager
     from pipy_harness.ordinary_catalog import OrdinaryCatalog
@@ -157,36 +158,46 @@ def _prompt(args: Any, app_mode: str) -> str:
     return str(prompt)
 
 
-def _settings(args: Any, workspace: Path, app_mode: str) -> SettingsManager:
-    """The layered settings an ordinary headless run reads, under the
-    project trust its startup resolves (no prompt asks): the saved
-    decision, ``--approve``/``--no-approve``, a global extension's
-    ``project_trust`` decision (DE44l: extensions are bound now, so their
-    decision applies as in the ordinary run) and ``defaultProjectTrust``."""
+def _settings(
+    args: Any, workspace: Path, app_mode: str, *, interactive_tty: bool = False
+) -> tuple[SettingsManager, ExtensionActivationBatch | None]:
+    """The layered settings an ordinary start reads, under the project
+    trust its startup resolves: the saved decision, ``--approve``/
+    ``--no-approve``, a global extension's ``project_trust`` decision (DE44l:
+    extensions are bound now, so their decision applies as in the ordinary
+    run), ``defaultProjectTrust`` and, on a terminal (``interactive_tty``,
+    the durable terminal), the ordinary startup question (DE44u). Also the
+    batch the ``project_trust`` decision activated, for the route's
+    catalog to finalize (``cli_catalog(preloaded=...)``), which the caller
+    passes to :func:`release` once the catalog is bound or the start failed."""
     from pipy_harness.cli import _parse_models_flag, _resource_options_from_args
 
-    return resolved_settings(
+    return trusted_settings(
         workspace,
         app_mode,
         _resource_options_from_args(args),
         getattr(args, "trust_override", None),
         # ``--models`` overrides ``enabledModels`` as in the ordinary start.
         _parse_models_flag(getattr(args, "scoped_models", None)),
+        interactive_tty=interactive_tty,
     )
 
 
-def resolved_settings(
+def trusted_settings(
     workspace: Path,
     app_mode: str,
     resources: RuntimeResourceOptions,
     trust_override: bool | None = None,
     scoped_models: list[str] | None = None,
-) -> SettingsManager:
+    *,
+    interactive_tty: bool = False,
+) -> tuple[SettingsManager, ExtensionActivationBatch | None]:
     """The layered settings under the project trust the ordinary startup
-    resolves for ``app_mode`` without asking. The pre-trust extension batch
-    the ``project_trust`` hooks ran in is disposed: the durable host
-    activates its own (DE44l limit: global extensions activate twice when
-    the workspace has protected resources)."""
+    resolves for ``app_mode`` (asking only with ``interactive_tty``, as the
+    ordinary TUI asks on a terminal), and the pending extension batch the
+    ``project_trust`` hooks ran in (``None`` when no decision was asked of
+    the extensions): the ordinary start finalizes it instead of activating
+    the global extensions again, and so does the durable catalog (DE44u)."""
     from types import SimpleNamespace
 
     from pipy_harness.cli import (
@@ -197,21 +208,51 @@ def resolved_settings(
     resolution, pending = _resolve_runtime_project_trust_startup(
         SimpleNamespace(trust_override=trust_override),
         workspace,
+        interactive_tty=interactive_tty,
         app_mode=app_mode,
         resource_options=resources,
     )
-    if pending is not None:
-        from pipy_harness.native.extensions.activation import (
-            _dispose_activation_results,
-            _report_activation_cleanup,
+    try:
+        settings = _build_runtime_settings(
+            workspace, scoped_models=scoped_models, project_trusted=resolution.trusted
         )
+    except BaseException:
+        release(pending)
+        raise
+    return settings, pending
 
-        _report_activation_cleanup(
-            _dispose_activation_results(pending.activated),
-            lambda line: print(f"pipy: {line}", file=sys.stderr),
-        )
-    return _build_runtime_settings(
-        workspace, scoped_models=scoped_models, project_trusted=resolution.trusted
+
+def resolved_settings(
+    workspace: Path,
+    app_mode: str,
+    resources: RuntimeResourceOptions,
+    trust_override: bool | None = None,
+    scoped_models: list[str] | None = None,
+) -> SettingsManager:
+    """:func:`trusted_settings` without the pending batch, which is disposed
+    (``migrate stage``: its catalog activates the extensions again, DE44u
+    limit 2)."""
+    settings, pending = trusted_settings(
+        workspace, app_mode, resources, trust_override, scoped_models
+    )
+    release(pending)
+    return settings
+
+
+def release(pending: ExtensionActivationBatch | None) -> None:
+    """Dispose what a catalog did not take of a ``project_trust`` decision's
+    batch: everything when no catalog was bound, nothing after one
+    finalized it (a claimed activation is empty). Idempotent."""
+    if pending is None:
+        return
+    from pipy_harness.native.extensions.activation import (
+        _dispose_activation_results,
+        _report_activation_cleanup,
+    )
+
+    _report_activation_cleanup(
+        _dispose_activation_results(pending.activated),
+        lambda line: print(f"pipy: {line}", file=sys.stderr),
     )
 
 
@@ -325,12 +366,13 @@ def _open(
     args: Any,
     selection: Selection,
     profile: DurableProviderProfile,
-    settings: SettingsManager,
+    trusted: tuple[SettingsManager, ExtensionActivationBatch | None],
     observer: Any,
     prompt: str,
 ) -> tuple[DurableBackedProductSession, str]:
     """The session and the input the prompt admits (DE44m: expanded, and
-    refused by name, before any session write)."""
+    refused by name, before any session write), under the settings and
+    the ``project_trust`` decision's batch :func:`_settings` resolved."""
     from pipy_harness.durable_sync_api import create_memory_sync_session
     from pipy_harness.ordinary_catalog import cli_catalog
     from pipy_harness.product_durable import as_given, open_store
@@ -338,7 +380,8 @@ def _open(
     workspace = selection.workspace.resolve()
     # DE44l: the ordinary catalog, bound before any session write; the
     # session closes its extensions and MCP servers.
-    catalog = cli_catalog(args, settings, workspace, _NEXT)
+    settings, pending = trusted
+    catalog = cli_catalog(args, settings, workspace, _NEXT, preloaded=pending)
     try:
         start = start_composer(args, workspace, settings)(catalog, profile)
         text = start.expander(_NEXT, _stderr_line)(prompt)
@@ -475,17 +518,19 @@ def _answer(messages: tuple[Any, ...]) -> str | None:
 
 def _run(args: Any, app_mode: str, selection: Selection, prompt: str) -> int:
     workspace = selection.workspace.resolve()
-    settings = _settings(args, workspace, app_mode)
-    profile = headless_profile(args, workspace, settings)
-    writer = None
-    events: _JsonEvents | None = None
-    if app_mode == "json":
-        from pipy_harness.native.automation.jsonl import JsonlWriter
-
-        writer = JsonlWriter(sys.stdout.buffer)
-        events = _JsonEvents(writer)
+    settings, pending = _settings(args, workspace, app_mode)
     try:
-        session, prompt = _open(args, selection, profile, settings, events, prompt)
+        profile = headless_profile(args, workspace, settings)
+        writer = None
+        events: _JsonEvents | None = None
+        if app_mode == "json":
+            from pipy_harness.native.automation.jsonl import JsonlWriter
+
+            writer = JsonlWriter(sys.stdout.buffer)
+            events = _JsonEvents(writer)
+        session, prompt = _open(
+            args, selection, profile, (settings, pending), events, prompt
+        )
     except HistoryNotProjectable:
         raise _refuse(
             "json_events",
@@ -495,6 +540,9 @@ def _run(args: Any, app_mode: str, selection: Selection, prompt: str) -> int:
         ) from None
     except DurableProductError as error:
         return _unavailable(error)
+    finally:
+        # DE44u: the catalog finalized it; a failed start disposes it.
+        release(pending)
     try:
         with session:
             result = _submit(session, prompt, selection, writer, events)
