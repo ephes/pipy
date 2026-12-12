@@ -857,12 +857,17 @@ class DurableTerminalSession:
         return True
 
     def _own_line(self, text: str) -> bool:
-        """``/trust`` on an ordinary start (DE44u) and, in line mode,
-        ``/mcp`` (DE44za); whether ``text`` was one of them."""
+        """``/trust`` on an ordinary start (DE44u); whether ``text`` was it."""
         if text == TRUST_COMMAND and self._binding.settings is not None:
             self._trust()
             return True
-        return self._MCP and self._mcp(text)
+        return False
+
+    def _command(self, text: str) -> bool:
+        """After the resources (a template or custom command of the name
+        comes first, as in the ordinary dispatch): ``/mcp`` in line mode
+        (DE44za), then an extension command (DE44v)."""
+        return (self._MCP and self._mcp(text.strip())) or self._extension_command(text)
 
     def _mcp(self, text: str) -> bool:
         """DE44za: ``/mcp`` as the ordinary line mode runs it (no manager
@@ -897,7 +902,7 @@ class DurableTerminalSession:
         )
         # A skill, template or custom command first, then an extension
         # command (the ordinary ``dispatch_command`` order).
-        if found is None and self._extension_command(text):
+        if found is None and self._command(text):
             return
         hooks = self._binding.hooks
         if found is not None and hooks is not None and hooks.has_input_hooks():

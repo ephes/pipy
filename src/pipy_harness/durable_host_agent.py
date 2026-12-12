@@ -124,6 +124,10 @@ class HostAgent:
     _mcp_on: bool = False
     # The MCP configuration's home, for ``/mcp`` (DE44za).
     _mcp_home: Path | None = None
+    # The title of every MCP tool the servers published, by name, before
+    # the selection (DE44za: what draws their calls, as the ordinary
+    # ``mcp_tool_labels``).
+    mcp_labels: dict[str, str] = field(default_factory=dict)
     # Whether the ``codemode`` extension is installed (DE38c1).
     codemode: bool = False
     # Without ``agent``: the agent over the built-in extension alone, which a
@@ -244,6 +248,9 @@ def open_host_agent(
         )
         host._manager = manager
         host._mcp_home = settings.global_path.parent
+        host.mcp_labels = {
+            n: label for n, p in ports.items() if isinstance(label := _label(p), str)
+        }
         mcp_tools = _fresh(_mcp_tools(ports, exposures), taken)
         search: bool | None = None
         kept: frozenset[str] | None = None
@@ -653,6 +660,12 @@ def _deferred(port: ToolPort) -> DurableTool:
     tool = mcp_tool(port, "deferred")
     assert tool is not None
     return tool
+
+
+def _label(port: ToolPort) -> object:
+    """An MCP tool port's title (``McpToolPort.label``); the resource tools
+    have none."""
+    return getattr(port, "label", None)
 
 
 def _mcp_tools(

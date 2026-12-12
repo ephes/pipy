@@ -4184,8 +4184,9 @@ SQLite and reopened SQLite; SIGKILL mid-run without duplicate effects.
 
 *Status (2026-12-12): (1) implemented for renderers; providers narrowed to
 a refusal by name; messages stay a limit. (2) and (3) refusals kept
-(below). (4) implemented for print, JSON and line mode; the editor, RPC
-and the SDK keep the refusal.*
+(below). (4) implemented for the status and the usage in print, JSON and
+line mode; the changing forms, the editor, RPC and the SDK keep the
+refusal.*
 [Extension renderers, providers and messages](../durable-hooks.md#extension-renderers-providers-and-messages-de44za)
 Tests: `tests/durable/test_ordinary_extension_parts.py` (a global
 extension `paint` with a `register_tool_renderer` resolver for `greet` and
@@ -4240,6 +4241,10 @@ eleven fail on the base commit. Worker decisions (DE44za):
      record of custom messages with its request conversion (DE37/DE38).
   3. RPC `get_available_models` is still unsupported, so extension models
      are not listed there either.
+  4. A model only an extension provider has (no built-in row of the
+     name) refuses `provider`, not `extension_providers`: the profile is
+     resolved before the catalog binds. It still refuses by name before
+     any store write, as before DE44za (review round 1, decided).
 
 *(2) `before_agent_start` and `mcp_servers_change`: refusal kept
 (decision, 2026-12-12).* Both still refuse `extension_hooks` by name
@@ -4313,22 +4318,26 @@ server. The durable host keeps that manager, so the route runs the same
 `McpCommand` (no manager view, no browser, nothing to choose from;
 `OrdinaryCatalog.run_mcp`) where the outcome is provably the ordinary one:
 [`/mcp`](../durable-hooks.md#mcp-de44za). Tests (in
-`test_ordinary_extension_parts.py`): print and JSON run `/mcp`, `/mcp
-reconnect srv`, `/mcp logout` and a malformed `/mcp` with no run, no
-input and nothing on stdout but JSON's session line; line mode shows the
+`test_ordinary_extension_parts.py`): print and JSON run `/mcp` and a
+malformed `/mcp` with no run, no input and nothing on stdout but JSON's
+session line, and refuse `/mcp reconnect srv`, `/mcp logout` and `/mcp
+login x` before any file (the server started once); line mode shows the
 status line the ordinary line mode shows for the same server (also for an
-initial positional `/mcp`) and refuses `/mcp reconnect srv` with the
-terminal's notice; RPC still answers `commands`. They fail on the
+initial positional `/mcp`), runs a prompt template named `mcp` first and
+refuses `/mcp reconnect srv` with the terminal's notice; RPC still
+answers `commands`; the terminal's lookup keeps the title of an excluded
+MCP tool. They fail on the
 previous commit; `test_ordinary_extension_hooks.py`'s `/mcp` refusal now
 covers the editor's initial `/mcp`. Worker decisions:
 
-- *Print and JSON run every form.* The ordinary prompt mode drops
-  extension notices (`ExtensionReports`, no UI) and its lifetime ends
-  with the command, so a reconnect's or sign-out's changed tools are
-  never offered; the durable route ends the same way and changes the same
-  manager and credential store. `ensure_discovery` is a no-op for the
-  same reason. A sign-in has no browser (`open_url` `None`), as in the
-  ordinary prompt mode.
+- *Print and JSON run the status and the usage only.* The ordinary prompt
+  mode drops extension notices (`ExtensionReports`, no UI); the status
+  and the usage change nothing. The prompt is expanded before the store
+  opens and validates (a stale or foreign session refuses after it), so a
+  `login`, `logout` or `reconnect` there would change a server or the
+  credential store for a command the ordinary session would not have run:
+  they refuse `commands` before any store write (review round 1,
+  Critical). `ensure_discovery` is a no-op (nothing follows the command).
 - *Line mode runs the status and the usage only.* A changing form would
   change the running lifetime's tools, which the bound catalog takes only
   at the next open (DE44p); it refuses with the terminal's notice before
@@ -4339,12 +4348,23 @@ covers the editor's initial `/mcp`. Worker decisions:
   (DE44v: extension notices on stderr); the product session has no notice
   sink.
 - *Limits (documented, not handled).*
-  4. The editor's, RPC's and the SDK's `/mcp`, and the line mode's
-     `login`, `logout` and `reconnect`, still refuse. DE44h blocker;
+  5. The editor's, RPC's and the SDK's `/mcp`, and `login`, `logout` and
+     `reconnect` on every route, still refuse. DE44h blocker;
      owner: a later DE44 slice (live catalog changes and the RPC UI
      channel).
-  5. The line mode does not echo a typed command line on a non-terminal
+  6. The line mode does not echo a typed command line on a non-terminal
      stdin, so the status starts on the input prompt's line (DE44w).
+
+*Review (DE44za).* Round 1 (cumulative from the slice's base): one
+Critical and three Warnings. Accepted: print and JSON ran `/mcp logout`
+or `reconnect` before the store opened and validated (now refused, see
+item 4); line mode ran `/mcp` before a prompt template or command of the
+name (now after the resources, as the ordinary dispatch); the renderer
+lookup took MCP titles from the filtered registry, so a stored call to an
+excluded MCP tool lost its title (now from every published tool). Decided
+against as a behaviour change: an extension-only model refuses `provider`
+rather than `extension_providers` (limit 4: still by name, before any
+write). Each repair has a test that fails without it.
 
 *DE44h blockers after DE44za:*
 
@@ -4354,9 +4374,9 @@ covers the editor's initial `/mcp`. Worker decisions:
    `before_provider_headers` hooks (item 3), extension providers (a model
    of one refuses `extension_providers`, DE44za limit 1) and messages
    (DE44za limit 2), `/mcp` in the editor, RPC and the SDK and its
-   changing forms in line mode (DE44za limit 4), MCP resource tools,
+   changing forms (DE44za limit 5), MCP resource tools,
    reaching tools and named deferred tools.
-2. Renderers (DE44z limit 3, renderer part), `/mcp` in print, JSON and
-   line mode (DE44z limit 4, narrowed) and a model of an extension
+2. Renderers (DE44z limit 3, renderer part), `/mcp`'s status and usage
+   in print, JSON and line mode (DE44z limit 4, narrowed) and a model of an extension
    provider silently sent to the built-in wire are no longer blockers
    (DE44za), nor is anything the list after DE44z names in item 2.

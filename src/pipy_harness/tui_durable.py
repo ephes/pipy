@@ -456,7 +456,7 @@ def _binding(
                 # DE44za: the line mode runs ``/mcp``'s status and usage
                 # (the editor's ``/mcp`` is the manager view).
                 if found is None and not editor:
-                    if catalog.runs_mcp(text, changes=False):
+                    if catalog.runs_mcp(text):
                         return "mcp"
                 return found
 
@@ -533,7 +533,7 @@ def _binding(
         settings=settings,
         hooks=start.hooks,
         renderers=catalog.tool_renderers(),
-        mcp=lambda text, notify: catalog.run_mcp(text, notify, changes=False),
+        mcp=catalog.run_mcp,
     ), catalog
 
 

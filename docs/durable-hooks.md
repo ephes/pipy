@@ -451,14 +451,16 @@ route can match what follows:
 
 | Route | `/mcp` | Why |
 | --- | --- | --- |
-| print, JSON | every form (status, usage, `login`, `logout`, `reconnect`), notices dropped | the ordinary prompt mode has no UI (its notices are dropped) and the lifetime ends with the command: a changed server's tools are never offered, so the outcome (no run, the same server and credential state) is the ordinary one |
-| line mode | the status and the usage, as local notices on stderr (also an initial positional `/mcp`) | the ordinary line mode shows them the same way; `login`, `logout` and `reconnect` change a server's tools in the running lifetime, which the bound catalog takes only at the next open (DE44p), so they refuse with the terminal's notice |
+| print, JSON | the status and the usage, notices dropped, no run; `login`, `logout` and `reconnect` refuse `commands` before any store write | the ordinary prompt mode has no UI (its notices are dropped); a changing form would sign out or reconnect before the store opens and validates, so a later refusal of the same command could leave the server changed where the ordinary session would not have run it |
+| line mode | the status and the usage, as local notices on stderr (also an initial positional `/mcp`), after a prompt template or command of the name | the ordinary line mode shows them the same way; `login`, `logout` and `reconnect` change a server's tools in the running lifetime, which the bound catalog takes only at the next open (DE44p), so they refuse with the terminal's notice |
 | editor | refused (`commands`, the notice) | the ordinary `/mcp` opens the manager view, whose actions change servers |
 | RPC | refused (`commands`) | the ordinary notices are `extension_ui_request` records; the durable RPC writes extension notices to stderr (DE44v) |
 | SDK | refused (`commands`) when MCP is on | the product session has no notice sink for them |
 
 The line mode does not echo a typed command line on a non-terminal stdin
-(DE44w): the status starts on the input prompt's line.
+(DE44w): the status starts on the input prompt's line. The terminal's
+renderer lookup takes the MCP titles of every tool the servers published,
+also one `--exclude-tools` drops, as the ordinary `mcp_tool_labels`.
 
 ## Trust
 

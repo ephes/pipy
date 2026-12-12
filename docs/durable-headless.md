@@ -312,9 +312,9 @@ declares, `tool_search` can load or code-mode scripts can call),
 provider, [DE44za](durable-hooks.md#extension-renderers-providers-and-messages-de44za)),
 or `provider` (no catalog model, or the fake provider); an activated
 extension's command runs since DE44v, and a prompt that names `/mcp` runs
-as the ordinary prompt mode runs it since DE44za (the status, `login`,
-`logout`, `reconnect`; its notices have no UI and are dropped, no run
-follows). A prompt's `@path` and `@image:` references resolve as
+as the ordinary prompt mode runs it since DE44za (the status and the
+usage; its notices have no UI and are dropped, no run follows; `login`,
+`logout` and `reconnect` refuse `commands` before any store write). A prompt's `@path` and `@image:` references resolve as
 in the ordinary run, from the text its `input` hooks leave, with its
 skipped-reference lines on stderr
 ([DE44t](durable-generation.md#input-references-de44t)).

@@ -388,14 +388,12 @@ def _open(
         start = start_composer(args, workspace, settings)(catalog, profile)
         # DE44z: ``session_start`` before the prompt's command and hooks.
         catalog.start()
-        # DE44za: ``/mcp`` as in the ordinary prompt mode, whose notices
-        # are dropped (no UI) and whose lifetime ends with the command.
+        # DE44za: ``/mcp``'s status and usage as in the ordinary prompt
+        # mode, whose notices are dropped (no UI).
         text = start.expander(
             _NEXT,
             _stderr_line,
-            mcp=lambda line: catalog.run_mcp(
-                line, lambda _kind, _text: None, changes=True
-            ),
+            mcp=lambda line: catalog.run_mcp(line, lambda _kind, _text: None),
         )(prompt)
     except BaseException:
         catalog.close()

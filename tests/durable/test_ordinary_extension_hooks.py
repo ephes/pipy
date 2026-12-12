@@ -448,6 +448,7 @@ def test_the_terminal_runs_typed_commands_and_input_hooks(tmp_path):
 
         _MCP = False  # the editor (DE44za: only line mode runs /mcp)
         _own_line = durable_tui.DurableTerminalSession._own_line
+        _command = durable_tui.DurableTerminalSession._command
         command_line = durable_tui.DurableTerminalSession.command_line
         _extension_command = durable_tui.DurableTerminalSession._extension_command
         prompt = durable_tui.DurableTerminalSession.prompt
@@ -499,6 +500,7 @@ def test_a_resource_of_the_same_name_comes_before_an_extension_command():
         _transcript = type("T", (), {"add_notice": lambda _s, text: None})()
         _MCP = False  # the editor (DE44za: only line mode runs /mcp)
         _own_line = durable_tui.DurableTerminalSession._own_line
+        _command = durable_tui.DurableTerminalSession._command
         command_line = durable_tui.DurableTerminalSession.command_line
         _extension_command = durable_tui.DurableTerminalSession._extension_command
 

@@ -147,17 +147,11 @@ class OrdinaryCatalog:
         runtime = self.host._runtime
         if runtime is None:
             return None
-        labels: dict[str, str] = {}
-        for source in (self.host.agent, self.host.history_agent):
-            if source is None:
-                continue
-            for _, tool in source.registry.snapshot().tools():
-                label = getattr(_port(tool), "label", None)
-                if isinstance(label, str):
-                    labels.setdefault(tool.name, label)
         return ToolRendererLookup(
             tools={r.tool.name: r.tool for r in runtime.tools},
-            mcp_labels=labels,
+            # Every tool the servers published, also one the selection
+            # leaves out (a stored call to it keeps its title).
+            mcp_labels=dict(self.host.mcp_labels),
             resolvers=runtime.tool_renderers,
         )
 
@@ -192,24 +186,20 @@ class OrdinaryCatalog:
                 self.suffix,
             )
 
-    def run_mcp(
-        self,
-        text: str,
-        notify: Callable[[str, str], None],
-        *,
-        changes: bool,
-    ) -> bool:
+    def run_mcp(self, text: str, notify: Callable[[str, str], None]) -> bool:
         """Run ``text`` (``/mcp`` and its arguments) as the ordinary
         ``/mcp`` of a session without a UI (DE44za): no manager view, no
         browser, nothing to choose from (``McpCommand``), notices to
-        ``notify``. ``changes`` says whether the forms that change the
-        servers (``login``, ``logout``, ``reconnect``) may run: only where
-        no run follows in the lifetime (print and JSON). Whether it ran:
-        ``False`` for another text, without the built-in MCP (the ordinary
-        session has no ``/mcp`` then) or for a form ``changes`` excludes."""
+        ``notify``. Only the forms that change nothing (the status and the
+        usage): ``login``, ``logout`` and ``reconnect`` change a server or
+        its credentials, which a route would do before its store opened
+        (print, JSON) or in a lifetime whose catalog does not take the
+        change (line mode, DE44p). Whether it ran: ``False`` for another
+        text, a changing form or without the built-in MCP (the ordinary
+        session has no ``/mcp`` then)."""
         from pipy_harness.native.mcp.commands import McpCommand
 
-        if not self.runs_mcp(text, changes=changes):
+        if not self.runs_mcp(text):
             return False
         manager, home = self.host._manager, self.host._mcp_home
         assert manager is not None and home is not None
@@ -218,21 +208,19 @@ class OrdinaryCatalog:
             config_home=home,
             notify=notify,
             select=lambda _title, _options: None,
-            # Only a reconnect or a sign-in asks for it; their tools are
-            # never offered in this lifetime (print and JSON end with the
-            # command).
+            # Only a reconnect or a sign-in asks for it; neither runs here.
             ensure_discovery=lambda: None,
         ).run(text.partition(" ")[2])
         return True
 
-    def runs_mcp(self, text: str, *, changes: bool) -> bool:
+    def runs_mcp(self, text: str) -> bool:
         """Whether :meth:`run_mcp` runs ``text``."""
         name, _, args = text.partition(" ")
         return (
             name == "/mcp"
             and self.host._manager is not None
             and self.host._mcp_home is not None
-            and (changes or not mcp_changes_servers(args))
+            and not mcp_changes_servers(args)
         )
 
     def close(self) -> None:

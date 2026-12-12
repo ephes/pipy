@@ -335,17 +335,15 @@ def _status_lines(text: str) -> list[str]:
     return [line for line in text.splitlines() if line.lstrip().startswith("srv:")]
 
 
-@pytest.mark.parametrize(
-    "line", ["/mcp", "/mcp reconnect srv", "/mcp logout", "/mcp what is this"]
-)
+@pytest.mark.parametrize("line", ["/mcp", "/mcp what is this"])
 @pytest.mark.parametrize("mode", [["-p"], ["--mode", "json"]], ids=["print", "json"])
 def test_print_and_json_run_mcp_as_the_ordinary_prompt_mode(
     root, monkeypatch, mode, line
 ):
-    """Every form runs as the ordinary prompt mode runs it (its notices
-    have no UI there and are dropped; the lifetime ends with the command):
-    no run and no input, as for an extension command (DE44v: print writes
-    nothing on stdout, JSON only its session line)."""
+    """The status and the usage run as the ordinary prompt mode runs them
+    (their notices have no UI there and are dropped): no run and no input,
+    as for an extension command (DE44v: print writes nothing on stdout,
+    JSON only its session line)."""
     monkeypatch.setenv(ENV, "1")
     wire = use_wire(root, monkeypatch, calls=())
     code, streams = run(monkeypatch, root, *mode, line)
@@ -354,6 +352,71 @@ def test_print_and_json_run_mcp_as_the_ordinary_prompt_mode(
     lines = [json.loads(row)["type"] for row in streams.stdout.splitlines()]
     assert lines == ([] if mode == ["-p"] else ["session"])
     assert wire.calls == [] and greeted(root) == []
+
+
+@pytest.mark.parametrize("line", ["/mcp reconnect srv", "/mcp logout", "/mcp login x"])
+def test_a_changing_mcp_form_refuses_before_any_file(root, monkeypatch, line):
+    """``login``, ``logout`` and ``reconnect`` change a server or its
+    credentials: print would change them before its store opened (and a
+    store that then fails would leave them changed), so they refuse
+    ``commands`` before anything runs (review round 1)."""
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", line)
+    assert code == 2 and "commands is not supported" in streams.stderr
+    assert session_files(root) == [] and wire.calls == []
+
+
+def test_the_line_mode_runs_a_template_named_mcp_first(root, monkeypatch):
+    """A prompt template of the name comes before ``/mcp``, as in the
+    ordinary typed-line dispatch (review round 1): its expansion is sent."""
+    template = root / "mcp.md"
+    template.write_text("---\ndescription: M\n---\nTemplate text.\n")
+    monkeypatch.setenv(ENV, "1")
+    _no_editor(monkeypatch)
+    use_wire(root, monkeypatch, calls=())
+    from pipy_harness import cli
+
+    err = io.StringIO()
+    monkeypatch.setattr("sys.stdout", io.StringIO())
+    monkeypatch.setattr("sys.stderr", err)
+    monkeypatch.setattr("sys.stdin", io.StringIO("/mcp\n"))
+    argv = ["--input-runtime", "plain", "--prompt-template", str(template)]
+    code = cli.main([*argv, "--cwd", str(root / "work")])
+    shown = err.getvalue()
+    assert code == 0, shown
+    assert "srv: connected" not in shown
+    (body,) = requests(root)
+    users = [m["content"] for m in body["messages"] if m["role"] == "user"]
+    assert [u.strip() for u in users] == ["Template text."]
+
+
+def test_the_terminal_keeps_the_title_of_an_excluded_mcp_tool(root, monkeypatch):
+    """The MCP titles come from every tool the servers published, also one
+    the selection excludes: a stored call to it keeps its title (review
+    round 1), as the ordinary ``mcp_tool_labels``."""
+    from test_host_agent import workspace as host_workspace
+
+    from pipy_harness import durable_tui, tui_durable
+    from pipy_harness.native.tool_renderer_lookup import McpToolRows
+
+    host_workspace(root, exposures={"get-data": "direct"})
+    monkeypatch.setenv(ENV, "1")
+    monkeypatch.setattr(tui_durable, "_terminal", lambda: True)
+    use_wire(root, monkeypatch, calls=())
+    found: list[object] = []
+
+    def editor(binding, **_kwargs):
+        found.append(binding.renderers.resolve("mcp__srv__get_data"))
+        return 0
+
+    monkeypatch.setattr(durable_tui, "run_terminal", editor)
+    code, streams = run(
+        monkeypatch, root, "--exclude-tools", "mcp__srv__get_data", "--no-session"
+    )
+    assert code == 0, streams.stderr
+    (rows,) = found
+    assert isinstance(rows, McpToolRows) and rows.label == "srv/get-data"
 
 
 def test_the_line_mode_shows_the_ordinary_mcp_status(root, monkeypatch):

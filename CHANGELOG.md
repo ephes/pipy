@@ -231,10 +231,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
   being sent to the built-in provider; RPC `set_model` to such a provider
   answers `unknown provider/model`. Messages an extension queues are still
   dropped with a notice. `/mcp` runs as in the ordinary session where it
-  has no UI: print and JSON run every form (status, `login`, `logout`,
-  `reconnect`; notices dropped, no run follows), line mode shows the status
-  and the usage (also for an initial `/mcp`); the editor, RPC and the SDK
-  still refuse `commands`. `before_agent_start`,
+  has no UI: print and JSON run the status and the usage (notices dropped,
+  no run follows), line mode shows them (also for an initial `/mcp`; a
+  prompt template or command named `mcp` still comes first); `login`,
+  `logout` and `reconnect`, the editor, RPC and the SDK still refuse
+  `commands`. The terminal keeps the title of an MCP tool the selection
+  excludes. `before_agent_start`,
   `before_provider_request`, `before_provider_headers` and
   `mcp_servers_change` hooks still refuse `extension_hooks` (the reasons
   are in the work order). See
