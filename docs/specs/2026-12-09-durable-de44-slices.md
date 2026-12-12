@@ -3722,7 +3722,13 @@ Worker decisions (DE44x):
   removal of a tool the catalog does not offer, so a JSONL startup
   `--fork` refuses it (`imported_history`) and so does a stage
   (`imported_tools`, naming it; before, a removal-only system message
-  staged and the store's request dropped the removal).
+  staged and the store's request dropped the removal). Review round 2
+  (Critical): a default stage with the built-in tools alone passed no
+  agent and skipped the check, though the reopen binds the history agent
+  for a branch with system messages; the stage now checks whenever the
+  ordinary reopen binds an agent (`stage_legacy_session(adopt=...)`, from
+  the catalog's `history_agent`), `--no-tools` staying the exception
+  (regression test `test_a_built_in_stage_refuses_an_unoffered_removal`).
 - *Limits (documented, not handled).*
   1. An imported branch with no messages at all, or only prompts before
      the agent's row: no lead (as the ordinary loop), so the row stays

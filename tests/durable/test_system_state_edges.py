@@ -488,3 +488,26 @@ def test_children_keep_the_imported_order_of_their_parent(root, monkeypatch):
                 parent, session_id=None
             )
     assert [a.position for a in parent.system_messages] == [2]
+
+
+def test_a_built_in_stage_refuses_an_unoffered_removal(root, capsys):
+    """Review round 2: with only the built-in tools the reopen still binds
+    the history agent (the branch carries system messages), whose request
+    hides an imported removal of a tool it does not offer; so the default
+    stage checks adoption too and refuses by name. ``--no-tools`` keeps
+    its exception and stages."""
+    from test_migrated_system_state import drop_tools
+
+    drop_tools(root)
+    tree = NativeSessionTree.create(workspace_of(root), session_id=IDENTITY)
+    tree.append_message(AgentSystemMessage(sections=(("policy", "Be careful."),)))
+    tree.append_message(AgentSystemMessage(tools_removed=("ghost",)))
+    tree.append_message(AgentUserMessage(ProductContent("hi")))
+    tree.append_message(AgentAssistantMessage(ProductContent("hello")))
+    tree.close_writer()
+    capsys.readouterr()
+    assert migrate(root, "stage") == 1
+    err = capsys.readouterr().err
+    assert "imported_tools" in err and "'ghost'" in err
+    assert read_route(IDENTITY) is None
+    assert migrate(root, "stage", "--no-tools") == 0

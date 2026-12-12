@@ -2882,7 +2882,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   loop's request for the same fork; an imported declaration its catalog
   does not offer, or an imported removal of a tool it does not offer,
   refuses `imported_history` before any store exists (a stage now refuses
-  such a removal too, `imported_tools`).
+  such a removal too, `imported_tools`, also with the built-in tools
+  alone, whose reopen binds the history agent).
   `pipy durable migrate reverse` after extension or MCP use now also
   completes for a branch written before system messages: while a migrated
   store's seed is in the context no system message moves ahead of it (Pi

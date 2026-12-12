@@ -73,7 +73,9 @@ pipy durable migrate reverse --session 0b7c --workspace . --format json
   agent adopts them ([imported system state](#imported-system-state-de44r)).
   An imported declaration the bound catalog does not offer as declared,
   or an imported removal of a tool it does not offer (DE44x), refuses
-  `unsupported: imported_tools (names)` before the stage exists;
+  `unsupported: imported_tools (names)` before the stage exists, also
+  with the built-in tools alone (the reopen binds the history agent,
+  DE44x);
   `--no-tools` stages such a branch without tools. The other actions take no profile; a later writer
   (for example `pipy durable tui --store`) brings its own. The stage also
   stores the ordinary loop's tool stops (`pipy.tool-stops`, DE44k) in its
