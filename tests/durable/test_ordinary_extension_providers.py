@@ -5,9 +5,10 @@ extension registers runs on the extension's provider, as the ordinary
 session runs it (``repl_state``: the catalog's ``extension-provider`` row,
 the port the factory builds): print, JSON, the line mode, RPC (startup and
 ``set_model``) and the SDK, on SQLite, Memory and a reopened store. The
-generation's checkpoint names the provider, its extension and the request
-options (no credential material); every attempt builds the port again from
-the factory the route's catalog bound, so a committed answer is never
+generation's checkpoint names the provider, the model and the request
+options (no credential material, no extension); every attempt builds the
+port again from the factory the route's catalog bound to the provider's
+name, so a committed answer is never
 requested again: a print writer SIGKILLed inside the second request (after
 the tool's result committed), recovered by JSON in another process, sends
 the second request again and never the first, and the tool ran once. The
@@ -69,7 +70,7 @@ class Port:
             api=api)
 def activate(api):
     api.register_provider(ExtensionProvider(
-        name=__NAME__, default_model='m', models=('m', 'n'),
+        name=__NAME__, default_model=__DEFAULT__, models=__MODELS__,
         factory=lambda ctx: Port(ctx),
     ))
 """
@@ -97,10 +98,17 @@ def root(tmp_path, monkeypatch):
     return tmp_path
 
 
-def _models(root: Path, name: str = "ext", file: str = "models") -> None:
+def _models(
+    root: Path,
+    name: str = "ext",
+    file: str = "models",
+    models: tuple[str, ...] = ("m", "n"),
+    default: str = "m",
+) -> None:
+    source = MODELS.replace("__ROOT__", repr(str(root))).replace("__NAME__", repr(name))
+    source = source.replace("__DEFAULT__", repr(default))
     (root / "PIPY_CONFIG_HOME" / "extensions" / f"{file}.py").write_text(
-        MODELS.replace("__ROOT__", repr(str(root))).replace("__NAME__", repr(name)),
-        encoding="utf-8",
+        source.replace("__MODELS__", repr(models)), encoding="utf-8"
     )
 
 
@@ -215,6 +223,62 @@ def test_the_ordinary_selection_forms_resolve_to_the_extension(
     assert [(r["model"], r["text"]) for r in answered(root)] == [("m", "hello")]
 
 
+@pytest.mark.parametrize(
+    ("models", "default", "select", "chosen"),
+    [
+        (("m", "n"), "m", ("--native-provider", "ext", "--native-model", "ext/m"), "m"),
+        (("m", "n"), "m", ("--native-model", "n"), "n"),
+        (("MODEL", "model"), "model", ("--native-provider", "ext"), "model"),
+        (("MODEL", "model"), "MODEL", ("--native-provider", "ext"), "MODEL"),
+        (("m", "gpt-5.5"), "m", ("--native-provider", "openai"), "gpt-5.5"),
+        (("MODEL", "model"), "MODEL", ("--native-model", "ext/MODEL"), "model"),
+    ],
+    ids=[
+        "provider-and-ref",
+        "bare-model",
+        "default",
+        "default-upper",
+        "builtin-default",
+        "case-only-ids",
+    ],
+)
+def test_the_selection_resolves_as_the_ordinary_startup(
+    root, monkeypatch, models, default, select, chosen
+):
+    """The ordinary startup's ``resolve_cli_selection`` over the ordinary
+    catalog's rows picks the model (review round 2): a ``provider/model``
+    reference next to its provider, a bare model id only the extension
+    lists, the extension's declared default (never another id of the same
+    letters), the built-in provider's default id when the extension of that
+    name lists it. Ids that differ only in case resolve as the ordinary
+    resolver orders them (Pi ``tryMatchModel``: an ambiguous exact match
+    falls to the fuzzy order), not by the exact spelling."""
+    from pipy_harness.native.catalog_state import ProviderCatalogState
+    from pipy_harness.native.repl_state import resolve_cli_selection
+
+    name = "openai" if select[-1] == "openai" else "ext"
+    _models(root, name, models=models, default=default)
+    monkeypatch.setenv(ENV, "1")
+    code, streams = run(monkeypatch, root, "-p", *select, "--no-mcp", "hello")
+    assert code == 0, streams.stderr
+    assert [(r["model"], r["text"]) for r in answered(root)] == [(chosen, "hello")]
+    # The model the ordinary startup selects over the same rows.
+    from pipy_harness.native.extension_types import (
+        ExtensionProvider,
+        RegisteredProvider,
+    )
+
+    registered = RegisteredProvider(
+        ExtensionProvider(name, default, models, factory=lambda ctx: None), "models"
+    )
+    rows = ProviderCatalogState(extension_providers=(registered,)).get_all()
+    flags = dict(zip(select[::2], select[1::2], strict=True))
+    selection, _ = resolve_cli_selection(
+        flags.get("--native-provider"), flags.get("--native-model"), rows
+    )
+    assert selection is not None and selection.model_id == chosen
+
+
 def test_a_port_answering_as_its_delegate_adapter_is_accepted(root, monkeypatch):
     """The answer's ``api`` is the adapter the port delegates to, which the
     ordinary result validation accepts (review round 1): the run answers
@@ -231,17 +295,25 @@ def test_a_port_answering_as_its_delegate_adapter_is_accepted(root, monkeypatch)
 def test_an_extension_profile_takes_no_key_client_or_auth(root):
     """An extension's factory reads its own environment: a profile of the
     extension row with a key, a client or ``models.json`` auth refuses at
-    construction, before any session exists (review round 1)."""
+    construction, before any session exists (review round 1); an empty key
+    or a falsy client too (review round 2)."""
     from pipy_harness import sdk
     from pipy_harness.native.auth_store import ProviderAuthRequestConfig
     from pipy_harness.native.catalog import NativeModelSpec
     from pipy_harness.native.durable.product_values import DurableProductError
 
     spec = NativeModelSpec("ext", "m", "m", "extension-provider")
+
+    class Falsy:
+        def __bool__(self) -> bool:
+            return False
+
     for extra in (
         {"runtime_api_key": "key"},
+        {"runtime_api_key": ""},
         {"config": ProviderAuthRequestConfig(api_key="key")},
         {"http_client": object()},
+        {"http_client": Falsy()},
     ):
         with pytest.raises(DurableProductError, match="incompatible"):
             sdk.DurableProviderProfile(

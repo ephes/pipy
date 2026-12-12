@@ -318,11 +318,10 @@ def route_profile(
     args: Any, workspace: Path, settings: SettingsManager, catalog: OrdinaryCatalog
 ) -> DurableProviderProfile:
     """The profile of an ordinary route over its bound ``catalog``: a model
-    of a provider an activated extension registers and lists runs on the
-    extension's provider (DE44zd), as the ordinary catalog resolves the
-    selection to the extension's row (``repl_state``); every other model
-    is :func:`headless_profile`'s, refused by name when the extension hides
-    its built-in row (``OrdinaryCatalog.provider_profile``)."""
+    the ordinary startup resolves to an activated extension's row runs on
+    the extension's provider (DE44zd: ``OrdinaryCatalog.extension_model``);
+    every other model is :func:`headless_profile`'s, refused by name when
+    the extension hides its built-in row (``OrdinaryCatalog.provider_profile``)."""
     from pipy_harness.cli import (
         _construction_options_for,
         _settings_str,
@@ -337,10 +336,6 @@ def route_profile(
     model = args.native_model or _settings_str(file_settings, "defaultModel")
     spec = catalog.extension_model(provider, model)
     if spec is None:
-        owned = catalog.extension_provider(provider, model)
-        if owned is not None:
-            # The ordinary catalog lists only the extension's models of it.
-            raise catalog.unlisted(owned)
         return catalog.provider_profile(headless_profile(args, workspace, settings))
     level = _startup_thinking_level(_validated_thinking_level(args.thinking), settings)
     # The factory reads its own environment; no key, no models.json auth.

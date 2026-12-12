@@ -265,14 +265,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
   JSON, the terminal and its line mode, RPC (startup and `set_model`) and
   the SDK (a `DurableProviderProfile` of the `extension-provider` row),
   also when the extension's provider replaces a built-in of the same
-  name, on Memory, SQLite and a reopened store. The prepared request
-  stores the provider, its extension and the request options (no
-  credentials); every attempt builds the port again from the factory the
-  route's catalog binds, so a committed answer is never requested again
-  after a crash and a compaction summarizes with the same provider. A
-  model of such a provider the extension does not list still refuses
-  `extension_providers`; an extension-only model no longer refuses
-  `provider`. `before_provider_request`, `before_provider_headers` and
+  name, on Memory, SQLite and a reopened store. The route picks the model
+  as the ordinary startup does (`resolve_cli_selection` over the ordinary
+  catalog). The prepared request stores the provider, the model and the
+  request options (no credentials, no extension); every attempt builds the
+  port again from the factory of the provider of that name the route's
+  catalog binds, so a committed answer is never requested again after a
+  crash and a compaction summarizes with the same provider. A model of
+  such a provider the extension does not list (the ordinary custom model
+  id) still refuses `extension_providers`; an extension-only model no
+  longer refuses `provider`. `before_provider_request`, `before_provider_headers` and
   `/mcp` in the editor, RPC and the SDK (and its `login`, `logout` and
   `reconnect` forms) still refuse by name; the reasons are in the work
   order. See `docs/durable-hooks.md#extension-providers-de44zd`.

@@ -66,6 +66,7 @@ the selection binds none, so its next run plans the transition.
 from __future__ import annotations
 
 import functools
+import os
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -198,40 +199,42 @@ class OrdinaryCatalog:
         built-in rows of the same name (``ProviderCatalogState``)."""
         return frozenset(self._shown_providers())
 
-    def extension_provider(self, provider: str | None, model: str | None) -> str | None:
-        """The provider (as given) of a selection an activated extension's
-        provider owns: ``provider``, or the prefix of ``provider/model``
-        when no provider is given (the ordinary ``resolveCliModel``);
-        ``None`` for any other selection."""
-        shown = self._shown_providers()
-        if not provider and model and "/" in model:
-            provider = model.partition("/")[0]
-        return provider if provider and provider.lower() in shown else None
-
     def extension_model(
         self, provider: str | None, model: str | None
     ) -> NativeModelSpec | None:
-        """The catalog row of the selection when an activated extension
-        registers its provider and lists its model (the ordinary catalog's
-        ``extension-provider`` row; the model matched case-insensitively,
-        also as ``provider/model``, the provider's default without one),
-        bound to the extension's factory until :meth:`close` (DE44zd);
-        ``None`` otherwise."""
+        """The extension row the ordinary startup resolves a route's
+        selection to (``resolve_cli_selection`` over the ordinary catalog's
+        rows, an activated extension's provider in place of the built-in
+        rows of its name), bound to the extension's factory until
+        :meth:`close` (DE44zd); ``None`` when it resolves to another row or
+        to none. Refuses the custom model id the ordinary resolver accepts
+        for an extension's provider: the extension does not list it."""
+        from pipy_harness.native.catalog_state import ProviderCatalogState
+        from pipy_harness.native.repl_state import resolve_cli_selection
+
+        shown = self._shown_providers()
+        runtime = self.host._runtime
+        if not shown or runtime is None or (provider is None and model is None):
+            return None
+        rows = ProviderCatalogState(
+            env=dict(os.environ),
+            extension_providers=runtime.providers,
+            extension_unregistered_providers=runtime.unregistered_providers,
+        ).get_all()
+        selection, _ = resolve_cli_selection(provider, model, rows)
+        if selection is None:
+            return None
+        registered = shown.get(selection.provider_name.lower())
+        if registered is None:
+            return None
+        return self._bind(registered, selection.model_id)
+
+    def _bind(self, registered: RegisteredProvider, model: str) -> NativeModelSpec:
         from pipy_harness.native.durable import extension_provider
 
-        name = self.extension_provider(provider, model)
-        if name is None:
-            return None
-        registered = self._shown_providers()[name.lower()]
-        listed = registered.provider.models
-        if model and not provider and "/" in model:
-            model = model.partition("/")[2]
-        if not model:
-            model = registered.provider.default_model or (listed[0] if listed else "")
-        chosen = next((m for m in listed if m.lower() == model.lower()), None)
-        if chosen is None:
-            return None
-        spec = extension_provider.bind(registered, chosen)
+        if model not in registered.provider.models:
+            raise self.unlisted(registered.provider.name)
+        spec = extension_provider.bind(registered, model)
         self._bound_providers.append(spec)
         return spec
 
@@ -256,7 +259,8 @@ class OrdinaryCatalog:
         provider an extension registers that the bound catalog cannot run:
         a built-in row the extension hides (the ordinary catalog lists the
         extension's models in its place), a model the extension does not
-        list, an extension provider no activated extension registers."""
+        list (the row's exact id), an extension provider no activated
+        extension registers."""
         from pipy_harness.native.durable import extension_provider
         from pipy_harness.native.durable.product_values import (
             DurableProviderProfile,
@@ -269,13 +273,9 @@ class OrdinaryCatalog:
                 return profile
         elif api != extension_provider.API and registered is None:
             return profile
-        spec = (
-            self.extension_model(provider, model)
-            if api == extension_provider.API
-            else None
-        )
-        if spec is None:
+        if api != extension_provider.API or registered is None:
             raise self.unlisted(provider)
+        spec = self._bind(registered, model)
         driver = profile._driver
         return DurableProviderProfile(
             spec,

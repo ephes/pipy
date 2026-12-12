@@ -4914,8 +4914,8 @@ Worker decisions (DE44zd):
   attempts, receipt and retries are the built-in families' unchanged, so
   a committed answer is never requested again and an uncommitted one is
   sent again after a crash, as for a built-in provider (the SIGKILL
-  test). `generation.py` is not touched: the dispatch is in
-  `provider_checkpoint`, which the request phase and the compaction task
+  test). `generation.py` changes only its answer check (review round 1,
+  net zero lines): the dispatch is in `provider_checkpoint`, which the request phase and the compaction task
   already call, so a compaction summarizes with the extension's provider
   as the ordinary compaction does.
 - *Bound for the route's lifetime.* A spec carries no live object (its
@@ -4934,20 +4934,20 @@ Worker decisions (DE44zd):
   makes) and over storing the factory (not storable).
 - *Resolved as the ordinary catalog resolves the selection.* The routes
   build their profile after the catalog binds (`route_profile`: print,
-  JSON, the terminal and its line mode, RPC startup and `set_model`): a
-  provider an activated extension registers and a model it lists
-  (case-insensitively, as `provider/model` without a provider, the
-  provider's default model without a model, as the ordinary
-  `resolveCliModel` and `extension_default_model`) is the
-  extension's row (also when the extension's provider replaces a
-  built-in of the same name, case-insensitively, as the ordinary
-  catalog's overlay); a model of such a provider the extension does not
-  list refuses `extension_providers` (the ordinary catalog has only the
-  extension's models of it); every other selection is the built-in
-  profile as before. The SDK caller names the row
+  JSON, the terminal and its line mode, RPC startup and `set_model`)
+  with the ordinary startup's resolver itself (`resolve_cli_selection`
+  over a `ProviderCatalogState` carrying the runtime's extension
+  providers, review round 2): a selection it resolves to an activated
+  extension's row is that extension's provider (also when the
+  extension's provider replaces a built-in of the same name, as the
+  ordinary catalog's overlay); the custom model id it accepts for such a
+  provider (a model the extension does not list) refuses
+  `extension_providers`; every other selection is the built-in profile
+  as before. The SDK caller names the row
   (`DurableProviderProfile(NativeModelSpec(provider, model, model,
   "extension-provider"), ...)`) and the SDK binds it to its catalog
-  (`OrdinaryCatalog.provider_profile`); an unbound profile refuses
+  (`OrdinaryCatalog.provider_profile`, the row's exact id, else
+  `extension_providers`); an unbound profile refuses
   `incompatible` on the explicit durable entry points before any write.
   This resolves DE44za limit 4 (an extension-only model refused
   `provider`): the profile is now resolved after the extensions bind.
@@ -4990,6 +4990,25 @@ refuses at construction (the factory takes none). (5) The RPC, headless,
 terminal, SDK and tools guides described the DE44za refusal. Each
 behaviour repair has a test in `test_ordinary_extension_providers.py`
 failing on the round-1 commit (seven).
+Round 2 (cumulative from round 1's recorded baseline): 2 Critical, 3
+Warnings. The selection findings (ids differing only in case, the
+declared default replaced by another spelling, a provider-only selection
+of an extension named as a built-in picking the extension's default where
+the ordinary startup picks the built-in default id, `--native-provider
+ext --native-model ext/m` and a bare unique `m` refused) are accepted
+with a simpler remedy: the hand-written matching is gone and the route
+asks the ordinary startup's `resolve_cli_selection` over the ordinary
+rows, so every form picks the ordinary model. Disputed in part: the
+reviewer asked for exact ids first; the ordinary resolver (Pi
+`tryMatchModel`) treats two ids differing only in case as an ambiguous
+exact match and takes the fuzzy order, so `ext/MODEL` picks `model` in
+both sessions; equality with the ordinary session decides. An empty key
+or a falsy client on an extension profile was accepted (truthiness
+check); each is now checked against `None`. The changelog still named
+the owning extension as stored; fixed. Six new tests fail on the
+round-1 repair commit (five cases of
+`test_the_selection_resolves_as_the_ordinary_startup`, the key/client
+refusal); `default-upper` guards a case the old code got right.
 
 *(2) `before_provider_request` and `before_provider_headers`: refusal
 kept (decision, 2026-12-12).* Both still refuse `extension_hooks` by name
