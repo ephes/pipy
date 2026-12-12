@@ -17,9 +17,8 @@ agent (DE44l), whose prompt sections are the ordinary sections by name
 * reverse after extension and MCP use exports the agent's system rows as
   native system messages where their entries stand, and the ordinary loop
   continues the exported tree with the request the store sent and without
-  declaring anything new; on a branch without system messages the store
-  leads with the agent's first row, which no native record can, so
-  reverse refuses there.
+  declaring anything new (a branch without system messages:
+  ``test_system_state_edges.py``, DE44x).
 
 The workspace is ``test_host_agent``'s: a global extension ``greet`` and the
 fake stdio MCP server ``srv``. The ordinary oracle is the ordinary SDK
@@ -358,28 +357,6 @@ def test_memory_and_sqlite_export_the_agents_rows_alike(root, monkeypatch):
     assert messages(from_sqlite.raw) == messages(from_memory.raw)
     system = [m for m in messages(from_sqlite.raw) if "AgentSystemMessage" in m]
     assert len(system) == 2 and "'project_context'" in system[-1]
-
-
-def test_reverse_refuses_the_agents_leading_row_on_a_branch_without_system_state(
-    root, monkeypatch, capsys
-):
-    """A branch written before system messages existed: the store leads its
-    agent's first system row (Pi ``leadWithSystem``), which no native record
-    can: a provider keeping later system messages in place would be sent
-    another request, so reverse refuses and the store stays selected."""
-    path = legacy_branch(root)
-    frozen = path.read_bytes()
-    assert migrate(root, "stage") == 0
-    assert migrate(root, "activate") == 0
-    (sent,) = durable_turn(root, path, "after", monkeypatch)
-    assert sent.system_messages and sent.system_messages[0].position == 0
-    capsys.readouterr()
-    assert migrate(root, "reverse") == 1
-    _, err = capsys.readouterr()
-    assert "another request" in err
-    route = read_route(IDENTITY)
-    assert route is not None and route.store == "sqlite"
-    assert path.read_bytes() == frozen
 
 
 @pytest.mark.parametrize("adopted", [True, False], ids=["after_run", "before_seed"])

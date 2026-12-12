@@ -50,7 +50,10 @@ entry starts with. The derivation follows Pi 1.5.0 `harness/context.ts`
    own messages or an edit's replacement). An edit of the baseline takes
    away its baseline status, and a later entry does not take its place. A
    replacement system message still leads under the user-only rule. Every
-   other system message stays where it was committed.
+   other system message stays where it was committed. While a migrated
+   store's seed entry (imported native history, DE41) is active, no system
+   message moves (DE44x): the ordinary loop wrote that history and keeps a
+   later system message where it stands, as its native file does.
 
 The view has the head marker, the active entries, each entry's contribution
 and the ordered messages, system messages included.

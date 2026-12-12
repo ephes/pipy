@@ -47,7 +47,11 @@ from .durable.inspection_read import entries, peek_document, tasks
 from .durable.legacy_import import CHILD_KIND, legacy_summary
 from .durable.product_activity import require_binding
 from .durable.product_binding import header
-from .durable.product_values import DurableProductError, DurableProviderProfile
+from .durable.product_values import (
+    IMPORTED_TOOLS,
+    DurableProductError,
+    DurableProviderProfile,
+)
 from .durable.records import EntryRecord
 from .durable.recovery_catalog import HEADER
 from .durable.session_core import SyncTx
@@ -84,6 +88,9 @@ class Branch:
     # Whether the parent's history makes it continue with the history
     # agent (``_system_rows``): the child is marked to do the same.
     history_agent: bool = False
+    # A native tree's branch (startup ``--fork``): with an agent its
+    # imported declarations must be authorized, as a stage's (DE44x).
+    native: bool = False
 
     def rows(self) -> list[Tree]:
         rows: list[Tree] = [
@@ -118,18 +125,24 @@ class Branch:
         request = template.request
         historical: tuple[AgentToolDeclaration, ...] = ()
         if self.agent:
-            from .legacy_seed import adopted
+            from .legacy_seed import adopted, unadoptable_tools
 
             system = [
                 message
                 for message in map(decode_canonical, self.messages)
                 if type(message) is AgentSystemMessage
             ]
+            if self.native and unadoptable_tools(request, system):
+                # The agent removes no imported declaration its binding
+                # does not authorize; the ordinary loop on the fork would.
+                raise DurableProductError("imported_history", reason=IMPORTED_TOOLS)
             request, historical = adopted(request, system)
             historical = (*historical, *self.historical)
             # The agent's request hides what the copied system messages
             # declare or remove and its catalog does not offer
             # (``generation_agent.project_history``), in parent and child.
+            # A native source's oracle (the ordinary loop) keeps them, as
+            # the seed proof of a stage does (DE44r).
             offered = {tool.name for tool in template.request.available_tools}
             gone = [
                 name
@@ -140,7 +153,7 @@ class Branch:
                 )
                 if name not in offered
             ]
-            if gone:
+            if gone and not self.native:
                 hidden = dict.fromkeys((*request.hidden_tool_names, *gone))
                 request = replace(request, hidden_tool_names=tuple(hidden))
         records = [
@@ -283,7 +296,12 @@ def fork_points(storage: Storage, cid: int) -> list[tuple[int, int | None, str]]
     return points
 
 
-def _snapshot(source: SessionCandidate) -> Branch:
+def _snapshot(source: SessionCandidate, *, agent: bool) -> Branch:
+    """The source's branch for a startup ``--fork``; ``agent`` when the
+    child binds one (extension or MCP tools). A child whose copied branch
+    carries system messages binds an agent either way (else the history
+    agent at its open), which adopts them as a migrated store's seed
+    does (DE44x)."""
     if source.kind == "sqlite":
         from pipy_harness.durable_viewer import open_durable_viewer
 
@@ -295,7 +313,7 @@ def _snapshot(source: SessionCandidate) -> Branch:
                 require_binding(
                     value, viewer.path, (source.session_id or None, source.generation)
                 )
-                return read_branch(viewer._storage, value, None)
+                return read_branch(viewer._storage, value, None, agent=agent or None)
 
             return viewer._stable(read)  # type: ignore[no-any-return]
     from .legacy_seed import SeedRefused, _strict_tree, tree_context
@@ -313,12 +331,18 @@ def _snapshot(source: SessionCandidate) -> Branch:
             models, context = tree_context(tree)
         except SeedRefused:
             raise DurableProductError("not_supported") from None
+        system = bool(context.system_anchors)
         return Branch(
             source.path.resolve(),
             tree.name,
             tuple(models),
             summary=context.prior_summary,
             expect=partial(_ordinary, context),
+            # A child with copied system messages binds an agent: the
+            # creating binding's, or the history agent at its open.
+            agent=system,
+            history_agent=system,
+            native=True,
         )
 
 
@@ -347,16 +371,7 @@ def publish(
     the branch's tool stops, or the ordinary ones without a branch or when
     the branch's parent has none (see the module docstring)."""
     if selection.source is not None:
-        branch = _snapshot(selection.source)
-        if agent is not None and any(
-            type(decode_canonical(m)) is AgentSystemMessage for m in branch.messages
-        ):
-            # The child's agent plans its own prompt sections and tool
-            # declarations against the copied branch and would replace the
-            # recorded ones, which the proof does not see (DE44l limit 7, as
-            # a stage with an agent refuses). A fork or clone by the
-            # parent's binding binds the agent those rows came from.
-            raise DurableProductError("not_supported")
+        branch = _snapshot(selection.source, agent=agent is not None)
     assert selection.session_id is not None and selection.path is not None
     stops = None if branch is None else branch.stops
 

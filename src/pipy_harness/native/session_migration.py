@@ -380,7 +380,9 @@ def _require_adoptable(
     except Exception as exc:  # noqa: BLE001 - no paths or payloads
         raise LegacyMigrationError("staged store cannot be created") from exc
     assert type(template) is AgentProviderRequestSnapshot
-    names = unadoptable_tools(template.request, context)
+    names = unadoptable_tools(
+        template.request, (message for _, message in context.system_anchors)
+    )
     if names:
         raise StageUnsupported(
             "imported_tools: the session's history declares tools the "

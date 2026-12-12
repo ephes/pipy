@@ -418,6 +418,11 @@ DE44w: `--input-runtime` other than `auto`, or no terminal, runs a
 line-mode REPL over the same durable session (the ordinary rule), with
 the ordinary input adapters and line-mode renderer; Ctrl+C aborts a run.
 [Line mode](durable-tui.md#line-mode-de44w)
+DE44x: a startup `--fork` whose child binds an agent adopts a branch's
+system messages as a migrated store's seed does, and a migrated branch
+written before system messages reverses after extension or MCP use (no
+system message moves ahead of imported history).
+[Imported system state](durable-legacy-migration.md#imported-system-state-de44r)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

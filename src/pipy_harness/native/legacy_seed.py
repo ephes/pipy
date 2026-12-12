@@ -216,17 +216,19 @@ def adopted(
 
 
 def unadoptable_tools(
-    request: ProviderRequest, context: CodingSessionTreeContext
+    request: ProviderRequest, system: Iterable[AgentSystemMessage]
 ) -> tuple[str, ...]:
-    """The tools the imported branch declares that ``request`` does not
-    authorize with the same declaration, sorted (DE44r)."""
+    """The tools an imported branch's ``system`` messages declare that
+    ``request`` does not authorize with the same declaration, sorted (DE44r;
+    a stage, and a startup ``--fork`` of a native tree with an agent,
+    DE44x)."""
     hidden = {*request.hidden_tool_names, *request.undeclared_tool_names}
     authorized = {tool.name: tool_declaration(tool) for tool in request.available_tools}
     return tuple(
         sorted(
             {
                 tool.name
-                for _, message in context.system_anchors
+                for message in system
                 for tool in message.tools_added
                 if tool.name not in hidden and authorized.get(tool.name) != tool
             }

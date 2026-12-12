@@ -80,11 +80,9 @@ pipy durable migrate reverse --session 0b7c --workspace . --format json
   ordinary routes run the session's tools under the same stops
   ([Ordinary tool stops](durable-tools.md#ordinary-tool-stops-de44i)).
   `reverse` of a session that ran with extension or MCP tools exports the
-  agent's system rows as native system messages (DE44r) when the imported
-  branch carries the ordinary loop's system state; on a branch written
-  before system messages it still refuses (`the exported tree would send
-  another request`: the store leads with the agent's first row, which no
-  native record can). A tool result is exported without its structured
+  agent's system rows as native system messages (DE44r), also on a branch
+  written before system messages (DE44x: the agent's first row stays where
+  its entry stands, as a native record holds it). A tool result is exported without its structured
   content, which the native session file never holds.
 - Each action is the DE41 call below under its own fences, so repeating
   it after a lost acknowledgement gives DE41's answer: `stage` refuses
@@ -611,11 +609,17 @@ imported removal of a tool the catalog does not offer refuses the same
 way.
 On a branch with the ordinary system state the agent's rows are patches
 after the imported leading system message, so the positions agree. On a
-branch written before system messages Pi durable leads with the agent's
-first row (`leadWithSystem`); a native record cannot lead before the
-imported history, and a model that takes system messages
-mid-conversation would be sent it as a later update, so reverse refuses
-there. The exported rows carry the ordinary section names, so the
+branch written before system messages the agent's first row is its
+baseline, which Pi durable moves ahead of the conversation
+(`leadWithSystem`); a native record cannot stand before the imported
+history. Since DE44x no system message moves while the seed is in the
+context: the ordinary loop on such a branch keeps its system message
+where it inserted it (a later system message, `resolve_request_transcript`),
+so the store does the same, the first row stays after the turn's prompt
+and the export places it there. A provider without mid-conversation
+system messages is sent the ordinary loop's request; one with them is
+sent the row on the other side of the turn's prompt (limit 2). The
+exported rows carry the ordinary section names, so the
 ordinary loop continues the tree with the store's last request and
 declares nothing new when its configuration is the same.
 
@@ -627,8 +631,7 @@ again, tools removed from the workspace before the seed and after an
 adopting run; reverse after extension and MCP calls, then the ordinary
 loop on the exported tree; the refused reverse after the store's catalog
 dropped the tools and the completed one after they came back; the
-refused reverse of an imported removal the agent's request hides and of
-a branch without system messages; Memory
+refused reverse of an imported removal the agent's request hides; Memory
 and SQLite exports alike; SIGKILL before and after the stage publish and
 before the activation's route rename leaves the tree selected, after
 that rename the store; SIGKILL after the export rename or before the
@@ -638,9 +641,16 @@ adds, before and after the seed),
 `test_session_children_history.py` (the DE41 tree's sectionless system
 message and compaction summary without extension or MCP tools: the first
 request is the ordinary loop's, and a clone sends it too, before and
-after the seed) and `test_adoption_rehearsal.py` (its migrated branch was
-written before system messages, so with extension and MCP tools its
-reverse still refuses, limit 3).
+after the seed), `test_adoption_rehearsal.py` (its migrated branch was
+written before system messages; with extension and MCP tools it reverses
+too since DE44x) and `test_system_state_edges.py` (DE44x: the agent's first
+row on such a branch stays after the turn's prompt, the ordinary loop's
+request without mid-conversation system messages; reverse after a plain
+answer and after extension and MCP calls, then the ordinary loop on the
+exported tree sends the store's last request with its anchors; Memory and
+SQLite exports alike; SIGKILL after the export rename or before the
+reverse route rename leaves the store selected and a repeated reverse
+completes).
 
 Limits (DE44r):
 
@@ -653,10 +663,9 @@ Limits (DE44r):
    mid-conversation (`supportsMidConvoSystemMessages`) sees the update on
    the other side of that message; every other provider sends the same
    request.
-3. Reverse after extension or MCP use of a branch written before system
-   messages refuses (the store led with the agent's first row), and so
-   does reverse once a run bound a catalog without a tool the history
-   declares or removes (the agent's request hides those). The check does
+3. Reverse once a run bound a catalog without a tool the history
+   declares or removes refuses (the agent's request hides those). A
+   branch written before system messages no longer refuses (DE44x). The check does
    not depend on the writer: a store a writer without an agent continued
    (the explicit SDK, which hides nothing) refuses too, since the
    ordinary routes continue it with the agent.

@@ -335,6 +335,47 @@ def test_a_startup_fork_of_an_unseeded_store_proves_with_the_history_agent(
     assert forked.messages == parent.messages
 
 
+def test_a_startup_fork_of_a_tree_proves_with_the_history_agent(tmp_path, monkeypatch):
+    """DE44x: the DE41 tree with the built-in tools: its imported system
+    message declares none, so only the history agent's adopted authority
+    proves the copy, as for the store migrated from it. The child binds
+    that agent at its open and sends what the migrated store sends."""
+    from test_legacy_seed import stored
+    from test_ordinary_sdk import record_requests
+
+    from pipy_harness.native.session_children import publish_startup
+    from pipy_harness.native.session_migration import (
+        activate_staged_session,
+        stage_legacy_session,
+        validate_staged_session,
+    )
+    from pipy_harness.native.session_selection import select_session, session_request
+
+    workspace = workspace_of(tmp_path)
+    source = migrated_source(tmp_path, workspace)
+    child = select_session(workspace, session_request(fork=str(source)), durable=True)
+    publish_startup(child, profile(tmp_path, Wire()), "", None, None)
+    assert child.path is not None
+    assert stored(child.path, workspace.resolve())[0]["history_agent"] is True
+    store = tmp_path / "stores" / "migrated.sqlite"
+    store.parent.mkdir(mode=0o700)
+    stage_legacy_session(
+        source, store, workspace=workspace, profile=profile(tmp_path, Wire())
+    )
+    validate_staged_session(source, store, workspace=workspace)
+    activate_staged_session(source, store, workspace=workspace)
+    seen = record_requests(monkeypatch)
+    for path in (source, child.path):
+        with sdk.open_product_session(
+            workspace=workspace, session_path=path, provider=profile(tmp_path, Wire())
+        ) as session:
+            session.submit("next")
+    migrated, forked = seen
+    assert forked.available_tools == migrated.available_tools
+    assert forked.messages == migrated.messages
+    assert forked.system_messages == migrated.system_messages
+
+
 def test_a_startup_fork_of_a_tree_with_compaction_and_a_label(tmp_path):
     """The DE41 fixture tree's active branch: a compaction, a custom
     message and a label. The child sends what the store migrated from the
@@ -376,14 +417,13 @@ def test_a_startup_fork_of_a_tree_with_compaction_and_a_label(tmp_path):
 
 @pytest.mark.parametrize("source", ["jsonl", "sqlite"])
 @pytest.mark.parametrize("sections", [True, False])
-def test_a_startup_fork_with_an_agent_refuses_a_tree_s_system_messages(
+def test_a_startup_fork_with_an_agent_adopts_a_tree_s_system_messages(
     tmp_path, sections, source
 ):
-    """An agent plans its own prompt sections against the copied branch and
-    would replace the recorded ones, so a startup ``--fork`` that binds an
-    agent refuses a branch with system messages before any store exists
-    (DE44l limit 7), from the JSONL tree or from a store that copied it
-    without an agent; without them it forks."""
+    """DE44x (lifting DE44q limit 6): a startup ``--fork`` that binds an
+    agent adopts a branch's system messages, from the JSONL tree or from a
+    store that copied it without an agent, as a migrated store's seed does,
+    and marks the child ``history_agent``; without them it forks unmarked."""
     from test_durable_migrate_cli import in_bucket
     from test_legacy_seed import tree_with
 
@@ -419,14 +459,11 @@ def test_a_startup_fork_with_an_agent_refuses_a_tree_s_system_messages(
         publish_startup(child, profile(tmp_path, Wire()), "", None, {}, agent)
 
     assert child.path is not None
-    if sections:
-        with pytest.raises(sdk.DurableProductError) as refused:
-            fork()
-        assert refused.value.code == "not_supported"
-        assert not child.path.exists()
-    else:
-        fork()
-        assert child.path.exists()
+    fork()
+    from test_legacy_seed import stored
+
+    value, _rows = stored(child.path, workspace.resolve())
+    assert value.get("history_agent", False) is sections
 
 
 def test_a_child_whose_request_would_differ_is_not_published(tmp_path, monkeypatch):
