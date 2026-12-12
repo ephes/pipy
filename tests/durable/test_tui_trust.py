@@ -32,6 +32,7 @@ from test_tui_process import TuiChild, screen_rows
 from pipy_harness import cli, durable_tui, headless_durable, tui_durable
 
 ENV = "PIPY_DURABLE_DEFAULT"
+STARTUP_CHECK = cli._startup_stdin_is_tty
 MARKER = "PROJECT-TRUST-MARKER"
 COUNTER = (
     "import os\n"
@@ -348,10 +349,11 @@ def test_a_project_trust_hook_asks_on_the_terminal_once_activated(pty_root):
 
 
 def test_a_redirected_stdout_gives_the_hooks_no_ui(root, monkeypatch, terminal):
-    """Review round 1: the question and the hooks' dialogs are drawn on
-    stdout. With stdout redirected (the durable terminal paints on stderr)
-    the hooks run without a UI and nothing is asked, as on a headless
-    start; nothing is drawn into the redirected output."""
+    """The question and the hooks' dialogs are drawn on stdout. With stdout
+    redirected (the durable terminal paints on stderr) the startup check
+    fails, so the hooks run without a UI and nothing is asked, as on a
+    headless start (review rounds 1–2: a guard, not a repair)."""
+    monkeypatch.setattr(cli, "_startup_stdin_is_tty", STARTUP_CHECK)
     (root / "PIPY_CONFIG_HOME" / "extensions" / "seen.py").write_text(
         "import os\n"
         "def activate(api):\n"

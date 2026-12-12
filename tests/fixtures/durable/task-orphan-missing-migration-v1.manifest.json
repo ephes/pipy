@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_failed_migration": "5bfe814ef0944673e6d51736972a1752a83da92dad23dae740c5969156925879"
+    "orphan_failed_migration": "3e97215426ab159a84e90100789ebf1170ea7db147e2b363c724a96aaf962729"
   },
   "closure": {
     "CHANGELOG.md": "4341d63d308c574e24a0084dfcae6d133953b70d13016d75e0eebf219341db36",
@@ -954,7 +954,7 @@
     "src/pipy_harness/native/durable/report_lines.py": "a3fb7c803ac12fb75d84c0751741dbfe12ec12c10c6e12b31658216727750b56",
     "src/pipy_harness/headless_durable.py": "f87b688956910097564157d04a5b3c9fe36d720e7b73eeff43119200d47735cc",
     "src/pipy_harness/rpc_durable.py": "60d93a189206ed3ec12500eeeb1f5570bd0bffe6fc236159a26224182fc0082d",
-    "src/pipy_harness/tui_durable.py": "85a2ca2691889d534af273eada163cc0e18446e2f2316f62cb162a43d989704f",
+    "src/pipy_harness/tui_durable.py": "9c05c69d35a0a3e6ce16e40932b8f25a2ee345220585dc629e5678b7c5bc8a4b",
     "src/pipy_harness/native/durable/codemode_output.py": "85c798277b765ff8105e3299f71cf167cdc823c5e728b9d1ba8a89d0171e71d9",
     "src/pipy_harness/native/durable/tool_stops.py": "decf32b4cb78184150d6882548bc689ed28e2223a63fb90e71b7dffff26bb23e",
     "src/pipy_harness/native/session_children.py": "0c98863d8aa15db5cd8a2f7f5e3d53a97b35da14e6dcee2084555eb853b2b75d",
