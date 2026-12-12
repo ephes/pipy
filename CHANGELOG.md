@@ -2803,6 +2803,22 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Changed
 
+- Durable catalog drift (DE44p): under `PIPY_DURABLE_DEFAULT=1` the
+  ordinary routes (`pipy -p`, `--mode json`, `--mode rpc`, plain `pipy`
+  and the ordinary SDK) continue a session with other tool flags, without
+  an MCP server or extension it was created with, with a server that
+  lists other tools or after an extension tool's declaration changed;
+  before, each refused `tools`. As Pi durable takes the current tools at
+  each prepare, the new catalog is offered from the next run on (the
+  earlier template stays in `bindings` with its catalog), calls of
+  removed tools stay in the history, and a run recovered after a kill
+  keeps the catalog it started with: under a narrower one a withdrawn
+  tool's call settles `tool_unavailable` or, after its intent,
+  `interrupted`. A store `pipy durable` or the explicit durable SDK
+  created with tools still refuses `tools` there. A session switch to
+  another ordinary store takes the switching session's catalog there
+  instead of refusing `incompatible`. Stores whose catalog changed cannot
+  be opened by an earlier pipy.
 - Durable tool calls validate their arguments as Pi 1.5.0 does
   (DE45c-R3, U49): pi-schema's coercion (`"42"` to 42, `1` to `"1"`,
   `"TRUE"` to `true`, a single value to a one-item array, an optional

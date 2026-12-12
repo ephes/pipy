@@ -52,7 +52,8 @@ also binds the activated extensions' and the configured MCP servers' tools
 and honours `--tools`, `--exclude-tools`, `--no-builtin-tools`, `-e`/`-ne`,
 `--no-mcp`, extension flags and the `defaultTools` setting
 ([the ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)).
-A store reopens only with the catalog it was created with; a session
+Another catalog on an existing store is taken from its next run on
+(DE44p); a session
 bound with extension or MCP tools answers `clone` and `fork` with
 `not_supported`.
 
@@ -70,7 +71,7 @@ write, with the supported next action:
 
 | Capability | Refused when |
 | --- | --- |
-| `tools` | a store created with another tool catalog, or by `pipy durable` with tools (no ordinary stops), refuses `Durable command unavailable: tools` |
+| `tools` | a store created by `pipy durable` with tools (no ordinary stops) refuses `Durable command unavailable: tools`; another catalog on an ordinary store is taken at the next run boundary (DE44p) |
 | `codemode` | `codemode.mode: "only"` with code mode selected or activated (durable code mode is installed otherwise, DE38c1), or an extension's code-mode tools the built-in `tool_search` could load (the message names them) |
 | `reaching_tools` | an extension tool that reaches or presents other tools |
 | `deferred_tools` | the selection names a deferred tool (declared from the start) |

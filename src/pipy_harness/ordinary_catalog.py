@@ -40,9 +40,12 @@ What the binding cannot keep refuses by name before any store write
 hosts take only tools from extensions) and MCP resource tools the
 selection declares (they have no registry form). The project trust is resolved as
 the ordinary startup resolves it, a global extension's ``project_trust``
-decision included. The catalog belongs to the store: a
-store opens only with the catalog it was created with (DE44i), so a later
-open whose selection, extensions or MCP servers differ refuses ``tools``.
+decision included. The catalog is bound per run (DE44p): an
+open whose selection, extensions or MCP servers differ from the store's
+rebinds the store at its next run boundary
+(``native/durable/catalog_rebinding.py``); a store whose history carries
+``pi.system`` entries continues with an agent (``history_agent``) also when
+the selection binds none, so its next run plans the transition.
 """
 
 from __future__ import annotations
@@ -95,6 +98,12 @@ class OrdinaryCatalog:
     @property
     def agent(self) -> AgentSource | None:
         return self.host.agent
+
+    @property
+    def history_agent(self) -> AgentSource | None:
+        """The agent a store whose history carries ``pi.system`` entries
+        continues with when the selection binds none (DE44p)."""
+        return self.host.agent or self.host.history_agent
 
     def command_names(self) -> frozenset[str]:
         """The extension commands (and ``/mcp``) a prompt may not name."""

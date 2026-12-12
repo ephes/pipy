@@ -115,9 +115,8 @@ if TYPE_CHECKING:
 _CREATE = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
 _OPEN = "a durable store always opens durably"
 STORE_TOOLS = (
-    "pass the tools this store was created with (the same tool selection, "
-    "extensions and MCP servers; a store the explicit durable SDK created "
-    "with tools has no ordinary tool stops: open it with the durable SDK)"
+    "a store the explicit durable SDK created with tools has no ordinary "
+    "tool stops and keeps its catalog: open it with the durable SDK"
 )
 
 
@@ -1040,10 +1039,10 @@ def open_store(
                 load_context_files=load_context_files,
             )
         )
-        # Checked under the lease before any session write: a store bound
-        # with other tools would admit an input its next run refuses as a
-        # changed catalog, and one with tools but without the ordinary
-        # stops would run them without (DE44i).
+        # Checked under the lease before any session write: a store with
+        # tools but without the ordinary stops would run them without
+        # (DE44i); an ordinary store bound with other tools takes this
+        # catalog at its next run boundary (DE44p).
         sync = open_durable_sync_session(
             selection.path,
             workspace=workspace,
@@ -1052,6 +1051,7 @@ def open_store(
             agent=catalog.agent,
             expected_binding=selection.binding,
             _require_bound_tools=True,
+            _history_agent=catalog.history_agent,
             _require_projection=require_projection,
         )
     except ToolCatalogNotBound:

@@ -304,6 +304,7 @@ def _serve(
                 agent=agent,
                 expected_binding=binding,
                 require_bound_tools=True,
+                history_agent=catalog.history_agent,
             )
             # The start's prompt and budget, before any admission (DE44m).
             await configured(product, start)

@@ -59,6 +59,7 @@ from .native.durable.inbox import (
 )
 from .native.durable.inspection import ainspect_live, ainspect_task
 from .native.durable.inspection_read import (
+    entries,
     peek_document,
     round_facts,
     tasks,
@@ -573,6 +574,11 @@ class DurableProductSession:
         self._seeding_start: tuple[str | None, int | None] | None = None
         # The seeding admission changed the header under an open scheduler.
         self._catalog_stale = False
+        # The ordinary binding (DE44p): a store bound with another catalog
+        # takes this session's at the next run boundary; the agent and the
+        # history agent it was opened with (a transition opens with them).
+        self._rebinds = False
+        self._agents: tuple[AgentSource | None, AgentSource | None] = (agent, None)
         self._imported_refusal: str | None = None
 
     def _check(self, method: str, *, closing: bool = False) -> None:
@@ -1026,6 +1032,8 @@ class DurableProductSession:
         self._admission_gates(
             value, kind, when_idle, busy_only=busy_only, explicit=explicit
         )
+        # A new run, also one behind kept items, takes this catalog (DE44p).
+        value = await self._boundary_catalog(tx, value)
         if (
             kind == "input"
             and doc_stored(tx, INBOX, cid)
@@ -1336,7 +1344,9 @@ class DurableProductSession:
         storage = self._session._owner.storage
 
         try:
-            catalog = RecoveryCatalog.capture(value, _tool_tree(self._tool))
+            catalog = RecoveryCatalog.capture(
+                value, _tool_tree(self._tool), self._rebinds
+            )
             for row in live_children:
                 if row["state"].get("checkpoint", {}).get("phase") != "execute":
                     continue
@@ -1346,7 +1356,9 @@ class DurableProductSession:
                 raw = {} if saved is None else saved["value"]
                 if type(raw) is dict and not raw and "restarts" in row:
                     counter(row["restarts"])
-            if not catalog.unchanged:
+            # A run recovers unchanged when this catalog has every tool of
+            # the one it was bound with (it may have more, DE44p).
+            if not catalog.covers:
                 self._recovery_preflight(storage, root, live_children, catalog)
             return catalog
         except (ValueError, TypeError, KeyError, IndexError):
@@ -1361,6 +1373,19 @@ class DurableProductSession:
     ) -> None:
         # No old provider request, pre-intent child or mixed safe replay can
         # enter the exception. Refusal occurs before the scheduler is opened.
+        if (
+            self._rebinds
+            and root["state"].get("checkpoint", {}).get("phase") != "tools"
+            and not children
+            and not (
+                root["abortRequested"]
+                or root["background"]
+                or root.get("abandonOnRestart")
+            )
+        ):
+            # DE44p: on the ordinary binding a run before its tool round asks
+            # with its catalog narrowed to this one (``next_snapshot``).
+            return
         if (
             root["state"].get("checkpoint", {}).get("phase") != "tools"
             or root["abortRequested"]
@@ -1377,7 +1402,12 @@ class DurableProductSession:
             frame = row["state"]["checkpoint"]
             # At the restart limit a call ends without running again, so it
             # needs no current capability (R15-2b); a pre-intent call too.
-            limited = self._limit_ends(row)
+            # On the ordinary binding a pre-intent call resolves against
+            # this catalog, as Pi's ``resolveTool``: a tool it lacks or
+            # changed settles ``tool_unavailable`` (DE44p).
+            limited = self._limit_ends(row) or (
+                self._rebinds and frame["phase"] == "call"
+            )
             if not (limited and frame["phase"] == "call"):
                 decision = committed(storage, row, _tool_tree(self._tool))
                 if decision.disposition == "replay" and not limited:
@@ -1721,10 +1751,36 @@ class DurableProductSession:
                 ready = self._deferred_boundary()
             except Exception:  # noqa: BLE001 - an unreadable store writes nothing
                 return False
-            return ready and await idle_boundary(tx, cid, modes, policy)
+            if not ready:
+                return False
+            value = await self._boundary_catalog(tx, self._header())
+            if not RecoveryCatalog.capture(value, _tool_tree(self._tool)).unchanged:
+                # A live task keeps the catalog it was bound with.
+                return False
+            return await idle_boundary(tx, cid, modes, policy)
 
         started: bool = await self._session.acommit(boundary)
         del started
+        # A rebound catalog becomes the open scheduler's before it runs.
+        await self._refresh_catalog()
+
+    async def _boundary_catalog(self, tx: AsyncTx, value: Tree) -> Tree:
+        """At a run boundary on the ordinary binding (DE44p): a store bound
+        with another catalog takes this session's when no task is live; the
+        header value the boundary seeds from."""
+        if not self._rebinds:
+            return value
+        current = _tool_tree(self._tool)
+        from .native.durable.catalog_rebinding import catalog_differs
+
+        if not catalog_differs(value, current):
+            return value
+        header_doc = await tx.doc(HEADER)
+        storage = self._session._owner.storage
+        if not _rebind_idle(header_doc, storage, value, current, seeding=True):
+            return value
+        self._catalog_stale = True
+        return cast(Tree, header_doc.snapshot().thaw())
 
     def _deferred_boundary(self) -> bool:
         """Whether the latest run ended with items queued behind it."""
@@ -1747,7 +1803,11 @@ class DurableProductSession:
             return False
         # The run's result must be readable before the boundary writes.
         capture(storage, value["conversation"])
-        return RecoveryCatalog.capture(value, _tool_tree(self._tool)).unchanged
+        # The ordinary binding takes its catalog at the boundary (DE44p).
+        return (
+            self._rebinds
+            or RecoveryCatalog.capture(value, _tool_tree(self._tool)).unchanged
+        )
 
     def _successor(self, root: Tree) -> Tree | None:
         latest = self._header().get("latest_generation")
@@ -1819,7 +1879,7 @@ class DurableProductSession:
                 raise DurableProductError("profile_required")
             adjudication.refuse_second_decision(storage, value, task_id)
             current = _tool_tree(self._tool)
-            catalog = RecoveryCatalog.capture(value, current)
+            catalog = RecoveryCatalog.capture(value, current, self._rebinds)
             if self._scheduler is not None and self._catalog != catalog:
                 raise DurableProductError("incompatible")
             return adjudication.prepare(
@@ -1871,7 +1931,9 @@ class DurableProductSession:
 
         async def authorize() -> ResolutionResult:
             value = await self._read(self._header)
-            catalog = RecoveryCatalog.capture(value, _tool_tree(self._tool))
+            catalog = RecoveryCatalog.capture(
+                value, _tool_tree(self._tool), self._rebinds
+            )
             if not catalog.unchanged:
                 raise DurableProductError("incompatible")
             scheduler = await self._scheduler_for_run(value, catalog)
@@ -2272,7 +2334,9 @@ class DurableProductSession:
     async def _drive_compaction(self, task_id: int) -> DurableCompaction:
         """Run the scheduler until the compaction is terminal (under the
         control). No deferred boundary is committed first: a summary that
-        drains kept items starts their run itself (DE29c)."""
+        drains kept items starts their run itself (DE29c), so on the ordinary
+        binding the catalog is rebound first (DE44p)."""
+        await self._rebind_before_compaction()
         self._compaction_drives += 1
         try:
             await self._run_to_rest(None, (task_id,), boundary=False)
@@ -2283,6 +2347,21 @@ class DurableProductSession:
         if done is None:
             raise DurableProductError("unavailable")
         return done
+
+    async def _rebind_before_compaction(self) -> None:
+        """A compaction offers no tools, but its summary may start the run
+        of kept items from the header: take this catalog first when no run
+        is live (DE44p)."""
+        if not self._rebinds:
+            return
+
+        async def rebind(tx: AsyncTx) -> bool:
+            value = self._header()
+            return await self._boundary_catalog(tx, value) is not value
+
+        rebound: bool = await self._session.acommit(rebind)
+        del rebound
+        await self._refresh_catalog()
 
     async def _drive_when_idle(self, task_id: int) -> DurableCompaction | None:
         # Under the control: no admission can start a run meanwhile. Another
@@ -2505,7 +2584,7 @@ class DurableProductSession:
         except DurableProductError as error:
             if error.code != "selection_required":
                 raise
-        catalog = RecoveryCatalog.capture(value, _tool_tree(self._tool))
+        catalog = RecoveryCatalog.capture(value, _tool_tree(self._tool), self._rebinds)
         for id in reached:
             found = storage.task(TaskId(id))
             row = None if found is None else cast(Tree, found.to_tree())
@@ -2916,7 +2995,7 @@ class DurableProductSession:
 
         if value is None:
             value = await self._read(self._header)
-        catalog = RecoveryCatalog.capture(value, _tool_tree(self._tool))
+        catalog = RecoveryCatalog.capture(value, _tool_tree(self._tool), self._rebinds)
         builtins = self._builtins(
             profile, catalog, self._policy_in_use or self._after_failed_run
         )
@@ -3288,6 +3367,7 @@ async def open_durable_product_session(
     expected_binding: Binding | None = None,
     _require_bound_tools: bool = False,
     _require_projection: bool = False,
+    _history_agent: AgentSource | None = None,
     **unsupported: object,
 ) -> DurableProductSession:
     _options(unsupported)
@@ -3304,6 +3384,7 @@ async def open_durable_product_session(
         on_report=None,
         require_bound_tools=_require_bound_tools,
         require_projection=_require_projection,
+        history_agent=_history_agent,
     )
 
 
@@ -3330,8 +3411,14 @@ async def _open_session(
     on_report: OnReport | None,
     require_bound_tools: bool = False,
     require_projection: bool = False,
+    history_agent: AgentSource | None = None,
 ) -> DurableProductSession:
+    """``history_agent`` (the ordinary binding's, DE44p) is the agent a
+    store whose history carries ``pi.system`` entries continues with when
+    ``agent`` is none: without one a run could not plan the transcript's
+    sections and tools to its catalog."""
     _agent_option(agent)
+    _agent_option(history_agent)
     product_settings(settings)
     binding_option(expected_binding)
     if (
@@ -3345,12 +3432,21 @@ async def _open_session(
     tool = _tool_definition(tools, workspace, agent)
     seeding: list[Tree | str] = []
     configured: Tree = {}
+    chosen = [agent]
 
     def setup(session: Session) -> int:
         def validate(tx: SyncTx) -> int:
             value = header(session._owner.storage, path, workspace)
             require_binding(value, path, expected_binding)
-            _bound_tools(value, tool, require_bound_tools, session._owner.storage)
+            # DE44p: another catalog at a run boundary.
+            chosen[0] = _open_catalog(
+                tx,
+                session._owner.storage,
+                value,
+                tool,
+                require_bound_tools,
+                (agent, history_agent),
+            )
             seeding.extend(_seeding(session._owner.storage, value, path))
             # DE43c5: the stored settings, read at open.
             configured.update(stored_settings(session._owner.storage))
@@ -3395,13 +3491,26 @@ async def _open_session(
         selection,
         restart_limit,
         conversation_id=conversation_id,
-        agent=agent,
+        agent=chosen[0],
         settings=settings,
         configured=configured,
     )
+    product._rebinds = require_bound_tools
+    product._agents = (agent, history_agent)
     for found in seeding:
         product._adopt_seeding(found)
     return product
+
+
+def _system_rows(storage: Storage, value: Tree) -> bool:
+    """Whether the bound conversation's history has ``pi.system`` entries
+    (an agent's prompt sections and tool declarations)."""
+    from .native.durable.context import SYSTEM_KIND
+
+    return any(
+        record.to_tree()["kind"] == SYSTEM_KIND
+        for record in entries(storage, value["conversation"]).values()
+    )
 
 
 def _seeding(storage: Storage, value: Tree, path: Path) -> list[Tree | str]:
@@ -3447,29 +3556,78 @@ def _projectable(storage: Storage, conversation_id: int, required: bool) -> None
 
 
 class ToolCatalogNotBound(DurableProductError):
-    """The ordinary binding's open (DE44c) found a store bound with another
-    tool catalog, or with tools but without the ordinary tool stops (DE44i:
-    a store the explicit SDK created with tools); raised before any session
-    write, an ``incompatible`` refusal."""
+    """The ordinary binding's open (DE44c) found a store without the
+    ordinary tool stops (DE44i: a store the explicit SDK created with tools)
+    whose catalog has tools or differs from the open's (an ordinary store
+    takes another catalog at its next run boundary, DE44p); raised before
+    any session write, an ``incompatible`` refusal."""
 
     def __init__(self) -> None:
         super().__init__("incompatible")
 
 
-def _bound_tools(value: Tree, tool: _Tool, required: bool, storage: Storage) -> None:
+def _bound_tools(
+    value: Tree, tool: _Tool, required: bool, storage: Storage
+) -> Tree | None:
+    """The ordinary binding's catalog check: the catalog to rebind the
+    store to at a run boundary (DE44p), ``None`` when it is the store's."""
     if not required:
-        return
+        return None
     from .native.durable.tool_stops import stored
 
     try:
         current = _tool_tree(_captured_tool_definition(tool))
         same = RecoveryCatalog.capture(value, current).unchanged
-        # Tools run on the ordinary binding only under its stored stops.
-        same = same and (not current["tools"] or stored(storage) is not None)
+        # Tools run on the ordinary binding only under its stored stops: a
+        # store without them (the explicit SDK's) keeps its catalog.
+        ordinary = stored(storage) is not None
     except (ValueError, TypeError, KeyError, DurableProductError):
-        same = False
-    if not same:
+        raise ToolCatalogNotBound from None
+    if same and (ordinary or not current["tools"]):
+        return None
+    if not ordinary:
         raise ToolCatalogNotBound
+    return current
+
+
+def _open_catalog(
+    tx: SyncTx,
+    storage: Storage,
+    value: Tree,
+    tool: _Tool,
+    required: bool,
+    agents: tuple[AgentSource | None, AgentSource | None],
+) -> AgentSource | None:
+    """At an open (DE44p): the ordinary binding's catalog check and, when
+    the store is idle, its rebind; the agent the session runs with (the
+    history agent for a store whose history carries ``pi.system`` entries,
+    when the selection binds none)."""
+    current = _bound_tools(value, tool, required, storage)
+    if current is not None:
+        _rebind_idle(tx.doc(HEADER), storage, value, current)
+    agent, history_agent = agents
+    if agent is None and history_agent is not None and _system_rows(storage, value):
+        return history_agent
+    return agent
+
+
+def _rebind_idle(
+    header: Any, storage: Storage, value: Tree, current: Tree, *, seeding: bool = False
+) -> bool:
+    """Rebind the catalog when no run is live (DE44p); else the rebind
+    waits for the next run boundary. A compaction offers no tools, so a
+    live one does not hold it back. An imported store not seeded yet is
+    rebound only by its ``seeding`` admission, whose commit writes first."""
+    from .native.durable.catalog_rebinding import rebind_catalog
+
+    rows = tasks(storage)
+    if (_unseeded(value) and not seeding) or any(
+        row["state"]["status"] != "terminal" and row["kind"] != "pi.compaction"
+        for row in rows
+    ):
+        return False
+    rebind_catalog(header, value, current, max((row["id"] for row in rows), default=0))
+    return True
 
 
 async def _acquire_existing(

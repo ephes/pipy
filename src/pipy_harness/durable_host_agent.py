@@ -117,6 +117,10 @@ class HostAgent:
     _mcp_on: bool = False
     # Whether the ``codemode`` extension is installed (DE38c1).
     codemode: bool = False
+    # Without ``agent``: the agent over the built-in extension alone, which a
+    # store whose history carries ``pi.system`` entries continues with
+    # (DE44p); with one, the same agent.
+    history_agent: AgentSource | None = None
 
     def command_names(self) -> frozenset[str]:
         """The names of the activated extensions' commands and, with MCP on,
@@ -277,6 +281,10 @@ def open_host_agent(
             host.codemode = unit is not None
         if _install(registry, groups, taken, search, listed, mcp_extension, unit):
             host.agent = AgentSource(registry)
+        elif chosen or sections:
+            # Only the built-in extension: no agent, unless the store's
+            # history needs one (DE44p).
+            host.history_agent = AgentSource(registry)
     except BaseException:
         host.close()
         raise

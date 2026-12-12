@@ -482,6 +482,7 @@ def _binding(
                 agent=agent,
                 expected_binding=binding,
                 require_bound_tools=True,
+                history_agent=catalog.history_agent,
             )
         except ToolCatalogNotBound:
             # A store bound with other tools, or with tools but without the

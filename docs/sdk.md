@@ -439,9 +439,9 @@ right after the admission. Like Pi's abort it ends the conversation's live
 work, including a recovered earlier run `submit` settles first. An input
 already placed in the conversation stays there after an abort; an input
 still queued behind that earlier run is withdrawn and missing from the
-returned snapshot. A store opens only with the tool catalog it was
-created with (pass the same `mcp` and extension options),
-and a store the explicit durable SDK created with tools (it has no
+returned snapshot. Other `tools`, `mcp` or extension options than the
+store was created with take effect at the next run boundary (DE44p; a
+recovered run keeps its catalog), and a store the explicit durable SDK created with tools (it has no
 ordinary stops) refuses `tools` here before any session write (no
 repair, activity marker or input; SQLite may still checkpoint its log on
 close); open it with the durable SDK. `~` in `session_path` is expanded. See the

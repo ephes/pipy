@@ -142,7 +142,7 @@ async def prepare_transition(
                 tools=tools,
                 template=template,
                 branch=branch,
-                agent=product._agent,
+                agent=product._agents[0],
             )
         )
         path, sid = child.path, child.session_id
@@ -174,9 +174,10 @@ async def _replacement(
         workspace=product._workspace,
         profile=profile,
         tools=tools,
-        agent=product._agent,
+        agent=product._agents[0],
         on_report=on_report,
         require_bound_tools=True,
+        history_agent=product._agents[1],
         require_projection=True,
         expected_binding=(sid, None),
     )

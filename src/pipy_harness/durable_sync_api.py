@@ -589,6 +589,7 @@ def open_durable_sync_session(
     expected_binding: tuple[str | None, int | None] | None = None,
     _require_bound_tools: bool = False,
     _require_projection: bool = False,
+    _history_agent: AgentSource | None = None,
     **unsupported: object,
 ) -> DurableSyncSession:
     """Open one exact existing store, as ``open_durable_product_session``.
@@ -609,6 +610,7 @@ def open_durable_sync_session(
             expected_binding=expected_binding,
             _require_bound_tools=_require_bound_tools,
             _require_projection=_require_projection,
+            _history_agent=_history_agent,
             **unsupported,
         )
     )

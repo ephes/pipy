@@ -399,8 +399,10 @@ def test_an_explicit_store_with_tools_refuses_the_ordinary_open(tmp_path, worksp
     assert wire.calls == []
 
 
-def test_an_ordinary_store_refuses_another_tool_set(tmp_path, workspace):
-    wire = Script()
+def test_an_ordinary_store_takes_another_tool_set(tmp_path, workspace):
+    """DE44p: an ordinary store opened with another tool set takes it at its
+    next run (test_ordinary_catalog_drift.py); the stops stay."""
+    wire = Script(())
     path = create_session_store(
         bucket_of(workspace),
         "stops",
@@ -409,19 +411,21 @@ def test_an_ordinary_store_refuses_another_tool_set(tmp_path, workspace):
         tools=None,
         tool_stops=True,
     )
-    with pytest.raises(sdk.DurableOrdinaryUnsupported) as refused:
-        sdk.open_product_session(
-            workspace=workspace,
-            session_path=path,
-            provider=profile(tmp_path, wire),
-            tools={},
-        )
-    assert refused.value.capability == "tools"
-    # The tools it was created with open it.
+    with sdk.open_product_session(
+        workspace=workspace,
+        session_path=path,
+        provider=profile(tmp_path, wire),
+        tools={},
+    ) as session:
+        session.submit("hi")
+    assert not wire.calls[0][1]["body"].get("tools")
+    # The tools it was created with are bound again at the next run.
+    wire.rounds = [()]
     with sdk.open_product_session(
         workspace=workspace, session_path=path, provider=profile(tmp_path, wire)
     ) as session:
-        assert session.snapshot().messages == ()
+        session.submit("again")
+    assert len(wire.calls[1][1]["body"]["tools"]) == 7
 
 
 def test_plain_tool_ports_still_refuse(tmp_path, workspace):
@@ -671,3 +675,134 @@ def test_an_unoffered_call_cut_off_at_the_restart_limit_resets_the_streak(tmp_pa
     assert "interrupted 5 times" in texts[2] and "invalid_arguments" in texts[3]
     assert result.inspection.outcome == "completed"
     assert len(wire.calls) == 2
+
+
+def test_a_run_behind_kept_items_takes_the_new_catalog(tmp_path, workspace):
+    """DE44p: a run admitted under ``keyed`` and left for the next owner,
+    which opens with no tools: the recovered run fails and keeps a queued
+    follow-up (``afterFailedRun: keep``); the next prompt's run, placed
+    behind that item, offers the new catalog."""
+    import asyncio
+
+    from test_inbox_boundaries import queue
+    from test_submission_settlement import Failing
+
+    from pipy_harness import durable_product_api as api
+
+    wire = Failing()
+    path = create_session_store(
+        bucket_of(workspace),
+        "kept",
+        workspace=workspace,
+        profile=profile(tmp_path, wire),
+        tools=registry(tmp_path),
+        tool_stops=True,
+    )
+
+    def opened(tools):
+        return api.open_durable_product_session(
+            path,
+            workspace=workspace,
+            profile=profile(tmp_path, wire),
+            tools=tools,
+            _require_bound_tools=True,
+        )
+
+    async def exercise():
+        async with await opened(registry(tmp_path)) as product:
+            await product.submit("first")
+        async with await opened({}) as product:
+            product._after_failed_run = "keep"
+            await queue(product, "followUp", "f1")
+            await product.resume()
+            await product.submit("next")
+            await product.resume()
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+    # The recovered run asked with its catalog narrowed (``keyed`` is gone);
+    # the next run, behind the kept follow-up, with the new one.
+    last = wire.bodies[-1]
+    assert [m["content"] for m in last["messages"] if m["role"] == "user"][-2:] == [
+        "f1",
+        "next",
+    ]
+    assert not last.get("tools")
+
+
+def test_a_live_compaction_does_not_hold_the_rebind(monkeypatch):
+    """DE44p: a compaction offers no tools and a new run may start beside
+    it, so only a live run (generation or tool task) defers the rebind."""
+    from pipy_harness import durable_product_api as api
+    from pipy_harness.native.durable import catalog_rebinding
+
+    rows = [
+        {"id": 2, "kind": "pi.generation", "state": {"status": "terminal"}},
+        {"id": 3, "kind": "pi.compaction", "state": {"status": "running"}},
+    ]
+    rebound: list[int] = []
+    monkeypatch.setattr(api, "tasks", lambda storage: rows)
+    monkeypatch.setattr(
+        catalog_rebinding,
+        "rebind_catalog",
+        lambda header, value, current, newest: rebound.append(newest),
+    )
+    assert api._rebind_idle({}, None, {}, {}) is True
+    assert rebound == [3]
+    rows.append({"id": 4, "kind": "pi.tool", "state": {"status": "running"}})
+    assert api._rebind_idle({}, None, {}, {}) is False
+    assert rebound == [3]
+
+
+def test_a_summary_starting_kept_items_takes_the_new_catalog(tmp_path, workspace):
+    """DE44p: as above, but a manual compaction places the summary and
+    starts the kept follow-up's run itself (DE29c): that run offers the
+    catalog the session was opened with (``other``), not the store's."""
+    import asyncio
+
+    from compaction_task_support import MANUAL, Both
+    from test_inbox_boundaries import queue
+    from test_submission_settlement import Failing
+
+    from pipy_harness import durable_product_api as api
+    from pipy_harness.native.durable.agent_settings import HarnessSettings
+
+    run_wire = Failing(fail_at=(3,))
+    wire = Both(run_wire)
+    path = create_session_store(
+        bucket_of(workspace),
+        "summary",
+        workspace=workspace,
+        profile=profile(tmp_path, wire),
+        tools=registry(tmp_path),
+        tool_stops=True,
+    )
+    other = {"other": ToolRegistration(Keyed(tmp_path, "other"), "fixture.other", "1")}
+
+    def opened(tools):
+        return api.open_durable_product_session(
+            path,
+            workspace=workspace,
+            profile=profile(tmp_path, wire),
+            tools=tools,
+            settings=HarnessSettings(compaction=MANUAL),
+            _require_bound_tools=True,
+        )
+
+    async def exercise():
+        async with await opened(registry(tmp_path)) as product:
+            for turn in ("1", "2", "3"):
+                await product.submit(turn + " " + "x" * 2000)
+                await product.resume()
+            await product.submit("first")
+        async with await opened(other) as product:
+            product._after_failed_run = "keep"
+            await queue(product, "followUp", "f1")
+            await product.resume()
+            await product.compact()
+            await product.resume()
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+    last = run_wire.bodies[-1]
+    users = [m["content"] for m in last["messages"] if m["role"] == "user"]
+    assert users[-1] == "f1"
+    assert [t["function"]["name"] for t in last.get("tools", [])] == ["other"]

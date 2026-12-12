@@ -260,8 +260,9 @@ extensions' and the configured MCP servers' tools and honours `--tools`,
 `--exclude-tools`, `--no-builtin-tools`, `-e`/`-ne`, `--no-mcp`,
 extension flags and the `defaultTools` setting, as ordinary print does
 (see [the ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)).
-A store keeps the catalog it was created with: continuing it with another
-selection or other extensions or MCP servers refuses `tools`.
+Continuing a store with another selection or other extensions or MCP
+servers takes that catalog from the next run on (DE44p); a run a kill
+left unfinished keeps the catalog it started with.
 
 Under `1`, `-c` and non-interactive `-r` whose latest session is a legacy
 tree stop with `legacy_choice_required`: reopen it with `--session` or
@@ -294,8 +295,8 @@ explicit `--input-runtime` is checked as at ordinary startup.
 
 What the binding cannot keep refuses by name with status 2 before any
 session write or provider call (`… is not supported by a durable ordinary
-session yet; …`): `tools` (a store created with another catalog, or by
-`pipy durable start` with tools), `codemode` (under `codemode.mode:
+session yet; …`): `tools` (a store `pipy durable start` created with tools, which has no
+ordinary tool stops), `codemode` (under `codemode.mode:
 "only"`, or for an extension's code-mode tools the built-in
 `tool_search` could load; durable code mode is installed otherwise, see
 [Durable tools](durable-tools.md#durable-code-mode-in-the-hosts-de38c1)),

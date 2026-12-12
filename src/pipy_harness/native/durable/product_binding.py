@@ -161,7 +161,9 @@ def _selection(binding: Tree, workspace: Path) -> AgentProviderRequestSnapshot:
 def _bindings(value: Tree, workspace: Path) -> None:
     """DE43c5: the selection bindings a model change replaced, oldest
     first. Each holds the generations up to ``through`` (its newest task
-    when it was replaced); openers that predate the key refuse the store."""
+    when it was replaced); openers that predate the key refuse the store.
+    A binding a catalog change replaced (DE44p) keeps its own ``tools``
+    (openers that predate that key refuse it); others share the header's."""
     if "bindings" not in value:
         return
     found = value["bindings"]
@@ -169,7 +171,7 @@ def _bindings(value: Tree, workspace: Path) -> None:
         raise DurableProductError("incompatible")
     last = 0
     for binding in found:
-        if type(binding) is not dict or set(binding) != {
+        if type(binding) is not dict or set(binding) - {"tools"} != {
             "through",
             "selection",
             "template",
@@ -180,7 +182,11 @@ def _bindings(value: Tree, workspace: Path) -> None:
             raise DurableProductError("incompatible")
         last = through
         _profile(
-            {**value, "selection": binding["selection"]},
+            {
+                **value,
+                "selection": binding["selection"],
+                "tools": binding.get("tools", value["tools"]),
+            },
             _selection(binding, workspace),
             workspace,
         )

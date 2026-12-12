@@ -250,10 +250,22 @@ def test_the_builtin_tools_are_bound_with_the_ordinary_stops(
     finally:
         storage.close()
     assert stops is not None and stops["value"] == {"budget": 50, "malformed": 3}
-    # The store keeps its tools: continuing it without them refuses.
+    # DE44p: continued without them, the idle store takes the empty
+    # catalog when the terminal opens it (test_ordinary_catalog_drift.py).
     code, err = run(monkeypatch, workspace, "-c", *BASE)
-    assert code == 2 and "Durable command unavailable: tools" in err, err
-    assert len(terminal) == 1
+    assert code == 0, err
+    assert len(terminal) == 2 and terminal[1][0].store == store
+
+    async def header():
+        product = await open_durable_product_session(store, workspace=workspace)
+        try:
+            return product._header()
+        finally:
+            await product.close()
+
+    bound = asyncio.run(asyncio.wait_for(header(), 30))
+    # No run was seeded from the replaced template: none is kept.
+    assert bound["tools"]["tools"] == {} and "bindings" not in bound
 
 
 def test_a_terminal_is_required(tmp_path, workspace, monkeypatch, terminal, wire):
