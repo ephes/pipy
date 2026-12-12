@@ -70,7 +70,7 @@ write, with the supported next action:
 
 | Capability | Refused when |
 | --- | --- |
-| `tools` | a store created with another tool catalog, or by `pipy durable` with tools (no ordinary stops), refuses `Durable command unavailable: tools` |
+| `tools` | a store created by `pipy durable` with tools (no ordinary stops) refuses `Durable command unavailable: tools`; another catalog on an ordinary store is taken at the next run boundary (DE44p) |
 | `codemode` | `codemode.mode: "only"` with code mode selected or activated (durable code mode is installed otherwise, DE38c1), or an extension's code-mode tools the built-in `tool_search` could load (the message names them) |
 | `reaching_tools` | an extension tool that reaches or presents other tools |
 | `deferred_tools` | the selection names a deferred tool (declared from the start) |

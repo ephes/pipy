@@ -64,7 +64,7 @@ def changed_frontier(
     The maintenance admission passes its ``target``: that child's receipt
     counts only once the classifier has found it a supported first winner.
     """
-    if catalog.unchanged:
+    if catalog.covers:
         return
     doc, assistant, _, by_id = round_facts(storage, parent, rows)
     value = doc["value"]

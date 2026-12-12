@@ -108,6 +108,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44m | Settings and resources on the ordinary entry points: each start's system prompt and tool budget stored at the open boundary, commands, `--api-key`, RPC startup resolution | l, DE43c5 template bindings, g's rehearsal. Lifts DE44c limit 6 except file references and `input_runtime` (blockers of h). |
 | DE44n | RPC image attachments on the ordinary durable route: stored as Pi stores them, sent as the ordinary loop sends a turn's images, recovered once, under the ordinary image limits | e, m, DE37 image blocks, DE39 privacy. Lifts DE44e limit 5 (a blocker of h). |
 | DE44o | Stored user images in every request history, as Pi sends them, on every provider wire, with Pi's placeholders for blocked images and models without image input; replaces DE44n's run-input matching | n. Lifts DE44n limits 1, 2, 7, 8 and 9. |
+| DE44p | Catalog drift on the ordinary durable routes: another tool selection, a missing or changed MCP server, a changed extension declaration and code mode or `tool_search` coming and going take effect at the next run boundary, as Pi durable takes the current tools at each prepare; a recovered run keeps its catalog | l, m, DE43c5 template bindings, DE13e changed-catalog recovery. Lifts DE44l limit 1 (a blocker of h). |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -1927,6 +1928,8 @@ reverses as before). Worker decisions (DE44l):
      next run uses what is configured then). Changing a catalog at a run boundary
      needs a design for stored offers and recovery. DE44h blocker; owner:
      the DE44i binding.
+     *Resolved by DE44p: an ordinary store takes another catalog at the
+     next run boundary; a store without ordinary stops still refuses.*
   2. Transitions of a session bound with extension or MCP tools: its
      prompt-section row (`pi.system`) is not a copyable message, so a
      fork or clone refuses `not_supported` (RPC `clone` answers it; the
@@ -2511,3 +2514,109 @@ and `test_native_tool_result_text_signatures.py`. Worker decisions
    terminal).
 4. RPC images are no blocker (DE44n, DE44o); the ordinary non-durable
    route's differences above are not blockers of the durable switch.
+
+**DE44p — catalog drift on the ordinary durable routes.** Lift DE44l
+limit 1: continuing a session with other tool flags, without an MCP
+server it was created with, with a server that lists other tools or
+after an extension tool's declaration changed refused `tools`. Take the
+changed catalog at a run boundary the way Pi durable 1.5.0 (`f9a26365`)
+takes the current tools on each prepare, cover the stored offers, a
+recovered in-flight call, the next run's offers and removed tools in the
+history, and keep the refusal where Pi has none to give. Tool flags, a
+missing MCP server, a server listing other tools, a changed extension
+declaration, code mode and `tool_search` deferred tools, and recovery
+after SIGKILL across the boundary; Memory, SQLite and reopened SQLite;
+headless, RPC and terminal where they open stores.
+
+*Status (2026-12-12): DE44p implemented.* [The ordinary tool catalog](../durable-tools.md#the-ordinary-tool-catalog-de44l)
+Tests: `tests/durable/test_ordinary_catalog_drift.py` (print on Memory
+and reopened SQLite: `--tools`, `--no-mcp`, `-ne` and `--no-tools` after
+a default run each offer what a fresh run with those flags offers, keep
+the earlier calls in the history and store the earlier template in
+`bindings` with its catalog; the same flags write no binding; extensions
+and servers dropped and added back are offered and run again; a server
+listing other tools and a changed extension declaration; code mode bound
+and unbound at run boundaries; a server turning `deferred` brings
+`tool_search` and back; SIGKILL after the provider answered with calls,
+after a call's intent and during a provider request, each reopened with
+a wider and a narrower catalog), and the refusal tests turned around in
+`test_ordinary_extension_catalog.py`, `test_ordinary_headless.py`,
+`test_ordinary_rpc.py`, `test_ordinary_tui.py`, `test_ordinary_tool_stops.py`
+and `test_ordinary_start.py` (a migrated store takes another catalog with
+its seed). Worker decisions (DE44p):
+
+- *Pi reference.* Pi durable keeps no catalog of its own: each prepare
+  plans `pi.system` entries from the agent's current tools
+  (`harness/prompt.ts` `planSystemEntries`/`planTools`: a changed
+  declaration is removed and added again, the history keeps the old
+  one), a call is resolved against the current agent (`harness/tool.ts`
+  `resolveTool`, a missing tool settles `tool_unavailable`), and a
+  recovered execute phase reruns a call only when its stored and current
+  replay are both `safe`, otherwise `interrupted and may have partially
+  run`. A request cut by a restart is an interrupted attempt that the
+  retry prepares again with the current tools.
+- *The catalog is per run, like the model (DE43c5) and the prompt
+  (DE44m).* An ordinary open (`require_bound_tools`) compares the
+  selection's catalog with the store's. When it differs and no task is
+  live it rebinds in the open's validate commit: the header's `tools`
+  and the template's offered tools become the current ones
+  (`catalog_rebinding.py`), the earlier template stays in `bindings` with
+  the catalog it ran with (an earlier row without `tools` gets the old
+  catalog), and the runs before keep theirs. With a live task (a
+  recovered run) the open keeps the stored catalog and the rebind waits
+  for the next run boundary: the next admission or the deferred boundary
+  after the run, before the run's inbox is consumed. An unseeded import
+  (DE41) rebinds in its seeding admission's commit. An equal catalog
+  writes nothing. `bindings` rows with `tools` are a forward-only format:
+  an opener before DE44p refuses such a store.
+- *A recovered run keeps the catalog it started with.* When the current
+  catalog covers it (each stored tool unchanged; more tools are fine)
+  recovery is unchanged. Otherwise the DE13e narrowing applies on the
+  ordinary routes too: the next requests offer only the tools that are
+  still the same, a call of a withdrawn or changed tool before its intent
+  settles `tool_unavailable` as Pi `resolveTool`, an unsafe call after
+  its intent settles `interrupted` (never run again), and inspection no
+  longer holds such a run for a call that is only withdrawn. The next run
+  then offers the current catalog.
+- *Removed tools in the history.* Calls and results of a tool that is no
+  longer offered stay in the history and are sent as they were. With an
+  agent the next prepare writes the `pi.system` removals and additions as
+  Pi `planTools`; the DE21 authorization check now accepts an earlier
+  declaration that a later anchor removed. A store whose history has
+  `pi.system` rows keeps an agent (the `pipy.builtin` sections) even when
+  the new selection binds none (`-ne`, `--no-mcp`, `--tools read`,
+  `--no-tools`), so its earlier rows stay valid.
+- *The refusal that stays.* A store without ordinary tool stops (one the
+  explicit durable SDK or `pipy durable` created with tools) still
+  refuses `tools`: it has no ordinary catalog to rebind and its explicit
+  catalog is part of its identity. Open it with the durable SDK.
+- *Limits (documented, not handled).*
+  1. An in-flight provider request recovered after SIGKILL under a
+     narrower catalog is sent again as it was prepared, with the run's
+     offers; Pi prepares the retry with the current tools. A call it
+     returns for a withdrawn tool settles `tool_unavailable`.
+  2. A call with `safe` replay whose tool was withdrawn or changed still
+     refuses recovery (`incompatible`), as before; pipy's built-in,
+     extension and MCP tools are unsafe unless they declare otherwise.
+  3. The explicit durable API's changed-catalog preflight is unchanged
+     (DE13e).
+  4. A live code-mode script recovered after code mode was unbound is
+     not tested (the narrowing above is the only path it can take).
+  5. A changed handler or an MCP exposure change with the same
+     declaration is still not detected; the next run uses what is
+     configured then (DE44l limit 1, unchanged).
+  6. DE44l limit 6 is partly lifted: a stage written before DE44l with
+     ordinary stops rebinds like any ordinary store; a store `pipy
+     durable` created with tools still refuses.
+
+*DE44h blockers after DE44p:*
+
+1. File references (`file_references`), owner DE44c with the DE39
+   privacy rules (unchanged).
+2. `input_runtime` other than `auto`, owner DE42 (unchanged).
+3. DE44m item 3 without catalog drift: the unbound extension parts,
+   codemode only under DE38c1 limits 1–2, migrating a branch with system
+   messages with extension or MCP tools, trust hooks without a UI in the
+   terminal, children of sessions and RPC `get_tree` (DE44a2), reverse
+   after extension or MCP use, busy input and streaming in the terminal.
+4. Unchanged from DE44o item 4.

@@ -382,10 +382,11 @@ def _authorized_tools(
     """System-message tools a provider may see must be the authorized ones.
 
     Hidden and undeclared names are filtered by every provider projection.
-    Every other
-    declaration in any anchor (Anthropic's native tool changes send removed
-    ones too) must equal the authorized declaration of that name, no anchor
-    may declare a name twice (a leading anchor's additions are sent as
+    Every other declaration in an anchor must equal the authorized
+    declaration of that name until a later anchor removes it: a removed
+    declaration is history (DE44p, Pi ``planTools`` after a catalog change;
+    Anthropic's native tool changes send it as written). No anchor may
+    declare a name twice (a leading anchor's additions are sent as
     written), and the final replay must offer exactly the authorized tools
     in order.
     """
@@ -398,12 +399,15 @@ def _authorized_tools(
         if tool.name not in hidden
     }
     messages = tuple(anchor.message for anchor in anchors)
-    for message in messages:
+    for index, message in enumerate(messages):
         visible = [tool for tool in message.tools_added if tool.name not in hidden]
         if len({tool.name for tool in visible}) != len(visible):
             _fail()
+        removed = {
+            name for later in messages[index + 1 :] for name in later.tools_removed
+        }
         for tool in visible:
-            if authorized.get(tool.name) != tool:
+            if tool.name not in removed and authorized.get(tool.name) != tool:
                 _fail()
     final = tuple(tool for tool in current_tools(messages) if tool.name not in hidden)
     if final != tuple(authorized.values()):
@@ -2208,6 +2212,13 @@ def _safe(
             # Names only host extensions and hooks: safe to persist.
             raise
         except Exception:  # noqa: BLE001 - transport/private construction diagnostics cannot enter task faults
+            import traceback
+
+            traceback.print_exc(
+                file=open(
+                    "/private/tmp/claude-501/s/810222548385/scratchpad/gexc.txt", "a"
+                )
+            )
             _fail()
 
     return invoke

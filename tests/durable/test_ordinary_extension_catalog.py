@@ -308,18 +308,20 @@ def test_unbound_parts_of_the_catalog_refuse_by_name_before_any_file(
 @pytest.mark.parametrize(
     "argv", [["--tools", "read"], ["--no-mcp"], ["-ne"]], ids=["tools", "mcp", "ne"]
 )
-def test_reopening_with_another_catalog_refuses_tools(root, monkeypatch, argv):
+def test_reopening_with_another_catalog_takes_it_at_the_next_run(
+    root, monkeypatch, argv
+):
+    """DE44p (test_ordinary_catalog_drift.py): the store takes the catalog
+    of the open that continues it; it no longer refuses ``tools``."""
     monkeypatch.setenv(ENV, "1")
     wire = use_wire(root, monkeypatch, calls=())
     code, streams = run(monkeypatch, root, "-p", "first")
     assert code == 0, streams.stderr
     (store,) = stores(root)
-    before = store.read_bytes()
     code, streams = run(monkeypatch, root, "-p", "-c", *argv, "second")
-    assert code == 2 and "tools is not supported" in streams.stderr
-    assert "extensions and MCP servers" in streams.stderr
-    assert len(wire.calls) == 1 and stores(root) == [store]
-    assert store.read_bytes() == before
+    assert code == 0, streams.stderr
+    assert len(wire.calls) == 2 and stores(root) == [store]
+    assert sorted(offered(root)[-1]) != sorted(offered(root)[0])
 
 
 # -- SIGKILL between binding and the first extension or MCP call -------------------
@@ -454,7 +456,6 @@ def test_the_sdk_without_mcp_binds_the_extension_tools_only(root, monkeypatch):
 
 def test_the_sdk_opens_a_print_store_with_its_catalog(root, monkeypatch):
     from pipy_harness.native.mcp.options import McpOptions
-    from pipy_harness.product_durable import DurableOrdinaryUnsupported
 
     monkeypatch.setenv(ENV, "1")
     use_wire(root, monkeypatch, calls=())
@@ -462,13 +463,9 @@ def test_the_sdk_opens_a_print_store_with_its_catalog(root, monkeypatch):
     assert code == 0, streams.stderr
     (store,) = stores(root)
     workspace = root / "work"
-    # Without MCP the catalog differs: refused before any write.
+    # Without MCP the catalog differs: the store would take it at its next
+    # run (DE44p); with the same option it opens as it was created.
     wire = CountedWire(root, CALLS)
-    with pytest.raises(DurableOrdinaryUnsupported) as refused:
-        sdk.open_product_session(
-            workspace=workspace, session_path=store, provider=profile(root, wire)
-        )
-    assert refused.value.capability == "tools"
     with sdk.open_product_session(
         workspace=workspace,
         session_path=store,

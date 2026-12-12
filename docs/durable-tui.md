@@ -253,8 +253,10 @@ between them), the start stops with `stale` before the picker appears.
 A chosen row is opened only as it was listed: a different kind or route
 generation refuses `stale`, a session that is gone `not_found` and one
 replaced by another identity `replaced`. Running `-r` again lists afresh. A
-store created with model tools refuses `tools` when it opens
-(`pipy: durable session unavailable: tools`, exit code 1). A typed prompt
+store `pipy durable` created with model tools (no ordinary stops) refuses
+`tools` when it opens (`pipy: durable session unavailable: tools`, exit
+code 1); another tool selection on an ordinary store is taken at the next
+run boundary (DE44p). A typed prompt
 with a file reference, or a `/name` or `!` line that no built-in, skill or
 prompt template claims, shows a notice and is not sent. Settings and
 resources (DE44m) resolve as in the ordinary terminal: the start's system

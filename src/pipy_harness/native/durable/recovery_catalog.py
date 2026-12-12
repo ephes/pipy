@@ -77,6 +77,18 @@ class RecoveryCatalog:
     def unchanged(self) -> bool:
         return OwnedJson(cast(Tree, self.identity.thaw())["tools"]) == self.current
 
+    @property
+    def covers(self) -> bool:
+        """Whether the current catalog has every saved tool as saved (it may
+        have more): a run bound to the saved catalog recovers unchanged."""
+        saved = cast(Tree, self.identity.thaw())["tools"]
+        current = cast(Tree, self.current.thaw())
+        return saved["workspace"] == current["workspace"] and all(
+            name in current["tools"]
+            and OwnedJson(row) == OwnedJson(current["tools"][name])
+            for name, row in saved["tools"].items()
+        )
+
     def validate(self, actual: object, cid: int) -> Tree:
         if OwnedJson(_identity(actual)) != self.identity:
             refuse()
@@ -124,7 +136,7 @@ class RecoveryCatalog:
                 chosen.append(offered)
         # The normal path keeps the actual saved snapshot and members. This
         # comparison form never becomes a replacement persisted declaration.
-        if self.unchanged:
+        if self.covers:
             return snapshot
         names = tuple(tool.name for tool in chosen)
         hidden = tuple(

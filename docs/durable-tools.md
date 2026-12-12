@@ -849,19 +849,36 @@ pipy -p -c --native-provider openai-codex --native-model gpt-6.1-sol 'Again'
 pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1-sol 'Only these'
 ```
 
-- **The catalog belongs to the store.** It is bound in the store's
-  creation commit (DE44i) and every open checks it: continuing a session
-  with another selection, without an MCP server or extension tool it was
-  created with, or after a tool's declaration changed refuses `tools`
-  before any write. Start a new session, or continue it with the flags it
-  was created with. What the check compares is each tool's name,
-  declaration and implementation revision (DE24e2a): a changed extension
-  handler with the same declaration, or an MCP tool that changes from
-  `direct` to `deferred` while `tool_search` stays bound, is not detected
-  and the next run uses what is configured then.
+- **The catalog is per run (DE44p).** It is bound in the store's
+  creation commit (DE44i) and every open compares it with the
+  invocation's selection. Another selection, a missing MCP server or
+  extension, a server that lists other tools or a changed declaration
+  takes effect at the next run boundary, as Pi durable takes the current
+  tools at each prepare: an open with no live task rebinds the store's
+  catalog and offered tools in its first commit; with a recovered run in
+  progress the run keeps its catalog and the next run (the next prompt,
+  or the queued input after the run) takes the new one. The earlier
+  template stays in `bindings` with the catalog it ran with; an equal
+  catalog writes nothing. Calls and results of a tool no longer offered
+  stay in the history; with an agent the next request carries the
+  `pi.system` removals and additions as Pi `planTools`. A store whose
+  history has such rows keeps the `pipy.builtin` agent even when the new
+  selection binds no extension or MCP tool. What is compared is each
+  tool's name, declaration and implementation revision (DE24e2a): a
+  changed extension handler with the same declaration, or an MCP tool
+  that changes from `direct` to `deferred` while `tool_search` stays
+  bound, is not detected and the next run uses what is configured then.
+  A store without ordinary tool stops (created by the explicit durable
+  SDK or `pipy durable` with tools) still refuses `tools`.
 - **Recovery.** A kill before an extension or MCP call starts, or after
-  its result is committed, is recovered by the next open with the same
-  catalog without running the call again. Extension and MCP tools are
+  its result is committed, is recovered by the next open without running
+  the call again. The recovered run keeps the catalog it started with:
+  under a catalog that still has each of its tools unchanged (more tools
+  are fine) nothing differs; under a narrower one its next requests offer
+  only the unchanged tools, a call of a withdrawn tool that had not
+  started settles `tool_unavailable` (Pi `resolveTool`), and a provider
+  request cut by the kill is sent again as prepared (Pi prepares the
+  retry with the current tools). Extension and MCP tools are
   unsafe unless they declare otherwise, so a kill after a call's intent
   and before its result is committed settles that call `interrupted` with
   an uncertain result (it may or may not have run), as for any unsafe tool
@@ -896,8 +913,7 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   prompt-template commands expand since DE44m); extension providers, renderers and messages are
   not bound. A session bound with extension or MCP tools does not fork or
   clone (its prompt-section row is not copied) and, migrated, does not
-  reverse (the export proof refuses the agent's system row). A catalog
-  cannot change at a run boundary. When the workspace has protected
+  reverse (the export proof refuses the agent's system row). When the workspace has protected
   resources, the global extensions are activated twice (once for the
   `project_trust` decision, then disposed, once for the binding); the
   terminal runs `project_trust` hooks without a UI, as it resolves trust
@@ -909,7 +925,11 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
 Tests: `tests/durable/test_ordinary_extension_catalog.py` (print, JSON,
 RPC and the SDK on Memory and SQLite, every selection flag, reopen and
 refusals, SIGKILL between binding and the first call and between the
-calls and the answer) and `test_adoption_rehearsal.py` (one built-in, one
+calls and the answer), `test_ordinary_catalog_drift.py` (DE44p: each
+selection flag, servers and extensions dropped and added back, a changed
+server and declaration, code mode and `tool_search` at run boundaries,
+SIGKILL across the boundary under a wider and a narrower catalog) and
+`test_adoption_rehearsal.py` (one built-in, one
 extension and one MCP call per mode on the fresh and migrated paths).
 
 ## Round controls (DE25b2)

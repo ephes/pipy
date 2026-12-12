@@ -68,9 +68,40 @@ def matches(
             # Settles ``tool_unavailable`` without running or resolving a
             # registration (U46), so nothing holds it (DE44i).
             return not snapshot.authorizes(call.tool_name)
-        _registration(row, call, snapshot, support)
+        _model_call(storage, row, call, snapshot, support, current)
         return True
     return None
+
+
+def _model_call(
+    storage: Storage,
+    row: Tree,
+    call: Any,
+    snapshot: AgentProviderRequestSnapshot,
+    support: InspectionSupport,
+    current: Tree,
+) -> None:
+    """Refuse a model-issued call this support cannot run as offered."""
+    if not _narrowed(storage, row, current):
+        _registration(row, call, snapshot, support)
+
+
+def _narrowed(storage: Storage, row: Tree, current: Tree) -> bool:
+    """Whether ``row`` is a pre-intent call under a catalog ``current``
+    that lacks or changed a tool of the product store's (DE44p): it runs
+    its tool as offered or settles ``tool_unavailable``, so nothing holds
+    it (``False`` outside a product store)."""
+    if row["state"]["checkpoint"]["phase"] != "call":
+        return False
+    from .product_binding import stored_header
+    from .product_values import DurableProductError
+    from .recovery_catalog import RecoveryCatalog
+
+    try:
+        header = stored_header(storage)
+        return not RecoveryCatalog.capture(header, current).covers  # type: ignore[arg-type]
+    except (DurableProductError, ValueError, TypeError, KeyError):
+        return False
 
 
 def _generation(row: Tree, current: Tree) -> bool:

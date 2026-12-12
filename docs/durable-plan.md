@@ -369,6 +369,11 @@ between admission and the provider call. DE44o: as Pi, every request whose
 history holds the message sends its images, on every provider wire, with
 Pi's placeholders for blocked images and models without image input.
 [Images on the durable RPC](durable-rpc.md#images-de44n)
+DE44p: another tool selection, a missing or changed MCP server or a
+changed extension declaration no longer refuses `tools` on the ordinary
+routes; the catalog is taken at the next run boundary as Pi takes the
+current tools, and a recovered run keeps its own.
+[The ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

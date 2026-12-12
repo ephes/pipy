@@ -874,10 +874,12 @@ def test_print_and_json_run_the_builtin_tools(tmp_path, workspace, monkeypatch):
     types = [line["type"] for line in streams.lines()]
     assert "tool_execution_start" in types and "tool_execution_end" in types
     assert stores(tmp_path) == [store]
-    # The store keeps its tools: continuing it without them refuses.
+    # DE44p: continued without them, the store takes the empty catalog at
+    # its next run (test_ordinary_catalog_drift.py).
     code, streams = run(monkeypatch, workspace, "-p", "-c", *BASE, "more")
-    assert code == 2 and "tools is not supported" in streams.stderr
-    assert len(wire.calls) == 4
+    assert code == 0, streams.stderr
+    assert len(wire.calls) == 5 and not wire.calls[4][1]["body"].get("tools")
+    assert stores(tmp_path) == [store]
 
 
 @pytest.mark.parametrize("no_skills", [False, True])

@@ -840,16 +840,18 @@ def test_the_ordinary_rpc_runs_the_builtin_tools(tmp_path, monkeypatch, flags):
     offered = sorted(t["function"]["name"] for t in wire.calls[0][1]["body"]["tools"])
     assert offered == sorted(["bash", "edit", "find", "grep", "ls", "read", "write"])
     if not flags:
-        # The store keeps its tools: reopening it without them refuses.
-        errors = io.StringIO()
-        code = rpc_durable.run_if_durable(
-            parse(tmp_path, *BASE, "-c"),
-            None,
-            stdin=io.StringIO(""),
-            stdout_buffer=io.BytesIO(),
-            error_stream=errors,
-        )
-        assert code == 1 and "Durable command unavailable: tools" in errors.getvalue()
+        # DE44p: reopened without them, the store takes the empty catalog
+        # at its next run (test_ordinary_catalog_drift.py).
+        wire.rounds = [()]
+        rpc = Ordinary(tmp_path, *BASE, "-c")
+        try:
+            assert ask(rpc, {"id": "q", "type": "prompt", "message": "again"})[
+                "success"
+            ]
+            rpc.until(ends(1))
+        finally:
+            assert rpc.close() == 0
+        assert not wire.calls[-1][1]["body"].get("tools")
 
 
 def killed_tool(root: Path, cut: str) -> None:

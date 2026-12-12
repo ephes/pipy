@@ -1680,3 +1680,43 @@ def test_a_published_model_change_leaves_no_stale_pending_start(tmp_path):
     body = wire.calls[0][1]["body"]
     systems = [m["content"] for m in body["messages"] if m["role"] == "system"]
     assert systems == ["Model B."] and body["model"] == "gpt-other"
+
+
+def test_a_migrated_store_takes_another_catalog_with_its_seed(
+    tmp_path, workspace, monkeypatch, wire
+):
+    """DE44p: a migrated store staged without tools continued with the
+    built-ins takes them in its seeding admission's commit (an imported
+    store's first write is its seed); it reverses as before."""
+    from test_legacy_seed import migrate
+
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import AgentAssistantMessage
+    from pipy_harness.native.session_migration import reverse_migration
+    from pipy_harness.native.session_tree import MessageEntry, NativeSessionTree
+
+    monkeypatch.setenv(ENV, "1")
+    tree = NativeSessionTree.create(workspace)
+    tree.append_message(AgentUserMessage(ProductContent("legacy question")))
+    tree.append_message(AgentAssistantMessage(ProductContent("legacy answer")))
+    tree.close_writer()
+    assert tree.path is not None
+    (tmp_path / "stores").mkdir(mode=0o700)
+    store = migrate(tmp_path, tree.path, workspace)
+    assert header(store, workspace)["tools"]["tools"] == {}
+    code, streams = run(
+        monkeypatch, workspace, "-p", "--session", str(tree.path), "-ne", "after"
+    )
+    assert (code, streams.stdout) == (0, "done\n"), streams.stderr
+    offered = sorted(t["function"]["name"] for t in wire.calls[0][1]["body"]["tools"])
+    assert offered == ["bash", "edit", "find", "grep", "ls", "read", "write"]
+    value = header(store, workspace)
+    assert sorted(value["tools"]["tools"]) == offered and "bindings" not in value
+    reverse_migration(tree.path, store, workspace=workspace)
+    reopened = NativeSessionTree.open(tree.path, persist=False)
+    texts = [
+        cast(Any, e.message).content.value
+        for e in reopened.get_branch()
+        if isinstance(e, MessageEntry)
+    ]
+    assert texts == ["legacy question", "legacy answer", "after", "done"]

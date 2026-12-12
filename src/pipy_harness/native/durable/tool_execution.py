@@ -604,23 +604,39 @@ class _Tool:
             # ``resolveTool``, DE24e1).
             await self._unavailable(runtime, previous, record, hooks, model.call)
             return
-        if nested:
-            if registration is None or not registration.supported:
-                await self._unavailable(runtime, previous, record, hooks, model.call)
-                return
-        elif (
+        if self._not_found(model, registration, nested):
+            await self._unavailable(runtime, previous, record, hooks, model.call)
+            return
+        if not nested and (
             registration is None
             or not registration.supported
             or model.snapshot.request.cwd != self.workspace
         ):
             await self.block(runtime, previous, None, "incompatible", record["input"])
             return
+        # A nested call without one settled above.
+        assert registration is not None
         if not nested and not self._offered(model, registration):
             await self.block(runtime, previous, None, "incompatible", record["input"])
             return
         await self._prepared(
             record, runtime, context, previous, model, registration, hooks
         )
+
+    def _not_found(
+        self, model: Any, registration: _Registration | None, nested: bool
+    ) -> bool:
+        """Whether the call settles ``tool_unavailable``: a nested call with
+        nothing supported to run, or a model-issued call whose tool the
+        product catalog withdrew since its run was bound (DE44p: the current
+        catalog does not cover the run's and nothing runs the tool as it was
+        offered; Pi ``resolveTool`` finds none)."""
+        missing = registration is None or not registration.supported
+        if nested:
+            return missing
+        if self.catalog is None or self.catalog.covers:
+            return False
+        return missing or not self._offered(model, cast(_Registration, registration))
 
     def _offered(self, model: Any, registration: _Registration) -> bool:
         offered = next(
@@ -844,7 +860,7 @@ class _Tool:
             # valid receipt still wins unchanged.
             cut_off = limited and decision.disposition in ("replay", "interrupted")
             if decision.disposition == "replay" and not cut_off:
-                if self.catalog is not None and not self.catalog.unchanged:
+                if self.catalog is not None and not self.catalog.covers:
                     refuse()
                 replay.append(model.call)
                 return None

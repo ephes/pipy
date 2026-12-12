@@ -399,8 +399,10 @@ def test_an_explicit_store_with_tools_refuses_the_ordinary_open(tmp_path, worksp
     assert wire.calls == []
 
 
-def test_an_ordinary_store_refuses_another_tool_set(tmp_path, workspace):
-    wire = Script()
+def test_an_ordinary_store_takes_another_tool_set(tmp_path, workspace):
+    """DE44p: an ordinary store opened with another tool set takes it at its
+    next run (test_ordinary_catalog_drift.py); the stops stay."""
+    wire = Script(())
     path = create_session_store(
         bucket_of(workspace),
         "stops",
@@ -409,19 +411,21 @@ def test_an_ordinary_store_refuses_another_tool_set(tmp_path, workspace):
         tools=None,
         tool_stops=True,
     )
-    with pytest.raises(sdk.DurableOrdinaryUnsupported) as refused:
-        sdk.open_product_session(
-            workspace=workspace,
-            session_path=path,
-            provider=profile(tmp_path, wire),
-            tools={},
-        )
-    assert refused.value.capability == "tools"
-    # The tools it was created with open it.
+    with sdk.open_product_session(
+        workspace=workspace,
+        session_path=path,
+        provider=profile(tmp_path, wire),
+        tools={},
+    ) as session:
+        session.submit("hi")
+    assert not wire.calls[0][1]["body"].get("tools")
+    # The tools it was created with are bound again at the next run.
+    wire.rounds = [()]
     with sdk.open_product_session(
         workspace=workspace, session_path=path, provider=profile(tmp_path, wire)
     ) as session:
-        assert session.snapshot().messages == ()
+        session.submit("again")
+    assert len(wire.calls[1][1]["body"]["tools"]) == 7
 
 
 def test_plain_tool_ports_still_refuse(tmp_path, workspace):
