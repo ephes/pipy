@@ -167,7 +167,7 @@
     "src/pipy_harness/native/durable/env/types.py": "c1aa581beba5392091f644d823eff5c13cc976105e88eff6d47aa4dae45d4681",
     "src/pipy_harness/native/durable/call_env.py": "f8c13b76baead29b0b3299ca9cf8ba6f51b20ae6eafabb0e6119870e3000852e",
     "src/pipy_harness/native/durable/execution_support.py": "2c9ea609c83faf61f04050a6b575e01dd9b059b17322421ed1b247dbde5595df",
-    "src/pipy_harness/native/durable/generation.py": "18071f25c6b4f8b6f8d45ac5ae51f3c55577845aa080e9d4e60eaa165bf773f7",
+    "src/pipy_harness/native/durable/generation.py": "4799def9391dd995f20cbda12a388e3a2caa611412f9d28177aa618cd6f32530",
     "src/pipy_harness/native/durable/generation_backoff.py": "decb96858b95a59ec34120f8d4c4233b50f920dd078e35ec4ccb5af641de9323",
     "src/pipy_harness/native/durable/generation_tasks.py": "2ea20e3d6566a259056ba5182484780194b7bd441674335cb82d6719bed2bb6c",
     "src/pipy_harness/native/durable/generation_transport.py": "06cabf9beb0620a6407ea3c24f7b1ab16b40e87b5d58942a5a29b248a6340c6f",
@@ -699,7 +699,8 @@
     "src/pipy_harness/durable_rpc_tree.py": "3b5eb5fac1e49898483885fffecd7f29cc26cc92e93374464aecbaf35f9c239f",
     "src/pipy_harness/native/durable/input_references.py": "9cdfb1e58c340ee33eb6974264453d70fcbc9fca22e6a549d5ddf31cba8a17f4",
     "src/pipy_harness/ordinary_hooks.py": "6b25769760074f8b373ec066f4bff870ce1de56353435200d26bf4f31ec715ac",
-    "src/pipy_harness/ordinary_events.py": "80b9ecbc0bcbef5c6a35691b1247d032c6e399415aaa7fb070233e2fe19f903b"
+    "src/pipy_harness/ordinary_events.py": "80b9ecbc0bcbef5c6a35691b1247d032c6e399415aaa7fb070233e2fe19f903b",
+    "src/pipy_harness/native/durable/generation_context.py": "aa4fd039b8c19cca318fb247ac8bec6f4aaea9f7d1deb4ce78b3793b288a8538"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

@@ -3,7 +3,7 @@
   "phase": "completed-projection-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "tools": "3dd92f8ced4e4b718c95bb786862800ed91632a81ea7c1117f1307a70ffb9211"
+    "tools": "cfca2ceb62419609c5aa1cd5c48532a659d9f3cc48664cd5d3edd887671de3dd"
   },
   "closure": {
     "CHANGELOG.md": "fbcee2c1674d62b8a787cbf3a9ecd2a6e08f0c09e4b71001b7a4c159e0282300",
@@ -175,7 +175,7 @@
     "src/pipy_harness/native/durable/env/__init__.py": "e1f995c35d77f403c514bcf602689ba93ff3fb25209fdfafbfb50a4edb7fdb98",
     "src/pipy_harness/native/durable/env/line_scan.py": "94c3422c5982b36d5480cfb69ff76b5de2ada1fdf00d8574af459c9155e29012",
     "src/pipy_harness/native/durable/execution_support.py": "2c9ea609c83faf61f04050a6b575e01dd9b059b17322421ed1b247dbde5595df",
-    "src/pipy_harness/native/durable/generation.py": "18071f25c6b4f8b6f8d45ac5ae51f3c55577845aa080e9d4e60eaa165bf773f7",
+    "src/pipy_harness/native/durable/generation.py": "4799def9391dd995f20cbda12a388e3a2caa611412f9d28177aa618cd6f32530",
     "src/pipy_harness/native/durable/generation_tasks.py": "2ea20e3d6566a259056ba5182484780194b7bd441674335cb82d6719bed2bb6c",
     "src/pipy_harness/native/durable/generation_transport.py": "06cabf9beb0620a6407ea3c24f7b1ab16b40e87b5d58942a5a29b248a6340c6f",
     "src/pipy_harness/native/durable/inspection.py": "9e0537f244b3e615f9d15f2de574070bc95cf8715aa2b1eebef2a80fd4ba2e54",
@@ -764,7 +764,8 @@
     "src/pipy_harness/native/durable/input_references.py": "9cdfb1e58c340ee33eb6974264453d70fcbc9fca22e6a549d5ddf31cba8a17f4",
     "src/pipy_harness/durable_line.py": "6d0828cebe5e9e497dca88137127a62749bde0d57b902d67e6394bdb45e595d9",
     "src/pipy_harness/ordinary_hooks.py": "6b25769760074f8b373ec066f4bff870ce1de56353435200d26bf4f31ec715ac",
-    "src/pipy_harness/ordinary_events.py": "80b9ecbc0bcbef5c6a35691b1247d032c6e399415aaa7fb070233e2fe19f903b"
+    "src/pipy_harness/ordinary_events.py": "80b9ecbc0bcbef5c6a35691b1247d032c6e399415aaa7fb070233e2fe19f903b",
+    "src/pipy_harness/native/durable/generation_context.py": "aa4fd039b8c19cca318fb247ac8bec6f4aaea9f7d1deb4ce78b3793b288a8538"
   },
   "reference_sources": {
     "packages/ai/src/api/anthropic-messages.ts": "f1348f1919aa9c4d2ed69767e4f64727e29df0455e8998a7da55773197fce48b",
