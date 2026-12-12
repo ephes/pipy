@@ -39,7 +39,6 @@ from pipy_harness.native.agent.messages import (
 )
 from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
 from pipy_harness.native.durable.canonical_codec import decode_canonical
-from pipy_harness.native.durable.catalog_rebinding import earlier_declarations
 from pipy_harness.native.durable.codec import OwnedJson
 from pipy_harness.native.durable.generation import (
     GenerationError,
@@ -58,7 +57,6 @@ from pipy_harness.native.durable.storage import (
     SubmissionQuery,
     TaskQuery,
 )
-from pipy_harness.native.durable.tool_values import DurableToolError
 from pipy_harness.native.legacy_seed import (
     PROBE,
     SeedRefused,
@@ -344,11 +342,12 @@ def _prove(
         }
     )
     try:
-        # A declaration a later row removes may be one an earlier binding
-        # authorized, as for generation (DE44p, DE44r).
-        historical = earlier_declarations(value)
-        durable = context_request(template.request, (*rows, probe), historical)
-    except (GenerationError, DurableToolError):
+        # DE44r: no declarations of earlier bindings. The agent's request
+        # hides a declaration the catalog no longer offers
+        # (``generation_agent.project_history``); the native tree keeps it
+        # and its removal, which a provider with native tool changes sends.
+        durable = context_request(template.request, (*rows, probe))
+    except GenerationError:
         raise ExportRefused(DIFFERENT) from None
     # The durable request keeps structured content the native form leaves
     # out (``_native``); no provider is sent it.

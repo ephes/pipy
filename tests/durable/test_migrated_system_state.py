@@ -428,9 +428,17 @@ def test_a_tool_the_branch_removed_and_the_catalog_offers_again(root, monkeypatc
     assert wire_view(sent) == wire_view(expected)
 
 
-def test_reverse_after_tools_were_removed_from_the_store(root, monkeypatch):
-    """An imported declaration a later catalog dropped: the export proof
-    authorizes it from the binding that offered it, as generation does."""
+def test_reverse_after_tools_were_removed_from_the_store(root, monkeypatch, capsys):
+    """An imported declaration a later catalog dropped: the agent's request
+    hides it (``project_history``), the native tree would keep it and its
+    removal, which a provider with native tool changes sends, so reverse
+    refuses. With the tools back the declarations are authorized again
+    and reverse completes."""
+    config = root / "PIPY_CONFIG_HOME"
+    saved = {
+        name: (config / name).read_bytes()
+        for name in ("extensions/greet.py", "mcp.json")
+    }
     path = new_tree(root)
     ordinary_turn(root, path, "hello")
     assert migrate(root, "stage") == 0
@@ -438,6 +446,14 @@ def test_reverse_after_tools_were_removed_from_the_store(root, monkeypatch):
     durable_turn(root, path, "first", monkeypatch)
     drop_tools(root)
     durable_turn(root, path, "second", monkeypatch)
+    capsys.readouterr()
+    assert migrate(root, "reverse") == 1
+    assert "another request" in capsys.readouterr().err
+    route = read_route(IDENTITY)
+    assert route is not None and route.store == "sqlite"
+    for name, data in saved.items():
+        (config / name).write_bytes(data)
+    durable_turn(root, path, "third", monkeypatch)
     assert migrate(root, "reverse") == 0
     route = read_route(IDENTITY)
     assert route is not None and route.store == "jsonl"

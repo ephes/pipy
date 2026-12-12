@@ -1943,7 +1943,7 @@ reverses as before). Worker decisions (DE44l):
      request`) and the store stays selected. Exporting the row as the
      tree's system prompt, or dropping it with a proven equivalence, is a
      design decision. DE44h blocker; owner: the DE41 reverse export.
-     *Resolved by DE44r for branches with the ordinary system state:
+     *Partly resolved by DE44r, for branches with the ordinary system state:
      the export carries the agent's rows as native system messages where
      their entries stand, and the unchanged proof holds. A branch written
      before system messages still refuses (DE44r limit 5).*
@@ -2696,7 +2696,7 @@ ordinary loop's, refuse what cannot be adopted by name. Memory, SQLite
 and reopened SQLite; SIGKILL during stage, activation and reverse leaves
 the previous route selected.
 
-*Status (2026-12-12): DE44r implemented.* [Imported system state](../durable-legacy-migration.md#imported-system-state-de44r)
+*Status (2026-12-12): DE44r implemented; limit 3 lifted for branches with the ordinary system state only (limit 5).* [Imported system state](../durable-legacy-migration.md#imported-system-state-de44r)
 Tests: `tests/durable/test_migrated_system_state.py` (the ordinary SDK
 under the legacy policy on a copy of the tree is the oracle: a branch the
 ordinary loop wrote with the extension and the MCP server stages, and the
@@ -2708,8 +2708,8 @@ and the catalog offers again is declared again as the ordinary loop
 does; tools removed from the workspace before the seed or after an
 adopting run are removed by the agent; reverse after one extension and
 one MCP call, then the ordinary loop continues the exported tree with
-the store's last request and declares nothing, also after the store's
-catalog dropped the tools; a branch without system messages refuses
+the store's last request and declares nothing; after the store's catalog
+dropped the tools reverse refuses, with them back it completes; a branch without system messages refuses
 reverse and keeps the store; Memory and SQLite export the agent's rows
 alike; SIGKILL before and after the stage publish and before the
 activation's route rename leaves the tree selected, after that rename
@@ -2764,16 +2764,20 @@ Worker decisions (DE44r):
   `<mcp_servers>` section the stored template lacks. Each row is exported
   as a native system message where its entry stands, and the proof is
   DE41's: the ordinary request on the exported tree equals durable
-  preparation, anchors included, with the declarations earlier bindings
-  authorized (`catalog_rebinding.earlier_declarations`, as generation)
-  and the seed read as its draft (`legacy_seed.seed_draft`; the full
+  preparation, anchors included, every declaration authorized by the
+  current catalog, and the seed read as its draft (`legacy_seed.seed_draft`; the full
   request proof covers it). On a branch with the ordinary system state
   the rows are patches after the imported leading message and the
   positions agree. Review round 1 rejected the first design, which proved
   only that Pi's lead moved the first row's anchor: a model with
   `supportsMidConvoSystemMessages` would be sent the reversed tree's row
   as a later update, and the reverse does not know the model, so a branch
-  written before system messages still refuses. Its sections are the
+  written before system messages still refuses. Round 1 also asked to
+  authorize declarations of earlier bindings in the proof, as generation
+  does; round 2 showed that unsound (the agent's request hides a dropped
+  tool's declarations, `generation_agent.project_history`, the native
+  tree keeps them for providers with native tool changes), so that
+  reverse refuses until a run with the tools back. Its sections are the
   ordinary names, so the ordinary loop on the exported tree declares
   nothing new.
 - *Limits (documented, not handled).*
@@ -2793,7 +2797,9 @@ Worker decisions (DE44r):
      request`: Pi durable leads with the agent's first row, which a
      native record cannot. Lifting it needs the export to re-root the
      branch behind a leading system record (copying the imported
-     entries) or a model-aware proof.
+     entries) or a model-aware proof. Reverse after the workspace
+     dropped a tool the history declares refuses the same way until a
+     run with the tool back (the agent's request hides its declaration).
 
 *DE44h blockers after DE44r:*
 

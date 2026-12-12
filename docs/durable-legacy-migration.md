@@ -590,8 +590,12 @@ Reverse after extension or MCP use exports the agent's `pi.system` rows
 as native system messages where their entries stand, and the export
 proof is unchanged: the ordinary request on the exported tree must equal
 durable preparation of the same entries, system message positions
-included; a declaration a later row removes may be one an earlier
-binding authorized, as for generation (`catalog_rebinding.earlier_declarations`).
+included, and every declaration must be one the store's current catalog
+offers as declared. After the workspace dropped an extension or MCP tool
+the agent's request hides its earlier declaration
+(`generation_agent.project_history`) while the native tree would keep it
+and its removal, which a provider with native tool changes sends: reverse
+refuses then, and completes again once a run with the tools back.
 On a branch with the ordinary system state the agent's rows are patches
 after the imported leading system message, so the positions agree. On a
 branch written before system messages Pi durable leads with the agent's
@@ -608,8 +612,8 @@ changed project instruction file, an unoffered imported declaration and
 its escaped name, a tool the branch removed and the catalog offers
 again, tools removed from the workspace before the seed and after an
 adopting run; reverse after extension and MCP calls, then the ordinary
-loop on the exported tree, also after the store's catalog dropped the
-tools; the refused reverse of a branch without system messages; Memory
+loop on the exported tree; the refused reverse after the store's catalog
+dropped the tools and the completed one after they came back; the refused reverse of a branch without system messages; Memory
 and SQLite exports alike; SIGKILL before and after the stage publish and
 before the activation's route rename leaves the tree selected, after
 that rename the store; SIGKILL after the export rename or before the
@@ -630,7 +634,9 @@ Limits (DE44r):
    the other side of that message; every other provider sends the same
    request.
 3. Reverse after extension or MCP use of a branch written before system
-   messages refuses (the store led with the agent's first row).
+   messages refuses (the store led with the agent's first row), and so
+   does reverse after the workspace dropped a tool the history declares
+   (the agent's request hides its declaration).
 
 ## Not yet available
 
