@@ -27,11 +27,17 @@ route (prompt flags, skills, prompt templates, themes, ``--tool-budget``,
 a typed or initial ``/name`` line that a skill or prompt template claims
 expands as in the ordinary terminal.
 
+The input runtime (DE44w) follows the ordinary rule: ``auto`` on a
+terminal (stdin and stderr) is the durable terminal editor; another
+``--input-runtime`` or no terminal is the line-mode REPL over the same
+session (``durable_line``), after the ordinary startup check of the
+runtime.
+
 What the binding cannot keep refuses by name before any session write
-(:class:`DurableOrdinaryUnsupported`, status 2): a terminal is required,
-``codemode`` under ``codemode.mode`` ``"only"`` (DE38c1) and extensions
-with event hooks (DE44l), ``--input-runtime``, and a positional prompt that is a ``!``
-line, a ``/name`` no skill or template claims, or holds a file reference.
+(:class:`DurableOrdinaryUnsupported`, status 2): ``codemode`` under
+``codemode.mode`` ``"only"`` (DE38c1) and extensions with event hooks
+(DE44l), and a positional prompt that is a ``!`` line or a ``/name`` no
+skill or template claims.
 A typed line that needs file references or an unclaimed command shows a
 notice and is not sent. Limits are
 listed in the DE44 work order.
@@ -45,7 +51,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from pipy_harness import durable_tui, headless_durable
+from pipy_harness import durable_line, durable_tui, headless_durable
 from pipy_harness.native.session_policy import read_durable_default
 from pipy_harness.native.session_selection import (
     Selection,
@@ -78,7 +84,7 @@ def _refuse(capability: str, action: str) -> DurableOrdinaryUnsupported:
 
 def _terminal() -> bool:
     """Whether the durable TUI can paint here (stdin and stderr are a
-    terminal); tests replace it."""
+    terminal), else the line mode reads (DE44w); tests replace it."""
     return TerminalUi.is_supported(sys.stdin, sys.stderr)
 
 
@@ -92,38 +98,30 @@ def run_if_durable(
     selection = select_startup(args, durable, sessions_root, stdin_is_tty)
     if selection is None or selection.kind in ("jsonl", "none"):
         return None
-    if not _terminal():
-        raise _refuse(
-            "terminal",
-            "run it on a terminal, or pass the prompt with -p (the durable "
-            "session has no line-mode REPL)",
-        )
-    _refuse_terminal_flags(args)
-    headless_durable._check_tool_budget(args)
     workspace = selection.workspace
     if not workspace.is_dir():
         raise ValueError(f"cwd is not a directory: {workspace}")
     workspace = workspace.resolve()
+    # DE44w: the ordinary startup check of an explicit input runtime, on
+    # the selected session's workspace, before any session write.
+    headless_durable._check_input_runtime(args, workspace)
+    headless_durable._check_tool_budget(args)
     initial = None if args.prompt is None else str(args.prompt)
+    # The ordinary rule (``CodingSession._build_terminal_ui``): the editor
+    # for ``auto`` on a terminal, else the line-mode REPL.
+    editor = args.input_runtime == "auto" and _terminal()
     # DE44u: the startup check (stdin and stdout are terminals) decides, as
     # in the ordinary start, whether the trust question and the
     # ``project_trust`` hooks' dialogs (drawn on stdout) are offered.
     binding, catalog = _binding(args, selection, workspace, initial, stdin_is_tty())
     try:
-        return durable_tui.run_terminal(binding, initial=initial, failure=FAILURE)
+        if editor:
+            return durable_tui.run_terminal(binding, initial=initial, failure=FAILURE)
+        return durable_line.run_line(
+            binding, input_runtime=args.input_runtime, initial=initial, failure=FAILURE
+        )
     finally:
         catalog.close()
-
-
-def _refuse_terminal_flags(args: Any) -> None:
-    """Flags the ordinary TUI honours that the durable session cannot."""
-    if args.input_runtime != "auto":
-        # ``auto`` (the default) selects the terminal editor here.
-        raise _refuse(
-            "input_runtime",
-            "omit --input-runtime or pass auto (the durable session always "
-            "uses the terminal editor)",
-        )
 
 
 def _refuse_initial(

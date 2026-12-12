@@ -114,6 +114,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44s | Busy input and streaming in the ordinary durable terminal: Enter and Alt+Enter queue a steer or follow-up through the product's busy admission (the ordinary RPC's), shown as the ordinary queue; Alt+Up and Escape take the queue back into the editor; the run's streamed partial is drawn live and replaced by the committed rows | e, f, DE43b–g busy controls, DE26 partials. Lifts DE44f limits 3–4 (a blocker of h). |
 | DE44t | File references (`@path`, `@image:`) on every ordinary durable route: a stored, private per-submission provider text sent in every request of the input's run, recovered after SIGKILL, retries and reopen; images through the DE44n/o path | c, m, n, o, DE39 privacy. Lifts the DE44h blocker "file references" (DE44c refusal `file_references`, DE44m blocker item 1). |
 | DE44u | Project trust on the ordinary durable terminal: the ordinary startup question, `project_trust` hooks with the terminal's UI, the same saved decision; the global extensions activated once on every ordinary durable route (the `project_trust` decision's batch finalized by the catalog) | f, l, m. Lifts DE44l limit 8 (trust part) with DE44f limit 5 (a blocker of h). |
+| DE44w | `--input-runtime` other than `auto` under the durable policy: the ordinary rule (the editor for `auto` on a terminal, else the line-mode REPL) selects a line-mode loop over the same durable session, with the ordinary input adapters and line-mode renderer, Ctrl+C aborting a run, resume after SIGKILL | f, s, t, u. Lifts the DE44h blocker "`input_runtime`" (DE44m blocker item 2) and the DE44f non-terminal refusal. |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -990,7 +991,9 @@ decisions (DE44f):
   same because the binding is the same.
 - *Terminal required.* The durable session has no line-mode REPL, so a
   non-terminal interactive start refuses `terminal` (pass `-p`) instead
-  of reading piped prompts differently from the ordinary REPL.
+  of reading piped prompts differently from the ordinary REPL. (Superseded
+  by DE44w: a non-terminal start runs the durable line mode, as the
+  ordinary route runs its line-mode REPL.)
 - *Positional prompt.* Sent as the first typed line after the connect (the
   ordinary TUI seeds it as the first user message); a command or file
   reference in it refuses before any store is created.
@@ -3469,3 +3472,108 @@ reopened SQLite store; the skipped-reference line on `diagnostic_sink`),
 3. File references are no longer a blocker (DE44t), nor are trust hooks
    (DE44u), busy input and streaming (DE44s), imported system state
    (DE44r), children, RPC `get_tree` and catalog drift (DE44p, DE44q).
+
+**DE44w — the line-mode REPL under the durable policy.** Lift the DE44h
+blocker "`input_runtime` other than `auto`" (DE44m blocker item 2, the
+DE44f refusal `input_runtime`). On the ordinary route `--input-runtime`
+(an internal, de-emphasized flag, `docs/parity-plan.md` decision 3)
+selects the line-mode REPL's input adapter: `plain`, `readline`,
+`slash-menu` or `prompt-toolkit`, and `auto` picks the terminal editor
+when stdin and stderr are a terminal (`CodingSession._build_terminal_ui`)
+and otherwise the best line adapter (`native_repl_input_for`, plain for
+piped stdin). The durable terminal had only its editor and refused every
+other value, and refused a start without a terminal (`terminal`).
+
+- *Decision: the ordinary rule, one line loop.* The durable start applies
+  the same rule: the editor for `auto` on a terminal, the line mode
+  otherwise. Mapping `prompt-toolkit` to the editor and `plain` to a loop
+  was not chosen: every explicit value means "no editor, this line
+  adapter" on the ordinary route, and the adapters already exist
+  (`native_repl_input_for`), so one loop serves them all with the
+  ordinary meaning. The explicit runtime is checked first with the
+  ordinary startup check (`validate_native_repl_input_runtime`, on the
+  selected session's workspace), so an editor runtime without a terminal
+  or a missing `prompt_toolkit` refuses with the ordinary status and
+  message before any session write.
+- *Non-terminal stdin.* The ordinary route differs from the former
+  refusal: a non-TTY stdin stays interactive and its lines are prompts
+  (`_select_repl_app_mode`). The durable line mode reads them the same
+  way, so the `terminal` refusal is gone; `-p` keeps the print route.
+- *Same session, another surface.* `durable_line.DurableLineSession`
+  subclasses the terminal session (`DurableTerminalSession`): connect,
+  the resume of an unfinished run, admission, `/compact`, `/tree`,
+  children and transitions (`/fork <id>`, `/clone`, `/new`, `/name`,
+  `/resume`), skill and template expansion, file references (DE44t),
+  refusals and notices are the editor's code. Only the surface differs:
+  notices and errors on stderr, committed facts through the ordinary
+  line-mode renderer (`_ToolLoopRenderer`: answers on stdout, the rest on
+  stderr) from the same committed watch (`attach_transcript` with
+  `live=False`, so a call prints with its result), no queue and no busy
+  input. A feed's baseline (history committed before this lifetime, a
+  fork's inherited messages, a migrated session's imported branch) is not
+  printed, as the ordinary line mode prints no restored history.
+- *Ctrl+C.* While a run or `/compact` executes, Ctrl+C calls the
+  product's `abort()` (the Escape of the editor); the committed end prints
+  `Operation aborted` and the next line is read. One abort at a time: a
+  Ctrl+C after an abort that found no live work yet (still admitting)
+  aborts again; a Ctrl+C while an abort is pending disconnects (status
+  130). The wait polls every 50 ms: a lock wait without a timeout is not
+  interrupted by SIGINT on macOS. Ctrl+C at the prompt prints a newline
+  and ends with status 0, as the ordinary line mode; EOF, `/quit` and
+  `/exit` end with 0.
+- *Comparison with the ordinary line-mode REPL* (same flags, `plain`,
+  fake provider, piped and PTY): same input separator before each read,
+  same input adapters, the prompt shown by the same user-message renderer,
+  answers on stdout and diagnostics on stderr, same Ctrl+C at the prompt,
+  no restored history on `-c`, bare `/fork` forks at the leaf, `/trust`
+  answers with the ordinary line-mode notice. Differences (recorded, not
+  handled):
+  1. No startup header (version, key hints, resources) and no footer rows
+     (working directory, context usage, model) before each prompt; the
+     durable session's line (`Durable session <name> (new store)`) is
+     printed instead, and no `session finalized` line at the end.
+  2. An answer prints when it commits, not delta by delta, and no
+     `Working...` line runs; a tool call prints with its result, without
+     live output. The editor draws both live (DE42t, DE44s).
+  3. Commands are the durable session's: other built-ins (`/model`,
+     `/settings`, `/export`, `/login`, ...) and `!` lines show the durable
+     notice and are never sent; `/compact` on a store without input
+     refuses (`no_input`) where the ordinary line mode says `nothing to
+     compact yet`; notices and refusals carry the durable wording.
+  4. A second Ctrl+C during a pending abort disconnects; the ordinary
+     line mode has no pending abort.
+  5. A reopen resumes the unfinished run and prints it (the ordinary
+     line mode has nothing to resume).
+- *Limits (documented, not handled).*
+  1. No streamed text, `Working...` line or live tool output (difference
+     2).
+  2. The `slash-menu`, `readline` and `prompt-toolkit` adapters complete
+     the ordinary built-in commands, also those the durable session
+     answers with a notice.
+  3. Main-thread waits other than a run or `/compact` (connect, `/tree`,
+     a transition) are not polled; Ctrl+C there takes effect when they
+     return.
+- *Tests* (`tests/durable/test_ordinary_line.py`, failing before the
+  change): Memory with two prompts, a new SQLite store and the same store
+  reopened with `-c` under `0` (B's request carries A's exchange, A is
+  not printed again), piped prompts under `auto`, `auto` on a terminal
+  keeps the editor, the startup refusal of `readline`, `slash-menu` and
+  `prompt-toolkit` without a terminal equal to the ordinary route's
+  (status, stdout, stderr; no session file), the commands, an initial
+  prompt, Ctrl+C at the prompt (status 0, store released), Ctrl+C during
+  a run (`Operation aborted`, then B runs); in a real PTY SIGKILL during
+  prompt A's request with `plain`, then `-c` in line mode under `0`
+  resumes A once, B answers, EOF exits 0 with the terminal mode
+  untouched, three provider requests.
+
+*DE44h blockers after DE44w:*
+
+1. Unchanged from DE44t item 2: the unbound extension parts (DE44l
+   limit 4, codemode only under DE38c1 limits 1–2), a startup `--fork` of
+   a branch with system messages whose child binds an agent (DE44q limit
+   6), reverse after extension or MCP use only for a branch written
+   before system messages (DE44r limit 5).
+2. `input_runtime` is no longer a blocker (DE44w), nor are file
+   references (DE44t), trust hooks (DE44u), busy input and streaming
+   (DE44s), imported system state (DE44r), children, RPC `get_tree` and
+   catalog drift (DE44p, DE44q).

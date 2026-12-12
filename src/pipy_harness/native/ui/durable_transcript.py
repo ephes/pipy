@@ -40,6 +40,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from typing import Protocol
 
 from pipy_harness.native.agent.content import ToolPartialResult
 from pipy_harness.native.agent.events import (
@@ -81,6 +82,36 @@ UNSUPPORTED_NOTICE = (
     "Durable transcript: later committed history has a shape this view cannot "
     "show yet; the store is unchanged."
 )
+
+
+class FeedSink(Protocol):
+    """What a feed paints committed facts on: the terminal's
+    :class:`DurableTranscriptSink` or the line mode's (DE44w)."""
+
+    render_failed: bool
+
+    def set_live(self, live: bool) -> None: ...
+
+    def emit(self, event: AgentEvent) -> None: ...
+
+    def display(self, display: CompletedDisplay) -> None: ...
+
+    def history(
+        self,
+        messages: Sequence[CompletedMessage],
+        displays: Sequence[CompletedDisplay],
+    ) -> None: ...
+
+    def imported(self, messages: Sequence[object]) -> None: ...
+
+    @property
+    def painted(self) -> int: ...
+
+    def streamed(self, blocks: tuple[tuple[str, str], ...], painted: int) -> None: ...
+
+
+class Notices(Protocol):
+    def add_notice(self, text: str) -> None: ...
 
 
 class _CommittedReplay:
@@ -325,29 +356,35 @@ class DurableTranscriptSink:
                 self._adapter.emit(event)
 
     def _run_end(self, event: AgentRunCompleted) -> None:
-        """A failed or aborted run's end, unless its stopped answer already
-        shows one.
+        line = run_end_line(event)
+        if line is not None:
+            self._transcript.add_error(line)
 
-        The reducer draws a stopped assistant's own marker (``Error: ...``,
-        ``Operation aborted``), as the ordinary loop does; a run that failed
-        without one (a fault before any answer, a restart limit) gets its
-        durable cause here, and a run aborted without one (an abort during
-        the provider request or a tool round) Pi's ``Operation aborted``.
-        """
-        result = event.result
-        if result.outcome is AgentRunOutcome.FAILED and result.failure is not None:
-            line = "Error: " + result.failure.message.value
-        elif result.outcome is AgentRunOutcome.CANCELLED:
-            line = OPERATION_ABORTED
-        else:
-            return
-        last = result.messages[-1] if result.messages else None
-        if (
-            isinstance(last, AgentAssistantMessage)
-            and stopped_assistant_marker(last) is not None
-        ):
-            return
-        self._transcript.add_error(line)
+
+def run_end_line(event: AgentRunCompleted) -> str | None:
+    """A failed or aborted run's end, unless its stopped answer already
+    shows one.
+
+    The reducer draws a stopped assistant's own marker (``Error: ...``,
+    ``Operation aborted``), as the ordinary loop does; a run that failed
+    without one (a fault before any answer, a restart limit) gets its
+    durable cause here, and a run aborted without one (an abort during
+    the provider request or a tool round) Pi's ``Operation aborted``.
+    """
+    result = event.result
+    if result.outcome is AgentRunOutcome.FAILED and result.failure is not None:
+        line = "Error: " + result.failure.message.value
+    elif result.outcome is AgentRunOutcome.CANCELLED:
+        line = OPERATION_ABORTED
+    else:
+        return None
+    last = result.messages[-1] if result.messages else None
+    if (
+        isinstance(last, AgentAssistantMessage)
+        and stopped_assistant_marker(last) is not None
+    ):
+        return None
+    return line
 
 
 SUBAGENT_LINE = "Subagent conversation {}"
@@ -381,8 +418,8 @@ class DurableTranscriptFeed:
 
     watch: CompletedWatch | None
     projection: CommittedEventProjection
-    sink: DurableTranscriptSink
-    transcript: TranscriptComponent
+    sink: FeedSink
+    transcript: Notices
     unsupported: bool = False
     # Whether a fork's inherited history is drawn (it never changes).
     inherited: bool = False
@@ -448,18 +485,24 @@ class DurableTranscriptFeed:
 
 
 def attach_transcript(
-    watch: CompletedWatch, sink: DurableTranscriptSink, transcript: TranscriptComponent
+    watch: CompletedWatch,
+    sink: FeedSink,
+    transcript: Notices,
+    *,
+    live: bool = True,
 ) -> DurableTranscriptFeed:
     """Paint the watch's committed baseline now, then each later snapshot.
 
-    Call on the watch's loop before anything else starts it.
+    Call on the watch's loop before anything else starts it. ``live``
+    follows a running round (``CommittedEventProjection``); without it a
+    call is painted when its result commits (the line mode, DE44w).
     """
 
     snapshot = watch.snapshot
     feed = DurableTranscriptFeed(
         watch,
         CommittedEventProjection(
-            snapshot.conversation_id, sink, on_display=sink.display, live=True
+            snapshot.conversation_id, sink, on_display=sink.display, live=live
         ),
         sink,
         transcript,
@@ -498,7 +541,10 @@ def viewer_feed(
 __all__ = [
     "DurableTranscriptFeed",
     "DurableTranscriptSink",
+    "FeedSink",
+    "Notices",
     "UNSUPPORTED_NOTICE",
     "attach_transcript",
+    "run_end_line",
     "viewer_feed",
 ]

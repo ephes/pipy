@@ -213,7 +213,6 @@ def test_no_session_runs_on_memory_without_session_files(
         # The terminal strips a typed line before it recognises a command.
         ([*BASE, "  /compact"], "commands"),
         ([*BASE, " !ls"], "commands"),
-        ([*BASE, "--input-runtime", "plain"], "input_runtime"),
     ],
 )
 def test_unbound_options_refuse_by_name_before_any_file(
@@ -332,14 +331,6 @@ def test_the_builtin_tools_are_bound_with_the_ordinary_stops(
     bound = asyncio.run(asyncio.wait_for(header(), 30))
     # No run was seeded from the replaced template: none is kept.
     assert bound["tools"]["tools"] == {} and "bindings" not in bound
-
-
-def test_a_terminal_is_required(tmp_path, workspace, monkeypatch, terminal, wire):
-    monkeypatch.setenv(ENV, "1")
-    monkeypatch.setattr(tui_durable, "_terminal", lambda: False)
-    code, err = run(monkeypatch, workspace, *BASE)
-    assert code == 2 and "terminal is not supported" in err
-    assert terminal == [] and session_files(tmp_path) == []
 
 
 def test_latest_legacy_session_requires_a_choice(

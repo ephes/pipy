@@ -271,16 +271,13 @@ above the committed rows (DE44j, `DurableViewer.imported_history()`).
 
 What the binding cannot keep refuses by name before any session write
 (`pipy: <capability> is not supported by a durable ordinary session yet;
-<next action>`, exit code 2): no terminal on stdin and stderr (`terminal`;
-pass the prompt with `-p`), a store `pipy durable` created with tools
+<next action>`, exit code 2): a store `pipy durable` created with tools
 (`tools`), `codemode` under `codemode.mode: "only"` or for an
 extension's code-mode tools `tool_search` could load, an
 extension tool that reaches other tools (`reaching_tools`), a selection
 that names a deferred tool (`deferred_tools`), an extension that registers hooks (`extension_hooks`), MCP resource tools
 declared, loadable through `tool_search` or callable from code-mode
-scripts (`mcp_resources`), an
-`--input-runtime` other than `auto` (`input_runtime`; the terminal
-editor is always used), and a positional prompt that is a `!` line, a
+scripts (`mcp_resources`), and a positional prompt that is a `!` line, a
 `/name` no skill or prompt template claims (after leading spaces, as a
 typed line). A picker scan that
 cannot list completely refuses as `-c` does (`busy`, `unreadable`). When
@@ -345,6 +342,47 @@ redirected (`pipy > file`; this terminal paints on stderr) nothing is
 asked, the hooks run without a UI and an undecided project stays
 untrusted for that lifetime.
 
+### Line mode (DE44w)
+
+The input runtime follows the ordinary rule: `--input-runtime auto` (the
+default) on a terminal (stdin and stderr) is the terminal editor above;
+`--input-runtime plain`, `readline`, `slash-menu` or `prompt-toolkit`, or
+no terminal (for example prompts piped into `pipy`), is a line-mode REPL
+over the same durable session, as the ordinary route then runs its
+line-mode REPL. An explicit runtime that cannot start here (an editor
+runtime without a terminal, `prompt-toolkit` not installed) refuses with
+the ordinary startup message before any session write.
+
+```bash
+PIPY_DURABLE_DEFAULT=1 pipy --input-runtime plain \
+  --native-provider openai-codex --native-model gpt-6.1-sol
+printf 'first\nsecond\n' | PIPY_DURABLE_DEFAULT=1 pipy -c
+```
+
+Each line is read by the ordinary input adapter the flag names, after the
+ordinary input separator. What commits is printed by the ordinary
+line-mode renderer: the prompt, tool calls with their results and errors
+on stderr, answers on stdout. The session is the one the editor drives:
+the same store, binding, settings, file references, skill and template
+commands, `/compact`, `/tree`, `/fork <entry-id>`, `/clone`, `/new`,
+`/name`, `/resume <store-path>`, refusals and notices; a reopened store
+resumes its unfinished run once and prints it. Ctrl+C while a run or
+`/compact` executes aborts it through the product (`Operation aborted`);
+a second Ctrl+C while that abort is pending disconnects (exit code 130;
+the next start resumes what was committed). Ctrl+C at the prompt, EOF,
+`/quit` and `/exit` end the session with exit code 0.
+
+As the ordinary line mode, it reads no input while a run executes,
+prints no restored history on a reopen (only what commits from then on),
+forks at the newest entry on a bare `/fork` and answers `/trust` with the
+ordinary line-mode notice. Unlike it, answers appear when they commit
+(not streamed, no `Working...` line), a tool call with its result, there
+is no startup header and no footer row (working directory, context
+usage, model), other built-in commands (`/model`, `/settings`, `/export`,
+...) and `!` lines show the durable session's notice, and `/compact` on a
+store without input is refused (`no_input`). The comparison is recorded in
+the [DE44w work order](specs/2026-12-09-durable-de44-slices.md).
+
 ## Not yet
 
 Each item names the durable capability it waits for; the
@@ -395,6 +433,18 @@ it covers the selection under both values, Memory, every refusal by name
 before any session file, the picker's two kinds, a picked legacy tree
 handed to the ordinary TUI and a cancelled picker, and the imported-history
 read (no write before seeding, the seed entry after it, a clone).
+
+`tests/durable/test_ordinary_line.py` (DE44w) runs the line mode in
+process on Memory, on a new SQLite store and on the same store reopened
+with `-c` under `0` (answers on stdout, the second request carrying the
+first exchange, nothing printed twice), with piped prompts under `auto`,
+the commands, an initial prompt, Ctrl+C at the prompt and Ctrl+C during a
+run (`Operation aborted`, the next prompt runs), and compares the startup
+refusal of `readline`, `slash-menu` and `prompt-toolkit` without a
+terminal with the ordinary route's. In a real PTY `--input-runtime plain`
+is killed with SIGKILL while prompt A's request is in flight; `-c` under
+`0` resumes A once, answers B, ends on EOF with exit code 0 and leaves
+the terminal mode untouched.
 
 `tests/durable/test_tui_busy_stream.py` (DE44s) runs plain `pipy` in a
 real PTY on SQLite and on Memory (`--no-session`): the streamed thinking

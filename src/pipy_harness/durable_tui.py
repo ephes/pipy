@@ -73,7 +73,7 @@ import threading
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Protocol, TypeVar
 
 if TYPE_CHECKING:
     from .native.settings import SettingsManager
@@ -104,6 +104,7 @@ from pipy_harness.native.ui.components.tool_loop_renderer import TuiToolLoopRend
 from pipy_harness.native.ui.durable_transcript import (
     DurableTranscriptFeed,
     DurableTranscriptSink,
+    FeedSink,
     attach_transcript,
 )
 from pipy_harness.product_durable import OrdinaryInput
@@ -168,6 +169,15 @@ MIGRATED_READ_ONLY = (
 
 Notice = Callable[[str], None]
 Opened = tuple[DurableProductSession, HostAgent | None]
+
+
+class Lines(Protocol):
+    """Where a session's notices and errors go: the terminal transcript,
+    or stderr in the line mode (DE44w)."""
+
+    def add_notice(self, text: str) -> None: ...
+
+    def add_error(self, text: str) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -262,6 +272,9 @@ class DurableTerminalSession:
     _outer_sessions = False
     # A transition's source failed to close (shown after the redraw).
     _close_failed = False
+    # Whether a running round is drawn as it runs (the line mode prints a
+    # call with its result, DE44w).
+    _LIVE_ROUNDS = True
 
     def __init__(
         self,
@@ -269,22 +282,38 @@ class DurableTerminalSession:
         ui: TerminalUi,
         worker: _LoopOwner,
     ) -> None:
-        self._binding = binding
-        self._resolve = binding.resolve
-        self._outer_sessions = binding.outer_sessions
-        self._workspace = binding.workspace
         self._ui = ui
-        self._worker = worker
         components = ui.components
-        self._transcript = components.transcript
         renderer = TuiToolLoopRenderer(
             transcript=components.transcript,
             chrome=components.chrome.record,
             render_inputs=components.screen.render_inputs,
-            cwd=self._workspace,
+            cwd=binding.workspace,
         )
         self._renderer = renderer
-        self._sink = DurableTranscriptSink(renderer, components.transcript)
+        self._setup(
+            binding,
+            worker,
+            components.transcript,
+            DurableTranscriptSink(renderer, components.transcript),
+        )
+
+    def _setup(
+        self,
+        binding: TerminalBinding,
+        worker: _LoopOwner,
+        transcript: Lines,
+        sink: FeedSink,
+    ) -> None:
+        """The state every surface shares: the terminal's transcript or the
+        line mode's streams (DE44w, ``durable_line``)."""
+        self._binding = binding
+        self._resolve = binding.resolve
+        self._outer_sessions = binding.outer_sessions
+        self._workspace = binding.workspace
+        self._worker = worker
+        self._transcript = transcript
+        self._sink = sink
         self._product: DurableProductSession | None = None
         self._host: HostAgent | None = None
         self._feed: DurableTranscriptFeed | None = None
@@ -319,7 +348,9 @@ class DurableTerminalSession:
         if history:
             self._sink.imported(history)
         watch = await product.observe_completed()
-        self._feed = attach_transcript(watch, self._sink, self._transcript)
+        self._feed = attach_transcript(
+            watch, self._sink, self._transcript, live=self._LIVE_ROUNDS
+        )
         await self._show_queued()
 
     async def _show_queued(self) -> None:
@@ -492,8 +523,9 @@ class DurableTerminalSession:
         self._feed = None
         if feed is not None:
             feed.stop()
-        self._transcript.replace_conversation(())
-        self._sink = DurableTranscriptSink(self._renderer, self._transcript)
+        transcript = self._ui.components.transcript
+        transcript.replace_conversation(())
+        self._sink = DurableTranscriptSink(self._renderer, transcript)
         await self._attach()
 
     async def _abort(self, run: bool) -> None:
@@ -948,7 +980,8 @@ class DurableTerminalSession:
         """Ctrl+O expands tool output as in the ordinary TUI; other hotkeys
         (model, thinking) change settings the durable run does not take."""
         if marker.strip() == HOTKEY_TOGGLE_TOOLS:
-            self._transcript.set_tools_expanded(not self._transcript.tools_expanded)
+            transcript = self._ui.components.transcript
+            transcript.set_tools_expanded(not transcript.tools_expanded)
         else:
             self._transcript.add_notice(HOTKEY_UNAVAILABLE)
 
