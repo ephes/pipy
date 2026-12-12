@@ -344,3 +344,30 @@ def test_a_reference_killed_at_its_admission_is_sent_once_as_admitted(
     finally:
         assert again.close() == 0
     assert len(wire.calls) == 1
+
+
+def test_a_resent_request_keeps_its_admission_whatever_its_file_now_holds(
+    tmp_path, monkeypatch
+):
+    """A known request ID is answered with its submission before its
+    references count: the file it named appearing later cannot refuse it."""
+    from pipy_harness.native.agent.messages import AgentUserMessage
+
+    monkeypatch.setenv(ENV, "1")
+    prompt = "x" * (AgentUserMessage.CONTENT_MAX_LENGTH - 100) + " @notes.txt"
+    wire = VisionWire()
+    use_vision(wire, tmp_path)
+    rpc = Ordinary(tmp_path, *BASE)
+    try:
+        first = ask(rpc, {"id": "k", "type": "prompt", "message": prompt})
+        assert first["success"], first
+        rpc.until(lambda r: r.get("type") == "agent_end")
+        # The excerpt now takes the text over the input limit.
+        notes(tmp_path, "n" * 1000)
+        resent = ask(rpc, {"id": "k", "type": "prompt", "message": prompt})
+        assert resent["success"] and resent["data"] == {"disposition": "started"}
+        fresh = ask(rpc, {"id": "n", "type": "prompt", "message": prompt})
+        assert fresh["success"] is False and fresh["error"] == "invalid_request"
+    finally:
+        assert rpc.close() == 0
+    assert len(wire.calls) == 1

@@ -2933,6 +2933,11 @@ reopened SQLite store; the skipped-reference line on `diagnostic_sink`),
   `DurableBackedProductSession.submit_input` admits an expanded input
   (print and JSON expand before the store exists); the terminal binding's
   `admit` check became `resolve`.
+- *Known requests.* A known request ID answers with its submission before
+  its provider text is checked, so a file that changed since cannot
+  refuse a resend; a new input whose text with excerpts or images exceeds
+  the input limit refuses `invalid_request` on every route, as the text
+  alone does.
 - *Limits (documented, not handled).*
   1. Queued steering and follow-ups resolve their references (above);
      the ordinary queue sends their typed text.

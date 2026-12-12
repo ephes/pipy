@@ -778,7 +778,7 @@ class DurableProductSession:
                 _user_message(content),
                 when_idle=when_idle,
                 when_busy=when_busy,
-                provider_text=_provider_text(provider_text),
+                provider_text=provider_text,
             )
         )
 
@@ -1046,8 +1046,8 @@ class DurableProductSession:
         Active runs receive queued inputs. Once a run settles, a finishing
         resume still owns execution. A host transaction cannot wait for it
         while holding the Session line, so it refuses a fresh idle start.
-        A new input's ``provider_text`` is recorded in the same commit
-        (DE44t).
+        A new input's ``provider_text`` is checked after that and recorded
+        in the same commit (DE44t).
         """
         value = self._header()
         cid = value["conversation"]
@@ -1056,6 +1056,7 @@ class DurableProductSession:
             existing = same_type(await tx.submission_by_request(cid, key), kind)
             if existing is not None:
                 return _input_receipt(existing)
+        provider_text = _provider_text(provider_text)
         latest = value.get("latest_generation")
         if (
             kind == "input"
@@ -2550,7 +2551,7 @@ class DurableProductSession:
             _user_message(content),
             when_idle="reject",
             when_busy=mode,
-            provider_text=_provider_text(provider_text),
+            provider_text=provider_text,
         )
         return await asyncio.shield(
             self._spawn(lambda: self._admit(draft, pause=False, explicit=True))

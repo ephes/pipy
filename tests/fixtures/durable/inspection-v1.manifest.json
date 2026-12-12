@@ -3,7 +3,7 @@
   "phase": "inspection-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "completed": "4c7cb235139283edf5d673d37dba535e075f5e5c7c5b3ef926c5c43ad9f30d51"
+    "completed": "2293435f36e5206d793e82a31dd85a807ff5aab94af3a99ea56441d3887d0e65"
   },
   "closure": {
     "CHANGELOG.md": "45128e6843aaea6e05e44965832906d24a5f1ab97a125dba31f5a3307177f5d5",
@@ -69,7 +69,7 @@
     "src/pipy_harness/durable_codemode.py": "8fcdc827ec35d62f92aa004765357172c7643af655d3762d23aeb7c22378f9d1",
     "src/pipy_harness/durable_host_agent.py": "b57d621330dcd815e2836c6eabe98ce557e53bd988e9da17c7855f6845f74709",
     "src/pipy_harness/durable_migrate.py": "f111805a5f1d3df7163fa2b10f1501b45b24bb4b1388fbb79094c682b6d3c38e",
-    "src/pipy_harness/durable_product_api.py": "74388e135fc1d8bd5d55471715ffd27197a6bf3a81f5c5513b99525bbb3e28e9",
+    "src/pipy_harness/durable_product_api.py": "a438a23715c0d066df8d2373b06db7c15c47d66b8e5b0994243f61a581e008d2",
     "src/pipy_harness/durable_rpc.py": "d746c0871156a48628c0645c2c62cb51145c0acc8922971182d48a546f406a46",
     "src/pipy_harness/durable_rpc_settings.py": "417626f29eed49844f2db8992c15c9face57c97a6b0b2cd753587b7fefa11e5b",
     "src/pipy_harness/durable_rpc_tree.py": "3b5eb5fac1e49898483885fffecd7f29cc26cc92e93374464aecbaf35f9c239f",
@@ -661,7 +661,7 @@
     "src/pipy_harness/ordinary_catalog.py": "e8316ac9733b0d3fe56c516c67d85177f47974965214bb80c37de912eefbf96e",
     "src/pipy_harness/ordinary_session_transition.py": "16e38257b2bc0e2fcef2acd2a2a44186f2fc24a659a7d4c3fc14fecf3c412bf9",
     "src/pipy_harness/product_api.py": "ec804ef95a22b0f2fdc6fbbdacae50c6f5a7d645fea494556ccf0554f45cf89e",
-    "src/pipy_harness/product_durable.py": "8c63805a3429d7637a3d559d2ad45e99e6e25df4f9be5c8e077aaa5abb12b2d7",
+    "src/pipy_harness/product_durable.py": "d77d53a9fede05b4e502840bf0d3039951f974ea8ff9d6eac46b65998acfe5e3",
     "src/pipy_harness/rpc_durable.py": "4d4b3d861d038d222cd4cf68e05a1e70250ddb54c12f9dbf2abfa25002c601da",
     "src/pipy_harness/runner.py": "70256d14ce10daad4794b14b41ec9ae98e5e917f38238155c42bbcc02b7402df",
     "src/pipy_harness/sdk.py": "d8a16e011f94b1e7c424f864eca5366d8df315fb0049a80b66afb6faac82bf32",

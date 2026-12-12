@@ -263,10 +263,14 @@ class OrdinaryInput:
 
     @property
     def content(self) -> str | AgentUserMessage:
-        """The stored input: the text, or a user message with its images."""
+        """The stored input: the text, or a user message with its images;
+        text the product refuses refuses ``invalid_request`` here too."""
         if not self.images:
             return self.text
-        return AgentUserMessage(ProductContent(self.text), self.images)
+        try:
+            return AgentUserMessage(ProductContent(self.text), self.images)
+        except (TypeError, ValueError):
+            raise DurableProductError("invalid_request") from None
 
 
 def resolve_references(

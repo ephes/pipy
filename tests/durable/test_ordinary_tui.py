@@ -279,6 +279,21 @@ def test_the_terminal_admits_the_provider_text(monkeypatch):
     ]
 
 
+def test_an_oversized_text_with_an_image_refuses_as_the_text_alone():
+    """A prompt over the input limit with an ``@image:`` refuses
+    ``invalid_request`` as the product refuses the text alone, never a raw
+    construction error (DE44t)."""
+    from pipy_harness.native.agent.content import ImageContent
+    from pipy_harness.native.durable.product_values import DurableProductError
+    from pipy_harness.product_durable import OrdinaryInput
+
+    text = "x" * (AgentUserMessage.CONTENT_MAX_LENGTH + 1)
+    admitted = OrdinaryInput(text, images=(ImageContent("aGk=", "image/png"),))
+    with pytest.raises(DurableProductError) as refused:
+        admitted.content  # noqa: B018 - the property refuses
+    assert refused.value.code == "invalid_request"
+
+
 @pytest.mark.parametrize("flags", [[], ["--no-session"]])
 def test_the_builtin_tools_are_bound_with_the_ordinary_stops(
     tmp_path, workspace, monkeypatch, terminal, wire, flags
