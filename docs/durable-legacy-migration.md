@@ -642,7 +642,10 @@ Limits (DE44r):
 3. Reverse after extension or MCP use of a branch written before system
    messages refuses (the store led with the agent's first row), and so
    does reverse once a run bound a catalog without a tool the history
-   declares or removes (the agent's request hides those).
+   declares or removes (the agent's request hides those). The check does
+   not depend on the writer: a store a writer without an agent continued
+   (the explicit SDK, which hides nothing) refuses too, since the
+   ordinary routes continue it with the agent.
 
 ## Not yet available
 

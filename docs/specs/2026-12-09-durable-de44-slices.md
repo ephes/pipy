@@ -2781,7 +2781,12 @@ Worker decisions (DE44r):
   reverse refuses from the run that bound the catalog without them until
   a run with the tools back. Round 3: the same holds for a removal of a
   tool the catalog does not offer, so every name a system message
-  declares or removes must be offered. Its sections are the
+  declares or removes must be offered. Round 4 asked to apply it only
+  where durable preparation hides (a writer without an agent, the
+  explicit SDK, keeps the removal): disputed and kept, because the
+  export cannot know the next writer and the ordinary routes continue
+  every store with imported system messages with the agent; a refusal
+  keeps the store selected and loses nothing. Its sections are the
   ordinary names, so the ordinary loop on the exported tree declares
   nothing new.
 - *Limits (documented, not handled).*
