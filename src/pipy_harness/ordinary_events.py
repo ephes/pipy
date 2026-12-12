@@ -27,7 +27,12 @@ route has the same moment:
   ordinary transform (system prompt, user prompt, monotonic tool narrowing)
   and the header callback change that attempt only: neither is stored, the
   saved request snapshot stays the run's, so recovery runs them again as Pi
-  durable runs ``beforeProviderRequest`` again.
+  durable runs ``beforeProviderRequest`` again. A tool the transform
+  withheld stays unauthorized for the calls that attempt's answer issues,
+  as in the ordinary loop: the ``beforeTool`` hook blocks a model-issued
+  call to it (:attr:`OrdinaryEvents.withheld`, kept in memory only: a
+  crash between the answer's commit and the call's intent authorizes the
+  recovered call by the saved request, Pi durable's rule).
 * **Session gates.** ``session_before_switch`` (a new or switched session)
   and ``session_before_fork`` (a fork or clone) are asked before the
   replacement is published (:meth:`OrdinaryEvents.allows`); a refusal is the
@@ -72,6 +77,9 @@ class OrdinaryEvents:
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _started: bool = False
     _closed: bool = False
+    # The tools the latest transformed attempt withheld (its answer's calls
+    # to them are blocked).
+    withheld: frozenset[str] = frozenset()
 
     # -- lifecycle observers ---------------------------------------------------
 
@@ -232,6 +240,12 @@ class OrdinaryEvents:
         changed = request
         if runtime.before_provider_request_hooks:
             changed = self._request(request)
+            offered = {tool.name for tool in changed.available_tools}
+            self.withheld = frozenset(
+                tool.name
+                for tool in request.available_tools
+                if tool.name not in offered
+            )
         if runtime.before_provider_headers_hooks:
             changed = replace(changed, provider_header_callback=self._headers)
         if changed is request:
@@ -249,15 +263,18 @@ class OrdinaryEvents:
 
         # The ordinary event's user prompt is the run's accepted input: the
         # request's own prompt, else its last user message (a durable request
-        # carries its input in the history).
-        index = None
+        # carries its input in the history), which a rewrite replaces.
+        index = next(
+            (
+                position
+                for position in range(len(request.messages) - 1, -1, -1)
+                if type(request.messages[position]) is AgentUserMessage
+            ),
+            None,
+        )
         prompt = request.user_prompt
-        if not prompt:
-            for position in range(len(request.messages) - 1, -1, -1):
-                message = request.messages[position]
-                if type(message) is AgentUserMessage:
-                    index, prompt = position, message.content.value
-                    break
+        if not prompt and index is not None:
+            prompt = request.messages[index].content.value
         shown = replace(request, user_prompt=prompt)
         policy = _MonotonicToolHookPolicy(request.available_tools)
         context = self.context
@@ -284,15 +301,13 @@ class OrdinaryEvents:
             return request
         messages = None
         user_prompt = None
-        if user is not None and user != prompt:
+        # A rewrite with no user message to carry it changes nothing sent.
+        if user is not None and user != prompt and index is not None:
+            listed = list(request.messages)
+            listed[index] = replace(listed[index], content=ProductContent(user))
+            messages = tuple(listed)
             if request.user_prompt:
                 user_prompt = user
-            if index is not None:
-                listed = list(request.messages)
-                listed[index] = replace(listed[index], content=ProductContent(user))
-                messages = tuple(listed)
-            elif user_prompt is None:
-                messages = None
         return snapshot_provider_request(
             request,
             system_prompt=system,

@@ -133,7 +133,9 @@ class OrdinaryHooks:
         from pipy_harness.native.durable.registry import Extension, Hook
 
         handlers: dict[str, Callable[..., Any]] = {}
-        if self.runtime.tool_call_hooks:
+        # ``before_provider_request`` may withhold a tool: its calls are
+        # blocked here (DE44z).
+        if self.runtime.tool_call_hooks or self.runtime.before_provider_request_hooks:
             handlers["beforeTool"] = self._before_tool
         if self.runtime.tool_result_hooks:
             handlers["afterTool"] = self._after_tool
@@ -153,7 +155,11 @@ class OrdinaryHooks:
     ) -> dict[str, Any] | None:
         from pipy_harness.native.extension_hooks import dispatch_tool_call_hooks
 
-        if type(call.arguments) is not dict:
+        # The ordinary loop refuses a call its request did not authorize
+        # before any ``tool_call`` hook (``AgentToolPolicyAction.UNAUTHORIZED``).
+        if call.parent is None and call.name in self.events.withheld:
+            return {"block": f"Tool {call.name} is not available"}
+        if type(call.arguments) is not dict or not self.runtime.tool_call_hooks:
             return None
         arguments: dict[str, object] = copy.deepcopy(call.arguments)
         context = self.context

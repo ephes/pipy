@@ -277,6 +277,8 @@ class DurableTerminalSession:
     _outer_sessions = False
     # A transition's source failed to close (shown after the redraw).
     _close_failed = False
+    # Notices a session change's hooks give, shown after the redraw.
+    _held: list[str] | None = None
     # Whether a running round is drawn as it runs (the line mode prints a
     # call with its result, DE44w).
     _LIVE_ROUNDS = True
@@ -1021,6 +1023,21 @@ class DurableTerminalSession:
         if self._view_refused():
             self.notice(self._read_only_reason)
             return
+        self._held = []
+        try:
+            self._show_change(move, forked, entry_id, editor_text)
+        finally:
+            held, self._held = self._held, None
+            for text in held or ():
+                self._transcript.add_notice(text)
+
+    def _show_change(
+        self,
+        move: Callable[[], Awaitable[str | int]],
+        forked: bool,
+        entry_id: int | None,
+        editor_text: str | None,
+    ) -> None:
         try:
             child = self._worker.schedule(move).result()
         except _MoveRefused as refused:
@@ -1068,6 +1085,10 @@ class DurableTerminalSession:
             self._transcript.add_notice(HOTKEY_UNAVAILABLE)
 
     def notice(self, text: str) -> None:
+        held = self._held
+        if held is not None:
+            held.append(text)
+            return
         self._transcript.add_notice(text)
 
     def _untrusted(self) -> bool:

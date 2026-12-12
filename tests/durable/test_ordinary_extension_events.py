@@ -55,9 +55,11 @@ def observer(name):
     return run
 def on_request(event, ctx):
     log("before_provider_request", event.user_prompt, sorted(event.available_tools))
+    drop = {"ls", "greet"} if (ROOT / "withhold-greet").exists() else {"ls"}
     return ProviderRequestTransform(
         system_prompt=event.system_prompt + "\nHOOKED",
-        available_tools=tuple(t for t in event.available_tools if t != "ls"),
+        user_prompt=event.user_prompt + " [hooked]",
+        available_tools=tuple(t for t in event.available_tools if t not in drop),
     )
 def on_headers(event, ctx):
     event.headers["x-hooked"] = "yes"
@@ -132,6 +134,14 @@ def system_text(body: dict) -> str:
     )
 
 
+def user_texts(body: dict) -> list[str]:
+    return [
+        m["content"] if isinstance(m["content"], str) else json.dumps(m["content"])
+        for m in body["messages"]
+        if m["role"] == "user"
+    ]
+
+
 def tool_names(body: dict) -> list[str]:
     return sorted(t["function"]["name"] for t in body.get("tools", []))
 
@@ -193,6 +203,8 @@ def test_lifecycle_and_provider_hooks_run(root, monkeypatch, flags, mode):
     for body in bodies:
         assert system_text(body).count("HOOKED") == 1
         assert "ls" not in tool_names(body) and "greet" in tool_names(body)
+        # The rewritten input is the run's user message, for the attempt.
+        assert user_texts(body)[-1].count("hello [hooked]") == 1
     assert [h.get("x-hooked") for h in wire.headers] == ["yes", "yes"]
     shown = logged(root, "before_provider_request")
     assert [row[1] for row in shown] == ["hello", "hello"]
@@ -221,7 +233,25 @@ def test_lifecycle_and_provider_hooks_run(root, monkeypatch, flags, mode):
     ]
     last = requests(root)[-1]
     assert system_text(last).count("HOOKED") == 1
+    # Only this run's input is rewritten; the stored one was not.
+    assert [t.count("[hooked]") for t in user_texts(last)] == [0, 1]
     assert stores(root) == [store]
+
+
+def test_a_call_to_a_withheld_tool_is_refused(root, monkeypatch):
+    """A tool ``before_provider_request`` narrowed away is unauthorized for
+    the calls the answer issues, as in the ordinary loop."""
+    _events(root)
+    (root / "withhold-greet").write_text("")
+    monkeypatch.setenv(ENV, "1")
+    use_headers(root, monkeypatch, calls=("greet",))
+    code, streams = run(monkeypatch, root, "-p", "--no-session", "hello")
+    assert code == 0, streams.stderr
+    first, second = requests(root)
+    assert "greet" not in tool_names(first)
+    (result,) = [m["content"] for m in second["messages"] if m["role"] == "tool"]
+    assert "Tool greet is not available" in json.dumps(result)
+    assert greeted(root) == []
 
 
 def test_provider_hooks_bind_an_agent_without_tools(root, monkeypatch):
@@ -478,3 +508,48 @@ def test_the_terminal_runs_observers_and_session_gates(root, monkeypatch):
     # The refused clone wrote no child: the first store and the new one.
     assert len(stores(root)) == 2
     assert [h.get("x-hooked") for h in wire.headers] == ["yes", "yes"]
+
+
+def test_a_session_change_shows_its_hook_notices_after_the_redraw(
+    tmp_path, monkeypatch
+):
+    """The replacement's ``session_start`` hooks run inside the change; what
+    they notify is shown after the redraw that clears the transcript."""
+    from types import SimpleNamespace
+
+    from test_tui_forks import _Feed, _Product, terminal_session
+
+    from pipy_harness import ordinary_session_transition
+    from pipy_harness.durable_sync_api import _LoopOwner
+
+    source, replacement = _Product(), _Product()
+    worker = _LoopOwner(name="test-durable-events-notice")
+    try:
+        session, terminal = terminal_session(tmp_path, worker, source, _Feed())
+        session._workspace = tmp_path
+        session._outer_sessions = True
+
+        async def prepared(product, operation, **kwargs):
+            session.notice("hello from session_start")
+            return replacement, SimpleNamespace(
+                refusal=None,
+                active=SimpleNamespace(session_id="t", session_path=tmp_path / "t"),
+            )
+
+        async def released(_source):
+            return True
+
+        async def shown():
+            terminal.transcript.replace_conversation(())
+
+        monkeypatch.setattr(ordinary_session_transition, "prepare_transition", prepared)
+        monkeypatch.setattr(ordinary_session_transition, "release_source", released)
+        monkeypatch.setattr(session, "_show_fork", shown)
+        session.session_command("/new", "t.sqlite")
+        session.notice("later")
+    finally:
+        worker.stop()
+    rows = str(terminal.rows())
+    assert "Opened session t" in rows
+    assert rows.count("hello from session_start") == 1
+    assert "later" in rows and session._held is None

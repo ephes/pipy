@@ -4051,8 +4051,13 @@ refuses a clone at the leaf and on `/new` asks `session_before_switch`
 the second provider request (hooked, after the tool ran), recovered by
 JSON in another process: the recovered request carries the hooks' text
 once and the header, the tool did not run again, the killed writer ran
-no `session_shutdown`, and two independent SDK reopens run no hook. All
-ten fail on the base commit. `test_ordinary_extension_hooks.py`'s
+no `session_shutdown`, and two independent SDK reopens run no hook; the
+rewritten input is the attempt's last user message (stored unrewritten);
+a model-issued call to a tool the hook withheld settles `Tool greet is
+not available` without running; the editor shows a session change's hook
+notices after its redraw. All twelve fail on the base commit
+(`test_generation_hooks.py` adds a non-callable header callback, reported
+and dropped). `test_ordinary_extension_hooks.py`'s
 refusal test now covers `before_agent_start` and `mcp_servers_change`;
 `test_ordinary_extension_catalog.py`, `test_tui_trust.py` and
 `test_durable_migrate_cli.py` now take their refusal from a
@@ -4100,8 +4105,26 @@ refusal test now covers `before_agent_start` and `mcp_servers_change`;
   returns; so does native, which keeps the saved request snapshot, so a
   recovered request is transformed once again (SIGKILL test). DE22c's
   rule that the Harness replaces a replacement's header callback now
-  keeps one the replacement sets (the codec never stores one; the
-  outgoing request had none).
+  keeps one the replacement sets if it is callable (the codec never
+  stores one; the outgoing request had none). A `user_prompt` rewrite
+  replaces the request's last user message for the attempt (and the
+  request's own prompt when it has one), as the ordinary loop rewrites
+  the accepted message (review round 1, Critical: a rewrite failed
+  validation and the attempt fell back to the unhooked request).
+- *Withheld tools stay unauthorized (review round 1, Critical).* A tool
+  the transform withheld is kept in memory for the attempt
+  (`OrdinaryEvents.withheld`); the `pi.tool` `beforeTool` hook blocks a
+  model-issued call to it (`Tool <name> is not available`, the ordinary
+  unauthorized text), before any `tool_call` hook, kept by the call's
+  intent. Chosen over storing the narrowed snapshot (the request
+  transform is attempt-only, as in Pi durable, and `generation.py` is at
+  the god-file ceiling). A call recovered between the answer's commit
+  and its intent is authorized by the saved request (Pi durable's rule;
+  limit 4), and invalid arguments report the validation error first.
+- *Terminal notices after a session change (review round 1).* The
+  editor holds the notices a change gives (the replacement's
+  `session_start` hooks run inside it) and shows them after the redraw
+  that clears the transcript.
 - *Compaction gate as `beforeCompact`.* `session_before_compact` runs as
   the `pi.compaction` `beforeCompact` handler: a refusal returns Pi
   durable's `decline`, kept by the compaction task's commit (a crash
@@ -4140,9 +4163,16 @@ refusal test now covers `before_agent_start` and `mcp_servers_change`;
   4. Timing and the remaining differences listed in
      [the other events](../durable-hooks.md#the-other-events-de44z): in
      print, JSON and the SDK the observers run when the run settles;
-     `agent_settled` per settled run; a narrowed tool stays authorized
-     by the saved request; a compaction with nothing to compact asks no
+     `agent_settled` per settled run; a call to a narrowed tool is
+     blocked from memory, so one recovered between the answer's commit
+     and its intent is authorized by the saved request; a compaction with nothing to compact asks no
      gate, and a declined one answers RPC `compact` with `{}`.
+  5. A compaction's summary request runs no `before_provider_headers`
+     hook (the ordinary compaction does): the compaction task builds it
+     from the provider profile (`define_compaction`), which has no
+     extension seam; giving it one changes the SDK profile's compaction
+     contract. Review round 1 (Warning) accepted as this limit. Owner: a
+     later DE44 slice with the profile's header seam.
 
 *DE44h blockers after DE44z:*
 

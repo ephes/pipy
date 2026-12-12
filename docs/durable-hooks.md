@@ -197,8 +197,11 @@ another provider or model, or any other value, is reported like a throw and
 the previous request is kept, as is one `snapshot_provider_request`
 refuses (validated with the saved request's client identity). What the
 next handler and the provider get is the validated request (for example
-with duplicate tools removed). The client identity and header callback stay
-the Harness's.
+with duplicate tools removed). The client identity stays the Harness's.
+A header callback the replacement sets (callable, else reported like a
+throw) is the attempt's from then on (DE44z: the ordinary
+`before_provider_headers` hooks); a replacement without one keeps the
+callback the request had. The codec stores none.
 
 ## Run-end tasks (DE22d)
 
@@ -357,7 +360,7 @@ the same moment. Code: `src/pipy_harness/ordinary_events.py`.
 | `session_shutdown` | `quit` when the route's catalog closes, after the store; before a transition's `session_start` with the reason and the file of the session that follows | nothing |
 | `agent_start`, `turn_start`, `turn_end`, `agent_end`, `agent_settled` | on the `AgentRunStarted`, `TurnStarted`, `TurnCompleted`, `AgentRunCompleted` and `AgentRunSettled` events the route's committed projection delivers, each after the route wrote it (JSON line, RPC record, terminal row) | nothing |
 | `before_provider_request` | the `beforeProviderRequest` generation hook (DE22c) of `pipy.hooks`, before every new provider request (a recovered or retried one included); the ordinary transform: `system_prompt` (a changed prompt is sent instead of the system messages, as in the ordinary loop), `user_prompt` (the request's last user message) and `available_tools` (narrowing only) | nothing: the attempt only, the saved request stays the run's |
-| `before_provider_headers` | a header callback the same hook sets on the attempt; the provider runs it on the headers it built | nothing |
+| `before_provider_headers` | a header callback the same hook sets on the attempt; the provider runs it on the headers it built (not on a compaction's summary request, below) | nothing |
 | `session_before_switch`, `session_before_fork` | before a new or switched session (`target` the path, `new` for a new one) or a fork or clone (`target` the entry, the leaf for a clone) exists; a refusal is `extension_refusal`, writes nothing and notes `pipy: <switch\|fork> blocked by extension: <reason>` | nothing |
 | `session_before_compact` | the `beforeCompact` compaction hook (`trigger` `manual`, or `auto` for a threshold or overflow compaction); a refusal declines the compaction (Pi durable's `decline`) and notes `pipy: compact blocked by extension: <reason>` | the compaction task's commit (a crash before it asks again) |
 | `user_bash`, `session_before_tree` | nothing to run: no durable route runs a shell line (`!`) or navigates the tree; the terminal refuses both before any hook would be asked | — |
@@ -390,13 +393,22 @@ commit.
 - `agent_settled` runs after each settled run (`AgentRunSettled`); the
   ordinary loop runs it once when no input waits.
 - `before_provider_request` sees the request's last user message as
-  `user_prompt`. A tool the hooks narrow away stays authorized by the
-  saved request, so a call to it runs where the ordinary loop refuses it.
+  `user_prompt` (a rewrite replaces that message for the attempt). A
+  model-issued call to a tool the hooks narrowed away is blocked by
+  `beforeTool` (`Tool <name> is not available`, kept by the call's intent)
+  where the ordinary loop refuses it unauthorized (a call with invalid
+  arguments reports the validation error first); the narrowing lives in
+  memory only, so a call recovered after a crash between the answer's
+  commit and its intent is authorized by the saved request (Pi durable's
+  rule).
 - A compaction with nothing to compact asks no `session_before_compact`
   hook (Pi's `beforeCompact` runs only on a cut). A declined compaction
   answers as Pi durable's decline: RPC `compact` succeeds with `{}`, as
   for nothing to compact (the ordinary RPC answers `compaction refused`),
   the terminal shows `Nothing to compact.` after the extension's notice.
+- A compaction's summary request runs no `before_provider_headers` hook
+  (the ordinary compaction does): the compaction task builds that request
+  from the provider profile, which has no extension seam.
 - The contexts have no UI and no session controls (DE44v limits 2 and 4).
 - `before_agent_start` and `mcp_servers_change` still refuse
   `extension_hooks`: the first changes every request of a run and its

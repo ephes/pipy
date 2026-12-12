@@ -91,6 +91,7 @@ def test_before_provider_request_composes_for_one_request(session, tmp_path):
         {"payload": None, "extra": 1},
         "other model",
         "no messages",
+        "a header callback that is no callable",
     ],
 )
 def test_an_invalid_replacement_is_reported_and_dropped(session, tmp_path, returned):
@@ -99,6 +100,9 @@ def test_an_invalid_replacement_is_reported_and_dropped(session, tmp_path, retur
             return {"payload": replace(request["payload"], model_id="other")}
         if returned == "no messages":
             return {"payload": replace(request["payload"], messages=None)}
+        if returned == "a header callback that is no callable":
+            payload = replace(request["payload"], provider_header_callback="x")
+            return {"payload": payload}
         return returned
 
     rig = Rig(tmp_path, ((),))

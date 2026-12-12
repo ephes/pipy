@@ -109,6 +109,9 @@ async def before_provider_request(
             or type(payload) is not ProviderRequest
         ):
             raise TypeError("beforeProviderRequest returns None or {'payload': ...}")
+        callback = payload.provider_header_callback
+        if callback is not None and not callable(callback):
+            raise TypeError("provider_header_callback must be callable")
         if (payload.provider_name, payload.model_id) != (
             current.provider_name,
             current.model_id,
@@ -124,8 +127,7 @@ async def before_provider_request(
                 identity=current.identity,
                 # A header callback the replacement sets runs for this
                 # attempt (never stored: the codec refuses one).
-                provider_header_callback=payload.provider_header_callback
-                or current.provider_header_callback,
+                provider_header_callback=callback or current.provider_header_callback,
             ),
             saved,
         )
