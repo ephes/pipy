@@ -304,6 +304,7 @@ class _Selector:
             {t.name: _port(t) for t in offer.tools},
             self._offer_tool_search,
             offer.exposures,
+            offer.auto_enable_codemode,
         )
         # The built-in ``tool_search`` as the ordinary selection decides:
         # bound when it declares it and no other tool owns the name (a
@@ -375,8 +376,15 @@ class _Selector:
             # declared tools and every code-mode or deferred one).
             reached |= {t.name for t in found if not _direct(t) and t.name in kept}
         self.declared = declared
-        # A tool of the session's own (an SDK caller's) owns its name.
-        return frozenset(reached - owned.keys()), search, codemode, shown
+        # A tool of the session's own (an SDK caller's) or a ``hidden``
+        # extension tool owns its name: an MCP tool of that name is not
+        # registered in the ordinary composition.
+        return (
+            frozenset(reached - owned.keys() - offer.hidden_ports.keys()),
+            search,
+            codemode,
+            shown,
+        )
 
     def _wants_codemode(self, offer: McpOffer, others: Collection[str]) -> bool:
         """Whether the ordinary session registers its built-in ``codemode``
@@ -582,12 +590,15 @@ def _ordinary_selection(
     mcp_ports: Mapping[str, ToolPort],
     offer_tool_search: bool,
     exposures: frozenset[str],
+    auto_enable_codemode: bool = False,
 ) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
     """The names the ordinary session declares, those its ``tool_search``
     may load (``loadable_tools``) and those its filters keep registered, from its own capability composition after
     its MCP discovery (Pi ``ensureDiscoveryActive``) activated
-    ``tool_search`` for deferred tools. Code mode is not offered to it (the
-    caller decides it without the probe a registration would run)."""
+    ``tool_search`` for deferred tools and an extension ``codemode`` that
+    reaches tools for code-mode servers (``auto_enable_codemode``). The
+    built-in code mode is not registered (the caller decides it without the
+    probe a registration would run)."""
     from pipy_harness.native.mcp.discovery import McpDiscovery
     from pipy_harness.native.tool_capabilities import (
         NativeToolCapabilities,
@@ -615,9 +626,9 @@ def _ordinary_selection(
     capabilities.publish(capabilities.prepare_extensions(extension_ports))
     capabilities.publish_mcp_tools(mcp_ports)
     McpDiscovery(
-        configured_exposures=lambda: exposures - {CODEMODE},
-        auto_enable_codemode=False,
-        tools=capabilities,
+        configured_exposures=lambda: exposures,
+        auto_enable_codemode=auto_enable_codemode,
+        tools=_NoCodemodeProbe(capabilities),
         notify=lambda _level, _message: None,
     ).ensure_active()
     return (
@@ -625,6 +636,22 @@ def _ordinary_selection(
         frozenset(d.name for d in capabilities.loadable_tools()),
         frozenset(_kept_names(capabilities.state)),
     )
+
+
+class _NoCodemodeProbe:
+    """The capability value as the selection's discovery sees it: the
+    built-in ``codemode`` is never registered (no runtime probe), an
+    extension ``codemode`` that reaches tools is activated as the ordinary
+    discovery activates it."""
+
+    def __init__(self, capabilities: Any) -> None:
+        self._capabilities = capabilities
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._capabilities, name)
+
+    def register_codemode(self) -> bool:
+        return False
 
 
 def _refuse_hooks(host: HostAgent, suffix: str) -> None:

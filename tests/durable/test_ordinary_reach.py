@@ -76,7 +76,8 @@ REACH = (
     "    return ToolResult(json.dumps([\n"
     "        [first.result.content, first.is_error],\n"
     "        [second.result.content, second.is_error],\n"
-    "        [t.name for t in ctx.tools],\n"
+    "        [[t.name, t.exposure, t.output_schema is not None,\n"
+    "          t.reaches_tools is not None] for t in ctx.tools],\n"
     "    ]))\n"
     "def activate(api):\n"
     "    api.register_tool(ExtensionTool(name='reach', description='Reach',\n"
@@ -401,10 +402,58 @@ def test_a_reaching_tool_reaches_as_in_the_ordinary_sdk(root, monkeypatch):
     assert results == tool_results(expected_second)
     reached = json.loads(results[0][0])
     assert reached[:2] == [["greeted", False], ['{"x": 4}', False]]
-    assert {"mcp__srv__coded", "read_mcp_resource", "greet"} <= set(reached[2])
+    listed = {name: rest for name, *rest in reached[2]}
+    assert {"mcp__srv__coded", "read_mcp_resource", "greet"} <= set(listed)
+    # The ports' own metadata (review round 1): exposure, output schema,
+    # reach.
+    assert listed["mcp__srv__coded"][0] == "deferred"
+    assert listed["read_mcp_resource"] == ["direct", True, False]
+    assert listed["reach"] == ["direct", False, True]
     # Each reached tool ran once per session.
     assert greeted(root) == [{"x": 3}, {"x": 3}]
     assert server_calls(root) == [("coded", {"x": 4}), ("coded", {"x": 4})]
+
+
+def test_a_hidden_extension_tool_owns_a_resource_tools_name(root, monkeypatch):
+    """A ``hidden`` extension tool named ``read_mcp_resource`` shadows the
+    resource tool in the ordinary composition: a reaching tool's call of
+    that name reads nothing in either session (review round 1)."""
+    _rewrite_server(root, entry={"exposure": "codemode"})
+    _extension(root, "shadow", _tool("read_mcp_resource", ", exposure='hidden'"))
+    _module(
+        root,
+        "reacher",
+        "def reach(ctx, arguments):\n"
+        "    got = ctx.execute_tool('read_mcp_resource', "
+        f"{{'server': 'srv', 'uri': {URI!r}}})\n"
+        "    return ToolResult(str(got.is_error))\n"
+        "def activate(api):\n"
+        "    api.register_tool(ExtensionTool(name='reach', description='Reach',\n"
+        "        input_schema={'type': 'object'}, handler=reach,\n"
+        "        reaches_tools=lambda arguments: 'all'))\n",
+    )
+    (_, expected), (_, second) = compare_with_the_ordinary_sdk(
+        root, monkeypatch, (("reach", {}),)
+    )
+    assert tool_results(second) == tool_results(expected) == [("True", False)]
+    assert reads(root) == []
+
+
+def test_an_extension_codemode_discovery_activates_is_declared(root, monkeypatch):
+    """An extension ``codemode`` that reaches tools, inactive until a
+    selection names it, is activated by the ordinary MCP discovery for a
+    code-mode server with ``autoEnableCodemode``; the durable SDK declares
+    it in the first request as the ordinary SDK does (review round 1)."""
+    _auto_codemode(root, True)
+    _extension(
+        root,
+        "mine",
+        _tool("codemode", ", reaches_tools=lambda i: 'all', default_active=False"),
+    )
+    expected_requests, requests = compare_with_the_ordinary_sdk(root, monkeypatch, ())
+    expected, first = expected_requests[0], requests[0]
+    assert "codemode" in [t.name for t in first.available_tools]
+    assert declarations(first) == declarations(expected)
 
 
 @pytest.mark.parametrize("flags", [(), ("--no-session",)], ids=["sqlite", "memory"])

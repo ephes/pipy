@@ -84,6 +84,9 @@ class _RegistryPort:
 
     port: ToolPort
     definition: ToolDefinition
+    # The port's own declaration (its exposure, namespace, annotations,
+    # output schema and reach), which ``ctx.tools`` lists (DE44y).
+    source_definition: ToolDefinition | None = None
 
     def invoke(self, request: ToolRequest, context: ToolContext) -> ToolExecutionResult:
         return self.port.invoke(request, context)
@@ -126,7 +129,7 @@ def _registry_tool(
     declared = replace(definition, exposure="direct")
     if reaching:
         declared = replace(declared, reaches_tools=None)
-    shown = _RegistryPort(port, declared)
+    shown = _RegistryPort(port, declared, definition)
     registration = ToolRegistration(
         shown,
         implementation,

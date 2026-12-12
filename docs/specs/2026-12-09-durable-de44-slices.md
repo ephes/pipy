@@ -3960,11 +3960,15 @@ reach. Worker decisions (DE44y):
      own keyed calls (Pi durable's nested-call documents) and shown live
      as nested slots. The model-visible text is equal; JSON and RPC
      clients that read the result's details see none.
-  2. Reached calls (and resource tool calls) reach the servers that
-     connected when the session was opened; the ordinary session waits,
-     per call, for a server it may reach that is still connecting (Pi's
-     `tool_call` readiness wait). A server that connects later is bound at
-     the next open (DE44p).
+  2. No call waits for a server still connecting: the ordinary session
+     waits, per call, for the servers a reaching tool's reach names, every
+     server for a resource tool (Pi's `tool_call` readiness wait). The
+     bound declarations are those of the servers that connected when the
+     session was opened (a later server's tools are bound at the next
+     open, DE44p); a resource tool call asks the servers with resources
+     as they are at the call, so it reaches one that connected later, but
+     the resource tools are bound only when a server with resources
+     connected at the open.
   3. An extension tool's `ctx.get_all_tools()` is empty and
      `ctx.set_active_tools()` is not available on a durable route (any
      extension tool, since DE24e2c); an extension `tool_search` that
@@ -3981,6 +3985,25 @@ reach. Worker decisions (DE44y):
      `reaching_tools`, now naming it: the durable agent plans its
      declarations without the loadout. DE44h blocker; owner: a later DE44
      slice.
+
+- *Review round 1 (`gpt-6.2-sol` high, base 1ebb6eeb): 3 Critical, 1
+  Warning, all accepted.* Repairs, each with a test in
+  `test_ordinary_reach.py` failing on the round-1 commit: (1) the
+  reaching branch bound a code-mode MCP tool whose name a `hidden`
+  extension tool owns (the ordinary composition registers the hidden
+  one, so the call is refused); the selection now drops every name a
+  hidden extension tool owns, as it drops a caller's. (2) The selection's
+  discovery left out code-mode exposures, so an extension `codemode` that
+  reaches tools and is inactive by default was not activated for a
+  code-mode server with `autoEnableCodemode`, as the ordinary discovery
+  activates it; it now runs with every exposure over a view that never
+  registers the built-in `codemode` (no runtime probe). (3) `ctx.tools`
+  listed the pinned model projection (exposure `direct`, no output schema
+  or reach); it lists each registry tool's own port declaration
+  (`_RegistryPort.source_definition` for the adapted ones), as the
+  ordinary `ctx.tools` does, also on the explicit hosts. (4) Limit 2
+  now says that a resource call asks the servers as they are at the
+  call.
 
 *DE44h blockers after DE44y:*
 
