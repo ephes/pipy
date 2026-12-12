@@ -272,12 +272,12 @@ above the committed rows (DE44j, `DurableViewer.imported_history()`).
 What the binding cannot keep refuses by name before any session write
 (`pipy: <capability> is not supported by a durable ordinary session yet;
 <next action>`, exit code 2): a store `pipy durable` created with tools
-(`tools`), `codemode` under `codemode.mode: "only"` or for an
-extension's code-mode tools `tool_search` could load, an
-extension tool that presents other tools (`reaching_tools`,
-`prepare_loadout`; MCP resource tools, an extension tool with
-`reaches_tools` and a deferred tool the selection names are bound since
-DE44y), an extension that registers `before_agent_start`, `before_provider_request`, `before_provider_headers` or `mcp_servers_change` hooks (`extension_hooks`; every other event runs, [DE44v](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v), [DE44z](durable-hooks.md#the-other-events-de44z)), and a positional prompt that is a `!` line, a
+(`tools`), an extension tool that presents other tools beside
+`tool_search` with tools to load or beside durable code mode
+(`reaching_tools`, `prepare_loadout`; presented as in the ordinary
+session otherwise since DE44zb, and MCP resource tools, an extension
+tool with `reaches_tools` and a deferred tool the selection names are
+bound since DE44y), an extension that registers `before_agent_start`, `before_provider_request`, `before_provider_headers` or `mcp_servers_change` hooks (`extension_hooks`; every other event runs, [DE44v](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v), [DE44z](durable-hooks.md#the-other-events-de44z)), and a positional prompt that is a `!` line, a
 `/name` no extension command, skill or prompt template claims (after
 leading spaces, as a typed line). A typed or positional extension command
 runs after the terminal's own commands and sends nothing; a typed prompt,

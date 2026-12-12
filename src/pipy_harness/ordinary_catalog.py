@@ -31,18 +31,27 @@ ordinary session's, and the binding keeps
 ``tool_search`` is installed exactly when the ordinary selection declares
 it (with the ``tool-search`` extension, DE34d). Durable code mode (DE38c1,
 ``durable_codemode``) is installed where the ordinary session registers
-its built-in ``codemode``: the selection names it (``--tools``,
-``defaultTools``) or a ``codemode`` MCP server activates it
+its built-in ``codemode``: the selection names it (``--tools``, also by
+a pattern, ``defaultTools``) or a ``codemode`` MCP server activates it
 (``autoEnableCodemode``), the ``codemode`` built-in extension is on (the
 ordinary SDK: its ``codemode`` option) and the filters keep it, no other
 tool owns the name and the runtime probe passes.
 
+The ordinary loadout is presented at the binding (DE44zb): the
+selection reads the declared tools' descriptions and hidden declarations
+an extension tool's ``prepare_loadout`` gives (and, under
+``codemode.mode: "only"``, the ``direct`` tools scripts call, hidden once
+code mode is installed); a presented description is the bound
+declaration, a hidden tool is callable by tools only (Pi durable
+``modelTools``) and the system prompt does not list it.
+
 What the binding cannot keep refuses by name before any store write
-(``DurableOrdinaryUnsupported``): code mode under ``codemode.mode``
-``"only"``, an activated extension that registers hooks other than
-``tool_call``, ``tool_result`` and ``input`` (those run through
-``ordinary_hooks``, DE44v) and an extension tool with ``prepare_loadout``
-(``reaching_tools``: it changes what the model sees while declared). The
+(``DurableOrdinaryUnsupported``): an activated extension that registers
+hooks for an event the routes do not run (``ordinary_hooks``, DE44v,
+DE44z) and an extension tool with ``prepare_loadout`` beside
+``tool_search`` with tools to load or beside durable code mode
+(``reaching_tools``: the ordinary loop presents again after a load, and
+merges the built-in ``codemode``'s presentation). The
 project trust is resolved as
 the ordinary startup resolves it, a global extension's ``project_trust``
 decision included, and the extensions that decision activated are
@@ -63,7 +72,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from pipy_harness.durable_codemode import CodemodeChoice
-from pipy_harness.durable_host_agent import HostAgent, McpOffer, open_host_agent
+from pipy_harness.durable_host_agent import (
+    HostAgent,
+    McpOffer,
+    Presented,
+    open_host_agent,
+)
 from pipy_harness.native.durable.prompt import PromptInput, PromptSection
 from pipy_harness.native.durable.tool_execution import (
     ToolRegistration,
@@ -225,6 +239,7 @@ def bind_catalog(
         offer_tool_search,
         suffix,
         codemode,
+        notify,
     )
     host = open_host_agent(
         workspace,
@@ -247,11 +262,31 @@ def bind_catalog(
     )
     try:
         _refuse_hooks(host, suffix)
+        if host.codemode and select.presenting:
+            # The ordinary loadout would merge the built-in ``codemode``'s
+            # presentation, which durable code mode (Pi durable's) does not
+            # make (DE44zb limit).
+            raise _refuse(
+                "reaching_tools",
+                "extension tools that present other tools ("
+                + ", ".join(select.presenting)
+                + ") cannot run beside durable code mode yet; exclude them "
+                "or codemode with --exclude-tools",
+                suffix,
+            )
         tools = select.builtins(None)
-        ports: dict[str, ToolPort] = {n: r.port for n, r in tools.items()}
+        # The ordinary system prompt lists the tools requests declare: not
+        # those the loadout hides (DE44zb).
+        ports: dict[str, ToolPort] = {
+            n: r.port for n, r in tools.items() if n not in host.hidden
+        }
         if host.agent is not None:
             for _, tool in host.agent.registry.snapshot().tools():
-                if _direct(tool) and tool.name in select.declared:
+                if (
+                    _direct(tool)
+                    and tool.name in select.declared
+                    and tool.name not in host.hidden
+                ):
                     ports.setdefault(tool.name, _port(tool))
         if host.codemode:
             # Listed in the ordinary system prompt as the ordinary session
@@ -259,7 +294,9 @@ def bind_catalog(
             from pipy_harness.native.tools.codemode import CodemodeTool
 
             ports.setdefault(CODEMODE, CodemodeTool())
-        full = builtins is None and tools.keys() == registrations.keys()
+        full = builtins is None and all(
+            tools.get(n) is r for n, r in registrations.items()
+        )
         return OrdinaryCatalog(None if full else tools, host, ports)
     except BaseException:
         host.close()
@@ -281,6 +318,7 @@ class _Selector:
         offer_tool_search: bool,
         suffix: str,
         codemode: CodemodeOptions | None = None,
+        notify: Callable[[str], None] | None = None,
     ) -> None:
         self._inputs = (workspace, settings, options, resources)
         self._suffix = suffix
@@ -288,13 +326,20 @@ class _Selector:
         self._production = production
         self._offer_tool_search = offer_tool_search
         self._codemode = codemode
+        self._notify = notify
         self.declared: frozenset[str] = frozenset()
+        # The declared extension tools whose ``prepare_loadout`` presents
+        # the loadout (DE44zb).
+        self.presenting: tuple[str, ...] = ()
+        # ``codemode.mode: "only"`` (DE44zb).
+        self._only = False
+        self._descriptions: Mapping[str, str] = {}
 
     def __call__(
         self,
         groups: list[tuple[str, tuple[DurableTool, ...]]],
         offer: McpOffer,
-    ) -> tuple[frozenset[str], bool | None, bool, dict[str, bool]]:
+    ) -> tuple[frozenset[str], bool | None, bool, dict[str, bool], Presented]:
         workspace, settings, options, resources = self._inputs
         found = (*[t for _, tools in groups for t in tools], *offer.tools)
         owned = {name: r.port for name, r in self._registrations.items()}
@@ -307,7 +352,7 @@ class _Selector:
         }
         others = owned.keys() | extension_ports.keys()
         codemode = self._wants_codemode(offer, others)
-        declared, loadable, kept = _ordinary_selection(
+        declared, loadable, kept, presented = _ordinary_selection(
             workspace,
             settings,
             options,
@@ -319,6 +364,8 @@ class _Selector:
             self._offer_tool_search,
             offer.exposures,
             offer.auto_enable_codemode,
+            self._only and codemode,
+            self._report,
         )
         # The built-in ``tool_search`` as the ordinary selection decides:
         # bound when it declares it and no other tool owns the name (a
@@ -332,19 +379,23 @@ class _Selector:
             for name, port in extension_ports.items()
             if name in kept and name not in offer.hidden_ports
         }
-        presenting = sorted(
-            name for name, port in listed.items() if port.definition.prepare_loadout
+        self.presenting = tuple(
+            sorted(
+                name
+                for name, port in listed.items()
+                if port.definition.prepare_loadout and name in declared
+            )
         )
-        if presenting:
-            # A tool that presents other tools changes what the model sees
-            # while it is declared (an extension's ``codemode``); the durable
-            # agent does not plan that (DE44y limit).
+        if self.presenting and loadable:
+            # The ordinary loop presents the loadout again when
+            # ``tool_search`` loads a tool (the declared tools change within
+            # a run); the binding presents it once per run (DE44zb limit).
             raise _refuse(
                 "reaching_tools",
                 "extension tools that present other tools ("
-                + ", ".join(presenting)
-                + ") cannot run in a durable session yet; exclude them with "
-                "--exclude-tools",
+                + ", ".join(self.presenting)
+                + ") cannot run beside tool_search with tools to load yet; "
+                "exclude them or tool_search with --exclude-tools",
                 self._suffix,
             )
         caller = sorted(
@@ -373,17 +424,16 @@ class _Selector:
         # ``tool_search`` can load when the binding can load it too (a
         # deferred tool), and a deferred or code-mode tool the selection
         # names is declared from the start, as the ordinary session declares
-        # it (DE44y). A code-mode MCP tool the ordinary search can load is
-        # bound deferred, so the durable ``tool_search`` loads it as the
-        # ordinary one does (scripts still call it); an extension's
-        # code-mode tool it could load refuses, since the binding has no
-        # search route for it.
+        # it (DE44y). A code-mode tool the ordinary search can load (an MCP
+        # server's, DE38c1, or an extension's, DE44zb) is bound deferred,
+        # so the durable ``tool_search`` loads it as the ordinary one does
+        # (scripts still call it).
         shown: dict[str, bool] = {
             t.name: False for t in found if not _direct(t) and t.name in declared
         }
         shown.update(
             (t.name, True)
-            for t in offer.tools
+            for t in found
             if not (t.deferred or _direct(t) or t.name in shown) and t.name in loadable
         )
         reached = {
@@ -392,16 +442,6 @@ class _Selector:
             if t.name in shown
             or (t.name in declared if _direct(t) else t.deferred and t.name in loadable)
         }
-        unreached = loadable - reached - owned.keys()
-        if unreached:
-            raise _refuse(
-                "codemode",
-                "tool_search could load extension code-mode tools ("
-                + ", ".join(sorted(unreached))
-                + "), which the durable tool_search cannot load; exclude them "
-                "with --exclude-tools",
-                self._suffix,
-            )
         reaching = any(
             port.definition.reaches_tools is not None and name in reached
             for name, port in listed.items()
@@ -412,6 +452,7 @@ class _Selector:
             # declared tools and every code-mode or deferred one).
             reached |= {t.name for t in found if not _direct(t) and t.name in kept}
         self.declared = declared
+        self._descriptions = presented.descriptions
         # A tool of the session's own (an SDK caller's) or a ``hidden``
         # extension tool owns its name: an MCP tool of that name is not
         # registered in the ordinary composition.
@@ -420,7 +461,19 @@ class _Selector:
             search,
             codemode,
             shown,
+            presented,
         )
+
+    def _report(self, message: str) -> None:
+        """A failed ``prepare_loadout``, reported as the ordinary session
+        reports it (once, ``pipy: ...``)."""
+        line = message.removeprefix("pipy: ")
+        if self._notify is not None:
+            self._notify(line)
+        else:
+            from pipy_harness.durable_host_agent import _stderr
+
+            _stderr(line)
 
     def _wants_codemode(self, offer: McpOffer, others: Collection[str]) -> bool:
         """Whether the ordinary session registers its built-in ``codemode``
@@ -438,19 +491,30 @@ class _Selector:
         auto = CODEMODE in offer.exposures and offer.auto_enable_codemode
         if not (auto or _wants_codemode(options, settings, self._production)):
             return False
-        mode = self._codemode.mode or settings.get_codemode_mode()
-        if mode == "only":
-            raise _refuse(
-                "codemode",
-                'set codemode.mode to "on" (a durable session offers the other '
-                'tools to the model too; mode "only" is not bound)',
-                self._suffix,
-            )
+        # Under ``only`` the direct tools scripts call are hidden from
+        # requests once the unit is installed (DE44zb).
+        self._only = (self._codemode.mode or settings.get_codemode_mode()) == "only"
         return True
 
     def builtins(self, _kept: frozenset[str] | None) -> dict[str, ToolRegistration]:
-        """The selected built-in registrations, in the ordinary order."""
-        return {n: r for n, r in self._registrations.items() if n in self.declared}
+        """The selected built-in registrations, in the ordinary order, with
+        the descriptions the ordinary loadout gives them (DE44zb): the
+        product catalog's construction registrations and the registry's
+        agree."""
+        from pipy_harness.native.durable.tool_adapters import presented_registration
+
+        chosen = {}
+        for name, registration in self._registrations.items():
+            if name not in self.declared:
+                continue
+            description = self._descriptions.get(name)
+            if (
+                description is not None
+                and description != registration.port.definition.description
+            ):
+                registration = presented_registration(registration, description)
+            chosen[name] = registration
+        return chosen
 
 
 # The ordinary loop's section names in the order it renders them (Pi
@@ -586,10 +650,9 @@ def _wants_codemode(
     if options.no_tools or options.excludes("codemode"):
         return False
     if options.allow:
-        # Named, not matched: a pattern such as ``*`` binds the other tools
-        # without code mode, and without the runtime probe the ordinary
-        # session runs for it (DE44l; DE38c1 limit).
-        return "codemode" in options.allow
+        # Named or matched by a pattern such as ``*``, as the ordinary
+        # session decides (DE44zb); the host runs the runtime probe.
+        return options.allows("codemode")
     configured = (
         settings.get_default_tools()
         if production and not options.no_builtin_tools
@@ -627,19 +690,29 @@ def _ordinary_selection(
     offer_tool_search: bool,
     exposures: frozenset[str],
     auto_enable_codemode: bool = False,
-) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
+    only: bool = False,
+    report: Callable[[str], None] | None = None,
+) -> tuple[frozenset[str], frozenset[str], frozenset[str], Presented]:
     """The names the ordinary session declares, those its ``tool_search``
     may load (``loadable_tools``) and those its filters keep registered, from its own capability composition after
     its MCP discovery (Pi ``ensureDiscoveryActive``) activated
     ``tool_search`` for deferred tools and an extension ``codemode`` that
-    reaches tools for code-mode servers (``auto_enable_codemode``). The
-    built-in code mode is not registered (the caller decides it without the
-    probe a registration would run)."""
+    reaches tools for code-mode servers (``auto_enable_codemode``), and
+    what its loadout presents (DE44zb): the declared tools' descriptions
+    and hidden declarations as its extension tools' ``prepare_loadout``
+    make them (a failure goes to ``report``, as the ordinary session's
+    warning), and with ``only`` (``codemode.mode: "only"``) the direct
+    tools the built-in ``codemode`` hides. The built-in code mode is not
+    registered (the caller decides it without the probe a registration
+    would run)."""
+    from pipy_harness.native.coding.codemode_description import CodemodeLoadout
     from pipy_harness.native.mcp.discovery import McpDiscovery
     from pipy_harness.native.tool_capabilities import (
         NativeToolCapabilities,
+        NativeToolCapabilitySnapshot,
         _kept_names,
     )
+    from pipy_harness.native.tools.loadout import ToolLoadout
     from pipy_harness.native.tools.registry import ProductionToolRegistry
 
     registry: dict[str, ToolPort] = (
@@ -658,6 +731,7 @@ def _ordinary_selection(
         builtin_extension_enabled=lambda name: resources.builtin_extension_enabled(
             name, configured=settings.builtin_extension_enabled(name)
         ),
+        diagnostic=report,
     )
     capabilities.publish(capabilities.prepare_extensions(extension_ports))
     capabilities.publish_mcp_tools(mcp_ports)
@@ -667,10 +741,24 @@ def _ordinary_selection(
         tools=_NoCodemodeProbe(capabilities),
         notify=lambda _level, _message: None,
     ).ensure_active()
+    state = capabilities.state
+    kept = frozenset(_kept_names(state))
+    snapshot = NativeToolCapabilitySnapshot(capabilities, state)
+    shown = snapshot.definitions()
+    scripted: frozenset[str] = frozenset()
+    if only:
+        registered = tuple(p.definition for n, p in state.registry.items() if n in kept)
+        loadout = ToolLoadout(shown, snapshot.callable_tools(), registered)
+        scripted = CodemodeLoadout(mode="only")(loadout).hidden_declarations
     return (
         frozenset(capabilities.declared_tool_names()),
         frozenset(d.name for d in capabilities.loadable_tools()),
-        frozenset(_kept_names(capabilities.state)),
+        kept,
+        Presented(
+            {d.name: d.description for d in shown},
+            snapshot.hidden_declarations(),
+            scripted,
+        ),
     )
 
 

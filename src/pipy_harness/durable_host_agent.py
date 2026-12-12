@@ -98,19 +98,34 @@ class McpOffer:
     hidden_ports: Mapping[str, ToolPort] = field(default_factory=dict)
 
 
+@dataclass(frozen=True, slots=True)
+class Presented:
+    """What the ordinary loadout changes in the model's view (DE44zb, Pi
+    ``prepareLoadout``): the ``descriptions`` the declared tools carry
+    instead of their own, by name, and the declared tools ``hidden`` from
+    requests (bound callable by tools only, Pi durable ``modelTools``).
+    ``scripted`` are hidden too once the ``codemode`` unit is installed:
+    under ``codemode.mode: "only"`` the direct tools scripts call."""
+
+    descriptions: Mapping[str, str] = field(default_factory=dict)
+    hidden: frozenset[str] = frozenset()
+    scripted: frozenset[str] = frozenset()
+
+
 # The ordinary selection (DE44l): given the extension tools by extension
 # and the MCP offer, the names of those the binding keeps, whether the
 # ``tool-search`` extension is installed whatever is deferred (the ordinary
 # selection declares ``tool_search``) or not at all (it does not; ``None``
 # keeps the explicit hosts' rule: installed when a kept tool is deferred),
-# whether the ordinary session registers code mode, and the tools the
-# binding offers otherwise than their exposure, by name, with whether they
-# are deferred: a code-mode MCP tool the ordinary ``tool_search`` can load
-# (deferred, DE38c1), a deferred or code-mode tool the selection names
-# (declared from the start, DE44y).
+# whether the ordinary session registers code mode, the tools the binding
+# offers otherwise than their exposure, by name, with whether they are
+# deferred (a code-mode tool the ordinary ``tool_search`` can load,
+# deferred, DE38c1 and DE44zb; a deferred or code-mode tool the selection
+# names, declared from the start, DE44y) and what the ordinary loadout
+# presents (DE44zb).
 Select = Callable[
     [list[tuple[str, tuple[DurableTool, ...]]], McpOffer],
-    tuple[frozenset[str], bool | None, bool, Mapping[str, bool]],
+    tuple[frozenset[str], bool | None, bool, Mapping[str, bool], Presented],
 ]
 
 
@@ -132,6 +147,9 @@ class HostAgent:
     history_agent: AgentSource | None = None
     # The ordinary routes' bound hooks and commands (DE44v, ``select``).
     hooks: OrdinaryHooks | None = None
+    # The declared tools the ordinary loadout hides from requests (DE44zb),
+    # which the ordinary system prompt does not list.
+    hidden: frozenset[str] = frozenset()
 
     def command_names(self) -> frozenset[str]:
         """The names of the activated extensions' commands and, with MCP on,
@@ -250,6 +268,7 @@ def open_host_agent(
         mcp_tools = _fresh(_mcp_tools(ports, exposures, select is not None), taken)
         search: bool | None = None
         kept: frozenset[str] | None = None
+        presented = Presented()
         # Every activated extension, also one that registers no tool.
         activated: set[object] = {r.extension for r in runtime.tools}
         activated |= {
@@ -265,7 +284,7 @@ def open_host_agent(
                 manager is None or manager.auto_enable_codemode,
                 hidden,
             )
-            kept, search, wanted, shown = select(groups, offer)
+            kept, search, wanted, shown, presented = select(groups, offer)
             groups = [(name, _shown(tools, kept, shown)) for name, tools in groups]
             mcp_tools = _shown(mcp_tools, kept, shown)
         groups.append((mcp_extension, mcp_tools))
@@ -276,18 +295,6 @@ def open_host_agent(
             # without tools, no agent).
             listed = (_servers_section(manager),)
         chosen = {} if builtins is None else builtins(kept)
-        if chosen or sections:
-            # First, as the ordinary session lists them: with an agent the
-            # model is offered the registry's tools only.
-            from pipy_harness.native.durable.tool_resolution import executable_tool
-
-            registry.install(
-                Extension(
-                    BUILTIN_EXTENSION,
-                    tools=tuple(executable_tool(r) for r in chosen.values()),
-                    sections=sections,
-                )
-            )
         unit = None
         if wanted:
             unit = codemode_unit(
@@ -299,6 +306,29 @@ def open_host_agent(
                 stream,
             )
             host.codemode = unit is not None
+        host.hidden = presented.hidden | (
+            presented.scripted if unit is not None else frozenset()
+        )
+        groups = [
+            (name, _present(tools, presented, host.hidden)) for name, tools in groups
+        ]
+        mcp_tools = _present(mcp_tools, presented, host.hidden)
+        if chosen or sections:
+            # First, as the ordinary session lists them: with an agent the
+            # model is offered the registry's tools only.
+            from pipy_harness.native.durable.tool_resolution import executable_tool
+
+            registry.install(
+                Extension(
+                    BUILTIN_EXTENSION,
+                    tools=_present(
+                        tuple(executable_tool(r) for r in chosen.values()),
+                        presented,
+                        host.hidden,
+                    ),
+                    sections=sections,
+                )
+            )
         installed = _install(
             registry, groups, taken, search, listed, mcp_extension, unit
         )
@@ -646,6 +676,28 @@ def _shown(
     )
 
 
+def _present(
+    tools: tuple[DurableTool, ...], presented: Presented, hidden: frozenset[str]
+) -> tuple[DurableTool, ...]:
+    """``tools`` as the ordinary loadout presents them (DE44zb): with the
+    description it gives, and a ``hidden`` one callable by tools only (one
+    the model alone may call is then unreachable, as in the ordinary
+    session, and not bound)."""
+    from pipy_harness.native.durable.tool_adapters import presented_tool
+
+    found = []
+    for tool in tools:
+        description = presented.descriptions.get(tool.name)
+        if description is not None and description != tool.definition.description:
+            tool = presented_tool(tool, description)
+        if tool.name in hidden:
+            if tool.callers is not None and "tools" not in tool.callers:
+                continue
+            tool = replace(tool, callers=("tools",), deferred=False)
+        found.append(tool)
+    return tuple(found)
+
+
 def _mcp_tools(
     ports: Mapping[str, ToolPort],
     entries: Mapping[str, Mapping[str, Any]],
@@ -680,4 +732,4 @@ def _mcp_tools(
     return tools
 
 
-__all__ = ["HostAgent", "open_host_agent"]
+__all__ = ["HostAgent", "Presented", "open_host_agent"]

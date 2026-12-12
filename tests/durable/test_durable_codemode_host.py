@@ -790,19 +790,6 @@ def test_a_missing_runtime_drops_an_explicit_selection(ordinary, monkeypatch, se
     assert services.transport_calls == 0 and services.bound == []
 
 
-def test_codemode_mode_only_refuses_by_name(ordinary, monkeypatch, services):
-    (ordinary / "PIPY_CONFIG_HOME" / "settings.json").write_text(
-        json.dumps({"codemode": {"mode": "only"}})
-    )
-    headless(ordinary, monkeypatch)
-    code, streams = run(
-        monkeypatch, ordinary, "-p", "--no-mcp", "--tools", "read,codemode", "hi"
-    )
-    assert code == 2 and "codemode is not supported" in streams.stderr
-    assert "only" in streams.stderr
-    assert bodies(ordinary) == [] and stores(ordinary) == []
-
-
 def test_tools_disabled_bind_no_codemode_on_the_ordinary_route(
     ordinary, monkeypatch, services
 ):
@@ -882,13 +869,3 @@ def test_the_sdk_without_the_codemode_option_binds_none(
     )
     assert sorted(sdk_declared(ordinary, monkeypatch)) == ["greet", "read"]
     assert services.bound == []
-
-
-def test_the_sdk_refuses_codemode_mode_only(ordinary, monkeypatch, services):
-    from pipy_harness.product_durable import DurableOrdinaryUnsupported
-
-    (ordinary / "PIPY_CONFIG_HOME" / "settings.json").write_text(
-        json.dumps({"defaultTools": ["read", "codemode"]})
-    )
-    with pytest.raises(DurableOrdinaryUnsupported, match="codemode"):
-        sdk_declared(ordinary, monkeypatch, codemode=CodemodeOptions(mode="only"))

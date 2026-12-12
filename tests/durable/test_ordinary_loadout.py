@@ -1,0 +1,567 @@
+"""DE44zb: tools that present the loadout and code mode ``only`` on the
+ordinary durable routes.
+
+Under ``PIPY_DURABLE_DEFAULT=1`` the ordinary routes bind what DE44y and
+DE38c1 still refused by name:
+
+* an extension tool with ``prepare_loadout`` (Pi ``prepareLoadout``): the
+  binding runs the ordinary loadout over the ordinary selection, so each
+  declared tool carries the description the ordinary request carries and
+  a hidden declaration is bound callable by tools only (Pi durable
+  ``modelTools``), compared with the ordinary SDK; the presented
+  declarations are the store's catalog, so a reopen and a recovered run
+  send them and a changed presentation is taken at the next run boundary
+  (DE44p);
+* ``codemode.mode: "only"``: the direct tools scripts can call are bound
+  callable by tools only, as the ordinary ``codemode`` loadout hides their
+  declarations; a ``--tools`` pattern that keeps ``codemode`` installs it
+  as the ordinary session registers it; an extension's code-mode tool the
+  built-in ``tool_search`` could load is bound deferred.
+
+The workspace is ``test_ordinary_extension_catalog``'s (global extension
+``greet``, fake stdio MCP server ``srv`` as a real child process). SQLite
+evidence comes from fresh processes: a print writer is SIGKILLed after a
+call of a hidden tool committed its receipt while its caller still runs,
+and JSON mode recovers it without a second effect.
+"""
+
+from __future__ import annotations
+
+import json
+import signal
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+from typing import Any
+
+import pytest
+from generation_support import SPEC
+from sqlite_child_support import Child
+from test_durable_codemode_host import (
+    ScriptWire,
+    bodies,
+    declared,
+    isolate,
+    script_output,
+)
+from test_durable_codemode_tool import needs_runtime
+from test_host_agent import greeted
+from test_host_agent import workspace as host_workspace
+from test_ordinary_extension_catalog import (
+    BUILTIN,
+    ENV,
+    SUPPORT,
+    _auto_codemode,
+    _extension,
+    _rewrite_server,
+    _tool,
+    offered,
+    run,
+    session_files,
+    stored_tools,
+    stores,
+)
+from test_ordinary_reach import (
+    URI,
+    ArgWire,
+    Scripted,
+    _module,
+    declarations,
+    tool_results,
+    use_wire,
+)
+
+from pipy_harness import durable_cli, durable_codemode, headless_durable, sdk
+from pipy_harness.native.http import JsonResponse
+
+
+@pytest.fixture
+def root(tmp_path, monkeypatch):
+    """``test_ordinary_reach``'s workspace: ``srv`` offers one resource."""
+    for name, value in host_workspace(tmp_path).items():
+        monkeypatch.setenv(name, value)
+    _auto_codemode(tmp_path, False)
+    monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", str(tmp_path / "locks"))
+    monkeypatch.delenv(ENV, raising=False)
+    monkeypatch.delenv("PI_SESSION_DIR", raising=False)
+    (tmp_path / "work").mkdir()
+    _rewrite_server(
+        tmp_path,
+        resources=[{"uri": URI, "name": "a", "mimeType": "text/plain"}],
+        resourceContents={
+            URI: [{"uri": URI, "mimeType": "text/plain", "text": "alpha"}]
+        },
+        capabilities={"tools": {}, "resources": {}},
+    )
+    return tmp_path
+
+
+@pytest.fixture
+def services(monkeypatch):
+    """``test_durable_codemode_host``'s injected catalog and operations."""
+    from test_codemode_model_calls import setup
+
+    found = setup()
+    monkeypatch.setattr(
+        durable_codemode,
+        "model_services",
+        lambda *_a: (found.catalog, found.operations),
+    )
+    return found
+
+
+# ``present`` presents the loadout: ``read`` and itself get other
+# descriptions (its own names the declared tools it saw), ``greet`` and
+# ``bash`` are hidden from requests; called, it calls the hidden ``greet``.
+PRESENT = (
+    "from pathlib import Path\n"
+    "from pipy_harness.extensions import ToolLoadoutChanges\n"
+    "TEXT = Path(__file__).with_name('present.txt')\n"
+    "def present(loadout):\n"
+    "    words = TEXT.read_text() if TEXT.exists() else 'presented'\n"
+    "    names = ','.join(t.name for t in loadout.declared_tools)\n"
+    "    return ToolLoadoutChanges(\n"
+    "        descriptions={'read': 'Read, ' + words, 'present': 'Saw ' + names},\n"
+    "        hidden_declarations=frozenset({'greet', 'bash'}))\n"
+    "def run(ctx, arguments):\n"
+    "    got = ctx.execute_tool('greet', {'x': 5})\n"
+    "    return ToolResult(str([got.result.content, got.is_error]))\n"
+    "def activate(api):\n"
+    "    api.register_tool(ExtensionTool(name='present', description='Present',\n"
+    "        input_schema={'type': 'object'}, handler=run,\n"
+    "        reaches_tools=lambda arguments: 'all', prepare_loadout=present))\n"
+)
+
+
+def compare(root: Path, monkeypatch, calls, **kwargs):
+    """The requests of the ordinary SDK and of the durable SDK (Memory) for
+    one prompt that makes ``calls``."""
+    from test_ordinary_sdk import record_requests
+
+    from pipy_harness.native.mcp.options import McpOptions
+
+    workspace = root / "work"
+    ordinary = Scripted(calls)
+    with sdk.create_product_session(
+        workspace=workspace, provider=ordinary, mcp=McpOptions(), **kwargs
+    ) as session:
+        session.submit("compare me")
+    monkeypatch.setenv(ENV, "1")
+    seen = record_requests(monkeypatch)
+    wire = ArgWire(root, calls)
+    profile = sdk.DurableProviderProfile(
+        SPEC,
+        auth_path=root / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=wire,
+    )
+    with sdk.create_product_session(
+        workspace=workspace, provider=profile, mcp=McpOptions(), **kwargs
+    ) as session:
+        result = session.submit("compare me")
+    assert result.tool_invocation_count == len(calls)
+    return ordinary.requests, seen
+
+
+def described(root: Path) -> list[dict[str, str]]:
+    """Each request's declarations by name, with their descriptions."""
+    return [declared(body) for body in bodies(root)]
+
+
+# -- prepare_loadout -------------------------------------------------------------------
+
+
+def test_a_presenting_tool_presents_as_in_the_ordinary_sdk(root, monkeypatch):
+    _module(root, "presenter", PRESENT)
+    (expected_first, expected_second), (first, second) = compare(
+        root, monkeypatch, (("present", {}),)
+    )
+    names = [t.name for t in first.available_tools]
+    assert "greet" not in names and "bash" not in names and "present" in names
+    # Names, descriptions and schemas as the ordinary request's.
+    assert declarations(first) == declarations(expected_first)
+    by_name = {t.name: t.description for t in first.available_tools}
+    assert by_name["read"] == "Read, presented"
+    assert by_name["present"].startswith("Saw ") and "greet" in by_name["present"]
+    # The hidden tools leave the system prompt's tool list and rules.
+    assert first.system_prompt == expected_first.system_prompt
+    assert tool_results(second) == tool_results(expected_second)
+    assert tool_results(second) == [("['greeted', False]", False)]
+    # The hidden tool ran once per session, called by ``present``.
+    assert greeted(root) == [{"x": 5}, {"x": 5}]
+
+
+@pytest.mark.parametrize("flags", [(), ("--no-session",)], ids=["sqlite", "memory"])
+def test_print_keeps_the_presented_catalog(root, monkeypatch, flags):
+    _module(root, "presenter", PRESENT)
+    monkeypatch.setenv(ENV, "1")
+    use_wire(root, monkeypatch, (("present", {}),))
+    code, streams = run(monkeypatch, root, "-p", *flags, "hello")
+    assert (code, streams.stdout) == (0, "done\n"), streams.stderr
+    first = described(root)[0]
+    assert "greet" not in first and "bash" not in first
+    assert first["read"] == "Read, presented"
+    assert sorted(n for n in first if n in BUILTIN) == sorted(
+        n for n in BUILTIN if n != "bash"
+    )
+    assert greeted(root) == [{"x": 5}]
+    if flags:
+        assert session_files(root) == []
+        return
+    (store,) = stores(root)
+    implementations = stored_tools(store, root)
+    # Hidden, still bound: ``present`` calls them.
+    assert "extension.greet.greet" in implementations
+    assert "pipy.native.bash" in implementations
+    # Reopened: the same presented declarations, nothing runs again.
+    use_wire(root, monkeypatch, ())
+    code, streams = run(monkeypatch, root, "-p", "-c", "again")
+    assert code == 0, streams.stderr
+    assert described(root)[-1] == first
+    assert greeted(root) == [{"x": 5}]
+    # Another presentation: taken at the next run boundary (DE44p).
+    (root / "PIPY_CONFIG_HOME" / "extensions" / "present.txt").write_text("again")
+    code, streams = run(monkeypatch, root, "-p", "-c", "third")
+    assert code == 0, streams.stderr
+    assert described(root)[-1]["read"] == "Read, again"
+    assert stores(root) == [store]
+
+
+def test_a_failing_presenter_changes_nothing_and_says_so(root, monkeypatch):
+    """A ``prepare_loadout`` that raises changes nothing, and the ordinary
+    warning names the tool once, as in the ordinary session."""
+    _extension(
+        root,
+        "broken",
+        _tool("present", ", prepare_loadout=lambda loadout: 1 / 0"),
+    )
+    monkeypatch.setenv(ENV, "1")
+    use_wire(root, monkeypatch, ())
+    code, streams = run(monkeypatch, root, "-p", "--no-session", "hi")
+    assert code == 0, streams.stderr
+    first = described(root)[0]
+    assert "present" in first and "greet" in first and first["present"] == "x"
+    assert streams.stderr.count('prepare_loadout of tool "present" failed') == 1
+
+
+def test_a_presenter_beside_tool_search_refuses_by_name(root, monkeypatch):
+    """The ordinary loop presents again when ``tool_search`` loads a tool
+    (the declared tools change mid-run); the durable binding presents once
+    per run, so that refuses by name before anything is stored."""
+    _module(root, "presenter", PRESENT)
+    _rewrite_server(root, entry={"exposure": "deferred"})
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(root, monkeypatch, ())
+    code, streams = run(monkeypatch, root, "-p", "hi")
+    assert code == 2, streams.stderr
+    assert "reaching_tools is not supported" in streams.stderr
+    assert "present" in streams.stderr and "tool_search" in streams.stderr
+    assert session_files(root) == [] and wire.calls == []
+
+
+# -- SIGKILL mid-run -------------------------------------------------------------------
+
+
+PRINT_PROGRAM = r"""
+import os
+from pathlib import Path
+sys.path.insert(0,sys.argv[2])
+root=Path(sys.argv[1])
+for name in ('HOME','PIPY_AUTH_DIR','PIPY_CONFIG_HOME','XDG_STATE_HOME'):
+    os.environ[name]=str(root/name)
+os.environ['PIPY_NATIVE_WRITER_LOCK_DIR']=str(root/'locks')
+os.environ['PIPY_DURABLE_DEFAULT']='1'
+from contextlib import redirect_stdout
+from generation_support import SPEC
+from test_ordinary_reach import ArgWire
+from pipy_harness import cli,headless_durable,sdk
+from pipy_harness.native.durable import sqlite
+event_stream=sys.stdout
+def say(event,**fields):
+    event_stream.write(json.dumps({'event':event,'pid':os.getpid(),**fields})+'\n');event_stream.flush()
+wire=ArgWire(root,(('present',{}),))
+profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
+headless_durable.headless_profile=lambda *a,**k:profile
+def committed(db):
+    rows=[sqlite._decode(r[0]) for r in db.execute('SELECT record FROM tasks')]
+    ended=[r for r in rows if r['kind']=='pi.tool' and r['state']['status']=='terminal']
+    if any('"kind": "nested"' in json.dumps(r) for r in ended):
+        say('reached')
+        assert command()=='release'
+sqlite._after_commit=committed
+with (root/'killed-print-output.txt').open('w') as output,redirect_stdout(output):
+    cli.main(['-p','--cwd',str(root/'work'),'input'])
+raise AssertionError('required kill barrier absent')
+"""
+
+
+def test_a_kill_after_a_hidden_tools_receipt_recovers_once(root, monkeypatch):
+    """Killed after the hidden ``greet``'s receipt while ``present`` still
+    runs: JSON recovers the run (the unsafe caller is not run again, its
+    committed reach never reruns) and its next request declares the
+    presented catalog the run was bound with."""
+    from test_ordinary_reach import tool_tasks
+
+    _module(root, "presenter", PRESENT)
+    with Child(PRINT_PROGRAM, str(root), SUPPORT, home=root) as child:
+        child.expect("reached")
+        child.kill_child_only()
+        assert child.wait() == -signal.SIGKILL
+        child.wait_stdout_eof()
+    assert greeted(root) == [{"x": 5}]
+    (store,) = stores(root)
+    first = described(root)[0]
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(root, monkeypatch, ())
+    code, streams = run(monkeypatch, root, "--mode", "json", "-c", "after")
+    assert code == 0, streams.stderr
+    assert wire.calls and greeted(root) == [{"x": 5}]
+    assert all(d == first for d in described(root))
+    assert stores(root) == [store]
+    assert all(r["status"] == "terminal" for r in tool_tasks(store))
+    for _ in range(2):
+        with sdk.open_durable_sync_session(store, workspace=root / "work") as session:
+            assert session.completed().messages
+    assert greeted(root) == [{"x": 5}]
+
+
+# -- code mode -------------------------------------------------------------------------
+
+
+@pytest.fixture
+def coded(tmp_path, monkeypatch):
+    """``test_durable_codemode_host``'s ordinary workspace (no
+    ``autoEnableCodemode``), the runtime probe answering available."""
+    isolate(tmp_path, monkeypatch, auto_codemode=False)
+    monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", str(tmp_path / "locks"))
+    monkeypatch.delenv(ENV, raising=False)
+    monkeypatch.delenv("PI_SESSION_DIR", raising=False)
+    (tmp_path / "work").mkdir()
+    return tmp_path
+
+
+def only(root: Path) -> None:
+    (root / "PIPY_CONFIG_HOME" / "settings.json").write_text(
+        json.dumps({"codemode": {"mode": "only"}})
+    )
+
+
+def scripted(root: Path, monkeypatch, script: str) -> ScriptWire:
+    wire = ScriptWire(root, script)
+    profile = sdk.DurableProviderProfile(
+        SPEC,
+        auth_path=root / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=wire,
+    )
+    monkeypatch.setattr(durable_cli, "build_profile", lambda *_a, **_k: profile)
+    monkeypatch.setattr(headless_durable, "headless_profile", lambda *_a, **_k: profile)
+    return wire
+
+
+GREET = 'text({"r": tools.greet({"x": 7})})\n'
+
+
+@needs_runtime
+@pytest.mark.parametrize("flags", [(), ("--no-session",)], ids=["sqlite", "memory"])
+def test_codemode_only_offers_codemode_and_scripts_call_the_rest(
+    coded, monkeypatch, services, flags
+):
+    only(coded)
+    monkeypatch.setenv(ENV, "1")
+    scripted(coded, monkeypatch, GREET)
+    selection = ("--no-mcp", "--tools", "read,greet,codemode")
+    code, streams = run(monkeypatch, coded, "-p", *flags, *selection, "hi")
+    assert code == 0, streams.stderr
+    first = described(coded)[0]
+    # ``read`` and ``greet`` are direct and scripts call them: hidden from
+    # requests, as the ordinary ``codemode`` loadout hides them.
+    assert sorted(first) == ["codemode"]
+    assert script_output(coded) == {"r": "greeted"}
+    assert greeted(coded) == [{"x": 7}]
+    if flags:
+        return
+    (store,) = stores(coded)
+    implementations = stored_tools(store, coded)
+    assert "extension.greet.greet" in implementations
+    assert "pipy.native.read" in implementations
+    # Reopened: the same offer, nothing reruns.
+    code, streams = run(monkeypatch, coded, "-p", "-c", *selection, "again")
+    assert code == 0, streams.stderr
+    assert sorted(described(coded)[-1]) == ["codemode"]
+    assert len(greeted(coded)) == 2
+
+
+def test_codemode_only_declares_what_the_ordinary_sdk_declares(
+    coded, monkeypatch, services
+):
+    """The ordinary SDK under ``mode: "only"`` declares ``codemode`` and
+    the tools scripts cannot call; so does the durable SDK, and the system
+    prompt's tool list leaves the hidden tools out in both."""
+    from test_ordinary_sdk import record_requests
+
+    from pipy_harness.native.session_builtins import CodemodeOptions
+
+    (coded / "PIPY_CONFIG_HOME" / "settings.json").write_text(
+        json.dumps({"defaultTools": ["read", "codemode"]})
+    )
+    options = CodemodeOptions(mode="only")
+    ordinary = Scripted(())
+    with sdk.create_product_session(
+        workspace=coded / "work", provider=ordinary, codemode=options
+    ) as session:
+        session.submit("compare me")
+    monkeypatch.setenv(ENV, "1")
+    seen = record_requests(monkeypatch)
+    wire = ScriptWire(coded, "text(1)")
+    profile = sdk.DurableProviderProfile(
+        SPEC,
+        auth_path=coded / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=wire,
+    )
+    with sdk.create_product_session(
+        workspace=coded / "work", provider=profile, codemode=options
+    ) as session:
+        session.submit("compare me")
+    expected = ordinary.requests[0]
+    names = sorted(t.name for t in seen[0].available_tools)
+    assert names == sorted(t.name for t in expected.available_tools) == ["codemode"]
+    # The durable prompt adds durable code mode's own section (DE38c1), so
+    # the tool lists and rules are compared.
+    for key in ("tools", "rules"):
+        assert block(seen[0].system_prompt, key) == block(expected.system_prompt, key)
+    tools = block(expected.system_prompt, "tools")
+    assert tools.startswith("<tools>\n- codemode:")
+    assert "read" not in tools
+
+
+def block(prompt: str, key: str) -> str:
+    start = prompt.index(f"<{key}>")
+    return prompt[start : prompt.index(f"</{key}>", start)]
+
+
+def test_a_tools_pattern_keeps_codemode_as_the_ordinary_session(
+    coded, monkeypatch, services
+):
+    """``--tools '*'`` keeps ``codemode``: the ordinary session probes the
+    runtime and registers it; so does the durable route (DE38c1 limit 1)."""
+    from pipy_harness.native.codemode import selftest
+
+    probes: list[int] = []
+
+    def probe(*_a, **_k):
+        probes.append(1)
+        return selftest.Availability(True)
+
+    monkeypatch.setattr(selftest, "availability", probe)
+    monkeypatch.setenv(ENV, "1")
+    scripted(coded, monkeypatch, "text(1)")
+    code, streams = run(
+        monkeypatch, coded, "-p", "--no-session", "--no-mcp", "--tools", "*", "hi"
+    )
+    assert code == 0, streams.stderr
+    first = described(coded)[0]
+    assert "codemode" in first and "read" in first and "greet" in first
+    assert probes
+
+
+class Rounds:
+    """A provider that answers the n-th request of a prompt with the n-th
+    round's tool calls (``None``: the text ``done``)."""
+
+    def __init__(self, root: Path, rounds) -> None:
+        self.root, self.rounds = root, tuple(rounds)
+        self.calls: list[object] = []
+
+    def post_json(self, url, **kwargs):
+        body = kwargs["body"]
+        with closing(sqlite3.connect(self.root / "effects.sqlite")) as db, db:
+            db.execute("INSERT INTO providers VALUES (?)", (json.dumps(body),))
+        self.calls.append(url)
+        turn = sum(1 for m in body["messages"] if m["role"] == "assistant")
+        planned = self.rounds[turn] if turn < len(self.rounds) else None
+        message: dict[str, Any] = {"content": "done"}
+        if planned is not None:
+            name, arguments = planned
+            message["tool_calls"] = [
+                {
+                    "id": f"call:{turn}",
+                    "type": "function",
+                    "function": {"name": name, "arguments": json.dumps(arguments)},
+                }
+            ]
+        return JsonResponse(
+            200,
+            {
+                "choices": [
+                    {
+                        "message": message,
+                        "finish_reason": "tool_calls" if planned else "stop",
+                    }
+                ],
+                "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+            },
+        )
+
+
+@pytest.mark.parametrize("flags", [(), ("--no-session",)], ids=["sqlite", "memory"])
+def test_tool_search_loads_an_extension_code_mode_tool(root, monkeypatch, flags):
+    """An extension's code-mode tool the built-in ``tool_search`` could
+    load (DE38c1 refused ``codemode``): bound deferred, so the durable
+    ``tool_search`` finds and loads it as the ordinary one does."""
+    _extension(
+        root,
+        "hid",
+        "    import json\n"
+        "    from pathlib import Path\n"
+        f"    log = Path({str(root / 'hid.log')!r})\n"
+        "    def hid(ctx, a):\n"
+        "        with log.open('a') as out:\n"
+        "            out.write(json.dumps(a) + '\\n')\n"
+        "        return ToolResult('hid ran')\n"
+        "    api.register_tool(ExtensionTool(name='hid', description='Hidden helper',\n"
+        "        input_schema={'type': 'object'}, handler=hid, exposure='codemode'))\n",
+    )
+    monkeypatch.setenv(ENV, "1")
+    wire = Rounds(root, (("tool_search", {"query": "hid"}), ("hid", {"y": 2})))
+    profile = sdk.DurableProviderProfile(
+        SPEC,
+        auth_path=root / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=wire,
+    )
+    monkeypatch.setattr(headless_durable, "headless_profile", lambda *_a, **_k: profile)
+    selection = ("--tools", "+tool_search", "--exclude-tools", "mcp__srv__coded")
+    code, streams = run(monkeypatch, root, "-p", *flags, *selection, "hi")
+    assert (code, streams.stdout) == (0, "done\n"), streams.stderr
+    first, second, *_ = offered(root)
+    assert "hid" not in first and "tool_search" in first
+    assert "hid" in second
+    assert (root / "hid.log").read_text().splitlines() == ['{"y": 2}']
+    if not flags:
+        (store,) = stores(root)
+        assert "extension.hid.hid" in stored_tools(store, root)
+
+
+def test_a_presenter_beside_durable_code_mode_refuses_by_name(
+    coded, monkeypatch, services
+):
+    """The ordinary loadout merges the built-in ``codemode``'s presentation
+    with a presenter's; durable code mode (Pi durable's) makes none, so a
+    presenter beside it refuses by name before anything is stored."""
+    _module(coded, "presenter", PRESENT)
+    monkeypatch.setenv(ENV, "1")
+    wire = scripted(coded, monkeypatch, "text(1)")
+    code, streams = run(
+        monkeypatch, coded, "-p", "--no-mcp", "--tools", "read,present,codemode", "hi"
+    )
+    assert code == 2, streams.stderr
+    assert "reaching_tools is not supported" in streams.stderr
+    assert "present" in streams.stderr and "code mode" in streams.stderr
+    assert bodies(coded) == [] and stores(coded) == []
+    assert wire is not None

@@ -947,14 +947,16 @@ def test_an_extension_codemode_tool_keeps_a_code_mode_server_bindable(
 
 
 def test_the_selection_never_probes_code_mode(root, monkeypatch):
-    """A wildcard allowlist does not start the code-mode self-test."""
+    """A wildcard allowlist keeps ``codemode``: the ordinary session probes
+    the runtime once and registers it when available; the durable route's
+    host probes once too (DE44zb), the selection never."""
     from pipy_harness.native.codemode import selftest
 
     probes: list[int] = []
 
     def probe(*_a, **_k):
         probes.append(1)
-        raise AssertionError("probed")
+        return selftest.Availability(False, "missing for the test")
 
     monkeypatch.setattr(selftest, "availability", probe)
     monkeypatch.setenv(ENV, "1")
@@ -971,7 +973,8 @@ def test_the_selection_never_probes_code_mode(root, monkeypatch):
         "hi",
     )
     assert code == 0, streams.stderr
-    assert probes == []
+    assert probes == [1] and "codemode unavailable" in streams.stderr
+    assert "codemode" not in offered(root)[0]
 
 
 # -- review round 4 -----------------------------------------------------------------
@@ -984,8 +987,8 @@ def test_the_selection_never_probes_code_mode(root, monkeypatch):
 def test_an_extension_codemode_that_reaches_tools_binds(root, monkeypatch):
     """An extension ``codemode`` that declares ``reaches_tools`` (DE44l
     review round 4 refused ``reaching_tools``): DE44y binds it with the
-    tools it may reach; one with ``prepare_loadout`` still refuses
-    (test_ordinary_reach.py)."""
+    tools it may reach; one with ``prepare_loadout`` presents the loadout
+    as the ordinary session does (DE44zb, test_ordinary_loadout.py)."""
     monkeypatch.setenv(ENV, "1")
     _extension(root, "mine", _tool("codemode", ", reaches_tools=lambda i: 'all'"))
     use_wire(root, monkeypatch, calls=())

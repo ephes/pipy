@@ -438,6 +438,13 @@ declarations and results), extension tools that declare `reaches_tools`
 deferred tools a selection names (declared from the start); a tool with
 `prepare_loadout` still refuses `reaching_tools`.
 [The ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)
+DE44zb: an extension tool with `prepare_loadout` is presented as the
+ordinary loop presents it (descriptions, hidden declarations callable by
+tools only), `codemode.mode: "only"` and a `--tools` pattern bind code
+mode, and an extension's code-mode tool `tool_search` could load is bound
+deferred; a presenter beside `tool_search` with tools to load or beside
+durable code mode still refuses `reaching_tools`.
+[The ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

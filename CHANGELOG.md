@@ -186,6 +186,22 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Tools that present the loadout and code mode `only` on the ordinary
+  durable routes (DE44zb): under `PIPY_DURABLE_DEFAULT=1` print, JSON,
+  RPC, the SDK, the terminal and line mode bind an extension tool with
+  `prepare_loadout` as the ordinary session presents it: each declared
+  tool carries the presented description, a hidden declaration is not
+  offered to the model but stays callable by tools and scripts, and the
+  system prompt leaves it out. The presented declarations are the store's
+  catalog, so a reopen and a recovered run send them and a changed
+  presentation is taken at the next run boundary. `codemode.mode: "only"`
+  no longer refuses `codemode`: the model is offered `codemode` and the
+  tools scripts cannot call. A `--tools` pattern such as `*` installs
+  durable code mode where the ordinary session registers it, and an
+  extension's code-mode tool the built-in `tool_search` could load is
+  loadable. A presenting tool beside `tool_search` with tools to load or
+  beside durable code mode still refuses `reaching_tools`. See
+  `docs/durable-tools.md#the-ordinary-tool-catalog-de44l`.
 - MCP resource tools, reaching tools and named deferred tools on the
   ordinary durable routes (DE44y): under `PIPY_DURABLE_DEFAULT=1` print,
   JSON, RPC, the SDK, the terminal and line mode no longer refuse

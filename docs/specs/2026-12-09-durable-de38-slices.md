@@ -1471,7 +1471,7 @@ exposure (`McpToolPort.mcp_exposure`). Decisions the worker took:
    revisions (`REVISION` unchanged for the tool without models), so the
    recovery catalog tells them apart. No module version bump: the start,
    journal and guest protocol are unchanged.
-6. **`codemode.mode: "only"` refuses.** Pi durable has no mode; the
+6. **`codemode.mode: "only"` refuses** (bound since DE44zb, limit 2). Pi durable has no mode; the
    coding agent's `only` hides the other tools from the model. A durable
    unit would offer them, so the ordinary routes and the SDK refuse
    `codemode` by name (DE44l's "refused, not approximated"). The
@@ -1486,7 +1486,7 @@ exposure (`McpToolPort.mcp_exposure`). Decisions the worker took:
    `tool_search` could load (Pi `searchAndLoad` loads `codemode` and
    `deferred` tools) is bound deferred, with or without the unit, so the
    durable `tool_search` loads it too; an extension's such tool still
-   refuses `codemode`. The ordinary system prompt lists the
+   refuses `codemode` (bound deferred since DE44zb). The ordinary system prompt lists the
    ordinary `codemode` port (`CodemodeTool`), as the ordinary session
    lists its built-in.
 8. **The port keeps its MCP exposure.** `McpToolPort.mcp_exposure` is the
@@ -1567,8 +1567,11 @@ here (diminishing returns).
 
 Limits: (1) a `--tools` pattern (`*`) that keeps `codemode` does not
 install it, where the ordinary session would after its probe (DE44l's
-rule; DE44h keeps it as a named difference); (2) `codemode.mode:
-"only"` is refused, not bound; (3) the explicit hosts install the unit
+rule; DE44h keeps it as a named difference; *resolved by DE44zb: the
+pattern installs it after the host's probe*); (2) `codemode.mode:
+"only"` is refused, not bound (*resolved by DE44zb: the direct tools
+scripts call are bound callable by tools only, Pi durable's
+`modelTools: [codemode]`*); (3) the explicit hosts install the unit
 only for a code-mode MCP server and keep their DE44l limit 5 (with an
 agent the built-in tools are not offered, so scripts there reach the
 extension and MCP tools only); (4) the runtime probe runs once per host
