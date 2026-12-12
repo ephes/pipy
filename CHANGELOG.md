@@ -186,6 +186,20 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Line mode under the durable policy (DE44w): plain `pipy` under
+  `PIPY_DURABLE_DEFAULT=1` (and a durable store opened under either value)
+  no longer refuses `--input-runtime plain|readline|slash-menu|prompt-toolkit`
+  (`input_runtime`) or a start without a terminal (`terminal`). As on the
+  ordinary route, the terminal editor runs only for `auto` on a terminal;
+  otherwise a line-mode REPL drives the same durable session with the
+  ordinary input adapter and line-mode renderer (answers on stdout, the
+  rest on stderr), so piped prompts are read as lines. Ctrl+C during a run
+  aborts it through the product, Ctrl+C at the prompt or EOF ends the
+  session, and a run cut by SIGKILL is resumed by the next start. An
+  explicit runtime that cannot start refuses with the ordinary message
+  before any session write. Differences from the ordinary line mode
+  (answers print when they commit, no header or footer rows, the durable
+  session's commands) are listed in `docs/durable-tui.md#line-mode-de44w`.
 - Project trust in the durable terminal (DE44u): plain `pipy` under
   `PIPY_DURABLE_DEFAULT=1` asks the ordinary `Trust project folder?`
   question before the durable terminal paints, runs global extensions'

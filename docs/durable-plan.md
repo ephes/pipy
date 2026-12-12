@@ -369,7 +369,7 @@ start's system prompt and tool budget are stored when the store opens
 (Pi's `configure`), skill and template commands expand, `--api-key` is a
 runtime key, RPC uses the settings' defaults, trust flags and `--models`,
 the SDK takes `settings` and every resource option. `--input-runtime`
-stays a DE44h blocker.
+stayed a DE44h blocker until DE44w.
 [DE44m](specs/2026-12-09-durable-de44-slices.md#work-orders-and-acceptance)
 DE44n: RPC `prompt`/`steer`/`follow_up` admit `images` under the ordinary
 image limits; the user message stores them as Pi does, also after a kill
@@ -414,6 +414,10 @@ submission that every request of the input's run sends, also after a
 kill, a retry or a reopen; later runs and every view see the typed text;
 `@image:` images are stored user images.
 [Input references](durable-generation.md#input-references-de44t)
+DE44w: `--input-runtime` other than `auto`, or no terminal, runs a
+line-mode REPL over the same durable session (the ordinary rule), with
+the ordinary input adapters and line-mode renderer; Ctrl+C aborts a run.
+[Line mode](durable-tui.md#line-mode-de44w)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.
