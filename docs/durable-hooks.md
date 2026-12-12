@@ -341,10 +341,11 @@ its command reader: a slow hook delays the commands sent after it, an
 `abort` included.
 
 **Refused by name.** Since DE44z the other events run too (next
-section) except `before_agent_start`, `before_provider_request`,
-`before_provider_headers` and `mcp_servers_change`: a hook for any of
-them refuses `extension_hooks` before any store write; the message names
-the events. The explicit hosts (`pipy durable start`, `tui`, `rpc`)
+section), since DE44zc `before_agent_start` and `mcp_servers_change`
+([below](#before_agent_start-and-mcp_servers_change-de44zc)), except
+`before_provider_request` and `before_provider_headers`: a hook for either
+refuses `extension_hooks` before any store write; the message names the
+events. The explicit hosts (`pipy durable start`, `tui`, `rpc`)
 take only tools from extensions, as before.
 
 ## The other events (DE44z)
@@ -394,18 +395,103 @@ commit (a crash before it asks again, Pi durable's rule).
   for nothing to compact (the ordinary RPC answers `compaction refused`),
   the terminal shows `Nothing to compact.` after the extension's notice.
 - The contexts have no UI and no session controls (DE44v limits 2 and 4).
-- Still refused (`extension_hooks`): `before_agent_start` changes every
-  request of a run and its prompt sections, which a run would have to
-  store with its admission and recover. `before_provider_request` may
+- Still refused (`extension_hooks`): `before_provider_request` may
   withhold tools, and the ordinary loop then refuses the answer's calls
   to them, nested codemode calls included; the durable answer, its tool
   tasks and their recovery authorize by the saved request, so the
   narrowing would have to be stored with the answer.
   `before_provider_headers` also runs on the ordinary compaction's
   summary request, which the durable compaction task builds from the
-  provider profile without an extension seam. `mcp_servers_change` means
-  the extension connects MCP servers itself, which the bound catalog
-  cannot take at a run boundary.
+  provider profile without an extension seam. `before_agent_start` and
+  `mcp_servers_change` run since DE44zc (next section).
+
+## `before_agent_start` and `mcp_servers_change` (DE44zc)
+
+[Work order](specs/2026-12-09-durable-de44-slices.md)
+
+**`before_agent_start`.** The hooks run once for each prompt that starts a
+run, as in the ordinary loop: an idle prompt on print, JSON, RPC, the SDK,
+the terminal and line mode, after its command and `input` hooks and before
+its admission. A prompt queued on an active run (a steer, a follow-up, a
+prompt that meets a recovered run) runs no hook, as the ordinary loop runs
+none for a queued input. The hooks are shown the run's template prompt
+(`event.system_prompt`) and change its sections in place
+(`event.system_prompt_options.sections`, empty at first); the run's prompt
+is the ordinary composition (`loop_step._RunSystemPrompt`): a section a
+hook sets replaces the prompt's section of that name where it stands or
+follows the last one, an empty text changes nothing, an invalid entry is
+left out with `pipy: ignored invalid system prompt section '<name>' set by
+a before_agent_start hook`, and the appended text follows on a line of its
+own. Messages the hooks queue drop with the DE44v notice.
+
+**Kept by the admission.** The run's prompt is its *system record*: the
+admission commit stores it in the run's document (`pipy.run`, field
+`system`) and seeds the run's generation with it, so every request of the
+run sends it, a retry keeps it and the store's validation checks the
+generation's input against it (`product_binding.seed`). The hooks never
+run again for a committed run: a SIGKILL after the admission recovers with
+the stored prompt; a crash before it leaves no input, and the client sends
+the prompt again (the hooks see it again, as in the ordinary loop). A run a
+boundary starts for queued input, and a continue, keep the record of the
+run before it (the ordinary loop keeps a run's prompt for the input it takes
+in); the next idle prompt runs the hooks again. A store from before DE44zc
+has no record and reads as before. Pi durable has no `before_agent_start`;
+its prompt sections are `pi.system` entries the generation's prepare
+appends, which the durable agent's sections still render from the seed.
+
+**`mcp_servers_change`.** Fired once per change of the extensions' MCP
+registrations, with the registrations after it, where the ordinary session
+takes the changes: after `session_start` (the changes its handlers made,
+also after a transition's) and before each prompt that starts a run (the
+ordinary turn start), again after that prompt's `before_agent_start` hooks
+(what they registered fires before the run's request). A registration made
+while an extension loads is no change, as in the ordinary session.
+Messages the handlers queue drop with the DE44v notice.
+
+**Refused by name** (`extension_hooks`, before any store write):
+`before_agent_start` while the route lists MCP servers in its
+`mcp_servers` section (the ordinary run's sections hold that list, which a
+hook may change and which its appended text follows; the durable agent
+renders the list per request after the run's prompt), and
+`mcp_servers_change` beside the built-in MCP (the ordinary MCP connects
+every registration change too; the durable one connects what was registered
+at the open). An extension that owns `/mcp` leaves no built-in MCP running,
+so its `mcp_servers_change` handlers run without `--no-mcp`; otherwise pass
+`--no-mcp` (the SDK: no `mcp` option) to run them. And
+`before_agent_start` with a model that takes mid-conversation system
+messages (its row's `supportsMidConvoSystemMessages`): a hook's forced
+prompt makes the ordinary request send no transcript system message, the
+durable agent's `pi.system` rows would still be sent. The start refuses
+before any store write; RPC `set_model` and `cycle_model` to such a model
+answer the same refusal as their error and change nothing (the session
+keeps its model). Should a session still meet such a model, the next prompt
+that starts a run refuses before its admission and before any hook runs.
+
+**Transitions.** With an `mcp_servers_change` handler bound, a new,
+switched, forked or cloned session fires `session_shutdown`, forgets what
+the outgoing session's handlers and commands registered (with its changes
+not yet fired), fires `session_start` and then the changes its handlers
+made, as the ordinary replacement loads the extensions again. Without such
+a handler the registrations are kept across the transition, as before
+DE44zc (`get_mcp_servers()` in the replacement's `session_start` still
+lists the outgoing session's).
+
+**Differences, documented.**
+
+- A hook that adds a section the ordinary prompt does not name, or appends
+  text, makes the run's `pi.system` row one `preamble` section (the request
+  is the ordinary one): the durable agent's sections are the ordinary
+  loop's fixed names, and the ordinary transcript records the sections
+  without the appended text, which it sends without recording.
+- A registration change a tool makes during a run fires before the next
+  prompt that starts a run; the ordinary session takes it before its next
+  provider turn.
+- A tool a handler registers after the open raises
+  `ExtensionCapabilityError` in the handler, as for every hook and command
+  on a durable route (the durable host binds tools at the open and keeps
+  no live tool registry; DE44p), where the ordinary session publishes it.
+  The servers a handler is told of connect only through the handler, as
+  in the ordinary session without the built-in MCP.
 
 ## Extension renderers, providers and messages (DE44za)
 

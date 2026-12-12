@@ -166,8 +166,12 @@ async def open_run(
     key: str | None,
     *,
     clear_failure: bool,
+    system: str | None = None,
 ) -> SubmissionRecord:
-    """``start_run`` for an idle input admitted on an ``acommit()`` line."""
+    """``start_run`` for an idle input admitted on an ``acommit()`` line.
+
+    ``system`` is the run's system record (DE44zc): the prompt its
+    ``before_agent_start`` hooks left, which its seed carries."""
     placed = await tx.create_submission(
         {
             "conversationId": cid,
@@ -191,9 +195,27 @@ async def open_run(
             "first": entry,
             "inputs": [placed.id],
             "active": True,
+            **({} if system is None else {"system": system}),
         }
     )
     return placed
+
+
+class _Inherited:
+    """A run that takes the system record of the run before it (DE44zc)."""
+
+
+INHERITED = _Inherited()
+
+
+async def latest_system(tx: AsyncTx, cid: int, latest: object) -> str | None:
+    """The system record of the product's latest run (DE44zc): a run a
+    boundary or a continue starts keeps it, as the ordinary loop keeps a
+    run's prompt for the queued input it takes in and for a continue."""
+    if type(latest) is not int or not doc_stored(tx, RUN, cid, str(latest)):
+        return None
+    run = await tx.doc(RUN, conversation_id=cid, key=str(latest), seed=None)
+    return cast("str | None", run.get("system"))
 
 
 async def append_answer(
@@ -613,10 +635,13 @@ async def start_successor(
     first: int | None,
     *,
     keep_failure: bool = False,
+    system: str | None | _Inherited = INHERITED,
 ) -> int:
     """Pi startRun: a new generation, identified by its own ID, takes the users.
 
     It is created after their entries, so the run ID follows its inputs.
+    ``system``: the run's system record (DE44zc), by default the latest
+    run's; a new prompt that starts the run passes its own.
     """
     from .canonical_codec import decode_canonical, encode_canonical
     from .conversation_inputs import child_successor, product_conversation
@@ -629,9 +654,11 @@ async def start_successor(
         return await child_successor(tx, cid, users, first, keep_failure)
     binding = await tx.doc(HEADER)
     template = decode_canonical(cast(Tree, binding.snapshot().thaw())["template"])
+    if isinstance(system, _Inherited):
+        system = await latest_system(tx, cid, binding.get("latest_generation"))
     task_id = await tx.create_task(
         GENERATION_ADMISSION,
-        encode_canonical(seed(cast(Any, template), users[0].message)),
+        encode_canonical(seed(cast(Any, template), users[0].message, system)),
         ownership={"kind": "conversation"},
         conversation_id=cid,
         trace=None,
@@ -649,6 +676,7 @@ async def start_successor(
             "first": users[0].entry if first is None else first,
             "inputs": [user.id for user in users],
             "active": True,
+            **({} if system is None else {"system": system}),
         }
     )
     binding["latest_generation"] = task_id
@@ -677,16 +705,21 @@ async def start_continue(
     """
     from .canonical_codec import encode_canonical
     from .inbox import apply_boundary, prepare_boundary, queue_modes
-    from .product_binding import seed
+    from .product_binding import seed, with_system
     from .recovery_catalog import HEADER
     from .resolution import GENERATION_ADMISSION
 
     binding = await tx.doc(HEADER)
     latest = binding.get("latest_generation")
+    system = await latest_system(tx, cid, latest)
     prepared = await prepare_boundary(tx, cid, queue_modes(modes))
     placed = await apply_boundary(tx, prepared, "final")
     # The seed carries request settings; the history is the committed context.
-    start = template if not placed.users else seed(template, placed.users[0].message)
+    start = (
+        with_system(template, system)
+        if not placed.users
+        else seed(template, placed.users[0].message, system)
+    )
     task_id = await tx.create_task(
         GENERATION_ADMISSION,
         encode_canonical(start),
@@ -721,6 +754,7 @@ async def start_continue(
             **({} if first is None else {"first": first}),
             "inputs": [*(user.id for user in placed.users), continued.id],
             "active": True,
+            **({} if system is None else {"system": system}),
         }
     )
     binding["latest_generation"] = task_id

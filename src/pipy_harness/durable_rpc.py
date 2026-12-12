@@ -132,7 +132,10 @@ from pipy_harness.native.durable.completed_values import (
 )
 from pipy_harness.native.durable.event_projection import CommittedEventProjection
 from pipy_harness.native.durable.inspection_values import InspectionPage
-from pipy_harness.native.durable.product_values import DurableProductError
+from pipy_harness.native.durable.product_values import (
+    DurableProductError,
+    DurableProviderProfile,
+)
 from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.native.image_attachment import (
     ImageBlocksRefused,
@@ -324,6 +327,10 @@ _RESENT = "(resent)"
 
 class DurableRpcServer:
     """One durable product store served over the ordinary RPC framing."""
+
+    # A route's refusal of a model ``set_model``/``cycle_model`` found
+    # (DE44zc): raises ``ValueError`` naming it, before anything changes.
+    refuse_model: Callable[[DurableProviderProfile], None] | None = None
 
     def __init__(
         self,
@@ -1107,10 +1114,19 @@ class DurableRpcServer:
                     if models is None
                     else await asyncio.to_thread(models.profile, *target)
                 )
-                if found is None:
+                refusal = "unknown provider/model" if found is None else None
+                if found is not None and self.refuse_model is not None:
+                    try:
+                        self.refuse_model(found)
+                    except ValueError as error:
+                        # A named refusal of the route (DE44zc), nothing
+                        # changed: the model its hooks cannot run on.
+                        refusal = str(error)
+                if refusal is not None:
                     async with gate:
-                        self._respond_error(cid, ctype, "unknown provider/model")
+                        self._respond_error(cid, ctype, refusal)
                     return
+                assert found is not None
                 await product.configure(profile=found)
                 after = await product.configuration()
                 data = model(after.provider, after.model)

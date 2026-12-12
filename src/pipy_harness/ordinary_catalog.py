@@ -88,6 +88,7 @@ from pipy_harness.native.durable.tool_execution import (
 if TYPE_CHECKING:
     from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
     from pipy_harness.native.durable.generation_agent import AgentSource, DurableTool
+    from pipy_harness.native.durable.product_values import DurableProviderProfile
     from pipy_harness.native.extensions.contracts import ExtensionActivationBatch
     from pipy_harness.native.mcp.options import McpOptions
     from pipy_harness.native.resource_loading import RuntimeResourceOptions
@@ -204,6 +205,22 @@ class OrdinaryCatalog:
                 "extension's provider, which a durable session cannot run)",
                 self.suffix,
             )
+
+    def refuse_agent_start(self, profile: DurableProviderProfile) -> None:
+        """A start whose model takes mid-conversation system messages
+        refuses ``before_agent_start`` hooks (DE44zc,
+        ``OrdinaryHooks.refuse_mid_convo``) before any store write."""
+        from pipy_harness.native.provider_construction import (
+            resolve_transcript_compat,
+        )
+
+        hooks = self.host.hooks
+        spec = profile._driver.spec
+        if (
+            hooks is not None
+            and resolve_transcript_compat(spec).supports_mid_convo_system_messages
+        ):
+            hooks.refuse_mid_convo()
 
     def run_mcp(self, text: str, notify: Callable[[str, str], None]) -> bool:
         """Run ``text`` (``/mcp`` and its arguments) as the ordinary
@@ -945,9 +962,10 @@ class _NoCodemodeProbe:
 
 def _refuse_hooks(host: HostAgent, suffix: str) -> None:
     """An activated extension with hooks for an event the durable routes do
-    not run (DE44v, DE44z: ``before_agent_start``, ``before_provider_request``,
-    ``before_provider_headers``, ``mcp_servers_change``):
-    its hooks would silently not run."""
+    not run (DE44v, DE44z, DE44zc: ``before_provider_request``,
+    ``before_provider_headers``): its hooks would silently not run. DE44zc
+    binds ``before_agent_start`` and ``mcp_servers_change`` where the
+    ordinary meaning holds and refuses them by name where it does not."""
     from pipy_harness.ordinary_hooks import unbound_events
 
     runtime = host._runtime
@@ -960,8 +978,28 @@ def _refuse_hooks(host: HostAgent, suffix: str) -> None:
             "pass -ne or disable the extensions that register "
             + ", ".join(events)
             + " hooks (a durable session runs every hook except "
-            "before_agent_start, before_provider_request, "
-            "before_provider_headers and mcp_servers_change)",
+            "before_provider_request and before_provider_headers)",
+            suffix,
+        )
+    if runtime.before_agent_start_hooks and host.lists_servers:
+        # The ordinary run's sections hold the ``mcp_servers`` list, which
+        # its hooks may change and its appended text follows; the durable
+        # agent renders that list per request after the run's prompt.
+        raise _refuse(
+            "extension_hooks",
+            "pass --no-mcp or disable the extensions that register "
+            "before_agent_start hooks (a durable session runs them only "
+            "while it lists no MCP servers)",
+            suffix,
+        )
+    if runtime.lifecycle_hooks.get("mcp_servers_change") and host._manager is not None:
+        # The ordinary built-in MCP connects every registration change as
+        # well; the durable one connects what was registered at the open.
+        raise _refuse(
+            "extension_hooks",
+            "pass --no-mcp or disable the extensions that register "
+            "mcp_servers_change hooks (a durable session runs them only "
+            "beside no built-in MCP)",
             suffix,
         )
 

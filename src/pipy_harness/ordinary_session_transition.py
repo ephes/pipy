@@ -289,11 +289,10 @@ async def configured(
     product: DurableProductSession, start: OrdinaryStart
 ) -> DurableProductSession:
     """Store an ordinary start's system prompt and tool budget before any
-    admission (DE44m); a refusal closes the product."""
+    admission (DE44m) and bind its ``before_agent_start`` hooks (DE44zc); a
+    refusal closes the product."""
     try:
-        await product.configure(
-            system_prompt=start.system_prompt, tool_budget=start.tool_budget
-        )
+        await product.configure(**start.options())
     except BaseException:
         await product.close()
         raise

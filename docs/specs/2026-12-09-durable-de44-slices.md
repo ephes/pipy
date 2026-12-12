@@ -121,6 +121,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44z | The remaining extension hook events on the ordinary durable routes (lifecycle observers, session gates) with the ordinary meaning; providers, renderers and messages; `/mcp` | v, x. Lifts DE44v limit 1 except `before_agent_start`, `before_provider_request`, `before_provider_headers` and `mcp_servers_change` (part of DE44h blocker item 1 after DE44x) |
 | DE44za | Extension providers, renderers and messages, `before_agent_start` and `mcp_servers_change`, the provider request and header hooks, `/mcp` on the ordinary durable routes, each with the ordinary meaning or refused by name | z. Lifts or narrows DE44z limits 1–4 (part of DE44h blocker item 1 after DE44z) |
 | DE44zb | Tools that present the loadout and code mode `only` on the ordinary durable routes: an extension tool's `prepare_loadout` presented at the binding as the ordinary loop presents it (descriptions, hidden declarations callable by tools only), kept in the run's catalog for recovery and drift; `codemode.mode: "only"`, a `--tools` pattern that keeps `codemode`, an extension's code-mode tool the built-in `tool_search` could load | y, p, DE38c1. Lifts DE38c1 limits 1–2 and narrows DE44y limit 5 (beside `tool_search` with tools to load or durable code mode, an SDK caller's tool), part of DE44h blocker item 1 |
+| DE44zc | `before_agent_start` and `mcp_servers_change` on the ordinary durable routes with the ordinary meaning (the run's prompt a per-run system record the admission keeps; the registration changes where the ordinary session fires them), refused by name beside the built-in MCP; extension messages stay dropped; `generation.py`'s request context moved to `generation_context.py` | za, zb. Lifts DE44z limit 1 and DE44za item 2 (part of DE44h blocker item 1); DE44za limit 2 stays |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -4146,7 +4147,8 @@ refusal from a `before_agent_start` hook. Worker decisions (DE44z):
 - *Limits (documented, not handled).*
   1. `before_agent_start` and `mcp_servers_change` hooks refuse
      `extension_hooks` (above). DE44h blocker; owner: a later DE44 slice
-     (a per-run system record with the admission).
+     (a per-run system record with the admission). *Resolved by DE44zc
+     (refused by name only beside the built-in MCP).*
   2. `before_provider_request` and `before_provider_headers` hooks refuse
      `extension_hooks` (above). DE44h blocker; owner: a later DE44 slice
      that stores the answer's effective tool authorization with its
@@ -4464,6 +4466,7 @@ eleven fail on the base commit. Worker decisions (DE44za):
   2. Messages an extension queues are dropped with a notice; message and
      entry renderers have nothing to draw. DE44h blocker; owner: a durable
      record of custom messages with its request conversion (DE37/DE38).
+     *Not lifted by DE44zc (reason there).*
   3. RPC `get_available_models` is still unsupported, so extension models
      are not listed there either.
   4. A model only an extension provider has (no built-in row of the
@@ -4504,7 +4507,10 @@ JSON). Reasons, against the ordinary loop and Pi durable 1.5.0:
 - *Limit (documented, not handled):* DE44z limit 1 stays. DE44h blocker;
   owner: a later DE44 slice (a per-admission system record with the seed,
   after `generation.py` is split; live catalog changes for
-  `mcp_servers_change`).
+  `mcp_servers_change`). *Resolved by DE44zc: the record is the run
+  document's `system`, which `bound_seed` applies, so neither
+  `generation.py` nor the generation commit changes; `mcp_servers_change`
+  binds beside no built-in MCP, where only the handler connects.*
 
 *(3) `before_provider_request` and `before_provider_headers`: refusal
 kept (decision, 2026-12-12).* The seam the brief proposes was designed
@@ -4850,3 +4856,170 @@ probe for `*`). Worker decisions (DE44zb):
    limits 1–3).
 2. Everything the lists after DE44y, DE44z, DE44za and DE44zb name in
    item 2 is no longer a blocker.
+
+**DE44zc — `before_agent_start`, `mcp_servers_change` and extension
+messages on the ordinary durable routes.** Lift the DE44h blockers after
+DE44za and DE44zb: (1) `before_agent_start` and `mcp_servers_change`
+(DE44za item 2): first move a coherent part of `generation.py` into its
+own module (a pure move, its own commit), then add a per-run system
+record with the ordinary meaning, kept by the admission so recovery never
+reruns a committed hook effect; (2) extension messages (DE44za limit 2)
+as durable records with the ordinary meaning. What cannot be proven equal
+refuses by name before any store write. Memory, SQLite and reopened
+SQLite; SIGKILL mid-run without duplicate effects.
+
+*Status (2026-12-12): (1) implemented; (2) not lifted (limit 1 below).*
+[`before_agent_start` and `mcp_servers_change`](../durable-hooks.md#before_agent_start-and-mcp_servers_change-de44zc)
+The move: `native/durable/generation_context.py` holds the request
+context derivation (`GenerationError`, the seed decoding, `_history`, the
+retry run cut, the anchor and tool authorization checks, `_with_system`,
+`context_request`, `check_seed_anchors`, `_answerable`, the prepare's
+context rows); `generation.py` re-exports every name and drops from 2451
+to 2166 lines; the hash-pinned manifests list the new module. Tests:
+`tests/durable/test_ordinary_agent_start.py` (a global extension `start`
+whose hook replaces `rules`, sets an invalid section and appends a run
+counter): print on SQLite and Memory sends the ordinary composition
+(`rules` replaced where it stands, the text on a line of its own) and
+reports the invalid section; a JSON reopen's prompt runs the hooks once
+more over the same template; a prompt the `input` hooks handle runs none;
+a SIGKILL after the admission committed (no request yet), recovered by
+JSON in another process, sends the stored prompt, the prompt that meets
+the recovered run is queued and runs no hook, two independent reopens run
+nothing, and the next idle prompt runs the hooks again; a product
+`follow_up` queued behind the admitted run gets a boundary run with the
+same prompt and the store reopens (`bound_seed` validates both runs); the
+SDK runs the hooks per prompt; `mcp_servers_change` fires once for the
+change `session_start` made (the SDK at its creation, print before its
+run) and once for a command's registration before the next run; both
+hooks beside the built-in MCP refuse `extension_hooks` naming the event
+and `--no-mcp` before any file. All ten fail on the base commit;
+`test_ordinary_extension_hooks.py`, `test_ordinary_extension_catalog.py`,
+`test_durable_migrate_cli.py` and `test_tui_trust.py` take
+`before_provider_request` as their unbound event now. Worker decisions
+(DE44zc):
+
+- *The system record is the run's document, not the generation.* A run's
+  prompt is its seed's (`product_binding.seed`), which the durable agent's
+  sections render (`ordinary_catalog.system_prompt_sections`), so storing
+  the run's prompt with the run (`pipy.run` field `system`) and seeding the
+  generation with it needs no change of `generation.py` or the generation
+  commit: `bound_seed` and a continue's validation read the record, a
+  retry's request is the run's seed. A store without the field reads as
+  before. The record is the whole prompt the hooks left, not their delta:
+  a run keeps the prompt it was admitted with, also across a later model
+  or prompt change (the ordinary loop keeps a run's prompt for the input
+  it takes in).
+- *Where the hooks run.* The ordinary loop runs them once per prompt that
+  starts a run, after its `input` hooks and expansion. The ordinary routes
+  bind them to the product session (`configure(before_run=...)`, not
+  stored, from `OrdinaryStart.options()`); the product admission runs
+  them for an idle input outside the commit and passes the result into
+  the commit, which stores it with the run it starts (also a run behind
+  kept items, `admit_product_queue`). A known request ID, a steer, a
+  follow-up, `when_idle="reject"` and an input that meets an active run
+  run no hook; if the commit queues the input after all, the result is
+  dropped. A run a boundary starts for queued input, a continue and a
+  boundary's successor keep the latest run's record (`latest_system`).
+- *Sections.* The hooks are shown the template prompt and an empty
+  section mapping: the ordinary run's mapping starts with its
+  `mcp_servers` list, which the durable agent renders per request after
+  the run's prompt; so `before_agent_start` refuses by name while the
+  route lists MCP servers (limit 2). The run's prompt is
+  `render(with_custom_sections(ordinary_sections(template), valid))` plus
+  `"\n" + appended`, the ordinary `_RunSystemPrompt` composition.
+- *`mcp_servers_change`.* Fired with the ordinary payload where the
+  ordinary session takes registration changes: after `session_start` and
+  before each prompt that starts a run (`OrdinaryEvents.servers_changed`).
+  Beside the built-in MCP the ordinary manager connects each change as
+  well, the durable one only what was registered at the open: refused by
+  name there (limit 3).
+- *Messages not lifted.* A custom message needs a durable record kind, its
+  request conversion (the ordinary `convertToLlm` maps it to user
+  context), the `deliverAs` routing (next-turn context, steer, follow-up)
+  and `triggerTurn` admissions in the order the extension queued them,
+  plus the message and entry renderers that draw it; none of that is
+  provable within this slice beside item 1 (the brief's fallback: item 1
+  clean, the rest a limit).
+- *Limits (documented, not handled).*
+  1. Extension messages are still dropped with a notice (DE44za limit 2,
+     unchanged). DE44h blocker; owner: a later DE44 slice (a durable
+     custom-message record with its request conversion and routing).
+  2. `before_agent_start` while the route lists MCP servers refuses
+     `extension_hooks` naming it and `--no-mcp`.
+  3. `mcp_servers_change` beside the built-in MCP refuses
+     `extension_hooks` naming it and `--no-mcp`.
+  4. A hook that adds a section the ordinary prompt does not name, or
+     appends text, makes the run's `pi.system` row one `preamble` section
+     (the request is the ordinary one): the durable agent's sections are
+     the ordinary loop's fixed names; the ordinary transcript records the
+     sections without the appended text.
+  5. A tool a handler (of any bound hook) registers after the open raises
+     `ExtensionCapabilityError` in it: the durable host keeps no live tool
+     registry (DE44p binds tools at the open).
+  6. `before_agent_start` with a model that takes mid-conversation system
+     messages refuses `extension_hooks` (at the start before any store
+     write; RPC `set_model`/`cycle_model` to such a model answers it and
+     changes nothing; a session that still meets one refuses at the next
+     prompt that starts a run, before its admission and before any hook,
+     without the name): a hook's forced prompt
+     makes the ordinary request send no transcript system message, while
+     the durable generation sends the agent's `pi.system` rows (changing
+     that is a change of `generation.py`'s request phase).
+  7. A registration change a tool makes during a run fires before the
+     next prompt that starts a run (the ordinary session: before its next
+     provider turn).
+  8. Without an `mcp_servers_change` handler a transition keeps the
+     outgoing session's MCP registrations (as before DE44zc; the ordinary
+     replacement loads the extensions again): beside the built-in MCP the
+     registry is the manager's server list, which the durable route does
+     not restart on a transition.
+
+- *Review round 1 (`gpt-6.2-sol` high, cumulative from 84b2feb7): 2
+  Critical, 4 Warnings, all accepted.* Repairs, each with a test in
+  `test_ordinary_agent_start.py` failing on the round-1 commit: (1) a
+  migrated store's first prompt showed the hooks the staged template's
+  prompt and its result replaced the configured one; the hooks are shown
+  the start the seeding admission stores. (2) A hooked run's appended text
+  forces the ordinary prompt and drops the transcript's system messages,
+  which a model with mid-conversation system messages would receive from
+  the durable agent's rows; such a model refuses (limit 6). (3) A server
+  `before_agent_start` registered fired only at the next prompt; changes
+  fire again after the hooks and after a transition's `session_start`
+  (limit 7 for tools during a run). (4) An extension that owns `/mcp`
+  (no built-in manager) refused `mcp_servers_change`; the refusal checks
+  the bound manager. (5) Messages an `mcp_servers_change` handler queued
+  stayed without the drop notice. (6) The headless, RPC, terminal, tools
+  and SDK guides still listed both events as refused.
+- *Review round 2 (`gpt-6.2-sol` high, from round 1's recorded baseline):
+  2 Critical, 2 Warnings, all accepted.* Repairs, the behaviour ones each
+  with a test in `test_ordinary_agent_start.py` failing on the round-2
+  commit: (1) the start pending for a migrated store's seeding admission
+  stayed the template the hooks were shown after the seed, so a prompt
+  configured later was ignored; it applies only while the store is
+  unseeded. (2) A transition fired the outgoing session's pending
+  registration changes with the replacement's; with a handler bound the
+  registry goes back to the extensions' load-time registrations between
+  `session_shutdown` and `session_start` (the ordinary
+  `reset_live_registrations`). (3) After RPC `set_model` to a model with
+  mid-conversation system messages the next prompt refused as
+  `unavailable`; the model change now answers the named refusal and
+  changes nothing (limit 6). (4) The hooks guide states that an
+  extension-owned `/mcp` runs `mcp_servers_change` without `--no-mcp`.
+- *Review round 3 (`gpt-6.2-sol` high, from round 2's recorded baseline):
+  1 Warning (documentation), accepted.* The hooks guide and the changelog
+  described the transition's reset of the registrations as unconditional;
+  both now name its scope (an `mcp_servers_change` handler bound; limit
+  8). No behaviour finding, so no further round.
+
+*DE44h blockers after DE44zc:*
+
+1. The unbound extension parts (DE44l limit 4): `before_provider_request`
+   and `before_provider_headers` hooks (DE44za item 3), extension
+   providers (DE44za limit 1) and messages (DE44za limit 2, DE44zc limit
+   1), `/mcp` in the editor, RPC and the SDK and its changing forms
+   (DE44za limit 5), and a tool with `prepare_loadout` beside
+   `tool_search` with tools to load or beside durable code mode, or an
+   SDK caller's own (DE44zb limits 1–3).
+2. `before_agent_start` and `mcp_servers_change` (DE44zc, refused by name
+   only beside the built-in MCP) are no longer blockers, nor is anything
+   the lists after DE44y, DE44z, DE44za and DE44zb name in item 2.

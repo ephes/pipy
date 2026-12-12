@@ -451,6 +451,14 @@ mode, and an extension's code-mode tool `tool_search` could load is bound
 deferred; a presenter beside `tool_search` with tools to load or beside
 durable code mode still refuses `reaching_tools`.
 [The ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)
+DE44zc: the ordinary durable routes run `before_agent_start` hooks once per
+prompt that starts a run; the prompt they leave is the run's system record,
+stored by the admission (recovery never reruns them, a boundary's run keeps
+it), and `mcp_servers_change` where the ordinary session fires it; both
+refuse by name beside the built-in MCP. `generation_context.py` holds the
+request context derivation moved out of `generation.py`. Extension
+messages stay dropped.
+[`before_agent_start` and `mcp_servers_change`](durable-hooks.md#before_agent_start-and-mcp_servers_change-de44zc)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.
