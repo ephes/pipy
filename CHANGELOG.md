@@ -189,7 +189,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   under `PIPY_DURABLE_DEFAULT=1` and `pipy durable tui` keep the editor
   open while a run executes. Enter queues a steer and Alt+Enter a follow-up
   through the product's busy admission (committed before they are shown,
-  kept across a kill), shown as the ordinary queue from the store; Alt+Up
+  kept across a kill; a line typed after the run ended or while Escape's
+  abort runs waits in memory as the next prompt), shown as the ordinary
+  queue from the store; Alt+Up
   withdraws the queued inputs into the editor (Pi durable's
   `Submission.abort`) and Escape does the same before it aborts. The
   run's streamed thinking and text are drawn live from the Session's held

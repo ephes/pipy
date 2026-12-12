@@ -86,13 +86,16 @@ While a run executes the editor stays open, as in the ordinary TUI and Pi:
   shows inputs another lifetime queued, and a row leaves when the run's
   boundary places its input (Pi places steers after a tool round or at
   the end, follow-ups at the end). A line that arrives after the run's end
-  was committed runs as the next prompt.
+  was committed, or while Escape's abort is withdrawing the queue, is not
+  queued: it waits in memory (not across a kill) and runs as the next
+  prompt.
 - **Alt+Up** withdraws every input still queued (Pi durable's
   `Submission.abort`; one already placed stays in the transcript) and puts
   them into the editor ahead of the draft, steering first.
 - **Escape** does the same before it aborts the run.
-- A `/` or `!` line typed meanwhile runs when the run ends (a notice says
-  so); it is never sent to the model.
+- A `/` or `!` line typed meanwhile (Enter or Alt+Enter) runs when the run
+  ends (a notice says so); it is never sent to the model.
+- Text typed and not submitted stays in the editor after the run.
 
 The answer streams: the thinking and text the provider has streamed so far
 (the generation's held partial, DE26) are drawn in the live region while
