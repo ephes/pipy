@@ -355,16 +355,30 @@ def test_print_and_json_run_mcp_as_the_ordinary_prompt_mode(
 
 
 @pytest.mark.parametrize("line", ["/mcp reconnect srv", "/mcp logout", "/mcp login x"])
-def test_a_changing_mcp_form_refuses_before_any_file(root, monkeypatch, line):
+@pytest.mark.parametrize("mode", [["-p"], ["--mode", "json"]], ids=["print", "json"])
+def test_a_changing_mcp_form_refuses_before_any_file(root, monkeypatch, mode, line):
     """``login``, ``logout`` and ``reconnect`` change a server or its
-    credentials: print would change them before its store opened (and a
-    store that then fails would leave them changed), so they refuse
-    ``commands`` before anything runs (review round 1)."""
+    credentials: print and JSON would change them before the store opened
+    (and a store that then fails would leave them changed), so they refuse
+    ``commands`` before any file and before the MCP command runs (review
+    round 1)."""
+    from pipy_harness.native.mcp.commands import McpCommand
+
+    ran: list[str] = []
+    real = McpCommand.run
+    monkeypatch.setattr(
+        McpCommand, "run", lambda self, args: ran.append(args) or real(self, args)
+    )
     monkeypatch.setenv(ENV, "1")
     wire = use_wire(root, monkeypatch, calls=())
-    code, streams = run(monkeypatch, root, "-p", line)
+    code, streams = run(monkeypatch, root, *mode, line)
     assert code == 2 and "commands is not supported" in streams.stderr
     assert session_files(root) == [] and wire.calls == []
+    assert ran == []
+    # The same route runs the status through the same command.
+    code, streams = run(monkeypatch, root, *mode, "/mcp")
+    assert code == 0, streams.stderr
+    assert ran == [""]
 
 
 def test_the_line_mode_runs_a_template_named_mcp_first(root, monkeypatch):

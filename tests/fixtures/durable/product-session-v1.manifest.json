@@ -3,10 +3,10 @@
   "phase": "product-session-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "inspection": "6ee4ac7e486a39de6901f6e50d2522326e91125adf744831d62d23b1426c8fc3"
+    "inspection": "5e850f50cb836629a48cd5258c0fdcedf3e7943f80bb12e89ee406d725e3366a"
   },
   "closure": {
-    "CHANGELOG.md": "983a9798e060a6b47880b07835075895d5068cab5b4593a020d8432b69171442",
+    "CHANGELOG.md": "6365f1797fe89ac2172772fad8eace03e725ec14ec19727cac2e743a74267685",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",

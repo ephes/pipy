@@ -4364,7 +4364,12 @@ lookup took MCP titles from the filtered registry, so a stored call to an
 excluded MCP tool lost its title (now from every published tool). Decided
 against as a behaviour change: an extension-only model refuses `provider`
 rather than `extension_providers` (limit 4: still by name, before any
-write). Each repair has a test that fails without it.
+write). Each repair has a test that fails without it. Round 2 (the
+repair's delta): two Warnings, both accepted: the changing-form test now
+covers print and JSON and asserts the MCP command never runs for them
+(it fails on the round-1 base), and the changelog and
+[Providers](../durable-hooks.md#extension-renderers-providers-and-messages-de44za)
+name limit 4.
 
 *DE44h blockers after DE44za:*
 

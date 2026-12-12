@@ -432,7 +432,10 @@ JSON before `session_start`; the terminal, RPC and the SDK at the start),
 instead of sending the model to the built-in wire. RPC `set_model` to such
 a provider answers `unknown provider/model` and `cycle_model` skips it. A
 provider of another name changes nothing a durable route sends; one the
-extension unregisters again hides nothing.
+extension unregisters again hides nothing. A model only the extension's
+provider has (no built-in row of that provider and model) refuses
+`provider` instead: the startup resolves the model before the extensions
+bind, so it still refuses by name before any store write.
 
 **Messages.** Not bound (DE44za limit): `send_user_message` and
 `send_message` still drop with one notice after a command or the `input`

@@ -228,7 +228,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   registers (the ordinary catalog has the extension's models in place of
   the built-in rows) now refuses `extension_providers` by name before any
   store write on print, JSON, RPC, the terminal and the SDK instead of
-  being sent to the built-in provider; RPC `set_model` to such a provider
+  being sent to the built-in provider (a model with no built-in row at all
+  refuses `provider`, as before); RPC `set_model` to such a provider
   answers `unknown provider/model`. Messages an extension queues are still
   dropped with a notice. `/mcp` runs as in the ordinary session where it
   has no UI: print and JSON run the status and the usage (notices dropped,
