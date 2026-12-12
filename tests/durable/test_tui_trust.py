@@ -209,7 +209,7 @@ def test_a_refusal_after_the_decision_writes_no_store_and_activates_once(
     the decision's batch."""
     (root / "PIPY_CONFIG_HOME" / "extensions" / "hooked.py").write_text(
         "def activate(api):\n"
-        "    @api.on('before_agent_start')\n"
+        "    @api.on('before_provider_request')\n"
         "    def seen(event, ctx):\n"
         "        return None\n"
     )

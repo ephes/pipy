@@ -47,9 +47,17 @@ DE44z binds the other events (``ordinary_events``):
   durable route runs a shell line or navigates the tree (the terminal
   refuses both before any hook would run).
 
-``before_agent_start``, ``before_provider_request``,
-``before_provider_headers`` and ``mcp_servers_change`` still refuse
-``extension_hooks`` by name before any store write (DE44z limits).
+DE44zc binds ``before_agent_start`` (:meth:`OrdinaryHooks.before_run`):
+the hooks run once for each prompt that starts a run, before its
+admission, over the template's prompt and its sections; the prompt they
+leave is the run's system record, which the admission stores with the run
+(a boundary's or a continue's run keeps it), so recovery and a reopen send
+it again and never run the hooks for it again. ``mcp_servers_change`` runs
+where the ordinary session fires it: after ``session_start`` and before
+each such prompt, once per change of the extensions' MCP registrations
+(``ordinary_events``). ``before_provider_request`` and
+``before_provider_headers`` still refuse ``extension_hooks`` by name before
+any store write (DE44z limit 2).
 
 The hooks and commands get the context the durable route gives extension
 tools (DE44l): the workspace, the extension flags, the project trust, no UI
@@ -90,23 +98,16 @@ class HookContext:
 
 def unbound_events(runtime: _ExtensionRuntime) -> list[str]:
     """The events an activated extension registered hooks for that the
-    durable routes do not run, in a stable order (DE44z: only
-    ``before_agent_start``, ``before_provider_request``,
-    ``before_provider_headers`` and ``mcp_servers_change``)."""
+    durable routes do not run, in a stable order (DE44zc: only
+    ``before_provider_request`` and ``before_provider_headers``)."""
     from pipy_harness.native.extensions.activation import (
-        EVENT_BEFORE_AGENT_START,
         EVENT_BEFORE_PROVIDER_HEADERS,
         EVENT_BEFORE_PROVIDER_REQUEST,
-        EVENT_MCP_SERVERS_CHANGE,
     )
 
     found = {
-        EVENT_BEFORE_AGENT_START: runtime.before_agent_start_hooks,
         EVENT_BEFORE_PROVIDER_HEADERS: runtime.before_provider_headers_hooks,
         EVENT_BEFORE_PROVIDER_REQUEST: runtime.before_provider_request_hooks,
-        EVENT_MCP_SERVERS_CHANGE: runtime.lifecycle_hooks.get(
-            EVENT_MCP_SERVERS_CHANGE, ()
-        ),
     }
     return sorted(name for name, hooks in found.items() if hooks)
 
@@ -308,6 +309,73 @@ class OrdinaryHooks:
         )
         self._drop_queued("input hooks")
         return hooked
+
+    # -- the run's system prompt: ``before_agent_start`` (DE44zc) -------------
+
+    def runs_before_run(self) -> bool:
+        """Whether a prompt that starts a run runs extension code first
+        (``before_agent_start`` hooks, ``mcp_servers_change`` handlers)."""
+        return bool(self.runtime.before_agent_start_hooks) or (
+            self.events.handles_servers_change()
+        )
+
+    def before_run(self, prompt: str) -> str | None:
+        """The system prompt of the run a prompt starts, ``None`` when it
+        is ``prompt`` (the template's), as the ordinary loop composes it
+        (``loop_step._RunSystemPrompt``): first ``mcp_servers_change`` for
+        the registrations changed since the last look (the ordinary turn
+        start), then the ``before_agent_start`` hooks, shown ``prompt`` and
+        changing the run's own sections (none: the route lists no
+        ``mcp_servers`` section beside them, ``ordinary_catalog``); the
+        sections they set replace or follow the prompt's
+        (``with_custom_sections``), an invalid one is reported and left out,
+        and their appended text follows on a line of its own. The caller
+        (the product admission) stores the result with the run."""
+        from pipy_harness.native.extension_hooks import (
+            dispatch_before_agent_start_hooks,
+        )
+        from pipy_harness.native.system_prompt_sections import (
+            render_system_prompt,
+            split_custom_sections,
+            with_custom_sections,
+        )
+        from pipy_harness.ordinary_catalog import ordinary_sections
+
+        self.events.servers_changed()
+        hooks = self.runtime.before_agent_start_hooks
+        if not hooks:
+            return None
+        base = ordinary_sections(prompt)
+        custom: dict[str, str] = {}
+
+        def current() -> str:
+            return render_system_prompt(
+                with_custom_sections(base, split_custom_sections(custom)[0])
+            )
+
+        context = self.context
+        result = dispatch_before_agent_start_hooks(
+            hooks,
+            cwd=context.cwd,
+            has_ui=False,
+            notify_sink=context.sink,
+            system_prompt=prompt,
+            flags=context.flags,
+            project_trusted=context.project_trusted,
+            sections=custom,
+            render_system_prompt=current,
+        )
+        self._drop_queued("before_agent_start hooks")
+        valid, invalid = split_custom_sections(custom)
+        for name in invalid:
+            context.notify(
+                f"pipy: ignored invalid system prompt section {name!r} set by a "
+                "before_agent_start hook"
+            )
+        system = render_system_prompt(with_custom_sections(base, valid))
+        if result.append_system_prompt:
+            system += "\n" + result.append_system_prompt
+        return None if system == prompt else system
 
     def listed(self) -> list[dict[str, Any]]:
         """The extension commands as RPC ``get_commands`` lists them."""

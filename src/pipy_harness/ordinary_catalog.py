@@ -945,9 +945,10 @@ class _NoCodemodeProbe:
 
 def _refuse_hooks(host: HostAgent, suffix: str) -> None:
     """An activated extension with hooks for an event the durable routes do
-    not run (DE44v, DE44z: ``before_agent_start``, ``before_provider_request``,
-    ``before_provider_headers``, ``mcp_servers_change``):
-    its hooks would silently not run."""
+    not run (DE44v, DE44z, DE44zc: ``before_provider_request``,
+    ``before_provider_headers``): its hooks would silently not run. DE44zc
+    binds ``before_agent_start`` and ``mcp_servers_change`` where the
+    ordinary meaning holds and refuses them by name where it does not."""
     from pipy_harness.ordinary_hooks import unbound_events
 
     runtime = host._runtime
@@ -960,8 +961,28 @@ def _refuse_hooks(host: HostAgent, suffix: str) -> None:
             "pass -ne or disable the extensions that register "
             + ", ".join(events)
             + " hooks (a durable session runs every hook except "
-            "before_agent_start, before_provider_request, "
-            "before_provider_headers and mcp_servers_change)",
+            "before_provider_request and before_provider_headers)",
+            suffix,
+        )
+    if runtime.before_agent_start_hooks and host.lists_servers:
+        # The ordinary run's sections hold the ``mcp_servers`` list, which
+        # its hooks may change and its appended text follows; the durable
+        # agent renders that list per request after the run's prompt.
+        raise _refuse(
+            "extension_hooks",
+            "pass --no-mcp or disable the extensions that register "
+            "before_agent_start hooks (a durable session runs them only "
+            "while it lists no MCP servers)",
+            suffix,
+        )
+    if runtime.lifecycle_hooks.get("mcp_servers_change") and host._mcp_on:
+        # The ordinary built-in MCP connects every registration change as
+        # well; the durable one connects what was registered at the open.
+        raise _refuse(
+            "extension_hooks",
+            "pass --no-mcp or disable the extensions that register "
+            "mcp_servers_change hooks (a durable session runs them only "
+            "beside no built-in MCP)",
             suffix,
         )
 

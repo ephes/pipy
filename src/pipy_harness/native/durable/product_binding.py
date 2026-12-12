@@ -375,7 +375,15 @@ def _continue_run(storage: Storage, value: Tree, run: Tree, latest: int) -> None
     root = storage.task(TaskId(latest))
     if root is None:
         raise DurableProductError("incompatible")
-    validate_generation(cast(Tree, root.to_tree()), value, template_for(value, latest))
+    template = template_for(value, latest)
+    system = run_system(storage, value["conversation"], latest)
+    if system is not None:
+        # A continue keeps the system record of the run it continues (DE44zc).
+        decoded = decode_canonical(template)
+        if type(decoded) is not AgentProviderRequestSnapshot:
+            raise DurableProductError("incompatible")
+        template = encode_canonical(with_system(decoded, system))
+    validate_generation(cast(Tree, root.to_tree()), value, template)
 
 
 def _opener(storage: Storage, cid: int, run: Tree, seed_entry: int) -> None:
@@ -758,8 +766,14 @@ def adopt_initial(tx: SyncTx, storage: Storage, value: Tree) -> None:
 
 
 def seed(
-    template: AgentProviderRequestSnapshot, message: AgentUserMessage
+    template: AgentProviderRequestSnapshot,
+    message: AgentUserMessage,
+    system: str | None = None,
 ) -> AgentProviderRequestSnapshot:
+    """The request a run starts from: ``template`` with its first input and,
+    when its ``before_agent_start`` hooks changed it, the run's own system
+    prompt (DE44zc, :func:`with_system`)."""
+    template = with_system(template, system)
     return replace(
         template,
         request=replace(
@@ -768,6 +782,29 @@ def seed(
             messages=(message,),
         ),
     )
+
+
+def with_system(
+    template: AgentProviderRequestSnapshot, system: str | None
+) -> AgentProviderRequestSnapshot:
+    """``template`` with a run's system record (DE44zc): the system prompt
+    the ordinary loop composes for the run after its ``before_agent_start``
+    hooks. ``None``: the run has none, the template's prompt stands."""
+    if system is None:
+        return template
+    return replace(template, request=replace(template.request, system_prompt=system))
+
+
+def run_system(storage: Storage, cid: int, run_id: int) -> str | None:
+    """The system record a run's document keeps (DE44zc), ``None`` without
+    one (a run no hook changed, a store from before DE44zc)."""
+    saved = peek_document(storage, RUN, cid, key=str(run_id))
+    if saved is None or type(saved["value"]) is not dict:
+        return None
+    system = saved["value"].get("system")
+    if system is not None and type(system) is not str:
+        raise DurableProductError("incompatible")
+    return system
 
 
 def bound_seed(
@@ -825,7 +862,11 @@ def bound_seed(
     template = decode_canonical(template_for(value, value["initial_generation"]))
     if type(template) is not AgentProviderRequestSnapshot:
         raise DurableProductError("incompatible")
-    expected = seed(template, message)
+    expected = seed(
+        template,
+        message,
+        run_system(storage, value["conversation"], value["initial_generation"]),
+    )
     validate_generation(cast(Tree, root.to_tree()), value, encode_canonical(expected))
     return expected
 

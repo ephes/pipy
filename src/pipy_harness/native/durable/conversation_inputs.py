@@ -92,6 +92,9 @@ class InputDraft:
     when_idle: str | None = None
     # DE44t: the ordinary routes' ``@path`` provider text of the input.
     provider_text: str | None = None
+    # DE44zc: the system prompt the ordinary routes' ``before_agent_start``
+    # hooks left for the run this input starts (``None``: unchanged).
+    system: str | None = None
 
 
 def input_draft(draft: dict[str, Any]) -> InputDraft:
@@ -301,7 +304,10 @@ async def admit_product_queue(
         boundary.queued.append(item)
         placed = await apply_boundary(tx, boundary, "final")
         if placed.users:
-            run = await start_successor(tx, cid, placed.users, placed.first)
+            # The prompt starts this run: its hooks' system record (DE44zc).
+            run = await start_successor(
+                tx, cid, placed.users, placed.first, system=draft.system
+            )
             for user in placed.users:
                 if user.id == sid:
                     return DurableAdmission(cid, user.entry, run, sid)

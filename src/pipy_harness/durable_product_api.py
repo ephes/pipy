@@ -619,6 +619,8 @@ class DurableProductSession:
         self._rebinds = False
         self._agents: tuple[AgentSource | None, AgentSource | None] = (agent, None)
         self._imported_refusal: str | None = None
+        # The ordinary route's ``before_agent_start`` hooks (DE44zc).
+        self._before_run: Callable[[str], str | None] | None = None
 
     def _check(self, method: str, *, closing: bool = False) -> None:
         if asyncio.get_running_loop() is not self._loop:
@@ -965,6 +967,13 @@ class DurableProductSession:
         if pause and self._scheduler is not None:
             await self._scheduler.apause()
         try:
+            system = None
+            if (
+                draft.kind == "input"
+                and draft.when_idle != "reject"
+                and not (busy_only or explicit)
+            ):
+                system = await self._before_run_system(draft)
             return await self._session.acommit(
                 lambda tx: self._admission(
                     tx,
@@ -976,10 +985,37 @@ class DurableProductSession:
                     busy_only=busy_only,
                     explicit=explicit,
                     provider_text=draft.provider_text,
+                    system=system,
                 )
             )
         except Exception as error:  # noqa: BLE001 - public refusal codes only
             raise self._product_error(error) from None
+
+    async def _before_run_system(self, draft: InputDraft) -> str | None:
+        """The system record of the run an idle input starts (DE44zc): the
+        prompt the ordinary route's ``before_agent_start`` hooks leave for
+        the template's, run once here, before the admission's commit, which
+        keeps it with the run (recovery never runs them again for it). A
+        known request replays its admission and runs no hook; an input the
+        commit queues behind an active run drops the result, as the ordinary
+        loop runs no hook for a queued input."""
+        before_run = self._before_run
+        if before_run is None:
+            return None
+        if draft.key is not None and await self._lookup("input", draft.key):
+            return None
+        value = self._header()
+        latest = value.get("latest_generation")
+        storage = self._session._owner.storage
+        if (
+            latest is not None
+            and run_membership(storage, value["conversation"], latest)["active"]
+        ):
+            # Queued on the active run (the commit decides again).
+            return None
+        template = decode_canonical(value["template"])
+        assert type(template) is AgentProviderRequestSnapshot
+        return await asyncio.to_thread(before_run, template.request.system_prompt)
 
     async def _submit_in_commit(
         self,
@@ -1044,6 +1080,7 @@ class DurableProductSession:
         busy_only: bool = False,
         explicit: bool = False,
         provider_text: str | None = None,
+        system: str | None = None,
     ) -> DurableAdmission:
         """The admission both entry points share (Pi ``admitSubmission``).
 
@@ -1102,7 +1139,7 @@ class DurableProductSession:
                 await admit_product_queue(
                     tx,
                     cid,
-                    InputDraft(kind, key, message),
+                    InputDraft(kind, key, message, system=system),
                     idle_modes=queue_modes(self._queue_modes),
                 ),
                 message,
@@ -1130,13 +1167,19 @@ class DurableProductSession:
         entry = await tx.append_entry(cid, message_entry(message))
         task_id = await tx.create_task(
             GENERATION_ADMISSION,
-            encode_canonical(seed(template, message)),
+            encode_canonical(seed(template, message, system)),
             ownership={"kind": "conversation"},
             conversation_id=cid,
             trace=None,
         )
         placed = await open_run(
-            tx, cid, entry.id, task_id, key, clear_failure=failure is not None
+            tx,
+            cid,
+            entry.id,
+            task_id,
+            key,
+            clear_failure=failure is not None,
+            system=system,
         )
         binding = await tx.doc(HEADER)
         if value["initial_generation"] is None:
@@ -2743,10 +2786,16 @@ class DurableProductSession:
         auto_retry: bool | None = None,
         system_prompt: str | None = None,
         tool_budget: int | None = None,
+        before_run: Callable[[str], str | None] | None = None,
         **unsupported: object,
     ) -> None:
         """Store configuration in one commit (DE43c5; Pi
         ``Conversation.configure``).
+
+        ``before_run`` is not stored: the ordinary route's
+        ``before_agent_start`` hooks (DE44zc), given the template's system
+        prompt before each idle input's admission and returning the run's
+        own prompt (``None``: unchanged), which the admission keeps.
 
         ``system_prompt`` and ``tool_budget`` are an ordinary start's (DE44m,
         Pi's ``instructions`` and ``maxTurns``), committed with the other
@@ -2768,6 +2817,19 @@ class DurableProductSession:
         self._check("durable_configure")
         if profile is not None and type(profile) is not DurableProviderProfile:
             raise DurableProductError("invalid_request")
+        if before_run is not None:
+            self._before_run = before_run
+            if (
+                profile,
+                thinking,
+                steering_mode,
+                follow_up_mode,
+                auto_compaction,
+                auto_retry,
+                system_prompt,
+                tool_budget,
+            ) == (None,) * 8:
+                return
         from .native.durable.start_configuration import check_start
 
         check_start(system_prompt, tool_budget)

@@ -29,6 +29,14 @@ route has the same moment:
   decline is kept by the compaction task's commit and a crash before it
   asks again (Pi ``HookRunner``).
 
+* **MCP registrations.** ``mcp_servers_change`` (DE44zc) runs once per
+  change of the extensions' MCP registrations, with the registrations after
+  it, where the ordinary session takes the changes: after ``session_start``
+  (the changes its handlers made) and before each prompt that starts a run
+  (the ordinary turn start, :meth:`OrdinaryEvents.servers_changed`). It is
+  bound only beside no built-in MCP (``ordinary_catalog``): then, as in the
+  ordinary session, only the handler connects what extensions register.
+
 ``before_provider_request`` and ``before_provider_headers`` still refuse
 (``ordinary_hooks.unbound_events``): a tool the transform withholds would
 have to stay unauthorized for the answer's calls, stored with the answer
@@ -69,6 +77,8 @@ class OrdinaryEvents:
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _started: bool = False
     _closed: bool = False
+    # Serializes taking and firing MCP registration changes (DE44zc).
+    _changes: threading.Lock = field(default_factory=threading.Lock)
 
     # -- lifecycle observers ---------------------------------------------------
 
@@ -109,6 +119,36 @@ class OrdinaryEvents:
                 return
             self._started = True
         self._fire("session_start", reason="startup")
+        self.servers_changed()
+
+    # -- MCP registrations (DE44zc) ----------------------------------------------
+
+    def handles_servers_change(self) -> bool:
+        return bool(self.runtime.lifecycle_hooks.get("mcp_servers_change"))
+
+    def servers_changed(self) -> None:
+        """One ``mcp_servers_change`` per change of the registrations since
+        the last look, oldest first (``mcp_session._apply_registrations``);
+        a handler that registers a server causes another event, fired the
+        next time."""
+        from pipy_harness.native.extension_hooks import dispatch_lifecycle_hooks
+        from pipy_harness.native.extension_types import McpServersChangeEvent
+
+        hooks = self.runtime.lifecycle_hooks.get("mcp_servers_change")
+        if not hooks:
+            return
+        context = self.context
+        with self._changes:
+            for change in self.runtime.mcp_servers.take_changes():
+                dispatch_lifecycle_hooks(
+                    hooks,
+                    McpServersChangeEvent(servers=tuple(change)),
+                    cwd=context.cwd,
+                    has_ui=False,
+                    notify_sink=context.sink,
+                    flags=context.flags,
+                    project_trusted=context.project_trusted,
+                )
 
     def shutdown(self) -> None:
         """``session_shutdown`` (``quit``), once, after a ``start``."""

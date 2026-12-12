@@ -993,8 +993,20 @@ class OrdinaryStart:
             mcp=mcp,
         )
 
+    def options(self) -> dict[str, Any]:
+        """What every route configures before its first admission: the
+        prompt and budget (stored) and, when an extension has
+        ``before_agent_start`` hooks, those hooks (DE44zc, not stored)."""
+        options: dict[str, Any] = {
+            "system_prompt": self.system_prompt,
+            "tool_budget": self.tool_budget,
+        }
+        if self.hooks is not None and self.hooks.runs_before_run():
+            options["before_run"] = self.hooks.before_run
+        return options
+
     def apply(self, configure: Callable[..., object]) -> None:
-        configure(system_prompt=self.system_prompt, tool_budget=self.tool_budget)
+        configure(**self.options())
 
 
 def ordinary_start(
@@ -1089,6 +1101,18 @@ def create_ephemeral(
     except BaseException:
         catalog.close()
         raise
+    hooked = start.options().get("before_run")
+    if hooked is not None:
+        # The session was created with the start's prompt; only the
+        # ``before_agent_start`` hooks bind (DE44zc).
+        try:
+            sync.configure(before_run=hooked)
+        except BaseException:
+            try:
+                sync.close()
+            finally:
+                catalog.close()
+            raise
     return DurableBackedProductSession(
         sync,
         profile,

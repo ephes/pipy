@@ -157,6 +157,8 @@ class HostAgent:
     # The declared tools the ordinary loadout hides from requests (DE44zb),
     # which the ordinary system prompt does not list.
     hidden: frozenset[str] = frozenset()
+    # Whether the agent lists the ordinary ``mcp_servers`` section (DE44zc).
+    lists_servers: bool = False
 
     def command_names(self) -> frozenset[str]:
         """The names of the activated extensions' commands and, with MCP on,
@@ -305,6 +307,7 @@ def open_host_agent(
             # connects, so a workspace without one adds no section (and,
             # without tools, no agent).
             listed = (_servers_section(manager),)
+            host.lists_servers = True
         chosen = {} if builtins is None else builtins(kept)
         unit = None
         if wanted:

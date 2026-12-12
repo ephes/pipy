@@ -272,7 +272,7 @@ def test_an_explicit_extension_path_binds_its_tools_with_its_flag(root, monkeypa
 HOOKED = (
     "from pipy_harness.extensions import ExtensionTool, ToolResult\n"
     "def activate(api):\n"
-    "    api.on('before_agent_start', lambda event, ctx: None)\n"
+    "    api.on('before_provider_request', lambda event, ctx: None)\n"
     "    api.register_tool(ExtensionTool(name='hooked', description='Hooked',\n"
     "        input_schema={'type': 'object'}, handler=lambda ctx, a: ToolResult('h')))\n"
 )
@@ -284,8 +284,9 @@ HOOKED = (
         # Code mode binds since DE38c1 (test_durable_codemode_host.py);
         # tool_call, tool_result and input hooks since DE44v
         # (test_ordinary_extension_hooks.py), every other event but
-        # before_agent_start and mcp_servers_change since DE44z
-        # (test_ordinary_extension_events.py).
+        # before_provider_request and before_provider_headers since DE44z
+        # and DE44zc (test_ordinary_extension_events.py,
+        # test_ordinary_agent_start.py).
         (["-p", "HOOKED", "hello"], "extension_hooks"),
         (["--mode", "json", "HOOKED", "hello"], "extension_hooks"),
     ],

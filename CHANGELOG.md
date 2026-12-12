@@ -186,6 +186,21 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- `before_agent_start` and `mcp_servers_change` hooks on the ordinary
+  durable routes (DE44zc): under `PIPY_DURABLE_DEFAULT=1` print, JSON,
+  RPC, the SDK, the terminal and line mode run `before_agent_start` hooks
+  once for each prompt that starts a run, before its admission, and send
+  the prompt they leave (changed sections, appended text) with every
+  request of that run, as the ordinary loop does. The admission stores it
+  with the run, so a recovery after SIGKILL and a reopen send it again
+  without running the hooks; a run a boundary starts for queued input, and
+  a continue, keep it; a prompt queued on an active run runs no hook.
+  `mcp_servers_change` runs after `session_start` and before each prompt
+  that starts a run, once per change of the extensions' MCP
+  registrations. Both refuse `extension_hooks` by name before any store
+  write beside the built-in MCP (pass `--no-mcp`). Only
+  `before_provider_request` and `before_provider_headers` still refuse
+  on every route; extension messages still drop with a notice.
 - Tools that present the loadout and code mode `only` on the ordinary
   durable routes (DE44zb): under `PIPY_DURABLE_DEFAULT=1` print, JSON,
   RPC, the SDK, the terminal and line mode bind an extension tool with
