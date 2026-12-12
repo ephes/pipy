@@ -1611,9 +1611,9 @@ No product code changes. Decisions the worker took:
    details rows (`id`, `name`, `status`, `error`), the provider's
    classify and image request counts and in-flight high-water mark, the
    paid children (key, tool, model argument, task outcome and each
-   settlement's `isError` and usage, read from the settlement commit as
-   it writes the caller's `NestedCallDoc`, which retires with the
-   caller), the `pi.usage.tools` ledger and `leaked`: the planted header
+   settlement's `isError` and usage, read on both sides from the stored
+   commit that writes the child's result to the caller's nested-call
+   document, which retires with the caller), the `pi.usage.tools` ledger and `leaked`: the planted header
    value in any stored commit (every document, task and entry change: the
    start, the journal, the children's results), the result, the entries,
    the tasks or (native SQLite) the database files. Pi's commit scan was
@@ -1695,6 +1695,23 @@ Limits: the comparison runs Pi's cases on Pi's storage (Memory, the
 restart on SQLite) and native on both; the declared differences that no
 case here observes rest on their slices' tests; no live call was made on
 this host.
+
+*Review round 1 (gpt-6.2-sol, base d98961a7): 1 Critical, 4 Warning,
+all accepted.* (1) The phase accepted a receipt without an archive or
+case results and with empty inventories; it now attests the reference as
+`codemode-output-v1` does (`verified_snapshot` of
+`durable_codemode_output_comparison.py`, reused, with the phase's own
+sources), and `test_an_unverified_or_incomplete_reference_refuses` fails
+on the round-0 script. (2) Two runs over one reference could overwrite
+or remove each other's driver; it is created exclusively (`O_EXCL`, a
+link included) and only the run's own file is removed. (3) The native
+per-child usage was read before the settlement was committed; both sides
+now read each child's settlement from the committed nested-call document
+(decision 2). (4) The bad-context case compared only the row, not the
+message the script caught; both scripts return it in a list, and
+`error-spelling` projects the returned messages too. (5) The provider
+capability notes named the wrong outcome for a model of another provider
+(its lookup fails first).
 
 ## Review decisions
 

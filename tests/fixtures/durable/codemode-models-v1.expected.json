@@ -168,7 +168,9 @@
    "leaked": false
   },
   "bad-context": {
-   "value": null,
+   "value": [
+    "models.classify() context.state must be an object, got undefined. Expected context: { state: { ... }, images?: [{ type: \"image\", data: <base64>, mimeType }], questions: { <id>: { type: \"choice\", instructions, criteria: { <label>: <meaning> } } | { type: \"score\", instructions, criteria: [<lowest level>, ..., <highest level>] } | { type: \"bool\", instructions, criteria: { true: <meaning>, false: <meaning> } } } }."
+   ],
    "note": null,
    "spilled": false,
    "imageBlocks": 0,

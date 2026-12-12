@@ -62,10 +62,54 @@ def test_a_malformed_difference_list_refuses(monkeypatch, edit):
         m.manifest()
 
 
-def test_an_unverified_reference_refuses(tmp_path):
-    (tmp_path / "run.json").write_text(json.dumps({"status": "failed"}))
-    with pytest.raises(m.o.EvidenceError, match="Verified pinned reference"):
-        m.verified_snapshot(tmp_path)
+def inventories(tmp_path, **fields):
+    """A reference layout: a snapshot, both inventories listing one file
+    and a schema-2 receipt with ``fields``."""
+    snapshot = tmp_path / "snapshot"
+    snapshot.mkdir()
+    (snapshot / "a.ts").write_text("a")
+    listed = {"a.ts": m.o.sha(snapshot / "a.ts")}
+    for name in ("source-sha256.json", "dependency-sha256.json"):
+        (tmp_path / name).write_text(json.dumps(listed))
+    run = {
+        "schema_version": 2,
+        "source_inventory_sha256": m.o.sha(tmp_path / "source-sha256.json"),
+        "dependency_inventory_sha256": m.o.sha(tmp_path / "dependency-sha256.json"),
+        **fields,
+    }
+    (tmp_path / "run.json").write_text(json.dumps(run))
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"status": "failed"},
+        {"status": "reference-verified", "complete": False},
+        {
+            "status": "reference-verified",
+            "complete": True,
+            "required_cases": [],
+            "cases": [],
+        },
+    ],
+    ids=["unverified", "incomplete", "no-cases"],
+)
+def test_an_unverified_or_incomplete_reference_refuses(tmp_path, fields):
+    """The parent phases' attestation (as ``codemode-output-v1``): a
+    receipt without a complete, fresh run of every required case refuses
+    before Node runs anything (review round 1)."""
+    inventories(tmp_path, **fields)
+    with pytest.raises(m.o.EvidenceError):
+        m.verified_snapshot(tmp_path, {})
+
+
+def test_an_inventory_without_this_phases_sources_refuses(tmp_path, monkeypatch):
+    monkeypatch.setattr(m.o.acceptance, "attest_reference", lambda *args: None)
+    monkeypatch.setattr(m.o, "manifest", lambda: {"reference": {"source_sha256": {}}})
+    inventories(tmp_path)
+    assert m.verified_snapshot(tmp_path, {}) == tmp_path.resolve() / "snapshot"
+    with pytest.raises(m.o.EvidenceError, match="does not cover the pinned"):
+        m.verified_snapshot(tmp_path, {"packages/durable/test/x.ts": "1" * 64})
 
 
 def fake(monkeypatch, tmp_path, *, captured=None, raw=None):
@@ -73,7 +117,7 @@ def fake(monkeypatch, tmp_path, *, captured=None, raw=None):
     (or the given value)."""
     snapshot = tmp_path / "reference/snapshot"
     snapshot.mkdir(parents=True)
-    monkeypatch.setattr(m, "verified_snapshot", lambda _: snapshot)
+    monkeypatch.setattr(m, "verified_snapshot", lambda *_: snapshot)
     monkeypatch.setattr(m.o, "verify_sources", lambda *_: None)
     seen = []
     node = m.o.contract.RUNTIME["node"]
@@ -156,12 +200,24 @@ def test_invalid_output_is_invalid2_and_leaves_no_driver(monkeypatch, tmp_path, 
     assert not (snapshot / m.COPY).exists()
 
 
-def test_an_existing_driver_in_the_snapshot_refuses(monkeypatch, tmp_path):
+@pytest.mark.parametrize("planted", ["file", "dangling-link"])
+def test_an_existing_driver_entry_refuses_and_is_left_alone(
+    monkeypatch, tmp_path, planted
+):
+    """The driver is created exclusively: another run's driver (or a
+    link) is neither overwritten, followed nor removed (review round 1)."""
     snapshot, _ = fake(monkeypatch, tmp_path)
-    (snapshot / m.COPY).write_text("planted")
+    entry = snapshot / m.COPY
+    if planted == "file":
+        entry.write_text("planted")
+    else:
+        entry.symlink_to(tmp_path / "absent")
     with pytest.raises(m.o.EvidenceError, match="Driver entry already exists"):
         m.run(tmp_path / "reference", tmp_path / "output")
-    assert (snapshot / m.COPY).read_text() == "planted"
+    if planted == "file":
+        assert entry.read_text() == "planted"
+    else:
+        assert entry.is_symlink() and not (tmp_path / "absent").exists()
 
 
 def test_an_existing_output_entry_refuses(monkeypatch, tmp_path):

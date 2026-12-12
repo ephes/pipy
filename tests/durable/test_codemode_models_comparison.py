@@ -70,7 +70,6 @@ from pipy_harness.native.durable import (
     codemode_models,
     codemode_output,
     tool_execution,
-    tool_nested,
 )
 from pipy_harness.native.durable.codemode_tool import (
     CODEMODE_TOOL_NAME,
@@ -278,7 +277,7 @@ model = models.get_model_of_type("classifier", "test", "judge")
 try:
     models.classify(model, {"prompt": "x"})
 except ValueError as error:
-    text(str(error))
+    text([str(error)])
 """,
     "four-at-once": f"""\
 model = models.get_model_of_type("classifier", "test", "judge")
@@ -374,13 +373,37 @@ def _leaked(session: Session, root: Path, committed: list[bool], *values: Any) -
     return any(PLANTED.encode() in p.read_bytes() for p in root.glob("*.sqlite*"))
 
 
-def _watch(session: Session, committed: list[bool]) -> None:
+def _settlement(value: Any) -> dict[str, Any] | None:
+    """A child's result as its settlement commit writes it to the caller's
+    nested-call document (``{taskId, result: {taskId, output}}``, retired
+    with the caller): the stored output's error flag and usage."""
+    result = value.get("result") if isinstance(value, dict) else None
+    if not isinstance(result, dict) or "output" not in result:
+        return None
+    _, outcome = read_native_tool_output(result["output"])
+    usage = outcome.result.usage
+    return {
+        "taskId": result["taskId"],
+        "isError": outcome.result.is_error,
+        "usage": None if usage is None else usage_tree(usage),
+    }
+
+
+def _watch(
+    session: Session, committed: list[bool], settled: list[dict[str, Any]]
+) -> None:
+    """Every stored commit: whether it holds the planted header value, and
+    each child's settlement as it is committed (Pi's driver follows the
+    same commits)."""
+
     def observe(publication: Any) -> None:
         for change in publication.changes:
             if hasattr(change, "to_tree"):  # a task, entry or table write
                 value = change.to_tree()
             elif hasattr(change, "value"):  # a document's new value and ops
                 value = [change.value.thaw(), change.ops.thaw()]
+                if (found := _settlement(value[0])) is not None:
+                    settled.append(found)
             else:  # a retirement or a copy
                 value = repr(change)
             if PLANTED in json.dumps(value, default=repr):
@@ -399,24 +422,6 @@ def run_case(
     the Pi driver observes it."""
     provider = Provider()
     globals_: list[Any] = []
-    settled: list[dict[str, Any]] = []
-    real_result = tool_nested.nested_result
-
-    def recording(task_id: int, saved: Any) -> Any:
-        # The settlement's stored result, as Pi's driver reads its
-        # NestedCallDoc write: the receipt's error flag and usage.
-        _, outcome = read_native_tool_output(saved["nativeToolOutput"])
-        usage = outcome.result.usage
-        settled.append(
-            {
-                "taskId": task_id,
-                "isError": outcome.result.is_error,
-                "usage": None if usage is None else usage_tree(usage),
-            }
-        )
-        return real_result(task_id, saved)
-
-    monkeypatch.setattr(tool_execution, "nested_result", recording)
     if name == "four-at-once":
         provider.held = provider.at_four = True
     if name == "waiter-after-end":
@@ -451,7 +456,8 @@ def run_case(
     # a spilled output and a shown image are saved.
     local_env(session, root, monkeypatch)
     committed: list[bool] = []
-    _watch(session, committed)
+    settled: list[dict[str, Any]] = []
+    _watch(session, committed, settled)
     cid = host.create()
     host.submit(cid)
     result = codemode_result(session, cid)
@@ -587,9 +593,21 @@ def _refusal_outcome(difference: dict[str, Any], observed: dict[str, Any]) -> No
 
 
 def _error_spelling(difference: dict[str, Any], observed: dict[str, Any]) -> None:
+    """The rows' errors and the messages the script returned."""
+
+    def respell(text: str) -> str:
+        for old, new in difference["replace"]:
+            text = text.replace(old, new)
+        return text
+
     for row in observed["rows"]:
-        for old, new in difference["replace"] if "error" in row else ():
-            row["error"] = row["error"].replace(old, new)
+        if "error" in row:
+            row["error"] = respell(row["error"])
+    if isinstance(observed["value"], list):
+        observed["value"] = [
+            respell(item) if isinstance(item, str) else item
+            for item in observed["value"]
+        ]
 
 
 PROJECTIONS: dict[str, Callable[[dict[str, Any], dict[str, Any]], None]] = {
@@ -702,6 +720,9 @@ def test_the_capture_has_pis_seven_cases_and_the_restart_trace():
     ] == pytest.approx(0.0012)
     assert cases["declared-failure"]["value"] == ["error", "quota exceeded"]
     assert cases["bad-context"]["requests"]["classify"] == 0
+    (message,) = cases["bad-context"]["value"]
+    assert "context.state must be an object" in message
+    assert "Expected context:" in message
     assert cases["four-at-once"]["value"] == 8
     assert cases["four-at-once"]["requests"] == {
         "classify": 8,

@@ -222,11 +222,12 @@ cases["declared-failure"] = await run(
   return [result.stopReason, result.errorMessage];`,
 );
 
-// "rejects a bad classifier context with the expected shape, before any request"
+// "rejects a bad classifier context with the expected shape, before any request" (the message in a list, so the
+// captured value holds what the script caught)
 cases["bad-context"] = await run(
   modelsChat(),
   `const model = await models.getModelOfType("classifier", "test", "judge");
-  try { await models.classify(model, { prompt: "x" }); } catch (error) { return error.message; }`,
+  try { await models.classify(model, { prompt: "x" }); } catch (error) { return [error.message]; }`,
 );
 
 // "runs at most four model calls at once"

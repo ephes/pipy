@@ -16,9 +16,10 @@
     "packages/durable/test/task-support.ts": "e62db7f773113df23b62fa0d6c653559d7b7333de8181ffdd84709ccdf31393d"
   },
   "closure": {
-    "scripts/durable_codemode_models_comparison.py": "d5ce7c3fcd5c52416cde34c2f4e1e06e168c333e4a583a62dcc0b7b64fcda199",
+    "scripts/durable_codemode_models_comparison.py": "d8a3667fbf2f9f2d9afe32f0ed8f121aceecdf294cc58f0edda09206c7e3a337",
+    "scripts/durable_codemode_output_comparison.py": "362952402cbd751ab14a947290e1ec590b0e8aabd1ad2a98d8e9a9cec095805d",
     "scripts/durable_pi_comparison.py": "dff7851979a327a2d8d853984923e092875a462ebbf81a65ab6940ae81fc39b7",
-    "scripts/durable_reference/cases/codemode-models.mts": "a5914aadad7a525a697fa8dcbcdf2bb0b0d2b459bf819f556778dc3b1a0bfba4",
+    "scripts/durable_reference/cases/codemode-models.mts": "367c6f57981410c1325724cbb6e2791303b4e81ae501b3dd8bf8b5ecf16a3d00",
     "scripts/durable_reference_acceptance.py": "f616f596730c685c8c509df93f4e213df7ea8a446de70c9dbe583ab8a9d929a5",
     "scripts/durable_reference_contract.py": "d67d997afa327e70f60276ac16540537440f8ad4aa5ca0d5beb03726394e5bdd",
     "src/pipy_harness/native/catalog_types.py": "84d48dd5641425ea492d98838b81dbba1d72a2554cdc086fdd628b16c5c8ce65",
@@ -32,9 +33,9 @@
     "src/pipy_harness/native/durable/tool_execution.py": "d7d6324e55b3e5118baacbfae869384206440ed976e0da4fc8818a22fb0c2350",
     "src/pipy_harness/native/durable/usage_ledger.py": "fb796ed9e032276a538868ba4bff0a7c63a62f15d44ed5f0d536814dc0a47f5a",
     "src/pipy_harness/native/model_operations.py": "2949387cae30ffbd59548efbe1fac4fbdd317131a6a8a97bbd0a58baa4abc355",
-    "tests/durable/test_codemode_models_comparison.py": "cdb6b780bac7429de4c26aea3bf28b9639953f11d0463279a199cf1b587850ac",
-    "tests/durable/test_codemode_models_phase.py": "0fb5a55793c2ca89c7757254bd6dee44274899f3cfb9d9a4064f3d2fb33b7876",
-    "tests/fixtures/durable/codemode-models-v1.expected.json": "839d53a1494ad77dcf180f29a60cdfbaced248bf98e757c565ecbd49e920416f"
+    "tests/durable/test_codemode_models_comparison.py": "6bea7ac67cf772cfe362a1bf65b8f650ff18590f4ce94f78917a5741d87f76ac",
+    "tests/durable/test_codemode_models_phase.py": "688ba74c2ca696b1bab5a16c78fbcb647970eb40fbe1b05da7c8cc5ffa4a4716",
+    "tests/fixtures/durable/codemode-models-v1.expected.json": "32ceb5bb47b4cc22167ea6f8260ab7eada33ec6f79bc52c50fe5029cc0eda3f9"
   },
   "declared_differences": [
     {
@@ -118,7 +119,7 @@
       "id": "error-spelling",
       "owner": "DE38a2 decision 7, DE38b1 decision 7",
       "pi_side": "Error texts describe JavaScript values: undefined, null, array.",
-      "native_side": "Python spelling: None for both undefined and null, list for array, a2's describe_value; hints name the snake_case functions.",
+      "native_side": "Python spelling: None for both undefined and null, list for array, a2's describe_value; hints name the snake_case functions. Projected in the rows' errors and the messages a script returns.",
       "cases": [
         "bad-context"
       ],

@@ -2,7 +2,8 @@
 0 equal, 1 mismatch, 2 invalid.
 
 Over a verified Pi 1.5.0 reference (``durable_pi_comparison.py reference``),
-in the pinned Node, this runs the seven cases of Pi's
+in the pinned Node (the reference attested as
+``durable_codemode_output_comparison.py`` attests it), this runs the seven cases of Pi's
 ``packages/durable/test/codemode-models.test.ts`` and the generic-global
 restart trace of ``codemode.test.ts`` through the faux chat and the real VM
 (``durable_reference/cases/codemode-models.mts``, copied into the snapshot
@@ -20,18 +21,20 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
-import shutil
 import sys
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location(
-    "codemode_models_reference_parent", ROOT / "scripts/durable_pi_comparison.py"
+    "codemode_models_reference_output",
+    ROOT / "scripts/durable_codemode_output_comparison.py",
 )
 assert spec and spec.loader
-o = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(o)
+output_phase = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(output_phase)
+# One parent module, so its evidence errors are the ones ``main`` catches.
+o = output_phase.o
 
 FIXTURES = ROOT / "tests/fixtures/durable"
 MANIFEST = FIXTURES / "codemode-models-v1.manifest.json"
@@ -55,6 +58,7 @@ SOURCES = {
 }
 CLOSURE = {
     "scripts/durable_codemode_models_comparison.py",
+    "scripts/durable_codemode_output_comparison.py",
     "scripts/durable_pi_comparison.py",
     "scripts/durable_reference_contract.py",
     "scripts/durable_reference_acceptance.py",
@@ -131,29 +135,13 @@ def manifest() -> dict[str, Any]:
     return config
 
 
-def verified_snapshot(reference: Path) -> Path:
-    """The snapshot of a verified pinned reference run (as
-    ``durable_tool_search_comparison.py``): its receipt, runtime and
-    inventories."""
-
-    reference = reference.resolve()
-    receipt = o.load(reference / "run.json")
-    if (
-        type(receipt) is not dict
-        or receipt.get("status") != "reference-verified"
-        or receipt.get("reference") != o.manifest()["reference"]
-        or receipt.get("runtime") != o.contract.RUNTIME
-    ):
-        raise o.EvidenceError("Verified pinned reference required")
-    snapshot = reference / "snapshot"
-    for filename, field in [
-        ("source-sha256.json", "source_inventory_sha256"),
-        ("dependency-sha256.json", "dependency_inventory_sha256"),
-    ]:
-        inventory = reference / filename
-        if o.sha(inventory) != receipt[field]:
-            raise o.EvidenceError("Reference inventory changed")
-        o.verify_sources(snapshot, o.load(inventory))
+def verified_snapshot(reference: Path, sources: dict[str, str]) -> Path:
+    """The snapshot of a fresh, complete pinned reference run, or a refusal:
+    ``durable_codemode_output_comparison.verified_snapshot`` (the receipt
+    and both inventories validated first, the parent phases' attestation,
+    every inventoried file at its digest, the parent's and this phase's
+    pinned sources listed at their digests)."""
+    snapshot: Path = output_phase.verified_snapshot(reference, sources)
     return snapshot
 
 
@@ -174,7 +162,7 @@ def same(left: Any, right: Any) -> bool:
 def run(reference: Path, output: Path) -> int:
     config = manifest()
     manifest_hash = o.sha(MANIFEST)
-    snapshot = verified_snapshot(reference)
+    snapshot = verified_snapshot(reference, config["sources"])
     # Preserve the requested directory entry: resolving it would follow a
     # dangling symlink and create its previously absent target.
     output = output.absolute()
@@ -194,9 +182,14 @@ def run(reference: Path, output: Path) -> int:
     o.verify_sources(snapshot, config["sources"])
 
     driver = snapshot / COPY
-    if driver.exists() or driver.is_symlink():
-        raise o.EvidenceError("Driver entry already exists in the snapshot")
-    shutil.copyfile(DRIVER, driver)
+    # Created exclusively (no entry, not even a link, may exist), so two
+    # runs over one reference never share, overwrite or remove each
+    # other's driver; only the file this run created is removed.
+    try:
+        with open(driver, "xb") as out:
+            out.write(DRIVER.read_bytes())
+    except FileExistsError as error:
+        raise o.EvidenceError("Driver entry already exists in the snapshot") from error
     try:
         captured = parse(
             execute(
@@ -238,7 +231,15 @@ def main() -> int:
     try:
         return run(args.reference, args.output)
     # Malformed evidence is invalid (2), never a mismatch (1).
-    except (o.EvidenceError, OSError, ValueError, KeyError, TypeError) as error:
+    except (
+        o.EvidenceError,
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        RuntimeError,
+    ) as error:
         print(str(error), file=sys.stderr)
         return 2
 
