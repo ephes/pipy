@@ -2627,11 +2627,34 @@ Worker decisions (DE44p):
      receipt or a sequential call slot not started yet refuses the run
      `incompatible`, as on the explicit API (review round 1).
   8. Only an admission, the deferred boundary after a run and a
-     compaction drive (`compact()`) rebind. A compaction that the
-     scheduler runs on its own (a background one that outlives a failed
-     recovered run) and whose summary starts the run of kept items starts
-     it under the recovered catalog, narrowed to what is left; the new
-     tools are offered from the run after it (review round 2).
+     `compact()` drive rebind. A compaction pending beside a recovered run
+     (a background one, or a manual one a reopen finds and `resume()`
+     drives with the run) whose summary starts the run of the items the
+     failed run kept starts it under the recovered run's catalog, narrowed
+     to what is left: no withdrawn or changed tool is offered or run, and
+     the new tools are offered from the run after it (review rounds 2–3).
+     The clean fix is a recovery catalog per run (each run's identity
+     from its `bindings` row, so an open can rebind at once); recorded,
+     not done here.
+- *Review (gpt-6.2-sol, high).* Round 1 (base 5ce1eb21): 7 Critical,
+  2 Warning, all accepted. A debug traceback left in `generation.py` was
+  removed. Repaired with regression tests: a recovered call whose tool
+  changed only its revision ran it; a run without an agent was not
+  narrowed before its first request; a run placed behind kept items and
+  one beside a live compaction kept the old catalog; the superset
+  shortcut reached explicit sessions (now `widening` on the ordinary
+  binding only); the removed-declaration exemption accepted any
+  declaration (now only one an earlier binding offered;
+  `test_hidden_tools_pass_and_removed_unauthorized_tools_fail` was red).
+  The `changed_frontier` gate became limit 7; stale route docs were
+  fixed. Round 2 (base 44a78d20): 1 Critical (a `compact()` summary
+  started kept items under the old catalog; repaired with a regression
+  test), 1 Warning (the code mode catalog docs; fixed). Round 3 (base
+  fcf18106): 1 Critical, disputed and recorded as limit 8. It is the same
+  class as the round-2 path, reached through `resume()`. It never offers
+  or runs a withdrawn tool, and repairing every path where a summary
+  starts a run needs the per-run catalog above, a redesign beyond this
+  slice. No further round.
 
 *DE44h blockers after DE44p:*
 

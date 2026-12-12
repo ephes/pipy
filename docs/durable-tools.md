@@ -878,7 +878,10 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   only the unchanged tools, a call of a withdrawn tool that had not
   started settles `tool_unavailable` (Pi `resolveTool`), and a provider
   request cut by the kill is sent again as prepared (Pi prepares the
-  retry with the current tools). Extension and MCP tools are
+  retry with the current tools). A compaction pending beside the recovered run whose
+  summary starts the run of items the failed run kept starts it under the
+  recovered catalog, narrowed the same way; the next run offers the new
+  one ([DE44p limit 8](specs/2026-12-09-durable-de44-slices.md)). Extension and MCP tools are
   unsafe unless they declare otherwise, so a kill after a call's intent
   and before its result is committed settles that call `interrupted` with
   an uncertain result (it may or may not have run), as for any unsafe tool
