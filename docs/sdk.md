@@ -415,11 +415,15 @@ What the durable product cannot bind yet raises
 `DurableOrdinaryUnsupported` (a `ValueError` with `capability` and the next
 action) before any provider call or effect: a live `ProviderPort`, `tools`
 given as plain tool ports (they carry no recovery identity),
-`tool_search=True`, an extension that registers hooks for an event
-other than `tool_call`, `tool_result` and `input` (`extension_hooks`) or
+`tool_search=True`, an extension that registers `before_agent_start` or
+`mcp_servers_change` hooks (`extension_hooks`) or
 a text naming `/mcp` (`commands`). An activated extension's command runs
 and `submit` returns the last result unchanged, as does a text an `input`
 hook handles (DE44v, [ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v)).
+The lifecycle observers, the provider hooks and the session gates run as
+in the ordinary SDK; `fork`, `clone`, `new_session` and `switch_session`
+ask `session_before_fork` or `session_before_switch` first (a refusal is
+`extension_refusal`) (DE44z, [other events](durable-hooks.md#the-other-events-de44z)).
 A text's `@path` and `@image:` references resolve as in the ordinary SDK,
 from the text the `input` hooks leave
 ([DE44t](durable-generation.md#input-references-de44t)); a skipped

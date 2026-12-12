@@ -213,6 +213,9 @@ class CommittedEventWriter:
         self._adapter = AutomationAgentEventAdapter(self._collect)
         self.run_open = False
         self.refused = False
+        # The extensions' lifecycle observers of each written event (DE44z,
+        # the ordinary RPC route; never the read-only server).
+        self.observe: Callable[[Any], None] | None = None
 
     def bind(self, conversation_id: int) -> None:
         self._projection = CommittedEventProjection(
@@ -263,6 +266,8 @@ class CommittedEventWriter:
                     # progress and has no fact key (DE43f2).
                     record["durableKey"] = item.key
                 self._writer.write_line(record)
+            if self.observe is not None:
+                self.observe(item.event)
 
 
 def respond(writer: JsonlWriter, cid: Any, command: str, data: Any) -> None:

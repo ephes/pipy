@@ -72,6 +72,7 @@ from pipy_harness.product_durable import DurableOrdinaryUnsupported, OrdinaryInp
 
 if TYPE_CHECKING:
     from pipy_harness.ordinary_catalog import OrdinaryCatalog
+    from pipy_harness.ordinary_events import OrdinaryEvents
     from pipy_harness.product_durable import OrdinaryStart
 
     from .native.durable.completed_values import CompletedSnapshot
@@ -288,7 +289,7 @@ def _serve(
                 agent=agent,
             )
             await configured(memory, start)
-            return await named(memory, args.session_name)
+            return await _started(await named(memory, args.session_name))
         assert selection.path is not None
         binding = selection.binding
         if selection.action in ("new", "fork"):
@@ -316,13 +317,24 @@ def _serve(
             )
             # The start's prompt and budget, before any admission (DE44m).
             await configured(product, start)
-            return await named(
+            product = await named(
                 product, args.session_name if selection.action == "open" else None
             )
         except ToolCatalogNotBound:
             # A store bound with other tools, or with tools but without the
             # ordinary stops (the explicit SDK's).
             raise DurableCLIError("tools", exit_code=1) from None
+        return await _started(product)
+
+    async def _started(product: DurableProductSession) -> DurableProductSession:
+        """The lifetime opened: ``session_start`` before the first command
+        (DE44z); a failing hook dispatch closes the product."""
+        try:
+            await asyncio.to_thread(catalog.start)
+        except BaseException:
+            await product.close()
+            raise
+        return product
 
     server = OrdinaryRpcServer(
         open_product,
@@ -339,6 +351,8 @@ def _serve(
     server.on_report = on_report
     server.tools = tools
     server.start = start
+    server.observe = catalog.observe()
+    server.events = None if start.hooks is None else start.hooks.events
     return server.run()
 
 
@@ -350,6 +364,9 @@ class OrdinaryRpcServer(DurableRpcServer):
     start: OrdinaryStart | None = None
     # The next projection is a transition's baseline (DE44a2).
     _baseline = False
+    # The extensions' lifecycle observers and session hooks (DE44z).
+    observe: Callable[[Any], None] | None = None
+    events: OrdinaryEvents | None = None
 
     def _dispatch(self, ctype: str, cid: Any, command: dict[str, Any]) -> None:
         if ctype == "get_fork_messages":
@@ -430,8 +447,12 @@ class OrdinaryRpcServer(DurableRpcServer):
         if self._baseline:
             self._baseline = False
             self._events.skip(snapshot)
-            return
-        super()._project(snapshot)
+        else:
+            super()._project(snapshot)
+        # The observers see the events written after the lifetime's or a
+        # transition's first projection, which writes restored history
+        # (DE44z: an ordinary reopen tells them nothing about it).
+        self._events.observe = self.observe
 
     async def _name_if_idle(self, product: DurableProductSession, name: str) -> None:
         from .ordinary_session_transition import name_product
@@ -478,6 +499,7 @@ class OrdinaryRpcServer(DurableRpcServer):
             path=self._workspace / path if path else None,
             on_report=self.on_report,
             start=self.start,
+            events=self.events,
         )
         if result.refusal:
             self._respond_error(

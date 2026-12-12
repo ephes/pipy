@@ -118,6 +118,7 @@ from pipy_harness.product_api import ProductSession
 if TYPE_CHECKING:
     from pipy_harness.native.resource_loading import RuntimeResourceOptions
     from pipy_harness.native.resources import WorkspaceResources
+    from pipy_harness.ordinary_events import OrdinaryEvents
     from pipy_harness.ordinary_hooks import OrdinaryHooks
 
 _CREATE = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
@@ -509,6 +510,20 @@ class _Discard:
         return None
 
 
+class _Observed:
+    """The route's sink, then the extensions' lifecycle observers of each
+    event it accepted (DE44z), as the ordinary emitter runs them after its
+    sink."""
+
+    def __init__(self, sink: AgentEventSink, observe: Callable[[AgentEvent], None]):
+        self._sink = sink
+        self._observe = observe
+
+    def emit(self, event: AgentEvent) -> None:
+        self._sink.emit(event)
+        self._observe(event)
+
+
 class _Guarded:
     """The caller's observer, remembering an error it raised itself, so a
     ``ValueError`` from ``emit`` propagates instead of reading as a shape
@@ -622,6 +637,14 @@ class DurableBackedProductSession(ProductSession):
         self._projection: CommittedEventProjection | None = None
         self._observer = observer
         self._bind_view()
+        if catalog is not None:
+            # DE44z: the lifetime opened (a no-op when the route already
+            # started it before its first prompt).
+            try:
+                catalog.start()
+            except BaseException:
+                self._shutdown()
+                raise
 
     def _bind_view(self) -> None:
         sync = self._sync
@@ -639,7 +662,10 @@ class DurableBackedProductSession(ProductSession):
             )
             completed = sync.completed()
             self._last = _result(completed, self._selection, imported=self._imported)
-            if observer is not None:
+            # The extensions' lifecycle observers see what the observer sees
+            # (DE44z); print has none and projects for them alone.
+            observe = None if self._catalog is None else self._catalog.observe()
+            if observer is not None or observe is not None:
                 # Facts committed before this lifetime are not replayed, as
                 # an ordinary reopen emits nothing for restored history;
                 # only a run an earlier lifetime left open is projected
@@ -649,10 +675,13 @@ class DurableBackedProductSession(ProductSession):
                 )
                 shown = self._project(baseline, completed)
                 if shown is not None:
-                    self._guard = _Guarded(observer)
+                    self._guard = _Guarded(observer or _Discard())
+                    sink: AgentEventSink = self._guard
+                    if observe is not None:
+                        sink = _Observed(sink, observe)
                     self._projection = CommittedEventProjection(
                         completed.conversation_id,
-                        self._guard,
+                        sink,
                         delivered=baseline.delivered - _open_run(shown),
                     )
         except BaseException:
@@ -845,6 +874,7 @@ class DurableBackedProductSession(ProductSession):
                     entry_id=entry_id,
                     path=path,
                     start=self._start,
+                    events=self._events(),
                 )
                 if replacement is not source:
                     if sync._watch is not None:
@@ -867,6 +897,10 @@ class DurableBackedProductSession(ProductSession):
                 with contextlib.suppress(Exception):
                     self._diagnostic(f"pipy: {CLOSE_FAILED}\n")
             return result
+
+    def _events(self) -> OrdinaryEvents | None:
+        hooks = None if self._catalog is None else self._catalog.hooks
+        return None if hooks is None else hooks.events
 
     def snapshot(self) -> CodingSessionResultSnapshot:
         """The committed view while open; the last one after close."""

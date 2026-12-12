@@ -384,6 +384,8 @@ def _open(
     settings, pending = trusted
     catalog = cli_catalog(args, settings, workspace, _NEXT, preloaded=pending)
     try:
+        # DE44z: ``session_start`` before the prompt's command and hooks.
+        catalog.start()
         start = start_composer(args, workspace, settings)(catalog, profile)
         text = start.expander(_NEXT, _stderr_line)(prompt)
     except BaseException:

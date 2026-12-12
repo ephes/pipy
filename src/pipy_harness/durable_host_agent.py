@@ -143,7 +143,17 @@ class HostAgent:
         return frozenset(names)
 
     def close(self) -> None:
-        """Stop the MCP servers and dispose the extensions; once."""
+        """Stop the MCP servers and dispose the extensions; once. A route
+        whose lifetime started tells the extensions first (DE44z,
+        ``session_shutdown``)."""
+        hooks = self.hooks
+        try:
+            if hooks is not None:
+                hooks.events.shutdown()
+        finally:
+            self._release()
+
+    def _release(self) -> None:
         with self._lock:
             manager, self._manager = self._manager, None
             runtime, self._runtime = self._runtime, None
@@ -302,6 +312,7 @@ def open_host_agent(
             (workspace, settings, stream, flags),
             installed,
             chosen,
+            bool(chosen or sections),
         )
         if installed:
             host.agent = AgentSource(registry)
@@ -322,12 +333,15 @@ def _bind_hooks(
     inputs: tuple[Path, SettingsManager, Callable[[str], None], Mapping[str, object]],
     installed: bool,
     chosen: Mapping[str, ToolRegistration],
+    builtin: bool,
 ) -> bool:
     """The ordinary routes' hooks and commands (DE44v; the explicit hosts,
     not ``ordinary``, bind none): the extensions' tool hooks become the
     ``pipy.hooks`` registry extension when any tool may be called
-    (``installed`` extension tools or ``chosen`` built-ins); whether the
-    registry now installs any tool or hook."""
+    (``installed`` extension tools or ``chosen`` built-ins), and with the
+    ``builtin`` extension installed also for a provider-request or
+    compaction hook (DE44z); whether the registry now installs any tool or
+    hook."""
     from pipy_harness.ordinary_hooks import HookContext, OrdinaryHooks
 
     if not ordinary:
@@ -339,7 +353,11 @@ def _bind_hooks(
         HookContext(str(workspace), stream, dict(flags), settings.project_trusted),
     )
     extension = host.hooks.tool_extension()
-    if extension is None or not (installed or chosen):
+    if extension is None:
+        return installed
+    # DE44z: a provider-request or compaction hook runs on every request,
+    # so it binds an agent over the built-in extension also without tools.
+    if not (installed or chosen or (builtin and host.hooks.needs_agent())):
         return installed
     registry.install(extension)
     return True

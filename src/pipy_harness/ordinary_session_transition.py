@@ -34,9 +34,11 @@ from .native.session_discovery import _named_id
 if TYPE_CHECKING:
     from .durable_tui_tree import ForkChoice
     from .native.durable.product_values import DurableProviderProfile
+    from .ordinary_events import OrdinaryEvents
     from .product_durable import OrdinaryStart
 
 Operation = Literal["fork", "clone", "switch", "new"]
+Refusal = Literal["missing_leaf", "unknown_entry", "extension_refusal"]
 
 
 CLOSE_FAILED = "the previous session did not close cleanly"
@@ -93,6 +95,7 @@ async def prepare_transition(
     path: Path | None = None,
     on_report: OnReport | None = None,
     start: OrdinaryStart | None = None,
+    events: OrdinaryEvents | None = None,
 ) -> tuple[DurableProductSession, ProductSessionTransitionResult]:
     """Open and validate the replacement before the caller releases its source.
 
@@ -101,7 +104,13 @@ async def prepare_transition(
     tools (its agent, DE44l), and the replacement opens with them under
     the ordinary binding's check, so a switch to a store bound with other
     tools, or with tools but without the ordinary stops, refuses
-    ``incompatible`` before the source is released."""
+    ``incompatible`` before the source is released.
+
+    ``events`` (DE44z): the ``session_before_switch`` or
+    ``session_before_fork`` hooks are asked before a child or replacement
+    exists (a refusal is ``extension_refusal`` and writes nothing); once the
+    replacement opened, ``session_shutdown`` and ``session_start`` run with
+    the ordinary reasons."""
     previous = await product._read(lambda: target(product, idle=True))
     if previous.session_path is None:
         return product, ProductSessionTransitionResult(
@@ -111,54 +120,95 @@ async def prepare_transition(
         return product, ProductSessionTransitionResult(
             operation, "completed", previous, previous, None
         )
-    workspace = product._workspace
     profile = product._profile
     if profile is None:
         raise DurableProductError("profile_required")
     if operation == "switch":
         if path is None or not (sid := _named_id(path.name)):
             raise DurableProductError("not_supported")
+        if not await _allowed(events, operation, str(path)):
+            return product, _refused(operation, previous, "extension_refusal")
     else:
-        # A migrated store holds its imported branch before its first
-        # entry (DE44q): a clone copies it.
-        if (
-            operation != "new"
-            and previous.leaf_id is None
-            and "legacy_import" not in product._header()
-        ):
-            return product, ProductSessionTransitionResult(
-                operation, "refused", previous, None, "missing_leaf"
-            )
-        try:
-            branch, template = await _child_context(
-                product, entry_id, empty=operation == "new"
-            )
-        except DurableProductError as failed:
-            if failed.code != "invalid_request":
-                raise
-            return product, ProductSessionTransitionResult(
-                operation, "refused", previous, None, "unknown_entry"
-            )
-        assert isinstance(template, AgentProviderRequestSnapshot)
-        child = child_selection(previous.session_path.parent, workspace)
-        await asyncio.to_thread(
-            lambda: publish(
-                child,
-                profile,
-                tools=tools,
-                template=template,
-                branch=branch,
-                agent=product._agents[0],
-            )
-        )
-        path, sid = child.path, child.session_id
-    assert path is not None and sid
+        child = await _child(product, operation, entry_id, previous, tools, events)
+        if isinstance(child, str):
+            return product, _refused(operation, previous, child)
+        path, sid = child
     opened, active = await _replacement(
         product, path, sid, profile, tools=tools, on_report=on_report, start=start
     )
+    if events is not None:
+        try:
+            await asyncio.to_thread(
+                events.transition, operation, previous.session_path, active.session_path
+            )
+        except BaseException:
+            await opened.close()
+            raise
     return opened, ProductSessionTransitionResult(
         operation, "completed", active, previous, None
     )
+
+
+async def _child(
+    product: DurableProductSession,
+    operation: Operation,
+    entry_id: str | None,
+    previous: ProductSessionTarget,
+    tools: Mapping[str, ToolRegistration] | None,
+    events: OrdinaryEvents | None,
+) -> tuple[Path, str] | Refusal:
+    """Publish a new, fork or clone child; its path and session ID, or the
+    reason the transition is refused before anything is written."""
+    assert previous.session_path is not None and product._profile is not None
+    # A migrated store holds its imported branch before its first entry
+    # (DE44q): a clone copies it.
+    if (
+        operation != "new"
+        and previous.leaf_id is None
+        and "legacy_import" not in product._header()
+    ):
+        return "missing_leaf"
+    try:
+        branch, template = await _child_context(
+            product, entry_id, empty=operation == "new"
+        )
+    except DurableProductError as failed:
+        if failed.code != "invalid_request":
+            raise
+        return "unknown_entry"
+    assert isinstance(template, AgentProviderRequestSnapshot)
+    gate = "new" if operation == "new" else entry_id or previous.leaf_id
+    if not await _allowed(events, operation, gate):
+        return "extension_refusal"
+    child = child_selection(previous.session_path.parent, product._workspace)
+    profile = product._profile
+    await asyncio.to_thread(
+        lambda: publish(
+            child,
+            profile,
+            tools=tools,
+            template=template,
+            branch=branch,
+            agent=product._agents[0],
+        )
+    )
+    assert child.path is not None and child.session_id
+    return child.path, child.session_id
+
+
+async def _allowed(
+    events: OrdinaryEvents | None, operation: Operation, target: str | None
+) -> bool:
+    """The session gate, off the product's loop (extension code may block)."""
+    if events is None:
+        return True
+    return await asyncio.to_thread(events.allows, operation, target)
+
+
+def _refused(
+    operation: Operation, previous: ProductSessionTarget, reason: Refusal
+) -> ProductSessionTransitionResult:
+    return ProductSessionTransitionResult(operation, "refused", previous, None, reason)
 
 
 async def _replacement(

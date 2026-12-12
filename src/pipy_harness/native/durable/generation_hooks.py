@@ -78,9 +78,12 @@ async def before_provider_request(
     """The request the ``beforeProviderRequest`` hooks leave, in order.
 
     ``saved`` is the prepared request: a replacement is validated with its
-    client identity, and the outgoing identity and header callback, which
-    the Harness owns, replace whatever the replacement carries. What the
-    next handler and the dispatch get is the validated request, detached.
+    client identity, and the outgoing identity, which the Harness owns,
+    replaces whatever the replacement carries. A header callback the
+    replacement carries is kept for this attempt (DE44z: the ordinary
+    ``before_provider_headers`` hooks); none keeps the outgoing one. What
+    the next handler and the dispatch get is the validated request,
+    detached.
     """
 
     current = request
@@ -119,7 +122,10 @@ async def before_provider_request(
             replace(
                 validated,
                 identity=current.identity,
-                provider_header_callback=current.provider_header_callback,
+                # A header callback the replacement sets runs for this
+                # attempt (never stored: the codec refuses one).
+                provider_header_callback=payload.provider_header_callback
+                or current.provider_header_callback,
             ),
             saved,
         )

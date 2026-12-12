@@ -76,6 +76,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.settings import SettingsManager
     from pipy_harness.native.tool_capabilities import ToolFilterOptions
     from pipy_harness.native.tools.base import ToolPort
+    from pipy_harness.ordinary_events import Observe
     from pipy_harness.ordinary_hooks import OrdinaryHooks
 
 TOOL_SEARCH = "tool_search"
@@ -118,6 +119,19 @@ class OrdinaryCatalog:
     def hooks(self) -> OrdinaryHooks | None:
         """The bound ``input`` hooks and extension commands (DE44v)."""
         return self.host.hooks
+
+    def start(self) -> None:
+        """The route's lifetime opened: ``session_start`` once (DE44z)."""
+        if self.host.hooks is not None:
+            self.host.hooks.events.start()
+
+    def observe(self) -> Observe | None:
+        """The lifecycle observers of each delivered agent event (DE44z),
+        ``None`` without one."""
+        hooks = self.host.hooks
+        if hooks is None or not hooks.events.observes():
+            return None
+        return hooks.events.observe
 
     def close(self) -> None:
         self.host.close()
@@ -663,8 +677,8 @@ def _ordinary_selection(
 
 def _refuse_hooks(host: HostAgent, suffix: str) -> None:
     """An activated extension with hooks for an event the durable routes do
-    not run (DE44v binds ``tool_call``, ``tool_result`` and ``input``): its
-    hooks would silently not run."""
+    not run (DE44v, DE44z: ``before_agent_start``, ``mcp_servers_change``):
+    its hooks would silently not run."""
     from pipy_harness.ordinary_hooks import unbound_events
 
     runtime = host._runtime
@@ -676,8 +690,8 @@ def _refuse_hooks(host: HostAgent, suffix: str) -> None:
             "extension_hooks",
             "pass -ne or disable the extensions that register "
             + ", ".join(events)
-            + " hooks (a durable session runs only tool_call, tool_result "
-            "and input hooks)",
+            + " hooks (a durable session runs every hook except "
+            "before_agent_start and mcp_servers_change)",
             suffix,
         )
 

@@ -33,11 +33,27 @@ not run again for it. ``input`` hooks run before the admission commit, so a
 crash before it leaves no input to recover: the client sends the prompt
 again and the hooks see it again, as in the ordinary loop.
 
-Every other event a hook is registered for (the lifecycle observers
-``session_start``, ``turn_start``, ``agent_end``, ..., ``before_agent_start``,
-``before_provider_request``, ``before_provider_headers``, ``user_bash``, the
-``session_before_*`` decisions and ``mcp_servers_change``) refuses
-``extension_hooks`` by name before any store write.
+DE44z binds the other events (``ordinary_events``):
+
+* The lifecycle observers ``agent_start``, ``turn_start``, ``turn_end``,
+  ``agent_end`` and ``agent_settled`` run on each event the route's
+  committed projection delivers (``observe``), ``session_start`` and
+  ``session_shutdown`` when the route's lifetime opens and closes and
+  around a session transition (``start``, ``shutdown``).
+* ``before_provider_request`` and ``before_provider_headers`` run as the
+  ``beforeProviderRequest`` generation hook (DE22c) before every provider
+  request, a recovered or retried one included: the transform and the
+  header callback change that attempt only and are never stored, as Pi
+  durable's ``beforeProviderRequest``.
+* ``session_before_switch`` and ``session_before_fork`` gate a transition
+  (``allows``); ``session_before_compact`` runs as the ``beforeCompact``
+  compaction hook, a refusal declines the compaction.
+* ``user_bash`` and ``session_before_tree`` bind with nothing to run: no
+  durable route runs a shell line or navigates the tree (the terminal
+  refuses both before any hook would run).
+
+``before_agent_start`` and ``mcp_servers_change`` still refuse
+``extension_hooks`` by name before any store write (DE44z limits).
 
 The hooks and commands get the context the durable route gives extension
 tools (DE44l): the workspace, the extension flags, the project trust, no UI
@@ -58,6 +74,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.durable.hooks import ToolHookCall
     from pipy_harness.native.durable.registry import Extension
     from pipy_harness.native.extensions.contracts import _ExtensionRuntime
+    from pipy_harness.ordinary_events import OrdinaryEvents
 
 HOOKS_EXTENSION = "pipy.hooks"
 
@@ -77,28 +94,18 @@ class HookContext:
 
 def unbound_events(runtime: _ExtensionRuntime) -> list[str]:
     """The events an activated extension registered hooks for that the
-    durable routes do not run, in a stable order."""
+    durable routes do not run, in a stable order (DE44z: only
+    ``before_agent_start`` and ``mcp_servers_change``)."""
     from pipy_harness.native.extensions.activation import (
         EVENT_BEFORE_AGENT_START,
-        EVENT_BEFORE_PROVIDER_HEADERS,
-        EVENT_BEFORE_PROVIDER_REQUEST,
-        EVENT_SESSION_BEFORE_COMPACT,
-        EVENT_SESSION_BEFORE_FORK,
-        EVENT_SESSION_BEFORE_SWITCH,
-        EVENT_SESSION_BEFORE_TREE,
-        EVENT_USER_BASH,
+        EVENT_MCP_SERVERS_CHANGE,
     )
 
     found = {
         EVENT_BEFORE_AGENT_START: runtime.before_agent_start_hooks,
-        EVENT_USER_BASH: runtime.user_bash_hooks,
-        EVENT_BEFORE_PROVIDER_HEADERS: runtime.before_provider_headers_hooks,
-        EVENT_BEFORE_PROVIDER_REQUEST: runtime.before_provider_request_hooks,
-        EVENT_SESSION_BEFORE_SWITCH: runtime.session_before_switch_hooks,
-        EVENT_SESSION_BEFORE_FORK: runtime.session_before_fork_hooks,
-        EVENT_SESSION_BEFORE_COMPACT: runtime.session_before_compact_hooks,
-        EVENT_SESSION_BEFORE_TREE: runtime.session_before_tree_hooks,
-        **runtime.lifecycle_hooks,
+        EVENT_MCP_SERVERS_CHANGE: runtime.lifecycle_hooks.get(
+            EVENT_MCP_SERVERS_CHANGE, ()
+        ),
     }
     return sorted(name for name, hooks in found.items() if hooks)
 
@@ -109,12 +116,20 @@ class OrdinaryHooks:
 
     runtime: _ExtensionRuntime
     context: HookContext
+    # The other events (DE44z): lifecycle, provider and session gates.
+    events: OrdinaryEvents = field(init=False)
+
+    def __post_init__(self) -> None:
+        from pipy_harness.ordinary_events import OrdinaryEvents
+
+        self.events = OrdinaryEvents(self.runtime, self.context)
 
     # -- tool hooks (registry extension) ------------------------------------
 
     def tool_extension(self) -> Extension[Any] | None:
         """The ``pipy.hooks`` registry extension with the ``tool_call`` and
-        ``tool_result`` hooks, ``None`` without either."""
+        ``tool_result`` hooks and the generation and compaction hooks
+        (``ordinary_events``), ``None`` without any."""
         from pipy_harness.native.durable.registry import Extension, Hook
 
         handlers: dict[str, Callable[..., Any]] = {}
@@ -122,9 +137,16 @@ class OrdinaryHooks:
             handlers["beforeTool"] = self._before_tool
         if self.runtime.tool_result_hooks:
             handlers["afterTool"] = self._after_tool
-        if not handlers:
+        hooks = [Hook("pi.tool", handlers)] if handlers else []
+        hooks.extend(self.events.registry_hooks())
+        if not hooks:
             return None
-        return Extension(HOOKS_EXTENSION, hooks=(Hook("pi.tool", handlers),))
+        return Extension(HOOKS_EXTENSION, hooks=tuple(hooks))
+
+    def needs_agent(self) -> bool:
+        """Whether a hook runs on every request or compaction, so the
+        session needs an agent although no tool can be called."""
+        return bool(self.events.registry_hooks())
 
     async def _before_tool(
         self, call: ToolHookCall, _api: object, _context: object

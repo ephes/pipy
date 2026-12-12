@@ -275,7 +275,7 @@ What the binding cannot keep refuses by name before any session write
 (`tools`), `codemode` under `codemode.mode: "only"` or for an
 extension's code-mode tools `tool_search` could load, an
 extension tool that reaches other tools (`reaching_tools`), a selection
-that names a deferred tool (`deferred_tools`), an extension that registers hooks for an event other than `tool_call`, `tool_result` and `input` (`extension_hooks`; [DE44v](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v)), MCP resource tools
+that names a deferred tool (`deferred_tools`), an extension that registers `before_agent_start` or `mcp_servers_change` hooks (`extension_hooks`; every other event runs, [DE44v](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v), [DE44z](durable-hooks.md#the-other-events-de44z)), MCP resource tools
 declared, loadable through `tool_search` or callable from code-mode
 scripts (`mcp_resources`), and a positional prompt that is a `!` line, a
 `/name` no extension command, skill or prompt template claims (after

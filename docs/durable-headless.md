@@ -303,8 +303,9 @@ ordinary tool stops), `codemode` (under `codemode.mode:
 `reaching_tools` (an extension tool that reaches other tools),
 `deferred_tools` (a selection that names a deferred tool),
 `extension_hooks` (an activated extension that
-registers hooks for an event other than `tool_call`, `tool_result` and
-`input`, which run since DE44v: [ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v)), `mcp_resources` (MCP resource tools the selection
+registers `before_agent_start` or `mcp_servers_change` hooks; every other
+event runs since DE44v and DE44z: [ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v),
+[other events](durable-hooks.md#the-other-events-de44z)), `mcp_resources` (MCP resource tools the selection
 declares, `tool_search` can load or code-mode scripts can call),
 `provider` (no catalog model, or the fake provider) or a
 prompt that names `/mcp` (`commands`; an activated extension's command

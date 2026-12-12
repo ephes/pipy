@@ -338,14 +338,71 @@ RPC runs `input` hooks on
 its command reader: a slow hook delays the commands sent after it, an
 `abort` included.
 
-**Refused by name.** A hook for any other event (`session_start`,
-`session_shutdown`, `agent_start`, `agent_end`, `agent_settled`,
-`turn_start`, `turn_end`, `mcp_servers_change`, `before_agent_start`,
-`before_provider_request`, `before_provider_headers`, `user_bash`,
-`session_before_switch`, `session_before_fork`, `session_before_compact`,
-`session_before_tree`) refuses `extension_hooks` before any store write;
-the message names the events. The explicit hosts (`pipy durable start`,
-`tui`, `rpc`) take only tools from extensions, as before.
+**Refused by name.** Since DE44z the other events run too (next
+section) except `before_agent_start` and `mcp_servers_change`: a hook for
+either refuses `extension_hooks` before any store write; the message
+names the events. The explicit hosts (`pipy durable start`, `tui`, `rpc`)
+take only tools from extensions, as before.
+
+## The other events (DE44z)
+
+The ordinary durable routes run every other event an extension registers
+with `api.on(...)`, with the ordinary meaning, where the durable route has
+the same moment. Code: `src/pipy_harness/ordinary_events.py`.
+[Work order](specs/2026-12-09-durable-de44-slices.md)
+
+| Ordinary event | Runs on the durable route | Kept by |
+| --- | --- | --- |
+| `session_start` | `startup` once when the route's lifetime opens, before its first prompt's command and `input` hooks (print and JSON before the store opens, as their command and hooks run there); after a transition with `new`, `resume` or `fork` and the previous session's file (a store path) | nothing (an observer) |
+| `session_shutdown` | `quit` when the route's catalog closes, after the store; before a transition's `session_start` with the reason and the file of the session that follows | nothing |
+| `agent_start`, `turn_start`, `turn_end`, `agent_end`, `agent_settled` | on the `AgentRunStarted`, `TurnStarted`, `TurnCompleted`, `AgentRunCompleted` and `AgentRunSettled` events the route's committed projection delivers, each after the route wrote it (JSON line, RPC record, terminal row) | nothing |
+| `before_provider_request` | the `beforeProviderRequest` generation hook (DE22c) of `pipy.hooks`, before every new provider request (a recovered or retried one included); the ordinary transform: `system_prompt` (a changed prompt is sent instead of the system messages, as in the ordinary loop), `user_prompt` (the request's last user message) and `available_tools` (narrowing only) | nothing: the attempt only, the saved request stays the run's |
+| `before_provider_headers` | a header callback the same hook sets on the attempt; the provider runs it on the headers it built | nothing |
+| `session_before_switch`, `session_before_fork` | before a new or switched session (`target` the path, `new` for a new one) or a fork or clone (`target` the entry, the leaf for a clone) exists; a refusal is `extension_refusal`, writes nothing and notes `pipy: <switch\|fork> blocked by extension: <reason>` | nothing |
+| `session_before_compact` | the `beforeCompact` compaction hook (`trigger` `manual`, or `auto` for a threshold or overflow compaction); a refusal declines the compaction (Pi durable's `decline`) and notes `pipy: compact blocked by extension: <reason>` | the compaction task's commit (a crash before it asks again) |
+| `user_bash`, `session_before_tree` | nothing to run: no durable route runs a shell line (`!`) or navigates the tree; the terminal refuses both before any hook would be asked | — |
+
+**Agent.** A provider-request, header or compaction hook runs on every
+request, so it binds an agent over the built-in extension also with
+`--no-tools` (the request is the same: the agent's section renders the
+stored system prompt, DE44l).
+
+**Recovery (decision, Pi durable).** The observers and gates change
+nothing that is sent or stored. The provider hooks change one attempt:
+nothing they return is stored, the saved request snapshot stays the
+run's, so after a crash the recovered request is prepared from the
+store and the hooks run again on it, exactly once per attempt (SIGKILL
+test: the recovered request carries the hooks' text once and no tool
+runs again). A compaction decline is kept by the compaction task's
+commit.
+
+**Differences, documented.**
+
+- In print, JSON and the SDK the route projects a run's committed events
+  when the run settles, so `agent_start` to `agent_settled` run then
+  (after the run's tool hooks), where the ordinary loop runs them live.
+  RPC and the terminal project as facts commit; their observers run on
+  the route's event thread, so a slow observer delays the events after it.
+- Restored history fires no observer on reopen, as the ordinary reopen.
+  The SDK, print and JSON project a run an earlier lifetime left open
+  again from its start (its observers run again); RPC and the terminal
+  do not.
+- `agent_settled` runs after each settled run (`AgentRunSettled`); the
+  ordinary loop runs it once when no input waits.
+- `before_provider_request` sees the request's last user message as
+  `user_prompt`. A tool the hooks narrow away stays authorized by the
+  saved request, so a call to it runs where the ordinary loop refuses it.
+- A compaction with nothing to compact asks no `session_before_compact`
+  hook (Pi's `beforeCompact` runs only on a cut). A declined compaction
+  answers as Pi durable's decline: RPC `compact` succeeds with `{}`, as
+  for nothing to compact (the ordinary RPC answers `compaction refused`),
+  the terminal shows `Nothing to compact.` after the extension's notice.
+- The contexts have no UI and no session controls (DE44v limits 2 and 4).
+- `before_agent_start` and `mcp_servers_change` still refuse
+  `extension_hooks`: the first changes every request of a run and its
+  prompt sections, which a run would have to store with its admission
+  and recover; the second means the extension connects MCP servers
+  itself, which the bound catalog cannot take at a run boundary.
 
 ## Trust
 

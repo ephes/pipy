@@ -38,7 +38,7 @@ settle in call order).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Protocol
 
@@ -423,12 +423,15 @@ class DurableTranscriptFeed:
     unsupported: bool = False
     # Whether a fork's inherited history is drawn (it never changes).
     inherited: bool = False
+    # The extensions' lifecycle observers of each event drawn after the
+    # baseline (DE44z), as the ordinary emitter runs them after its sink.
+    observe: Callable[[AgentEvent], None] | None = None
 
     def apply(self, snapshot: CompletedSnapshot) -> None:
         if self.unsupported:
             return
         try:
-            self.projection.apply(self._own(snapshot))
+            projected = self.projection.apply(self._own(snapshot))
         except BaseException as error:
             # No later snapshot is drawn after either failure, so nothing
             # else would clear the working row.
@@ -441,6 +444,10 @@ class DurableTranscriptFeed:
             # guess an attribution. The store and the session stay usable.
             self.unsupported = True
             self.transcript.add_notice(UNSUPPORTED_NOTICE)
+            return
+        if self.observe is not None:
+            for item in projected:
+                self.observe(item.event)
 
     def _own(self, snapshot: CompletedSnapshot) -> CompletedSnapshot:
         """The fork's own part; its inherited part is drawn here, once.
@@ -490,12 +497,15 @@ def attach_transcript(
     transcript: Notices,
     *,
     live: bool = True,
+    observe: Callable[[AgentEvent], None] | None = None,
 ) -> DurableTranscriptFeed:
     """Paint the watch's committed baseline now, then each later snapshot.
 
     Call on the watch's loop before anything else starts it. ``live``
     follows a running round (``CommittedEventProjection``); without it a
     call is painted when its result commits (the line mode, DE44w).
+    ``observe`` sees each event painted after the baseline (DE44z), not the
+    restored history.
     """
 
     snapshot = watch.snapshot
@@ -513,6 +523,7 @@ def attach_transcript(
         # The caller gets no feed to stop: release the watch here.
         watch.stop()
         raise
+    feed.observe = observe
 
     async def listen(later: CompletedSnapshot) -> None:
         feed.apply(later)

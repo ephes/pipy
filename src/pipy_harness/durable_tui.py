@@ -76,6 +76,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, TypeVar
 
 if TYPE_CHECKING:
+    from .native.agent.events import AgentEvent
     from .native.settings import SettingsManager
     from .ordinary_hooks import OrdinaryHooks
     from .ordinary_session_transition import Operation
@@ -344,6 +345,17 @@ class DurableTerminalSession:
             self._transcript.add_notice
         )
         await self._attach()
+        hooks = self._binding.hooks
+        if hooks is not None:
+            # DE44z: the lifetime opened, before the first prompt.
+            await asyncio.to_thread(hooks.events.start)
+
+    def _observe(self) -> Callable[[AgentEvent], None] | None:
+        """The extensions' lifecycle observers of each drawn event (DE44z)."""
+        hooks = self._binding.hooks
+        if hooks is None or not hooks.events.observes():
+            return None
+        return hooks.events.observe
 
     async def _attach(self) -> None:
         """Paint the bound conversation: a migrated session's imported
@@ -356,7 +368,11 @@ class DurableTerminalSession:
             self._sink.imported(history)
         watch = await product.observe_completed()
         self._feed = attach_transcript(
-            watch, self._sink, self._transcript, live=self._LIVE_ROUNDS
+            watch,
+            self._sink,
+            self._transcript,
+            live=self._LIVE_ROUNDS,
+            observe=self._observe(),
         )
         await self._show_queued()
 
@@ -485,12 +501,14 @@ class DurableTerminalSession:
             path=path,
             on_report=report_sink(self.notice),
             start=self._binding.start,
+            events=None if self._binding.hooks is None else self._binding.hooks.events,
         )
         if result.refusal:
             reason = {
                 "missing_leaf": "Nothing to fork yet.",
                 "unknown_entry": f"No visible entry {entry} to fork at.",
                 "ephemeral_source": "A temporary session cannot switch or create session files.",
+                "extension_refusal": "An extension refused the session change.",
             }.get(result.refusal, "Session change refused.")
             raise _MoveRefused(reason)
         if new is not source:

@@ -219,6 +219,23 @@ entries oldest-first, and a version bump shows the new entries at startup.
   waiting message is dropped with one notice (`…: N queued message(s)
   dropped`). See
   `docs/durable-hooks.md#ordinary-extension-hooks-and-commands-de44v`.
+- The other extension events on the ordinary durable routes (DE44z):
+  under `PIPY_DURABLE_DEFAULT=1` print, JSON, RPC, the SDK and the
+  terminal (also line mode) run `session_start` and `session_shutdown`
+  (startup, quit and the `new`, `resume` and `fork` transitions),
+  `agent_start`, `turn_start`, `turn_end`, `agent_end` and
+  `agent_settled` (on the committed events, never for restored history),
+  the `session_before_switch`, `session_before_fork` and
+  `session_before_compact` gates (a refusal writes nothing: RPC and the
+  terminal answer `extension_refusal`, a declined compaction compacts
+  nothing), and `before_provider_request` and `before_provider_headers`
+  on every provider request attempt (never stored, so a recovered
+  request is transformed once again, as Pi durable's
+  `beforeProviderRequest`). `user_bash` and `session_before_tree` hooks
+  no longer refuse (no durable route runs a shell line or navigates the
+  tree). Only `before_agent_start` and `mcp_servers_change` hooks still
+  refuse `extension_hooks`; extension providers, renderers and messages
+  and `/mcp` stay unbound. See `docs/durable-hooks.md#the-other-events-de44z`.
 - Project trust in the durable terminal (DE44u): plain `pipy` under
   `PIPY_DURABLE_DEFAULT=1` asks the ordinary `Trust project folder?`
   question before the durable terminal paints, runs global extensions'

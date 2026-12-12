@@ -423,6 +423,10 @@ DE44v: the ordinary durable routes run extensions' `tool_call`,
 admission; rerun on recovery only before that commit, as Pi durable) and
 their commands; hooks for other events refuse `extension_hooks` by name.
 [Ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v)
+DE44z: the ordinary durable routes also run the lifecycle observers, the
+session gates and the provider request and header hooks (per attempt,
+never stored); only `before_agent_start` and `mcp_servers_change` refuse.
+[The other events](durable-hooks.md#the-other-events-de44z)
 DE44x: a startup `--fork` whose child binds an agent adopts a branch's
 system messages as a migrated store's seed does, and a migrated branch
 written before system messages reverses after extension or MCP use (no

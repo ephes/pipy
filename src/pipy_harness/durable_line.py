@@ -237,7 +237,9 @@ class DurableLineSession(DurableTerminalSession):
         watch = await product.observe_completed()
         sink = LineSink(self._line_renderer, self._lines)
         self._sink = self._line_sink = sink
-        self._feed = attach_transcript(watch, sink, self._lines, live=False)
+        self._feed = attach_transcript(
+            watch, sink, self._lines, live=False, observe=self._observe()
+        )
         # The watch's listener runs on this loop, so nothing committed after
         # the baseline is missed.
         sink.quiet = False
