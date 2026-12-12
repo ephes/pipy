@@ -20,7 +20,8 @@ MCP servers get the startup wait of an ordinary session, and a server that
 connects later, or a tool a server or extension adds later, is not in the
 catalog until the next open. Only tools are taken from the extensions: their
 commands, hooks, providers and UI are not part of the explicit hosts, and a
-tool's ``ctx`` has no UI. MCP resource tools are not registry tools. The
+tool's ``ctx`` has no UI. The explicit hosts bind no MCP resource tools;
+the ordinary routes bind them as tools of their MCP extension (DE44y). The
 ordinary routes (``select``) also bind the extensions' ``tool_call`` and
 ``tool_result`` hooks (a ``pipy.hooks`` registry extension), ``input`` hooks
 and commands (DE44v, ``ordinary_hooks``).
@@ -50,7 +51,7 @@ from __future__ import annotations
 import sys
 import threading
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -83,13 +84,12 @@ BUILTIN_EXTENSION = "pipy.builtin"
 @dataclass(frozen=True, slots=True)
 class McpOffer:
     """What the MCP servers offer an ordinary selection (DE44l): their
-    registry tools, the resource tool ports (which have no registry form),
-    the exposures the configuration gives the enabled servers' tools and
-    whether ``autoEnableCodemode`` is on (Pi ``ensureDiscoveryActive``
-    decides from both)."""
+    registry tools (the resource tools among them, DE44y), the exposures
+    the configuration gives the enabled servers' tools and whether
+    ``autoEnableCodemode`` is on (Pi ``ensureDiscoveryActive`` decides from
+    both)."""
 
     tools: tuple[DurableTool, ...] = ()
-    resource_ports: Mapping[str, ToolPort] = field(default_factory=dict)
     exposures: frozenset[str] = frozenset()
     auto_enable_codemode: bool = True
     # The ports of the extensions' ``hidden`` tools: never bound or
@@ -103,12 +103,14 @@ class McpOffer:
 # ``tool-search`` extension is installed whatever is deferred (the ordinary
 # selection declares ``tool_search``) or not at all (it does not; ``None``
 # keeps the explicit hosts' rule: installed when a kept tool is deferred),
-# whether the ordinary session registers code mode, and the code-mode MCP
-# tools its ``tool_search`` can load, which the binding offers deferred
-# (DE38c1).
+# whether the ordinary session registers code mode, and the tools the
+# binding offers otherwise than their exposure, by name, with whether they
+# are deferred: a code-mode MCP tool the ordinary ``tool_search`` can load
+# (deferred, DE38c1), a deferred or code-mode tool the selection names
+# (declared from the start, DE44y).
 Select = Callable[
     [list[tuple[str, tuple[DurableTool, ...]]], McpOffer],
-    tuple[frozenset[str], bool | None, bool, frozenset[str]],
+    tuple[frozenset[str], bool | None, bool, Mapping[str, bool]],
 ]
 
 
@@ -220,7 +222,10 @@ def open_host_agent(
         groups: list[tuple[str, tuple[DurableTool, ...]]] = []
         hidden: dict[str, ToolPort] = {}
         flags = _flags(runtime, resources)
-        for name, tools in _extension_tools(runtime, settings, stream, flags, hidden):
+        tools_of = _extension_tools(
+            runtime, settings, stream, flags, hidden, reaching=select is not None
+        )
+        for name, tools in tools_of:
             fresh = _fresh(tools, taken)
             if fresh:
                 groups.append((name, fresh))
@@ -231,7 +236,8 @@ def open_host_agent(
             else (None, {}, {})
         )
         host._manager = manager
-        mcp_tools = _fresh(_mcp_tools(ports, exposures), taken)
+        # The ordinary routes bind the resource tools too (DE44y).
+        mcp_tools = _fresh(_mcp_tools(ports, exposures, select is not None), taken)
         search: bool | None = None
         kept: frozenset[str] | None = None
         # Every activated extension, also one that registers no tool.
@@ -245,21 +251,13 @@ def open_host_agent(
             _refuse_reserved(activated, mcp_extension)
             offer = McpOffer(
                 mcp_tools,
-                _resource_ports(ports),
                 frozenset() if manager is None else manager.configured_exposures(),
                 manager is None or manager.auto_enable_codemode,
                 hidden,
             )
-            kept, search, wanted, searchable = select(groups, offer)
-            groups = [
-                (name, tuple(t for t in tools if t.name in kept))
-                for name, tools in groups
-            ]
-            mcp_tools = tuple(
-                _deferred(ports[t.name]) if t.name in searchable else t
-                for t in mcp_tools
-                if t.name in kept
-            )
+            kept, search, wanted, shown = select(groups, offer)
+            groups = [(name, _shown(tools, kept, shown)) for name, tools in groups]
+            mcp_tools = _shown(mcp_tools, kept, shown)
         groups.append((mcp_extension, mcp_tools))
         listed: tuple[PromptSection, ...] = ()
         if sections and manager is not None and manager.servers_section():
@@ -526,6 +524,8 @@ def _extension_tools(
     stream: Callable[[str], None],
     flags: Mapping[str, object],
     hidden: dict[str, ToolPort] | None = None,
+    *,
+    reaching: bool = False,
 ) -> list[tuple[str, list[DurableTool]]]:
     from pipy_harness.native.durable.tool_adapters import extension_tool
     from pipy_harness.native.repl.execution_projections import (
@@ -544,7 +544,7 @@ def _extension_tools(
             flags=dict(flags),
             project_trusted=settings.project_trusted,
         )
-        tool = extension_tool(registered, port)
+        tool = extension_tool(registered, port, reaching=reaching)
         if tool is not None:
             grouped.setdefault(registered.extension, []).append(tool)
         elif hidden is not None:
@@ -616,35 +616,41 @@ def _mcp(
     return manager, ports, entries
 
 
-def _resource_ports(ports: Mapping[str, ToolPort]) -> dict[str, ToolPort]:
-    """The MCP resource tools the manager published (no registry form)."""
-    from pipy_harness.native.mcp.tools import McpToolPort
-
-    return {n: p for n, p in ports.items() if not isinstance(p, McpToolPort)}
-
-
-def _deferred(port: ToolPort) -> DurableTool:
-    """A code-mode MCP tool as ``tool_search`` loads it (DE38c1)."""
-    from pipy_harness.native.durable.tool_adapters import mcp_tool
-    from pipy_harness.native.mcp.tools import McpToolPort
-
-    assert isinstance(port, McpToolPort)
-    tool = mcp_tool(port, "deferred")
-    assert tool is not None
-    return tool
+def _shown(
+    tools: tuple[DurableTool, ...], kept: frozenset[str], shown: Mapping[str, bool]
+) -> tuple[DurableTool, ...]:
+    """The ``kept`` tools, those in ``shown`` callable by the model and by
+    tools, deferred or not as it says (the same registration)."""
+    return tuple(
+        replace(t, callers=None, deferred=shown[t.name]) if t.name in shown else t
+        for t in tools
+        if t.name in kept
+    )
 
 
 def _mcp_tools(
-    ports: Mapping[str, ToolPort], entries: Mapping[str, Mapping[str, Any]]
+    ports: Mapping[str, ToolPort],
+    entries: Mapping[str, Mapping[str, Any]],
+    resources: bool = False,
 ) -> list[DurableTool]:
-    from pipy_harness.native.durable.tool_adapters import mcp_tool
+    """The registry tools of the MCP tools and, with ``resources`` (the
+    ordinary routes, DE44y), of the resource tools, in the manager's order
+    (each server's tools, then the resource tools)."""
+    from pipy_harness.native.durable.tool_adapters import (
+        mcp_resource_tool,
+        mcp_tool,
+    )
     from pipy_harness.native.mcp.config import get_mcp_tool_exposure
     from pipy_harness.native.mcp.tools import McpToolPort
 
     tools = []
     for port in ports.values():
         if not isinstance(port, McpToolPort):
-            continue  # The resource tools are not registry tools.
+            # The resource tools; the explicit hosts bind none.
+            found = mcp_resource_tool(port) if resources else None
+            if found is not None:
+                tools.append(found)
+            continue
         config = entries.get(port.server)
         exposure = None if config is None else get_mcp_tool_exposure(config, port.tool)
         try:

@@ -423,6 +423,12 @@ DE44v: the ordinary durable routes run extensions' `tool_call`,
 admission; rerun on recovery only before that commit, as Pi durable) and
 their commands; hooks for other events refuse `extension_hooks` by name.
 [Ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v)
+DE44y: the ordinary durable routes bind MCP resource tools (the ordinary
+declarations and results), extension tools that declare `reaches_tools`
+(each reached call a keyed nested call, never rerun once committed) and
+deferred tools a selection names (declared from the start); a tool with
+`prepare_loadout` still refuses `reaching_tools`.
+[The ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

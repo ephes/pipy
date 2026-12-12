@@ -711,23 +711,8 @@ def test_tool_search_follows_the_ordinary_selection(root, monkeypatch):
     assert sorted(offered(root)[0]) == BUILTIN
 
 
-def test_mcp_resource_tools_refuse_by_name(root, monkeypatch):
-    """The ordinary session offers the MCP resource tools for a server with
-    resources; the durable binding has no registry form for them, so it
-    refuses instead of dropping them, unless the filters exclude them."""
-    monkeypatch.setenv(ENV, "1")
-    _rewrite_server(
-        root,
-        resources=[{"uri": "file:///a.txt", "name": "a"}],
-        capabilities={"tools": {}, "resources": {}},
-    )
-    wire = use_wire(root, monkeypatch, calls=())
-    code, streams = run(monkeypatch, root, "-p", "hi")
-    assert code == 2 and "mcp_resources is not supported" in streams.stderr
-    assert session_files(root) == [] and wire.calls == []
-    excluded = "list_mcp_resources,list_mcp_resource_templates,read_mcp_resource"
-    code, streams = run(monkeypatch, root, "-p", "--exclude-tools", excluded, "hi")
-    assert code == 0, streams.stderr
+# DE44y lifted the ``mcp_resources`` refusal (DE44l review round 1, item 8):
+# the resource tools are bound, test_ordinary_reach.py.
 
 
 def test_a_session_without_extension_or_mcp_tools_binds_no_agent(root, monkeypatch):
@@ -815,20 +800,8 @@ def test_a_shadowed_resource_tool_name_does_not_refuse(root, monkeypatch):
     assert "read_mcp_resource" in offered(root)[0]
 
 
-def test_resource_tools_tool_search_can_load_refuse(root, monkeypatch):
-    """``--tools tool_search`` with a deferred server that has resources:
-    ``tool_search`` could load the resource tools, so the route refuses."""
-    monkeypatch.setenv(ENV, "1")
-    _rewrite_server(
-        root,
-        entry={"exposure": "deferred"},
-        resources=[{"uri": "file:///a.txt", "name": "a"}],
-        capabilities={"tools": {}, "resources": {}},
-    )
-    wire = use_wire(root, monkeypatch, calls=())
-    code, streams = run(monkeypatch, root, "-p", "--tools", "tool_search", "hi")
-    assert code == 2 and "mcp_resources is not supported" in streams.stderr
-    assert session_files(root) == [] and wire.calls == []
+# DE44y: resource tools ``tool_search`` can load are bound deferred
+# (test_ordinary_reach.py) instead of refusing (DE44l review round 2, 8).
 
 
 def test_the_rpc_profile_reads_the_catalogs_settings(root, monkeypatch):
@@ -1002,38 +975,27 @@ def test_the_selection_never_probes_code_mode(root, monkeypatch):
 # -- review round 4 -----------------------------------------------------------------
 
 
-def test_a_selection_naming_a_deferred_tool_refuses(root, monkeypatch):
-    """The ordinary session declares a deferred tool the allowlist names from
-    the start; the durable binding would offer it only after a search."""
-    monkeypatch.setenv(ENV, "1")
-    _extension(root, "lazy", _tool("lazy", ", exposure='deferred'"))
-    wire = use_wire(root, monkeypatch, calls=())
-    code, streams = run(
-        monkeypatch,
-        root,
-        "-p",
-        "--tools",
-        "+tool_search,+lazy",
-        "--exclude-tools",
-        "mcp__srv__coded",
-        "hi",
-    )
-    assert code == 2 and "deferred_tools is not supported" in streams.stderr
-    assert "lazy" in streams.stderr
-    assert session_files(root) == [] and wire.calls == []
+# DE44y: a selection naming a deferred tool declares it from the start
+# (test_ordinary_reach.py) instead of refusing ``deferred_tools``.
 
 
-def test_an_extension_tool_that_reaches_tools_refuses(root, monkeypatch):
+def test_an_extension_codemode_that_reaches_tools_binds(root, monkeypatch):
+    """An extension ``codemode`` that declares ``reaches_tools`` (DE44l
+    review round 4 refused ``reaching_tools``): DE44y binds it with the
+    tools it may reach; one with ``prepare_loadout`` still refuses
+    (test_ordinary_reach.py)."""
     monkeypatch.setenv(ENV, "1")
     _extension(root, "mine", _tool("codemode", ", reaches_tools=lambda i: 'all'"))
-    wire = use_wire(root, monkeypatch, calls=())
+    use_wire(root, monkeypatch, calls=())
     code, streams = run(monkeypatch, root, "-p", "hi")
-    assert code == 2 and "reaching_tools is not supported" in streams.stderr
-    assert session_files(root) == [] and wire.calls == []
-    code, streams = run(
-        monkeypatch, root, "-p", "--no-session", "--exclude-tools", "codemode", "hi"
-    )
     assert code == 0, streams.stderr
+    assert "codemode" in offered(root)[0]
+    (store,) = stores(root)
+    implementations = stored_tools(store, root)
+    assert "extension.mine.codemode" in implementations
+    # What the tool may reach: the code-mode MCP tool, not offered.
+    assert "mcp.srv.coded" in implementations
+    assert "mcp__srv__coded" not in offered(root)[0]
 
 
 def test_a_tool_search_extension_without_tools_refuses(root, monkeypatch):

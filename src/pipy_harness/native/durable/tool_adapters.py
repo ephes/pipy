@@ -114,6 +114,7 @@ def _registry_tool(
     revision: str | None,
     replay: str,
     output_limits: OutputLimits | None,
+    reaching: bool = False,
 ) -> DurableTool | None:
     if replay not in ("safe", "unsafe"):
         raise ValueError("replay is 'safe' or 'unsafe'")
@@ -122,7 +123,10 @@ def _registry_tool(
         return None
     callers, deferred = reach
     definition = port.definition
-    shown = _RegistryPort(port, replace(definition, exposure="direct"))
+    declared = replace(definition, exposure="direct")
+    if reaching:
+        declared = replace(declared, reaches_tools=None)
+    shown = _RegistryPort(port, declared)
     registration = ToolRegistration(
         shown,
         implementation,
@@ -165,6 +169,34 @@ def mcp_tool(
     )
 
 
+def mcp_resource_tool(
+    port: ToolPort,
+    exposure: str | None = None,
+    *,
+    revision: str | None = None,
+    replay: str = "unsafe",
+    output_limits: OutputLimits | None = None,
+) -> DurableTool | None:
+    """The registry tool of one MCP resource tool (``list_mcp_resources``,
+    ``list_mcp_resource_templates``, ``read_mcp_resource``; implementation
+    ``mcp-resources.<tool>``, apart from every ``mcp.<server>.<tool>``),
+    with the MCP exposure the manager built it with (``mcp_exposure``, the
+    widest of the servers it reaches) unless ``exposure`` is given, DE44y.
+    A ``hidden`` one gives ``None``."""
+    if exposure is None:
+        exposure = getattr(port, "mcp_exposure", None) or port.definition.exposure
+    if exposure not in _MCP_EXPOSURES:
+        raise ValueError(f"Unknown MCP exposure: {exposure!r}")
+    return _registry_tool(
+        port,
+        exposure,
+        f"mcp-resources.{port.definition.name}",
+        revision,
+        replay,
+        output_limits,
+    )
+
+
 def extension_tool(
     registered: RegisteredTool,
     port: ToolPort,
@@ -172,11 +204,21 @@ def extension_tool(
     revision: str | None = None,
     replay: str = "unsafe",
     output_limits: OutputLimits | None = None,
+    reaching: bool = False,
 ) -> DurableTool | None:
     """The registry tool of one tool an extension registered (the
     extension loader's ``RegisteredTool``) and the port the host built for
     it (implementation ``extension.<extension>.<tool>``). A ``hidden``
-    tool is withdrawn and gives ``None``."""
+    tool is withdrawn and gives ``None``.
+
+    ``reaching`` (the ordinary routes, DE44y): a tool that declares
+    ``reaches_tools`` runs. Its calls of other tools are the keyed nested
+    calls every running tool makes (``ToolContext.nested_tools``, DE24b);
+    the reach itself is the ordinary session's wait for servers still
+    connecting, which a durable host does not have (it binds the servers
+    that connected at its open), so the registry declaration leaves it
+    out. Without it, as on the explicit hosts, such a tool is bound but
+    not supported (its calls are blocked ``incompatible``)."""
     tool = registered.tool
     if port.definition.name != tool.name:
         raise ValueError(
@@ -189,4 +231,5 @@ def extension_tool(
         revision,
         replay,
         output_limits,
+        reaching,
     )

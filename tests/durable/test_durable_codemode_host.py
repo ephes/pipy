@@ -724,21 +724,39 @@ def test_an_extension_named_codemode_does_not_refuse_script_only_resources(
     assert services.bound == []
 
 
-def test_code_mode_resource_tools_refuse_with_codemode(ordinary, monkeypatch, services):
-    """A code-mode server with resources and ``autoEnableCodemode``: scripts
-    could call the resource tools, which have no registry form, so the
-    route refuses instead of dropping them (review round 1)."""
+@needs_runtime
+def test_scripts_call_code_mode_resource_tools(ordinary, monkeypatch, services):
+    """A code-mode server with resources and ``autoEnableCodemode``: the
+    ordinary session's scripts call the resource tools; DE44y binds them
+    (``callers=("tools",)``), so a durable script lists and reads, each
+    call a keyed nested call, while the model is not offered them (DE44l
+    refused this case by name)."""
     _resource_server(ordinary)
-    headless(ordinary, monkeypatch, "text(1)")
-    code, streams = run(monkeypatch, ordinary, "-p", "--no-session", "hi")
-    assert code == 2 and "mcp_resources is not supported" in streams.stderr
-    assert bodies(ordinary) == []
-    excluded = "list_mcp_resources,list_mcp_resource_templates,read_mcp_resource"
-    code, streams = run(
-        monkeypatch, ordinary, "-p", "--no-session", "--exclude-tools", excluded, "hi"
+    scenario = ordinary / "srv-scenario.json"
+    body = json.loads(scenario.read_text())
+    body["resourceContents"] = {
+        "file:///a.txt": [{"uri": "file:///a.txt", "text": "alpha"}]
+    }
+    scenario.write_text(json.dumps(body))
+    headless(
+        ordinary,
+        monkeypatch,
+        "listed = tools.list_mcp_resources(server='srv')\n"
+        "read = tools.read_mcp_resource(server='srv', uri=listed['resources'][0]['uri'])\n"
+        "text({'uris': [r['uri'] for r in listed['resources']],\n"
+        "      'text': read['contents'][0]['text']})\n",
     )
+    code, streams = run(monkeypatch, ordinary, "-p", "--no-session", "hi")
     assert code == 0, streams.stderr
-    assert "codemode" in declared(bodies(ordinary)[0])
+    first = declared(bodies(ordinary)[0])
+    assert "codemode" in first and "read_mcp_resource" not in first
+    assert script_output(ordinary) == {"uris": ["file:///a.txt"], "text": "alpha"}
+    reads = [
+        r["received"]["params"]["uri"]
+        for r in records(ordinary)
+        if r.get("received", {}).get("method") == "resources/read"
+    ]
+    assert reads == ["file:///a.txt"]
 
 
 def test_auto_enable_off_binds_no_codemode_on_the_ordinary_route(
