@@ -52,9 +52,10 @@ also binds the activated extensions' and the configured MCP servers' tools
 and honours `--tools`, `--exclude-tools`, `--no-builtin-tools`, `-e`/`-ne`,
 `--no-mcp`, extension flags and the `defaultTools` setting
 ([the ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)).
-A store reopens only with the catalog it was created with; a session
-bound with extension or MCP tools answers `clone` and `fork` with
-`not_supported`.
+A store reopens only with the catalog it was created with; since DE44q a
+session bound with extension or MCP tools forks and clones with its
+prompt-section rows
+([children](durable-session-selection.md)).
 
 `get_state` and `get_session_stats` name the store as `sessionFile` and
 its outer session ID as `sessionId`. An invalid `PIPY_DURABLE_DEFAULT`, a

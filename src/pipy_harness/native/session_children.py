@@ -208,7 +208,7 @@ def fork_points(storage: Storage, cid: int) -> list[tuple[int, int | None, str]]
     return points
 
 
-def _snapshot(source: SessionCandidate) -> Branch:
+def _snapshot(source: SessionCandidate, agent: bool = False) -> Branch:
     if source.kind == "sqlite":
         from pipy_harness.durable_viewer import open_durable_viewer
 
@@ -244,6 +244,12 @@ def _snapshot(source: SessionCandidate) -> Branch:
             models, context = tree_context(tree)
         except SeedRefused:
             raise DurableProductError("not_supported") from None
+        if agent and context.system_anchors:
+            # An agent plans its own prompt sections and tool declarations
+            # against the copied branch and would replace the ones the file
+            # recorded, so the child's request would not be the parent's
+            # (DE44l limit 7, as a stage with extension or MCP tools).
+            raise DurableProductError("not_supported")
         return Branch(
             source.path.resolve(),
             tree.name,
@@ -278,7 +284,7 @@ def publish(
     the branch's tool stops, or the ordinary ones without a branch or when
     the branch's parent has none (see the module docstring)."""
     if selection.source is not None:
-        branch = _snapshot(selection.source)
+        branch = _snapshot(selection.source, agent is not None)
     assert selection.session_id is not None and selection.path is not None
     stops = None if branch is None else branch.stops
 

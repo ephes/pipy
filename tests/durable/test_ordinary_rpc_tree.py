@@ -116,3 +116,39 @@ def test_a_fork_at_a_tool_call_starts_with_the_missing_result(tmp_path, monkeypa
         assert rpc.close() == 0
     # The read ran once, in the parent.
     assert len(wire.calls) == 3
+
+
+def test_get_entries_since_returns_what_was_committed_after_the_cursor(
+    tmp_path, monkeypatch
+):
+    """A tool result committed after a shell command is listed before the
+    shell's record (results follow their calls), yet ``get_entries`` since
+    the shell's entry still returns it: ``since`` means committed after,
+    as Pi's appended entries are."""
+    blocked = json.dumps({"command": "while [ ! -f go ]; do sleep 0.05; done; echo ok"})
+    monkeypatch.setenv(ENV, "1")
+    use_wire(Script((("bash", blocked),)), tmp_path)
+    rpc = Ordinary(tmp_path, *TOOLS)
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "FIRST"})["success"]
+        rpc.until(lambda record: record.get("type") == "tool_execution_start")
+        shell = ask(rpc, {"id": "b", "type": "bash", "command": "echo hi"})
+        assert shell["success"] is True
+        cursor = ask(rpc, {"id": "e", "type": "get_entries"})["data"]["leafId"]
+        (work(tmp_path) / "go").write_text("")
+        rpc.until(ends(1))
+        rows = chain(ask(rpc, {"id": "t", "type": "get_tree"})["data"]["tree"])
+        roles = [row["message"]["role"] for row in rows]
+        assert roles == [
+            "user",
+            "assistant",
+            "toolResult",
+            "bashExecution",
+            "assistant",
+        ]
+        assert cursor == rows[3]["id"]
+        later = ask(rpc, {"id": "e2", "type": "get_entries", "since": cursor})
+        assert later["data"]["entries"] == [rows[2], rows[4]]
+    finally:
+        (work(tmp_path) / "go").write_text("")
+        assert rpc.close() == 0

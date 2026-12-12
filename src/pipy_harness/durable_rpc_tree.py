@@ -97,10 +97,24 @@ def tree_line(cid: Any, rows: Sequence[dict[str, Any]]) -> str:
 def since(
     rows: list[dict[str, Any]], command: dict[str, Any]
 ) -> list[dict[str, Any]] | None:
-    """``get_entries``' rows after ``since`` when given (``None``: not found)."""
+    """``get_entries``' rows committed after ``since`` when given, in list
+    order (``None``: not found). A tool result lands after its call in the
+    list, possibly before a record committed earlier (a shell command run
+    while the tool ran), so position alone would skip it; Pi's entries are
+    appended, so its ``since`` means committed after."""
     if "since" not in command:
         return rows
-    index = next(
-        (i for i, row in enumerate(rows) if row["id"] == command["since"]), None
-    )
-    return None if index is None else rows[index + 1 :]
+    cursor = next((row for row in rows if row["id"] == command["since"]), None)
+    if cursor is None:
+        return None
+    after = _commit(cursor["id"])
+    return [row for row in rows if _commit(row["id"]) > after]
+
+
+def _commit(key: str) -> tuple[int, int]:
+    """A row's commit position: its entry ID and its place in that entry;
+    an imported record (``imported-<n>``) precedes every entry."""
+    if key.startswith("imported-"):
+        return 0, int(key.removeprefix("imported-"))
+    entry, _, place = key.partition(":")
+    return int(entry), int(place or 1)

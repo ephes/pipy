@@ -2593,6 +2593,19 @@ the updated `get_tree` checks in `test_ordinary_rpc.py` and
   `imported_history()` and the RPC tree skip them. Fork points
   (`get_fork_messages`, the terminal chooser) are every user message that
   is its entry's only model message; a fork still includes its entry.
+  `get_entries` `since` returns the rows committed after the cursor's
+  entry, in list order: a tool result is listed after its call, so it can
+  precede a shell record committed while the tool ran, and a positional
+  slice would skip it (Pi's entries are appended, so its `since` means
+  committed after).
+- *Agent preparation.* The proof derives the child's request without
+  agent preparation. A child created by its parent's binding binds the
+  parent's agent, whose prompt-section rows it copies, so preparation
+  plans the same entries in parent and child. A startup `--fork` of a
+  JSONL tree with system messages (prompt sections, tool declarations)
+  that would bind extension or MCP tools refuses `not_supported` before
+  any store exists: the agent would replace the recorded sections, as
+  DE44l limit 7 refuses a stage.
 - *RPC `get_tree` and `get_entries` (ordinary route).* Pi
   `rpc-mode.ts` answers the session manager's tree. A durable session is
   one linear branch, so the tree is the records `get_messages` lists, in
@@ -2616,6 +2629,11 @@ the updated `get_tree` checks in `test_ordinary_rpc.py` and
      tree lists them.
   4. A summary without any copied message (an imported branch whose
      compaction kept nothing) refuses `not_supported`.
+  5. A migrated store's imported prompts are no fork points: they share
+     the seed entry (none before the first run), and a fork inside it
+     would split the imported branch. A clone copies them.
+  6. A startup `--fork` of a JSONL tree with system messages refuses with
+     extension or MCP tools (DE44l limit 7, see *Agent preparation*).
 
 *DE44h blockers after DE44q:*
 
@@ -2623,8 +2641,9 @@ the updated `get_tree` checks in `test_ordinary_rpc.py` and
    privacy rules (unchanged).
 2. `input_runtime` other than `auto`, owner DE42 (unchanged).
 3. The unbound extension parts (DE44l limit 4, codemode only under
-   DE38c1 limits 1–2), catalog drift (DE44l limit 1), migrating a branch
-   with system messages with extension or MCP tools (DE44l limit 7),
+   DE38c1 limits 1–2), catalog drift (DE44l limit 1), migrating or a
+   startup `--fork` of a branch with system messages with extension or
+   MCP tools (DE44l limit 7, DE44q limit 6),
    trust hooks without a UI in the terminal (DE44l limit 8, DE44f limit
    5), reverse after extension or MCP use (DE44l limit 3), busy input and
    streaming in the terminal (DE44f limits 3–4).

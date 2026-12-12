@@ -198,7 +198,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   published; a SIGKILL during creation leaves no child or a complete one.
   Labels, recorded bash executions, tasks, usage and queued input are not
   copied. `get_fork_messages` and the terminal chooser list every user
-  message. The ordinary durable RPC answers `get_tree` and `get_entries`
+  message that has its own entry (a migrated store's imported prompts are
+  not fork points). A startup `--fork` of a JSONL tree with system
+  messages still refuses when it would bind extension or MCP tools. The ordinary durable RPC answers `get_tree` and `get_entries`
   in Pi's shape (one linear branch of the listed messages, durable entry
   IDs, epoch timestamps). See `docs/durable-session-selection.md` and
   `docs/durable-rpc.md`.

@@ -894,9 +894,11 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   `codemode` (`settings` is bound since DE44m).
 - **Limits.** Extension commands stay refused (`commands`; skill and
   prompt-template commands expand since DE44m); extension providers, renderers and messages are
-  not bound. A session bound with extension or MCP tools does not fork or
-  clone (its prompt-section row is not copied) and, migrated, does not
-  reverse (the export proof refuses the agent's system row). A catalog
+  not bound. A session bound with extension or MCP tools forks and clones
+  with its prompt-section rows since DE44q; a startup `--fork` of a JSONL
+  tree whose branch carries system messages refuses `not_supported` when
+  it would bind extension or MCP tools (DE44l limit 7). Migrated, such a
+  session does not reverse (the export proof refuses the agent's system row). A catalog
   cannot change at a run boundary. When the workspace has protected
   resources, the global extensions are activated twice (once for the
   `project_trust` decision, then disposed, once for the binding); the
