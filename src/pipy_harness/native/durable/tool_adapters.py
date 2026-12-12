@@ -36,19 +36,19 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from pipy_harness.native.tools.base import ToolContext, ToolDefinition, ToolRequest
+from pipy_harness.native.tools.base import ToolDefinition
 
-from .tool_execution import ToolRegistration
+from .tool_execution import ToolRegistration, _RegistryPort
 from .tool_output_values import OutputLimits
 from .tool_resolution import executable_tool
 
 if TYPE_CHECKING:
     from pipy_harness.native.extension_types import RegisteredTool
     from pipy_harness.native.mcp.tools import McpToolPort
-    from pipy_harness.native.tools.base import ToolExecutionResult, ToolPort
+    from pipy_harness.native.tools.base import ToolPort
 
     from .generation_agent import DurableTool
     from .registry import Caller
@@ -75,25 +75,6 @@ def declaration_revision(definition: ToolDefinition) -> str:
 
 def _refuse(value: object) -> Any:
     raise ValueError("A tool declaration is not JSON")
-
-
-@dataclass(frozen=True, slots=True, eq=False)
-class _RegistryPort:
-    """The port as a registry tool runs it: reachability is the registry
-    tool's ``callers`` and ``deferred``, so the declaration is ``direct``."""
-
-    port: ToolPort
-    definition: ToolDefinition
-    # The port's own declaration (its exposure, namespace, annotations,
-    # output schema and reach), which ``ctx.tools`` lists (DE44y).
-    source_definition: ToolDefinition | None = None
-
-    def invoke(self, request: ToolRequest, context: ToolContext) -> ToolExecutionResult:
-        return self.port.invoke(request, context)
-
-    def prepare_arguments(self, arguments: object) -> object:
-        prepare = getattr(self.port, "prepare_arguments", None)
-        return arguments if prepare is None else prepare(arguments)
 
 
 def _reach(exposure: str) -> tuple[tuple[Caller, ...] | None, bool] | None:

@@ -4032,7 +4032,11 @@ reach. Worker decisions (DE44y):
   port's schema mappings, so after an equivalent reinstall a change of
   the retired port's schemas showed in `ctx.tools` while the call still
   ran the captured registration; the capture now snapshots both schemas
-  (`test_tool_adapters.py`, failing on the round-2 repair commit).
+  (`test_tool_adapters.py`, failing on the round-2 repair commit). The
+  host adapter's port class (`_RegistryPort`) lives in `tool_execution`,
+  so the capture recognizes it without importing `tool_adapters` (a
+  producer's native module map stays the pure import's,
+  `test_tool_comparison.py`, which failed in the final full run).
 - *Review round 4 (`gpt-6.2-sol` high, base: round 3's recorded
   baseline): CLEAN.*
 
