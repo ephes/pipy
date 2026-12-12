@@ -4883,8 +4883,8 @@ SQLite a continued session sends only the next run's request; an
 extension's `openai` with model `m` replaces the built-in rows and runs;
 a model only the hidden built-in rows have (`openai`/`gpt-4o`) still
 refuses `extension_providers` before any file; line mode on SQLite and
-Memory runs it; RPC started on `ext`/`m` answers through the port and
-`set_model` to `ext`/`n` takes the other model for the next run; the SDK
+Memory runs it; RPC started on `ext`/`m` answers through the port
+(`set_model` to an extension model refuses since review round 4); the SDK
 with a profile of the `extension-provider` row runs it on Memory and on a
 SQLite store print created, reopened; an SDK profile of a provider no
 activated extension registers refuses `extension_providers` before any
@@ -4934,7 +4934,7 @@ Worker decisions (DE44zd):
   makes) and over storing the factory (not storable).
 - *Resolved as the ordinary catalog resolves the selection.* The routes
   build their profile after the catalog binds (`route_profile`: print,
-  JSON, the terminal and its line mode, RPC startup and `set_model`)
+  JSON, the terminal and its line mode, RPC startup)
   with the ordinary startup's resolver itself (`resolve_cli_selection`
   over a `ProviderCatalogState` carrying the runtime's extension
   providers, review round 2): a selection it resolves to an activated
@@ -4955,13 +4955,20 @@ Worker decisions (DE44zd):
   registry on every request (`runtime.models.getModel`), extension
   providers included, and stores only the reference; pipy durable stores
   the reference and rebuilds the port per attempt the same way.
-- *RPC `set_model` names a row.* As the ordinary session, which switches
-  only to a listed catalog row, `set_model` binds the extension row of
-  exactly that provider and id (review round 3); the startup selection
-  goes through the ordinary startup resolver.
+- *RPC `set_model` to an extension model refuses.* The ordinary session
+  switches only to a selectable row (`_rpc_available_models`: listed, of
+  an available provider, its factory building a tool-capable port, the
+  row `resolve_spec` finds); the durable route proves none of these
+  before the switch, so `set_model` to a model of a provider an activated
+  extension registers answers `unknown provider/model` and keeps the
+  model, as before DE44zd (review round 4); the startup selection goes
+  through the ordinary startup resolver.
 - *Limits (documented, not handled).*
   1. RPC `cycle_model` and `get_available_models` do not list extension
-     models (DE44za limit 3, unchanged); `set_model` takes them.
+     models (DE44za limit 3, unchanged), and `set_model` to one answers
+     `unknown provider/model` (review round 4): the ordinary selectability
+     checks (availability, a tool-capable port, a factory that builds)
+     have no durable equivalent before the switch.
   2. The explicit `pipy durable` commands (`run`, `rpc`, `tui`, `migrate
      stage`) bind no extensions and keep refusing an extension provider's
      model (`incompatible`).
@@ -5025,6 +5032,19 @@ switches only to a listed row (`_rpc_available_models`), so `set_model`
 binds the extension row of exactly that provider and id
 (`OrdinaryCatalog.listed_model`) and answers `unknown provider/model`
 otherwise. Three new tests fail on the round-2 repair commit.
+Round 4 (cumulative from round 3's recorded baseline): 3 Critical, 1
+Warning, all on `set_model`: the exact spelling bound where the ordinary
+factory gets the row `find` returns (a reopen by the startup spelling
+then faulted the header check), the startup defaults filled an empty
+`provider` or `modelId` before the exact check, and the ordinary
+selectability checks (availability, a tool-capable port, a factory that
+builds) were missing, so a failing factory could replace a working
+model; the docs still listed `set_model` with the startup resolver.
+Accepted with the simpler design the fourth round asks for: `set_model`
+to a model of an extension's provider refuses (limit 1), checked after
+the defaults so an empty field naming the extension's provider refuses
+too; `listed_model` is gone. The rewritten RPC test fails on the round-3
+repair commit.
 
 *(2) `before_provider_request` and `before_provider_headers`: refusal
 kept (decision, 2026-12-12).* Both still refuse `extension_hooks` by name
@@ -5094,7 +5114,8 @@ in-lifetime catalog rebinding).
    `mcp_servers_change` hooks (DE44za item 2, DE44zc's), the
    `before_provider_request` and `before_provider_headers` hooks (DE44zd
    item 2), messages (DE44za limit 2), `/mcp` in the editor, RPC and the
-   SDK and its changing forms (DE44zd item 3), and a tool with
+   SDK and its changing forms (DE44zd item 3), RPC `set_model` to an
+   extension provider's model (DE44zd limit 1), and a tool with
    `prepare_loadout` beside `tool_search` with tools to load or beside
    durable code mode, or an SDK caller's own (DE44zb limits 1–3).
 2. Extension providers (DE44za limits 1 and 4) are no longer a blocker

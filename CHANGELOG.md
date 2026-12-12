@@ -262,7 +262,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - Extension providers on the ordinary durable routes (DE44zd): under
   `PIPY_DURABLE_DEFAULT=1` a model of a provider an activated extension
   registers and lists now runs on the extension's provider on print,
-  JSON, the terminal and its line mode, RPC (startup and `set_model`) and
+  JSON, the terminal and its line mode, RPC startup (`set_model` to one
+  still answers `unknown provider/model`) and
   the SDK (a `DurableProviderProfile` of the `extension-provider` row),
   also when the extension's provider replaces a built-in of the same
   name, on Memory, SQLite and a reopened store. The route picks the model

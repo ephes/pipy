@@ -3,8 +3,9 @@
 Under ``PIPY_DURABLE_DEFAULT=1`` a model of a provider an activated
 extension registers runs on the extension's provider, as the ordinary
 session runs it (``repl_state``: the catalog's ``extension-provider`` row,
-the port the factory builds): print, JSON, the line mode, RPC (startup and
-``set_model``) and the SDK, on SQLite, Memory and a reopened store. The
+the port the factory builds): print, JSON, the line mode, RPC startup
+(``set_model`` to one refuses) and the SDK, on SQLite, Memory and a
+reopened store. The
 generation's checkpoint names the provider, the model and the request
 options (no credential material, no extension); every attempt builds the
 port again from the factory the route's catalog bound to the provider's
@@ -396,48 +397,29 @@ def _rpc(root, monkeypatch, *argv):
     return Ordinary(root, "--mode", "rpc", *argv, "--no-mcp")
 
 
-def test_rpc_runs_the_extension_provider_and_switches_to_it(root, monkeypatch):
-    """RPC started on the extension's model answers through its port;
-    ``set_model`` to another of its models takes it for the next run."""
+def test_rpc_runs_the_extension_provider_and_refuses_switching_to_it(root, monkeypatch):
+    """RPC started on the extension's model answers through its port.
+    ``set_model`` to a model of the extension's provider answers ``unknown
+    provider/model`` and keeps the model (review round 4: the ordinary
+    session switches only to a selectable row, listed, available and of a
+    tool-capable port, which the durable route does not prove): another
+    listed model, its exact spelling next to a fuzzy neighbour, another
+    case, the startup model's provider in another case."""
     from test_ordinary_rpc import ask, ends
 
-    _models(root)
+    _models(root, models=("m", "newer", "ext/new"))
     rpc = _rpc(root, monkeypatch, *SELECT)
     try:
         assert ask(rpc, {"id": "p", "type": "prompt", "message": "please greet"})[
             "success"
         ]
         rpc.until(ends(1))
-        chosen = ask(
-            rpc, {"id": "s", "type": "set_model", "provider": "ext", "modelId": "n"}
-        )
-        assert chosen["success"], chosen
-        assert ask(rpc, {"id": "q", "type": "prompt", "message": "two"})["success"]
-        rpc.until(ends(1))
-        state = ask(rpc, {"id": "g", "type": "get_state"})["data"]
-        assert state["model"]["provider"] == "ext"
-        assert state["model"]["id"] == "n"
-    finally:
-        assert rpc.close() == 0
-    assert greeted(root) == [{"x": 1}]
-    assert [(r["model"], r["text"]) for r in answered(root)] == [
-        ("m", "please greet"),
-        ("m", "please greet"),
-        ("n", "two"),
-    ]
-
-
-def test_rpc_set_model_takes_a_listed_row_only(root, monkeypatch):
-    """``set_model`` names a catalog row exactly, as the ordinary session's
-    ``_rpc_available_models`` (review round 3): ``ext/new`` is that row
-    (never the fuzzy ``newer``), a partial id or another case answers
-    ``unknown provider/model`` and keeps the model."""
-    from test_ordinary_rpc import ask, ends
-
-    _models(root, models=("m", "newer", "ext/new"))
-    rpc = _rpc(root, monkeypatch, *SELECT)
-    try:
-        for provider, model in (("ext", "new"), ("ext", "NEWER"), ("EXT", "newer")):
+        for provider, model in (
+            ("ext", "newer"),
+            ("ext", "ext/new"),
+            ("ext", "NEWER"),
+            ("EXT", "newer"),
+        ):
             refused = ask(
                 rpc,
                 {
@@ -449,18 +431,18 @@ def test_rpc_set_model_takes_a_listed_row_only(root, monkeypatch):
             )
             assert not refused["success"], refused
             assert refused["error"] == "unknown provider/model"
-        chosen = ask(
-            rpc,
-            {"id": "s", "type": "set_model", "provider": "ext", "modelId": "ext/new"},
-        )
-        assert chosen["success"], chosen
         assert ask(rpc, {"id": "q", "type": "prompt", "message": "two"})["success"]
         rpc.until(ends(1))
         state = ask(rpc, {"id": "g", "type": "get_state"})["data"]
-        assert state["model"]["id"] == "ext/new"
+        assert (state["model"]["provider"], state["model"]["id"]) == ("ext", "m")
     finally:
         assert rpc.close() == 0
-    assert [(r["model"], r["text"]) for r in answered(root)] == [("ext/new", "two")]
+    assert greeted(root) == [{"x": 1}]
+    assert [(r["model"], r["text"]) for r in answered(root)] == [
+        ("m", "please greet"),
+        ("m", "please greet"),
+        ("m", "two"),
+    ]
 
 
 def test_the_sdk_runs_the_extension_provider(root, monkeypatch):

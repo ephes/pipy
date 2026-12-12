@@ -234,19 +234,6 @@ class OrdinaryCatalog:
             registered, selection.model_id if row is None else row.model_id
         )
 
-    def listed_model(self, provider: str, model: str) -> NativeModelSpec | None:
-        """The extension row of exactly ``provider`` and ``model``, bound
-        (RPC ``set_model``: the ordinary session switches only to a listed
-        catalog row, ``_rpc_available_models``); ``None`` otherwise."""
-        registered = self._shown_providers().get(provider.lower())
-        if (
-            registered is None
-            or registered.provider.name != provider
-            or model not in registered.provider.models
-        ):
-            return None
-        return self._bind(registered, model)
-
     def _bind(self, registered: RegisteredProvider, model: str) -> NativeModelSpec:
         from pipy_harness.native.durable import extension_provider
 
