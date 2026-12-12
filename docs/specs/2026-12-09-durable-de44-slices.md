@@ -120,6 +120,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44y | MCP resource tools, reaching tools and named deferred tools on the ordinary durable routes: the resource tools bound where the ordinary session registers them, with its declarations and results; an extension tool with `reaches_tools` runs, each reached call kept by its intent, receipt and admission (a committed reach never reruns, as Pi durable); a deferred tool the selection names is declared from the start; a tool with `prepare_loadout` still refuses by name | l, p, v, DE24b nested calls, DE38c1. Lifts three parts of DE44l limit 4 (`mcp_resources`, `reaching_tools` narrowed to `prepare_loadout`, `deferred_tools`), a blocker of h. |
 | DE44z | The remaining extension hook events on the ordinary durable routes (lifecycle observers, session gates) with the ordinary meaning; providers, renderers and messages; `/mcp` | v, x. Lifts DE44v limit 1 except `before_agent_start`, `before_provider_request`, `before_provider_headers` and `mcp_servers_change` (part of DE44h blocker item 1 after DE44x) |
 | DE44za | Extension providers, renderers and messages, `before_agent_start` and `mcp_servers_change`, the provider request and header hooks, `/mcp` on the ordinary durable routes, each with the ordinary meaning or refused by name | z. Lifts or narrows DE44z limits 1–4 (part of DE44h blocker item 1 after DE44z) |
+| DE44zb | Tools that present the loadout and code mode `only` on the ordinary durable routes: an extension tool's `prepare_loadout` presented at the binding as the ordinary loop presents it (descriptions, hidden declarations callable by tools only), kept in the run's catalog for recovery and drift; `codemode.mode: "only"`, a `--tools` pattern that keeps `codemode`, an extension's code-mode tool the built-in `tool_search` could load | y, p, DE38c1. Lifts DE38c1 limits 1–2 and narrows DE44y limit 5 (beside `tool_search` with tools to load or durable code mode, an SDK caller's tool), part of DE44h blocker item 1 |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -1986,6 +1987,13 @@ reverses as before). Worker decisions (DE44l):
      tools, extension tools with `reaches_tools` and deferred tools a
      selection names are bound on every ordinary route; a tool with
      `prepare_loadout` still refuses `reaching_tools` (DE44y limit 5).*
+     *Partly resolved by DE44zb: an extension tool with `prepare_loadout`
+     is presented as the ordinary loop presents it, `codemode.mode:
+     "only"` and a pattern that keeps `codemode` bind, and an extension's
+     code-mode tool `tool_search` could load is bound deferred; a
+     presenter beside `tool_search` with tools to load or beside durable
+     code mode, and an SDK caller's presenting tool, still refuse
+     `reaching_tools` (DE44zb limits 1–3).*
   5. Explicit host finding (not changed): `pipy durable start`, `tui` and
      `rpc` with extension tools offer only the registry's tools (the
      built-ins are hidden) and send no template system prompt. Changing
@@ -4303,6 +4311,10 @@ reach. Worker decisions (DE44y):
      when the selection declares it (review round 2): the durable route
      runs a reach only for extension tools, whose host adapter leaves it
      out of the registry declaration.
+     *Narrowed by DE44zb: an extension tool with `prepare_loadout` is
+     bound with the ordinary presentation; it still refuses beside
+     `tool_search` with tools to load and beside durable code mode, and
+     an SDK caller's tool as before (DE44zb limits 1–3).*
 
 - *Review round 1 (`gpt-6.2-sol` high, base 1ebb6eeb): 3 Critical, 1
   Warning, all accepted.* Repairs, each with a test in
@@ -4613,3 +4625,228 @@ name limit 4.
    deferred tools (DE44y), renderers and `/mcp`'s status and usage in
    print, JSON and line mode (DE44za) are no longer blockers, nor is
    anything the lists after DE44x and DE44z name in item 2.
+
+**DE44zb — tools that present the loadout and code mode `only` on the
+ordinary durable routes.** Lift the tool-side remainder of the DE44h
+blocker "unbound extension parts": extension tools with `prepare_loadout`
+(DE44y limit 5) and code mode under DE38c1 limits 1–2 (`codemode.mode:
+"only"`, a `--tools` pattern that keeps `codemode` without naming it, an
+extension's code-mode tool the built-in `tool_search` could load) on
+print, JSON, the SDK, RPC, the terminal and line mode, with the ordinary
+loop's meaning and as Pi durable 1.5.0 (f9a26365) narrows what the model
+is offered (`modelTools`). What cannot be proven equal still refuses by
+name before any store write. Memory, SQLite and reopened SQLite; SIGKILL
+mid-run recovers without a second side effect.
+
+*Status (2026-12-12): DE44zb implemented; DE44y limit 5 narrowed (limits
+1–3), DE38c1 limits 1–2 resolved.* [The ordinary tool catalog](../durable-tools.md#the-ordinary-tool-catalog-de44l)
+Tests: `tests/durable/test_ordinary_loadout.py` (an extension `present`
+whose `prepare_loadout` redescribes `read` and itself and hides `greet`
+and `bash`: the durable SDK on Memory declares what the ordinary SDK
+declares, names, descriptions and schemas, with the same system prompt
+(the hidden tools out of the tool list and rules), and `present`'s call
+of the hidden `greet` returns the ordinary text, `greet` running once
+per session; print on SQLite and Memory offers the presented
+declarations, stores the hidden tools in the catalog, a reopen sends the
+same declarations and runs nothing again, and a changed presentation is
+taken at the next run boundary (DE44p) in the same store; a failing
+`prepare_loadout` changes nothing and shows the ordinary warning once; a
+presenter beside `tool_search` with tools to load and beside durable
+code mode refuses `reaching_tools` naming it before any file; a SIGKILL
+after the hidden `greet`'s receipt while `present` runs, recovered by
+JSON in another process and reopened twice by independent owners, with
+`greet` counted once and every request of the recovered store declaring
+the presented catalog; `codemode.mode: "only"` on print (SQLite and
+Memory, the real guest) offers only `codemode`, a script calls the
+hidden `greet` once, the store binds `read` and `greet` and a reopen
+offers the same; the durable SDK under `CodemodeOptions(mode="only")`
+declares what the ordinary SDK declares (`codemode` alone) with the same
+`<tools>` and `<rules>` blocks; `--tools '*'` installs durable code mode
+after the host's probe; an extension's code-mode tool `hid` under
+`--tools +tool_search` is loaded by the durable `tool_search` and runs
+once, on SQLite and Memory; review round 1 added six, round 2 four, round 3 two). All 13 tests of
+the first commit fail on the base commit (the two code-mode refusal tests of `test_durable_codemode_host.py`
+and DE44y's `test_a_presenting_tool_still_refuses_by_name` are removed;
+`test_ordinary_extension_catalog.py`'s
+`test_the_selection_never_probes_code_mode` now expects the host's one
+probe for `*`). Worker decisions (DE44zb):
+
+- *The loadout is presented at the binding.* The ordinary selection
+  (`ordinary_catalog._ordinary_selection`) already builds the ordinary
+  capability composition over the same ports; it now also reads the
+  ordinary presentation from it (`NativeToolCapabilitySnapshot.definitions()`
+  and `hidden_declarations()`: every declared extension tool's
+  `prepare_loadout` with the ordinary `ToolLoadout`, merged in declaration
+  order, a failure reported once with the ordinary warning and changing
+  nothing). A declared tool whose presented description differs is bound
+  with that description (`tool_adapters.presented_registration`: the same
+  port, implementation and revision, the port's own declaration still
+  what `ctx.tools` lists, as in the ordinary `ctx.tools`); the selected
+  built-in registrations get the same, so the product catalog and the
+  registry agree. The presented declarations are the store's catalog
+  (the header's `advertised` declarations), so a recovered run keeps the
+  catalog it was bound with and a presentation that changes between
+  opens is a changed declaration taken at the next run boundary (DE44p).
+  The ordinary loop presents once per capability value; the binding
+  presents once per open, which is the same while the declared tools
+  cannot change within the open (limits 1, 4). Pi durable has no
+  `prepareLoadout`; what it changes maps onto a registry tool's
+  declaration and Pi durable's `modelTools`.
+- *A hidden declaration is a tool only tools call.* The ordinary request
+  leaves a hidden declaration out while the tool stays active and
+  callable from other tools, and a model call of it is answered as an
+  unknown tool; the binding gives it `callers=("tools",)` (Pi durable's
+  `modelTools` narrowing), so the model is not offered it and a tool's
+  `ctx.execute_tool` (or a script) still calls it as a keyed nested call.
+  A hidden tool only the model may call is unreachable in both and not
+  bound. The ordinary system prompt lists the tools requests declare, so
+  the catalog's prompt ports (`OrdinaryCatalog.declared`) leave the hidden
+  ones out (`HostAgent.hidden`). The registry declaration of a presenting
+  extension tool leaves `prepare_loadout` out, as it leaves the reach out
+  (DE44y), so the tool runs; the explicit hosts keep such a tool bound
+  but unsupported.
+- *Code mode `only` is Pi durable's `modelTools: [codemode]`.* Pi durable
+  has no mode; its README offers the model only `codemode` by narrowing
+  `modelTools`, the other tools staying callable by scripts. The
+  selection computes the ordinary `only` loadout's hidden declarations
+  (`CodemodeLoadout(mode="only")` over the ordinary `ToolLoadout`: the
+  declared `direct` tools scripts can call) and the host hides them once
+  the `codemode` unit is installed (after the runtime probe; without it
+  the ordinary session registers no code mode and hides nothing). The
+  durable `codemode` tool keeps Pi durable's description and section,
+  which lists every tool scripts can call in either mode (DE38c1).
+- *Patterns.* A `--tools` allowlist keeps `codemode` when it matches it
+  (`options.allows`), as the ordinary refresh decides; DE44l did not bind
+  it because the selection runs no probe, and since DE38c1 the host
+  probes before it installs the unit, so `*` installs code mode exactly
+  where the ordinary session registers it after its probe.
+- *An extension's code-mode tool `tool_search` could load* is bound
+  deferred, as DE38c1 binds such an MCP tool (the same registration,
+  callable by the model once loaded and by scripts), so the durable
+  `tool_search` finds and loads it as the ordinary one does.
+- *Limits (documented, not handled).*
+  1. A presenter beside `tool_search` with tools to load refuses
+     `reaching_tools` naming it: the ordinary loop presents the loadout
+     again when a load changes the declared tools within a run, the
+     binding presents once per open.
+  2. A presenter beside durable code mode refuses `reaching_tools`: the
+     ordinary loadout merges the built-in `codemode`'s presentation (in
+     mode `on` every scriptable declared tool's description gains its
+     `Codemode: ...` line), which durable code mode, Pi durable's, does
+     not make.
+  3. An SDK caller's own tool with `prepare_loadout` or `reaches_tools`
+     still refuses `reaching_tools` when the selection declares it (DE44y
+     limit 5): the caller's registration runs unchanged.
+  4. Within one open the presentation does not change: the declared
+     tools change only at the next open (no `ctx.set_active_tools()`,
+     DE44y limit 3; a server's new tools at the next open, DE44y limit
+     2), where the ordinary loop presents again.
+  5. A migrated branch whose transcript declares a tool the presentation
+     hides: the ordinary transcript records hidden declarations as
+     declared, the binding offers the tool to tools only, so `migrate
+     stage` treats that declaration as one the catalog does not offer
+     (`imported_tools`, DE44r).
+  6. Code mode `only`: the coding agent's `codemode` description lists
+     the scriptable tools inline, the durable one in its `codemode`
+     section (the DE38c1 description difference, unchanged).
+  7. A presentation that changes between a kill and its recovery: the
+     recovered run follows DE44p (a tool whose presented declaration
+     changed is not offered for the rest of that run; a changed hidden
+     set, like an exposure change, applies at once and is not detected);
+     the next run takes the new presentation. The presentation is not
+     stored apart from the catalog's declarations (review round 1,
+     disputed: the same rule as any declaration or exposure change).
+  8. A presented description over 4 KiB is declared as the ordinary
+     loadout declares it, a foreign schema copy. *Resolved in review
+     round 2: arguments are checked in the registered schema mode
+     (`_PinnedPort.checked_mode`), as the ordinary loop checks them.*
+  9. Under `codemode.mode: "only"` a hidden `direct` tool the installed
+     durable script table does not reach refuses `codemode` (review
+     round 3: read from the bound registry, as `codemode_journal._declared`
+     keeps the first tool of each name and identifier and no internal
+     `pi_codemode__` tool): a name with that prefix, and the later of two
+     tools sharing a script identifier (`class_` and `class`; the
+     ordinary scripts call both).
+  10. Two callable tools that share a script identifier where the later
+      one is not hidden (a deferred `class` after a direct `class_`): the
+      durable script table keeps the first, the ordinary scripts reach
+      both by name. That is durable code mode's table in mode `on` too
+      (DE38c1, unchanged by this slice), so it is not refused (review
+      round 4, disputed).
+
+- *Review round 1 (`gpt-6.2-sol` high, base 12f4a3ed): 6 Critical, 2
+  Warnings; 7 accepted, 1 disputed.* Repairs, each with a test in
+  `test_ordinary_loadout.py` failing on the round-1 commit: (1) a
+  presented description over 4 KiB exited with status 2; it is declared
+  as the ordinary foreign copy (limit 8). (2) A deferred presenter
+  `tool_search` could load bypassed the refusal; presenters among the
+  loadable tools refuse too. (3) The built-in `tool_search` was installed
+  without the presentation; it is presented (and, hidden, not bound).
+  (4) A model-only presenter hiding itself and a built-in left no agent,
+  so the hidden built-in was offered; a hidden tool binds the agent.
+  (5) Under `only` a direct tool with the internal prefix became
+  unreachable; it refuses `codemode` (limit 9). (6) An SDK caller's
+  presenter ran inside the selection before its refusal; the selection
+  sees caller ports without `prepare_loadout`. (7) The DE38c1 row of
+  `durable-plan.md` said `only` refuses. Disputed: a presentation that
+  changes between a kill and its recovery (limit 7).
+- *Review round 2 (`gpt-6.2-sol` high, base: round 1's recorded
+  baseline): 4 Critical, 2 Warnings, all accepted.* Repairs, each with a
+  test in `test_ordinary_loadout.py` failing on the round-1 repair
+  commit: (1) the oversized foreign copy also loosened the argument
+  check of a strict tool; the pinned port keeps the registered mode for
+  the check. (2) A falsy but callable caller `prepare_loadout` slipped
+  past the strip; presence is checked with `is not None`. (3) Scripts'
+  identifier collisions under `only` refuse `codemode` (limit 9). (4) A
+  hidden SDK caller's `model-only` tool became callable by tools; it is
+  left unbound, as unreachable as in the ordinary loop. (5, 6) The guide
+  and release note describe recovery under a changed presentation and
+  the `only` refusal.
+- *Review round 3 (`gpt-6.2-sol` high, base: round 2's recorded
+  baseline): 1 Critical, 2 Warnings, all accepted; simpler design.* (1)
+  An SDK caller's `model-only` tool was bound callable by tools, so under
+  `only` it could take a script identifier from the direct tool the
+  ordinary scripts reach; the binding gives a `model-only` built-in or
+  SDK registration `callers=("model",)`, as the ordinary loop never lets
+  tools call it (test failing on the round-2 repair commit). (2) The
+  collision check predicted durable reachability from the ordinary
+  callable set and counted internal tools; it is replaced by an exact
+  check over the bound registry (limit 9; the reviewer's scenario did not
+  reproduce, `test_an_internal_tool_does_not_collide_with_a_scripted_one`
+  covers it). (3) The guide and release note say a hidden `model-only`
+  tool is unreachable.
+- *Review round 4 (`gpt-6.2-sol` high, base: round 3's recorded
+  baseline): 1 Critical disputed, 1 Warning accepted.* Disputed: a later
+  non-hidden tool sharing a script identifier is dropped from the durable
+  script table; that is DE38c1's table in either mode, not changed here
+  (limit 10), and the finding follows from round 2's repair (the stop
+  signal for self-inflicted churn). Accepted: the internal-collision test
+  used a name extensions reject, so it registered neither tool; it now
+  uses `pi_codemode_écustom` and checks both are bound. No behaviour
+  finding remains: the review loop ends here.
+
+*DE44h blockers after DE44zb:*
+
+1. The unbound extension parts (DE44l limit 4): the hook events, providers,
+   renderers, messages and `/mcp` the list after DE44y and DE44z names
+   (DE44za's), and a tool with `prepare_loadout` beside `tool_search`
+   with tools to load or beside durable code mode, or an SDK caller's
+   own (DE44zb limits 1–3).
+2. Code mode under `codemode.mode: "only"` and a `--tools` pattern that
+   keeps `codemode` (DE38c1 limits 1–2), an extension's code-mode tool
+   `tool_search` could load and extension tools with `prepare_loadout`
+   are no longer a blocker (DE44zb), nor is anything the lists after
+   DE44x, DE44y and DE44z name in item 2.
+
+*DE44h blockers after DE44za and DE44zb:*
+
+1. The unbound extension parts (DE44l limit 4): `before_agent_start` and
+   `mcp_servers_change` hooks (DE44za item 2), `before_provider_request`
+   and `before_provider_headers` hooks (DE44za item 3), extension
+   providers (DE44za limit 1) and messages (DE44za limit 2), `/mcp` in
+   the editor, RPC and the SDK and its changing forms (DE44za limit 5),
+   and a tool with `prepare_loadout` beside `tool_search` with tools to
+   load or beside durable code mode, or an SDK caller's own (DE44zb
+   limits 1–3).
+2. Everything the lists after DE44y, DE44z, DE44za and DE44zb name in
+   item 2 is no longer a blocker.

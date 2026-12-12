@@ -504,8 +504,10 @@ an MCP server with `codemode` tools while `autoEnableCodemode` is on), the
 durable hosts for such a server. The tool's description then names the
 `models` functions; the two hidden tools behind `classify` and
 `generate_images` appear in no listing. Without the runtime nothing is
-installed (`pipy: codemode unavailable: ...`), and `codemode.mode: "only"`
-is refused. See [durable code mode in the hosts](durable-tools.md#durable-code-mode-in-the-hosts-de38c1).
+installed (`pipy: codemode unavailable: ...`). Under `codemode.mode:
+"only"` the model is offered `codemode` and the tools scripts cannot
+call; the `direct` tools scripts call stay callable from scripts only
+(DE44zb). See [durable code mode in the hosts](durable-tools.md#durable-code-mode-in-the-hosts-de38c1).
 Their behaviour is pinned against Pi durable 1.5.0's own cases, with
 every difference declared (see
 [the pinned comparison](durable-tools.md#the-pinned-codemode-models-comparison-de38c2));

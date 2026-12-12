@@ -296,14 +296,14 @@ explicit `--input-runtime` is checked as at ordinary startup.
 What the binding cannot keep refuses by name with status 2 before any
 session write or provider call (`… is not supported by a durable ordinary
 session yet; …`): `tools` (a store `pipy durable start` created with tools, which has no
-ordinary tool stops), `codemode` (under `codemode.mode:
-"only"`, or for an extension's code-mode tools the built-in
-`tool_search` could load; durable code mode is installed otherwise, see
-[Durable tools](durable-tools.md#durable-code-mode-in-the-hosts-de38c1)),
-`reaching_tools` (an extension tool that presents other tools,
-`prepare_loadout`; MCP resource tools, an extension tool with
+ordinary tool stops), `reaching_tools` (an extension tool that presents
+other tools, `prepare_loadout`, beside `tool_search` with tools to load
+or beside durable code mode; it is presented as in the ordinary session
+otherwise since DE44zb, and MCP resource tools, an extension tool with
 `reaches_tools` and a deferred tool the selection names are bound since
-DE44y),
+DE44y; durable code mode, `codemode.mode: "only"` included, is installed
+where the ordinary session registers code mode, see
+[Durable tools](durable-tools.md#durable-code-mode-in-the-hosts-de38c1)),
 `extension_hooks` (an activated extension that
 registers `before_agent_start`, `before_provider_request`,
 `before_provider_headers` or `mcp_servers_change` hooks; every other

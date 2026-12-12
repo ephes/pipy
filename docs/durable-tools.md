@@ -348,8 +348,9 @@ declaration is the port's with `direct` exposure, because who may call it is
 now its `callers` and `deferred`. A tool that reaches other tools
 (`reaches_tools`, `prepare_loadout`) stays unsupported, as before, except
 on the ordinary routes, which run an extension tool that declares
-`reaches_tools` (`extension_tool(..., reaching=True)` leaves the reach out
-of the registry declaration; DE44y). `mcp_resource_tool(port)` maps an MCP
+`reaches_tools` or `prepare_loadout` (`extension_tool(..., reaching=True)`
+leaves both out of the registry declaration; DE44y, DE44zb: the binding
+applies the ordinary loadout, `presented_registration`). `mcp_resource_tool(port)` maps an MCP
 resource tool (implementation `mcp-resources.<tool>`; the ordinary routes
 only).
 
@@ -830,9 +831,8 @@ they stay unreachable, as in the ordinary session, and are not bound,
 unless `tool_search` could load them (a deferred server beside them, or
 `--tools tool_search`): the ordinary search loads code-mode tools too, so
 the binding offers those MCP tools to the durable `tool_search` as
-deferred tools (scripts still call them); an extension's code-mode tool
-the search could load still refuses `codemode` naming it (exclude it
-with `--exclude-tools`). The MCP resource tools (`list_mcp_resources`,
+deferred tools (scripts still call them), an extension's code-mode tool
+too (DE44zb). The MCP resource tools (`list_mcp_resources`,
 `list_mcp_resource_templates`, `read_mcp_resource`) are registry tools of
 `pipy.mcp` with the exposure the ordinary session gives them (the widest
 of the servers with resources; implementation `mcp-resources.<tool>`),
@@ -847,7 +847,29 @@ admission, and the code-mode and deferred tools the filters keep are bound
 for it (callable by tools, not offered to the model), so `ctx.tools`
 lists what it lists in the ordinary session, each tool with its own
 declaration as captured at the open (exposure, namespace, annotations,
-output schema, reach; on the explicit hosts too, DE44y). With any extension or MCP tool the selected built-in tools are
+output schema, reach; on the explicit hosts too, DE44y). An extension
+tool with `prepare_loadout` presents the loadout as in the ordinary
+session (DE44zb): the binding runs the ordinary loadout over the ordinary
+selection, so each declared tool carries the description the ordinary
+request carries, and a declaration it hides is bound callable by tools
+only (not offered to the model, still reached by `ctx.execute_tool` and
+scripts, as Pi durable's `modelTools` narrows the offer; a hidden
+`model-only` tool is unreachable, as in the ordinary loop) and left out
+of the system prompt's tool list and rules. An SDK caller's `model-only`
+tool is callable by the model only (not by other tools or scripts). A
+failing `prepare_loadout`
+changes nothing and shows the ordinary warning once. The presented
+declarations are the store's catalog: a reopen and a recovered run send
+them, and a presented description that changes between opens is taken
+at the next run boundary (a recovered run does not offer a tool whose
+presented description changed until then, as for any changed
+declaration; a changed hidden set applies at once, as an exposure
+change does). Under `codemode.mode: "only"` the `direct` tools
+scripts can call are bound the same way once durable code mode is
+installed, so the model is offered `codemode` and the tools scripts
+cannot call; a hidden tool durable scripts could not reach (a name with
+the `pi_codemode__` prefix, or one whose script identifier another tool
+shares) refuses `codemode` naming it. With any extension or MCP tool the selected built-in tools are
 registry tools of a first `pipy.builtin` extension, which also carries the
 ordinary system prompt as prompt sections named as the ordinary loop names
 them (`preamble`, `tools`, `rules`, ..., `cwd`; DE44r), so the agent's
@@ -929,16 +951,17 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   with the agent's first row);
   a tool result is exported without its structured content, which Pi
   leaves out of the message it stores.
-- **Refused by name before any write:** code mode under `codemode.mode`
-  `"only"` (`codemode`), an activated
+- **Refused by name before any write:** an activated
   extension that registers hooks for an event the durable routes do not
   run (`extension_hooks`: `before_agent_start`, `before_provider_request`,
   `before_provider_headers`, `mcp_servers_change`;
   every other event runs since DE44v and DE44z, see [ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v)), an extension
   named `pipy.builtin`, `pipy.mcp` or `tool-search` (also without tools),
-  an extension tool that presents other tools
-  (`reaching_tools`: `prepare_loadout`, unless the filters drop it; one
-  that only declares `reaches_tools` runs since DE44y), an unknown extension flag (status
+  an extension tool that presents other tools beside `tool_search` with
+  tools to load or beside durable code mode (`reaching_tools`: the
+  ordinary loop presents again after a load, and merges the built-in
+  `codemode`'s presentation, which durable code mode does not make;
+  presented since DE44zb otherwise), an unknown extension flag (status
   2, as the ordinary command), and in the SDK `tool_search=True` and
   `codemode` (`settings` is bound since DE44m).
 - **Limits.** Extension commands run since DE44v (`/mcp` still refuses
@@ -955,7 +978,10 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   `ctx.get_all_tools()` is empty and `ctx.set_active_tools()` is not
   available; an extension tool that calls `ctx.execute_tool` without
   declaring `reaches_tools` reaches only what the binding binds anyway
-  (DE44y limits 1–4). A session bound with extension or MCP tools forks and clones
+  (DE44y limits 1–4). The loadout is presented once per open (the
+  declared tools do not change within one), and a migrated branch whose
+  transcript declares a tool the presentation hides refuses
+  `imported_tools` (DE44zb limits 4–5). A session bound with extension or MCP tools forks and clones
   with its prompt-section rows since DE44q; a startup `--fork` of a branch
   that carries system messages (from a JSONL tree or a store that copied
   one) refuses `not_supported` when the child would bind an agent
@@ -2043,7 +2069,8 @@ another revision of the `codemode` tool). The MCP servers' namespaces
   deferred tool. The ordinary routes under `PIPY_DURABLE_DEFAULT=1`
   install it where the ordinary session registers its code mode: the
   selection names `codemode` (`--tools`, a `+codemode` modifier,
-  `defaultTools`; a pattern such as `*` does not) or a `codemode` server
+  `defaultTools`, or a pattern such as `*` that matches it, DE44zb) or a
+  `codemode` server
   activates it (`autoEnableCodemode`), the built-in extension is on and
   the filters keep it; the ordinary SDK only with
   `codemode=CodemodeOptions(...)`. With code mode the ordinary routes
@@ -2072,8 +2099,13 @@ another revision of the `codemode` tool). The MCP servers' namespaces
   (`pipy: codemode unavailable: ...`), so the model is offered no
   `codemode` and no script can reach a provider; a runtime that fails
   after the probe ends the script before its first call.
-  `codemode.mode: "only"` refuses `codemode` on the ordinary routes (the
-  durable unit offers the other tools to the model too).
+  Under `codemode.mode: "only"` the ordinary routes offer the model
+  `codemode` and the tools scripts cannot call (DE44zb): the `direct`
+  tools scripts call are bound callable by tools only, as Pi durable's
+  `modelTools: [codemode]`; the tool keeps Pi durable's description and
+  section, which lists them. A tool durable scripts could not reach (the
+  `pi_codemode__` prefix, a script identifier another tool shares)
+  refuses `codemode` naming it.
 - **Hidden.** The two internal tools are in no model declaration, not in
   `tools`, `ALL_TOOLS`, `search_tools`, `describe_tool` or the prompt
   section; they are in the store's catalog (implementations

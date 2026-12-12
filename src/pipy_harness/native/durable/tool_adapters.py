@@ -109,7 +109,9 @@ def _registry_tool(
     definition = port.definition
     declared = replace(definition, exposure="direct")
     if reaching:
-        declared = replace(declared, reaches_tools=None)
+        # The ordinary routes present the loadout at the binding (DE44zb,
+        # :func:`presented_tool`), so the declaration keeps neither.
+        declared = replace(declared, reaches_tools=None, prepare_loadout=None)
     shown = _RegistryPort(port, declared, definition)
     registration = ToolRegistration(
         shown,
@@ -181,6 +183,35 @@ def mcp_resource_tool(
     )
 
 
+def presented_registration(
+    registration: ToolRegistration, description: str
+) -> ToolRegistration:
+    """``registration`` declared with the ``description`` the ordinary
+    loadout gives it (DE44zb, Pi ``prepareLoadout``): the same
+    implementation, revision and port, its own declaration still what
+    ``ctx.tools`` lists."""
+    port = registration.port
+    if type(port) is _RegistryPort:
+        inner, source = port.port, port.source_definition
+    else:
+        inner, source = port, port.definition
+    # The ordinary declared copy: over the strict 4 KiB cap a foreign
+    # schema (``tool_capabilities._redescribed``).
+    from pipy_harness.native.tool_capabilities import _redescribed
+
+    shown = _RegistryPort(inner, _redescribed(port.definition, description), source)
+    return replace(registration, port=shown)
+
+
+def presented_tool(tool: DurableTool, description: str) -> DurableTool:
+    """The registry ``tool`` with :func:`presented_registration`."""
+    return executable_tool(
+        presented_registration(tool.registration, description),
+        callers=tool.callers,
+        deferred=tool.deferred,
+    )
+
+
 def extension_tool(
     registered: RegisteredTool,
     port: ToolPort,
@@ -201,8 +232,11 @@ def extension_tool(
     the reach itself is the ordinary session's wait for servers still
     connecting, which a durable host does not have (it binds the servers
     that connected at its open), so the registry declaration leaves it
-    out. Without it, as on the explicit hosts, such a tool is bound but
-    not supported (its calls are blocked ``incompatible``)."""
+    out. So does it leave out ``prepare_loadout`` (DE44zb): the ordinary
+    routes apply the ordinary loadout when they bind the catalog
+    (:func:`presented_tool`). Without it, as on the explicit hosts, such a
+    tool is bound but not supported (its calls are blocked
+    ``incompatible``)."""
     tool = registered.tool
     if port.definition.name != tool.name:
         raise ValueError(

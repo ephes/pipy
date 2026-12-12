@@ -512,18 +512,6 @@ def test_print_keeps_each_reached_call(root, monkeypatch, flags):
     assert greeted(root) == [{"x": 3}] and len(server_calls(root)) == 1
 
 
-def test_a_presenting_tool_still_refuses_by_name(root, monkeypatch):
-    """``prepare_loadout`` changes what the model sees while the tool is
-    declared, which the durable agent does not plan: refused by name."""
-    monkeypatch.setenv(ENV, "1")
-    _extension(root, "mine", _tool("present", ", prepare_loadout=lambda l: None"))
-    wire = use_wire(root, monkeypatch, ())
-    code, streams = run(monkeypatch, root, "-p", "hi")
-    assert code == 2 and "reaching_tools is not supported" in streams.stderr
-    assert "present" in streams.stderr
-    assert session_files(root) == [] and wire.calls == []
-
-
 def tool_tasks(store: Path) -> list[dict]:
     """The store's ``pi.tool`` tasks: the call's tool name, whether a tool
     made it, and its status."""
