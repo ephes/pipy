@@ -32,7 +32,11 @@ from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
-from .agent.messages import AgentSystemMessage, AgentUserMessage
+from .agent.messages import (
+    AgentSystemMessage,
+    AgentToolDeclaration,
+    AgentUserMessage,
+)
 from .agent.request import AgentProviderRequestSnapshot
 from .durable.canonical_codec import decode_canonical, encode_canonical
 from .durable.context import ContextBounds, ContextView, derive_context
@@ -56,7 +60,8 @@ from .session_discovery import SessionCandidate, create_session_store, new_store
 from .session_selection import Selection
 
 Tree = dict[str, Any]
-Expect = Callable[[ProviderRequest], ProviderRequest]
+# The parent's request under an authority and its historical declarations.
+Expect = Callable[[ProviderRequest, tuple[AgentToolDeclaration, ...]], ProviderRequest]
 
 
 @dataclass(frozen=True)
@@ -71,6 +76,9 @@ class Branch:
     summary: str | None = None
     # The parent's request for one more input under a request template.
     expect: Expect | None = field(default=None, compare=False)
+    # Whether the parent runs with an agent, which adopts the branch's
+    # system messages (DE44r): the proofs use its authority.
+    agent: bool = False
 
     def rows(self) -> list[Tree]:
         rows: list[Tree] = [
@@ -100,15 +108,26 @@ class Branch:
         from .legacy_seed import same_request
 
         assert isinstance(template, AgentProviderRequestSnapshot)
+        request = template.request
+        historical: tuple[AgentToolDeclaration, ...] = ()
+        if self.agent:
+            from .legacy_seed import adopted
+
+            system = [
+                message
+                for message in map(decode_canonical, self.messages)
+                if type(message) is AgentSystemMessage
+            ]
+            request, historical = adopted(request, system)
         records = [
             EntryRecord({**row, "id": index, "conversationId": cid})
             for index, row in enumerate(rows, 1)
         ]
         records.append(_probe(cid, len(records)))
         try:
-            child = context_request(template.request, tuple(records))
+            child = context_request(request, tuple(records), historical=historical)
             same = self.expect is None or same_request(
-                child, self.expect(template.request)
+                child, self.expect(request, historical)
             )
         except GenerationError:
             same = False
@@ -142,7 +161,12 @@ def _derive(records: list[EntryRecord], rounds: dict[int, list[int]]) -> Context
     return derive_context(ContextBounds(head, records[-1].id), scanned, rounds)
 
 
-def read_branch(storage: Storage, value: dict[str, Any], at: int | None) -> Branch:
+def read_branch(
+    storage: Storage, value: dict[str, Any], at: int | None, *, agent: bool = False
+) -> Branch:
+    """The parent's context at ``at`` (``None``: its leaf); ``agent`` when
+    the parent runs with one (DE44r: its seed adopts the imported
+    declarations, and the child binds the agent as well)."""
     cid = value["conversation"]
     inbox = peek_document(storage, INBOX, cid)
     if (inbox and inbox["value"]["items"]) or any(
@@ -156,7 +180,7 @@ def read_branch(storage: Storage, value: dict[str, Any], at: int | None) -> Bran
         from .legacy_seed import SeedRefused, legacy_seed
 
         try:
-            draft = legacy_seed(storage, value)
+            draft = legacy_seed(storage, value, agent=agent)
         except SeedRefused:
             raise DurableProductError("not_supported") from None
         tail = records[-1].id if records else 0
@@ -179,16 +203,27 @@ def read_branch(storage: Storage, value: dict[str, Any], at: int | None) -> Bran
         stored(storage),
         suffix[2:] or None,
         partial(_context_request, records=(*records, probe), rounds=rounds),
+        agent,
     )
 
 
 def _context_request(
     request: ProviderRequest,
+    historical: tuple[AgentToolDeclaration, ...],
     *,
     records: tuple[EntryRecord, ...],
     rounds: dict[int, list[int]],
 ) -> ProviderRequest:
-    return context_request(request, records, rounds)
+    return context_request(request, records, rounds, historical)
+
+
+def _ordinary(
+    context: Any, request: ProviderRequest, _historical: object
+) -> ProviderRequest:
+    """What the ordinary loop sends on a JSONL source for one more input."""
+    from .legacy_seed import PROBE, ordinary_request
+
+    return ordinary_request(context, PROBE, request)
 
 
 def fork_points(storage: Storage, cid: int) -> list[tuple[int, int | None, str]]:
@@ -223,13 +258,7 @@ def _snapshot(source: SessionCandidate) -> Branch:
                 return read_branch(viewer._storage, value, None)
 
             return viewer._stable(read)  # type: ignore[no-any-return]
-    from .legacy_seed import (
-        PROBE,
-        SeedRefused,
-        _strict_tree,
-        ordinary_request,
-        tree_context,
-    )
+    from .legacy_seed import SeedRefused, _strict_tree, tree_context
     from .session_migration import read_locked_source
     from .session_routes import admit_legacy_writer
     from .session_writer_fence import claim_identity
@@ -249,7 +278,7 @@ def _snapshot(source: SessionCandidate) -> Branch:
             tree.name,
             tuple(models),
             summary=context.prior_summary,
-            expect=partial(ordinary_request, context, PROBE),
+            expect=partial(_ordinary, context),
         )
 
 

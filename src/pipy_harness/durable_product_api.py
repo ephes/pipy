@@ -3509,16 +3509,22 @@ async def _open_session(
 def _system_rows(storage: Storage, value: Tree) -> bool:
     """Whether the bound conversation's history has ``pi.system`` entries
     (an agent's prompt sections and tool declarations) or imported system
-    messages, which an agent adopts without writing one (DE44r)."""
+    messages, which an agent adopts without writing one (DE44r). A child's
+    copied system messages (DE44q) count as its parent's did: the child
+    binds the agent its parent binds, so it sends the parent's request."""
     from .native.agent.messages import AgentSystemMessage
+    from .native.durable.canonical_codec import decode_canonical
     from .native.durable.context import SYSTEM_KIND
+    from .native.durable.legacy_import import CHILD_KIND
     from .native.legacy_seed import SeedRefused, imported_transcript, seed_draft
 
-    if any(
-        record.to_tree()["kind"] == SYSTEM_KIND
-        for record in entries(storage, value["conversation"]).values()
-    ):
-        return True
+    for record in entries(storage, value["conversation"]).values():
+        row = cast(Tree, record.to_tree())
+        if row["kind"] == SYSTEM_KIND or (
+            row["kind"] == CHILD_KIND
+            and type(decode_canonical(row["model"][0])) is AgentSystemMessage
+        ):
+            return True
 
     def draft() -> Tree | None:
         try:

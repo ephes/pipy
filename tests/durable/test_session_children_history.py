@@ -21,6 +21,7 @@ import os
 import signal
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -186,6 +187,69 @@ def test_children_of_a_migrated_store_carry_its_imported_history(tmp_path):
     # The imported compaction summary rides the system prompt.
     assert sent(child_wire)[0]["role"] == "system"
     assert "checkpoint cut" in sent(child_wire)[0]["content"]
+
+
+@pytest.mark.parametrize("seeded", [False, True], ids=["draft", "seed_entry"])
+def test_a_clone_of_an_agent_adopting_store_sends_the_ordinary_loop_s_request(
+    tmp_path, monkeypatch, seeded
+):
+    """The DE41 tree's imported system message (no sections) and its
+    compaction summary: the migrated store continues with the ordinary
+    binding's agent (DE44r), whose first request is the one the ordinary
+    loop sends on the same tree (the imported prompt, the agent's sections,
+    the summary). A clone binds the agent as well and sends the same
+    request, before the seed is written and after."""
+    from test_legacy_staging import legacy_source, stage
+    from test_migrated_system_state import wire_view
+    from test_ordinary_sdk import Recording, record_requests
+
+    from pipy_harness.native.session_migration import (
+        activate_staged_session,
+        validate_staged_session,
+    )
+
+    source, workspace = legacy_source(tmp_path)
+    oracle = tmp_path / "oracle" / source.name
+    oracle.parent.mkdir()
+    oracle.write_bytes(source.read_bytes())
+    ordinary = Recording()
+    with sdk.open_product_session(
+        workspace=workspace, session_path=oracle, provider=ordinary, tools={}
+    ) as session:
+        session.submit("next")
+    (expected,) = ordinary.requests
+    assert expected.system_prompt.startswith("saved prompt\n\nYou are an expert")
+    assert expected.system_prompt.endswith("\n\ncheckpoint cut")
+
+    staged = stage(tmp_path, source, workspace)
+    validate_staged_session(source, staged.path, workspace=workspace)
+    activate_staged_session(source, staged.path, workspace=workspace)
+    seen = record_requests(monkeypatch)
+
+    def lifetime(path):
+        return sdk.open_product_session(
+            workspace=workspace,
+            session_path=path,
+            provider=profile(tmp_path, Wire()),
+            tools={},
+        )
+
+    if seeded:
+        with lifetime(source) as session:
+            session.submit("first")
+    with lifetime(source) as session:
+        child = session.clone()
+        assert child.refusal is None
+    with lifetime(source) as session:
+        session.submit("next")
+    parent = seen[-1]
+    if not seeded:
+        assert wire_view(parent) == wire_view(expected)
+    with lifetime(child.active.session_path) as session:
+        session.submit("next")
+    # The same request, but for the session (Pi's prompt-cache affinity).
+    assert replace(seen[-1], session_id=None) == replace(parent, session_id=None)
+    assert any(anchor.message.sections for anchor in parent.system_messages)
 
 
 def test_a_startup_fork_of_a_tree_with_compaction_and_a_label(tmp_path):

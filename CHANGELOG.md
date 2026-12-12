@@ -3145,6 +3145,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- A durable fork or clone of a migrated session whose imported history
+  carries system messages now binds the agent its parent binds (DE44q
+  with DE44r): without extension or MCP tools the child sent the
+  imported prompt without the ordinary sections the parent's agent adds,
+  so its first request differed from the parent's (and from the ordinary
+  loop's on the same tree). A clone of such a store before its first
+  run, whose branch lacks a declaration the agent adds, no longer
+  refuses `not_supported`.
 - A durable codemode call row of a call that resolved with an error
   result's value (a paid call's provider-declared failure) no longer
   reads "Tool pi_codemode__models_classify failed": as Pi's `finishRow`,

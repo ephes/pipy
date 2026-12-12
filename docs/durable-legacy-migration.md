@@ -584,7 +584,16 @@ imported state:
   with the agent when the history holds imported system messages (also
   after an adopting run that wrote no `pi.system` row, or before the
   seed), so the agent removes the declarations the workspace no longer
-  offers, as the ordinary loop does.
+  offers, as the ordinary loop does. That holds for an imported system
+  message without sections as well (a compaction checkpoint's saved
+  prompt, as in the DE41 fixture): the agent's first request is the
+  ordinary loop's on the same tree, the imported prompt followed by the
+  ordinary sections and the imported compaction summary.
+- A fork or clone of such a store binds the agent its parent binds: its
+  copied system messages count as the parent's imported ones, and its
+  proof uses the parent's adopted authority, so the child sends the
+  parent's request before the seed is written and after
+  ([children](durable-session-selection.md#children-and-picker-edits-de44a2)).
 
 Reverse after extension or MCP use exports the agent's `pi.system` rows
 as native system messages where their entries stand, and the export
@@ -624,7 +633,12 @@ and SQLite exports alike; SIGKILL before and after the stage publish and
 before the activation's route rename leaves the tree selected, after
 that rename the store; SIGKILL after the export rename or before the
 reverse route rename leaves the store selected and a repeated reverse
-completes) and `test_adoption_rehearsal.py` (its migrated branch was
+completes; a clone of a store whose branch lacks a declaration the agent
+adds, before and after the seed),
+`test_session_children_history.py` (the DE41 tree's sectionless system
+message and compaction summary without extension or MCP tools: the first
+request is the ordinary loop's, and a clone sends it too, before and
+after the seed) and `test_adoption_rehearsal.py` (its migrated branch was
 written before system messages, so with extension and MCP tools its
 reverse still refuses, limit 3).
 

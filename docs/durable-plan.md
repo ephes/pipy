@@ -393,7 +393,8 @@ ordinary RPC answers `get_tree` and `get_entries` in Pi's shape.
 DE44r: a branch with the ordinary loop's prompt sections and tool
 declarations stages with extension and MCP tools; the agent's sections
 carry the ordinary names, so it adopts the imported state, and reverse
-exports its system rows.
+exports its system rows. A child of such a store binds the agent its
+parent binds and sends the parent's request.
 [Imported system state](durable-legacy-migration.md#imported-system-state-de44r)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.

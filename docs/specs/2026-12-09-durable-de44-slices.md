@@ -2776,7 +2776,11 @@ the updated `get_tree` checks in `test_ordinary_rpc.py` and
 - *Agent preparation.* The proof derives the child's request without
   agent preparation. A child created by its parent's binding binds the
   parent's agent, whose prompt-section rows it copies, so preparation
-  plans the same entries in parent and child. A startup `--fork` whose
+  plans the same entries in parent and child. *Corrected after the DE44r
+  merge (see "DE44q with DE44r" below): without extension or MCP tools
+  the parent's agent is the history agent, which the child binds because
+  its copied system messages count for `_system_rows`; the proof uses the
+  parent's adopted authority.* A startup `--fork` whose
   branch carries system messages (prompt sections, tool declarations;
   from a JSONL tree or from a store) and whose child would bind an agent
   (extension or MCP tools, `tool_search`, `codemode`) refuses `not_supported` before
@@ -2958,6 +2962,62 @@ Worker decisions (DE44r):
      entries) or a model-aware proof. Reverse after a run bound a catalog
      without a tool the history declares or removes refuses too, until a
      run with the tool back (the agent's request hides those).
+
+*DE44q with DE44r (integration fix, 2026-12-12).* After the merge,
+`test_children_of_a_migrated_store_carry_its_imported_history` failed:
+the DE41 tree's imported system message (a compaction checkpoint's saved
+prompt, no sections) makes `_system_rows` true, so the parent continues
+with the ordinary history agent, while its clone, whose copied system
+messages are `CHILD_KIND` rows, did not, and sent the imported prompt and
+summary without the ordinary sections. The parent was right: the
+ordinary loop on the same tree (the ordinary SDK on a copy, the DE44r
+oracle) sends the imported prompt, its pending section patch (the
+ordinary sections) and the compaction summary, which is the parent's
+request (the summary is appended last in both; the failing assertion
+only truncated it); Pi durable 1.5.0 plans sections against a fork's
+context as against its parent's (`planSystemEntries`, the agent is always
+bound). Decisions:
+
+- *A child binds the agent its parent binds.* `_system_rows` also counts
+  a `CHILD_KIND` row holding a system message, so a child of a store that
+  continues with the history agent binds it at every open, as its parent
+  does; with extension or MCP tools both bind the running lifetime's
+  agent, as before. Chosen over storing a binding flag in the child's
+  header: the copied context carries the system state the parent's
+  `_system_rows` saw (a compaction keeps it), and the header format
+  stays unchanged.
+- *The child's proof uses the parent's authority.* `read_branch` proves
+  an unseeded parent's draft with the parent's agent
+  (`legacy_seed(agent=...)`), and both sides of the child's proof take
+  the adopted authority over the copied system messages with the
+  template's declarations as historical (`legacy_seed.adopted`). Before,
+  a clone of an unseeded agent store whose branch lacks a declaration the
+  agent adds (a tool the branch removed and the catalog offers again)
+  refused `not_supported`, though the parent continues.
+- *What the seed proof covers on the agent path.* The proof
+  (`legacy_seed`, `Branch._prove`) compares requests without agent
+  preparation; it shows that the durable context (messages, anchors,
+  summary, authorized declarations) equals the ordinary loop's or the
+  parent's. The agent's own entries are planned on top by the same
+  function of that system state (`plan_system_entries` against the
+  replay, as the ordinary loop's `system_prompt_input` and
+  `declare_tool_changes` against the transcript), so equal contexts with
+  the same agent give equal first requests. The tests check the actual
+  first request against the oracle where sections are added:
+  `test_a_clone_of_an_agent_adopting_store_sends_the_ordinary_loop_s_request`
+  (DE41 tree, history agent; parent equals the ordinary loop, clone
+  equals parent, before and after the seed) and
+  `test_a_clone_adopts_what_its_parent_adopts` in
+  `test_migrated_system_state.py` (extension and MCP agent, a branch that
+  removed `greet`; before and after the seed).
+- *Startup `--fork`.* A child published without an agent whose copied
+  context carries system messages now binds the history agent at its
+  open as well (the ordinary routes pass it), as a store holding those
+  system messages does; before, it replayed them without the agent's
+  sections. Not separately tested against the ordinary loop (the DE44q
+  startup test compares the messages only, its prompts differ by the
+  CLI prompt). DE44q limit 6
+  (an agent-bound startup `--fork` refuses such a branch) is unchanged.
 
 *DE44h blockers after DE44r:*
 

@@ -16,7 +16,7 @@ nothing is written.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
 from typing import Any, cast
 
@@ -176,10 +176,11 @@ def provider_view(
 
 
 def adopted_authority(
-    request: ProviderRequest, context: CodingSessionTreeContext
+    request: ProviderRequest, system: Iterable[AgentSystemMessage]
 ) -> ProviderRequest:
     """An agent-bound store's seed authority (DE44r): ``request``'s tools
-    that the imported branch declares, in its replay order.
+    that the imported branch's ``system`` messages declare, in their
+    replay order.
 
     The agent adopts the imported sections and declarations: its first
     preparation plans its own sections and tools against them (Pi
@@ -189,7 +190,7 @@ def adopted_authority(
     be one of ``request``'s (:func:`unadoptable_tools`)."""
     hidden = {*request.hidden_tool_names, *request.undeclared_tool_names}
     by_name = {tool.name: tool for tool in request.available_tools}
-    declared = current_tools(message for _, message in context.system_anchors)
+    declared = current_tools(system)
     kept = [
         by_name[tool.name]
         for tool in declared
@@ -197,6 +198,21 @@ def adopted_authority(
     ]
     rest = [tool for tool in request.available_tools if tool.name in hidden]
     return replace(request, available_tools=(*kept, *rest))
+
+
+def adopted(
+    request: ProviderRequest, system: Sequence[AgentSystemMessage]
+) -> tuple[ProviderRequest, tuple[AgentToolDeclaration, ...]]:
+    """The authority and the historical declarations an agent-bound run's
+    proof uses over a branch with ``system`` messages (DE44r): the
+    :func:`adopted_authority`, and ``request``'s declarations, which a
+    declaration the branch removed again may be. Without system messages
+    ``request`` and no historical declarations stand."""
+    if not system:
+        return request, ()
+    return adopted_authority(request, system), tuple(
+        map(tool_declaration, request.available_tools)
+    )
 
 
 def unadoptable_tools(
@@ -280,9 +296,10 @@ def legacy_seed(storage: Storage, value: Tree, *, agent: bool = False) -> Tree:
     assert type(template) is AgentProviderRequestSnapshot
     request = template.request
     historical: tuple[AgentToolDeclaration, ...] = ()
-    if agent and context.system_anchors:
-        request = adopted_authority(request, context)
-        historical = tuple(map(tool_declaration, template.request.available_tools))
+    if agent:
+        request, historical = adopted(
+            request, [message for _, message in context.system_anchors]
+        )
     cid = value["conversation"]
     records = (
         EntryRecord({**draft, "id": 1, "conversationId": cid}),
@@ -365,6 +382,7 @@ def canonical_view(request: ProviderRequest) -> Tree:
 __all__ = [
     "PROBE",
     "SeedRefused",
+    "adopted",
     "adopted_authority",
     "canonical_view",
     "imported_transcript",

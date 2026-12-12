@@ -428,6 +428,53 @@ def test_a_tool_the_branch_removed_and_the_catalog_offers_again(root, monkeypatc
     assert wire_view(sent) == wire_view(expected)
 
 
+@pytest.mark.parametrize("seeded", [False, True], ids=["draft", "seed_entry"])
+def test_a_clone_adopts_what_its_parent_adopts(root, monkeypatch, seeded):
+    """The branch of the previous test, whose replay lacks ``greet``: the
+    parent's seed adopts the imported declarations (the agent declares
+    ``greet`` again), so its clone's proof does too, before the seed is
+    written and after, and the clone sends the parent's request."""
+    from dataclasses import replace
+
+    extension = root / "PIPY_CONFIG_HOME" / "extensions" / "greet.py"
+    source = extension.read_text()
+    path = new_tree(root)
+    ordinary_turn(root, path, "hello")
+    extension.unlink()
+    ordinary_turn(root, path, "without")
+    extension.write_text(source)
+    expected, _ = ordinary_request(root, path, "back")
+    assert migrate(root, "stage") == 0
+    assert migrate(root, "activate") == 0
+    if seeded:
+        durable_turn(root, path, "first", monkeypatch)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv(ENV, "1")
+        seen = record_requests(patch)
+
+        def lifetime(session_path: Path) -> sdk.ProductSession:
+            return sdk.open_product_session(
+                workspace=workspace_of(root),
+                session_path=session_path,
+                provider=profile(root, Wire()),
+                mcp=McpOptions(),
+            )
+
+        with lifetime(path) as session:
+            child = session.clone()
+            assert child.refusal is None
+        with lifetime(path) as session:
+            session.submit("back")
+        parent = seen[-1]
+        with lifetime(child.active.session_path) as session:
+            session.submit("back")
+    if not seeded:
+        assert wire_view(parent) == wire_view(expected)
+    assert "greet" in [tool.name for tool in parent.available_tools]
+    assert replace(seen[-1], session_id=None) == replace(parent, session_id=None)
+
+
 def test_reverse_after_tools_were_removed_from_the_store(root, monkeypatch, capsys):
     """An imported declaration a later catalog dropped: the agent's request
     hides it (``project_history``), the native tree would keep it and its
