@@ -210,6 +210,10 @@ class TranscriptComponent:
         self.reasoning_text = ""
         self.tool_output_text = ""
         self.working_text = ""
+        # A durable run's streamed partial (DE44s): ``(kind, text)`` runs
+        # drawn live, never settled into history; the committed answer
+        # replaces them.
+        self.streamed: tuple[tuple[str, str], ...] = ()
         # The retry loader (Pi ``RetryStatusIndicator``) uses a warning spinner.
         self.working_warning = False
         self.thinking_hidden = False
@@ -271,6 +275,7 @@ class TranscriptComponent:
             self.reasoning_text = ""
             self.tool_output_text = ""
             self.working_text = ""
+            self.streamed = ()
             self.pending_tool = None
             self.pending_tool_lines = ()
             self.history_blocks = [*self.history_blocks[:boundary], *replacement]
@@ -312,6 +317,15 @@ class TranscriptComponent:
             if not self.working_text:
                 return
             self.working_text = ""
+        self._repaint()
+
+    def set_streamed(self, blocks: tuple[tuple[str, str], ...]) -> None:
+        """Show a durable run's streamed partial in the live region (DE44s)."""
+
+        with self._paint_lock:
+            if blocks == self.streamed:
+                return
+            self.streamed = blocks
         self._repaint()
 
     def discard_working_text(self) -> None:

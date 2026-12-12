@@ -185,6 +185,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Busy input and streaming in the durable terminal (DE44s): plain `pipy`
+  under `PIPY_DURABLE_DEFAULT=1` and `pipy durable tui` keep the editor
+  open while a run executes. Enter queues a steer and Alt+Enter a follow-up
+  through the product's busy admission (committed before they are shown,
+  kept across a kill), shown as the ordinary queue from the store; Alt+Up
+  withdraws the queued inputs into the editor (Pi durable's
+  `Submission.abort`) and Escape does the same before it aborts. The
+  run's streamed thinking and text are drawn live from the Session's held
+  partial and replaced by the committed answer, never stored as history.
+  The async product session gains `queued()`, `withdraw()` and
+  `streamed()`. A `/` or `!` line typed during a run runs after it.
 - Durable children of every ordinary history (DE44q): `--fork`, RPC and
   terminal `fork`/`clone` and the SDK's `fork()`/`clone()` under
   `PIPY_DURABLE_DEFAULT=1` no longer refuse `not_supported` for a history

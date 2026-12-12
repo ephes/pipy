@@ -88,6 +88,7 @@ class TranscriptFrameSource(Protocol):
     hidden_thinking_label: str
     tools_expanded: bool
     pending_tool_lines: tuple[str, ...]
+    streamed: tuple[tuple[str, str], ...]
 
     def refresh_tool_rows(self) -> None: ...
 
@@ -620,6 +621,7 @@ class Screen:
             working_warning=transcript.working_warning,
             pending_tool=tuple(transcript.pending_tool_lines),
             thinking_level=self._border_level(),
+            streamed=transcript.streamed,
         )
 
     def read_driver_key(self, key: str | None) -> str | None:

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from pipy_harness.native.editor_state import EditorState, QueuedInputKind
+from pipy_harness.native.editor_state import EditorState, QueuedInput, QueuedInputKind
 from pipy_harness.native.frame_renderer import FrameLine, clip_text
 from pipy_harness.native.ui.components.custom_editor import CustomEditorOwner
 from pipy_harness.native.ui.paint_lock import PaintLock
@@ -46,6 +46,20 @@ class PendingMessages:
             self._editor.enqueue_follow_up(text)
         self._repaint()
 
+    def show(self, entries: tuple[tuple[QueuedInputKind, str], ...]) -> None:
+        """Show ``entries`` as the queued lanes: a durable session's queue
+        is its store's (DE44s), mirrored here for the pending region."""
+
+        with self._paint_lock:
+            if [(e.kind, e.content) for e in self._editor.pending_inputs] == list(
+                entries
+            ):
+                return
+            self._editor.pending_inputs[:] = [
+                QueuedInput(kind, text) for kind, text in entries
+            ]
+        self._repaint()
+
     def has_pending_messages(self) -> bool:
         with self._paint_lock:
             return self._editor.has_pending_messages()
@@ -57,12 +71,22 @@ class PendingMessages:
             self._editor.promote_pending_to_drain()
         self._repaint()
 
-    def restore_pending_to_editor(self) -> None:
-        """Restore drain then queued lanes ahead of the current editor draft."""
+    def restore_pending_to_editor(
+        self, entries: tuple[tuple[QueuedInputKind, str], ...] | None = None
+    ) -> None:
+        """Restore drain then queued lanes ahead of the current editor draft.
+
+        ``entries`` replace the queued lanes first, in the same section: a
+        durable session's withdrawn inputs (DE44s).
+        """
 
         custom_active = self._custom_editor.active
         custom_text = self._custom_editor.text() if custom_active else None
         with self._paint_lock:
+            if entries is not None:
+                self._editor.pending_inputs[:] = [
+                    QueuedInput(kind, text) for kind, text in entries
+                ]
             restored = self._editor.restore_pending_to_editor(custom_text=custom_text)
             restored_text = self._editor.text
         if not restored:

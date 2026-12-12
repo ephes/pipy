@@ -390,6 +390,12 @@ an agent's prompt-section rows; labels are not copied. The child's next
 request is proven equal to the parent's before it is published. The
 ordinary RPC answers `get_tree` and `get_entries` in Pi's shape.
 [Children](durable-session-selection.md#children-and-picker-edits-de44a2)
+DE44s: the durable terminal takes busy input as Pi's interactive mode does
+(Enter steers, Alt+Enter queues a follow-up, Alt+Up and Escape take the
+queue back into the editor) through the product's busy admission, shows the
+store's queue, and draws the run's held streamed partial until the
+committed answer replaces it.
+[Busy input and streaming](durable-tui.md#busy-input-and-streaming-de44s)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

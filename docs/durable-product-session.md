@@ -90,6 +90,18 @@ refuses `idle`; a known input key returns its receipt. Explicit resume without a
 selection selects the last admitted run; a retry needs its explicit selection
 (see the DE19c section below).
 
+Since DE44s the async product session also reads and withdraws that queue,
+as the durable terminal does: `queued()` returns the bound conversation's
+queued inputs in queue order as `(submission_id, "steer" | "followUp",
+text)` (Pi `getSteeringMessages`/`getFollowUpMessages`), `withdraw(id)` is
+Pi durable's `Submission.abort` (`aborted`: the input settles `unanswered`
+with reason `aborted` and leaves the inbox in one commit; `already_placed`,
+`settled` or `not_found` otherwise; the run goes on), and `streamed()`
+returns the latest run's streamed partial as the Session holds it (DE26:
+`("text" | "thinking", text)` runs, `()` once the attempt's outcome cleared
+them). The partial is never committed history; the attempt's outcome, or
+the recovery of a stored partial, commits the answer.
+
 The first generation names the run. Its conversation document retains the first
 entry, current generation and ordered input IDs after completion. The final answer,
 usage, terminal generation and every placed input's `done` receipt commit together.

@@ -68,6 +68,10 @@ class _Session:
     def __init__(self) -> None:
         self.calls: list[tuple[str, Any]] = []
 
+    def take_later(self) -> None:
+        # DE44s: no line was typed during a run.
+        return None
+
     def compact(self, instructions: str | None) -> None:
         self.calls.append(("compact", instructions))
 

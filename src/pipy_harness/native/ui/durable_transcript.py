@@ -147,16 +147,34 @@ class DurableTranscriptSink:
         # Set when the renderer raised, so the feed does not mistake a paint
         # failure for a projection refusal.
         self.render_failed = False
+        # Committed facts painted so far: a streamed partial read before the
+        # latest one may already be committed and is not shown (DE44s).
+        self.painted = 0
 
     def set_live(self, live: bool) -> None:
         self._live = live
         if live:
             self._renderer.show_working()
         else:
+            self._committed()
             self._renderer.stop_working()
+
+    def streamed(self, blocks: tuple[tuple[str, str], ...], painted: int) -> None:
+        """Show a run's streamed partial (DE44s) read when ``painted``
+        facts were painted. An empty partial keeps the text shown until
+        the committed fact that ends it is painted, so the answer is never
+        missing between its outcome's commits."""
+        if blocks and painted == self.painted:
+            self._transcript.set_streamed(blocks)
+
+    def _committed(self) -> None:
+        """A committed fact replaces whatever was streamed before it."""
+        self.painted += 1
+        self._transcript.set_streamed(())
 
     def emit(self, event: AgentEvent) -> None:
         try:
+            self._committed()
             self._emit(event)
         except BaseException:
             self.render_failed = True
@@ -169,6 +187,7 @@ class DurableTranscriptSink:
         if record is None:
             return
         try:
+            self._committed()
             self._transcript.add_tool_call(record.command)
             self._transcript.add_shell_result(
                 collapsed=shell_result_lines(record, expanded=False),
@@ -195,6 +214,7 @@ class DurableTranscriptSink:
 
         decoded = [m.decode() for m in messages]
         try:
+            self._committed()
             render_restored_messages(
                 decoded,
                 self._renderer,

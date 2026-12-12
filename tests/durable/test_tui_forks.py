@@ -465,6 +465,10 @@ class _Session:
     def __init__(self) -> None:
         self.calls: list[tuple[str, object]] = []
 
+    def take_later(self) -> None:
+        # DE44s: no line was typed during a run.
+        return None
+
     def fork(self, entry_id: int | None) -> None:
         self.calls.append(("fork", entry_id))
 

@@ -49,7 +49,12 @@ from .native.durable.completed_values import capture
 from .native.durable.conversation_reset import admit_reset
 from .native.durable.conversation_tree import ChildCursor, Children, ConversationTree
 from .native.durable.documents import Doc, define_doc
-from .native.durable.generation import check_seed_anchors, message_entry
+from .native.durable.generation import (
+    PARTIAL_DOC,
+    check_seed_anchors,
+    message_entry,
+    partial_blocks,
+)
 from .native.durable.generation_tasks import GENERATION_NAME
 from .native.durable.generation_transport import owned_call
 from .native.durable.inbox import (
@@ -2487,6 +2492,60 @@ class DurableProductSession:
             self._spawn(lambda: self._admit(draft, pause=False, explicit=True))
         )
 
+    async def queued(self) -> tuple[tuple[int, str, str], ...]:
+        """The bound conversation's queued busy input (DE44s), in queue
+        order: ``(submission ID, "steer" or "followUp", text)`` for each
+        ``pi.inbox`` input item (Pi ``getSteeringMessages`` and
+        ``getFollowUpMessages``). A queued write is not input and is left
+        out; an image's text is its text block."""
+        self._check("durable_queued")
+        cid = await self._read(self._bound)
+        found = await self._session.asnapshot(INBOX, conversation_id=cid)
+        items = [] if found is None else cast(Tree, found.value.thaw())["items"]
+        return tuple(
+            (item["id"], item["mode"], _input_text(item["content"]))
+            for item in items
+            if item["mode"] in ("steer", "followUp")
+        )
+
+    async def withdraw(self, submission_id: int) -> str:
+        """Pi ``Submission.abort`` for the bound conversation (DE44s): a
+        queued input settles ``unanswered`` (``aborted``) and leaves the
+        inbox in one commit, ``aborted``; a placed one answers
+        ``already_placed``, a settled one ``settled``, another
+        conversation's or an unknown one ``not_found``. The run goes on."""
+        from .native.durable.conversation_children import withdraw
+
+        self._check("durable_withdraw")
+        self._mutation_gate()
+        sid = product_task_id(submission_id)
+
+        async def change(tx: AsyncTx) -> str:
+            return await withdraw(tx, sid, self._bound())
+
+        async def commit() -> str:
+            try:
+                return await self._session.acommit(change)
+            except Exception as error:  # noqa: BLE001 - public refusal codes only
+                raise self._product_error(error) from None
+
+        return await asyncio.shield(self._spawn(commit))
+
+    async def streamed(self) -> tuple[tuple[str, str], ...]:
+        """The latest run's streamed partial as the Session holds it now
+        (DE26, DE44s): its ``("text" | "thinking", text)`` runs, held in
+        memory before they are stored, ``()`` once the attempt's outcome
+        cleared them. Never committed history: the attempt's outcome or the
+        recovery of a stored partial commits the answer."""
+        self._check("durable_streamed")
+        latest = (await self._read(self._header)).get("latest_generation")
+        if latest is None:
+            return ()
+        found = await self._session.asnapshot(PARTIAL_DOC, task_id=latest)
+        if found is None:
+            return ()
+        return tuple(partial_blocks(cast(Tree, found.value.thaw())["blocks"]))
+
     async def inject(self, *args: object, **kwargs: object) -> None:
         raise UnsupportedDurableCapability
 
@@ -3039,6 +3098,15 @@ class DurableProductSession:
                 "autoRetry", True if driver is None else driver.retry_policy.enabled
             ),
         )
+
+
+def _input_text(content: object) -> str:
+    """A queued item's ``UserInput`` as text: the string, or its text
+    blocks (an image prompt's images are not text)."""
+    if type(content) is str:
+        return content
+    assert type(content) is list
+    return "".join(b["text"] for b in content if b.get("type") == "text")
 
 
 def _options(unsupported: dict[str, object]) -> None:
