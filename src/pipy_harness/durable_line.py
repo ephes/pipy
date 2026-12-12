@@ -106,6 +106,11 @@ class _CommittedLineRenderer(_ToolLoopRenderer):
         del has_tool_calls
         print(text, file=self._output_stream, flush=True)
 
+    @property
+    def redraws(self) -> bool:
+        """Whether a prompt's rows replace its echo (cursor control)."""
+        return self._cursor_control_enabled
+
     def render_committed_user(self, text: str, *, typed: bool) -> None:
         """The prompt's user-message rows. Only a line the input adapter
         just echoed as ``text`` is redrawn over its echo and separator;
@@ -221,6 +226,10 @@ class DurableLineSession(DurableTerminalSession):
         """``text`` was just echoed by the input adapter."""
         self._line_sink.typed = text
 
+    @property
+    def redraws(self) -> bool:
+        return self._line_renderer.redraws
+
     async def _attach(self) -> None:
         """Attach a watch whose baseline is not printed."""
         product = self._product
@@ -310,6 +319,8 @@ def _read_lines(
 ) -> None:
     """Read and run lines until EOF, Ctrl+C at the prompt or a quit
     command."""
+    # The terminal echoes a typed line only when stdin is one.
+    echoed = _isatty(sys.stdin)
     while True:
         # A reader on a pipe sees each answer before the next line is read.
         output.flush()
@@ -325,7 +336,8 @@ def _read_lines(
         text = line.rstrip("\n")
         if text.strip() in QUIT_COMMANDS:
             return
-        session.typed(text)
+        if echoed:
+            session.typed(text)
         _dispatch(session, text)
 
 
@@ -334,9 +346,16 @@ def _show_typed(session: DurableLineSession, text: str, error: TextIO) -> None:
     and, on a terminal, the echoed line (the user-message renderer
     replaces both rows, as after a typed line)."""
     print_input_separator(error)
-    if error.isatty():
+    if session.redraws:
         print(f" {text}", file=error, flush=True)
         session.typed(text)
+
+
+def _isatty(stream: TextIO) -> bool:
+    try:
+        return stream.isatty()
+    except (AttributeError, ValueError, OSError):
+        return False
 
 
 def run_line(

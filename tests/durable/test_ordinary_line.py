@@ -475,3 +475,44 @@ def test_only_an_echoed_line_is_redrawn_over_its_echo(tmp_path):
     sink.emit(user("prompt A"))
     assert "\x1b[1A" in error.getvalue()
     assert renderer._cursor_control_enabled
+
+
+# -- review round 2 ----------------------------------------------------------
+
+
+def run_on_terminal_stderr(monkeypatch, workspace, stdin, *argv):
+    out, err = io.StringIO(), Tty()
+    monkeypatch.setattr("sys.stdout", out)
+    monkeypatch.setattr("sys.stderr", err)
+    monkeypatch.setattr("sys.stdin", stdin)
+    code = cli.main([*argv, "--cwd", str(workspace)])
+    return code, out.getvalue(), err.getvalue()
+
+
+def test_a_piped_line_is_not_redrawn_over_rows_never_echoed(
+    tmp_path, workspace, monkeypatch, wire, no_editor
+):
+    """Piped stdin, stderr a terminal: nothing echoed the line, so the
+    cursor never moves up over earlier rows."""
+    monkeypatch.setenv(ENV, "1")
+    monkeypatch.setenv("TERM", "xterm-256color")
+    code, out, err = run_on_terminal_stderr(
+        monkeypatch, workspace, io.StringIO("prompt A\n"), *PLAIN, *BASE
+    )
+    assert code == 0, err
+    assert "answer-for A" in out and "\x1b[1A" not in err
+    assert "(new store)" in err
+
+
+def test_an_initial_prompt_is_shown_once_without_cursor_control(
+    tmp_path, workspace, monkeypatch, wire, no_editor
+):
+    """``TERM=dumb``: the prompt's rows cannot replace an echo, so none is
+    written; the committed prompt is shown once."""
+    monkeypatch.setenv(ENV, "1")
+    monkeypatch.setenv("TERM", "dumb")
+    code, out, err = run_on_terminal_stderr(
+        monkeypatch, workspace, Typed(""), *PLAIN, *BASE, "prompt A"
+    )
+    assert code == 0, err
+    assert "answer-for A" in out and err.count("prompt A") == 1

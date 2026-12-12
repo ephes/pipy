@@ -3579,6 +3579,11 @@ other value, and refused a start without a terminal (`terminal`).
   typed line. Docs: `/compact` aborted prints `Compaction cancelled`.
   Declined: the `readline` adapter writes its prompt to a redirected
   stdout; that is the ordinary route's adapter and behaviour unchanged.
+  Round 2 (recorded baseline of round 1): 2 Warnings on that repair,
+  accepted with regression tests: a line read from piped stdin was
+  treated as echoed (only a terminal on stdin echoes it now), and the
+  initial prompt's echo was written where the renderer cannot replace it
+  (`TERM=dumb`; now only with cursor control).
 
 *DE44h blockers after DE44w:*
 
