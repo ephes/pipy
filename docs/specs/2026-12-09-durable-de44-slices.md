@@ -4027,6 +4027,12 @@ reach. Worker decisions (DE44y):
   `docs/durable-tools.md` follow limit 2. (5) The release note says the
   explicit hosts keep their catalog and that their `ctx.tools` metadata
   changes too.
+- *Review round 3 (`gpt-6.2-sol` high, base: round 2's recorded
+  baseline): 1 Critical, accepted.* The captured declaration kept the
+  port's schema mappings, so after an equivalent reinstall a change of
+  the retired port's schemas showed in `ctx.tools` while the call still
+  ran the captured registration; the capture now snapshots both schemas
+  (`test_tool_adapters.py`, failing on the round-2 repair commit).
 
 *DE44h blockers after DE44y:*
 

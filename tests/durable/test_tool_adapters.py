@@ -447,3 +447,39 @@ def test_ctx_tools_lists_what_a_product_catalog_runs(tmp_path):
     agent = SimpleNamespace(callable=(reinstalled,))
     (listed,) = callable_infos(task, agent)  # type: ignore[arg-type]
     assert listed.annotations == ToolAnnotations(read_only_hint=False)
+
+
+def test_ctx_tools_lists_the_schemas_as_captured(tmp_path):
+    """The declaration ``ctx.tools`` lists is a snapshot taken with the
+    registration that runs: after an equivalent reinstall, a change of the
+    retired port's schema mappings does not show (DE44y review round 3)."""
+    from types import SimpleNamespace
+
+    from pipy_harness.native.durable.tool_adapters import mcp_resource_tool
+    from pipy_harness.native.durable.tool_execution import _capture
+    from pipy_harness.native.durable.tool_resolution import callable_infos
+
+    def tool():
+        port = Keyed(tmp_path, "lookup")
+        port.definition = replace(
+            port.definition,
+            output_schema={"type": "object", "properties": {"x": {"type": "integer"}}},
+        )
+        made = mcp_resource_tool(port, "direct", revision="1")
+        assert made is not None and made.registration is not None
+        return port, made
+
+    (retired, opened), (_, reinstalled) = tool(), tool()
+    task = SimpleNamespace(
+        registrations={"lookup": _capture("lookup", opened.registration)},
+        catalog=object(),
+    )
+    agent = SimpleNamespace(callable=(reinstalled,))
+    retired.definition.output_schema["properties"]["late"] = {"type": "string"}  # type: ignore[index]
+    retired.definition.input_schema["properties"]["late"] = {"type": "string"}  # type: ignore[index]
+    (listed,) = callable_infos(task, agent)  # type: ignore[arg-type]
+    assert listed.output_schema == {
+        "type": "object",
+        "properties": {"x": {"type": "integer"}},
+    }
+    assert "late" not in listed.input_schema["properties"]

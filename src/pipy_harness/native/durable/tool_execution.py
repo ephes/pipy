@@ -22,6 +22,7 @@ from pipy_harness.native.tools.base import (
     ToolDefinition,
     ToolInfo,
     ToolPort,
+    materialize_tool_input_schema,
 )
 
 from .call_env import NO_ENV, tool_env
@@ -344,13 +345,20 @@ def _capture(name: str, raw: ToolRegistration) -> _Registration:
 
 
 def _own_declaration(port: Any) -> ToolDefinition:
-    """A port's own declaration: the source a host adapter
-    (``tool_adapters``) wrapped, else the port's."""
+    """A port's own declaration as captured: the source a host adapter
+    (``tool_adapters``) wrapped, else the port's, with its schemas
+    snapshotted (a later change of the port's mappings never shows)."""
     from .tool_adapters import _RegistryPort
 
+    own = cast(ToolDefinition, port.definition)
     if type(port) is _RegistryPort and port.source_definition is not None:
-        return port.source_definition
-    return cast(ToolDefinition, port.definition)
+        own = port.source_definition
+    output = own.output_schema
+    return replace(
+        own,
+        input_schema=materialize_tool_input_schema(own.input_schema),
+        output_schema=None if output is None else materialize_tool_input_schema(output),
+    )
 
 
 def _same(current: Tree, previous: Tree) -> None:
