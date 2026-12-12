@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_failed_migration": "13fa103ff76c8a5d2127f0b36456fc9c14614dcc7bc6a793821edc795fdd70ac"
+    "orphan_failed_migration": "8f34f443cb50f6cabf094baf4168dc8e06ac9c85d352ae3c6a083a11a47b7b6d"
   },
   "closure": {
     "CHANGELOG.md": "434aa66bb8f1074b7fafe58107c32537679df8a58c87daf4df1b3f3538177b79",
@@ -12,7 +12,7 @@
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
     "docs/durable-canonical-codec.md": "740a67502f6f74594348031d2fc1d6fbbf7c3cee2ce1bf942b0ccb73af1a8d75",
     "docs/durable-completed-projection.md": "2bc1e77ec2aa197a28596aa22771983e85e38512c873ec98394e1c4db4d1eb85",
-    "docs/durable-generation.md": "781216991e1e1fd7a186a1a8a48862d9bf04c4f1ab5e2cc670509f704df8650a",
+    "docs/durable-generation.md": "65990bfb02cf3d453fb10eb72657177822bc3ed9b0f3ed3bb50794a403ed4c8b",
     "docs/durable-headless.md": "ee39b22985a373ccb0006acbe77a8f0eadff305efee520ae9563fb632ae44f4a",
     "docs/durable-inspection.md": "8326e239f64c7708ca323c7314b789f820a48ce9b8d91d6d72b894c1f868bd77",
     "docs/durable-product-session.md": "5527d17f8f788ed587390cfd10abea22ffe77fa2c405d4cf13ac2d7080a3fea8",

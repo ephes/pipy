@@ -2466,7 +2466,23 @@ and `test_native_tool_result_text_signatures.py`. Worker decisions
   2. No resize or re-encoding (DE44n limit 3 unchanged).
   3. The placeholder for blocked images or a text-only model is joined
      into the message's text as one line; Pi sends it as its own text
-     block (same text, one block fewer).
+     block (same text, one block fewer). The joined text keeps the user
+     message cap (256 Ki characters), so a prompt within about 50
+     characters of the cap loses part or all of the placeholder line, as
+     pipy's tool result and `@image:` placeholders already do (review
+     round 1).
+- *Review (gpt-6.2-sol, high).* Round 1 (base d98961a7): 2 Critical,
+  2 Warning. Accepted: the opening of `durable-generation.md`'s images
+  section (docs). Recorded as limit 3: the placeholder clipped at the
+  message cap. Disputed: (a) a DE44n checkpoint recovered after this
+  change would carry the image both in its history and as a derived
+  attachment; DE44n was never released and pipy has no users, so no such
+  checkpoint exists, and telling a derived attachment from a seed's would
+  bring back the matching this slice removes. (b) Image blocking is not
+  re-applied to what the `beforeProviderRequest` hooks return; Pi's
+  `onPayload` also runs after `convertToLlmWithBlockImages`, so an image
+  a hook adds is sent there too, and the hooks only ever see the blocked
+  request. No behaviour finding was accepted, so no further round.
 
 *DE44h blockers after DE44o:*
 

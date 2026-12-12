@@ -229,7 +229,10 @@ for V3 compatibility, concrete header precedence and the separate QA boundary.
 
 ## Images in requests
 
-Each dispatch sends images as the ordinary loop does. `block_images` (the
+Each dispatch sends tool result images as the ordinary loop does, and a
+user message's stored images in every request whose history holds it, as
+Pi does (below; the ordinary loop sends its `@image:` attachments with a
+turn's first request only). `block_images` (the
 host's `images.blockImages`, an input of `define_generation` and
 `DurableProviderProfile`) is a bool or a getter such as
 `SettingsManager.get_block_images`, read once per dispatch and per deferred
