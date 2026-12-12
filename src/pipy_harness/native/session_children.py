@@ -39,7 +39,12 @@ from .agent.messages import (
 )
 from .agent.request import AgentProviderRequestSnapshot
 from .durable.canonical_codec import decode_canonical, encode_canonical
-from .durable.context import ContextBounds, ContextView, derive_context
+from .durable.context import (
+    ContextBounds,
+    ContextView,
+    derive_context,
+    imported_order,
+)
 from .durable.generation import GenerationError, context_request, message_entry
 from .durable.generation_agent import AgentSource
 from .durable.inbox import INBOX
@@ -91,6 +96,10 @@ class Branch:
     # A native tree's branch (startup ``--fork``): with an agent its
     # imported declarations must be authorized, as a stage's (DE44x).
     native: bool = False
+    # Whether the context is imported native history, whose system
+    # messages stay in place (``context.imported_order``): the child's
+    # first row is marked, so the child keeps the order (DE44x).
+    imported: bool = False
 
     def rows(self) -> list[Tree]:
         rows: list[Tree] = [
@@ -100,6 +109,8 @@ class Branch:
             if not rows:
                 raise DurableProductError("not_supported")
             rows[0]["data"] = {"summary": self.summary}
+        if self.imported and rows:
+            rows[0].setdefault("data", {})["imported"] = True
         return rows
 
     def write(self, tx: SyncTx) -> None:
@@ -134,15 +145,15 @@ class Branch:
             ]
             if self.native and unadoptable_tools(request, system):
                 # The agent removes no imported declaration its binding
-                # does not authorize; the ordinary loop on the fork would.
+                # does not authorize and hides an unoffered tool's removal;
+                # the ordinary loop on the fork would do neither.
                 raise DurableProductError("imported_history", reason=IMPORTED_TOOLS)
             request, historical = adopted(request, system)
             historical = (*historical, *self.historical)
             # The agent's request hides what the copied system messages
             # declare or remove and its catalog does not offer
             # (``generation_agent.project_history``), in parent and child.
-            # A native source's oracle (the ordinary loop) keeps them, as
-            # the seed proof of a stage does (DE44r).
+            # A native source refused them above.
             offered = {tool.name for tool in template.request.available_tools}
             gone = [
                 name
@@ -153,7 +164,7 @@ class Branch:
                 )
                 if name not in offered
             ]
-            if gone and not self.native:
+            if gone:
                 hidden = dict.fromkeys((*request.hidden_tool_names, *gone))
                 request = replace(request, hidden_tool_names=tuple(hidden))
         records = [
@@ -257,6 +268,7 @@ def read_branch(
         agent,
         earlier_declarations(value),
         history_agent,
+        imported=any(imported_order(entry.to_tree()) for entry in view.entries),
     )
 
 
@@ -343,6 +355,7 @@ def _snapshot(source: SessionCandidate, *, agent: bool) -> Branch:
             agent=system,
             history_agent=system,
             native=True,
+            imported=True,
         )
 
 

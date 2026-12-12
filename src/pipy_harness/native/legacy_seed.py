@@ -219,11 +219,14 @@ def unadoptable_tools(
     request: ProviderRequest, system: Iterable[AgentSystemMessage]
 ) -> tuple[str, ...]:
     """The tools an imported branch's ``system`` messages declare that
-    ``request`` does not authorize with the same declaration, sorted (DE44r;
-    a stage, and a startup ``--fork`` of a native tree with an agent,
-    DE44x)."""
+    ``request`` does not authorize with the same declaration, or remove
+    that it does not offer, sorted (DE44r; a stage, and a startup
+    ``--fork`` of a native tree with an agent, DE44x). The agent's request
+    hides an unoffered tool's removal
+    (``generation_agent.project_history``), the ordinary loop keeps it."""
     hidden = {*request.hidden_tool_names, *request.undeclared_tool_names}
     authorized = {tool.name: tool_declaration(tool) for tool in request.available_tools}
+    system = tuple(system)
     return tuple(
         sorted(
             {
@@ -231,6 +234,12 @@ def unadoptable_tools(
                 for message in system
                 for tool in message.tools_added
                 if tool.name not in hidden and authorized.get(tool.name) != tool
+            }
+            | {
+                name
+                for message in system
+                for name in message.tools_removed
+                if name not in authorized
             }
         )
     )

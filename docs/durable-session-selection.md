@@ -269,8 +269,11 @@ proof takes the imported declarations as the authority
 (`legacy_seed.adopted`), the child is marked `history_agent` and sends
 the ordinary loop's request for the same fork (a store: its parent's).
 An imported declaration of a JSONL tree that the child's catalog does not
-offer as declared refuses `imported_history` before any store exists, as
-a stage refuses `imported_tools`. A legacy JSONL source is read strictly
+offer as declared, or an imported removal of a tool it does not offer,
+refuses `imported_history` before any store exists, as a stage refuses
+`imported_tools`. A child of imported native history (a JSONL tree, a
+migrated store's seed) keeps its system messages where they stand, as
+its parent does. A legacy JSONL source is read strictly
 under its writer fence and copied as its active branch projects for the
 ordinary loop (the projection a migration seeds). Model and thinking
 settings in the source do not change the destination profile. An

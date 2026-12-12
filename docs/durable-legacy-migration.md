@@ -71,8 +71,9 @@ pipy durable migrate reverse --session 0b7c --workspace . --format json
   system messages (the prompt sections and tool declarations the ordinary
   loop records) stages with extension and MCP tools too (DE44r): the
   agent adopts them ([imported system state](#imported-system-state-de44r)).
-  An imported declaration the bound catalog does not offer as declared
-  refuses `unsupported: imported_tools (names)` before the stage exists;
+  An imported declaration the bound catalog does not offer as declared,
+  or an imported removal of a tool it does not offer (DE44x), refuses
+  `unsupported: imported_tools (names)` before the stage exists;
   `--no-tools` stages such a branch without tools. The other actions take no profile; a later writer
   (for example `pipy durable tui --store`) brings its own. The stage also
   stores the ordinary loop's tool stops (`pipy.tool-stops`, DE44k) in its
@@ -575,7 +576,9 @@ imported state:
   authority (`legacy_seed.adopted_authority`): each must be a tool the
   bound catalog offers with the same declaration. One it does not refuses
   the stage (`imported_tools`, naming it, quoted and escaped): the agent
-  never removes an imported declaration it did not authorize. A tool the
+  never removes an imported declaration it did not authorize. An
+  imported removal of a tool the catalog does not offer refuses the same
+  way (DE44x): the agent's request hides it, the ordinary loop keeps it. A tool the
   branch declared and removed again may be any the catalog offers, as for
   the run.
 - An open whose selection binds no extension or MCP tool still continues
@@ -631,7 +634,8 @@ again, tools removed from the workspace before the seed and after an
 adopting run; reverse after extension and MCP calls, then the ordinary
 loop on the exported tree; the refused reverse after the store's catalog
 dropped the tools and the completed one after they came back; the
-refused reverse of an imported removal the agent's request hides; Memory
+refused stage of an imported removal the agent's request would hide
+(DE44x); Memory
 and SQLite exports alike; SIGKILL before and after the stage publish and
 before the activation's route rename leaves the tree selected, after
 that rename the store; SIGKILL after the export rename or before the

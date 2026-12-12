@@ -2880,13 +2880,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
   wrote, or a store that copied one): the child adopts them as a migrated
   store's seed does, is marked `history_agent` and sends the ordinary
   loop's request for the same fork; an imported declaration its catalog
-  does not offer refuses `imported_history` before any store exists.
+  does not offer, or an imported removal of a tool it does not offer,
+  refuses `imported_history` before any store exists (a stage now refuses
+  such a removal too, `imported_tools`).
   `pipy durable migrate reverse` after extension or MCP use now also
   completes for a branch written before system messages: while a migrated
   store's seed is in the context no system message moves ahead of it (Pi
   `leadWithSystem` does not apply to imported native history), so the
   agent's first row stays where its entry stands, as the ordinary loop
   keeps a later system message on such a branch, and the export proves it.
+  Children of such a context keep that order.
 - Durable imported system state (DE44r): under `PIPY_DURABLE_DEFAULT=1`
   `pipy durable migrate stage` binds extension and MCP tools also for a
   branch whose history carries the ordinary loop's prompt sections and

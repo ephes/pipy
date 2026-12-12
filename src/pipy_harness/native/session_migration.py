@@ -385,8 +385,8 @@ def _require_adoptable(
     )
     if names:
         raise StageUnsupported(
-            "imported_tools: the session's history declares tools the "
-            "extension and MCP catalog does not offer as declared ("
+            "imported_tools: the session's history declares or removes "
+            "tools the extension and MCP catalog does not offer as declared ("
             # Imported names are any nonempty string: quoted and escaped.
             + ", ".join(map(repr, names))
             + "); stage with them bound, or with --no-tools"

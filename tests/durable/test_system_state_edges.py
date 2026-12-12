@@ -211,9 +211,14 @@ def test_a_startup_fork_of_a_store_with_an_agent_sends_the_parent_s_request(
     assert header_and_rows(child, root)[0]["history_agent"] is True
 
 
-def test_an_imported_declaration_the_child_s_catalog_does_not_offer_refuses(root):
+@pytest.mark.parametrize("change", ["declared", "removed"])
+def test_an_imported_declaration_the_child_s_catalog_does_not_offer_refuses(
+    root, change
+):
     """As a stage refuses ``imported_tools``: the agent cannot remove an
-    imported declaration its binding does not authorize."""
+    imported declaration its binding does not authorize, and its request
+    hides an imported removal of a tool its catalog does not offer, which
+    the ordinary loop keeps (review round 1)."""
     from test_durable_migrate_cli import in_bucket
 
     from pipy_harness.native.durable.generation_agent import AgentSource
@@ -225,7 +230,11 @@ def test_an_imported_declaration_the_child_s_catalog_does_not_offer_refuses(root
     gone = AgentToolDeclaration("gone", "Removed since", '{"type":"object"}')
     workspace = workspace_of(root)
     tree = NativeSessionTree.create(workspace, session_id=IDENTITY)
-    tree.append_message(AgentSystemMessage(tools_added=(gone,)))
+    if change == "declared":
+        tree.append_message(AgentSystemMessage(tools_added=(gone,)))
+    else:
+        tree.append_message(AgentSystemMessage(sections=(("policy", "Be careful."),)))
+        tree.append_message(AgentSystemMessage(tools_removed=("gone",)))
     tree.append_message(AgentUserMessage(ProductContent("hi")))
     tree.append_message(AgentAssistantMessage(ProductContent("hello")))
     assert tree.path is not None
@@ -426,3 +435,56 @@ def test_process_death_during_reverse_of_a_branch_without_system_state(
     assert route is not None and route.store == "jsonl"
     exported = path.read_bytes()
     assert exported.startswith(frozen) and exported != frozen
+
+
+def import_user_only(root: Path) -> Path:
+    """A branch holding a single prompt, written before system messages."""
+    tree = NativeSessionTree.create(workspace_of(root), session_id=IDENTITY)
+    tree.append_message(AgentUserMessage(ProductContent("legacy question")))
+    assert tree.path is not None
+    path = tree.path
+    tree.close_writer()
+    return path
+
+
+def test_children_keep_the_imported_order_of_their_parent(root, monkeypatch):
+    """Review round 1: a migrated branch with only a prompt before the
+    first durable turn keeps the agent's first row in place (no system
+    message moves ahead of imported history); a clone, and a clone of the
+    clone, copy that order and keep it, so they send the parent's request
+    (before, Pi's user-only rule moved the row in the child and the proof
+    refused ``not_supported``)."""
+    path = import_user_only(root)
+    assert migrate(root, "stage") == 0
+    assert migrate(root, "activate") == 0
+    (first,) = durable_turn(root, path, "after", monkeypatch)
+    assert [a.position for a in first.system_messages] == [2]
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv(ENV, "1")
+        seen = record_requests(patch)
+
+        def lifetime(session_path: Path) -> sdk.ProductSession:
+            return sdk.open_product_session(
+                workspace=workspace_of(root),
+                session_path=session_path,
+                provider=profile(root, Wire()),
+                mcp=McpOptions(),
+            )
+
+        with lifetime(path) as session:
+            child = session.clone()
+            assert child.refusal is None
+        with lifetime(child.active.session_path) as session:
+            grandchild = session.clone()
+            assert grandchild.refusal is None
+        with lifetime(path) as session:
+            session.submit("next")
+        parent = seen[-1]
+        for store in (child.active.session_path, grandchild.active.session_path):
+            with lifetime(store) as session:
+                session.submit("next")
+            assert replace(seen[-1], session_id=None) == replace(
+                parent, session_id=None
+            )
+    assert [a.position for a in parent.system_messages] == [2]

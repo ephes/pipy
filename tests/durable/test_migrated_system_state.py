@@ -224,12 +224,20 @@ def test_a_changed_section_is_patched_by_name_as_the_ordinary_loop_does(
     assert [decode_canonical(row["model"][0]) for row in rows] == [patch]
 
 
+@pytest.mark.parametrize("change", ["declared", "removed"])
 def test_an_imported_declaration_the_catalog_does_not_offer_refuses_the_stage(
-    root, capsys
+    root, capsys, change
 ):
+    """An imported removal of a tool the catalog does not offer refuses as
+    well: the agent's request hides it, the ordinary loop keeps it (DE44x
+    review round 1)."""
     gone = AgentToolDeclaration("gone", "Removed since", '{"type":"object"}')
     tree = NativeSessionTree.create(workspace_of(root), session_id=IDENTITY)
-    tree.append_message(AgentSystemMessage(tools_added=(gone,)))
+    if change == "declared":
+        tree.append_message(AgentSystemMessage(tools_added=(gone,)))
+    else:
+        tree.append_message(AgentSystemMessage(sections=(("policy", "Be careful."),)))
+        tree.append_message(AgentSystemMessage(tools_removed=("gone",)))
     tree.append_message(AgentUserMessage(ProductContent("hi")))
     tree.append_message(AgentAssistantMessage(ProductContent("hello")))
     assert tree.path is not None
@@ -562,24 +570,22 @@ def test_reverse_after_tools_were_removed_from_the_store(root, monkeypatch, caps
     assert [m for m in system_messages(path)[before:] if m is not None] == []
 
 
-def test_reverse_refuses_a_removal_the_agents_request_hides(root, monkeypatch, capsys):
+def test_a_removal_the_agents_request_hides_refuses_the_stage(root, capsys):
     """An imported removal of a tool the active history never declared:
-    the agent's request hides it (``project_history``), the native tree
-    keeps it for a provider with native tool changes, so reverse refuses."""
+    the agent's request would hide it (``project_history``) where the
+    ordinary loop keeps it for a provider with native tool changes. Since
+    DE44x the stage refuses it by name (before, the store sent the other
+    request and only reverse refused)."""
     path = new_tree(root)
     ordinary_turn(root, path, "hello")
     tree = NativeSessionTree.open(path)
     tree.append_message(AgentSystemMessage(tools_removed=("ghost",)))
     tree.close_writer()
-    assert migrate(root, "stage") == 0
-    assert migrate(root, "activate") == 0
-    (sent,) = durable_turn(root, path, "first", monkeypatch)
-    assert "ghost" in sent.hidden_tool_names
     capsys.readouterr()
-    assert migrate(root, "reverse") == 1
-    assert "another request" in capsys.readouterr().err
-    route = read_route(IDENTITY)
-    assert route is not None and route.store == "sqlite"
+    assert migrate(root, "stage") == 1
+    err = capsys.readouterr().err
+    assert "imported_tools" in err and "'ghost'" in err
+    assert read_route(IDENTITY) is None
 
 
 def test_an_imported_tool_name_is_escaped_in_the_refusal(root, capsys):

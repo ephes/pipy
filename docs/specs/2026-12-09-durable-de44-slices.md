@@ -3109,11 +3109,9 @@ Worker decisions (DE44r):
      system messages refuses `the exported tree would send another
      request`: Pi durable leads with the agent's first row, which a
      native record cannot.~~ *Lifted by DE44x* (no system message moves
-     ahead of an active seed). Lifting it needs the export to re-root the
-     branch behind a leading system record (copying the imported
-     entries) or a model-aware proof. Reverse after a run bound a catalog
-     without a tool the history declares or removes refuses too, until a
-     run with the tool back (the agent's request hides those).
+     ahead of an active seed). Reverse after a run bound a catalog
+     without a tool the history declares or removes still refuses, until
+     a run with the tool back (the agent's request hides those).
 
 *DE44q with DE44r (integration fix, 2026-12-12).* After the merge,
 `test_children_of_a_migrated_store_carry_its_imported_history` failed:
@@ -3628,8 +3626,11 @@ the same configuration and writes no system row, and patches
 ordinary loop does; the child is marked `history_agent` and keeps the
 adopted state over two reopens; a startup `--fork` of an agent-bound
 child of the tree and of the seeded migrated store sends the parent's
-request; an imported declaration the child's catalog does not offer
-refuses `imported_history` with no child file; SIGKILL before the
+request; an imported declaration the child's catalog does not offer,
+and an imported removal of a tool it does not offer, refuse
+`imported_history` with no child file; a clone and a clone of the clone
+of a migrated branch holding a single prompt keep the parent's order and
+send its request; SIGKILL before the
 child's rename leaves no session, after it a complete child that sends
 the ordinary loop's request; on a branch written before system messages
 the agent's first row stays after the turn's prompt (position 3 where
@@ -3646,7 +3647,11 @@ it sends; the startup `--fork` with an agent of a tree's sections, from the tree
 copied it, forks and marks the child; without sections it forks
 unmarked) and `test_adoption_rehearsal.py` (the migrated branch, written
 before system messages, now reverses with extension and MCP tools and
-runs the remaining hand-back steps).
+runs the remaining hand-back steps) and `test_migrated_system_state.py`
+(a stage refuses an imported removal of a tool the catalog does not
+offer, by name; DE44r's `test_reverse_refuses_a_removal_the_agents_request_hides`,
+whose branch staged such a removal and only reverse refused, became
+`test_a_removal_the_agents_request_hides_refuses_the_stage`).
 Worker decisions (DE44x):
 
 - *Startup `--fork`: adopt, as a seed does.* The refusal guarded against
@@ -3700,16 +3705,30 @@ Worker decisions (DE44x):
   store written before DE44x that led its row keeps the led position in
   no entry (positions are derived), so its next request places the row
   in place; the export then proves.
-- *Children are unchanged.* `CHILD_KIND` rows are the parent's derived
-  context in order, so the rule does not need to cover them; a durable
-  parent without imported history keeps Pi's lead.
+- *Children keep the imported order (review round 1).* A child's rows
+  are its parent's derived context in order, but Pi's user-only rule
+  would move a system row that follows only prompts again: a clone of a
+  migrated branch holding a single prompt refused `not_supported`. A
+  child whose source context is imported native history (a native tree,
+  or a context with an active seed or such a child row) marks its first
+  copied row `data.imported`; `context.imported_order` treats that row
+  as the seed, so a child, and its children, keep the order. A durable
+  parent without imported history keeps Pi's lead in its children.
+- *Unoffered removals (review round 1, Critical).* The agent's request
+  hides every name a system message declares or removes that its catalog
+  does not offer (`generation_agent.project_history`); the ordinary loop
+  keeps an imported removal, and a provider with native tool changes is
+  sent it. `legacy_seed.unadoptable_tools` now also names an imported
+  removal of a tool the catalog does not offer, so a JSONL startup
+  `--fork` refuses it (`imported_history`) and so does a stage
+  (`imported_tools`, naming it; before, a removal-only system message
+  staged and the store's request dropped the removal).
 - *Limits (documented, not handled).*
-  1. An imported branch with no messages at all, or only user messages
-     before the agent's row: no lead (as the ordinary loop), so the row
-     stays after the turn's prompt where the ordinary loop puts it
-     before (DE44r limit 2). A child of such a store copies the parent's
-     order and Pi's user-only rule would move the row in the child, so
-     its proof refuses `not_supported`.
+  1. An imported branch with no messages at all, or only prompts before
+     the agent's row: no lead (as the ordinary loop), so the row stays
+     after the turn's prompt where the ordinary loop puts it before
+     (DE44r limit 2). A child of an empty context has no row to mark and
+     keeps Pi's lead.
   2. The JSONL fork refusal for an unoffered imported declaration names
      no tool (payload-free product error), where the stage names them.
 
