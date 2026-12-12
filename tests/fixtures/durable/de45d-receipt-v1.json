@@ -131,7 +131,7 @@
      "test_de45d_privacy_sentinels::test_a_product_turn_keeps_its_attachment_inside_the_private_store",
      "test_durable_codemode_output::test_images_are_saved_and_named_next_to_the_image"
     ],
-    "observed": "A tool's image block is stored inside the private store, and neither its payload nor a sentinel is in any other file under the isolated home, state, config and workspace; code mode's saved images go to the run's output directory."
+    "observed": "A tool's image block is stored inside the private store, and neither its payload nor a sentinel is, in any stored form, while the session is open or after close, in any other file under the isolated home, state, config and workspace; code mode's saved images go to the run's output directory."
    },
    {
     "item": "spill",
@@ -1274,7 +1274,7 @@
      ]
     },
     {
-     "item": "the preregistered wasi-journal cuts in fresh writer and reader processes: issue, delivery, ack, release and stored result recover to the uninterrupted run (tasks, keys, entries, usage, display keys, result), keep every record committed before the cut and run each tool once (DE45d)",
+     "item": "the preregistered wasi-journal cuts in fresh writer and reader processes: issue, delivery, ack, release and stored result recover to the uninterrupted run (tasks, keys, entries, message usage, the usage ledger's totals and settlements, display keys, result), keep every task and entry committed before the cut, settle each assistant entry once and run each tool once (DE45d)",
      "tests": [
       "test_de45d_wasi_journal_cuts::test_a_wasi_journal_cut_recovers_in_fresh_processes",
       "test_de45d_wasi_journal_cuts::test_the_uninterrupted_run_is_one_successful_script"

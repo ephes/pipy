@@ -55,6 +55,8 @@ from test_durable_tool_search import DONE, Host, call, entries
 from pipy_harness.native.durable import codemode_journal, tool_nested
 from pipy_harness.native.durable.checkpoint_codec import decode_canonical
 from pipy_harness.native.durable.codemode_tool import CODEMODE_TOOL_NAME
+from pipy_harness.native.durable.generation import USAGE_DOC
+from pipy_harness.native.durable.storage import TaskQuery
 from pipy_harness.native.durable.registry import Extension
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
@@ -132,12 +134,20 @@ def execute(self, *args, admitted=None, **kwargs):
 tool_nested.DurableNestedCalls.execute = execute
 
 
+def all_tasks(session):
+    def read():
+        return [r.to_tree() for r in session._owner.storage.scan_tasks(TaskQuery({}), 100).items]
+
+    return sorted(session.read_on_line(read), key=lambda r: r["id"])
+
+
 def projection(session):
     # Every stored field the protocol compares: identities and sequences
-    # (task and entry ids, the full stored entries and task identities, for
-    # the committed-prefix check), settled outcomes, usage, display keys
-    # (the codemode result's call list) and counts; no wall-clock values
-    # outside the full records.
+    # (task and entry ids; an entry's id is its commit order), settled
+    # outcomes, usage (each assistant message's and the conversation's
+    # usage ledger), display keys (the codemode result's call list) and
+    # counts; the full records of every task and entry for the
+    # committed-prefix check.
     rows = sorted(tool_rows(session), key=lambda r: r["id"])
     tasks = [
         {
@@ -151,7 +161,10 @@ def projection(session):
     ]
     conversations = sorted({row["conversationId"] for row in rows})
     stored = [] if not conversations else entries(session, conversations[0])
-    usage, display = [], None
+    usage, display, ledger = [], None, None
+    if conversations:
+        found = session.snapshot(USAGE_DOC, conversation_id=conversations[0])
+        ledger = None if found is None else found.value.thaw()
     for entry in stored:
         message = decode_canonical(entry["model"][0])
         if entry["kind"] == "pi.assistant":
@@ -167,15 +180,10 @@ def projection(session):
         "keys": nested_keys(session),
         "entries": [[r["id"], r["kind"]] for r in stored],
         "usage": usage,
+        "ledger": ledger,
         "display": display,
         "result": None if display is None else _text(session, conversations[0]),
-        "records": {
-            "entries": stored,
-            "tasks": [
-                {k: row.get(k) for k in ("id", "kind", "owner", "conversationId", "input")}
-                for row in rows
-            ],
-        },
+        "records": {"entries": stored, "tasks": all_tasks(session)},
     }
 
 
@@ -250,16 +258,35 @@ def _run(root: Path, role: str, code: str = "") -> dict[str, Any]:
     return event
 
 
+IDENTITY = ("id", "kind", "conversationId", "owner", "background", "input")
+
+
 def _prefix_kept(cut: dict[str, Any], recovered: dict[str, Any]) -> None:
     """Recovery keeps what was committed before the cut: every stored entry
-    byte for byte under its id, every task under its id with its kind,
-    owner, conversation and input."""
+    byte for byte under its id; every task of the store (the generation
+    included) under its id, a task settled before the cut byte for byte,
+    an unsettled one with its kind, conversation, owner, background flag
+    and input."""
+    # Usage: a settlement committed before the cut is kept, and each
+    # assistant entry is settled exactly once.
+    settled = recovered["ledger"]["settlements"]
+    assert (cut["ledger"] or {}).get("settlements", {}).items() <= settled.items()
+    assistants = [e for e, kind in recovered["entries"] if kind == "pi.assistant"]
+    assert sorted(settled.values()) == assistants
     after = {e["id"]: e for e in recovered["records"]["entries"]}
     for entry in cut["records"]["entries"]:
         assert after.get(entry["id"]) == entry
     tasks = {t["id"]: t for t in recovered["records"]["tasks"]}
+    kinds = {t["kind"] for t in cut["records"]["tasks"]}
+    assert {"pi.generation", "pi.tool"} <= kinds, kinds
     for task in cut["records"]["tasks"]:
-        assert tasks.get(task["id"]) == task
+        now = tasks[task["id"]]
+        if task["state"]["status"] == "terminal":
+            assert now == task
+        else:
+            assert {k: now.get(k) for k in IDENTITY} == {
+                k: task.get(k) for k in IDENTITY
+            }
 
 
 def _uninterrupted(root: Path, code: str = "") -> dict[str, Any]:
@@ -276,6 +303,15 @@ def uninterrupted_fixture(tmp_path_factory: pytest.TempPathFactory) -> dict[str,
     return state
 
 
+def _ledger(state: dict[str, Any]) -> dict[str, Any]:
+    """The usage ledger with each settlement link (a provider attempt's
+    opaque id) as the position of the entry it settled."""
+    ledger = dict(state["ledger"])
+    position = {entry_id: n for n, (entry_id, _) in enumerate(state["entries"])}
+    ledger["settlements"] = sorted(position[e] for e in ledger["settlements"].values())
+    return ledger
+
+
 def _logical(state: dict[str, Any]) -> dict[str, Any]:
     """Across stores the task and entry IDs are opaque (the preregistered
     projection lets their mapping vary) and the result's first lines name
@@ -286,6 +322,7 @@ def _logical(state: dict[str, Any]) -> dict[str, Any]:
         "keys": state["keys"],
         "entries": [kind for _, kind in state["entries"]],
         "usage": state["usage"],
+        "ledger": _ledger(state),
         "display": state["display"],
         "result": [is_error, text.partition("Output:")[2]],
     }
@@ -374,6 +411,8 @@ def test_reordered_completions_recover_in_journal_order(tmp_path):
     stores the uninterrupted outcome."""
     reference = _uninterrupted(tmp_path / "reference", REORDERED)
     assert runs(tmp_path / "reference") == ["1"]
+    is_error, text = reference["result"]
+    assert is_error is False and text.endswith("Output:\n\necho echo 1")
     root = tmp_path / "cut"
     root.mkdir()
     _killed_at(root, "cut", "both journaled", REORDERED)

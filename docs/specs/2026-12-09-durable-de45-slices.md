@@ -973,10 +973,12 @@ The points are:
 | release | a lost ack, then the rerun at its first launch after the gate released it |
 | successful store/result | after the stored outcome |
 
-Every recovery equals an uninterrupted run in tasks, keys, entries, usage,
-display keys (the code mode result's call list) and the result, runs each
-tool once, and keeps every entry and task committed before the cut
-unchanged under its id. The writer records Pi's `pi.durable.replay` event with the tool's name for a
+Every recovery equals an uninterrupted run in tasks, keys, entries, usage
+(each message's and the usage ledger's totals and settlement links), display
+keys (the code mode result's call list) and the result, and runs each tool
+once. It keeps every entry, every settled task and every settlement
+committed before the cut unchanged under its id, and settles each assistant
+entry once. The writer records Pi's `pi.durable.replay` event with the tool's name for a
 journaled result it reattaches. This is Pi's codemode journal telemetry case:
 `telemetry-v1.expected.json` pins Pi's trace for it, and the paired comparison
 excludes it because it has no native step; with the event removed, the three
@@ -1011,7 +1013,7 @@ The results:
   in raw, hex (the canonical string form) or base64 form. The prompt and output are
   there, which is the scan's positive control.
 - **Image.** The image stays inside the store; no other file holds its
-  payload.
+  payload in any stored form, while the session is open or after close.
 - **Reports.** No report line holds a sentinel. The in-process report
   callback receives the error object itself, as Pi's `onReport` does.
 - **Other files.** No file under the isolated home, state (the root of the

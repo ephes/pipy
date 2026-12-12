@@ -50,7 +50,8 @@ PROMPT = "de45d-prompt-sentinel"
 OUTPUT = "de45d-output-sentinel"
 PLANTED = {"secret": SECRET, "prompt": PROMPT, "output": OUTPUT}
 # The attachment's payload: distinctive, so a copy outside the store shows.
-IMAGE = base64.b64encode(b"de45d-image-payload").decode()
+PAYLOAD = "de45d-image-payload"
+IMAGE = base64.b64encode(PAYLOAD.encode()).decode()
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures/durable"
 STORE_SUFFIXES = ("", "-wal", "-shm", "-wal-shm", "-journal", ".lock")
 
@@ -142,18 +143,18 @@ def _check_store(store: Path, *, live: bool = False) -> None:
     assert any(form in stored for form in _forms(OUTPUT))
 
 
-def _check_no_other_file(root: Path, store: Path, *extra: bytes) -> None:
+def _check_no_other_file(root: Path, store: Path, *extra: str) -> None:
     """Workflow events, archives and any stray copy: no file under the
     isolated home, state, config and workspace other than the store holds a
-    sentinel or one of the ``extra`` values (pipy-session's workflow archive
-    lives under XDG_STATE_HOME)."""
+    sentinel or one of the ``extra`` values, in any form ``_forms`` names
+    (pipy-session's workflow archive lives under XDG_STATE_HOME)."""
     store_files = set(_store_files(store))
-    values = [value.encode() for value in PLANTED.values()] + list(extra)
+    forms = [form for value in (*PLANTED.values(), *extra) for form in _forms(value)]
     for path in sorted(root.rglob("*")):
         if path.is_file() and not path.is_symlink() and path not in store_files:
             data = path.read_bytes()
-            for value in values:
-                assert value not in data, (value, path)
+            for form in forms:
+                assert form not in data, (form, path)
 
 
 def test_headless_cli_keeps_planted_sentinels_out_of_reports_and_files(
@@ -224,7 +225,8 @@ def test_a_product_turn_keeps_its_attachment_inside_the_private_store(
 ):
     """Attachments: a tool's image block is stored inside the private store
     (scanned live, WAL included, and after close) and no file beside it
-    holds the image or a sentinel; the report line the turn raises, whose
+    holds the image or a sentinel in any stored form, while the session is
+    open or after; the report line the turn raises, whose
     error carries every sentinel, holds none of them."""
     _isolated(tmp_path, monkeypatch)
     wire = SentinelWire()
@@ -247,6 +249,7 @@ def test_a_product_turn_keeps_its_attachment_inside_the_private_store(
             assert result.status == "terminal", result.inspection
             assert result.inspection.outcome == "completed", result.inspection
             _check_store(store, live=True)
+            _check_no_other_file(tmp_path, store, IMAGE, PAYLOAD)
         finally:
             await product.close()
 
@@ -263,7 +266,7 @@ def test_a_product_turn_keeps_its_attachment_inside_the_private_store(
     _check_store(store)
     stored = b"".join(p.read_bytes() for p in _store_files(store))
     assert any(form in stored for form in _forms(IMAGE))
-    _check_no_other_file(tmp_path, store, IMAGE.encode(), b"de45d-image-payload")
+    _check_no_other_file(tmp_path, store, IMAGE, PAYLOAD)
 
 
 def test_a_spill_file_is_private(tmp_path, monkeypatch):
