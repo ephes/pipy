@@ -2484,6 +2484,19 @@ and `test_native_tool_result_text_signatures.py`. Worker decisions
   a hook adds is sent there too, and the hooks only ever see the blocked
   request. No behaviour finding was accepted, so no further round.
 
+- *Checkpoint oracle fix (2026-12-12).* Since DE44n
+  `tests/durable/test_checkpoint_comparison.py::test_actual_decoded_projection_matches_frozen_source_recipe`
+  failed: the oracle's dataclass projection (`canonical_payloads.project`)
+  listed every `AgentUserMessage` field and so showed an image-free
+  message's empty `images`, which the codec never stores (V6 keeps the key
+  only for a message with images). Stored bytes and the decoded
+  checkpoint were unchanged, so the frozen recipe stays as it is and is
+  not re-derived; the projection now leaves out an empty `images` as it
+  already does for unset tool result controls and usage (DE25b2,
+  DE45c-R2). Regression test:
+  `test_projection_omits_a_user_message_s_absent_images_as_the_codec_does`.
+  Missed because the DE44n and DE44o workers ran only affected tests.
+
 *DE44h blockers after DE44o:*
 
 1. File references (`file_references`), owner DE44c with the DE39

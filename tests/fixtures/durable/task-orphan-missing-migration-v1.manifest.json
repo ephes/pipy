@@ -3,14 +3,14 @@
   "phase": "task-orphan-missing-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_failed_migration": "8f34f443cb50f6cabf094baf4168dc8e06ac9c85d352ae3c6a083a11a47b7b6d"
+    "orphan_failed_migration": "65d260d4187c0364db9598fee9af5f3f89aa6c80949043226fa4da94754d43d2"
   },
   "closure": {
     "CHANGELOG.md": "434aa66bb8f1074b7fafe58107c32537679df8a58c87daf4df1b3f3538177b79",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
-    "docs/durable-canonical-codec.md": "740a67502f6f74594348031d2fc1d6fbbf7c3cee2ce1bf942b0ccb73af1a8d75",
+    "docs/durable-canonical-codec.md": "7e016596798068ea59717bf64c4a90da4ec97272f6ec3888edb1f523ea163353",
     "docs/durable-completed-projection.md": "2bc1e77ec2aa197a28596aa22771983e85e38512c873ec98394e1c4db4d1eb85",
     "docs/durable-generation.md": "65990bfb02cf3d453fb10eb72657177822bc3ed9b0f3ed3bb50794a403ed4c8b",
     "docs/durable-headless.md": "ee39b22985a373ccb0006acbe77a8f0eadff305efee520ae9563fb632ae44f4a",
@@ -67,7 +67,7 @@
     "scripts/durable_orphan_missing_migration_comparison.py": "959d4da69dbde6e3b9fd0cc5b12c9e31464acb4e316e873dd77becb18346ee1c",
     "scripts/durable_orphan_task_too_old_comparison.py": "40434de7f0b377448077c726729947199d525383b2da571cf909968b96fc4dd0",
     "scripts/durable_product_comparison.py": "b50b36ddeeb7a8d72806f7086586f85b14bcba4cabd16c20a0f36f017935d6f1",
-    "scripts/durable_reference/canonical_payloads.py": "f2c48ee6beaecc2438e2fc857fac093db57a519f773edec5c767bc77c8ac2000",
+    "scripts/durable_reference/canonical_payloads.py": "ffba7c8dbc263a42af298f074c4cce876021421aa71ea94a36e842fd2d209669",
     "scripts/durable_reference/cases/canonical-checkpoint.mts": "42f0b5f8f23b0b26431c7cf492f704c6e4c7b01dce427b50aab8c598c3081f49",
     "scripts/durable_reference/cases/completed.mts": "6fdb6bd66635277988b1650b1577fc37ba1c2f3c76bbec00b6caf81c50f0c28c",
     "scripts/durable_reference/cases/definition_publication.mts": "130dddd082dd298340de92957f265daa1c93209b7d74618f4e67e8fa9b2430eb",
@@ -600,7 +600,7 @@
     "tests/durable/test_auth_material.py": "94ce3884bf9ee734e8024e19301b7ff0e371bc8f68890fe0538241eb66a3adcc",
     "tests/durable/test_c2_historical_joins.py": "3c1366dc87d7efa7f05bca51c8aef99d4307a07bbc8037acd6e9ea615a64ebda",
     "tests/durable/test_checkpoint_codec.py": "eb475fbed0dd0805e20f33aaea69a1dbcae7e929a8e23ea7ecea097de43c73d9",
-    "tests/durable/test_checkpoint_comparison.py": "6d03e559076d2ad621268993af47ff824878251a2a122de08390e73386c016f5",
+    "tests/durable/test_checkpoint_comparison.py": "1a4aaad64d2ca08c3fe87e8d18b68aaa5d9c322540780d802828e8fa01b6800f",
     "tests/durable/test_checkpoint_sqlite.py": "15d40a06328e504771468e8fb9b37c0fd0ca3fe7b86bdc622e30fe71fee2449d",
     "tests/durable/test_cli_boundary.py": "3fb8ddadbfe8383f7e4da09ebb87c273b1224489aef6911046aa9208c202676e",
     "tests/durable/test_cli_documentation.py": "fa04b8813dec56c999618fdf1e204afb48e6ffd365cbf299cc74a43a340aa3d8",

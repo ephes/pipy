@@ -3,13 +3,13 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "1dbff98e971f4ae6626bea7496acc1f25cfaeb415061d52b913e0edee144441a"
+    "canonical-checkpoint": "4c6630697efef700909aa826d53f05adedb12e6403e3b669216238d67d039bfa"
   },
   "closure": {
     "CHANGELOG.md": "434aa66bb8f1074b7fafe58107c32537679df8a58c87daf4df1b3f3538177b79",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
-    "docs/durable-canonical-codec.md": "740a67502f6f74594348031d2fc1d6fbbf7c3cee2ce1bf942b0ccb73af1a8d75",
+    "docs/durable-canonical-codec.md": "7e016596798068ea59717bf64c4a90da4ec97272f6ec3888edb1f523ea163353",
     "docs/durable-generation.md": "65990bfb02cf3d453fb10eb72657177822bc3ed9b0f3ed3bb50794a403ed4c8b",
     "docs/durable-reference.md": "8c18080fa705bb5934f623ee7add6b9563c2577517b3909e0f177b44c9b7bb2a",
     "docs/durable-restart-parking.md": "7a18102f2f39b9c5f74c4a66f4d76f59b4e03441525672c01efe5dc051f3a511",
@@ -27,7 +27,7 @@
     "scripts/durable_documents_comparison.py": "ac0eaa411b89adcea02f9fa515a2c6713444e42f56411e8886025bce77205764",
     "scripts/durable_generation_comparison.py": "aabefe2b5d3e19cfcc3948589d9345a1bbb7be990855712541e1a720130da8e1",
     "scripts/durable_memory_comparison.py": "ded065542d011ac28b754a086737f347e28ca685aa2bf53f6ab11e575f099a46",
-    "scripts/durable_reference/canonical_payloads.py": "f2c48ee6beaecc2438e2fc857fac093db57a519f773edec5c767bc77c8ac2000",
+    "scripts/durable_reference/canonical_payloads.py": "ffba7c8dbc263a42af298f074c4cce876021421aa71ea94a36e842fd2d209669",
     "scripts/durable_reference/cases/canonical-checkpoint.mts": "42f0b5f8f23b0b26431c7cf492f704c6e4c7b01dce427b50aab8c598c3081f49",
     "scripts/durable_reference/cases/generation.mts": "08985216872ca2ae0261701fb388a0662a3d76e5859c2b82d6e7b02c07f86522",
     "scripts/durable_reference/cases/session-commit.mts": "99889d33db6019331c480211a4080e00b64f6bde878dbcb7e638beb81da2acda",
@@ -487,7 +487,7 @@
     "tests/durable/task_support.py": "4f0921533de8627e35d17b7a7c48e1e067888b7c1fd4cbca85600e1e53fe1483",
     "tests/durable/test_auth_material.py": "94ce3884bf9ee734e8024e19301b7ff0e371bc8f68890fe0538241eb66a3adcc",
     "tests/durable/test_checkpoint_codec.py": "eb475fbed0dd0805e20f33aaea69a1dbcae7e929a8e23ea7ecea097de43c73d9",
-    "tests/durable/test_checkpoint_comparison.py": "6d03e559076d2ad621268993af47ff824878251a2a122de08390e73386c016f5",
+    "tests/durable/test_checkpoint_comparison.py": "1a4aaad64d2ca08c3fe87e8d18b68aaa5d9c322540780d802828e8fa01b6800f",
     "tests/durable/test_checkpoint_sqlite.py": "15d40a06328e504771468e8fb9b37c0fd0ca3fe7b86bdc622e30fe71fee2449d",
     "tests/durable/test_document_definitions.py": "04ef93da1f98bf952667aa34b35d6da4516b99f1e4281c6f8dd1029a8dedab02",
     "tests/durable/test_documents_comparison.py": "23b75db695f5d80a147934f7ea40596dc1e3fde26818ca7c00acac0efd860de2",

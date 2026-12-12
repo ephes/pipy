@@ -353,3 +353,8 @@ images, or any value holding one (a frozen request, an entry), requires
 V6, and forcing V1–V5 refuses rather than dropping them. Every other user
 message keeps its oldest lossless bytes and stored V1–V5 messages decode
 without images; no old arena is rewritten. V6 inherits every V5 field.
+The checkpoint oracle's field projection
+(`scripts/durable_reference/canonical_payloads.py`) leaves out a user
+message's empty `images` as the codec does, as it leaves out unset tool
+result controls and usage, so image-free checkpoints still match the
+frozen source recipe (`canonical-input-v1.json`, unchanged).

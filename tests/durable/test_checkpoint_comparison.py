@@ -279,3 +279,24 @@ def test_legacy_common_profile_refuses_every_nonNone_identity(native_run, identi
     with pytest.raises(m.o.EvidenceError, match="identity is outside the legacy"):
         m.common_profile(raw)
     assert raw == before
+
+
+def test_projection_omits_a_user_message_s_absent_images_as_the_codec_does():
+    """Image-free user messages keep the frozen recipe shape (DE44n, codec V6)."""
+    from pipy_harness.native.agent.content import ImageContent, ProductContent
+    from pipy_harness.native.agent.messages import AgentUserMessage
+    from pipy_harness.native.durable import canonical_codec
+
+    plain = AgentUserMessage(ProductContent("input"))
+    assert m.f.project(plain) == {
+        "$type": "AgentUserMessage",
+        "fields": {
+            "content": {"$type": "ProductContent", "fields": {"value": "input"}}
+        },
+    }
+    assert canonical_codec.encode_canonical(plain)["codec_version"] == 1
+    image = ImageContent("aGVsbG8=", "image/png")
+    with_image = AgentUserMessage(ProductContent("input"), (image,))
+    assert m.f.project(with_image)["fields"]["images"] == {
+        "$tuple": [m.f.project(image)]
+    }
