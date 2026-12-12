@@ -4535,6 +4535,12 @@ probe for `*`). Worker decisions (DE44zb):
      `pi_codemode__` tool): a name with that prefix, and the later of two
      tools sharing a script identifier (`class_` and `class`; the
      ordinary scripts call both).
+  10. Two callable tools that share a script identifier where the later
+      one is not hidden (a deferred `class` after a direct `class_`): the
+      durable script table keeps the first, the ordinary scripts reach
+      both by name. That is durable code mode's table in mode `on` too
+      (DE38c1, unchanged by this slice), so it is not refused (review
+      round 4, disputed).
 
 - *Review round 1 (`gpt-6.2-sol` high, base 12f4a3ed): 6 Critical, 2
   Warnings; 7 accepted, 1 disputed.* Repairs, each with a test in
@@ -4577,6 +4583,15 @@ probe for `*`). Worker decisions (DE44zb):
   reproduce, `test_an_internal_tool_does_not_collide_with_a_scripted_one`
   covers it). (3) The guide and release note say a hidden `model-only`
   tool is unreachable.
+- *Review round 4 (`gpt-6.2-sol` high, base: round 3's recorded
+  baseline): 1 Critical disputed, 1 Warning accepted.* Disputed: a later
+  non-hidden tool sharing a script identifier is dropped from the durable
+  script table; that is DE38c1's table in either mode, not changed here
+  (limit 10), and the finding follows from round 2's repair (the stop
+  signal for self-inflicted churn). Accepted: the internal-collision test
+  used a name extensions reject, so it registered neither tool; it now
+  uses `pi_codemode_écustom` and checks both are bound. No behaviour
+  finding remains: the review loop ends here.
 
 *DE44h blockers after DE44zb:*
 

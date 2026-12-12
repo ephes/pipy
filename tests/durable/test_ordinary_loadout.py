@@ -885,19 +885,24 @@ def test_an_internal_tool_does_not_collide_with_a_scripted_one(
     coded, monkeypatch, services
 ):
     """A deferred ``pi_codemode__custom`` (internal to scripts, never in
-    their table) and a direct ``pi_codemode_-custom`` share an identifier;
-    only the direct one is in the durable script table, so ``only`` binds
-    and hides it (review round 3)."""
+    their table) and a direct ``pi_codemode_\u00e9custom`` share an
+    identifier; only the direct one is in the durable script table, so
+    ``only`` binds and hides it (review rounds 3-4)."""
     only(coded)
+    odd = "pi_codemode_\u00e9custom"
     _extension(
         coded,
         "odd",
-        _tool("pi_codemode_-custom")
-        + _tool("pi_codemode__custom", ", exposure='deferred'"),
+        _tool(odd) + _tool("pi_codemode__custom", ", exposure='deferred'"),
     )
     monkeypatch.setenv(ENV, "1")
     scripted(coded, monkeypatch, "text(1)")
-    selection = ("--no-mcp", "--tools", "+codemode")
-    code, streams = run(monkeypatch, coded, "-p", "--no-session", *selection, "hi")
+    code, streams = run(
+        monkeypatch, coded, "-p", "--no-mcp", "--tools", "+codemode", "hi"
+    )
     assert code == 0, streams.stderr
-    assert "pi_codemode_-custom" not in described(coded)[0]
+    assert sorted(described(coded)[0]) == ["codemode"]
+    (store,) = stores(coded)
+    implementations = stored_tools(store, coded)
+    assert f"extension.odd.{odd}" in implementations
+    assert "extension.odd.pi_codemode__custom" in implementations
