@@ -6,14 +6,14 @@ factory an activated extension registered (``repl_state``: the catalog row
 durable generation reconstructs its provider for every attempt, also after
 a crash in another process, from the checkpoint it prepared
 (``provider_checkpoint``). For an extension provider that checkpoint is
-this family: the selection, the owning extension's name and the request
-options, no credential material (the factory reads its own environment, as
-in the ordinary session). The port is built again from the factory the
-route's catalog bound for its lifetime: a route binds the provider
-(:func:`bind`), which gives its catalog row a token in ``compat``
-(the only JSON a spec carries), and unbinds it when the catalog closes.
-Recovery in another process binds the provider of the extension it
-activated; a checkpoint of another extension, or a spec no catalog binds,
+this family: the selection and the request options, no credential material
+(the factory reads its own environment, as in the ordinary session). The
+port is built again from the factory the route's catalog bound for its
+lifetime: a route binds the provider (:func:`bind`), which gives its
+catalog row a token in ``compat`` (the only JSON a spec carries), and
+unbinds it when the catalog closes. As Pi durable resolves its model from
+the host's registry on every request, recovery in another process takes
+the provider of that name its own catalog binds; a spec no catalog binds
 refuses. The generation's intent, attempts and receipt are the built-in
 families' (a committed answer is never requested again).
 """
@@ -107,7 +107,6 @@ def settings_tree(
         "provider": spec.provider_name,
         "model": spec.model_id,
         "api": API,
-        "extension": registered.extension,
         "thinking": thinking,
         "transport_profile": TRANSPORT,
         "options": options,
@@ -123,7 +122,6 @@ SHAPE = {
     "provider": str,
     "model": str,
     "api": str,
-    "extension": str,
     "thinking": (str, type(None)),
     "transport_profile": str,
     "options": dict,
@@ -135,8 +133,7 @@ def reconstruct(
     tree: Mapping[str, Any], spec: NativeModelSpec, unused: tuple[object, ...]
 ) -> ProviderPort:
     """The port of the checkpoint ``tree``: built by the factory of the
-    provider the route bound, which must be the same extension's provider
-    of the same model. ``unused`` are the built-in families' key, client
+    provider of that name the route bound, which must list the model. ``unused`` are the built-in families' key, client
     and models.json auth, which an extension provider never takes. A
     failing factory gives the ordinary session's failing port (the attempt
     fails with its diagnostic)."""
@@ -152,7 +149,6 @@ def reconstruct(
         or tree["api"] != API
         or tree["transport_profile"] != TRANSPORT
         or (tree["provider"], tree["model"]) != (spec.provider_name, spec.model_id)
-        or tree["extension"] != registered.extension
         or spec.model_id not in registered.provider.models
     ):
         refuse()

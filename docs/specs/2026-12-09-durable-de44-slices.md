@@ -4902,9 +4902,9 @@ Worker decisions (DE44zd):
 
 - *A checkpoint family for extension providers.* The prepared request's
   settings (`provider_checkpoint`) gain the family `extension-provider`:
-  the provider, the model, the owning extension's name, the thinking
-  level, the construction options, the pricing and the frozen stream
-  options, no credential material and no construction semantics (the
+  the provider, the model, the thinking level, the construction
+  options, the pricing and the frozen stream options, no credential
+  material and no construction semantics (the
   factory reads its own environment, as in the ordinary session, which
   gives it neither the auth store nor `--api-key`). Every attempt builds
   the port again (`extension_provider.reconstruct`) from the factory of
@@ -4925,15 +4925,20 @@ Worker decisions (DE44zd):
   128 000-token window, 16 384 output tokens, text input, no reasoning)
   with a binding token in `compat`, registered with the
   `RegisteredProvider` until the catalog closes. Recovery in another
-  process binds the provider its own activation registered; a checkpoint
-  of another extension, a model the provider no longer lists, or a spec
-  no catalog binds refuses. Chosen over re-activating the extension
+  process takes the provider of that name its own catalog binds (review
+  round 1: an owner check faulted a pending request when another
+  extension registered the provider after a crash, where Pi durable and
+  the ordinary session take the provider registered now); a model the
+  provider no longer lists, or a spec no catalog binds, refuses. Chosen over re-activating the extension
   inside the generation (a second activation the ordinary session never
   makes) and over storing the factory (not storable).
 - *Resolved as the ordinary catalog resolves the selection.* The routes
   build their profile after the catalog binds (`route_profile`: print,
   JSON, the terminal and its line mode, RPC startup and `set_model`): a
-  provider an activated extension registers and a model it lists is the
+  provider an activated extension registers and a model it lists
+  (case-insensitively, as `provider/model` without a provider, the
+  provider's default model without a model, as the ordinary
+  `resolveCliModel` and `extension_default_model`) is the
   extension's row (also when the extension's provider replaces a
   built-in of the same name, case-insensitively, as the ordinary
   catalog's overlay); a model of such a provider the extension does not
@@ -4949,9 +4954,7 @@ Worker decisions (DE44zd):
 - *Pi durable 1.5.0.* Pi durable resolves its model from the host's
   registry on every request (`runtime.models.getModel`), extension
   providers included, and stores only the reference; pipy durable stores
-  the reference and the owning extension and rebuilds the port per
-  attempt the same way. The stored extension name is pipy's own guard
-  against a reopen where another extension registers the provider.
+  the reference and rebuilds the port per attempt the same way.
 - *Limits (documented, not handled).*
   1. RPC `cycle_model` and `get_available_models` do not list extension
      models (DE44za limit 3, unchanged); `set_model` takes them.
@@ -4960,6 +4963,33 @@ Worker decisions (DE44zd):
      model (`incompatible`).
   3. Extension OAuth (`ExtensionProvider.oauth`) is not used by the
      ordinary session's port construction either; nothing differs.
+  4. A model of an extension provider the extension does not list: the
+     ordinary `resolveCliModel` falls back to a custom model id of that
+     provider with a warning (`_build_cli_custom_fallback`) and calls the
+     factory with it; the durable route refuses `extension_providers`
+     before any write (kept from DE44za: by name, nothing sent).
+
+*Review (DE44zd).* Round 1 (`gpt-6.2-sol` high, cumulative from the
+slice's base): 2 Critical, 3 Warnings, all accepted, one with a simpler
+remedy than proposed. (1) An answer naming the adapter the port delegates
+to (`api: "openai-completions"`) faulted after the provider answered
+(`generation._outcome_api` compared it with the family); the
+`extension-provider` family accepts the answer's own `api`, as the
+ordinary result validation does (`generation.py`, net zero lines). (2)
+The extension-owner check faulted a pending request when another
+extension registered the provider after a crash; the reviewer proposed
+carrying the owner across the run, which is stricter than both
+references, so the owner is no longer stored: recovery takes the provider
+of that name the catalog binds, as Pi durable (`getModel` per request) and
+the ordinary session do. (3) `provider/model` without a provider, a
+provider without a model and a model in another case refused; they
+resolve as the ordinary `resolveCliModel` and `extension_default_model`.
+(4) The SDK binding dropped the caller's `deferred` provider; it is kept,
+and a key, a client or `models.json` auth on an extension profile now
+refuses at construction (the factory takes none). (5) The RPC, headless,
+terminal, SDK and tools guides described the DE44za refusal. Each
+behaviour repair has a test in `test_ordinary_extension_providers.py`
+failing on the round-1 commit (seven).
 
 *(2) `before_provider_request` and `before_provider_headers`: refusal
 kept (decision, 2026-12-12).* Both still refuse `extension_hooks` by name

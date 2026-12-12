@@ -417,9 +417,15 @@ action) before any provider call or effect: a live `ProviderPort`, `tools`
 given as plain tool ports (they carry no recovery identity),
 `tool_search=True`, an extension that registers `before_agent_start`,
 `before_provider_request`, `before_provider_headers` or
-`mcp_servers_change` hooks (`extension_hooks`), an activated extension
-that registers the profile's provider (`extension_providers`, DE44za) or
-a text naming `/mcp` (`commands`). An activated extension's command runs
+`mcp_servers_change` hooks (`extension_hooks`), a profile of a built-in
+row whose provider an activated extension registers, or of a model that
+provider does not list (`extension_providers`, DE44za) or
+a text naming `/mcp` (`commands`). A profile of the extension's row
+(`DurableProviderProfile(NativeModelSpec(provider, model, model,
+"extension-provider"), auth_path=..., env=...)`, no key, client or
+`models.json` auth) runs on the extension's provider (DE44zd,
+[extension providers](durable-hooks.md#extension-providers-de44zd)); the explicit durable entry points refuse it
+`incompatible`. An activated extension's command runs
 and `submit` returns the last result unchanged, as does a text an `input`
 hook handles (DE44v, [ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v)).
 The lifecycle observers and the session gates run as

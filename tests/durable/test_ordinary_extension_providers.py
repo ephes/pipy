@@ -61,9 +61,12 @@ class Port:
         if "greet" in text and not answered:
             calls = (ProviderToolCall("call-greet", "greet", '{"x": 1}'),)
             final = None
+        # A port delegating to a built-in adapter answers as that adapter.
+        api = "openai-completions" if (ROOT / "delegate").exists() else None
         return ProviderResult(status=HarnessStatus.SUCCEEDED,
             provider_name=self.name, model_id=self.model_id,
-            started_at=now, ended_at=now, final_text=final, tool_calls=calls)
+            started_at=now, ended_at=now, final_text=final, tool_calls=calls,
+            api=api)
 def activate(api):
     api.register_provider(ExtensionProvider(
         name=__NAME__, default_model='m', models=('m', 'n'),
@@ -94,8 +97,8 @@ def root(tmp_path, monkeypatch):
     return tmp_path
 
 
-def _models(root: Path, name: str = "ext") -> None:
-    (root / "PIPY_CONFIG_HOME" / "extensions" / "models.py").write_text(
+def _models(root: Path, name: str = "ext", file: str = "models") -> None:
+    (root / "PIPY_CONFIG_HOME" / "extensions" / f"{file}.py").write_text(
         MODELS.replace("__ROOT__", repr(str(root))).replace("__NAME__", repr(name)),
         encoding="utf-8",
     )
@@ -188,6 +191,94 @@ def test_a_model_the_extension_does_not_list_still_refuses(root, monkeypatch):
     assert code == 2, streams.stderr
     assert "is not supported" in streams.stderr
     assert session_files(root) == [] and answered(root) == []
+
+
+@pytest.mark.parametrize(
+    "select",
+    [
+        ("--native-model", "ext/M"),
+        ("--native-provider", "EXT"),
+        ("--native-provider", "ext", "--native-model", "M"),
+    ],
+    ids=["provider-model", "provider-only", "model-case"],
+)
+def test_the_ordinary_selection_forms_resolve_to_the_extension(
+    root, monkeypatch, select
+):
+    """As the ordinary ``resolveCliModel``: ``provider/model``, the
+    provider's default model, a model matched case-insensitively (review
+    round 1)."""
+    _models(root)
+    monkeypatch.setenv(ENV, "1")
+    code, streams = run(monkeypatch, root, "-p", *select, "--no-mcp", "hello")
+    assert code == 0, streams.stderr
+    assert [(r["model"], r["text"]) for r in answered(root)] == [("m", "hello")]
+
+
+def test_a_port_answering_as_its_delegate_adapter_is_accepted(root, monkeypatch):
+    """The answer's ``api`` is the adapter the port delegates to, which the
+    ordinary result validation accepts (review round 1): the run answers
+    and the tool's round completes."""
+    _models(root)
+    (root / "delegate").write_text("")
+    monkeypatch.setenv(ENV, "1")
+    code, streams = run(monkeypatch, root, "-p", *SELECT, "--no-mcp", "please greet")
+    assert code == 0, streams.stderr
+    assert streams.stdout.strip() == "answered please greet"
+    assert greeted(root) == [{"x": 1}]
+
+
+def test_an_extension_profile_takes_no_key_client_or_auth(root):
+    """An extension's factory reads its own environment: a profile of the
+    extension row with a key, a client or ``models.json`` auth refuses at
+    construction, before any session exists (review round 1)."""
+    from pipy_harness import sdk
+    from pipy_harness.native.auth_store import ProviderAuthRequestConfig
+    from pipy_harness.native.catalog import NativeModelSpec
+    from pipy_harness.native.durable.product_values import DurableProductError
+
+    spec = NativeModelSpec("ext", "m", "m", "extension-provider")
+    for extra in (
+        {"runtime_api_key": "key"},
+        {"config": ProviderAuthRequestConfig(api_key="key")},
+        {"http_client": object()},
+    ):
+        with pytest.raises(DurableProductError, match="incompatible"):
+            sdk.DurableProviderProfile(
+                spec, auth_path=root / "auth.json", env={}, **extra
+            )
+
+
+def test_the_sdk_binding_keeps_the_deferred_provider(root):
+    """``provider_profile`` rebinds an SDK profile with the caller's
+    ``deferred`` provider kept (review round 1)."""
+    from pipy_harness import sdk
+    from pipy_harness.native.catalog import NativeModelSpec
+    from pipy_harness.native.extension_types import (
+        ExtensionProvider,
+        RegisteredProvider,
+    )
+    from pipy_harness.ordinary_catalog import OrdinaryCatalog
+
+    class Deferred:
+        binding = "remote"
+
+    registered = RegisteredProvider(
+        ExtensionProvider("ext", "m", ("m",), factory=lambda ctx: None), "models"
+    )
+    catalog = OrdinaryCatalog(tools=None)
+    catalog._shown_providers = lambda: {"ext": registered}  # type: ignore[method-assign]
+    deferred = Deferred()
+    spec = NativeModelSpec("ext", "m", "m", "extension-provider")
+    profile = sdk.DurableProviderProfile(
+        spec, auth_path=root / "auth.json", env={}, deferred=deferred
+    )
+    try:
+        bound = catalog.provider_profile(profile)
+        assert not bound._unbound
+        assert bound._driver.deferred is deferred
+    finally:
+        catalog.close()
 
 
 def _lines(monkeypatch, root, text, *argv):
@@ -343,7 +434,13 @@ raise AssertionError('required kill barrier absent')
 """
 
 
-def test_a_kill_in_the_second_request_never_resends_the_first(root, monkeypatch):
+@pytest.mark.parametrize("renamed", [False, True], ids=["same", "renamed"])
+def test_a_kill_in_the_second_request_never_resends_the_first(
+    root, monkeypatch, renamed
+):
+    """``renamed``: the recovering process's provider ``ext`` comes from an
+    extension of another name, which it takes as Pi durable and the
+    ordinary session take the provider registered now (review round 1)."""
     _models(root)
     (root / "block").write_text("")
     with Child(PRINT_PROGRAM, str(root), SUPPORT, home=root) as child:
@@ -352,6 +449,9 @@ def test_a_kill_in_the_second_request_never_resends_the_first(root, monkeypatch)
         assert child.wait() == -signal.SIGKILL
         child.wait_stdout_eof()
     (root / "block").unlink()
+    if renamed:
+        extensions = root / "PIPY_CONFIG_HOME" / "extensions"
+        (extensions / "models.py").rename(extensions / "providers.py")
     assert greeted(root) == [{"x": 1}]
     assert _texts(root) == [("please greet", False), ("please greet", True)]
     (store,) = stores(root)

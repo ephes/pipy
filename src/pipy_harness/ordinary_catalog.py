@@ -198,17 +198,40 @@ class OrdinaryCatalog:
         built-in rows of the same name (``ProviderCatalogState``)."""
         return frozenset(self._shown_providers())
 
-    def extension_model(self, provider: str, model: str) -> NativeModelSpec | None:
-        """The catalog row of ``provider``'s ``model`` when an activated
-        extension registers the provider and lists the model (the ordinary
-        catalog's ``extension-provider`` row), bound to the extension's
-        factory until :meth:`close` (DE44zd); ``None`` otherwise."""
+    def extension_provider(self, provider: str | None, model: str | None) -> str | None:
+        """The provider (as given) of a selection an activated extension's
+        provider owns: ``provider``, or the prefix of ``provider/model``
+        when no provider is given (the ordinary ``resolveCliModel``);
+        ``None`` for any other selection."""
+        shown = self._shown_providers()
+        if not provider and model and "/" in model:
+            provider = model.partition("/")[0]
+        return provider if provider and provider.lower() in shown else None
+
+    def extension_model(
+        self, provider: str | None, model: str | None
+    ) -> NativeModelSpec | None:
+        """The catalog row of the selection when an activated extension
+        registers its provider and lists its model (the ordinary catalog's
+        ``extension-provider`` row; the model matched case-insensitively,
+        also as ``provider/model``, the provider's default without one),
+        bound to the extension's factory until :meth:`close` (DE44zd);
+        ``None`` otherwise."""
         from pipy_harness.native.durable import extension_provider
 
-        registered = self._shown_providers().get(provider.lower())
-        if registered is None or model not in registered.provider.models:
+        name = self.extension_provider(provider, model)
+        if name is None:
             return None
-        spec = extension_provider.bind(registered, model)
+        registered = self._shown_providers()[name.lower()]
+        listed = registered.provider.models
+        if model and not provider and "/" in model:
+            model = model.partition("/")[2]
+        if not model:
+            model = registered.provider.default_model or (listed[0] if listed else "")
+        chosen = next((m for m in listed if m.lower() == model.lower()), None)
+        if chosen is None:
+            return None
+        spec = extension_provider.bind(registered, chosen)
         self._bound_providers.append(spec)
         return spec
 
@@ -263,6 +286,7 @@ class OrdinaryCatalog:
             pricing=driver.pricing,
             identity=driver.identity,
             retry=driver.retry_policy,
+            deferred=driver.deferred,
             block_images=driver.block_images,
         )
 

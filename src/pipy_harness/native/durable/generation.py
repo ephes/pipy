@@ -701,11 +701,12 @@ def _outcome_api(
     outcome: ProviderTurnOutcome, settings: PreparedProviderSettings
 ) -> None:
     construction_api = settings.to_tree()["api"]
-    # These are the actual native adapters' replay identities, not aliases
-    # permitting another construction target (mistral.py/cloudflare.py).
+    # The native adapters' replay identities (mistral.py/cloudflare.py); an
+    # extension's port answers as the adapter it delegates to (DE44zd).
     replay_api = {
         "mistral": MISTRAL_CONVERSATIONS_API,
         "cloudflare-workers-ai": "openai-completions",
+        "extension-provider": None if outcome.result is None else outcome.result.api,
     }.get(construction_api, construction_api)
     if outcome.result is not None and outcome.result.api not in (None, replay_api):
         _fail()
@@ -2320,9 +2321,8 @@ def _capture_generation(
     """Fixed native construction; input is an encoded request snapshot seed.
 
     Preparation replaces only its history with supported committed model entries
-    and establishes provider session identity. Explicit hooks, sequential-round
-    controls and extension factories have no admitted input surface here.
-    """
+    and establishes provider session identity. Explicit hooks and sequential-round
+    controls have no admitted input surface here (extension providers: DE44zd)."""
     spec, config, environment = own_construction_inputs(spec, config, env)
     validate_client_identity(identity)
     binding = None if deferred is None else deferred.binding

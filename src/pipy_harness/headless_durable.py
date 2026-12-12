@@ -335,11 +335,12 @@ def route_profile(
     file_settings = settings.merged_file_settings()
     provider = args.native_provider or _settings_str(file_settings, "defaultProvider")
     model = args.native_model or _settings_str(file_settings, "defaultModel")
-    spec = catalog.extension_model(provider, model) if provider and model else None
+    spec = catalog.extension_model(provider, model)
     if spec is None:
-        if provider and provider.lower() in catalog.hidden_providers():
+        owned = catalog.extension_provider(provider, model)
+        if owned is not None:
             # The ordinary catalog lists only the extension's models of it.
-            raise catalog.unlisted(provider)
+            raise catalog.unlisted(owned)
         return catalog.provider_profile(headless_profile(args, workspace, settings))
     level = _startup_thinking_level(_validated_thinking_level(args.thinking), settings)
     # The factory reads its own environment; no key, no models.json auth.

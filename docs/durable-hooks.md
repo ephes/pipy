@@ -474,13 +474,13 @@ builds). The route resolves its selection after the catalog binds
 
 | Selection | Durable route |
 | --- | --- |
-| a provider an extension registers, a model it lists (also one replacing a built-in provider of the same name, case-insensitively) | the extension's provider |
+| a provider an extension registers, a model it lists (case-insensitively, also as `provider/model`, its default model without one; also a provider replacing a built-in of the same name) | the extension's provider |
 | such a provider, a model it does not list | refuses `extension_providers` before any store write (the ordinary catalog has only the extension's models of it) |
 | any other provider | the built-in provider, as before |
 
 The generation stores the request's settings as the `extension-provider`
 checkpoint family (`native/durable/extension_provider.py`): the
-selection, the owning extension's name, the thinking level, the options,
+selection, the thinking level, the options,
 the pricing and the stream options, no credential material (the factory
 reads its own environment; the ordinary session gives it neither the
 auth store nor `--api-key`). Every attempt builds the port again from the
@@ -488,11 +488,14 @@ factory of the provider the route's catalog bound for its lifetime, so
 the generation's intent, attempts and receipt are the built-in
 families': a committed answer is never requested again, an uncommitted
 request is sent again after a crash, and a compaction summarizes with the
-same provider. A reopen in another process binds the provider its own
-activation registers; a checkpoint of another extension, or one no
-catalog binds, refuses. The SDK names the row with
+same provider. A reopen in another process takes the provider of that
+name its own catalog binds, as Pi durable resolves its model from the
+host's registry on every request; a spec no catalog binds refuses. The
+answer may name the adapter the port delegates to (`api`), as the
+ordinary result validation accepts. The SDK names the row with
 `DurableProviderProfile(NativeModelSpec(provider, model, model,
-"extension-provider"), auth_path=..., env=...)`; the explicit durable
+"extension-provider"), auth_path=..., env=...)` (no key, client or
+`models.json` auth; a `deferred` provider is kept); the explicit durable
 entry points (no ordinary catalog) refuse such a profile `incompatible`.
 RPC `set_model` takes an extension model; `cycle_model` and
 `get_available_models` do not list them.

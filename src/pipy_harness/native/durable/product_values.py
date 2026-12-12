@@ -230,6 +230,9 @@ class DurableProviderProfile:
                 or not spec.model_id
                 or spec.api not in FAMILIES
                 and spec.api != extension_provider.API
+                # An extension's factory takes no key, client or auth.
+                or spec.api == extension_provider.API
+                and (runtime_api_key or http_client or config) is not None
                 or type(auth_path) is not type(Path())
                 or not auth_path.is_absolute()
                 or runtime_api_key is not None

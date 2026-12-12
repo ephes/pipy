@@ -310,7 +310,8 @@ registers `before_agent_start`, `before_provider_request`,
 event runs since DE44v and DE44z: [ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v),
 [other events](durable-hooks.md#the-other-events-de44z)),
 `extension_providers` (an activated extension registers the model's
-provider, [DE44za](durable-hooks.md#extension-renderers-providers-and-messages-de44za)),
+provider but does not list the model; a model it lists runs on the
+extension's provider since DE44zd, [extension providers](durable-hooks.md#extension-providers-de44zd)),
 or `provider` (no catalog model, or the fake provider); an activated
 extension's command runs since DE44v, and a prompt that names `/mcp` runs
 as the ordinary prompt mode runs it since DE44za (the status and the
