@@ -3154,7 +3154,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   header (`history_agent`), so it also holds after a reset or handoff
   left no system message in the copied context. A clone of such a store
   before its first run whose branch lacks a declaration the agent adds,
-  a clone after a run dropped an imported tool from the catalog, and a
+  a child after the catalog dropped an imported tool (also before the
+  agent's run removed it, and a clone of such a child), and a
   startup `--fork` of such a store before its first run no longer refuse
   `not_supported`.
 - A durable codemode call row of a call that resolved with an error

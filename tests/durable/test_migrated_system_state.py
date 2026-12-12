@@ -475,11 +475,36 @@ def test_a_clone_adopts_what_its_parent_adopts(root, monkeypatch, seeded):
     assert replace(seen[-1], session_id=None) == replace(parent, session_id=None)
 
 
-def test_a_clone_after_the_catalog_dropped_imported_tools(root, monkeypatch):
-    """The imported branch declares ``greet`` and the MCP tool; a run
-    bound without them removed them (the agent's request hides them). The
-    clone's proof authorizes what the parent's earlier catalog declared,
-    as the parent's run does, and the clone sends the parent's request."""
+def fork_entry(root: Path, text: str) -> str:
+    """The store's fork point at the user message ``text``."""
+    from pipy_harness.native.durable.product_binding import header
+    from pipy_harness.native.durable.sqlite import open_sqlite_storage
+    from pipy_harness.native.session_children import fork_points
+
+    route = read_route(IDENTITY)
+    assert route is not None
+    storage = open_sqlite_storage(
+        route.path, mode="open", schema_policy="validate_current"
+    )
+    try:
+        value = header(storage, Path(route.path), workspace_of(root).resolve())
+        (key,) = [
+            k for k, _, t in fork_points(storage, value["conversation"]) if t == text
+        ]
+    finally:
+        storage.close()
+    return str(key)
+
+
+@pytest.mark.parametrize("child", ["clone", "rebound", "grandchild", "fork"])
+def test_a_child_after_the_catalog_dropped_imported_tools(root, monkeypatch, child):
+    """The imported branch declares ``greet`` and the MCP tool; an open
+    without them rebinds the catalog, and the agent's next run removes
+    them (its request hides them, ``project_history``). A child's proof
+    hides them as well: a clone after that run (``clone``), right after
+    the rebind (``rebound``), a clone of that clone (``grandchild``) and a
+    fork before the removal (``fork``) are published, and a clone sends
+    the parent's request."""
     from dataclasses import replace
 
     path = new_tree(root)
@@ -488,7 +513,8 @@ def test_a_clone_after_the_catalog_dropped_imported_tools(root, monkeypatch):
     assert migrate(root, "activate") == 0
     durable_turn(root, path, "first", monkeypatch)
     drop_tools(root)
-    durable_turn(root, path, "second", monkeypatch)
+    if child != "rebound":
+        durable_turn(root, path, "second", monkeypatch)
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv(ENV, "1")
@@ -501,16 +527,28 @@ def test_a_clone_after_the_catalog_dropped_imported_tools(root, monkeypatch):
                 provider=profile(root, Wire()),
             )
 
+        entry = fork_entry(root, "first") if child == "fork" else None
         with lifetime(path) as session:
-            child = session.clone()
-            assert child.refusal is None
-        with lifetime(path) as session:
+            if entry is not None:
+                made = session.fork(entry)
+            else:
+                made = session.clone()
+            assert made.refusal is None
+        target = made.active.session_path
+        if child == "grandchild":
+            with lifetime(target) as session:
+                made = session.clone()
+                assert made.refusal is None
+            target = made.active.session_path
+        with lifetime(target) as session:
             session.submit("third")
-        parent = seen[-1]
-        with lifetime(child.active.session_path) as session:
-            session.submit("third")
-    assert "greet" not in [tool.name for tool in parent.available_tools]
-    assert replace(seen[-1], session_id=None) == replace(parent, session_id=None)
+        sent = seen[-1]
+        if child != "fork":
+            with lifetime(path) as session:
+                session.submit("third")
+            assert replace(seen[-1], session_id=None) == replace(sent, session_id=None)
+    assert "greet" not in [tool.name for tool in sent.available_tools]
+    assert "greet" in sent.hidden_tool_names
 
 
 def test_reverse_after_tools_were_removed_from_the_store(root, monkeypatch, capsys):

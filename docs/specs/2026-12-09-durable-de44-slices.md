@@ -3000,7 +3000,15 @@ bound). Decisions:
   of an unseeded agent store whose branch lacks a declaration the agent
   adds (a tool the branch removed and the catalog offers again), and a
   clone after a run bound a catalog without an imported tool, refused
-  `not_supported`, though the parent continues. A startup `--fork` of a
+  `not_supported`, though the parent continues. Like the agent's request
+  (`generation_agent.project_history`), the proof also hides the names
+  the copied system messages declare or remove that the template does
+  not offer, so a child right after a rebind dropped an imported tool, a
+  fork before the agent's removal row and a clone of such a child (whose
+  own header has no earlier catalogs) are published (round 2); an
+  offered tool whose imported declaration differs from the current one
+  still needs the earlier catalog's declaration, which a grandchild no
+  longer has, so it refuses `not_supported` there. A startup `--fork` of a
   SQLite store proves with the agent the ordinary routes bind there (the
   history agent when `_system_rows` holds), so an unseeded store whose
   imported system message declares fewer tools than the catalog forks as
@@ -3022,10 +3030,11 @@ bound). Decisions:
   (after a reset and a handoff),
   `test_a_startup_fork_of_an_unseeded_store_proves_with_the_history_agent`,
   and `test_a_clone_adopts_what_its_parent_adopts` and
-  `test_a_clone_after_the_catalog_dropped_imported_tools` in
+  `test_a_child_after_the_catalog_dropped_imported_tools` in
   `test_migrated_system_state.py` (extension and MCP agent: a branch that
   removed `greet`, before and after the seed; a store whose catalog
-  dropped the imported tools).
+  dropped the imported tools: a clone after the removing run and right
+  after the rebind, a clone of a clone, a fork before the removal).
 - *Startup `--fork`.* A child published without an agent whose copied
   context carries system messages now binds the history agent at its
   open as well (the ordinary routes pass it), as a store holding those

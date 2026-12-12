@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
 from typing import Any, cast
@@ -127,6 +127,22 @@ class Branch:
             ]
             request, historical = adopted(request, system)
             historical = (*historical, *self.historical)
+            # The agent's request hides what the copied system messages
+            # declare or remove and its catalog does not offer
+            # (``generation_agent.project_history``), in parent and child.
+            offered = {tool.name for tool in template.request.available_tools}
+            gone = [
+                name
+                for message in system
+                for name in (
+                    *(tool.name for tool in message.tools_added),
+                    *message.tools_removed,
+                )
+                if name not in offered
+            ]
+            if gone:
+                hidden = dict.fromkeys((*request.hidden_tool_names, *gone))
+                request = replace(request, hidden_tool_names=tuple(hidden))
         records = [
             EntryRecord({**row, "id": index, "conversationId": cid})
             for index, row in enumerate(rows, 1)
