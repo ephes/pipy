@@ -265,3 +265,37 @@ the `input` of the spec the definition or profile is given: a hand-built
 `NativeModelSpec` defaults to `("text",)`, so it must declare
 `("text", "image")` to send tool result images, where the ordinary loop
 sends them to a model without a catalog row.
+
+## Input references (DE44t)
+
+On the ordinary durable routes (SDK, print, JSON, RPC and the terminal) an
+input's `@path` and `@image:` references resolve as the ordinary loop
+resolves an accepted prompt's: the same resolvers and limits (ten files,
+64 KiB of excerpts, Pi's 2000-line / 50 KB read truncation; four images,
+5 MiB each, 16 MiB together), and a missing, unreadable or over-budget
+reference is skipped with the ordinary `pipy: @… reference skipped: …`
+line (stderr; the terminal's notices; the SDK's `diagnostic_sink`). A
+resource expansion reads no reference, as the ordinary resource turn.
+
+- **What is stored.** The user message keeps the typed text. When a file
+  loaded, the text with its bounded excerpts (the ordinary
+  `augmented_prompt`) is a private `pipy.reference` document keyed by the
+  submission, written in the admission's commit (`provider_text` of
+  `submit`, `steer` and `follow_up`); a known request's resend keeps what
+  its admission stored. `@image:` images are stored user images, as an RPC
+  input's `images` (DE44n).
+- **What is sent.** Each request of the run the input is placed in (its
+  first request, tool rounds, a retried request, a recovered or reopened
+  one) sends that text in place of the stored message, as the ordinary
+  loop rewrites its accepted message for every request of the turn. A
+  later run sends the typed text, as the ordinary loop and Pi (whose
+  prompt `@` only completes a path) do. A request is derived from the
+  stored record, so a kill after the admission sends the excerpt read at
+  admission once, whatever the file holds by then.
+- **Who sees it.** Only generation reads the record (and the request
+  checkpoint it freezes). Events, `get_messages`, `get_entries`,
+  `get_tree` and completed views show the typed text; inspection, reports
+  and telemetry carry no content (DE39). A fork or clone copies the context, not the record (`fork:
+  "initial"`); the source is idle, so its run is over and nothing it would
+  send is lost. Reverse migration writes the typed text, which is what
+  the ordinary session file stores.

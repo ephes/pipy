@@ -56,8 +56,7 @@ from pipy_harness.native.session_selection import (
 from pipy_harness.native.tui import TerminalUi
 from pipy_harness.product_durable import (
     DurableOrdinaryUnsupported,
-    refuse_unbound_text,
-    unbound_input,
+    resolve_references,
 )
 
 if TYPE_CHECKING:
@@ -68,10 +67,6 @@ if TYPE_CHECKING:
 
 _NEXT = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
 FAILURE = "pipy: durable session unavailable: {}\n"
-FILE_REFERENCES = (
-    "File references (@path, @image:) are not available in this durable "
-    "session yet; include the file's text instead. Nothing was sent."
-)
 
 # Selector refusals the ordinary resolver reports itself under ``0``.
 _ORDINARY_REASONS = frozenset({"not_found", "ambiguous", "invalid"})
@@ -137,7 +132,8 @@ def _refuse_initial(
     """The positional prompt is dispatched as a typed line, which strips
     it to recognise commands and ``!`` lines: refuse those the durable
     session does not run (a ``/`` line that names no skill, template or
-    custom command) and file references, before any store exists."""
+    custom command), before any store exists. File references resolve
+    when the line is sent (DE44t)."""
     stripped = text.strip()
     if stripped.startswith("!"):
         raise _refuse(
@@ -150,8 +146,7 @@ def _refuse_initial(
         if found is not None and found[2]:
             return
         if found is not None:
-            # Passed through as an ordinary turn: its file references count.
-            refuse_unbound_text(text, _NEXT)
+            # Passed through as an ordinary turn (its references resolve).
             return
         raise _refuse(
             "commands",
@@ -159,8 +154,6 @@ def _refuse_initial(
             "and custom commands, /compact, /tree and the session commands run "
             "in the durable session)",
         )
-    refuse_unbound_text(stripped, _NEXT)
-    refuse_unbound_text(text, _NEXT)
 
 
 def _stderr_is_tty() -> bool:
@@ -363,12 +356,6 @@ def _apply_theme(settings: Any) -> None:
     _apply_settings_theme_env(settings.merged_file_settings())
 
 
-def _admit(text: str) -> str | None:
-    """A typed prompt the binding cannot read as the ordinary TUI does.
-    Commands never get here: the terminal session handles ``/`` lines."""
-    return FILE_REFERENCES if unbound_input(text) == "file_references" else None
-
-
 class _Notices:
     """The host's diagnostics and tool notifications: on stderr until the
     terminal paints, then transcript notices (stderr is the terminal)."""
@@ -380,7 +367,9 @@ class _Notices:
         if self.target is not None:
             self.target(line)
         else:
-            sys.stderr.write(f"pipy: {line}\n")
+            # A reference's line carries the ordinary prefix already (DE44t).
+            prefixed = line if line.startswith("pipy: ") else f"pipy: {line}"
+            sys.stderr.write(f"{prefixed}\n")
             sys.stderr.flush()
 
 
@@ -519,7 +508,7 @@ def _binding(
         workspace,
         open_product,
         store=selection.path,
-        admit=_admit,
+        resolve=lambda text: resolve_references(text, workspace, notices),
         outer_sessions=True,
         tools=tools,
         resource=resource,

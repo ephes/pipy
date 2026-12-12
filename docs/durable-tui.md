@@ -282,7 +282,7 @@ scripts (`mcp_resources`), an
 `--input-runtime` other than `auto` (`input_runtime`; the terminal
 editor is always used), and a positional prompt that is a `!` line, a
 `/name` no skill or prompt template claims (after leading spaces, as a
-typed line) or holds a file reference. A picker scan that
+typed line). A picker scan that
 cannot list completely refuses as `-c` does (`busy`, `unreadable`). When
 the picker's two scans (this workspace's and all workspaces') list one
 path bound two ways (a session of this workspace migrated or reversed
@@ -293,9 +293,11 @@ replaced by another identity `replaced`. Running `-r` again lists afresh. A
 store `pipy durable` created with model tools (no ordinary stops) refuses
 `tools` when it opens (`pipy: durable session unavailable: tools`, exit
 code 1); another tool selection on an ordinary store is taken at the next
-run boundary (DE44p). A typed prompt
-with a file reference, or a `/name` or `!` line that no built-in, skill or
-prompt template claims, shows a notice and is not sent. Settings and
+run boundary (DE44p). A typed
+`/name` or `!` line that no built-in, skill or prompt template claims
+shows a notice and is not sent. A prompt's `@path` and `@image:`
+references resolve as in the ordinary terminal
+([DE44t](durable-generation.md#input-references-de44t)). Settings and
 resources (DE44m) resolve as in the ordinary terminal: the start's system
 prompt (prompt flags, context files, skills, `--skill`), `--tool-budget`
 and `--api-key` (never stored) as in the
@@ -304,8 +306,8 @@ when continuing one (a migrated store: with its first, seeding
 admission); the settings theme and `--theme` apply as in the
 ordinary terminal; a typed or initial `/name` a skill or prompt template
 claims is sent as its expansion, and one a skill cannot run (an unknown
-`/skill:name`) passes through as an ordinary turn, so a file reference in
-it refuses. `/new`, `/resume`, `/fork` and `/clone` store the start in
+`/skill:name`) passes through as an ordinary turn, so its file references
+resolve. `/new`, `/resume`, `/fork` and `/clone` store the start in
 their replacement. Use `/fork [entry-id]` or `/clone` for a
 [file-backed child](durable-session-selection.md#children-and-picker-edits-de44a2),
 `/new` for an empty sibling, `/name <name>` to rename, and

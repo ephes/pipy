@@ -211,27 +211,30 @@ def test_empty_input_refuses_before_any_file(
     assert wire.calls == []
 
 
-@pytest.mark.parametrize(
-    ("argv", "capability"),
-    [
-        # DE44l: tool selections and extensions bind the ordinary catalog
-        # (test_ordinary_extension_catalog.py); code mode is not bound.
-        # DE44m: the tool budget, ``--api-key`` and commands resolve as in
-        # the ordinary run (test_ordinary_start.py).
-        (["-p", *BASE, "read @notes.txt"], "file_references"),
-        (["--mode", "json", *BASE, "see @image:shot.png"], "file_references"),
-    ],
-)
-def test_unbound_options_refuse_by_name_before_any_file(
-    tmp_path, workspace, monkeypatch, wire, argv, capability
+@pytest.mark.parametrize("mode", [["-p"], ["--mode", "json"]])
+@pytest.mark.parametrize("flags", [[], ["--no-session"]])
+def test_file_references_resolve_as_in_the_ordinary_run(
+    tmp_path, workspace, monkeypatch, wire, mode, flags
 ):
+    """DE44t: print and JSON send an ``@path`` excerpt with the run's
+    request and store the typed text; a later run sends the typed text
+    (test_ordinary_file_references.py has the other routes)."""
     monkeypatch.setenv(ENV, "1")
-    (workspace / "notes.txt").write_text("private")
-    code, streams = run(monkeypatch, workspace, *argv)
-    assert code == 2, streams.stderr
-    assert f"{capability} is not supported" in streams.stderr
-    assert streams.stdout == "" and session_files(tmp_path) == []
-    assert wire.calls == []
+    (workspace / "notes.txt").write_text("private notes\n")
+    prompt = "read @notes.txt"
+    code, streams = run(monkeypatch, workspace, *mode, *flags, *BASE, prompt)
+    assert code == 0, streams.stderr
+    assert "private notes" not in streams.stdout + streams.stderr
+    (call,) = wire.calls
+    (user,) = [m for m in call[1]["body"]["messages"] if m["role"] == "user"]
+    assert user["content"].startswith(prompt + "\n\n")
+    assert "private notes" in user["content"]
+    if flags:
+        return
+    code, streams = run(monkeypatch, workspace, "-p", "-c", *BASE, "again")
+    assert code == 0, streams.stderr
+    users = [m for m in wire.calls[1][1]["body"]["messages"] if m["role"] == "user"]
+    assert [m["content"] for m in users] == [prompt, "again"]
 
 
 def test_an_invalid_tool_budget_fails_as_in_the_ordinary_run(
@@ -669,11 +672,11 @@ event_stream=sys.stdout
 def say(event,**fields):
     event_stream.write(json.dumps({'event':event,'pid':os.getpid(),**fields})+'\n');event_stream.flush()
 headless_durable.headless_profile=lambda *a,**k:profile
-original_submit=product_durable.DurableBackedProductSession.submit
+original_submit=product_durable.DurableBackedProductSession.submit_input
 def submit(self,content):
     if cut=='before-admission': barrier(cut)
     return original_submit(self,content)
-product_durable.DurableBackedProductSession.submit=submit
+product_durable.DurableBackedProductSession.submit_input=submit
 wire.names=()
 armed=True
 with (root/'killed-print-output.txt').open('w') as output,redirect_stdout(output):

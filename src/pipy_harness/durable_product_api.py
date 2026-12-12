@@ -62,6 +62,7 @@ from .native.durable.inbox import (
     INBOX,
     queue_modes,
 )
+from .native.durable.input_references import store_reference
 from .native.durable.inspection import ainspect_live, ainspect_task
 from .native.durable.inspection_read import (
     entries,
@@ -288,6 +289,39 @@ def _user_message(content: str | AgentUserMessage) -> AgentUserMessage:
 
     assert type(decoded) is AgentUserMessage
     return decoded
+
+
+async def _referenced(
+    tx: AsyncTx,
+    admission: DurableAdmission,
+    message: AgentUserMessage | None,
+    provider_text: str | None,
+) -> DurableAdmission:
+    """``admission`` with its input's ``@path`` provider text recorded
+    (DE44t), in the admission's commit."""
+    if provider_text is not None:
+        assert message is not None
+        await store_reference(
+            tx,
+            admission.conversation_id,
+            admission.submission_id,
+            message.content.value,
+            provider_text,
+        )
+    return admission
+
+
+def _provider_text(value: object) -> str | None:
+    """A checked ``provider_text`` (DE44t): text a user message can carry."""
+    if value is None:
+        return None
+    try:
+        if type(value) is not str:
+            raise TypeError
+        AgentUserMessage(ProductContent(value))
+    except (TypeError, ValueError):
+        raise DurableProductError("invalid_request") from None
+    return value
 
 
 def _input_policy(when_idle: object, when_busy: object) -> None:
@@ -725,6 +759,7 @@ class DurableProductSession:
         request_id: str | None = None,
         when_idle: str | None = None,
         when_busy: str | None = None,
+        provider_text: str | None = None,
         **unsupported: object,
     ) -> DurableAdmission:
         """Admit one input in its own commit (Pi ``Conversation.submit``).
@@ -732,6 +767,10 @@ class DurableProductSession:
         ``when_idle="reject"`` refuses an idle conversation with ``idle``
         before any write. Busy input queues as a follow-up by default.
         ``when_busy`` accepts ``followUp``, ``steer``, or ``reject``.
+        ``provider_text`` (DE44t, the ordinary routes' ``@path`` excerpts)
+        is what every request of the run the input is placed in sends
+        instead of its text; it is stored privately with the submission and
+        no view shows it. A known request keeps what it was admitted with.
         """
         _options(unsupported)
         self._check("durable_submit")
@@ -744,6 +783,7 @@ class DurableProductSession:
                 _user_message(content),
                 when_idle=when_idle,
                 when_busy=when_busy,
+                provider_text=provider_text,
             )
         )
 
@@ -935,6 +975,7 @@ class DurableProductSession:
                     when_busy=draft.when_busy,
                     busy_only=busy_only,
                     explicit=explicit,
+                    provider_text=draft.provider_text,
                 )
             )
         except Exception as error:  # noqa: BLE001 - public refusal codes only
@@ -1002,6 +1043,7 @@ class DurableProductSession:
         in_commit: bool = False,
         busy_only: bool = False,
         explicit: bool = False,
+        provider_text: str | None = None,
     ) -> DurableAdmission:
         """The admission both entry points share (Pi ``admitSubmission``).
 
@@ -1009,6 +1051,8 @@ class DurableProductSession:
         Active runs receive queued inputs. Once a run settles, a finishing
         resume still owns execution. A host transaction cannot wait for it
         while holding the Session line, so it refuses a fresh idle start.
+        A new input's ``provider_text`` is checked after that and recorded
+        in the same commit (DE44t).
         """
         value = self._header()
         cid = value["conversation"]
@@ -1017,6 +1061,7 @@ class DurableProductSession:
             existing = same_type(await tx.submission_by_request(cid, key), kind)
             if existing is not None:
                 return _input_receipt(existing)
+        provider_text = _provider_text(provider_text)
         latest = value.get("latest_generation")
         if (
             kind == "input"
@@ -1027,8 +1072,13 @@ class DurableProductSession:
             # as for an idle admission: a store that refuses its runs takes
             # no input either.
             retry_edges(storage, value)
-            return await admit_product_queue(
-                tx, cid, InputDraft(kind, key, message, when_busy=when_busy)
+            return await _referenced(
+                tx,
+                await admit_product_queue(
+                    tx, cid, InputDraft(kind, key, message, when_busy=when_busy)
+                ),
+                message,
+                provider_text,
             )
         if in_commit and (self._resuming() or self._pending_compactions()):
             # The owner of execution would run a fresh start; the commit
@@ -1047,11 +1097,16 @@ class DurableProductSession:
             # Items a failed run kept go first (DE19d), also behind a continue
             # that ran before any input set the initial binding. Idle, the
             # busy policy does not apply: the input follows them (Pi).
-            return await admit_product_queue(
+            return await _referenced(
                 tx,
-                cid,
-                InputDraft(kind, key, message),
-                idle_modes=queue_modes(self._queue_modes),
+                await admit_product_queue(
+                    tx,
+                    cid,
+                    InputDraft(kind, key, message),
+                    idle_modes=queue_modes(self._queue_modes),
+                ),
+                message,
+                provider_text,
             )
         await tx.conversation(cid)
         template = decode_canonical(value["template"])
@@ -1087,7 +1142,7 @@ class DurableProductSession:
         if value["initial_generation"] is None:
             binding.update({"initial_entry": entry.id, "initial_generation": task_id})
         binding["latest_generation"] = task_id
-        return _input_receipt(placed)
+        return await _referenced(tx, _input_receipt(placed), message, provider_text)
 
     def _admission_gates(
         self,
@@ -2461,19 +2516,33 @@ class DurableProductSession:
         return None
 
     async def steer(
-        self, content: str | AgentUserMessage, *, request_id: str | None = None
+        self,
+        content: str | AgentUserMessage,
+        *,
+        request_id: str | None = None,
+        provider_text: str | None = None,
     ) -> DurableAdmission:
-        """Queue input for the active run's next postTools or final boundary."""
-        return await self._busy_input("steer", content, request_id)
+        """Queue input for the active run's next postTools or final boundary
+        (``provider_text`` as for ``submit``)."""
+        return await self._busy_input("steer", content, request_id, provider_text)
 
     async def follow_up(
-        self, content: str | AgentUserMessage, *, request_id: str | None = None
+        self,
+        content: str | AgentUserMessage,
+        *,
+        request_id: str | None = None,
+        provider_text: str | None = None,
     ) -> DurableAdmission:
-        """Queue input for the active run's final boundary."""
-        return await self._busy_input("followUp", content, request_id)
+        """Queue input for the active run's final boundary (``provider_text``
+        as for ``submit``)."""
+        return await self._busy_input("followUp", content, request_id, provider_text)
 
     async def _busy_input(
-        self, mode: str, content: str | AgentUserMessage, request_id: str | None
+        self,
+        mode: str,
+        content: str | AgentUserMessage,
+        request_id: str | None,
+        provider_text: str | None = None,
     ) -> DurableAdmission:
         self._check("durable_busy_input")
         self._mutation_gate()
@@ -2487,6 +2556,7 @@ class DurableProductSession:
             _user_message(content),
             when_idle="reject",
             when_busy=mode,
+            provider_text=provider_text,
         )
         return await asyncio.shield(
             self._spawn(lambda: self._admit(draft, pause=False, explicit=True))

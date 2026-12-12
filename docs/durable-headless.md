@@ -305,9 +305,11 @@ ordinary tool stops), `codemode` (under `codemode.mode:
 `extension_hooks` (an activated extension that
 registers hooks), `mcp_resources` (MCP resource tools the selection
 declares, `tool_search` can load or code-mode scripts can call),
-`provider` (no catalog model, or the fake provider), a
-prompt that names an extension command (`commands`) or holds an
-`@path`/`@image:` reference (`file_references`).
+`provider` (no catalog model, or the fake provider) or a
+prompt that names an extension command (`commands`). A prompt's `@path`
+and `@image:` references resolve as in the ordinary run, with its
+skipped-reference lines on stderr
+([DE44t](durable-generation.md#input-references-de44t)).
 
 Settings and resources (DE44m) resolve as in the ordinary run. Each run
 composes its start: the system prompt from `--system-prompt`,

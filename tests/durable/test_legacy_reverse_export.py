@@ -685,3 +685,37 @@ def test_a_tool_result_exports_without_its_structured_content(tmp_path):
     assert exported.structured_content is NO_STRUCTURED_CONTENT
     assert exported.details == {"server": "srv", "tool": "echo"}
     assert exported.content.value == '{"x": 2}'
+
+
+def test_an_input_s_reference_text_is_sent_and_never_exported(tmp_path):
+    """DE44t: an input admitted with ``@path`` provider text (the ordinary
+    routes' excerpts) sends it in its run; the reverse export writes the
+    typed text, as the ordinary session file stores it, and refuses
+    nothing for the record of the finished run."""
+    from test_legacy_seed import profile
+
+    source, workspace = rich_tree(tmp_path)
+    frozen = source.read_bytes()
+    expected = ordinary_request(tmp_path, source, "read @notes.txt")
+    path = migrate(tmp_path, source, workspace, base_prompt(source, expected))
+    wire = Wire()
+    excerpt = "read @notes.txt\n\nSECRET-EXCERPT"
+
+    async def referenced() -> None:
+        async with await open_durable_product_session(
+            path, workspace=workspace, profile=profile(path.parent, wire), tools={}
+        ) as product:
+            await product.submit("read @notes.txt", provider_text=excerpt)
+            assert (await product.resume()).completed is not None
+
+    asyncio.run(asyncio.wait_for(referenced(), 30))
+    (call,) = wire.calls
+    users = [m for m in call[1]["body"]["messages"] if m["role"] == "user"]
+    assert users[-1]["content"] == excerpt
+    reverse_migration(source, path, workspace=workspace)
+    tail = exported_messages(source, frozen)
+    assert [getattr(e.message.content, "value", None) for e in tail] == [
+        "read @notes.txt",
+        "done",
+    ]
+    assert b"SECRET-EXCERPT" not in source.read_bytes()

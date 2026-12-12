@@ -31,6 +31,7 @@ from pipy_harness import sdk
 from pipy_harness.models import HarnessStatus
 from pipy_harness.native.agent import AgentEvent
 from pipy_harness.native.agent.events import AgentRunCompleted, AgentRunStarted
+from pipy_harness.native.agent.messages import AgentUserMessage
 from pipy_harness.native.coding.state import CodingSessionResultSnapshot
 from pipy_harness.native.durable import generation
 from pipy_harness.native.models import ProviderResult
@@ -332,11 +333,8 @@ def test_unbound_session_controls_refuse_and_keep_the_lifetime(
     with sdk.create_product_session(
         workspace=workspace, provider=profile(tmp_path, wire), tools={}
     ) as session:
-        # DE44m: commands resolve as in the ordinary SDK; a file reference
-        # is still a DE44h blocker.
-        with pytest.raises(sdk.DurableOrdinaryUnsupported) as refused:
-            session.submit("read @notes.txt")
-        assert refused.value.capability == "file_references"
+        # DE44m: commands resolve as in the ordinary SDK (DE44t: file
+        # references too, test_file_references_send_the_ordinary_sdk_requests).
         assert session.new_session().refusal == "ephemeral_source"
         assert wire.calls == []
         assert texts(session.submit("still usable").messages) == [
@@ -859,19 +857,67 @@ def test_a_failed_run_is_the_ordinary_provider_failure(
         assert session.snapshot().provider_failure == result.provider_failure
 
 
-def test_file_references_refuse_before_admission(tmp_path, workspace, monkeypatch):
+def _users(request):
+    return [m.content.value for m in request.messages if type(m) is AgentUserMessage]
+
+
+def test_file_references_send_the_ordinary_sdk_requests(
+    tmp_path, workspace, monkeypatch
+):
+    """DE44t: the ordinary SDK's requests for a prompt with an ``@path``
+    reference, then a later turn: the excerpt rides its turn's request only
+    and the session stores the typed text; a missing file is skipped with the
+    ordinary line. Memory, SQLite and reopened SQLite (images:
+    test_ordinary_file_references.py)."""
+    from pipy_harness.native.file_references import resolve_file_references
+
     (workspace / "notes.txt").write_text("secret notes\n")
-    monkeypatch.setenv(ENV, "1")
-    wire = Wire()
+    prompt = "read @notes.txt and @gone.txt"
+    ordinary = Recording()
     with sdk.create_product_session(
-        workspace=workspace, provider=profile(tmp_path, wire), tools={}
+        workspace=workspace, provider=ordinary, tools={}, load_context_files=False
     ) as session:
-        for text in ("read @notes.txt please", "look at @image:shot.png"):
-            with pytest.raises(sdk.DurableOrdinaryUnsupported) as refused:
-                session.submit(text)
-            assert refused.value.capability == "file_references"
-        assert session.snapshot().messages == () and wire.calls == []
-        assert texts(session.submit("mail me at a@b.c").messages)[-1] == "done"
+        session.submit(prompt)
+        session.submit("again")
+    first, later = ordinary.requests
+    excerpt = first.user_prompt
+    assert "secret notes" in excerpt and excerpt.startswith(prompt)
+    assert _users(first) == [excerpt]
+    assert _users(later) == [prompt, "again"]
+
+    monkeypatch.setenv(ENV, "1")
+    seen = record_requests(monkeypatch)
+    lines = []
+    with sdk.create_product_session(
+        workspace=workspace,
+        provider=profile(tmp_path, Wire()),
+        tools={},
+        load_context_files=False,
+        diagnostic_sink=lines.append,
+    ) as session:
+        result = session.submit(prompt)
+        session.submit("again")
+    assert _users(seen[0]) == [excerpt]
+    assert _users(seen[1]) == [prompt, "again"]
+    assert texts(result.messages) == [prompt, "done"]
+    skipped = resolve_file_references(prompt, workspace_root=workspace).diagnostics()
+    assert lines == [f"{line}\n" for line in skipped] and "gone.txt" in lines[0]
+
+    path = workspace / "product.sqlite"
+    with sdk.create_durable_sync_session(
+        path, workspace=workspace, profile=profile(tmp_path, Wire()), tools={}
+    ):
+        pass
+    for text in (prompt, "again"):
+        with sdk.open_product_session(
+            workspace=workspace,
+            session_path=path,
+            provider=profile(tmp_path, Wire()),
+            tools={},
+        ) as opened:
+            opened.submit(text)
+    assert _users(seen[2]) == [excerpt]
+    assert _users(seen[3]) == [prompt, "again"]
 
 
 def test_an_observer_on_a_fork_gets_a_notice_instead_of_guessed_events(

@@ -142,6 +142,7 @@ from pipy_harness.native.local_shell_record import (
     BASH_EXECUTION_KIND,
     bash_execution_fields,
 )
+from pipy_harness.product_durable import OrdinaryInput
 
 T = TypeVar("T")
 
@@ -327,7 +328,7 @@ class DurableRpcServer:
         models: ModelSource | None = None,
         session_id: str | None = None,
         admit: Callable[[str], str | None] | None = None,
-        expand: Callable[[str], tuple[str, str | None]] | None = None,
+        expand: Callable[[str], tuple[OrdinaryInput, str | None]] | None = None,
     ) -> None:
         self._open_product = open_product
         # DE44e: the ordinary route's outer session ID (``get_state``,
@@ -335,8 +336,9 @@ class DurableRpcServer:
         # an input's text (an error string refuses it before admission).
         self._session_id = session_id
         self._admit = admit
-        # DE44m: the text an input admits and an error string that refuses
-        # it (the ordinary route expands skills, templates and commands).
+        # DE44m: the input a text admits and an error string that refuses
+        # it (the ordinary route expands skills, templates and commands and,
+        # DE44t, resolves file references).
         self._expand = expand
         # Where ``set_model``/``cycle_model`` find models (DE43c5).
         self._models = models
@@ -518,26 +520,43 @@ class DurableRpcServer:
             and not self._request_known(cid)
         ):
             self._respond_error(cid, command, refused)
-        elif (message := self._expanded(cid, command, message)) is None:
+        elif (admitted := self._expanded(cid, command, message)) is None:
             return
         else:
-            # DE44n: Pi's ``content: [text, ...images]``.
-            content: str | AgentUserMessage = message
+            # DE44n: Pi's ``content: [text, ...images]``; DE44t: the
+            # ``@image:`` images after the listed ones, under the same limits.
+            images = (*images, *admitted.images)
+            content: str | AgentUserMessage = admitted.text
             if images:
+                blocks = [
+                    {"type": "image", "data": i.data, "mimeType": i.mime_type}
+                    for i in images
+                ]
+                if (checked := self._images(cid, command, blocks)) is None:
+                    return
                 try:
-                    content = AgentUserMessage(ProductContent(message), images)
+                    if checked:
+                        content = AgentUserMessage(
+                            ProductContent(admitted.text), images
+                        )
                 except (TypeError, ValueError):
                     # As the product refuses the same text without images.
                     self._respond_error(cid, command, "invalid_request")
                     return
+            provider_text = admitted.provider_text
             if command == "prompt":
                 self._call(
                     lambda: self._prompt(
-                        cid, content, fields.get("streamingBehavior") == "steer"
+                        cid,
+                        content,
+                        fields.get("streamingBehavior") == "steer",
+                        provider_text,
                     )
                 )
             else:
-                self._call(lambda: self._busy_input(cid, command, content))
+                self._call(
+                    lambda: self._busy_input(cid, command, content, provider_text)
+                )
 
     def _images(
         self, cid: Any, command: str, value: object
@@ -558,17 +577,17 @@ class DurableRpcServer:
             )
             return None
 
-    def _expanded(self, cid: Any, command: str, message: str) -> str | None:
-        """The text ``message`` admits (DE44m), or ``None`` once a refusal
+    def _expanded(self, cid: Any, command: str, message: str) -> OrdinaryInput | None:
+        """The input ``message`` admits (DE44m), or ``None`` once a refusal
         is answered; a resend of a committed request is answered with its
         submission whatever its text."""
         if self._expand is None:
-            return message
-        text, refused = self._expand(message)
+            return OrdinaryInput(message)
+        admitted, refused = self._expand(message)
         if refused is None:
-            return text
+            return admitted
         if self._request_known(cid):
-            return message
+            return OrdinaryInput(message)
         self._respond_error(cid, command, refused)
         return None
 
@@ -757,7 +776,11 @@ class DurableRpcServer:
     # -- loop thread: commands ------------------------------------------------
 
     async def _prompt(
-        self, cid: Any, message: str | AgentUserMessage, steer: bool
+        self,
+        cid: Any,
+        message: str | AgentUserMessage,
+        steer: bool,
+        provider_text: str | None = None,
     ) -> None:
         product, gate = self._product, self._gate
         assert product is not None and gate is not None
@@ -777,6 +800,7 @@ class DurableRpcServer:
                         request_id=cid if isinstance(cid, str) else None,
                         when_idle="reject" if running else None,
                         when_busy="steer" if steer else "followUp",
+                        provider_text=provider_text,
                     )
                 except DurableProductError as error:
                     if not running or error.code != "idle":
@@ -933,14 +957,20 @@ class DurableRpcServer:
                 )
 
     async def _busy_input(
-        self, cid: Any, command: str, message: str | AgentUserMessage
+        self,
+        cid: Any,
+        command: str,
+        message: str | AgentUserMessage,
+        provider_text: str | None = None,
     ) -> None:
         product, gate = self._product, self._gate
         assert product is not None and gate is not None
         control = product.steer if command == "steer" else product.follow_up
         async with gate:
             receipt = await control(
-                message, request_id=cid if isinstance(cid, str) else None
+                message,
+                request_id=cid if isinstance(cid, str) else None,
+                provider_text=provider_text,
             )
             self._respond(
                 cid,

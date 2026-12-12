@@ -350,11 +350,11 @@ def barrier(stage):
 wire=CountedWire(root,('greet','mcp__srv__echo'))
 profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
 headless_durable.headless_profile=lambda *a,**k:profile
-original_submit=product_durable.DurableBackedProductSession.submit
-def submit(self,content):
+original_submit=product_durable.DurableBackedProductSession.submit_input
+def submit(self,admitted):
     if cut=='bound': barrier(cut)
-    return original_submit(self,content)
-product_durable.DurableBackedProductSession.submit=submit
+    return original_submit(self,admitted)
+product_durable.DurableBackedProductSession.submit_input=submit
 def committed(db):
     if cut!='tool-calls':return
     rows=[sqlite._decode(r[0]) for r in db.execute('SELECT record FROM tasks')]
