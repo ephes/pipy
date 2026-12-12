@@ -185,6 +185,23 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Durable children of every ordinary history (DE44q): `--fork`, RPC and
+  terminal `fork`/`clone` and the SDK's `fork()`/`clone()` under
+  `PIPY_DURABLE_DEFAULT=1` no longer refuse `not_supported` for a history
+  with tool calls, compaction, labels, a migrated store or extension and
+  MCP tools. The child starts with its parent's context at the fork entry,
+  as a Pi durable fork does: tool calls with their results (a call cut off
+  by the fork entry gets Pi's missing-result error), a compaction's
+  summary and the entries it keeps, a migrated store's imported branch
+  with its summary, an agent's prompt-section rows as prompt state. Its
+  first request is proven equal to the parent's before the child is
+  published; a SIGKILL during creation leaves no child or a complete one.
+  Labels, recorded bash executions, tasks, usage and queued input are not
+  copied. `get_fork_messages` and the terminal chooser list every user
+  message. The ordinary durable RPC answers `get_tree` and `get_entries`
+  in Pi's shape (one linear branch of the listed messages, durable entry
+  IDs, epoch timestamps). See `docs/durable-session-selection.md` and
+  `docs/durable-rpc.md`.
 - The durable hosts install durable code mode (DE38c1, Pi durable's
   `createCodemodeExtension` and `codemodeDescription(models)`): under
   `PIPY_DURABLE_DEFAULT=1` the ordinary routes (`pipy -p`, `--mode json`,

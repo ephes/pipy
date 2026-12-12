@@ -119,7 +119,13 @@ async def prepare_transition(
         if path is None or not (sid := _named_id(path.name)):
             raise DurableProductError("not_supported")
     else:
-        if operation != "new" and previous.leaf_id is None:
+        # A migrated store holds its imported branch before its first
+        # entry (DE44q): a clone copies it.
+        if (
+            operation != "new"
+            and previous.leaf_id is None
+            and "legacy_import" not in product._header()
+        ):
             return product, ProductSessionTransitionResult(
                 operation, "refused", previous, None, "missing_leaf"
             )
@@ -237,23 +243,17 @@ async def configured(
 
 
 async def fork_points(product: DurableProductSession) -> list[ForkChoice]:
+    """Every user message a fork can start at (DE44q: a child copies its
+    parent's context at any entry, tool calls and compaction included)."""
     from .durable_tui_tree import ForkChoice
-    from .native.agent.messages import AgentUserMessage
-    from .native.session_children import branch_messages
+    from .native.session_children import fork_points as points
 
     def read() -> list[ForkChoice]:
-        # The eligible prefix: a later tool call or other entry a child
-        # cannot copy hides only the points after it.
-        rows = branch_messages(
-            product._session._owner.storage, product._conversation_id, prefix=True
-        )
-        choices = []
-        previous = None
-        for key, model in rows.items():
-            value = decode_canonical(model)
-            if isinstance(value, AgentUserMessage):
-                choices.append(ForkChoice(key, previous, value.content.value))
-            previous = key
-        return choices
+        return [
+            ForkChoice(key, previous, text)
+            for key, previous, text in points(
+                product._session._owner.storage, product._conversation_id
+            )
+        ]
 
     return await product._read(read)

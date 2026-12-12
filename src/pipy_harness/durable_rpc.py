@@ -1209,19 +1209,28 @@ def committed_messages(
     after the ``imported`` branch of a migrated store (DE44j: its system
     messages included, as the ordinary ``get_messages`` lists a tree)."""
     shown: list[dict[str, Any]] = [serialize_message(m) for m in imported]
+    shown.extend(record for _, record in listed_messages(snapshot))
+    return shown
+
+
+def listed_messages(snapshot: CompletedSnapshot) -> list[tuple[int, dict[str, Any]]]:
+    """The committed part of ``get_messages`` with each record's entry ID
+    (the tree of ``get_tree``, DE44q, lists the same records)."""
+    shown: list[tuple[int, dict[str, Any]]] = []
     displays = list(snapshot.displays)
     for index, message in enumerate((*snapshot.messages, None)):
         while displays and displays[0].after == index:
-            record = bash_message(displays.pop(0))
+            display = displays.pop(0)
+            record = bash_message(display)
             if record is not None:
-                shown.append(record)
+                shown.append((display.entry_id, record))
         if message is None:
             break
         value = message.decode()
         assert isinstance(
             value, (AgentUserMessage, AgentAssistantMessage, AgentToolResultMessage)
         )
-        shown.append(serialize_message(value))
+        shown.append((message.entry_id, serialize_message(value)))
     return shown
 
 

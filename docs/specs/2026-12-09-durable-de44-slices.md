@@ -108,6 +108,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44m | Settings and resources on the ordinary entry points: each start's system prompt and tool budget stored at the open boundary, commands, `--api-key`, RPC startup resolution | l, DE43c5 template bindings, g's rehearsal. Lifts DE44c limit 6 except file references and `input_runtime` (blockers of h). |
 | DE44n | RPC image attachments on the ordinary durable route: stored as Pi stores them, sent as the ordinary loop sends a turn's images, recovered once, under the ordinary image limits | e, m, DE37 image blocks, DE39 privacy. Lifts DE44e limit 5 (a blocker of h). |
 | DE44o | Stored user images in every request history, as Pi sends them, on every provider wire, with Pi's placeholders for blocked images and models without image input; replaces DE44n's run-input matching | n. Lifts DE44n limits 1, 2, 7, 8 and 9. |
+| DE44q | Children of every ordinary history (tool calls, compaction, labels, a migrated store, extension and MCP tools) and RPC `get_tree`/`get_entries` on the ordinary durable route | a2, e, l, DE41 seed. Lifts the DE44h blocker "children of sessions … and RPC `get_tree`" (DE44a2, DE44e limit 3, DE44l limit 2). |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -928,6 +929,7 @@ reconnected under `0` with `-c` and a keyed resend). Worker decisions
   3. `get_tree`, `get_entries`, `get_available_models` and `export_html`
      retain the DE43 command table. DE44a2 supplies file transitions,
      `get_fork_messages` and `set_session_name` in the ordinary server.
+     *`get_tree` and `get_entries` answered since DE44q.*
   4. A model change (`set_model`/`cycle_model`) rebinds the store's
      profile; the next start must name the new model with
      `--native-provider`/`--native-model` (DE43c5).
@@ -1931,7 +1933,7 @@ reverses as before). Worker decisions (DE44l):
      prompt-section row (`pi.system`) is not a copyable message, so a
      fork or clone refuses `not_supported` (RPC `clone` answers it; the
      fork points stop before that row). DE44h blocker; owner: the DE44a2
-     children.
+     children. *Resolved by DE44q: the row is copied as prompt state.*
   3. Reverse of a migrated session that ran with extension or MCP tools:
      the durable request carries the agent's system row first, the
      exported tree would carry it after the imported history, so the
@@ -2511,3 +2513,120 @@ and `test_native_tool_result_text_signatures.py`. Worker decisions
    terminal).
 4. RPC images are no blocker (DE44n, DE44o); the ordinary non-durable
    route's differences above are not blockers of the durable switch.
+
+**DE44q — children of every ordinary history and RPC `get_tree`.** Lift
+the DE44h blocker "children of sessions with tool calls, compaction,
+labels, a migrated store or extension and MCP tools, and RPC `get_tree`"
+(DE44a2, DE44e limit 3, DE44l limit 2): fork, clone and startup `--fork`
+copy these histories as Pi durable 1.5.0 (`f9a26365`) forks a
+conversation; RPC `get_tree` and `get_entries` answer Pi's shape on the
+ordinary durable route. Memory, SQLite and reopened SQLite; a SIGKILL
+during a child's creation leaves no child or a complete one.
+
+*Status (2026-12-12): DE44q implemented.* [Children](../durable-session-selection.md#children-and-picker-edits-de44a2), [RPC](../durable-rpc.md#protocol)
+This status supersedes the DE44a2 copying rules above (standalone
+messages only; labels, tool calls, compaction, migrated stores refused).
+Tests: `tests/durable/test_session_children_history.py` (SQLite clone and
+fork of a tool round send the parent's request and run the tool once,
+reopened twice; a clone after a compaction sends the summary and the kept
+entries; clones of a migrated store before and after its seed send the
+parent's request with the imported summary in the system prompt; a
+startup `--fork` of the DE41 tree with a compaction, a custom message and
+a label sends what the store migrated from it sends, without the label;
+SIGKILL before and after publication and with a lost acknowledgement of a
+tool-round child, verified in two fresh processes each),
+`tests/durable/test_ordinary_rpc_tree.py` (Memory and SQLite `get_tree`
+and `get_entries` in Pi's shape, `since` and its refusal; a fork at a
+tool call starts with the missing result, sends it, and a clone of that
+fork carries it), `test_the_ordinary_rpc_clones_a_session_bound_with_extension_and_mcp_tools`
+in `test_ordinary_extension_catalog.py` (the child replays the copied
+`pi.system` row, writes none of its own, sends the parent's request and
+calls no tool again), `test_rpc_fork_points_list_every_user_message` and
+the updated `get_tree` checks in `test_ordinary_rpc.py` and
+`test_adoption_rehearsal.py`. Worker decisions (DE44q):
+
+- *What a child copies: the parent's context at the fork entry.* Pi
+  forks inside one store and shares the parent's entries up to `at`; its
+  context then equals `context({at})` (`harness-context.test.ts`, "reads
+  the context as of an earlier entry, as a fork at that entry starts").
+  An ordinary child is a separate file, so it copies that context:
+  `ContextView.messages` derived as generation derives it (the newest head
+  marker, edits, the tool-round index, excluded stopped replies, results
+  after their call, the system lead), each message as one `CHILD_KIND`
+  row. Tool calls keep their results; a call whose result comes after
+  the fork entry gets Pi's `missingResult` ("synthesizes missing tool
+  results after a fork"), stored as a row; a compaction or reset gives
+  its summary and the entries it keeps; an extension or MCP agent's
+  `pi.system` rows are copied as system messages, so the child's agent
+  replays them and writes no baseline of its own unless its sections
+  differ. Copying raw entries was not chosen: their heads, edits and
+  round index refer to the parent's IDs, and compaction and `pi.system`
+  entries carry task and material state the child does not own.
+- *Proof before publication.* In the creation transaction the child's
+  request for one more input (`generation.context_request`, now with the
+  round index) must equal the parent's under the child's template:
+  SQLite over the parent's entries up to the fork entry, JSONL the
+  ordinary loop's request (`legacy_seed.ordinary_request`, as DE41
+  proves a seed). Otherwise `not_supported` and nothing is published.
+- *Migrated stores.* A seeded store's context includes its seed; an
+  unseeded one copies the proven draft its first admission would append
+  (DE41), so a clone works before the first turn. The compaction summary
+  the imported branch appends to the system prompt rides the child's
+  first row (`data.summary`); `legacy_summary` reads it there under the
+  seed's rule (it ends once a later head marker drops that row).
+- *JSONL sources (startup `--fork`).* The active branch as the ordinary
+  loop projects it (`legacy_seed.tree_context`, shared with the DE41
+  seed): compaction, branch summaries and custom messages included;
+  an open call or an unencodable value refuses `not_supported`.
+- *Labels.* Not copied. They annotate entries of the source file, Pi
+  durable has no label entries, and the child's rows are context
+  messages, not those entries. A fork no longer refuses a labelled
+  branch.
+- *Not copied.* Tasks and live slots (an unsettled call stays one with
+  a synthesized result, it is never run again), receipts, usage, queued
+  input, the agent's private documents, display-only entries (recorded
+  bash executions). Pi's fork starts empty `pi.live`, `pi.inbox`,
+  `pi.usage` and `pi.provider` documents (`fork: "initial"`) as well.
+  The source must be idle, as before (`busy`).
+- *Listing.* A child's copied system rows are prompt state: views list
+  its other rows (as its durable parent lists no `pi.system` entry);
+  `imported_history()` and the RPC tree skip them. Fork points
+  (`get_fork_messages`, the terminal chooser) are every user message that
+  is its entry's only model message; a fork still includes its entry.
+- *RPC `get_tree` and `get_entries` (ordinary route).* Pi
+  `rpc-mode.ts` answers the session manager's tree. A durable session is
+  one linear branch, so the tree is the records `get_messages` lists, in
+  that order, as `message` entries; an entry's ID is the durable entry
+  ID (the one `fork` takes), a later record of the same entry
+  `<id>:<n>`, a migrated store's imported branch `imported-<n>`. Durable
+  entries record no wall-clock time (Pi durable's `EntryRecord` neither),
+  so `timestamp` is the Unix epoch. The line is encoded without recursion
+  as the ordinary deep tree is. `pipy durable rpc` keeps the DE43 table.
+- *Catalog and tool stops.* Unchanged from DE44a2/DE44l: the child binds
+  the creating binding's tools and the parent's agent, and copies the
+  parent's stops.
+- *Limits (documented, not handled).*
+  1. A child shows its parent's context, not its full history: entries a
+     compaction dropped, stopped replies and recorded bash executions are
+     not in the child (Pi's fork-aware views show the parent's entries).
+  2. `get_tree` lists no compaction entries and no labels, as
+     `get_messages` lists no summary; timestamps are the epoch.
+  3. A child of a JSONL tree with system messages shows them as copied
+     prompt state only (hidden), where the ordinary `get_messages` of the
+     tree lists them.
+  4. A summary without any copied message (an imported branch whose
+     compaction kept nothing) refuses `not_supported`.
+
+*DE44h blockers after DE44q:*
+
+1. File references (`file_references`), owner DE44c with the DE39
+   privacy rules (unchanged).
+2. `input_runtime` other than `auto`, owner DE42 (unchanged).
+3. The unbound extension parts (DE44l limit 4, codemode only under
+   DE38c1 limits 1–2), catalog drift (DE44l limit 1), migrating a branch
+   with system messages with extension or MCP tools (DE44l limit 7),
+   trust hooks without a UI in the terminal (DE44l limit 8, DE44f limit
+   5), reverse after extension or MCP use (DE44l limit 3), busy input and
+   streaming in the terminal (DE44f limits 3–4).
+4. Children of sessions and RPC `get_tree` are no longer a blocker
+   (DE44q).

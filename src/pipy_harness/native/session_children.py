@@ -1,7 +1,18 @@
-"""Build an ordinary session's child from a single, idle branch.
+"""Build an ordinary session's child from its parent's context (DE44q).
 
-Only standalone user and assistant messages are copied. The child's entries
-get fresh local IDs. Task identities, receipts and usage belong to the parent.
+A child starts with its parent's context at the fork point, as a Pi durable
+1.5.0 fork does (``harness/context.ts``: a fork at an entry starts with
+``context({at})``): the messages the parent's next request would carry,
+in order, each as one copied row (``CHILD_KIND``) with a fresh local ID.
+Tool calls keep their results; a call the fork point cuts off gets Pi's
+synthesized error result; a compaction contributes its summary and the
+entries it keeps; a migrated store contributes its imported branch and an
+agent its prompt-section rows (system messages). The compaction summary a
+migrated branch appends to the system prompt rides the first row. Before
+anything is published the child's request for one more input is proven
+equal to the parent's; a context that cannot be copied so refuses
+``not_supported``. Task identities, receipts, usage, queued input and a
+JSONL source's labels belong to the parent and are not copied.
 
 Tools (DE44i with DE44a2): a child binds the tools of the binding that
 creates it, which for a fork or clone are its parent's (the same
@@ -15,37 +26,61 @@ the ordinary binding creates has.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
-from .agent.messages import AgentAssistantMessage, AgentUserMessage
+from .agent.messages import AgentUserMessage
 from .agent.request import AgentProviderRequestSnapshot
 from .durable.canonical_codec import decode_canonical, encode_canonical
+from .durable.context import ContextBounds, ContextView, derive_context
+from .durable.generation import GenerationError, context_request, message_entry
 from .durable.generation_agent import AgentSource
 from .durable.inbox import INBOX
 from .durable.inspection_read import entries, peek_document, tasks
-from .durable.legacy_import import CHILD_KIND
+from .durable.legacy_import import CHILD_KIND, legacy_summary
 from .durable.product_activity import require_binding
 from .durable.product_binding import header
 from .durable.product_values import DurableProductError, DurableProviderProfile
+from .durable.records import EntryRecord
 from .durable.recovery_catalog import HEADER
 from .durable.session_core import SyncTx
 from .durable.storage import Storage
 from .durable.tool_execution import ToolRegistration
+from .durable.tool_history import ORDER_DOC
 from .durable.tool_stops import stored, write_stops
+from .models import ProviderRequest
 from .session_discovery import SessionCandidate, create_session_store, new_store_path
 from .session_selection import Selection
+
+Tree = dict[str, Any]
+Expect = Callable[[ProviderRequest], ProviderRequest]
 
 
 @dataclass(frozen=True)
 class Branch:
     parent: Path
     name: str | None
+    # The parent's context messages at the fork point (canonical trees).
     messages: tuple[Any, ...]
     # The parent's ``pipy.tool-stops`` value (``None``: it has none).
     stops: dict[str, Any] | None = None
+    # A migrated branch's compaction summary (the system prompt suffix).
+    summary: str | None = None
+    # The parent's request for one more input under a request template.
+    expect: Expect | None = field(default=None, compare=False)
+
+    def rows(self) -> list[Tree]:
+        rows: list[Tree] = [
+            {"kind": CHILD_KIND, "model": [message]} for message in self.messages
+        ]
+        if self.summary is not None:
+            if not rows:
+                raise DurableProductError("not_supported")
+            rows[0]["data"] = {"summary": self.summary}
+        return rows
 
     def write(self, tx: SyncTx) -> None:
         binding = tx.doc(HEADER)
@@ -53,16 +88,58 @@ class Branch:
         if self.name:
             binding["session_name"] = self.name
         cid = binding["conversation"]
-        for message in self.messages:
-            tx.append_entry(cid, {"kind": CHILD_KIND, "model": [message]})
+        rows = self.rows()
+        template = cast(Tree, binding.snapshot().thaw())["template"]
+        self._prove(decode_canonical(template), rows, cid)
+        for row in rows:
+            tx.append_entry(cid, row)
+
+    def _prove(self, template: object, rows: list[Tree], cid: int) -> None:
+        """The child's request for one more input must be the parent's
+        (both under the child's template); else nothing is published."""
+        from .legacy_seed import same_request
+
+        assert isinstance(template, AgentProviderRequestSnapshot)
+        records = [
+            EntryRecord({**row, "id": index, "conversationId": cid})
+            for index, row in enumerate(rows, 1)
+        ]
+        records.append(_probe(cid, len(records)))
+        try:
+            child = context_request(template.request, tuple(records))
+            same = self.expect is None or same_request(
+                child, self.expect(template.request)
+            )
+        except GenerationError:
+            same = False
+        if not same:
+            raise DurableProductError("not_supported")
 
 
-def check_message(message: object) -> None:
-    if type(message) is AgentUserMessage:
-        return
-    if type(message) is AgentAssistantMessage and not message.tool_calls:
-        return
-    raise DurableProductError("not_supported")
+def _probe(cid: int, tail: int) -> EntryRecord:
+    from .legacy_seed import PROBE
+
+    return EntryRecord({**message_entry(PROBE), "id": tail + 1, "conversationId": cid})
+
+
+def _visible(storage: Storage, cid: int, at: int | None) -> list[EntryRecord]:
+    records = entries(storage, cid)
+    if at is not None and at not in records:
+        raise DurableProductError("invalid_request")
+    return [
+        record for key, record in sorted(records.items()) if at is None or key <= at
+    ]
+
+
+def _derive(records: list[EntryRecord], rounds: dict[int, list[int]]) -> ContextView:
+    """The context the parent's generation derives over ``records``
+    (``generation._history`` without a retry cut)."""
+    if not records:
+        return derive_context(None, ())
+    head = next((r for r in reversed(records) if "head" in r.to_tree()), None)
+    start = None if head is None else head.to_tree().get("head")
+    scanned = [r for r in records if start is None or r.id >= cast(int, start)]
+    return derive_context(ContextBounds(head, records[-1].id), scanned, rounds)
 
 
 def read_branch(storage: Storage, value: dict[str, Any], at: int | None) -> Branch:
@@ -72,48 +149,63 @@ def read_branch(storage: Storage, value: dict[str, Any], at: int | None) -> Bran
         task["state"]["status"] != "terminal" for task in tasks(storage)
     ):
         raise DurableProductError("busy")
-    if "legacy_import" in value:
-        raise DurableProductError("not_supported")
-    messages = branch_messages(storage, cid, at)
+    records = _visible(storage, cid, at)
+    if "legacy_import" in value and value.get("legacy_seed") is None:
+        # Before its first admission a migrated store's context is the
+        # proven seed that admission would append (DE41).
+        from .legacy_seed import SeedRefused, legacy_seed
+
+        try:
+            draft = legacy_seed(storage, value)
+        except SeedRefused:
+            raise DurableProductError("not_supported") from None
+        tail = records[-1].id if records else 0
+        records.append(EntryRecord({**draft, "id": tail + 1, "conversationId": cid}))
+    order = peek_document(storage, ORDER_DOC, cid)
+    rounds = {
+        int(key): ids
+        for key, ids in (order["value"]["rounds"] if order else {}).items()
+    }
+    try:
+        view = _derive(records, rounds)
+    except ValueError:
+        raise DurableProductError("not_supported") from None
+    suffix = legacy_summary(view)
+    probe = _probe(cid, records[-1].id if records else 0)
     return Branch(
         Path(value["path"]),
         value.get("session_name"),
-        tuple(messages.values()),
+        tuple(encode_canonical(message) for message in view.messages),
         stored(storage),
+        suffix[2:] or None,
+        partial(_context_request, records=(*records, probe), rounds=rounds),
     )
 
 
-def branch_messages(
-    storage: Storage, cid: int, at: int | None = None, *, prefix: bool = False
-) -> dict[int, Any]:
-    """The copyable messages up to ``at``; ``prefix`` stops at the first
-    entry a child cannot copy instead of refusing (the fork points before
-    it stay usable)."""
-    records = entries(storage, cid)
-    if at is not None and at not in records:
-        raise DurableProductError("invalid_request")
-    messages = {}
-    for key, record in sorted(records.items()):
-        if at is not None and key > at:
-            break
-        try:
-            messages[key] = _copyable(record.to_tree())
-        except DurableProductError:
-            if prefix:
-                break
-            raise
-    return messages
+def _context_request(
+    request: ProviderRequest,
+    *,
+    records: tuple[EntryRecord, ...],
+    rounds: dict[int, list[int]],
+) -> ProviderRequest:
+    return context_request(request, records, rounds)
 
 
-def _copyable(row: dict[str, Any]) -> Any:
-    if row["kind"] not in ("pi.user", "pi.assistant", CHILD_KIND) or "head" in row:
-        raise DurableProductError("not_supported")
-    models = row.get("model")
-    if not isinstance(models, list) or len(models) != 1:
-        raise DurableProductError("not_supported")
-    model = models[0]
-    check_message(decode_canonical(model))
-    return model
+def fork_points(storage: Storage, cid: int) -> list[tuple[int, int | None, str]]:
+    """Every user message of the conversation that is its entry's only
+    model message, with the entry before it: the entries a fork can
+    start at (a child includes its fork entry)."""
+    points: list[tuple[int, int | None, str]] = []
+    previous: int | None = None
+    for key, record in sorted(entries(storage, cid).items()):
+        row = record.to_tree()
+        model = row.get("model")
+        if "head" not in row and isinstance(model, list) and len(model) == 1:
+            message = decode_canonical(model[0])
+            if type(message) is AgentUserMessage:
+                points.append((key, previous, message.content.value))
+        previous = key
+    return points
 
 
 def _snapshot(source: SessionCandidate) -> Branch:
@@ -131,15 +223,15 @@ def _snapshot(source: SessionCandidate) -> Branch:
                 return read_branch(viewer._storage, value, None)
 
             return viewer._stable(read)  # type: ignore[no-any-return]
-    from .legacy_seed import _strict_tree
+    from .legacy_seed import (
+        PROBE,
+        SeedRefused,
+        _strict_tree,
+        ordinary_request,
+        tree_context,
+    )
     from .session_migration import read_locked_source
     from .session_routes import admit_legacy_writer
-    from .session_tree import (
-        MessageEntry,
-        ModelChangeEntry,
-        SessionInfoEntry,
-        ThinkingLevelChangeEntry,
-    )
     from .session_writer_fence import claim_identity
 
     with claim_identity(source.session_id, exclusive=True):
@@ -148,17 +240,17 @@ def _snapshot(source: SessionCandidate) -> Branch:
         if snapshot.identity != source.session_id or snapshot.cwd != source.cwd:
             raise DurableProductError("stale")
         tree = _strict_tree(snapshot.raw)
-        models = []
-        for entry in tree.get_branch():
-            if isinstance(
-                entry, (ModelChangeEntry, SessionInfoEntry, ThinkingLevelChangeEntry)
-            ):
-                continue
-            if not isinstance(entry, MessageEntry):
-                raise DurableProductError("not_supported")
-            check_message(entry.message)
-            models.append(encode_canonical(entry.message))
-        return Branch(source.path.resolve(), tree.name, tuple(models))
+        try:
+            models, context = tree_context(tree)
+        except SeedRefused:
+            raise DurableProductError("not_supported") from None
+        return Branch(
+            source.path.resolve(),
+            tree.name,
+            tuple(models),
+            summary=context.prior_summary,
+            expect=partial(ordinary_request, context, PROBE),
+        )
 
 
 def child_selection(bucket: Path, workspace: Path) -> Selection:

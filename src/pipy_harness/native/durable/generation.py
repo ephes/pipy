@@ -450,19 +450,23 @@ def _with_system(
 
 
 def context_request(
-    request: ProviderRequest, entries: tuple[EntryRecord, ...]
+    request: ProviderRequest,
+    entries: tuple[EntryRecord, ...],
+    rounds: dict[int, list[int]] | None = None,
 ) -> ProviderRequest:
     """The request prepare sends for ``entries`` and seed ``request``.
 
     The same derivation, checks and prompt state as a first-round prepare
-    without an agent source, run over records that are not stored. DE41
-    uses it to prove a seed of imported history before committing it.
-    Raises :class:`GenerationError` where prepare would fault.
+    without an agent source, run over records that are not stored
+    (``rounds``: the conversation's tool-round index). DE41 uses it to
+    prove a seed of imported history before committing it, DE44q to prove
+    a child's copied context. Raises :class:`GenerationError` where
+    prepare would fault.
     """
 
     ascending = sorted(entries, key=lambda entry: entry.id)
     head = next((e for e in reversed(ascending) if "head" in e.to_tree()), None)
-    history, anchors, _cutoff, view = _history(tuple(ascending), head)
+    history, anchors, _cutoff, view = _history(tuple(ascending), head, rounds)
     if not _answerable(history):
         _fail()
     return _with_system(request, history, anchors, request, legacy_summary(view))

@@ -546,6 +546,72 @@ def test_the_ordinary_rpc_calls_extension_and_mcp_tools(root, monkeypatch, flags
     assert bool(stores(root)) is not bool(flags)
 
 
+def test_the_ordinary_rpc_clones_a_session_bound_with_extension_and_mcp_tools(
+    root, monkeypatch
+):
+    """DE44q (lifts DE44l limit 2): a child copies the agent's prompt-section
+    row as prompt state, binds the same catalog and sends the parent's
+    request; its tools are not called again."""
+    from test_ordinary_rpc import Ordinary, ask, ends
+    from test_ordinary_rpc import use_wire as use_rpc_wire
+
+    from pipy_harness import durable_cli
+
+    monkeypatch.setenv(ENV, "1")
+    monkeypatch.setenv("PIPY_NATIVE_SESSIONS_ROOT", str(root / "XDG_STATE_HOME"))
+    monkeypatch.setattr(durable_cli, "build_profile", durable_cli.build_profile)
+    monkeypatch.setattr(
+        headless_durable, "headless_profile", headless_durable.headless_profile
+    )
+    wire = CountedWire(root, CALLS)
+    use_rpc_wire(wire, root)
+    argv = (
+        "--mode",
+        "rpc",
+        "--native-provider",
+        "openai",
+        "--native-model",
+        "gpt-test",
+    )
+    rpc = Ordinary(root, *argv)
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "go"})["success"]
+        rpc.until(ends(1))
+        parent = ask(rpc, {"id": "s", "type": "get_state"})["data"]["sessionFile"]
+        listed = ask(rpc, {"id": "m", "type": "get_messages"})["data"]["messages"]
+        assert ask(rpc, {"id": "c", "type": "clone"})["success"]
+        cloned = ask(rpc, {"id": "s2", "type": "get_state"})["data"]["sessionFile"]
+        child = ask(rpc, {"id": "m2", "type": "get_messages"})["data"]["messages"]
+        assert child == listed
+        bodies = []
+        for name, path in (("child", None), ("parent", parent)):
+            if path is not None:
+                switch = {"id": "w", "type": "switch_session", "sessionPath": path}
+                assert ask(rpc, switch)["success"]
+            reply = ask(rpc, {"id": name, "type": "prompt", "message": "next"})
+            assert reply["success"], reply
+            rpc.until(ends(1))
+            bodies.append(wire.calls[-1][1]["body"])
+        assert bodies[0] == bodies[1]
+    finally:
+        assert rpc.close() == 0
+    assert len(stores(root)) == 2
+    assert greeted(root) == [{"x": 1}] and server_calls(root) == [("echo", {"x": 1})]
+    # The child replays the copied row: its run wrote no prompt-section
+    # entry of its own, the parent's first run did.
+    assert "pi.system" in entry_kinds(Path(parent), root)
+    assert "pi.system" not in entry_kinds(Path(cloned), root)
+
+
+def entry_kinds(store: Path, root: Path) -> list[str]:
+    from pipy_harness.durable_viewer import open_durable_viewer
+    from pipy_harness.native.durable.inspection_read import entries
+
+    with open_durable_viewer(store, workspace=root / "work") as viewer:
+        rows = viewer._stable(lambda: entries(viewer._storage, viewer.conversation_id))
+    return [rows[key].to_tree()["kind"] for key in sorted(rows)]
+
+
 # -- review round 1 -----------------------------------------------------------------
 
 

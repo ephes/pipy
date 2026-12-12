@@ -359,6 +359,9 @@ class OrdinaryRpcServer(DurableRpcServer):
                 },
             )
             return
+        if ctype in ("get_tree", "get_entries"):
+            self._tree_command(ctype, cid, command)
+            return
         if ctype == "set_session_name":
             name = command.get("name")
             if not isinstance(name, str) or not name.strip():
@@ -378,6 +381,41 @@ class OrdinaryRpcServer(DurableRpcServer):
         if any(thread.is_alive() for thread in self._bash_threads):
             raise DurableProductError("busy")
         self._call(lambda: self._move(ctype, cid, command))
+
+    def _tree_command(self, ctype: str, cid: Any, command: dict[str, Any]) -> None:
+        """Pi's ``get_tree`` and ``get_entries`` over the listed records
+        (DE44q, ``durable_rpc_tree``)."""
+        from .durable_rpc_tree import imported_ids, since, tree_entries, tree_line
+        from .native.automation.rpc import _js_since
+
+        product = self._product
+        assert product is not None
+        imported = self._imported
+
+        async def read() -> list[dict[str, Any]]:
+            snapshot = await self._view()
+            ids = await product._read(
+                lambda: imported_ids(
+                    product._session._owner.storage,
+                    product._header(),
+                    product._conversation_id,
+                    len(imported),
+                )
+            )
+            return tree_entries(zip(ids, imported, strict=True), snapshot)
+
+        rows = self._call(read)
+        if ctype == "get_tree":
+            self._writer.write_raw_line(tree_line(cid, rows))
+            return
+        after = since(rows, command)
+        if after is None:
+            self._respond_error(
+                cid, ctype, f"Entry not found: {_js_since(command.get('since'))}"
+            )
+            return
+        leaf = rows[-1]["id"] if rows else None
+        self._respond(cid, ctype, {"entries": after, "leafId": leaf})
 
     def _project(self, snapshot: CompletedSnapshot) -> None:
         if self._baseline:
