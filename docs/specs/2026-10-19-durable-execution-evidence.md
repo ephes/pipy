@@ -288,7 +288,7 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P36 | Codemode deterministic replay | DE35–36 | OPEN | Passes; closes with the delivered gates and the pinned chain: DE35a deterministic run, DE35b start pin, journal before delivery and launch gate, DE35c native trace fixture `codemode-journal-v1` under host Python 3.11–3.15; DE36a replay in journal order, fingerprint, pinned limits and barrier, DE36b release and live continuation; DE36d restart stress with the real guest (three scripts, 30 seeds of SIGKILLs each on SQLite with reruns until the call settles, in-process reruns on Memory) and native replay fixture `codemode-replay-v1` (Memory/SQLite, 21 declared differences) · [DE35c acceptance](2026-12-08-durable-de35-slices.md#de35c-acceptance) · [DE36d acceptance](2026-12-08-durable-de36-slices.md#de36d-acceptance) |
 | P37 | Codemode divergence and cleanup | DE35–36 | OPEN | Passes; closes with the delivered gates and the pinned chain: DE36a–c divergence before any new effect (count, first run, waits without a call, global arguments, target, admitted key, fingerprint, module version, ended too early), existing nested calls reattached by key, unfinished and abandoned children ended in the closing commit, a worker ended from outside (Memory/SQLite/reopen); DE36d replay fixture `codemode-replay-v1` with one scenario per divergence text and the restart stress test · [DE36d acceptance](2026-12-08-durable-de36-slices.md#de36d-acceptance) |
 | P38 | Codemode globals/store/outputs | DE34, DE37 | OPEN | Passes; closes with the delivered gates: DE34c–e discovery (globals in a running script, the DE34e pinned comparison), DE37a store (per conversation, as of a fork's entry, checkpoints, writes with the receipt), DE37b result mapping and `details.calls`, DE37c layout, output files and images, and the DE37d pinned comparison (`codemode-output-v1`: Pi's `formatResult` over 31 cases, native equal under three declared projections) with the native fixture `codemode-journal-v1` (store write, call row, image, cut output) · [DE37d codemode output comparison](#de37d-codemode-output-comparison-2026-12-10) |
-| P39 | Codemode model operations | DE38 | OPEN | None |
+| P39 | Codemode model operations | DE38 | OPEN | Passes; closes with the delivered gates: DE38a1 generic globals, DE38a2 typed catalog reads without credentials, DE38b1–b3 model operations with the native classifier and image transports, DE38b4 usage in the nested receipt, DE38b5 hidden children (four slots per script, no admission after the end), DE38b6 crash cuts after a paid effect (one request, one charge), DE38c1 host installation, and the DE38c2 pinned comparison (`codemode-models-v1`: Pi's seven `codemode-models.test.ts` cases and the generic-global restart trace, native equal on Memory/SQLite under five declared projections, three negative controls reported) · [DE38c2 codemode models comparison](#de38c2-codemode-models-comparison-2026-12-12) |
 | P40 | Telemetry | DE39 | OPEN | [Stored entry after observer failure](#stored-entry-after-observer-failure-2026-12-01) |
 | P41 | Native SDK/CLI/TUI/RPC adoption | DE11–12, DE41–44 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) |
 | P42 | Private data lifecycle and migration | DE10–12, DE40–44 | OPEN | [Guard refusal during inspection](#guard-refusal-during-inspection-2026-12-01) |
@@ -10320,6 +10320,32 @@ until the run's answer, the order the native sequential scheduler always
 has. Negative controls: three fixture edits (a head, a removed
 `compactionFailure`, a usage step) and three product mutations (no
 summarizer spend, a changed focus line, no overflow classification) fail.
+
+### DE38c2 codemode models comparison (2026-12-12)
+
+Branch evidence on top of DE38b6, DE38c1 and DE44n (`d98961a7`). P39
+passes this phase and closes when a delivered revision carries
+`just test-full` and the pinned chain.
+[Work order](2026-12-09-durable-de38-slices.md#de38c2-decisions-2026-12-12)
+
+| Criterion | DE38 evidence | Still open for this criterion |
+| --- | --- | --- |
+| P39 catalog without secret headers | DE38a2: typed reads, auth-filtered availability, the public projection; DE38c2: Pi's catalog case equal, the planted header in no stored commit on either side, a leaked header reported | None (declared difference `catalog-projection`) |
+| P39 hidden classify/image tools, schema errors and usage | DE38b1–b5: hidden children keyed `c<id>`, validation before any request, a declared failure resolving with an error row, usage once under the internal name; DE38c2: Pi's hidden-classify, declared-failure, bad-context and image cases equal, per-child spend and the ledger equal, a double charge reported | None (declared differences `internal-names`, `public-names`, `effective-model`, `refusal-outcome`, `error-spelling`) |
+| P39 at most four model calls, waiters after the end, cancellation | DE38b5: four slots per script, no admission after the end, running children ended with the script; DE38c2: eight calls with a high-water mark of four and six calls with two stopped waiters equal Pi's, a fifth start reported | None (declared difference `admission-before-end`) |
+| P39 crash after a paid effect | DE38b5/b6 SIGKILL and Memory cuts (admission, slot wait, gate, accepted, receipt, journal, result): one child per key, one request, one charge; rerun for DE38c2 as a separate matrix (51 passed on studio) | None |
+| Generic globals across a restart | DE38a1: journal before delivery, replay without an executor; DE38c2: the restart trace `[1, 101]` with one call per executor equals Pi's | None (declared differences `restart-cut`, `builtins-shadowable`, `absent-is-none`) |
+
+`scripts/durable_codemode_models_comparison.py` over a fresh verified
+reference (Node 26.13.0 from the official darwin-arm64 archive, SHA256
+`6f5b3187d9df9fc007e881167905bc7d69ad26450ddc377c83d63256a2495b6e`) exited
+0: the [capture](../../tests/fixtures/durable/codemode-models-v1.expected.json)
+reproduces (two driver runs byte-identical). The
+[native test](../../tests/durable/test_codemode_models_comparison.py)
+compares every case on Memory and SQLite; each declared projection must
+change the cases it names. The live probe
+(`scripts/durable_codemode_models_probe.py`) skipped both operations on
+studio: OpenRouter has no configured auth.
 
 ### DE37d codemode output comparison (2026-12-10)
 

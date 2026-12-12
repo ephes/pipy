@@ -1,0 +1,173 @@
+"""DE38c2: the ``codemode-models-v1`` phase script without a Pi reference.
+
+``scripts/durable_codemode_models_comparison.py`` attests the Pi side of the
+codemode models capture over a verified reference; these tests pin its
+closed manifest and its refusals with the child processes replaced.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+SCRIPT = (
+    Path(__file__).resolve().parents[2]
+    / "scripts/durable_codemode_models_comparison.py"
+)
+spec = importlib.util.spec_from_file_location("codemode_models_phase_tests", SCRIPT)
+assert spec and spec.loader
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+
+
+def test_manifest_is_closed_and_current():
+    config = m.manifest()
+    assert set(config["closure"]) == m.CLOSURE
+    assert set(config["sources"]) == m.SOURCES
+    assert config["reference_commit"] == m.o.PIN
+
+
+def test_a_changed_closure_file_refuses(monkeypatch):
+    original = m.o.sha
+
+    def changed(path):
+        if Path(path) == m.ROOT / "src/pipy_harness/native/durable/codemode_journal.py":
+            return "0" * 64
+        return original(path)
+
+    monkeypatch.setattr(m.o, "sha", changed)
+    with pytest.raises(m.o.EvidenceError, match="Codemode-models closure drift"):
+        m.manifest()
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        lambda d: d.pop("declared_differences"),
+        lambda d: d["declared_differences"].append("x"),
+        lambda d: d["declared_differences"][0].pop("owner"),
+        lambda d: d["declared_differences"].append(dict(d["declared_differences"][0])),
+    ],
+    ids=["missing", "not-an-object", "no-owner", "duplicate"],
+)
+def test_a_malformed_difference_list_refuses(monkeypatch, edit):
+    config = json.loads(m.MANIFEST.read_text())
+    edit(config)
+    monkeypatch.setattr(m.o, "load", lambda _path: config)
+    with pytest.raises(m.o.EvidenceError):
+        m.manifest()
+
+
+def test_an_unverified_reference_refuses(tmp_path):
+    (tmp_path / "run.json").write_text(json.dumps({"status": "failed"}))
+    with pytest.raises(m.o.EvidenceError, match="Verified pinned reference"):
+        m.verified_snapshot(tmp_path)
+
+
+def fake(monkeypatch, tmp_path, *, captured=None, raw=None):
+    """A verified snapshot and child processes answering with the capture
+    (or the given value)."""
+    snapshot = tmp_path / "reference/snapshot"
+    snapshot.mkdir(parents=True)
+    monkeypatch.setattr(m, "verified_snapshot", lambda _: snapshot)
+    monkeypatch.setattr(m.o, "verify_sources", lambda *_: None)
+    seen = []
+    node = m.o.contract.RUNTIME["node"]
+
+    def execute(command, cwd, output, label, env, timeout):
+        seen.append(label)
+        if label == "node-version":
+            data = (node + "\n").encode()
+        else:
+            assert label == "node-models"
+            assert (snapshot / m.COPY).is_file()
+            if raw is not None:
+                data = raw
+            else:
+                value = m.o.load(m.EXPECTED) if captured is None else captured
+                data = json.dumps(value).encode()
+        (output / f"{label}.stdout").write_bytes(data)
+        return data
+
+    monkeypatch.setattr(m.o, "run", execute)
+    return snapshot, seen
+
+
+def test_the_capture_compares_equal(monkeypatch, tmp_path):
+    snapshot, seen = fake(monkeypatch, tmp_path)
+    output = tmp_path / "output"
+    assert m.run(tmp_path / "reference", output) == 0
+    assert seen == ["node-version", "node-models"]
+    result = json.loads((output / "result.json").read_text())
+    assert result["equal"] and result["pi_side_only"]
+    assert not (snapshot / m.COPY).exists()
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ("cases", "four-at-once", "requests", "maxInFlight"),
+        ("cases", "catalog", "leaked"),
+        ("cases", "hidden-classify", "spend", "pi.codemode.models.classify", "cost"),
+        ("restart", "executors", "replacement"),
+    ],
+    ids=["fifth-start", "leaked-header", "double-charge", "restart"],
+)
+def test_a_changed_capture_is_a_mismatch(monkeypatch, tmp_path, path):
+    captured = m.o.load(m.EXPECTED)
+    target = captured
+    for key in path[:-1]:
+        target = target[key]
+    changed = {"maxInFlight": 5, "leaked": True, "replacement": 2}
+    target[path[-1]] = changed.get(path[-1], {"total": 0.0024})
+    snapshot, _ = fake(monkeypatch, tmp_path, captured=captured)
+    assert m.run(tmp_path / "reference", tmp_path / "output") == 1
+    assert not json.loads((tmp_path / "output/result.json").read_text())["equal"]
+    assert not (snapshot / m.COPY).exists()
+
+
+def test_a_runtime_drift_is_invalid(monkeypatch, tmp_path):
+    fake(monkeypatch, tmp_path)
+    monkeypatch.setitem(m.o.contract.RUNTIME, "node", "v0.0.0")
+    with pytest.raises(m.o.EvidenceError, match="runtime pin drift"):
+        m.run(tmp_path / "reference", tmp_path / "output")
+
+
+@pytest.mark.parametrize("raw", [b"not json", b'{"a": 1, "a": 2}', b"[NaN]"])
+def test_invalid_output_is_invalid2_and_leaves_no_driver(monkeypatch, tmp_path, raw):
+    snapshot, _ = fake(monkeypatch, tmp_path, raw=raw)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            str(SCRIPT),
+            "--reference",
+            str(tmp_path / "reference"),
+            "--output",
+            str(tmp_path / "output"),
+        ],
+    )
+    assert m.main() == 2
+    assert not (tmp_path / "output/result.json").exists()
+    assert not (snapshot / m.COPY).exists()
+
+
+def test_an_existing_driver_in_the_snapshot_refuses(monkeypatch, tmp_path):
+    snapshot, _ = fake(monkeypatch, tmp_path)
+    (snapshot / m.COPY).write_text("planted")
+    with pytest.raises(m.o.EvidenceError, match="Driver entry already exists"):
+        m.run(tmp_path / "reference", tmp_path / "output")
+    assert (snapshot / m.COPY).read_text() == "planted"
+
+
+def test_an_existing_output_entry_refuses(monkeypatch, tmp_path):
+    fake(monkeypatch, tmp_path)
+    output = tmp_path / "output-link"
+    output.symlink_to(tmp_path / "absent", target_is_directory=True)
+    with pytest.raises(m.o.EvidenceError, match="Output entry already exists"):
+        m.run(tmp_path / "reference", output)
+    assert not (tmp_path / "absent").exists()

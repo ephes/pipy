@@ -986,6 +986,31 @@ Pipy target:
 `DEFAULT_NATIVE_MODELS` and `SUPPORTED_NATIVE_PROVIDERS` are derived from the
 catalog so existing callers in `cli.py`/`repl_state.py` keep working.
 
+## Codemode Model Operations
+
+Durable code mode's `models` functions read a typed catalog: the chat rows
+of this catalog plus image and classifier rows of their own
+(`catalog_types.py`, DE38a2). Only rows whose provider implements the
+operation can be called:
+
+| Operation | Provider | Registered rows | Transport |
+| --- | --- | --- | --- |
+| `models.classify` | `openrouter` | `~typesafe/jev-latest` (TypeSafe System One, text and image input) | `providers/system_one.py` (DE38b2) |
+| `models.generate_images` | `openrouter` | `black-forest-labs/flux.2-pro`, `google/gemini-2.5-flash-image`, `google/gemini-3-pro-image`, `openai/gpt-5-image` | `providers/openrouter_images.py` (DE38b3) |
+
+A chat row that accepts images is not an image-generation row, and no
+other provider implements either operation: a call answers the error
+result `Provider <name> does not support classification` (or `image generation`) without a request.
+`models.json` has no `type` field, so a custom image or classifier row
+cannot be configured. Both transports send exactly once (no retry),
+refuse redirects and read the provider's credentials from the
+environment, the auth store and `models.json`, never the session's
+`--api-key`. `uv run python scripts/durable_codemode_models_probe.py`
+calls each operation once when OpenRouter auth is configured and prints
+only the operation, model and `stopReason` (on studio, 2026-12-12, both
+were skipped: no OpenRouter auth). See the
+[DE38 work order](specs/2026-12-09-durable-de38-slices.md#de38c2-decisions-2026-12-12).
+
 ## `models.json` Custom Provider/Model Overrides And Routing
 
 Pi loads `~/.pi/agent/models.json` (path = `join(getAgentDir(), "models.json")`)

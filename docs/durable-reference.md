@@ -2216,6 +2216,51 @@ and the writes by file name under the declared projections `error-label`,
 `cut-boundary` and `images-shown`, each required to change the cases that
 declare it ([work order](specs/2026-12-08-durable-de37-slices.md#de37d-decisions-2026-12-10)).
 
+## Codemode models comparison (DE38c2)
+
+Phase `codemode-models-v1` reruns the seven cases of Pi durable 1.5.0's
+`packages/durable/test/codemode-models.test.ts` and the generic-global
+restart trace of `codemode.test.ts` over a verified reference (the
+`reference` command above, with Node v26.13.0 first on `PATH`) and
+compares the output with the committed capture:
+
+```sh
+uv run python scripts/durable_codemode_models_comparison.py \
+  --reference "$scratch/reference" --output "$scratch/codemode-models"
+uv run pytest -q tests/durable/test_codemode_models_comparison.py \
+  tests/durable/test_codemode_models_phase.py
+```
+
+The script checks the reference receipt and inventories, the runtime pin,
+the Pi sources, the native closure and the declared differences of
+`tests/fixtures/durable/codemode-models-v1.manifest.json`, then runs
+`scripts/durable_reference/cases/codemode-models.mts` (copied into the
+snapshot root for the run and removed after) and compares its output with
+`codemode-models-v1.expected.json`. Exit 0 means equal, 1 a mismatch, 2
+invalid evidence. The driver runs Pi's `modelsChat()` (the `test`
+provider's classifier `judge` with a planted header and image model
+`painter`) through the faux chat and the real VM on `MemoryStorage`, and
+the counter global across a SQLite close and reopen with a replacement
+executor. Per case it records the returned value, the unshown-image note,
+the spill, the image blocks, the details rows, the provider's request
+counts and high-water mark, the paid children with each settlement's
+usage, the `pi.usage.tools` ledger and whether the planted header value
+appears in any stored commit. The script attests the Pi side; the
+comparison test runs the same scripts in Python on Memory and SQLite and
+compares them after the manifest's declared differences, each projected
+only for the cases it names and required to change them, and three
+negative controls (a fifth concurrent start, a leaked header, a double
+charge) must be reported. The live capability probe is separate and calls
+a provider only when its auth is configured:
+
+```sh
+uv run python scripts/durable_codemode_models_probe.py
+```
+
+It prints each operation's model and `stopReason`, or why it skipped,
+and nothing else of a result
+([work order](specs/2026-12-09-durable-de38-slices.md#de38c2-decisions-2026-12-12)).
+
 ## Native codemode journal fixture (DE35c)
 
 `tests/fixtures/durable/codemode-journal-v1.expected.json` is a native

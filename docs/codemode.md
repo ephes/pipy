@@ -506,6 +506,11 @@ durable hosts for such a server. The tool's description then names the
 `generate_images` appear in no listing. Without the runtime nothing is
 installed (`pipy: codemode unavailable: ...`), and `codemode.mode: "only"`
 is refused. See [durable code mode in the hosts](durable-tools.md#durable-code-mode-in-the-hosts-de38c1).
+Their behaviour is pinned against Pi durable 1.5.0's own cases, with
+every difference declared (see
+[the pinned comparison](durable-tools.md#the-pinned-codemode-models-comparison-de38c2));
+which providers implement `classify` and `generate_images` is in
+[provider capabilities](provider-catalog.md#codemode-model-operations).
 
 The callable tools are fixed when the script starts, after the `tool_call`
 hooks of the `codemode` call have run: pipy takes one snapshot of the tools that

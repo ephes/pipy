@@ -2036,6 +2036,31 @@ auto-enable on and off, missing runtime, `codemode.mode: "only"`,
 `CodemodeOptions`, `models=False` and `mode="only"`). See the
 [work order](specs/2026-12-09-durable-de38-slices.md#de38c1-decisions-2026-12-11).
 
+## The pinned codemode models comparison (DE38c2)
+
+The five `models` functions and the generic globals are compared with Pi
+durable 1.5.0 in phase `codemode-models-v1`
+([reference](durable-reference.md#codemode-models-comparison-de38c2)):
+Pi's seven `codemode-models.test.ts` cases (catalog without headers,
+hidden classify with its usage, a declared failure, a bad context, eight
+calls four at a time, waiters after the script ended, generated images
+shown or not) and the counter global across a restart, run in Python on
+Memory and SQLite with a provider of Pi's rows. Results and rows in
+order, stopped waiters, request counts and the high-water mark of four,
+the image note, structured errors, redaction (the planted header in no
+stored commit) and each child's spend equal Pi's after the declared
+differences: the native internal tool names, the Python public names, the
+effective model argument (provider and id), a refused call's child
+completing with an error result, and Python error spelling. The manifest
+records every other declared difference of DE38 one by one with its
+owner, and three negative controls (a fifth start, a leaked header, a
+double charge) are reported. `scripts/durable_codemode_models_probe.py`
+probes each operation live when the host has OpenRouter auth.
+Tests: `tests/durable/test_codemode_models_comparison.py`,
+`tests/durable/test_codemode_models_phase.py`,
+`tests/durable/test_codemode_models_probe.py`. See the
+[work order](specs/2026-12-09-durable-de38-slices.md#de38c2-decisions-2026-12-12).
+
 ## The durable codemode store (DE37a)
 
 What scripts `store()` and `load()` lives in `pi.codemode.store` (Pi
