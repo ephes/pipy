@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.catalog import NativeModelSpec
     from pipy_harness.native.catalog_state import ProviderCatalogState
     from pipy_harness.native.settings import SettingsManager
+    from pipy_harness.ordinary_catalog import OrdinaryCatalog
 
 SETTINGS_COMMANDS = frozenset(
     {
@@ -65,8 +66,12 @@ class CatalogModels:
         key_owner: str | None = None,
         *,
         hidden: frozenset[str] = frozenset(),
+        catalog: OrdinaryCatalog | None = None,
     ) -> None:
         self._command = command
+        # The route's bound catalog: a model of an extension provider runs
+        # on the extension's provider (DE44zd).
+        self._bound = catalog
         # The providers (lower case) an extension registers: the ordinary
         # catalog has the extension's models in place of their built-in
         # rows, which a durable session cannot run (DE44za).
@@ -99,7 +104,7 @@ class CatalogModels:
         from pipy_harness import durable_cli
         from pipy_harness.native.automation.durable_args import DurableCLIError
 
-        if provider.lower() in self._hidden:
+        if self._bound is None and provider.lower() in self._hidden:
             return None
         if self._args is not None and self._settings is not None:
             return self._ordinary(provider, model)
@@ -130,6 +135,13 @@ class CatalogModels:
             api_key_owner=self._key_owner,
         )
         try:
+            if self._bound is not None:
+                return headless_durable.route_profile(
+                    chosen,
+                    self._command.workspace.resolve(),
+                    self._settings,
+                    self._bound,
+                )
             return headless_durable.headless_profile(
                 chosen, self._command.workspace.resolve(), self._settings
             )

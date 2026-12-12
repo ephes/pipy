@@ -14,6 +14,7 @@ from .canonical_codec import decode_canonical, encode_canonical
 from .codec import OwnedJson
 from .documents import resolve
 from .execution_support import ExecutionSupport
+from .extension_provider import API as EXTENSION_API
 from .generation import message_entry
 from .generation_tasks import (
     GENERATION_NAME,
@@ -218,7 +219,7 @@ def _profile(
 ) -> None:
     from pipy_harness.native.tools.base import ToolDefinition
 
-    if value["selection"][2] not in FAMILIES:
+    if value["selection"][2] not in FAMILIES | {EXTENSION_API}:
         raise DurableProductError("incompatible")
     tool = ExecutionSupport(value["tools"]).to_tree()
     if tool["family"] != "model_tool" or tool["workspace"] != str(workspace):

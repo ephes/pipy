@@ -37,6 +37,7 @@ from pipy_harness.native.provider_construction import (
     resolve_construction,
 )
 
+from . import extension_provider
 from .canonical_codec import decode_canonical, encode_canonical
 from .codec import OwnedJson
 from .provider_inputs import own_construction_inputs
@@ -143,6 +144,19 @@ def decode_provider_settings(value: object) -> PreparedProviderSettings:
         # An absent entry (older checkpoints) has no stream options; a
         # present one must be valid, ``null`` included.
         stream = tree.pop("stream", _ABSENT) if type(tree) is dict else _ABSENT
+        if type(tree) is dict and tree.get("api") == extension_provider.API:
+            # An extension provider's request (DE44zd): no material.
+            _shape(tree, extension_provider.SHAPE)
+            if (
+                tree["version"] != 1
+                or tree["transport_profile"] != extension_provider.TRANSPORT
+            ):
+                refuse()
+            decode_options(tree["options"])
+            decode_pricing(tree["pricing"])
+            if stream is not _ABSENT:
+                tree["stream"] = decode_stream(stream)
+            return PreparedProviderSettings(OwnedJson(tree))
         _shape(
             tree,
             {
@@ -311,6 +325,18 @@ def prepare_provider_settings(
             or snapshot.request.model_id != spec.model_id
         ):
             refuse()
+        if spec.api == extension_provider.API:
+            if json_client or runtime_api_key or config is not None:
+                refuse()
+            return decode_provider_settings(
+                extension_provider.settings_tree(
+                    spec,
+                    thinking=thinking,
+                    options=encode_options(options),
+                    pricing=encode_pricing(pricing),
+                    stream=encode_stream(stream),
+                )
+            )
         credentials = credentials or OAuthCredentialCache(auth_path=auth_path)
         resolved, _, sources = _resolve(
             spec,
@@ -365,6 +391,10 @@ def reconstruct_provider(
             refuse()
         tree = decode_provider_settings(settings.to_tree()).to_tree()
         spec, config, env = own_construction_inputs(spec, config, env)
+        if extension_provider.API in (tree["api"], spec.api):
+            return extension_provider.reconstruct(
+                tree, spec, (runtime_api_key, http_client, config)
+            )
         if bool(runtime_api_key) != tree["runtime_override"] or (
             http_client is not None
         ) != (tree["transport_profile"] == "json-client-v1"):

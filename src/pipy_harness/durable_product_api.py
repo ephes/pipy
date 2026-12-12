@@ -2766,7 +2766,9 @@ class DurableProductSession:
         """
         _options(unsupported)
         self._check("durable_configure")
-        if profile is not None and type(profile) is not DurableProviderProfile:
+        if profile is not None and (
+            type(profile) is not DurableProviderProfile or profile._unbound
+        ):
             raise DurableProductError("invalid_request")
         from .native.durable.start_configuration import check_start
 
@@ -3276,7 +3278,7 @@ def _binding_inputs(
     agent: AgentSource | None = None,
     system_prompt: str = "",
 ) -> tuple[Path, Path, _Tool, Task[Any, Any, Any], AgentProviderRequestSnapshot]:
-    if type(profile) is not DurableProviderProfile:
+    if type(profile) is not DurableProviderProfile or profile._unbound:
         raise UnsupportedDurableCapability
     path, workspace = _paths(path, workspace)
     tool = _tool_definition(tools, workspace, agent)
@@ -3561,7 +3563,7 @@ async def _open_session(
     binding_option(expected_binding)
     if (
         profile is not None
-        and type(profile) is not DurableProviderProfile
+        and (type(profile) is not DurableProviderProfile or profile._unbound)
         or selection is not None
         and type(selection) is not DurableRunSelection
     ):

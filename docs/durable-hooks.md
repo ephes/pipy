@@ -424,18 +424,13 @@ is drawn with them too. Code: `OrdinaryCatalog.tool_renderers`.
 **Providers.** A provider an activated extension registers hides the
 built-in rows of the same name (case-insensitive) in the ordinary catalog
 (`ProviderCatalogState`), so the ordinary session sends that provider's
-models to the extension's `ProviderPort`. A durable generation builds its
-provider from a stored checkpoint of a built-in wire family and cannot run
-an extension's factory, so a route whose model is of such a provider
-refuses `extension_providers` by name before any store write (print and
-JSON before `session_start`; the terminal, RPC and the SDK at the start),
-instead of sending the model to the built-in wire. RPC `set_model` to such
-a provider answers `unknown provider/model` and `cycle_model` skips it. A
-provider of another name changes nothing a durable route sends; one the
-extension unregisters again hides nothing. A model only the extension's
-provider has (no built-in row of that provider and model) refuses
-`provider` instead: the startup resolves the model before the extensions
-bind, so it still refuses by name before any store write.
+models to the extension's `ProviderPort`. Since DE44zd a durable route
+does the same ([Extension providers](#extension-providers-de44zd)); a
+model of such a provider that the extension does not list refuses
+`extension_providers` by name before any store write (the ordinary catalog
+has only the extension's models of it), and RPC `set_model` to one answers
+`unknown provider/model`. A provider of another name changes nothing a
+durable route sends; one the extension unregisters again hides nothing.
 
 **Messages.** Not bound (DE44za limit): `send_user_message` and
 `send_message` still drop with one notice after a command or the `input`
@@ -464,6 +459,43 @@ The line mode does not echo a typed command line on a non-terminal stdin
 (DE44w): the status starts on the input prompt's line. The terminal's
 renderer lookup takes the MCP titles of every tool the servers published,
 also one `--exclude-tools` drops, as the ordinary `mcp_tool_labels`.
+
+## Extension providers (DE44zd)
+
+[Work order](specs/2026-12-09-durable-de44-slices.md)
+
+A model of a provider an activated extension registers runs on the
+extension's `ProviderPort` on every ordinary durable route, as the
+ordinary session runs it (`repl_state`: the catalog's
+`extension-provider` row, the port its `factory(ProviderContext)`
+builds). The route resolves its selection after the catalog binds
+(`headless_durable.route_profile`; the SDK through
+`OrdinaryCatalog.provider_profile`):
+
+| Selection | Durable route |
+| --- | --- |
+| a provider an extension registers, a model it lists (also one replacing a built-in provider of the same name, case-insensitively) | the extension's provider |
+| such a provider, a model it does not list | refuses `extension_providers` before any store write (the ordinary catalog has only the extension's models of it) |
+| any other provider | the built-in provider, as before |
+
+The generation stores the request's settings as the `extension-provider`
+checkpoint family (`native/durable/extension_provider.py`): the
+selection, the owning extension's name, the thinking level, the options,
+the pricing and the stream options, no credential material (the factory
+reads its own environment; the ordinary session gives it neither the
+auth store nor `--api-key`). Every attempt builds the port again from the
+factory of the provider the route's catalog bound for its lifetime, so
+the generation's intent, attempts and receipt are the built-in
+families': a committed answer is never requested again, an uncommitted
+request is sent again after a crash, and a compaction summarizes with the
+same provider. A reopen in another process binds the provider its own
+activation registers; a checkpoint of another extension, or one no
+catalog binds, refuses. The SDK names the row with
+`DurableProviderProfile(NativeModelSpec(provider, model, model,
+"extension-provider"), auth_path=..., env=...)`; the explicit durable
+entry points (no ordinary catalog) refuse such a profile `incompatible`.
+RPC `set_model` takes an extension model; `cycle_model` and
+`get_available_models` do not list them.
 
 ## Trust
 

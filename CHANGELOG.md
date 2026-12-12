@@ -259,6 +259,23 @@ entries oldest-first, and a version bump shows the new entries at startup.
   waiting message is dropped with one notice (`…: N queued message(s)
   dropped`). See
   `docs/durable-hooks.md#ordinary-extension-hooks-and-commands-de44v`.
+- Extension providers on the ordinary durable routes (DE44zd): under
+  `PIPY_DURABLE_DEFAULT=1` a model of a provider an activated extension
+  registers and lists now runs on the extension's provider on print,
+  JSON, the terminal and its line mode, RPC (startup and `set_model`) and
+  the SDK (a `DurableProviderProfile` of the `extension-provider` row),
+  also when the extension's provider replaces a built-in of the same
+  name, on Memory, SQLite and a reopened store. The prepared request
+  stores the provider, its extension and the request options (no
+  credentials); every attempt builds the port again from the factory the
+  route's catalog binds, so a committed answer is never requested again
+  after a crash and a compaction summarizes with the same provider. A
+  model of such a provider the extension does not list still refuses
+  `extension_providers`; an extension-only model no longer refuses
+  `provider`. `before_provider_request`, `before_provider_headers` and
+  `/mcp` in the editor, RPC and the SDK (and its `login`, `logout` and
+  `reconnect` forms) still refuse by name; the reasons are in the work
+  order. See `docs/durable-hooks.md#extension-providers-de44zd`.
 - Extension renderers and providers on the ordinary durable routes
   (DE44za): under `PIPY_DURABLE_DEFAULT=1` the durable terminal and its
   line mode draw extension and MCP tools' calls with the renderers the

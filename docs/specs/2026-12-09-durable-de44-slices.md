@@ -121,6 +121,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44z | The remaining extension hook events on the ordinary durable routes (lifecycle observers, session gates) with the ordinary meaning; providers, renderers and messages; `/mcp` | v, x. Lifts DE44v limit 1 except `before_agent_start`, `before_provider_request`, `before_provider_headers` and `mcp_servers_change` (part of DE44h blocker item 1 after DE44x) |
 | DE44za | Extension providers, renderers and messages, `before_agent_start` and `mcp_servers_change`, the provider request and header hooks, `/mcp` on the ordinary durable routes, each with the ordinary meaning or refused by name | z. Lifts or narrows DE44z limits 1–4 (part of DE44h blocker item 1 after DE44z) |
 | DE44zb | Tools that present the loadout and code mode `only` on the ordinary durable routes: an extension tool's `prepare_loadout` presented at the binding as the ordinary loop presents it (descriptions, hidden declarations callable by tools only), kept in the run's catalog for recovery and drift; `codemode.mode: "only"`, a `--tools` pattern that keeps `codemode`, an extension's code-mode tool the built-in `tool_search` could load | y, p, DE38c1. Lifts DE38c1 limits 1–2 and narrows DE44y limit 5 (beside `tool_search` with tools to load or durable code mode, an SDK caller's tool), part of DE44h blocker item 1 |
+| DE44zd | Extension providers on the ordinary durable routes (a checkpoint family rebuilt per attempt from the factory the route's catalog binds), the provider request and header hooks and the remaining `/mcp` forms, each with the ordinary meaning or refused by name | za, zb. Lifts DE44za limits 1 and 4; keeps DE44za item 3 and limit 5 with the obligations named (part of DE44h blocker item 1) |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -4461,6 +4462,7 @@ eleven fail on the base commit. Worker decisions (DE44za):
   1. Extension providers are not bound; a model of one refuses
      `extension_providers` (above). DE44h blocker; owner: DE38 models and
      installation (a durable checkpoint family for extension providers).
+     *Resolved by DE44zd (the `extension-provider` checkpoint family).*
   2. Messages an extension queues are dropped with a notice; message and
      entry renderers have nothing to draw. DE44h blocker; owner: a durable
      record of custom messages with its request conversion (DE37/DE38).
@@ -4470,6 +4472,8 @@ eleven fail on the base commit. Worker decisions (DE44za):
      name) refuses `provider`, not `extension_providers`: the profile is
      resolved before the catalog binds. It still refuses by name before
      any store write, as before DE44za (review round 1, decided).
+     *Resolved by DE44zd: the routes resolve the profile after the
+     catalog binds, so the model runs on the extension's provider.*
 
 *(2) `before_agent_start` and `mcp_servers_change`: refusal kept
 (decision, 2026-12-12).* Both still refuse `extension_hooks` by name
@@ -4850,3 +4854,184 @@ probe for `*`). Worker decisions (DE44zb):
    limits 1–3).
 2. Everything the lists after DE44y, DE44z, DE44za and DE44zb name in
    item 2 is no longer a blocker.
+
+**DE44zd — extension providers, the provider request and header hooks
+and the remaining `/mcp` forms on the ordinary durable routes.** Lift
+the DE44h blockers after DE44za and DE44zb in order: (1) extension
+providers (DE44za limit 1): run the extension's provider as the ordinary
+session does, its requests and answers kept by the intent and the
+receipt, so recovery never resends a committed request; (2)
+`before_provider_request` and `before_provider_headers` (DE44za item 3):
+record the hook's effective request and header decision (and the
+answer's tool authorization) with the intent and the receipt, add the
+compaction summary's header seam, or keep the refusal by name with the
+reason; (3) `/mcp` in the editor, RPC and the SDK and its changing forms
+(DE44za limit 5), a changing form taking effect at the next run boundary
+(DE44p), or `commands` by name. What cannot be proven equal still
+refuses by name before any store write. Memory, SQLite and reopened
+SQLite; SIGKILL mid-run without duplicate effects.
+
+*Status (2026-12-12): (1) implemented; DE44za limits 1 and 4 resolved.
+(2) and (3) refusals kept (decisions below).*
+[Extension providers](../durable-hooks.md#extension-providers-de44zd)
+Tests: `tests/durable/test_ordinary_extension_providers.py` (a global
+extension `models` registering the provider `ext`, models `m` and `n`,
+whose port logs each request it answers and calls the workspace's
+`greet` once for a prompt naming it): print and JSON on SQLite and
+Memory answer through the extension's port, `greet` runs once, and on
+SQLite a continued session sends only the next run's request; an
+extension's `openai` with model `m` replaces the built-in rows and runs;
+a model only the hidden built-in rows have (`openai`/`gpt-4o`) still
+refuses `extension_providers` before any file; line mode on SQLite and
+Memory runs it; RPC started on `ext`/`m` answers through the port and
+`set_model` to `ext`/`n` takes the other model for the next run; the SDK
+with a profile of the `extension-provider` row runs it on Memory and on a
+SQLite store print created, reopened; an SDK profile of a provider no
+activated extension registers refuses `extension_providers` before any
+file, and the explicit durable SDK refuses such a profile `incompatible`
+before any write; a print writer SIGKILLed inside the second request (after
+`greet`'s result committed), recovered by JSON in another process: the
+first request was not sent again, the second was (it was not committed),
+`greet` ran once, and two independent SDK reopens request nothing. Twelve of
+the thirteen fail on the base commit (print, JSON, line mode and RPC
+refused `provider`, the SDK profile refused `incompatible` when it was
+built); the unlisted-model refusal guards DE44za's behaviour.
+`test_ordinary_extension_parts.py`'s refusals hold unchanged (a model the
+extension does not list, RPC `set_model` to a hidden built-in row).
+Worker decisions (DE44zd):
+
+- *A checkpoint family for extension providers.* The prepared request's
+  settings (`provider_checkpoint`) gain the family `extension-provider`:
+  the provider, the model, the owning extension's name, the thinking
+  level, the construction options, the pricing and the frozen stream
+  options, no credential material and no construction semantics (the
+  factory reads its own environment, as in the ordinary session, which
+  gives it neither the auth store nor `--api-key`). Every attempt builds
+  the port again (`extension_provider.reconstruct`) from the factory of
+  the provider the route's catalog bound, with the ordinary
+  `ProviderContext`; a failing factory gives the ordinary failing port
+  (the attempt fails with its diagnostic). The generation's intent,
+  attempts, receipt and retries are the built-in families' unchanged, so
+  a committed answer is never requested again and an uncommitted one is
+  sent again after a crash, as for a built-in provider (the SIGKILL
+  test). `generation.py` is not touched: the dispatch is in
+  `provider_checkpoint`, which the request phase and the compaction task
+  already call, so a compaction summarizes with the extension's provider
+  as the ordinary compaction does.
+- *Bound for the route's lifetime.* A spec carries no live object (its
+  `compat` is owned JSON), so the catalog binds the provider
+  (`OrdinaryCatalog.extension_model`): the ordinary catalog's
+  placeholder row (`ProviderCatalogState._rows_with_extension_providers`:
+  128 000-token window, 16 384 output tokens, text input, no reasoning)
+  with a binding token in `compat`, registered with the
+  `RegisteredProvider` until the catalog closes. Recovery in another
+  process binds the provider its own activation registered; a checkpoint
+  of another extension, a model the provider no longer lists, or a spec
+  no catalog binds refuses. Chosen over re-activating the extension
+  inside the generation (a second activation the ordinary session never
+  makes) and over storing the factory (not storable).
+- *Resolved as the ordinary catalog resolves the selection.* The routes
+  build their profile after the catalog binds (`route_profile`: print,
+  JSON, the terminal and its line mode, RPC startup and `set_model`): a
+  provider an activated extension registers and a model it lists is the
+  extension's row (also when the extension's provider replaces a
+  built-in of the same name, case-insensitively, as the ordinary
+  catalog's overlay); a model of such a provider the extension does not
+  list refuses `extension_providers` (the ordinary catalog has only the
+  extension's models of it); every other selection is the built-in
+  profile as before. The SDK caller names the row
+  (`DurableProviderProfile(NativeModelSpec(provider, model, model,
+  "extension-provider"), ...)`) and the SDK binds it to its catalog
+  (`OrdinaryCatalog.provider_profile`); an unbound profile refuses
+  `incompatible` on the explicit durable entry points before any write.
+  This resolves DE44za limit 4 (an extension-only model refused
+  `provider`): the profile is now resolved after the extensions bind.
+- *Pi durable 1.5.0.* Pi durable resolves its model from the host's
+  registry on every request (`runtime.models.getModel`), extension
+  providers included, and stores only the reference; pipy durable stores
+  the reference and the owning extension and rebuilds the port per
+  attempt the same way. The stored extension name is pipy's own guard
+  against a reopen where another extension registers the provider.
+- *Limits (documented, not handled).*
+  1. RPC `cycle_model` and `get_available_models` do not list extension
+     models (DE44za limit 3, unchanged); `set_model` takes them.
+  2. The explicit `pipy durable` commands (`run`, `rpc`, `tui`, `migrate
+     stage`) bind no extensions and keep refusing an extension provider's
+     model (`incompatible`).
+  3. Extension OAuth (`ExtensionProvider.oauth`) is not used by the
+     ordinary session's port construction either; nothing differs.
+
+*(2) `before_provider_request` and `before_provider_headers`: refusal
+kept (decision, 2026-12-12).* Both still refuse `extension_hooks` by name
+before any store write (`test_ordinary_extension_hooks.py`). The seam the
+brief asks for was designed against the ordinary loop and Pi durable
+1.5.0 (f9a26365), and what was checked narrows the open proof to four
+named obligations:
+
+- *What would hold.* Running the ordinary dispatch
+  (`agent_request.prepare_provider_request`: the hooks in order, the
+  monotonic tool ceiling) in the generation's `prepare`, on the request
+  `_with_system` builds, and saving its result as the request snapshot
+  keeps the decision with the intent: the answer's tool tasks, the
+  scheduler's admission and recovery already authorize by the saved
+  request (`generation_agent._offered` reads its `hidden_tool_names`),
+  and a pipy durable retry returns to the `request` phase with the same
+  snapshot, so the hooks would run once per provider request, as the
+  ordinary loop runs them once per provider turn. Pi durable keeps no
+  decision at all: its `beforeRequest` (messages) and
+  `beforeProviderRequest` (the body) both run per request in the
+  `request` phase and are never stored; storing is the ordinary meaning,
+  not Pi durable's.
+- *Open obligation 1, the seam.* The transform belongs in `generation.py`
+  `prepare` between `_with_system` and `prepare_provider_settings`; the
+  module is at the ceiling (2451 lines) and DE44zc rewrites that region in
+  parallel (it moves code out of `generation.py`). Not touched here.
+- *Open obligation 2, nested calls.* The ordinary loop leaves a withheld
+  tool out of every nested call's eligibility (`agent/loop.py`: the
+  callable snapshot minus `hidden_tool_names`); durable nested calls
+  (`tool_nested.py`, `codemode_journal.py`) take eligibility from the
+  bound registry, not from the parent's saved request.
+- *Open obligation 3, the accepted message.* A `user_prompt` rewrite
+  replaces the run's accepted message in a request-local view
+  (`ActiveInput.transformed_request_messages`), in every request of the
+  run, steers and follow-ups included; a later round's durable request
+  has no marker for the run's admitted message among its history.
+- *Open obligation 4, headers.* The ordinary header hooks run once per
+  HTTP request through the request's `provider_header_callback` (never
+  stored: headers carry credentials, so storing them is not an option),
+  also on the compaction summary request, with the session tree in their
+  context. The durable request keeps the Harness's callback
+  (`generation_hooks`, DE22c), the compaction task builds the summary
+  request with none, and a durable route has no session tree to give the
+  context.
+- *Limit (documented, not handled):* DE44z limit 2 stays: both events
+  refuse `extension_hooks` before any store write. DE44h blocker; owner:
+  the DE44 slice after DE44zc's split of `generation.py` (obligations
+  1–4).
+
+*(3) `/mcp` in the editor, RPC and the SDK and its changing forms:
+refusal kept (decision, 2026-12-12).* Not started: the brief orders the
+items, and (2) did not land. What a slice needs, from the ordinary
+wiring (`repl/wiring._mcp_command`): the editor's `/mcp` opens the manager
+view (`terminal_manager_view`), whose actions change servers; RPC asks the
+client to choose a server and for a sign-in's redirect URL through the
+`extension_ui_request` channel (`transport_ui.select`, `.input`), which the
+durable RPC does not write (DE44v); `login`, `logout` and `reconnect`
+change the live manager's tools within the lifetime, while the bound
+catalog takes a changed server only at the next open (DE44p), so "at the
+next run boundary" needs a catalog rebinding inside one lifetime. DE44za
+limit 5 stays; owner: a later DE44 slice (the RPC UI channel and an
+in-lifetime catalog rebinding).
+
+*DE44h blockers after DE44zd:*
+
+1. The unbound extension parts (DE44l limit 4): `before_agent_start` and
+   `mcp_servers_change` hooks (DE44za item 2, DE44zc's), the
+   `before_provider_request` and `before_provider_headers` hooks (DE44zd
+   item 2), messages (DE44za limit 2), `/mcp` in the editor, RPC and the
+   SDK and its changing forms (DE44zd item 3), and a tool with
+   `prepare_loadout` beside `tool_search` with tools to load or beside
+   durable code mode, or an SDK caller's own (DE44zb limits 1–3).
+2. Extension providers (DE44za limits 1 and 4) are no longer a blocker
+   (DE44zd), nor is anything the lists after DE44y, DE44z, DE44za and
+   DE44zb name in item 2.
