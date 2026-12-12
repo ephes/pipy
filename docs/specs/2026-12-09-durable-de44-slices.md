@@ -3379,7 +3379,8 @@ flags for `input` hooks) and extended the RPC test (`get_commands`, a
 resend of a committed `id` runs no hook or command), each failing on the
 round's commit; round 2 added `test_de45c_abort_hooks.py`'s
 `started` case (Memory, SQLite) and a resend too large to admit, a
-fallback whose hooked text reads `/quit`. Updated:
+fallback whose hooked text reads `/quit` (round 3: each input meets the
+hooks once). Updated:
 `test_ordinary_start.py` (an extension command runs; a positional
 `/nope` still refuses), `test_ordinary_extension_catalog.py`,
 `test_tui_trust.py` and `test_durable_migrate_cli.py` (their refusal now
@@ -3446,7 +3447,10 @@ comes from a `session_start` or `turn_end` hook). Worker decisions
   a command). RPC `get_commands` lists the commands as `--mode rpc` does; a
   resend of a committed request `id` is answered with its submission
   before any command or hook runs, whatever its text (review rounds 1
-  and 2).
+  and 2; an empty `message` is still refused first, as the ordinary RPC
+  refuses it, round 3). A `ToolResultTransform` on an abort's result keeps
+  no `structured_content` (a Harness result never does, Pi
+  `afterHarnessResult`).
 - *Context.* Hooks and commands get the durable route's extension tool
   context (DE44l): workspace, extension flags, project trust, no UI,
   notices on the route's line. A command's session controls raise

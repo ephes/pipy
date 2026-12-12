@@ -280,7 +280,7 @@ ordinary extension registers with `api.on(...)` and
 | Ordinary part | Runs on the durable route as | Kept by |
 | --- | --- | --- |
 | `tool_call` hooks | the `beforeTool` hook of a `pipy.hooks` registry extension: after the arguments are validated, before the intent commits; `event.input` changed in place replaces the arguments, a `ToolBlock` blocks the call, a raising hook blocks it (`extension tool_call hook error`) | the call's intent (the arguments) or its blocked result |
-| `tool_result` hooks | its `afterTool` hook, on a result the tool returned and on the `aborted` result of a call whose intent had committed (`ToolHookCall.started`), not on a result the Harness wrote instead of running the tool (blocked, invalid, unavailable, interrupted, an abort before the intent); a `ToolResultTransform` replaces the result | the receipt, the result entry and every later request |
+| `tool_result` hooks | its `afterTool` hook, on a result the tool returned and on the `aborted` result of a call whose intent had committed (`ToolHookCall.started`), not on a result the Harness wrote instead of running the tool (blocked, invalid, unavailable, interrupted, an abort before the intent); a `ToolResultTransform` replaces the result (on an abort's result without its `structured_content`, which a Harness result never keeps, Pi `afterHarnessResult`) | the receipt, the result entry and every later request |
 | `input` hooks | at the prompt boundary, after an extension command and before skill or template expansion; `InputTransform` replaces the text, `InputHandled` admits nothing | the admitted input |
 | extension commands | a prompt `/name args` runs the command before the `input` hooks (Pi `prompt`); a typed terminal line runs it after the terminal's built-ins and skills, templates and custom commands of the same name (the ordinary `dispatch_command` order): no run, nothing stored; RPC `get_commands` lists them | nothing (the command writes nothing) |
 
@@ -299,7 +299,7 @@ command or `input` hook runs before the store is opened, so a handled
 first prompt still creates the session (an empty store), as the ordinary
 print still writes its session file. An RPC resend of a committed
 request `id` is answered with its submission without running a command or
-a hook again, whatever its text.
+a hook again, whatever (non-empty) text it carries.
 
 **Replay (decision).** A hook's result is not stored on its own: it is
 kept by the commit that consumes it, as Pi durable 1.5.0 `HookRunner`

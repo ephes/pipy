@@ -550,15 +550,22 @@ def test_text_typed_during_a_run_meets_the_input_hooks_once():
     session.answer = "later"
     session.busy_input(EditingAction.FOLLOW_UP, "swap")
     assert queued == [("swapped", "steer"), ("swapped", "followUp")]
+
     # The fallback is a prompt also when the hooks' text reads as a command.
-    hooks.input = lambda text: {"swap": "swapped", "quit": "/quit"}.get(text, text)
+    def to_quit(text: str) -> str | None:
+        hooks.ran.append(f"input {text}")
+        return "/quit" if text == "quit" else text
+
+    hooks.input = to_quit  # type: ignore[method-assign]
     session.busy_input(EditingAction.FOLLOW_UP, "quit")
     ui = type("U", (), {"read_line": lambda _u, _p: ""})()
     durable_tui._prompts(ui, session)
     assert sent == ["swapped", "/quit"]
-    assert hooks.ran == ["input swap", "input drop", "input swap"]
+    # Each input met the hooks once: the fallbacks did not run them again.
+    assert hooks.ran == ["input swap", "input drop", "input swap", "input quit"]
     session.prompt("typed")
     assert sent[-1] == "typed"
+    assert hooks.ran[-1] == "input typed"
 
 
 def test_the_ordinary_hook_context_and_decisions():
