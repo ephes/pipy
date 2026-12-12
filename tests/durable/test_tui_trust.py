@@ -205,10 +205,11 @@ def test_a_refusal_after_the_decision_writes_no_store_and_activates_once(
     root, monkeypatch, terminal
 ):
     """A refusal of the binding after trust is resolved (an extension with
-    event hooks) leaves no store and disposes the decision's batch."""
+    hooks of an unbound event, DE44v) leaves no store and disposes the
+    decision's batch."""
     (root / "PIPY_CONFIG_HOME" / "extensions" / "hooked.py").write_text(
         "def activate(api):\n"
-        "    @api.on('input')\n"
+        "    @api.on('session_start')\n"
         "    def seen(event, ctx):\n"
         "        return None\n"
     )

@@ -114,6 +114,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44s | Busy input and streaming in the ordinary durable terminal: Enter and Alt+Enter queue a steer or follow-up through the product's busy admission (the ordinary RPC's), shown as the ordinary queue; Alt+Up and Escape take the queue back into the editor; the run's streamed partial is drawn live and replaced by the committed rows | e, f, DE43b–g busy controls, DE26 partials. Lifts DE44f limits 3–4 (a blocker of h). |
 | DE44t | File references (`@path`, `@image:`) on every ordinary durable route: a stored, private per-submission provider text sent in every request of the input's run, recovered after SIGKILL, retries and reopen; images through the DE44n/o path | c, m, n, o, DE39 privacy. Lifts the DE44h blocker "file references" (DE44c refusal `file_references`, DE44m blocker item 1). |
 | DE44u | Project trust on the ordinary durable terminal: the ordinary startup question, `project_trust` hooks with the terminal's UI, the same saved decision; the global extensions activated once on every ordinary durable route (the `project_trust` decision's batch finalized by the catalog) | f, l, m. Lifts DE44l limit 8 (trust part) with DE44f limit 5 (a blocker of h). |
+| DE44v | Extension hooks and commands on the ordinary durable routes: `tool_call`, `tool_result` and `input` hooks with the ordinary meaning, kept by the intent, the receipt and the admission (rerun on recovery only before that commit, as Pi durable); extension commands dispatched as the ordinary prompt mode and terminal; every other hook event refused by name | l, m, u, DE22b tool hooks. Lifts DE44l limit 4 for hooks of those events and commands (a blocker of h) |
 | DE44w | `--input-runtime` other than `auto` under the durable policy: the ordinary rule (the editor for `auto` on a terminal, else the line-mode REPL) selects a line-mode loop over the same durable session, with the ordinary input adapters and line-mode renderer, Ctrl+C aborting a run, resume after SIGKILL | f, s, t, u. Lifts the DE44h blocker "`input_runtime`" (DE44m blocker item 2) and the DE44f non-terminal refusal. |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
@@ -1969,7 +1970,11 @@ reverses as before). Worker decisions (DE44l):
      selection names (`deferred_tools`), extension hooks,
      commands (a `/` prompt refuses `commands`), providers, renderers and
      messages (DE36–DE38), MCP resource tools (`mcp_resources`), the SDK's
-     `tool_search=True`.
+     `tool_search=True`. *Partly resolved by DE44v: `tool_call`,
+     `tool_result` and `input` hooks run and an activated extension's
+     commands are dispatched on every ordinary route; hooks for every
+     other event still refuse `extension_hooks` (DE44v limit 1), `/mcp`
+     still refuses `commands`.*
   5. Explicit host finding (not changed): `pipy durable start`, `tui` and
      `rpc` with extension tools offer only the registry's tools (the
      built-ins are hidden) and send no template system prompt. Changing
@@ -3324,8 +3329,6 @@ activations, no question, no hook dialog). Worker decisions (DE44u):
    imported system state on migration (DE44r), children of sessions and
    RPC `get_tree` (DE44q) or catalog drift (DE44p).
 
-
-
 **DE44t — file references on the ordinary durable routes.** Lift the
 DE44h blocker "file references" (DE44c refusal `file_references`, DE44m
 blocker item 1). The ordinary run sends an `@path`/`@image:` reference's
@@ -3473,6 +3476,176 @@ reopened SQLite store; the skipped-reference line on `diagnostic_sink`),
    (DE44u), busy input and streaming (DE44s), imported system state
    (DE44r), children, RPC `get_tree` and catalog drift (DE44p, DE44q).
 
+**DE44v — extension hooks and commands on the ordinary durable routes.**
+Lift the part of the DE44h blocker "unbound extension parts" (DE44l limit
+4) that covers extension hooks and extension commands: a `/` prompt
+naming an extension command refused `commands`, and an activated
+extension that registered any hook refused `extension_hooks` on print,
+JSON, RPC, the SDK and the terminal. Bind them as the ordinary loop and
+Pi durable 1.5.0 (f9a26365) do: which hooks fire, when, with what
+payload; which may change a request or tool call and how that change is
+stored so recovery after SIGKILL replays the same request; commands
+dispatched like the ordinary route. What cannot keep the ordinary meaning
+refuses by name before any store write. MCP resource tools, reaching
+tools and named deferred tools stay as they are. Memory, SQLite and
+reopened SQLite; SIGKILL around a hook.
+
+*Status (2026-12-12): DE44v implemented.* [Ordinary extension hooks](../durable-hooks.md#ordinary-extension-hooks-and-commands-de44v)
+Tests: `tests/durable/test_ordinary_extension_hooks.py` (a global
+extension `watch` logging each hook and command: print on SQLite and
+Memory runs `tool_call` (greet's input changed in place, the tool runs
+with it) and `tool_result` (greet's result transformed) once per call,
+the next request carries the hooked result, the store's catalog holds no
+`pipy.hooks` tool, and a reopen sends the stored result without running a
+hook; JSON on SQLite and Memory with a `ToolBlock`: the MCP tool never
+runs, its blocked result carries the reason and reaches no `tool_result`
+hook; hooks without extension tools make the built-in tools registry
+tools so `ls` reaches both hooks; `input` hooks on print and JSON
+(SQLite, Memory): the stored input is the hooks' text, a handled prompt
+admits nothing and calls no provider, JSON writes only the session
+header, a reopen sends the stored text without asking the hooks;
+extension commands on print and JSON (SQLite, Memory) run before the
+`input` hooks, write nothing to stdout, report a failure as Pi's
+`Extension error (command:broken): boom`; `/mcp` still refuses
+`commands` before any file; the SDK returns the last result for a command
+and a handled text and admits `swapped`; RPC on SQLite and Memory answers
+`handled` for a command, a failed command (after Pi's `extension_error`
+line) and a handled input, refuses a queued command with Pi's text and
+runs the hooks' text; the terminal runs typed commands (a failure is the
+ordinary notice), applies `input` hooks to typed prompts and accepts a
+positional extension command; a hook for `session_start`, `turn_end`,
+`before_agent_start` or `user_bash` refuses `extension_hooks` naming the
+event on print and JSON before any file; `--no-tools` binds no agent and
+still runs `input` hooks; a SIGKILL inside the `tool_call` hook before
+the intent commits (the hook runs again on recovery, the tool once with
+the hooked arguments) and after the receipt the `tool_result` hook shaped
+(nothing runs again), each recovered by JSON in another process and
+reopened twice by independent owners). 25 of its 26 tests fail on the
+base commit (the `/mcp` refusal held before); review round 1 added three
+(a resource before an extension command of the same name, text typed
+during a run meeting the `input` hooks once, the hooks' context and
+decisions: arguments `1` to `True`, no `tool_result` hook on an abort,
+flags for `input` hooks) and extended the RPC test (`get_commands`, a
+resend of a committed `id` runs no hook or command), each failing on the
+round's commit; round 2 added `test_de45c_abort_hooks.py`'s
+`started` case (Memory, SQLite) and a resend too large to admit, a
+fallback whose hooked text reads `/quit` (round 3: each input meets the
+hooks once). Updated:
+`test_ordinary_start.py` (an extension command runs; a positional
+`/nope` still refuses), `test_ordinary_extension_catalog.py`,
+`test_tui_trust.py` and `test_durable_migrate_cli.py` (their refusal now
+comes from a `session_start` or `turn_end` hook). Worker decisions
+(DE44v):
+
+- *Through the durable hooks, not beside them.* `tool_call` and
+  `tool_result` hooks run as the DE22b `beforeTool` and `afterTool`
+  handlers of one `pipy.hooks` registry extension
+  (`ordinary_hooks.OrdinaryHooks`), which run the ordinary dispatchers
+  (`dispatch_tool_call_hooks`, `dispatch_tool_result_hooks`) on a worker
+  thread with the ordinary events and order across extensions. So the
+  tool task stores what the hooks decided exactly as it stores a Pi
+  durable hook's decision: the replaced arguments in the intent, a block
+  as the blocked result, a transformed result in the receipt. One
+  extension keeps the ordinary hook order (registration order across
+  extensions) independent of the registry's extension order. The name is
+  reserved like `pipy.builtin`. Hooks need an agent: when any tool can be
+  called (extension tools or selected built-ins) the extension is
+  installed and an agent bound (the built-ins become `pipy.builtin`
+  registry tools as in DE44l); with `--no-tools` nothing is installed and
+  the store stays a DE44i store.
+- *Recorded by the consuming commit, rerun before it (Pi).* A hook result
+  is not stored on its own. Pi durable's `HookRunner` keeps a hook's
+  decision only in the commit that consumes it and reruns the phase's
+  hooks after a crash before that commit; native does the same. A
+  separate commit per hook result would add a write per call and still
+  leave the window between the hook and its write; the ordinary hook API
+  has no memo to make a rerun reproduce an earlier decision, so an effect
+  outside the session in that window can repeat (documented for extension
+  authors). After the commit the intent's arguments and the receipt's
+  result are replayed, so the recovered request is the one the crashed
+  writer would have sent (tested with SIGKILL at both points).
+- *The ordinary result rules.* `tool_result` hooks run on a result the
+  tool returned (`ToolHookCall.code` `None`), not on results the Harness
+  writes instead (`blocked`, `invalid_arguments`, `tool_unavailable`,
+  `interrupted`, `restart_limit`, `abandoned`): the ordinary loop runs
+  them only for a call that reached its `tool_call` hooks and settled.
+  An abort's `aborted` result runs them only when the call's intent had
+  committed: the durable abort writes the same code for a call still in
+  its `call` phase, so `ToolHookCall` gained `started` (native, `None`
+  outside an abort's result), set from the aborted frame's intent (review
+  rounds 1 and 2: skipping every abort left a sanitizing hook's output
+  raw). The `beforeTool` handler always returns the hooks'
+  arguments (`{"arguments": ...}`), so an edit Python equality cannot see
+  (`1` to `True`) still reaches the validator and the intent.
+- *`input` hooks and commands at the prompt boundary.* `expand_prompt`
+  follows `dispatch_prompt`: an activated extension's command runs (no
+  run, nothing stored), then the `input` hooks, then skill and template
+  expansion of their text. It runs before the store is opened, so a
+  handled prompt admits nothing and the admitted input is the hooks' text;
+  recovery replays the stored input and never asks the hooks again. Each
+  route keeps its ordinary answer (print: no stdout, exit 0; JSON: the
+  session header only; RPC: `handled`, a failed command's
+  `extension_error` line, `steer`/`follow_up` refusing a command with Pi's
+  `_throwIfExtensionCommand` text, the command on its own thread joined
+  before EOF closes the store; SDK: the last result; terminal: typed
+  commands after its built-ins and after a skill, template or custom
+  command of the same name (the ordinary `dispatch_command` order), typed
+  prompts and resource lines meeting the `input` hooks first, as
+  `_dispatch_resource_command` does, and text typed during a run meeting
+  them before it is queued, not again when it falls back to the next
+  prompt, which sends it as a prompt even when the hooks' text reads as
+  a command). RPC `get_commands` lists the commands as `--mode rpc` does; a
+  resend of a committed request `id` is answered with its submission
+  before any command or hook runs, whatever its text (review rounds 1
+  and 2; an empty `message` is still refused first, as the ordinary RPC
+  refuses it, round 3). A `ToolResultTransform` on an abort's result keeps
+  no `structured_content` (a Harness result never does, Pi
+  `afterHarnessResult`).
+- *Context.* Hooks and commands get the durable route's extension tool
+  context (DE44l): workspace, extension flags, project trust, no UI,
+  notices on the route's line. A command's session controls raise
+  `ExtensionCapabilityError` (reported as its failure); messages it queues
+  are dropped with a notice instead of waiting unseen.
+- *Refused by name.* Every other event names itself in the
+  `extension_hooks` refusal. Observers (`session_start`, `turn_end`, ...)
+  fire in the ordinary loop from live agent events and session
+  transitions; on a durable route they would need committed projections
+  of every route and the transition reasons, and `before_agent_start`,
+  `before_provider_request` and `before_provider_headers` change requests
+  whose recovered form the slice would have to store; each is a later
+  slice's design.
+- *Limits (documented, not handled).*
+  1. Hooks for any event other than `tool_call`, `tool_result` and
+     `input` refuse `extension_hooks`: the lifecycle observers
+     (`session_start`, `session_shutdown`, `agent_start`, `agent_end`,
+     `agent_settled`, `turn_start`, `turn_end`, `mcp_servers_change`),
+     `before_agent_start`, `before_provider_request`,
+     `before_provider_headers`, `user_bash` and the `session_before_*`
+     decisions. DE44h blocker; owner: a later DE44 slice.
+  2. No UI for hooks and commands (`ctx.has_ui` false, also in the
+     terminal and RPC): a dialog gets its no-UI answer where the ordinary
+     TUI or RPC would ask. Notices go to stderr or the transcript, also
+     in print and JSON, where the ordinary prompt mode drops them.
+  3. A blocked call's result is Pi durable's `Tool call blocked: <reason>`
+     (ordinary: `blocked by extension: <reason>`) and a `ToolBlock` with
+     `terminate=True` does not end the run (no terminate hint on the
+     durable block).
+  4. A command's session controls (`append_entry`, `set_session_name`,
+     `set_label`, `send_message`, `complete`, `set_model`,
+     `set_thinking_level`, `set_active_tools`) are not available and
+     messages it queues are dropped with a notice; `/mcp` still refuses
+     `commands`.
+  5. An effect a `tool_call` or `tool_result` hook causes outside the
+     session repeats when the writer dies after the hook and before the
+     intent or receipt commits (Pi durable's rule, without a memo for
+     ordinary hooks).
+  6. RPC runs `input` hooks on its command reader (the ordinary RPC runs
+     a queued message's hooks on a worker): a slow hook delays the
+     commands sent after it, `abort` included. A worker would let a later
+     `abort` or control overtake the input it follows; kept on the reader
+     for the ordering. RPC `get_commands` lists no prompt templates or
+     skills yet.
+
 **DE44w — the line-mode REPL under the durable policy.** Lift the DE44h
 blocker "`input_runtime` other than `auto`" (DE44m blocker item 2, the
 DE44f refusal `input_runtime`). On the ordinary route `--input-runtime`
@@ -3592,14 +3765,46 @@ other value, and refused a start without a terminal (`terminal`).
   same way after every read, and it is the second finding in a row made
   by the redraw repair, so the loop stopped (limit 4).
 
-*DE44h blockers after DE44w:*
+**DE44v with DE44t and DE44w (integration).** The two slices were built
+in parallel; merged, they hold together on every ordinary durable route:
 
-1. Unchanged from DE44t item 2: the unbound extension parts (DE44l
-   limit 4, codemode only under DE38c1 limits 1–2), a startup `--fork` of
-   a branch with system messages whose child binds an agent (DE44q limit
-   6), reverse after extension or MCP use only for a branch written
+- *Order (decision, as the ordinary loop).* An extension command a prompt
+  names runs first and admits nothing; then the `input` hooks see the
+  typed text; a skill, template or custom command in their text is
+  expanded (and reads no reference); otherwise the `@path` and `@image:`
+  references resolve from the text the hooks leave
+  (`CodingAcceptedInputPreparer`: `_transform_input`, then
+  `_resolve_references` on its result; Pi's `prompt` runs `input`
+  handlers before it expands the text). The same order holds on print,
+  JSON, the SDK, RPC `prompt`, `steer` and `follow_up`, a typed terminal
+  prompt and terminal busy steer and follow-up (the hooks' text is queued
+  with its references), so a hook may add or remove a reference.
+- *Resends.* An RPC resend of a committed request `id` is answered with
+  its submission before any command, hook or reference read, whatever its
+  text: the stored reference record of its admission stays the one the
+  run sends.
+- *Line mode.* The DE44w line-mode loop drives the same terminal session
+  and binding as the editor, so a typed line runs the same extension
+  commands (after the terminal's own commands), `input` hooks and
+  references; it reads no busy input, so the busy rules do not apply.
+- *Tests.* `tests/durable/test_ordinary_hook_references.py`: an `input`
+  hook that adds an `@path` reference on print, RPC `prompt` and
+  `follow_up` and terminal busy input sends the excerpt; an RPC resend
+  runs no hook and reads no file; line mode runs an extension command and
+  an `input` hook.
+
+*DE44h blockers after DE44v and DE44w:*
+
+1. The unbound extension parts (DE44l limit 4, codemode only under
+   DE38c1 limits 1–2) without `tool_call`, `tool_result` and `input`
+   hooks and extension commands: hooks for every other event (DE44v
+   limit 1), providers, renderers and messages, MCP resource tools,
+   reaching tools and named deferred tools; a startup `--fork` of a
+   branch with system messages whose child binds an agent (DE44q limit
+   6); reverse after extension or MCP use only for a branch written
    before system messages (DE44r limit 5).
-2. `input_runtime` is no longer a blocker (DE44w), nor are file
-   references (DE44t), trust hooks (DE44u), busy input and streaming
-   (DE44s), imported system state (DE44r), children, RPC `get_tree` and
-   catalog drift (DE44p, DE44q).
+2. `tool_call`, `tool_result` and `input` hooks and extension commands
+   are no longer a blocker (DE44v), nor are `input_runtime` (DE44w),
+   file references (DE44t), trust hooks (DE44u), busy input and
+   streaming (DE44s), imported system state (DE44r), children, RPC
+   `get_tree` and catalog drift (DE44p, DE44q).

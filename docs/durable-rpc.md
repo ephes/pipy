@@ -75,7 +75,7 @@ write, with the supported next action:
 | `codemode` | `codemode.mode: "only"` with code mode selected or activated (durable code mode is installed otherwise, DE38c1), or an extension's code-mode tools the built-in `tool_search` could load (the message names them) |
 | `reaching_tools` | an extension tool that reaches or presents other tools |
 | `deferred_tools` | the selection names a deferred tool (declared from the start) |
-| `extension_hooks` | an activated extension registers hooks |
+| `extension_hooks` | an activated extension registers hooks for an event other than `tool_call`, `tool_result` and `input` ([DE44v](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v)) |
 | `mcp_resources` | the selection declares an MCP resource tool (`list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource`), `tool_search` can load one, or code-mode scripts can call one |
 | `provider` | neither `--native-provider`/`--native-model` nor the `defaultProvider`/`defaultModel` settings name a catalog model, or they name the fake provider |
 | `thinking` | an invalid `--thinking` level |
@@ -110,11 +110,19 @@ still completed: the command succeeds and stderr gets one line.
 
 A `prompt`, `steer` or `follow_up` whose text is a `/name` a skill,
 prompt template or custom command claims is admitted as its expansion, as
-the ordinary RPC expands it; one that names an extension command answers
-`unsupported: commands` before anything is admitted, unless its
+the ordinary RPC expands it. A `prompt` that names an activated
+extension's command runs it at once and answers `{"disposition":
+"handled"}` (a failed command writes Pi's `extension_error` line first);
+`steer` and `follow_up` naming one answer `Extension command "/<name>"
+cannot be queued. …`; `input` hooks see each text first and one that
+handles it is answered `handled` (DE44v,
+[ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v)).
+`/mcp` answers `unsupported: commands` before anything is admitted, unless its
 string `id` is already committed: that resend is answered with its
-submission, as for any other input. Other text is sent as it is, its
-`@path` and `@image:` references resolved as in the ordinary RPC, a
+submission, as for any other input (a known resend runs no hook or
+command and reads no reference again). Other text is sent as the `input`
+hooks leave it, its `@path` and `@image:` references resolved from that
+text as in the ordinary RPC, a
 skipped reference's line on stderr
 ([DE44t](durable-generation.md#input-references-de44t)); `@image:`
 images follow the input's `images` under the same limits. The
@@ -173,7 +181,7 @@ dying); the next mode opens the same path.
 | `get_messages` | The committed conversation entries (user, assistant, tool result) in the ordinary message shape, with each recorded bash execution as a `bashExecution` message (`command`, `output`, `exitCode`, `cancelled`, `truncated`, as Pi lists its bash executions) at its committed place. A migrated store's imported branch (DE44j) comes first, its system messages included, as the ordinary `get_messages` lists a tree; `get_state.messageCount` and `get_last_assistant_text` count it, `get_session_stats` does not. [Imported history](durable-legacy-migration.md#imported-history-on-every-view) |
 | `get_last_assistant_text` | The last committed assistant text; without one, the last assistant text of a migrated store's imported branch (DE44j); else `null`. |
 | `get_session_stats` | Message counts from the committed entries (`totalMessages` includes recorded bash executions); tokens and cost from the committed usage settlements. |
-| `get_commands` | Empty: the durable path takes only the extensions' tools, no commands or prompt templates yet. |
+| `get_commands` | An activated extension's commands as `--mode rpc` lists them (`source: "extension"`, DE44v) on an ordinary route; prompt templates and skills are not listed yet, and the explicit `pipy durable rpc` lists none. |
 | `get_tree`, `get_entries` | Ordinary route only (DE44q; `pipy durable rpc` answers `unsupported`). Pi's `{tree, leafId}` and `{entries, leafId}`: the records `get_messages` lists as one linear branch of `message` entries (`id`, `parentId`, `timestamp`, `message`), each node `{entry, children}`. An entry's `id` is the durable entry ID that holds the record (the ID `fork` takes; a later record of the same entry is `<id>:<n>`); a migrated store's imported branch is numbered `imported-<n>`. Durable entries record no wall-clock time, so `timestamp` is the Unix epoch. `get_entries` with `since` lists the entries committed after it, or answers `Entry not found: <since>`; `get_entries`' `leafId` is the newest committed entry (a tool result can commit after a shell record listed after it), `get_tree`'s the end of the listed branch. No labels. |
 | `compact` | DE29h: the product's `compact(customInstructions)`, answered once the compaction is terminal with Pi's `CompactionResult` (`{"submissionId": …}`, or `{}` when there was nothing to compact); a compaction that did not complete answers the error `compaction <status> (<reason>)`, a product refusal its code. Other commands are served meanwhile; EOF waits for it as for a run. The server opens the store without `settings`, so the policy is Pi's with `enabled: false`. |
 | `steer`, `follow_up` | Queue a nonempty text `message` for the active run. The acknowledgement carries the submission ID. See busy controls below. |

@@ -705,13 +705,14 @@ def test_stage_binds_the_execution_profile(tmp_path, capsys, monkeypatch, no_too
 
 
 def test_stage_refuses_what_the_ordinary_binding_refuses(tmp_path, capsys):
-    """An extension that registers hooks refuses the stage by name before
-    any store write (DE44l: the ordinary binding takes only tools)."""
+    """An extension that registers hooks the ordinary binding does not run
+    refuses the stage by name before any store write (DE44l; DE44v binds
+    tool_call, tool_result and input hooks)."""
     source, workspace = rich_in_bucket(tmp_path)
     extensions = Path(os.environ["PIPY_CONFIG_HOME"]) / "extensions"
     extensions.mkdir(parents=True)
     (extensions / "hooked.py").write_text(
-        "def activate(api):\n    api.on('tool_call', lambda event, ctx: None)\n",
+        "def activate(api):\n    api.on('turn_end', lambda event, ctx: None)\n",
         encoding="utf-8",
     )
     code, out, err = cli(

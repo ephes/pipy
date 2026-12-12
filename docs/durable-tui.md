@@ -275,11 +275,14 @@ What the binding cannot keep refuses by name before any session write
 (`tools`), `codemode` under `codemode.mode: "only"` or for an
 extension's code-mode tools `tool_search` could load, an
 extension tool that reaches other tools (`reaching_tools`), a selection
-that names a deferred tool (`deferred_tools`), an extension that registers hooks (`extension_hooks`), MCP resource tools
+that names a deferred tool (`deferred_tools`), an extension that registers hooks for an event other than `tool_call`, `tool_result` and `input` (`extension_hooks`; [DE44v](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v)), MCP resource tools
 declared, loadable through `tool_search` or callable from code-mode
 scripts (`mcp_resources`), and a positional prompt that is a `!` line, a
-`/name` no skill or prompt template claims (after leading spaces, as a
-typed line). A picker scan that
+`/name` no extension command, skill or prompt template claims (after
+leading spaces, as a typed line). A typed or positional extension command
+runs after the terminal's own commands and sends nothing; a typed prompt,
+steer or follow-up meets the `input` hooks first (DE44v) and its file
+references resolve from the text they leave (DE44t). A picker scan that
 cannot list completely refuses as `-c` does (`busy`, `unreadable`). When
 the picker's two scans (this workspace's and all workspaces') list one
 path bound two ways (a session of this workspace migrated or reversed
@@ -363,8 +366,8 @@ Each line is read by the ordinary input adapter the flag names, after the
 ordinary input separator. What commits is printed by the ordinary
 line-mode renderer: the prompt, tool calls with their results and errors
 on stderr, answers on stdout. The session is the one the editor drives:
-the same store, binding, settings, file references, skill and template
-commands, `/compact`, `/tree`, `/fork <entry-id>`, `/clone`, `/new`,
+the same store, binding, settings, file references, extension commands
+and `input` hooks (DE44v), skill and template commands, `/compact`, `/tree`, `/fork <entry-id>`, `/clone`, `/new`,
 `/name`, `/resume <store-path>`, refusals and notices; a reopened store
 resumes its unfinished run once and prints it. Ctrl+C while a run or
 `/compact` executes aborts it through the product (`Operation aborted`,

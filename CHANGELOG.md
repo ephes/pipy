@@ -200,6 +200,20 @@ entries oldest-first, and a version bump shows the new entries at startup.
   before any session write. Differences from the ordinary line mode
   (answers print when they commit, no header or footer rows, the durable
   session's commands) are listed in `docs/durable-tui.md#line-mode-de44w`.
+- Extension hooks and commands on the ordinary durable routes (DE44v):
+  under `PIPY_DURABLE_DEFAULT=1` print, JSON, RPC, the SDK and the
+  terminal run an extension's `tool_call` hooks (before the call's intent
+  commits: changed input or a block is stored with it), its `tool_result`
+  hooks (the transformed result is the stored receipt) and its `input`
+  hooks (the text they leave is the admitted input; a handled prompt
+  admits nothing), and a `/name` prompt or typed line naming an extension
+  command runs it as the ordinary route does instead of refusing
+  `commands` (RPC `get_commands` lists them). A crash before the commit that keeps a hook's result runs
+  that boundary's hooks again on recovery, as Pi durable does; after it
+  nothing runs again. Hooks for other events (`session_start`,
+  `turn_end`, `before_agent_start`, `before_provider_request`, ...) still
+  refuse `extension_hooks`, now naming the events. See
+  `docs/durable-hooks.md#ordinary-extension-hooks-and-commands-de44v`.
 - Project trust in the durable terminal (DE44u): plain `pipy` under
   `PIPY_DURABLE_DEFAULT=1` asks the ordinary `Trust project folder?`
   question before the durable terminal paints, runs global extensions'

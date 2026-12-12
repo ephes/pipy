@@ -1537,6 +1537,8 @@ class _AbortEnding:
     # The output builder under a tool's stored limits (``None``: the
     # native bound).
     builder: Callable[[Tree | None], Callable[[ToolExecutionOutcome, bool], Tree]]
+    # Whether the call's intent had committed (``ToolHookCall.started``).
+    started: bool
 
 
 async def abort_tool_task(
@@ -1590,6 +1592,7 @@ async def abort_tool_task(
             _abort_limits(driver, agent, record, ending.call) if resolved else None
         ),
         message=ending.message,
+        started=ending.started,
     )
 
     async def store(tx: TaskTx, current: Tree) -> Tree:
@@ -1837,6 +1840,7 @@ async def _abort_ending(tx: TaskTx, current: Tree) -> _AbortEnding | None:
         else raw_arguments(call),
         outcome,
         builder,
+        intent is not None,
     )
 
 

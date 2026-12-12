@@ -19,8 +19,11 @@ What is bound is what exists when the session is created or opened: the
 MCP servers get the startup wait of an ordinary session, and a server that
 connects later, or a tool a server or extension adds later, is not in the
 catalog until the next open. Only tools are taken from the extensions: their
-commands, hooks, providers and UI are not part of the durable hosts, and a
-tool's ``ctx`` has no UI. MCP resource tools are not registry tools.
+commands, hooks, providers and UI are not part of the explicit hosts, and a
+tool's ``ctx`` has no UI. MCP resource tools are not registry tools. The
+ordinary routes (``select``) also bind the extensions' ``tool_call`` and
+``tool_result`` hooks (a ``pipy.hooks`` registry extension), ``input`` hooks
+and commands (DE44v, ``ordinary_hooks``).
 
 The host owns the result and closes it after the product session closed
 (:meth:`HostAgent.close`): the MCP servers stop and the activated
@@ -71,6 +74,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.resource_loading import RuntimeResourceOptions
     from pipy_harness.native.settings import SettingsManager
     from pipy_harness.native.tools.base import ToolPort
+    from pipy_harness.ordinary_hooks import OrdinaryHooks
 
 MCP_EXTENSION = "mcp"
 BUILTIN_EXTENSION = "pipy.builtin"
@@ -124,11 +128,14 @@ class HostAgent:
     # store whose history carries ``pi.system`` entries continues with
     # (DE44p); with one, the same agent.
     history_agent: AgentSource | None = None
+    # The ordinary routes' bound hooks and commands (DE44v, ``select``).
+    hooks: OrdinaryHooks | None = None
 
     def command_names(self) -> frozenset[str]:
         """The names of the activated extensions' commands and, with MCP on,
-        ``mcp``, which a durable host does not run (DE44m: a prompt naming one
-        refuses)."""
+        ``mcp``: a prompt naming one is a command, not an input (DE44m). The
+        ordinary routes run the extensions' commands (DE44v, ``hooks``); a
+        name ``hooks`` does not own (``mcp``) refuses."""
         runtime = self._runtime
         names = set() if runtime is None else set(runtime.commands)
         if self._mcp_on:
@@ -212,9 +219,8 @@ def open_host_agent(
         taken: set[str] = set()
         groups: list[tuple[str, tuple[DurableTool, ...]]] = []
         hidden: dict[str, ToolPort] = {}
-        for name, tools in _extension_tools(
-            runtime, settings, stream, resources, hidden
-        ):
+        flags = _flags(runtime, resources)
+        for name, tools in _extension_tools(runtime, settings, stream, flags, hidden):
             fresh = _fresh(tools, taken)
             if fresh:
                 groups.append((name, fresh))
@@ -285,7 +291,19 @@ def open_host_agent(
                 stream,
             )
             host.codemode = unit is not None
-        if _install(registry, groups, taken, search, listed, mcp_extension, unit):
+        installed = _install(
+            registry, groups, taken, search, listed, mcp_extension, unit
+        )
+        # DE44v: the ordinary routes (``select``) run the extensions' hooks.
+        installed = _bind_hooks(
+            host,
+            select is not None,
+            registry,
+            (workspace, settings, stream, flags),
+            installed,
+            chosen,
+        )
+        if installed:
             host.agent = AgentSource(registry)
         elif chosen or sections:
             # Only the built-in extension: no agent, unless the store's
@@ -297,12 +315,48 @@ def open_host_agent(
     return host
 
 
+def _bind_hooks(
+    host: HostAgent,
+    ordinary: bool,
+    registry: Registry[DurableTool],
+    inputs: tuple[Path, SettingsManager, Callable[[str], None], Mapping[str, object]],
+    installed: bool,
+    chosen: Mapping[str, ToolRegistration],
+) -> bool:
+    """The ordinary routes' hooks and commands (DE44v; the explicit hosts,
+    not ``ordinary``, bind none): the extensions' tool hooks become the
+    ``pipy.hooks`` registry extension when any tool may be called
+    (``installed`` extension tools or ``chosen`` built-ins); whether the
+    registry now installs any tool or hook."""
+    from pipy_harness.ordinary_hooks import HookContext, OrdinaryHooks
+
+    if not ordinary:
+        return installed
+    assert host._runtime is not None
+    workspace, settings, stream, flags = inputs
+    host.hooks = OrdinaryHooks(
+        host._runtime,
+        HookContext(str(workspace), stream, dict(flags), settings.project_trusted),
+    )
+    extension = host.hooks.tool_extension()
+    if extension is None or not (installed or chosen):
+        return installed
+    registry.install(extension)
+    return True
+
+
 def _refuse_reserved(activated: set[object], mcp_extension: str) -> None:
     """The ordinary routes' own groups: an extension of their names is
     refused, not replaced."""
     from pipy_harness.native.durable.tool_search import TOOL_SEARCH_EXTENSION
+    from pipy_harness.ordinary_hooks import HOOKS_EXTENSION
 
-    reserved_names = (BUILTIN_EXTENSION, mcp_extension, TOOL_SEARCH_EXTENSION)
+    reserved_names = (
+        BUILTIN_EXTENSION,
+        mcp_extension,
+        TOOL_SEARCH_EXTENSION,
+        HOOKS_EXTENSION,
+    )
     for owner in activated:
         if owner in reserved_names:
             raise ValueError(f"extension name {owner!r} is reserved")
@@ -450,19 +504,12 @@ def _activate(
     )
 
 
-def _extension_tools(
-    runtime: _ExtensionRuntime,
-    settings: SettingsManager,
-    stream: Callable[[str], None],
-    resources: RuntimeResourceOptions | None = None,
-    hidden: dict[str, ToolPort] | None = None,
-) -> list[tuple[str, list[DurableTool]]]:
-    from pipy_harness.native.durable.tool_adapters import extension_tool
+def _flags(
+    runtime: _ExtensionRuntime, resources: RuntimeResourceOptions | None
+) -> Mapping[str, object]:
+    """The extension flags of the command line's tokens."""
     from pipy_harness.native.extensions.flag_tokens import (
         parse_extension_flag_tokens,
-    )
-    from pipy_harness.native.repl.execution_projections import (
-        build_projected_extension_tool_port,
     )
 
     tokens = () if resources is None else resources.extension_flag_tokens
@@ -470,6 +517,21 @@ def _extension_tools(
     if error is not None:
         # The ordinary startup refuses an unknown extension flag the same way.
         raise ValueError(error)
+    return flags
+
+
+def _extension_tools(
+    runtime: _ExtensionRuntime,
+    settings: SettingsManager,
+    stream: Callable[[str], None],
+    flags: Mapping[str, object],
+    hidden: dict[str, ToolPort] | None = None,
+) -> list[tuple[str, list[DurableTool]]]:
+    from pipy_harness.native.durable.tool_adapters import extension_tool
+    from pipy_harness.native.repl.execution_projections import (
+        build_projected_extension_tool_port,
+    )
+
     notify = stream
     grouped: dict[str, list[DurableTool]] = {}
     for registered in runtime.tools:

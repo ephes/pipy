@@ -65,7 +65,8 @@ pipy durable migrate reverse --session 0b7c --workspace . --format json
   catalog the ordinary routes bind with their default flags (DE44l): the
   built-in tools and the workspace's extension and MCP tools, or none with
   `--no-tools` ([the ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)).
-  An extension that registers hooks and `codemode` in the `defaultTools`
+  An extension that registers hooks for an event other than `tool_call`,
+  `tool_result` and `input` (DE44v) and `codemode` in the `defaultTools`
   setting or for a code-mode MCP server refuse the stage by name
   (`Durable migration refused: unsupported: …`). A branch that carries
   system messages (the prompt sections and tool declarations the ordinary

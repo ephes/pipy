@@ -418,6 +418,11 @@ DE44w: `--input-runtime` other than `auto`, or no terminal, runs a
 line-mode REPL over the same durable session (the ordinary rule), with
 the ordinary input adapters and line-mode renderer; Ctrl+C aborts a run.
 [Line mode](durable-tui.md#line-mode-de44w)
+DE44v: the ordinary durable routes run extensions' `tool_call`,
+`tool_result` and `input` hooks (kept by the intent, the receipt and the
+admission; rerun on recovery only before that commit, as Pi durable) and
+their commands; hooks for other events refuse `extension_hooks` by name.
+[Ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

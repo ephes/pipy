@@ -155,7 +155,11 @@ class ToolHookCall:
     ``blocked``, whose results have no output (Pi's result carries it in
     ``diagnostics``, DE24e2d), while that diagnostic applies: after a hook
     that made the result a success it is ``None`` (``code`` still names
-    the Harness's result); ``None`` otherwise.
+    the Harness's result); ``None`` otherwise. ``started`` (native, Pi's
+    result does not say it) tells an abort's result whether the call's
+    intent had committed, so its ``beforeTool`` hooks had let it run
+    (DE44v: the ordinary ``tool_result`` hooks see only such calls);
+    ``None`` for every result that is not an abort's.
     """
 
     id: str
@@ -164,6 +168,7 @@ class ToolHookCall:
     code: str | None = None
     parent: ToolHookParent | None = None
     message: str | None = None
+    started: bool | None = None
 
 
 class HookCancelled(RuntimeError):

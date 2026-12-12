@@ -36,8 +36,9 @@ tool owns the name and the runtime probe passes.
 
 What the binding cannot keep refuses by name before any store write
 (``DurableOrdinaryUnsupported``): code mode under ``codemode.mode``
-``"only"``, an activated extension that registers hooks (the durable
-hosts take only tools from extensions) and MCP resource tools the
+``"only"``, an activated extension that registers hooks other than
+``tool_call``, ``tool_result`` and ``input`` (those run through
+``ordinary_hooks``, DE44v) and MCP resource tools the
 selection declares (they have no registry form). The project trust is resolved as
 the ordinary startup resolves it, a global extension's ``project_trust``
 decision included, and the extensions that decision activated are
@@ -75,6 +76,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.settings import SettingsManager
     from pipy_harness.native.tool_capabilities import ToolFilterOptions
     from pipy_harness.native.tools.base import ToolPort
+    from pipy_harness.ordinary_hooks import OrdinaryHooks
 
 TOOL_SEARCH = "tool_search"
 CODEMODE = "codemode"
@@ -109,8 +111,13 @@ class OrdinaryCatalog:
         return self.host.agent or self.host.history_agent
 
     def command_names(self) -> frozenset[str]:
-        """The extension commands (and ``/mcp``) a prompt may not name."""
+        """The extension commands (and ``/mcp``) a prompt names as a command."""
         return self.host.command_names()
+
+    @property
+    def hooks(self) -> OrdinaryHooks | None:
+        """The bound ``input`` hooks and extension commands (DE44v)."""
+        return self.host.hooks
 
     def close(self) -> None:
         self.host.close()
@@ -655,31 +662,22 @@ def _ordinary_selection(
 
 
 def _refuse_hooks(host: HostAgent, suffix: str) -> None:
-    """An activated extension with hooks: the durable hosts take only its
-    tools, so its hooks would silently not run."""
+    """An activated extension with hooks for an event the durable routes do
+    not run (DE44v binds ``tool_call``, ``tool_result`` and ``input``): its
+    hooks would silently not run."""
+    from pipy_harness.ordinary_hooks import unbound_events
+
     runtime = host._runtime
     if runtime is None:
         return
-    hooks = (
-        runtime.tool_call_hooks,
-        runtime.input_hooks,
-        runtime.before_agent_start_hooks,
-        runtime.tool_result_hooks,
-        runtime.user_bash_hooks,
-        runtime.before_provider_headers_hooks,
-        runtime.before_provider_request_hooks,
-        runtime.session_before_switch_hooks,
-        runtime.session_before_fork_hooks,
-        runtime.session_before_compact_hooks,
-        runtime.session_before_tree_hooks,
-        *runtime.lifecycle_hooks.values(),
-    )
-    if any(hooks):
+    events = unbound_events(runtime)
+    if events:
         raise _refuse(
             "extension_hooks",
-            "pass -ne or disable the extensions that register event hooks "
-            "(a durable session binds extension tools only; hooks wait for "
-            "DE36)",
+            "pass -ne or disable the extensions that register "
+            + ", ".join(events)
+            + " hooks (a durable session runs only tool_call, tool_result "
+            "and input hooks)",
             suffix,
         )
 

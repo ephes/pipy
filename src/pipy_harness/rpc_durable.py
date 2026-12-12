@@ -187,12 +187,13 @@ def _catalog(
 
 def _expander(
     start: OrdinaryStart, suffix: str, notify: Callable[[str], None]
-) -> Callable[[str], tuple[OrdinaryInput, str | None]]:
-    """An input's admitted input (DE44m, DE44t), or the RPC error a refusal
-    answers (``unsupported: <capability>``)."""
+) -> Callable[[str], tuple[OrdinaryInput | None, str | None]]:
+    """An input's admitted input (DE44m, DE44t; ``None``: an extension
+    command or an ``input`` hook handled it, DE44v), or the RPC error a
+    refusal answers (``unsupported: <capability>``)."""
     expand = start.expander(suffix, notify)
 
-    def admitted(content: str) -> tuple[OrdinaryInput, str | None]:
+    def admitted(content: str) -> tuple[OrdinaryInput | None, str | None]:
         try:
             return expand(content), None
         except DurableOrdinaryUnsupported as refused:
@@ -333,6 +334,7 @@ def _serve(
         models=CatalogModels(command, args, settings, profile._selection[0]),
         session_id=selection.session_id,
         expand=_expander(start, suffix, notice),
+        commands=start.hooks,
     )
     server.on_report = on_report
     server.tools = tools
