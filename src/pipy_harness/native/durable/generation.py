@@ -283,6 +283,7 @@ def _history(
     head: EntryRecord | None,
     rounds: dict[int, list[int]] | None = None,
     cut: RunCut | None = None,
+    lead: bool = True,
 ) -> tuple[
     tuple[AgentMessage, ...], tuple[ProviderSystemMessage, ...], int, ContextView
 ]:
@@ -314,7 +315,7 @@ def _history(
                 for entry in ascending
                 if start is None or (type(start) is int and entry.id >= start)
             )
-        view = derive_context(bounds, scanned, rounds)
+        view = derive_context(bounds, scanned, rounds, lead=lead)
     except ContextError:
         _fail()
     cutoff = bounds.tail
@@ -462,19 +463,21 @@ def _with_system(
 
 
 def context_request(
-    request: ProviderRequest, entries: tuple[EntryRecord, ...]
+    request: ProviderRequest, entries: tuple[EntryRecord, ...], *, lead: bool = True
 ) -> ProviderRequest:
     """The request prepare sends for ``entries`` and seed ``request``.
 
     The same derivation, checks and prompt state as a first-round prepare
     without an agent source, run over records that are not stored. DE41
     uses it to prove a seed of imported history before committing it.
-    Raises :class:`GenerationError` where prepare would fault.
+    Without ``lead`` the first system message stays at its entry
+    (``derive_context``). Raises :class:`GenerationError` where prepare
+    would fault.
     """
 
     ascending = sorted(entries, key=lambda entry: entry.id)
     head = next((e for e in reversed(ascending) if "head" in e.to_tree()), None)
-    history, anchors, _cutoff, view = _history(tuple(ascending), head)
+    history, anchors, _cutoff, view = _history(tuple(ascending), head, lead=lead)
     if not _answerable(history):
         _fail()
     return _with_system(request, history, anchors, request, legacy_summary(view))

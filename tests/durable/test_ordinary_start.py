@@ -844,8 +844,9 @@ def test_a_kill_after_the_start_was_stored_recovers_with_the_seeded_prompt(
 
 
 def test_the_agents_system_section_renders_the_runs_seed(workspace):
-    """With an agent (DE44l) the prompt is the agent's section: it renders
-    the template the run was seeded from, not a later start's."""
+    """With an agent (DE44l) the prompt is the agent's sections: they
+    render the template the run was seeded from, not a later start's
+    (DE44r: by the ordinary loop's section names)."""
     import asyncio
     from types import SimpleNamespace
 
@@ -853,7 +854,7 @@ def test_the_agents_system_section_renders_the_runs_seed(workspace):
     from pipy_harness.native.durable.canonical_codec import encode_canonical
     from pipy_harness.native.durable.prompt import PromptInput
     from pipy_harness.native.models import ProviderRequest
-    from pipy_harness.ordinary_catalog import system_prompt_section
+    from pipy_harness.ordinary_catalog import system_prompt_sections
 
     def template(prompt):
         return snapshot_provider_request(
@@ -866,11 +867,20 @@ def test_the_agents_system_section_renders_the_runs_seed(workspace):
         async def asnapshot(self, _key):
             return SimpleNamespace(value=SimpleNamespace(thaw=lambda: current))
 
-    render = system_prompt_section().render
+    sections = system_prompt_sections()
+    assert sections[0].key == "preamble" and not sections[0].tag
+
+    def rendered(prompt):
+        return {
+            s.key: text
+            for s in sections
+            if (text := asyncio.run(s.render(prompt))) is not None
+        }
+
     seeded = PromptInput(1, None, None, {}, Read(), template("Seeded preamble."))
-    assert asyncio.run(render(seeded)) == "Seeded preamble."
+    assert rendered(seeded) == {"preamble": "Seeded preamble."}
     unseeded = PromptInput(1, None, None, {}, Read())  # type: ignore[arg-type]
-    assert asyncio.run(render(unseeded)) == "Later preamble."
+    assert rendered(unseeded) == {"preamble": "Later preamble."}
 
 
 def _system(body):

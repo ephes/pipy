@@ -109,6 +109,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44n | RPC image attachments on the ordinary durable route: stored as Pi stores them, sent as the ordinary loop sends a turn's images, recovered once, under the ordinary image limits | e, m, DE37 image blocks, DE39 privacy. Lifts DE44e limit 5 (a blocker of h). |
 | DE44o | Stored user images in every request history, as Pi sends them, on every provider wire, with Pi's placeholders for blocked images and models without image input; replaces DE44n's run-input matching | n. Lifts DE44n limits 1, 2, 7, 8 and 9. |
 | DE44p | Catalog drift on the ordinary durable routes: another tool selection, a missing or changed MCP server, a changed extension declaration and code mode or `tool_search` coming and going take effect at the next run boundary, as Pi durable takes the current tools at each prepare; a recovered run keeps its catalog | l, m, DE43c5 template bindings, DE13e changed-catalog recovery. Lifts DE44l limit 1 (a blocker of h). |
+| DE44r | Imported system state on the ordinary durable routes: a migrated branch with the ordinary loop's prompt sections and tool declarations stages with extension and MCP tools and the agent adopts them; reverse after extension or MCP use exports the agent's system rows | b, l, p, DE41 seed and reverse export. Lifts DE44l limits 3 and 7 (blockers of h). |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -1942,6 +1943,10 @@ reverses as before). Worker decisions (DE44l):
      request`) and the store stays selected. Exporting the row as the
      tree's system prompt, or dropping it with a proven equivalence, is a
      design decision. DE44h blocker; owner: the DE41 reverse export.
+     *Resolved by DE44r: the export carries the row as a native system
+     message where its entry stands; the proof compares the request with
+     the row at that entry and proves that Pi's lead moves its anchor
+     alone.*
   4. Not bound: codemode and code-mode MCP tools (DE36). *Resolved by
      DE38c1: durable code mode is installed where the ordinary session
      registers it, with the code-mode tools; still refused or unbound:
@@ -1969,6 +1974,10 @@ reverses as before). Worker decisions (DE44l):
      the stage refuses `unsupported` (`--no-tools` stages it without
      tools). Keeping them needs the agent to adopt the imported system
      state. DE44h blocker; owner: the DE41 seed with the DE44l binding.
+     *Resolved by DE44r: the agent's sections carry the ordinary loop's
+     names, so it adopts the imported sections and declarations; an
+     imported declaration the catalog does not offer refuses the stage
+     (`imported_tools`).*
   8. Trust resolution: when the workspace has protected resources the
      global extensions activate twice (the `project_trust` decision's
      batch is disposed, the binding activates its own), and the terminal
@@ -2671,4 +2680,100 @@ Worker decisions (DE44p):
    messages with extension or MCP tools, trust hooks without a UI in the
    terminal, children of sessions and RPC `get_tree` (DE44a2), reverse
    after extension or MCP use, busy input and streaming in the terminal.
+4. Unchanged from DE44o item 4.
+
+**DE44r — imported system state on the ordinary durable routes.** Lift
+DE44l limits 3 and 7. (3) Reverse of a migrated session that ran with
+extension or MCP tools refused: the durable request leads with the
+agent's system row, the exported tree would carry it after the imported
+history. (7) Staging a branch with system messages (the ordinary loop's
+prompt sections and tool declarations) with extension or MCP tools
+refused `unsupported`: the bound agent would replace them. Decide how the
+export carries the row (as Pi durable 1.5.0 `f9a26365` would, or dropped
+with a proven equivalence), make the seeded agent adopt the imported
+system state so the first durable request after migration is the
+ordinary loop's, refuse what cannot be adopted by name. Memory, SQLite
+and reopened SQLite; SIGKILL during stage, activation and reverse leaves
+the previous route selected.
+
+*Status (2026-12-12): DE44r implemented.* [Imported system state](../durable-legacy-migration.md#imported-system-state-de44r)
+Tests: `tests/durable/test_migrated_system_state.py` (the ordinary SDK
+under the legacy policy on a copy of the tree is the oracle: a branch the
+ordinary loop wrote with the extension and the MCP server stages, and the
+first durable request is the ordinary one with no agent row; new project
+instructions are patched by name with the ordinary loop's patch; an
+imported declaration the catalog does not offer refuses `imported_tools`
+before any store; reverse after one extension and one MCP call from a
+branch with and without system messages, then the ordinary loop
+continues the exported tree with the store's last request and declares
+nothing; Memory and SQLite export the agent's row alike; SIGKILL before
+and after the stage publish and the activation's route rename, and after
+the export rename and before the reverse route rename, each leaving the
+previous route; the parser of the ordinary sections),
+`test_durable_migrate_cli.py` (the stage of a branch with sections no
+longer refuses) and `test_adoption_rehearsal.py` (the migrated path with
+extension and MCP tools reverses and continues as the built-in one).
+Worker decisions (DE44r):
+
+- *Pi reference.* Pi durable 1.5.0 has no export to the coding agent's
+  session file (`session-export.ts` serializes a session-manager branch);
+  its context leads with the baseline system message
+  (`harness/context.ts` `leadWithSystem`/`findBaseline`) and its prepare
+  plans sections and tools against the replay (`harness/prompt.ts`
+  `planSystemEntries`). Pi's agent (the ordinary loop) inserts its system
+  message before the first pending message (`agent-loop.ts`
+  `declareToolChanges`) and its session file never leads.
+- *The agent's sections are the ordinary loop's (limit 7).* `pipy.builtin`
+  renders the stored template's prompt split into the ordinary section
+  names (`ordinary_catalog.ordinary_sections`: the untagged `preamble`,
+  then the tagged sections in Pi `buildSystemPromptSections` order; a
+  prompt that splits no such way is one `preamble`, as the ordinary loop
+  records it) instead of one `pipy-system-prompt` section. Planned against
+  an imported branch, nothing changes when the configuration is the same
+  and a changed section is patched by name, as the ordinary loop does.
+  Chosen over a per-store adoption rule: one representation for fresh and
+  migrated stores, no generic durable change; a store written before
+  replaces its `pipy-system-prompt` section once at its next request
+  (same prompt text).
+- *Imported declarations are adopted, not removed.* The seed proof of an
+  agent-bound store (the product open passes the agent; the viewer and
+  the export re-prove the draft, which is the same either way) takes the
+  imported declarations as the authority
+  (`legacy_seed.adopted_authority`): the agent declares the tools they
+  lack at its first prepare. The agent cannot remove an imported
+  declaration its binding did not authorize (DE21), so `migrate stage`
+  refuses `unsupported: imported_tools (names)` before the stage is
+  published (`unadoptable_tools`).
+- *The export carries the row (limit 3).* Dropping it would lose the
+  `<mcp_servers>` section the stored template lacks. The row is exported
+  as a native system message where its entry stands; the proof derives
+  the durable request without Pi's lead (`derive_context(lead=False)`,
+  `context_request(lead=False)`) and proves that the lead changes the
+  row's anchor only (same replayed prompt, messages and number of system
+  messages), then compares with the ordinary request as before. Its
+  sections are the ordinary names, so the ordinary loop on the exported
+  tree declares nothing new.
+- *Limits (documented, not handled).*
+  1. Pi's planner re-sends every section when one is added before
+     existing ones and re-declares every tool when the order differs; the
+     ordinary loop appends a new section (its prompt then lists it last).
+  2. The agent's row follows the turn's user message, the ordinary
+     loop's precedes it, and the store leads with a first row the
+     reversed tree keeps in place: different only on a model that takes
+     system messages mid-conversation.
+  3. A prompt whose own text mimics the ordinary tags splits at the first
+     reading that renders it back exactly; the prompt text is unchanged.
+  4. The passive viewer proves the imported draft with the adopted
+     authority (it does not know the writer's agent), so it can show an
+     imported branch a writer without an agent refuses to seed.
+
+*DE44h blockers after DE44r:*
+
+1. File references (`file_references`), owner DE44c with the DE39
+   privacy rules (unchanged).
+2. `input_runtime` other than `auto`, owner DE42 (unchanged).
+3. DE44p item 3 without its system-state parts: the unbound extension
+   parts, codemode only under DE38c1 limits 1–2, trust hooks without a UI
+   in the terminal, children of sessions and RPC `get_tree` (DE44a2),
+   busy input and streaming in the terminal.
 4. Unchanged from DE44o item 4.

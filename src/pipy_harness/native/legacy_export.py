@@ -227,7 +227,9 @@ def _seed_rows(storage: Storage, value: Tree) -> list[EntryRecord]:
         raise ExportRefused(NOT_SEEDED)
     seed = rows[0].to_tree()
     try:
-        proven = legacy_seed(storage, value)
+        # The draft is the same with or without an agent (DE44r); the
+        # request the rows send is proven by ``_prove``.
+        proven = legacy_seed(storage, value, agent=True)
     except SeedRefused:
         raise ExportRefused(SEED) from None
     if (
@@ -340,9 +342,21 @@ def _prove(
         }
     )
     try:
-        durable = context_request(template.request, (*rows, probe))
+        led = context_request(template.request, (*rows, probe))
+        durable = context_request(template.request, (*rows, probe), lead=False)
     except GenerationError:
         raise ExportRefused(DIFFERENT) from None
+    # DE44r: Pi durable leads with an agent's first system row when only
+    # user messages precede it or it is the baseline (``leadWithSystem``);
+    # a native session file has no such rule and anchors it where its
+    # record stands. Moving the first system message changes its anchor
+    # alone: the replayed prompt and the messages must be the same.
+    if (
+        led.system_prompt != durable.system_prompt
+        or led.messages != durable.messages
+        or len(led.system_messages) != len(durable.system_messages)
+    ):
+        raise ExportRefused(DIFFERENT)
     # The durable request keeps structured content the native form leaves
     # out (``_native``); no provider is sent it.
     durable = replace(durable, messages=tuple(map(_native, durable.messages)))
