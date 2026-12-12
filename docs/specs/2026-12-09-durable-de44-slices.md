@@ -3802,7 +3802,8 @@ in parallel; merged, they hold together on every ordinary durable route:
   an `input` hook; overlapping RPC commands run concurrently and every
   message waiting after a command or the `input` hooks is dropped with one
   notice counting what that boundary removed (also messages an `input`
-  hook queued), released outside the drop lock.
+  hook queued), taken without a lock (a finalizer may wait for another
+  drop).
 - *Review.* Round 1 (`gpt-6.2-sol` high, baseline 7ac09e75, cumulative):
   1 Critical, 2 Warnings. Accepted: overlapping RPC commands (each runs on
   its own thread) counted and cleared the shared outboxes, so one command's
@@ -3829,7 +3830,16 @@ in parallel; merged, they hold together on every ordinary durable route:
   messages under the drop lock released them there, so a finalizer in a
   message's options (extension code) ran while the lock was held; they
   are now released after it (regression test). The tests paragraph and
-  the CHANGELOG name the drop notice.
+  the CHANGELOG name the drop notice. Round 4 (first attempt stalled on
+  model capacity, retried once): 1 Critical, accepted: a cyclic
+  collection during the locked snapshot could still run such a finalizer
+  under the lock. Simpler design: no lock at all; each message is taken
+  with one atomic `list.pop(0)` and counted by the drop that took it, so
+  no drop holds anything another waits for and none is counted twice
+  (regression test: a finalizer during a drop waits for another drop;
+  fails on the round-3 lock). No further round: the last three rounds
+  narrowed to finalizer timing inside the drop notice; the repair carries
+  its regression test.
 
 *DE44h blockers after DE44v and DE44w:*
 

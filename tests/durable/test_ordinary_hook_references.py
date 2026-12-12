@@ -420,32 +420,53 @@ def test_messages_input_hooks_queue_are_dropped_with_a_notice(monkeypatch):
     ]
 
 
-def test_dropped_messages_are_released_outside_the_drop_lock(monkeypatch):
+def test_a_finalizer_during_a_drop_may_wait_for_another_drop(monkeypatch):
     """A queued message's options may hold extension objects whose finalizer
-    runs when the message is released: never while the drop lock is held,
-    which another command's drop waits for (review round 3)."""
+    runs while a drop takes the outbox apart (reference counting or a cyclic
+    collection). Such a finalizer may wait for another command's drop: no
+    drop holds anything the other needs (review rounds 3 and 4)."""
+    import threading
     from types import SimpleNamespace
 
     from pipy_harness.native import extension_hooks
     from pipy_harness.ordinary_hooks import HookContext, OrdinaryHooks
 
-    free: list[bool] = []
+    finished: list[bool] = []
     hooks: OrdinaryHooks
 
-    class Finalized:
-        def __del__(self):
-            acquired = hooks._drop.acquire(blocking=False)
-            if acquired:
-                hooks._drop.release()
-            free.append(acquired)
+    class Outbox(list):
+        """Runs a "finalizer" the first time the drop touches it."""
 
-    runtime = SimpleNamespace(input_hooks=[object()], outbox=[], custom_outbox=[])
+        fired = False
+
+        def _finalizer(self):
+            if Outbox.fired:
+                return
+            Outbox.fired = True
+            other = threading.Thread(target=hooks._drop_queued, args=("other",))
+            other.start()
+            other.join(5)
+            finished.append(not other.is_alive())
+
+        def __getitem__(self, index):
+            self._finalizer()
+            return super().__getitem__(index)
+
+        def pop(self, *args):
+            self._finalizer()
+            return super().pop(*args)
+
+    runtime = SimpleNamespace(input_hooks=[object()], outbox=Outbox(), custom_outbox=[])
 
     def fake(_hooks, text, **_kwargs):
-        runtime.custom_outbox.append(Finalized())
+        runtime.outbox.append("queued")
         return text
 
     monkeypatch.setattr(extension_hooks, "dispatch_input_hooks", fake)
-    hooks = OrdinaryHooks(runtime, HookContext("/", lambda _line: None))  # type: ignore[arg-type]
+    notices: list[str] = []
+    hooks = OrdinaryHooks(runtime, HookContext("/", notices.append))  # type: ignore[arg-type]
     assert hooks.input("hi") == "hi"
-    assert free == [True]
+    assert finished == [True]
+    assert list(runtime.outbox) == []
+    # The message is counted once, by whichever drop took it.
+    assert len(notices) == 1 and ": 1 queued message(s) dropped" in notices[0]

@@ -48,7 +48,6 @@ from __future__ import annotations
 
 import asyncio
 import copy
-import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -110,8 +109,6 @@ class OrdinaryHooks:
 
     runtime: _ExtensionRuntime
     context: HookContext
-    # Guards counting and removing the outboxes' messages (``_drop_queued``).
-    _drop: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     # -- tool hooks (registry extension) ------------------------------------
 
@@ -249,18 +246,17 @@ class OrdinaryHooks:
         waiting is dropped, not only what this command or hook queued: RPC
         runs commands concurrently and the outboxes are shared, so a message
         cannot be attributed; nothing else reads them on a durable route.
-        Only what was counted is removed (a message appended meanwhile stays
-        for the next drop); the lock covers the count and the removal and
-        never runs extension code (the removed messages are released after
-        it)."""
-        user, custom = self.runtime.outbox, self.runtime.custom_outbox
-        with self._drop:
-            dropped = user[: len(user)], custom[: len(custom)]
-            del user[: len(dropped[0])]
-            del custom[: len(dropped[1])]
-        count = len(dropped[0]) + len(dropped[1])
-        # Released after the lock: a message's finalizer is extension code.
-        del dropped
+        Each message is taken with one atomic ``pop`` and counted by the
+        caller that took it, without a lock: a message's finalizer is
+        extension code and may wait for another command's drop."""
+        count = 0
+        for queue in (self.runtime.outbox, self.runtime.custom_outbox):
+            while True:
+                try:
+                    queue.pop(0)
+                except IndexError:
+                    break
+                count += 1
         if count:
             self.context.notify(
                 f"{after}: {count} queued message(s) dropped (a durable "
