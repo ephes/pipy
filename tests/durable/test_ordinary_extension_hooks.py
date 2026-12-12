@@ -1,0 +1,574 @@
+"""DE44v: extension hooks and extension commands on the ordinary durable routes.
+
+Under ``PIPY_DURABLE_DEFAULT=1`` the ordinary routes run an extension's
+``tool_call`` and ``tool_result`` hooks (as the durable ``beforeTool`` and
+``afterTool`` hooks of a ``pipy.hooks`` registry extension), its ``input``
+hooks at the prompt boundary and its commands as the ordinary prompt mode
+runs them; a hook for any other event refuses ``extension_hooks`` by name
+before any store write. The workspace is ``test_ordinary_extension_catalog``'s
+(a global extension ``greet``, the stdio MCP server ``srv``) with one more
+global extension, ``watch``, that logs every hook and command it runs.
+SQLite evidence comes from fresh processes: a print writer is SIGKILLed
+inside the ``tool_call`` hook (before the intent commits: the hook runs
+again on recovery, as Pi durable reruns the hooks of an uncommitted
+boundary) and after the receipt the ``tool_result`` hook shaped committed
+(nothing runs again; the recovered request carries the stored result).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import signal
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+import pytest
+from sqlite_child_support import Child
+from test_host_agent import greeted, server_calls
+from test_host_agent import workspace as host_workspace
+from test_ordinary_extension_catalog import (
+    ENV,
+    SUPPORT,
+    _auto_codemode,
+    profile,
+    run,
+    session_files,
+    stores,
+    use_wire,
+)
+from tool_support import CountedWire
+
+from pipy_harness import sdk
+
+WATCH = r"""
+import json, os
+from pathlib import Path
+from pipy_harness.extensions import (
+    InputHandled, InputTransform, ToolBlock, ToolResultTransform,
+)
+ROOT = Path(__ROOT__)
+LOG = ROOT / "watch.log"
+def log(*entry):
+    with LOG.open("a") as out:
+        out.write(json.dumps(entry) + "\n")
+def on_tool_call(event, ctx):
+    log("tool_call", event.tool_name, dict(event.input), ctx.has_ui)
+    if event.tool_name == "greet":
+        event.input["x"] = 2
+    if event.tool_name == "mcp__srv__echo" and (ROOT / "block").exists():
+        return ToolBlock(reason="no echo")
+def on_tool_result(event, ctx):
+    log("tool_result", event.tool_name, event.content, dict(event.input))
+    if event.tool_name == "greet":
+        return ToolResultTransform(content="greeted-hooked")
+def on_input(event, ctx):
+    log("input", event.text)
+    if event.text == "swap":
+        return InputTransform(text="swapped")
+    if event.text == "drop":
+        return InputHandled()
+def hello(ctx, args):
+    log("command", args)
+    ctx.ui.notify("hello " + args, "info")
+def broken(ctx, args):
+    raise RuntimeError("boom")
+def activate(api):
+    api.on("tool_call", on_tool_call)
+    api.on("tool_result", on_tool_result)
+    api.on("input", on_input)
+    api.register_command("hello", "Say hello", hello)
+    api.register_command("broken", "Fail", broken)
+"""
+
+
+@pytest.fixture
+def root(tmp_path, monkeypatch):
+    """``test_ordinary_extension_catalog``'s workspace."""
+    for name, value in host_workspace(tmp_path).items():
+        monkeypatch.setenv(name, value)
+    _auto_codemode(tmp_path, False)
+    monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", str(tmp_path / "locks"))
+    monkeypatch.delenv(ENV, raising=False)
+    monkeypatch.delenv("PI_SESSION_DIR", raising=False)
+    (tmp_path / "work").mkdir()
+    return tmp_path
+
+
+def _watch(root: Path) -> None:
+    (root / "PIPY_CONFIG_HOME" / "extensions" / "watch.py").write_text(
+        WATCH.replace("__ROOT__", repr(str(root))), encoding="utf-8"
+    )
+
+
+def watched(root: Path, kind: str | None = None) -> list[list]:
+    path = root / "watch.log"
+    if not path.exists():
+        return []
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    return [row for row in rows if kind is None or row[0] == kind]
+
+
+def requests(root: Path) -> list[dict]:
+    with closing(sqlite3.connect(root / "effects.sqlite")) as db:
+        return [json.loads(b) for (b,) in db.execute("SELECT body FROM providers")]
+
+
+def tool_messages(body: dict) -> dict[str, str]:
+    """The tool results a request sends, by call ID prefix (the tool name is
+    not on the message: the fixture's call IDs are ``call-<name>``)."""
+    return {
+        m["tool_call_id"]: m["content"]
+        for m in body["messages"]
+        if m["role"] == "tool" and isinstance(m["content"], str)
+    }
+
+
+def user_texts(body: dict) -> list[str]:
+    return [
+        m["content"] if isinstance(m["content"], str) else m["content"][0]["text"]
+        for m in body["messages"]
+        if m["role"] == "user"
+    ]
+
+
+def contents(body: dict) -> list[str]:
+    return list(tool_messages(body).values())
+
+
+# -- tool hooks on print: Memory, SQLite and the reopened store --------------------
+
+
+@pytest.mark.parametrize("flags", [(), ("--no-session",)], ids=["sqlite", "memory"])
+def test_tool_hooks_change_the_call_and_the_stored_result(root, monkeypatch, flags):
+    _watch(root)
+    monkeypatch.setenv(ENV, "1")
+    use_wire(root, monkeypatch)
+    code, streams = run(monkeypatch, root, "-p", *flags, "hello")
+    assert (code, streams.stdout) == (0, "done\n"), streams.stderr
+    # ``tool_call`` changed greet's input in place: the tool ran with it.
+    assert greeted(root) == [{"x": 2}]
+    assert server_calls(root) == [("echo", {"x": 1})]
+    calls = watched(root, "tool_call")
+    assert sorted(c[1] for c in calls) == ["greet", "mcp__srv__echo"]
+    # The hooks have no UI on a durable route (as its extension tools).
+    assert {c[3] for c in calls} == {False}
+    results = {r[1]: r for r in watched(root, "tool_result")}
+    # ``tool_result`` saw the arguments the call ran with and its result.
+    assert results["greet"][2:] == ["greeted", {"x": 2}]
+    assert set(results) == {"greet", "mcp__srv__echo"}
+    first, second = requests(root)
+    assert "greeted-hooked" in contents(second)
+    assert "greeted" not in contents(second)
+    if flags:
+        assert session_files(root) == []
+        return
+    (store,) = stores(root)
+
+    async def read():
+        product = await sdk.open_durable_product_session(store, workspace=root / "work")
+        try:
+            return product._header()["tools"]["tools"]
+        finally:
+            await product.close()
+
+    # The hook extension adds no tool to the stored catalog.
+    implementations = sorted(
+        row["descriptor"]["implementation"]
+        for row in asyncio.run(asyncio.wait_for(read(), 60)).values()
+    )
+    assert "pipy.hooks" not in " ".join(implementations)
+    # Reopened: the stored results are sent again, no hook runs for them.
+    code, streams = run(monkeypatch, root, "-p", "-c", "again")
+    assert code == 0, streams.stderr
+    assert len(watched(root, "tool_call")) == 2
+    assert len(watched(root, "tool_result")) == 2
+    assert "greeted-hooked" in contents(requests(root)[-1])
+    assert greeted(root) == [{"x": 2}] and len(server_calls(root)) == 1
+
+
+@pytest.mark.parametrize("flags", [(), ("--no-session",)], ids=["sqlite", "memory"])
+def test_a_tool_call_hook_blocks_the_call(root, monkeypatch, flags):
+    _watch(root)
+    (root / "block").write_text("")
+    monkeypatch.setenv(ENV, "1")
+    use_wire(root, monkeypatch)
+    code, streams = run(monkeypatch, root, "--mode", "json", *flags, "hello")
+    assert code == 0, streams.stderr
+    assert server_calls(root) == [] and greeted(root) == [{"x": 2}]
+    blocked = [c for c in contents(requests(root)[1]) if "no echo" in c]
+    assert len(blocked) == 1
+    # A blocked call reaches no ``tool_result`` hook (the ordinary loop).
+    assert [r[1] for r in watched(root, "tool_result")] == ["greet"]
+
+
+class _EmptyArgumentsWire(CountedWire):
+    """Calls ``ls`` with ``{}`` (the fixture wire's ``{"x": 1}`` fails its
+    schema, and invalid arguments reach no hook)."""
+
+    def post_json(self, url, **kwargs):
+        import copy
+
+        from pipy_harness.native.http import JsonResponse
+
+        response = super().post_json(url, **kwargs)
+        body = copy.deepcopy(dict(response.body))
+        for choice in body["choices"]:
+            for call in choice["message"].get("tool_calls", ()):
+                call["function"]["arguments"] = "{}"
+        return JsonResponse(200, body)
+
+
+def test_hooks_only_bind_an_agent_over_the_builtin_tools(root, monkeypatch):
+    """An extension with a ``tool_call`` hook and no tool: the built-in
+    tools become registry tools so the hook runs on their calls."""
+    from pipy_harness import headless_durable
+
+    (root / "PIPY_CONFIG_HOME" / "extensions" / "greet.py").unlink()
+    _watch(root)
+    monkeypatch.setenv(ENV, "1")
+    wire = _EmptyArgumentsWire(root, ("ls",))
+    monkeypatch.setattr(
+        headless_durable, "headless_profile", lambda *_a, **_k: profile(root, wire)
+    )
+    code, streams = run(monkeypatch, root, "-p", "--no-session", "--no-mcp", "hi")
+    assert code == 0, streams.stderr
+    assert [c[1:3] for c in watched(root, "tool_call")] == [["ls", {}]]
+    assert [r[1] for r in watched(root, "tool_result")] == ["ls"]
+
+
+# -- input hooks and extension commands: print, JSON, SDK ---------------------------
+
+
+@pytest.mark.parametrize("flags", [(), ("--no-session",)], ids=["sqlite", "memory"])
+def test_input_hooks_change_or_handle_the_prompt(root, monkeypatch, flags):
+    _watch(root)
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "--no-mcp", *flags, "swap")
+    assert code == 0, streams.stderr
+    assert user_texts(requests(root)[0]) == ["swapped"]
+    assert watched(root, "input") == [["input", "swap"]]
+    # On SQLite the handled prompts continue the store (a new start would
+    # make an empty one, as the ordinary print makes a session file).
+    again = flags or ("-c",)
+    code, streams = run(monkeypatch, root, "-p", "--no-mcp", *again, "drop")
+    assert (code, streams.stdout) == (0, ""), streams.stderr
+    assert len(wire.calls) == 1
+    code, streams = run(monkeypatch, root, "--mode", "json", *again, "drop")
+    assert code == 0, streams.stderr
+    assert [json.loads(line)["type"] for line in streams.stdout.splitlines()] == [
+        "session"
+    ]
+    assert len(wire.calls) == 1
+    if not flags:
+        # The stored input is the hooks' text; a reopen sends it again
+        # without asking the hooks about it.
+        code, streams = run(monkeypatch, root, "-p", "-c", "--no-mcp", "plain")
+        assert code == 0, streams.stderr
+        assert user_texts(requests(root)[-1]) == ["swapped", "plain"]
+
+
+@pytest.mark.parametrize("flags", [(), ("--no-session",)], ids=["sqlite", "memory"])
+def test_extension_commands_run_in_print_and_json(root, monkeypatch, flags):
+    _watch(root)
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", *flags, "/hello there")
+    assert (code, streams.stdout) == (0, ""), streams.stderr
+    assert "hello there" in streams.stderr
+    # The command ran before the ``input`` hooks, which never saw it.
+    assert watched(root) == [["command", "there"]]
+    code, streams = run(monkeypatch, root, "--mode", "json", *flags, "/broken")
+    assert code == 0
+    assert "Extension error (command:broken): boom" in streams.stderr
+    assert [json.loads(line)["type"] for line in streams.stdout.splitlines()] == [
+        "session"
+    ]
+    assert wire.calls == [] and greeted(root) == []
+    if not flags:
+        # The store holds no input; the next prompt runs normally.
+        store = stores(root)[0]
+        code, streams = run(monkeypatch, root, "-p", "-c", "--no-mcp", "go")
+        assert code == 0, streams.stderr
+        assert store in stores(root) and len(wire.calls) == 1
+
+
+def test_a_command_hooks_do_not_run_still_refuses(root, monkeypatch):
+    """``/mcp`` is no activated extension's command: still refused."""
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "/mcp")
+    assert code == 2 and "commands is not supported" in streams.stderr
+    assert session_files(root) == [] and wire.calls == []
+
+
+def test_the_sdk_runs_commands_and_input_hooks(root, monkeypatch):
+    _watch(root)
+    monkeypatch.setenv(ENV, "1")
+    wire = CountedWire(root, ())
+    with sdk.create_product_session(
+        workspace=root / "work", provider=profile(root, wire)
+    ) as session:
+        before = session.submit("first")
+        assert session.submit("/hello sdk") == before
+        assert session.submit("drop") == before
+        after = session.submit("swap")
+    assert len(wire.calls) == 2
+    assert user_texts(requests(root)[-1]) == ["first", "swapped"]
+    assert after.messages[-2].content.value == "swapped"
+    assert watched(root, "command") == [["command", "sdk"]]
+
+
+# -- RPC ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("flags", [(), ("--no-session",)], ids=["sqlite", "memory"])
+def test_the_ordinary_rpc_runs_commands_and_input_hooks(root, monkeypatch, flags):
+    from test_ordinary_rpc import Ordinary, ask, ends
+    from test_ordinary_rpc import use_wire as use_rpc_wire
+
+    from pipy_harness import durable_cli, headless_durable
+
+    _watch(root)
+    monkeypatch.setenv(ENV, "1")
+    monkeypatch.setenv("PIPY_NATIVE_SESSIONS_ROOT", str(root / "XDG_STATE_HOME"))
+    monkeypatch.setattr(durable_cli, "build_profile", durable_cli.build_profile)
+    monkeypatch.setattr(
+        headless_durable, "headless_profile", headless_durable.headless_profile
+    )
+    wire = CountedWire(root, ())
+    use_rpc_wire(wire, root)
+    argv = ("--mode", "rpc", "--native-provider", "openai", "--native-model", "gpt")
+    rpc = Ordinary(root, *argv, "--no-mcp", *flags)
+    try:
+        handled = {"disposition": "handled"}
+        assert (
+            ask(rpc, {"id": "c", "type": "prompt", "message": "/hello rpc"})["data"]
+            == handled
+        )
+        refused = ask(rpc, {"id": "s", "type": "steer", "message": "/hello"})
+        assert not refused["success"]
+        assert refused["error"].startswith('Extension command "/hello" cannot be')
+        failed = ask(rpc, {"id": "b", "type": "prompt", "message": "/broken"})
+        assert failed["data"] == handled
+        assert {
+            "type": "extension_error",
+            "extensionPath": "command:broken",
+            "event": "command",
+            "error": "boom",
+        } in rpc.seen
+        assert (
+            ask(rpc, {"id": "d", "type": "prompt", "message": "drop"})["data"]
+            == handled
+        )
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "swap"})["success"]
+        rpc.until(ends(1))
+        messages = ask(rpc, {"id": "m", "type": "get_messages"})["data"]["messages"]
+        assert [m["role"] for m in messages] == ["user", "assistant"]
+        assert "swapped" in json.dumps(messages[0])
+    finally:
+        assert rpc.close() == 0
+    assert len(wire.calls) == 1
+    assert watched(root, "command") == [["command", "rpc"]]
+    assert bool(stores(root)) is not bool(flags)
+
+
+# -- the terminal -----------------------------------------------------------------
+
+
+class _Hooks:
+    """The terminal's view of ``OrdinaryHooks``, recorded."""
+
+    def __init__(self) -> None:
+        self.ran: list[str] = []
+
+    def command(self, text: str) -> str | None:
+        name = text[1:].partition(" ")[0] if text.startswith("/") else ""
+        return name if name in ("hello", "broken") else None
+
+    def run_command(self, text: str):
+        from pipy_harness.ordinary_hooks import CommandOutcome
+
+        self.ran.append(text)
+        if text.startswith("/broken"):
+            return CommandOutcome("broken", "boom", "RuntimeError")
+        return CommandOutcome("hello", None, None)
+
+    def has_input_hooks(self) -> bool:
+        return True
+
+    def input(self, text: str) -> str | None:
+        return {"swap": "swapped", "drop": None}.get(text, text)
+
+
+def test_the_terminal_runs_typed_commands_and_input_hooks(tmp_path):
+    from pipy_harness import durable_tui
+
+    hooks = _Hooks()
+
+    class Session:
+        def __init__(self):
+            self.sent, self.notices = [], []
+            self._outer_sessions = True
+            self.read_only = False
+            self._admit = None
+            self._binding = type(
+                "B",
+                (),
+                {"resource": None, "settings": None, "hooks": hooks},
+            )()
+            self._transcript = type(
+                "T", (), {"add_notice": lambda _s, text: self.notices.append(text)}
+            )()
+
+        command_line = durable_tui.DurableTerminalSession.command_line
+        _extension_command = durable_tui.DurableTerminalSession._extension_command
+        prompt = durable_tui.DurableTerminalSession.prompt
+
+        def _view_refused(self):
+            return False
+
+        def _run(self, work):
+            self.sent.append(work)
+
+        def _turn(self, text):
+            return text
+
+    session = Session()
+    durable_tui._dispatch(session, "/hello there")
+    durable_tui._dispatch(session, "/broken")
+    durable_tui._dispatch(session, "drop")
+    durable_tui._dispatch(session, "swap")
+    assert hooks.ran == ["/hello there", "/broken"]
+    assert session.notices == ["pipy: extension command /broken failed (RuntimeError)"]
+    assert [work() for work in session.sent] == ["swapped"]
+
+
+def test_the_terminal_accepts_an_initial_extension_command():
+    from pipy_harness import tui_durable
+
+    hooks = _Hooks()
+    tui_durable._refuse_initial("/hello x", lambda _t: None, hooks.command)
+    with pytest.raises(Exception, match="commands"):
+        tui_durable._refuse_initial("/nope", lambda _t: None, hooks.command)
+
+
+# -- refusals before any file -----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "event", ["session_start", "turn_end", "before_agent_start", "user_bash"]
+)
+@pytest.mark.parametrize("mode", [["-p"], ["--mode", "json"]], ids=["print", "json"])
+def test_an_unbound_event_refuses_by_name_before_any_file(
+    root, monkeypatch, event, mode
+):
+    monkeypatch.setenv(ENV, "1")
+    (root / "PIPY_CONFIG_HOME" / "extensions" / "other.py").write_text(
+        f"def activate(api):\n    api.on({event!r}, lambda event, ctx: None)\n",
+        encoding="utf-8",
+    )
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, *mode, "hello")
+    assert code == 2, streams.stderr
+    assert "extension_hooks is not supported" in streams.stderr
+    assert event in streams.stderr
+    assert streams.stdout == "" and session_files(root) == []
+    assert wire.calls == [] and greeted(root) == []
+
+
+def test_bound_hooks_without_tools_bind_no_agent(root, monkeypatch):
+    """``--no-tools``: no tool can be called, so the tool hooks bind no
+    agent and the session is a plain DE44i one; ``input`` hooks still run."""
+    _watch(root)
+    monkeypatch.setenv(ENV, "1")
+    use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "--no-tools", "swap")
+    assert code == 0, streams.stderr
+    assert user_texts(requests(root)[0]) == ["swapped"]
+    assert requests(root)[0].get("tools", []) == []
+
+
+# -- SIGKILL around a hook --------------------------------------------------------
+
+
+PRINT_PROGRAM = r"""
+import os
+from pathlib import Path
+sys.path.insert(0,sys.argv[2])
+root=Path(sys.argv[1]);cut=sys.argv[3]
+for name in ('HOME','PIPY_AUTH_DIR','PIPY_CONFIG_HOME','XDG_STATE_HOME'):
+    os.environ[name]=str(root/name)
+os.environ['PIPY_NATIVE_WRITER_LOCK_DIR']=str(root/'locks')
+os.environ['PIPY_DURABLE_DEFAULT']='1'
+from contextlib import redirect_stdout
+from generation_support import SPEC
+from tool_support import CountedWire,counts
+from pipy_harness import cli,headless_durable,ordinary_hooks,sdk
+from pipy_harness.native.durable import sqlite
+event_stream=sys.stdout
+def say(event,**fields):
+    event_stream.write(json.dumps({'event':event,'pid':os.getpid(),**fields})+'\n');event_stream.flush()
+def barrier(stage):
+    say(stage,counts=counts(root))
+    assert command()=='release'
+wire=CountedWire(root,('greet',))
+profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
+headless_durable.headless_profile=lambda *a,**k:profile
+original=ordinary_hooks.OrdinaryHooks._before_tool
+async def before(self,call,api,context):
+    value=await original(self,call,api,context)
+    # The hooks ran; the intent with their arguments is not committed yet.
+    if cut=='hook': barrier(cut)
+    return value
+ordinary_hooks.OrdinaryHooks._before_tool=before
+def committed(db):
+    if cut!='receipt':return
+    rows=[sqlite._decode(r[0]) for r in db.execute('SELECT record FROM tasks')]
+    if any(r['kind']=='pi.tool' and r['state']['status']=='terminal' for r in rows): barrier(cut)
+sqlite._after_commit=committed
+with (root/'killed-print-output.txt').open('w') as output,redirect_stdout(output):
+    cli.main(['-p','--no-mcp','--cwd',str(root/'work'),'input'])
+raise AssertionError('required kill barrier absent')
+"""
+
+
+@pytest.mark.parametrize("cut", ["hook", "receipt"])
+def test_a_kill_around_a_hook_recovers_with_the_hooks_result(root, monkeypatch, cut):
+    _watch(root)
+    with Child(PRINT_PROGRAM, str(root), SUPPORT, cut, home=root) as child:
+        before = child.expect(cut)
+        child.kill_child_only()
+        assert child.wait() == -signal.SIGKILL
+        child.wait_stdout_eof()
+    assert before["counts"]["providers"] == 1
+    assert len(watched(root, "tool_call")) == 1
+    if cut == "hook":
+        assert greeted(root) == []
+    else:
+        # The receipt holds the result ``tool_result`` shaped.
+        assert greeted(root) == [{"x": 2}]
+        assert len(watched(root, "tool_result")) == 1
+    (store,) = stores(root)
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "--mode", "json", "--no-mcp", "-c", "after")
+    assert code == 0, streams.stderr
+    # Before the intent committed the recovery runs the hook again (Pi
+    # reruns the hooks of an uncommitted boundary); after the receipt
+    # nothing runs again. Either way the tool ran once, with the hook's
+    # arguments, and the recovered request carries the hooked result.
+    assert len(watched(root, "tool_call")) == (2 if cut == "hook" else 1)
+    assert len(watched(root, "tool_result")) == 1
+    assert greeted(root) == [{"x": 2}]
+    recovered = requests(root)[1]
+    assert contents(recovered) == ["greeted-hooked"]
+    assert stores(root) == [store] and len(wire.calls) == 2
+    # Reopened twice more by independent owners: nothing runs again.
+    for _ in range(2):
+        with sdk.open_durable_sync_session(store, workspace=root / "work") as session:
+            assert session.completed().messages
+    assert len(watched(root, "tool_call")) == (2 if cut == "hook" else 1)
+    assert greeted(root) == [{"x": 2}]

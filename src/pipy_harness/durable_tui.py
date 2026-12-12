@@ -77,6 +77,7 @@ from typing import TYPE_CHECKING, TypeVar
 
 if TYPE_CHECKING:
     from .native.settings import SettingsManager
+    from .ordinary_hooks import OrdinaryHooks
     from .ordinary_session_transition import Operation
     from .product_durable import OrdinaryStart
 
@@ -201,6 +202,9 @@ class TerminalBinding:
     # (DE44u): an untrusted project with protected resources shows the
     # ordinary warning, and ``/trust`` saves a decision for the next start.
     settings: SettingsManager | None = None
+    # The extension commands a typed line runs and the ``input`` hooks a
+    # typed prompt meets (DE44v, ``ordinary_hooks.OrdinaryHooks``).
+    hooks: OrdinaryHooks | None = None
 
 
 def command_binding(command: DurableCommand) -> TerminalBinding:
@@ -747,6 +751,17 @@ class DurableTerminalSession:
             self._read_only_reason = VIEW_REFUSED
         return self.read_only
 
+    def _extension_command(self, text: str) -> bool:
+        """DE44v: the ordinary TUI runs an extension command after its
+        built-ins; nothing is sent. Whether ``text`` named one."""
+        hooks = self._binding.hooks
+        if hooks is None or hooks.command(text.strip()) is None:
+            return False
+        failed = hooks.run_command(text.strip()).notice()
+        if failed is not None:
+            self._transcript.add_notice(failed)
+        return True
+
     def command_line(self, text: str) -> None:
         """A typed ``/`` or ``!`` line the terminal's own commands did not
         take: a skill, template or custom command runs as the ordinary TUI
@@ -757,12 +772,26 @@ class DurableTerminalSession:
         if text.strip() == TRUST_COMMAND and self._binding.settings is not None:
             self._trust()
             return
+        if self._extension_command(text):
+            return
         resolve = self._binding.resource
         found = (
             None
             if resolve is None or not text.lstrip().startswith("/")
             else resolve(text)
         )
+        hooks = self._binding.hooks
+        if found is not None and hooks is not None and hooks.has_input_hooks():
+            # A resource line meets the ``input`` hooks first; a line they
+            # changed is resolved again (``_dispatch_resource_command``).
+            hooked = hooks.input(text)
+            if hooked is None:
+                return
+            if hooked != text:
+                found = None if resolve is None else resolve(hooked.strip())
+                if found is None:
+                    self.prompt(hooked, hooked=True)
+                    return
         if found is None:
             self._transcript.add_notice(
                 COMMANDS_UNAVAILABLE
@@ -776,13 +805,23 @@ class DurableTerminalSession:
         if send is not None:
             # A passed-through line is an ordinary turn (its file references
             # are checked); an expansion is sent as it is.
-            self.prompt(send, expanded=expanded)
+            self.prompt(send, expanded=expanded, hooked=True)
 
-    def prompt(self, text: str, *, expanded: bool = False) -> None:
+    def prompt(
+        self, text: str, *, expanded: bool = False, hooked: bool = False
+    ) -> None:
         self._view_refused()
         if self.read_only:
             self._transcript.add_notice(self._read_only_reason)
             return
+        hooks = self._binding.hooks
+        if hooks is not None and not hooked:
+            # DE44v: a typed prompt meets the ``input`` hooks before it is
+            # sent; one that handles it sends nothing.
+            handled = hooks.input(text)
+            if handled is None:
+                return
+            text = handled
         # A resource's expansion is sent as it is (the ordinary resource
         # turn reads no file reference in it).
         refused = None if self._admit is None or expanded else self._admit(text)

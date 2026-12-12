@@ -75,7 +75,7 @@ write, with the supported next action:
 | `codemode` | `codemode.mode: "only"` with code mode selected or activated (durable code mode is installed otherwise, DE38c1), or an extension's code-mode tools the built-in `tool_search` could load (the message names them) |
 | `reaching_tools` | an extension tool that reaches or presents other tools |
 | `deferred_tools` | the selection names a deferred tool (declared from the start) |
-| `extension_hooks` | an activated extension registers hooks |
+| `extension_hooks` | an activated extension registers hooks for an event other than `tool_call`, `tool_result` and `input` ([DE44v](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v)) |
 | `mcp_resources` | the selection declares an MCP resource tool (`list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource`), `tool_search` can load one, or code-mode scripts can call one |
 | `provider` | neither `--native-provider`/`--native-model` nor the `defaultProvider`/`defaultModel` settings name a catalog model, or they name the fake provider |
 | `thinking` | an invalid `--thinking` level |
@@ -110,8 +110,14 @@ still completed: the command succeeds and stderr gets one line.
 
 A `prompt`, `steer` or `follow_up` whose text is a `/name` a skill,
 prompt template or custom command claims is admitted as its expansion, as
-the ordinary RPC expands it; one that names an extension command answers
-`unsupported: commands`, one with an `@path` or `@image:` reference
+the ordinary RPC expands it. A `prompt` that names an activated
+extension's command runs it at once and answers `{"disposition":
+"handled"}` (a failed command writes Pi's `extension_error` line first);
+`steer` and `follow_up` naming one answer `Extension command "/<name>"
+cannot be queued. …`; `input` hooks see each text first and one that
+handles it is answered `handled` (DE44v,
+[ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v)).
+`/mcp` answers `unsupported: commands`, one with an `@path` or `@image:` reference
 `unsupported: file_references`, before anything is admitted, unless its
 string `id` is already committed: that resend is answered with its
 submission, as for any other input. Other text is sent as it is. The

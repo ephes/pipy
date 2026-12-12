@@ -276,13 +276,15 @@ pass the prompt with `-p`), a store `pipy durable` created with tools
 (`tools`), `codemode` under `codemode.mode: "only"` or for an
 extension's code-mode tools `tool_search` could load, an
 extension tool that reaches other tools (`reaching_tools`), a selection
-that names a deferred tool (`deferred_tools`), an extension that registers hooks (`extension_hooks`), MCP resource tools
+that names a deferred tool (`deferred_tools`), an extension that registers hooks for an event other than `tool_call`, `tool_result` and `input` (`extension_hooks`; [DE44v](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v)), MCP resource tools
 declared, loadable through `tool_search` or callable from code-mode
 scripts (`mcp_resources`), an
 `--input-runtime` other than `auto` (`input_runtime`; the terminal
 editor is always used), and a positional prompt that is a `!` line, a
-`/name` no skill or prompt template claims (after leading spaces, as a
-typed line) or holds a file reference. A picker scan that
+`/name` no extension command, skill or prompt template claims (after
+leading spaces, as a typed line) or holds a file reference. A typed or
+positional extension command runs after the terminal's own commands and
+sends nothing; a typed prompt meets the `input` hooks first (DE44v). A picker scan that
 cannot list completely refuses as `-c` does (`busy`, `unreadable`). When
 the picker's two scans (this workspace's and all workspaces') list one
 path bound two ways (a session of this workspace migrated or reversed

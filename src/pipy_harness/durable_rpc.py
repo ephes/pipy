@@ -327,7 +327,8 @@ class DurableRpcServer:
         models: ModelSource | None = None,
         session_id: str | None = None,
         admit: Callable[[str], str | None] | None = None,
-        expand: Callable[[str], tuple[str, str | None]] | None = None,
+        expand: Callable[[str], tuple[str | None, str | None]] | None = None,
+        commands: Any = None,
     ) -> None:
         self._open_product = open_product
         # DE44e: the ordinary route's outer session ID (``get_state``,
@@ -338,6 +339,9 @@ class DurableRpcServer:
         # DE44m: the text an input admits and an error string that refuses
         # it (the ordinary route expands skills, templates and commands).
         self._expand = expand
+        # DE44v: the extension commands a ``prompt`` runs at once
+        # (``ordinary_hooks.OrdinaryHooks``); ``None`` on the explicit host.
+        self._commands = commands
         # Where ``set_model``/``cycle_model`` find models (DE43c5).
         self._models = models
         self.store = store
@@ -518,6 +522,8 @@ class DurableRpcServer:
             and not self._request_known(cid)
         ):
             self._respond_error(cid, command, refused)
+        elif self._extension_command(cid, command, message):
+            return
         elif (message := self._expanded(cid, command, message)) is None:
             return
         else:
@@ -558,18 +564,65 @@ class DurableRpcServer:
             )
             return None
 
+    def _extension_command(self, cid: Any, command: str, message: str) -> bool:
+        """Whether ``message`` names an extension command, answered here
+        (DE44v): ``prompt`` runs it at once on a thread of its own and is
+        answered ``handled`` when it returns (a failed command is Pi's
+        ``extension_error`` first), ``steer`` and ``follow_up`` refuse it as
+        Pi ``_throwIfExtensionCommand`` does."""
+        commands = self._commands
+        name = None if commands is None else commands.command(message)
+        if name is None:
+            return False
+        if command != "prompt":
+            self._respond_error(
+                cid,
+                command,
+                f'Extension command "/{name}" cannot be queued. Use prompt() '
+                "or execute the command when not streaming.",
+            )
+            return True
+
+        def run() -> None:
+            outcome = commands.run_command(message)
+            if outcome.error is not None:
+                self._writer.write_line(
+                    {
+                        "type": "extension_error",
+                        "extensionPath": f"command:{outcome.name}",
+                        "event": "command",
+                        "error": outcome.error,
+                    }
+                )
+            self._respond(cid, "prompt", {"disposition": "handled"})
+
+        thread = threading.Thread(
+            target=run, name="pipy-durable-rpc-command", daemon=True
+        )
+        # Joined with the ``bash`` threads: a command answers before EOF
+        # closes the store.
+        with self._bash_lock:
+            self._bash_threads = [t for t in self._bash_threads if t.is_alive()]
+            self._bash_threads.append(thread)
+        thread.start()
+        return True
+
     def _expanded(self, cid: Any, command: str, message: str) -> str | None:
         """The text ``message`` admits (DE44m), or ``None`` once a refusal
-        is answered; a resend of a committed request is answered with its
-        submission whatever its text."""
+        or an ``input`` hook's handling (DE44v) is answered; a resend of a
+        committed request is answered with its submission whatever its
+        text."""
         if self._expand is None:
             return message
         text, refused = self._expand(message)
-        if refused is None:
+        if refused is None and text is not None:
             return text
         if self._request_known(cid):
             return message
-        self._respond_error(cid, command, refused)
+        if refused is None:
+            self._respond(cid, command, {"disposition": "handled"})
+        else:
+            self._respond_error(cid, command, refused)
         return None
 
     def _request_known(self, cid: Any) -> bool:

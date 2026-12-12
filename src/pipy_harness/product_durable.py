@@ -111,6 +111,7 @@ from pipy_harness.product_api import ProductSession
 if TYPE_CHECKING:
     from pipy_harness.native.resource_loading import RuntimeResourceOptions
     from pipy_harness.native.resources import WorkspaceResources
+    from pipy_harness.ordinary_hooks import OrdinaryHooks
 
 _CREATE = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
 _OPEN = "a durable store always opens durably"
@@ -307,26 +308,32 @@ def expand_prompt(
     commands: frozenset[str],
     suffix: str,
     diagnostic: Callable[[str], None] | None = None,
-) -> str:
+    hooks: OrdinaryHooks | None = None,
+) -> str | None:
     """The text an ordinary prompt admits (DE44m), as Pi's ``prompt`` and the
-    ordinary automation modes resolve it (``dispatch_prompt``): a ``/name``
-    naming an extension command (``commands``) refuses ``commands`` (the
-    durable host runs none); a skill command, prompt template or custom
-    command is expanded and its expansion is the input (the ordinary
-    resource turn stores it as the user message); every other text, an
-    unknown ``/name`` included, is the input as it stands, after the
-    ``file_references`` check. A resource's message goes to ``diagnostic``."""
+    ordinary automation modes resolve it (``dispatch_prompt``), ``None`` when
+    it admits nothing. A ``/name`` naming an extension command runs it
+    (DE44v, ``hooks``; its failure goes to ``diagnostic`` as the ordinary
+    prompt mode reports it) and admits nothing; one ``hooks`` does not run
+    (``/mcp``) refuses ``commands``. Then the ``input`` hooks see the text:
+    one may change it or handle it (nothing is admitted). A skill command,
+    prompt template or custom command in their text is expanded and its
+    expansion is the input (the ordinary resource turn stores it as the
+    user message); every other text, an unknown ``/name`` included, is the
+    input as it stands, after the ``file_references`` check. A resource's
+    message goes to ``diagnostic``."""
     from pipy_harness.native.resources import dispatch_resource_command
 
+    if content.startswith("/") and _command(
+        content, commands, suffix, diagnostic, hooks
+    ):
+        return None
+    if hooks is not None:
+        hooked = hooks.input(content)
+        if hooked is None:
+            return None
+        content = hooked
     if content.startswith("/"):
-        # The extension dispatcher's split: the name ends at the first space.
-        name = content[1:].partition(" ")[0]
-        if name in commands:
-            raise DurableOrdinaryUnsupported(
-                "commands",
-                "send the text without the extension command (extension "
-                "commands are not run by a durable session), " + suffix,
-            )
         resource = dispatch_resource_command(content, resources, prompt=True)
         if resource is not None:
             if resource.message and diagnostic is not None:
@@ -335,6 +342,31 @@ def expand_prompt(
                 return resource.provider_text or ""
     refuse_unbound_text(content, suffix)
     return content
+
+
+def _command(
+    content: str,
+    commands: frozenset[str],
+    suffix: str,
+    diagnostic: Callable[[str], None] | None,
+    hooks: OrdinaryHooks | None,
+) -> bool:
+    """Whether ``content`` ran an extension command (DE44v); a command
+    ``hooks`` does not run (``/mcp``) refuses ``commands``."""
+    if hooks is not None and hooks.command(content) is not None:
+        report = hooks.run_command(content).report()
+        if report is not None and diagnostic is not None:
+            diagnostic(report)
+        return True
+    # The extension dispatcher's split: the name ends at the first space.
+    name = content[1:].partition(" ")[0]
+    if name in commands:
+        raise DurableOrdinaryUnsupported(
+            "commands",
+            f"send the text without the command (/{name} is not run by a "
+            "durable session), " + suffix,
+        )
+    return False
 
 
 class _PromptOnly:
@@ -517,7 +549,7 @@ class DurableBackedProductSession(ProductSession):
         *,
         tools: Mapping[str, ToolRegistration] | None,
         catalog: OrdinaryCatalog | None = None,
-        expand: Callable[[str], str] | None = None,
+        expand: Callable[[str], str | None] | None = None,
         start: OrdinaryStart | None = None,
     ) -> None:
         # The lifetime is the durable product's; no native lifetime is built.
@@ -626,9 +658,11 @@ class DurableBackedProductSession(ProductSession):
         """Admit ``content`` and drive the product until it settles.
 
         The text is read as Pi's SDK ``prompt`` reads it (``expand_prompt``,
-        DE44m): an extension command refuses, a skill command, prompt
-        template or custom command is expanded; a file reference refuses.
-        An error closes the lifetime, as in the ordinary facade.
+        DE44m, DE44v): an extension command runs and admits nothing, the
+        ``input`` hooks may change or handle the text, a skill command,
+        prompt template or custom command is expanded; a file reference
+        refuses. Without an input the last result is returned unchanged. An
+        error closes the lifetime, as in the ordinary facade.
         """
         with self._entry():
             if self._closed:
@@ -637,10 +671,12 @@ class DurableBackedProductSession(ProductSession):
                 raise TypeError("content must be a str")
             if not content.strip():
                 raise ValueError("content must be nonempty")
-            content = self._expand(content)
+            admitted = self._expand(content)
+            if admitted is None:
+                return self._last
             self._settle_abort()
             try:
-                completed = self._drive(content)
+                completed = self._drive(admitted)
                 if self._projection is not None:
                     self._project(self._projection, completed)
                 self._last = self._snapshot_of(completed)
@@ -841,12 +877,14 @@ class OrdinaryStart:
     tool_budget: int | None
     resources: WorkspaceResources
     commands: frozenset[str]
+    # The bound ``input`` hooks and extension commands (DE44v).
+    hooks: OrdinaryHooks | None = None
 
     def expander(
         self, suffix: str, diagnostic: Callable[[str], None] | None = None
-    ) -> Callable[[str], str]:
+    ) -> Callable[[str], str | None]:
         return lambda text: expand_prompt(
-            text, self.resources, self.commands, suffix, diagnostic
+            text, self.resources, self.commands, suffix, diagnostic, self.hooks
         )
 
     def apply(self, configure: Callable[..., object]) -> None:
@@ -886,6 +924,7 @@ def ordinary_start(
         tool_budget,
         ordinary_resources(workspace, settings, resources),
         catalog.command_names(),
+        catalog.hooks,
     )
 
 

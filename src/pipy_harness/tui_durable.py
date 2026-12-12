@@ -132,12 +132,15 @@ def _refuse_terminal_flags(args: Any) -> None:
 
 
 def _refuse_initial(
-    text: str, resource: Callable[[str], tuple[str | None, str | None, bool] | None]
+    text: str,
+    resource: Callable[[str], tuple[str | None, str | None, bool] | None],
+    command: Callable[[str], str | None] = lambda _text: None,
 ) -> None:
     """The positional prompt is dispatched as a typed line, which strips
     it to recognise commands and ``!`` lines: refuse those the durable
-    session does not run (a ``/`` line that names no skill, template or
-    custom command) and file references, before any store exists."""
+    session does not run (a ``/`` line that names no extension command,
+    skill, template or custom command) and file references, before any
+    store exists."""
     stripped = text.strip()
     if stripped.startswith("!"):
         raise _refuse(
@@ -146,6 +149,8 @@ def _refuse_initial(
             "the durable session)",
         )
     if stripped.startswith("/"):
+        if command(stripped) is not None:
+            return
         found = resource(text)
         if found is not None and found[2]:
             return
@@ -155,9 +160,9 @@ def _refuse_initial(
             return
         raise _refuse(
             "commands",
-            "send the text without a leading '/' (only skill, prompt-template "
-            "and custom commands, /compact, /tree and the session commands run "
-            "in the durable session)",
+            "send the text without a leading '/' (only extension, skill, "
+            "prompt-template and custom commands, /compact, /tree and the "
+            "session commands run in the durable session)",
         )
     refuse_unbound_text(stripped, _NEXT)
     refuse_unbound_text(text, _NEXT)
@@ -454,7 +459,12 @@ def _binding(
         )
         resource = _resource_line(start.resources)
         if initial is not None:
-            _refuse_initial(initial, resource)
+            hooks = start.hooks
+            _refuse_initial(
+                initial,
+                resource,
+                (lambda _t: None) if hooks is None else hooks.command,
+            )
     except BaseException:
         catalog.close()
         raise
@@ -525,6 +535,7 @@ def _binding(
         resource=resource,
         start=start,
         settings=settings,
+        hooks=start.hooks,
     ), catalog
 
 

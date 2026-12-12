@@ -369,10 +369,11 @@ def _open(
     trusted: tuple[SettingsManager, ExtensionActivationBatch | None],
     observer: Any,
     prompt: str,
-) -> tuple[DurableBackedProductSession, str]:
+) -> tuple[DurableBackedProductSession, str | None]:
     """The session and the input the prompt admits (DE44m: expanded, and
-    refused by name, before any session write), under the settings and
-    the ``project_trust`` decision's batch :func:`_settings` resolved."""
+    refused by name, before any session write; DE44v: ``None`` when an
+    extension command or an ``input`` hook handled it), under the settings
+    and the ``project_trust`` decision's batch :func:`_settings` resolved."""
     from pipy_harness.durable_sync_api import create_memory_sync_session
     from pipy_harness.ordinary_catalog import cli_catalog
     from pipy_harness.product_durable import as_given, open_store
@@ -528,7 +529,7 @@ def _run(args: Any, app_mode: str, selection: Selection, prompt: str) -> int:
 
             writer = JsonlWriter(sys.stdout.buffer)
             events = _JsonEvents(writer)
-        session, prompt = _open(
+        session, admitted = _open(
             args, selection, profile, (settings, pending), events, prompt
         )
     except HistoryNotProjectable:
@@ -545,7 +546,7 @@ def _run(args: Any, app_mode: str, selection: Selection, prompt: str) -> int:
         release(pending)
     try:
         with session:
-            result = _submit(session, prompt, selection, writer, events)
+            result = _submit(session, admitted, selection, writer, events)
     except DurableProductError as error:
         return _unavailable(error)
     except RuntimeError as error:
@@ -565,13 +566,17 @@ def _run(args: Any, app_mode: str, selection: Selection, prompt: str) -> int:
 
 def _submit(
     session: DurableBackedProductSession,
-    prompt: str,
+    prompt: str | None,
     selection: Selection,
     writer: Any,
     events: _JsonEvents | None,
-) -> CodingSessionResultSnapshot:
+) -> CodingSessionResultSnapshot | None:
     if writer is not None:
         writer.write_line(_header(selection))
+    if prompt is None:
+        # Handled before admission (DE44v): no run, as in the ordinary
+        # prompt mode, which writes the header and nothing else.
+        return None
     try:
         return session.submit(prompt)
     finally:
@@ -584,7 +589,9 @@ def _unavailable(error: DurableProductError) -> int:
     return 1
 
 
-def _report(result: CodingSessionResultSnapshot, app_mode: str) -> int:
+def _report(result: CodingSessionResultSnapshot | None, app_mode: str) -> int:
+    if result is None:
+        return 0
     failure = result.provider_failure
     if failure is not None:
         print(

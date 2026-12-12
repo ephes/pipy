@@ -406,14 +406,17 @@ def _command_extension(tmp_path):
     )
 
 
-def test_an_extension_command_refuses_before_any_file(
+def test_an_extension_command_runs_and_admits_nothing(
     tmp_path, workspace, monkeypatch, wire
 ):
+    """DE44v: the command runs as in the ordinary prompt mode (it refused
+    ``commands`` under DE44m); no input is admitted
+    (test_ordinary_extension_hooks.py)."""
     monkeypatch.setenv(ENV, "1")
     _command_extension(tmp_path)
     code, streams = run(monkeypatch, workspace, "-p", "--no-tools", "/hello there")
-    assert code == 2 and "commands is not supported" in streams.stderr
-    assert session_files(tmp_path) == [] and wire.calls == []
+    assert (code, streams.stdout) == (0, ""), streams.stderr
+    assert wire.calls == []
 
 
 def test_file_references_still_refuse(tmp_path, workspace, monkeypatch, wire):
@@ -665,7 +668,9 @@ def test_the_terminal_expands_typed_resource_commands(tmp_path, workspace):
             self.sent, self.notices = [], []
             self._outer_sessions = True
             self._binding = type(
-                "B", (), {"resource": staticmethod(resolve), "settings": None}
+                "B",
+                (),
+                {"resource": staticmethod(resolve), "settings": None, "hooks": None},
             )()
             self._transcript = type(
                 "T", (), {"add_notice": lambda _s, text: self.notices.append(text)}
@@ -673,7 +678,9 @@ def test_the_terminal_expands_typed_resource_commands(tmp_path, workspace):
 
         command_line = durable_tui.DurableTerminalSession.command_line
 
-        def prompt(self, text, *, expanded=False):
+        _extension_command = durable_tui.DurableTerminalSession._extension_command
+
+        def prompt(self, text, *, expanded=False, hooked=False):
             self.sent.append((text, expanded))
 
         def notice(self, text):
@@ -738,6 +745,9 @@ def test_the_terminal_stores_its_start_and_takes_its_flags(
     assert stops(store) == {"budget": 4, "malformed": 3}
     _command_extension(tmp_path)
     code, streams = run(monkeypatch, workspace, "-c", "--no-tools", "/hello", tty=True)
+    assert code == 0, streams.stderr
+    assert driven[-1][0].hooks.command("/hello") == "hello"
+    code, streams = run(monkeypatch, workspace, "-c", "--no-tools", "/nope", tty=True)
     assert code == 2 and "commands is not supported" in streams.stderr
 
 

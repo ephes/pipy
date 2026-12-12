@@ -303,11 +303,13 @@ ordinary tool stops), `codemode` (under `codemode.mode:
 `reaching_tools` (an extension tool that reaches other tools),
 `deferred_tools` (a selection that names a deferred tool),
 `extension_hooks` (an activated extension that
-registers hooks), `mcp_resources` (MCP resource tools the selection
+registers hooks for an event other than `tool_call`, `tool_result` and
+`input`, which run since DE44v: [ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v)), `mcp_resources` (MCP resource tools the selection
 declares, `tool_search` can load or code-mode scripts can call),
 `provider` (no catalog model, or the fake provider), a
-prompt that names an extension command (`commands`) or holds an
-`@path`/`@image:` reference (`file_references`).
+prompt that names `/mcp` (`commands`; an activated extension's command
+runs since DE44v) or holds an `@path`/`@image:` reference
+(`file_references`).
 
 Settings and resources (DE44m) resolve as in the ordinary run. Each run
 composes its start: the system prompt from `--system-prompt`,

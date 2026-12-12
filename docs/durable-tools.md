@@ -908,8 +908,9 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   leaves out of the message it stores.
 - **Refused by name before any write:** code mode under `codemode.mode`
   `"only"` (`codemode`), an activated
-  extension that registers hooks (`extension_hooks`; the durable routes
-  take only tools from extensions), MCP resource tools the selection
+  extension that registers hooks for an event the durable routes do not
+  run (`extension_hooks`; `tool_call`, `tool_result` and `input` hooks run
+  since DE44v, see [ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v)), MCP resource tools the selection
   declares or `tool_search` can load (`mcp_resources`; exclude
   `list_mcp_resources`, `list_mcp_resource_templates` and
   `read_mcp_resource`; a built-in, caller or extension tool of that name
@@ -921,9 +922,9 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   ordinary session declares from the start (`deferred_tools`), an unknown extension flag (status
   2, as the ordinary command), and in the SDK `tool_search=True` and
   `codemode` (`settings` is bound since DE44m).
-- **Limits.** Extension commands stay refused (`commands`; skill and
-  prompt-template commands expand since DE44m); extension providers, renderers and messages are
-  not bound. A session bound with extension or MCP tools forks and clones
+- **Limits.** Extension commands run since DE44v (`/mcp` still refuses
+  `commands`; skill and prompt-template commands expand since DE44m);
+  extension providers, renderers and messages are not bound. A session bound with extension or MCP tools forks and clones
   with its prompt-section rows since DE44q; a startup `--fork` of a branch
   that carries system messages (from a JSONL tree or a store that copied
   one) refuses `not_supported` when the child would bind an agent

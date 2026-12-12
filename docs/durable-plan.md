@@ -408,6 +408,11 @@ terminal's UI, the same saved decision, the untrusted warning and
 `/trust`), and every ordinary durable route activates the global
 extensions once, finalizing the `project_trust` decision's batch.
 [Project trust](durable-tui.md#project-trust-de44u)
+DE44v: the ordinary durable routes run extensions' `tool_call`,
+`tool_result` and `input` hooks (kept by the intent, the receipt and the
+admission; rerun on recovery only before that commit, as Pi durable) and
+their commands; hooks for other events refuse `extension_hooks` by name.
+[Ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

@@ -266,6 +266,73 @@ continuation is committed they are not asked again for that answer.
 Bounding continuation loops is the extension's job, as in Pi.
 [Work order](specs/2026-12-02-durable-de25-slices.md#de25c2-acceptance)
 
+## Ordinary extension hooks and commands (DE44v)
+
+The ordinary routes under the durable policy (`pipy -p`, `--mode json`,
+`--mode rpc`, the terminal and the ordinary SDK) run part of what an
+ordinary extension registers with `api.on(...)` and
+`api.register_command(...)`, with the ordinary meaning. Code:
+`src/pipy_harness/ordinary_hooks.py`.
+[Work order](specs/2026-12-09-durable-de44-slices.md)
+
+| Ordinary part | Runs on the durable route as | Kept by |
+| --- | --- | --- |
+| `tool_call` hooks | the `beforeTool` hook of a `pipy.hooks` registry extension: after the arguments are validated, before the intent commits; `event.input` changed in place replaces the arguments, a `ToolBlock` blocks the call, a raising hook blocks it (`extension tool_call hook error`) | the call's intent (the arguments) or its blocked result |
+| `tool_result` hooks | its `afterTool` hook, on a result the tool returned or an abort wrote; a `ToolResultTransform` replaces the result | the receipt, the result entry and every later request |
+| `input` hooks | at the prompt boundary, after an extension command and before skill or template expansion; `InputTransform` replaces the text, `InputHandled` admits nothing | the admitted input |
+| extension commands | a prompt `/name args` runs the command before the `input` hooks (Pi `prompt`): no run, nothing stored | nothing (the command writes nothing) |
+
+Each route keeps its ordinary answer to a prompt that admits nothing:
+print writes nothing to stdout and exits 0, JSON writes only the session
+header, RPC answers `{"disposition": "handled"}` (a failed command writes
+Pi's `extension_error` line first; `steer` and `follow_up` naming a command
+answer `Extension command "/<name>" cannot be queued. …`), the SDK's
+`submit` returns the last result unchanged and the terminal sends nothing
+(a typed command that fails shows `pipy: extension command /<name> failed
+(<error type>)`). In print and JSON a failed command writes
+`Extension error (command:<name>): <error>` on stderr. A prompt-mode
+command or `input` hook runs before the store is opened, so a handled
+first prompt still creates the session (an empty store), as the ordinary
+print still writes its session file.
+
+**Replay (decision).** A hook's result is not stored on its own: it is
+kept by the commit that consumes it, as Pi durable 1.5.0 `HookRunner`
+does. A crash before that commit (the intent for `tool_call`, the receipt
+for `tool_result`) runs the hooks of that boundary again when the run is
+recovered; after it the stored arguments or result are replayed and the
+hooks do not run again for them, so a recovered request is the request
+the crashed writer would have sent. `input` hooks run before the
+admission commits, so a crash before it leaves no input to recover; the
+prompt is sent again and the hooks see it again, as in the ordinary loop.
+Recording each result in a separate commit would add a write per hook
+and still leave the window between the hook and that write; ordinary
+hooks have no memo (`HookApi`) to deduplicate an effect, so an effect a
+hook causes outside the session can happen twice after a crash in that
+window. A hook with such an effect deduplicates it itself.
+
+**Differences, documented.** The hooks and commands get the context a
+durable route gives extension tools (DE44l): the workspace, the extension
+flags, the project trust, no UI (`ctx.has_ui` is false, also in the
+terminal; a dialog returns its no-UI answer) and `ctx.ui.notify` on the
+route's notice line (stderr, the terminal's transcript). A blocked call's
+result reads `Tool call blocked: <reason>` (Pi durable's text) where the
+ordinary loop writes `blocked by extension: <reason>`, and a `ToolBlock`
+with `terminate=True` does not end the run. A command's session controls
+(`ctx.append_entry`, `set_session_name`, `send_message`, `complete`,
+`set_model`, `set_active_tools`, ...) raise `ExtensionCapabilityError`,
+reported as the command's failure; messages it queues with
+`send_user_message`/`send_message` are dropped with a notice. `/mcp` is
+not an activated extension's command and still refuses `commands`.
+
+**Refused by name.** A hook for any other event (`session_start`,
+`session_shutdown`, `agent_start`, `agent_end`, `agent_settled`,
+`turn_start`, `turn_end`, `mcp_servers_change`, `before_agent_start`,
+`before_provider_request`, `before_provider_headers`, `user_bash`,
+`session_before_switch`, `session_before_fork`, `session_before_compact`,
+`session_before_tree`) refuses `extension_hooks` before any store write;
+the message names the events. The explicit hosts (`pipy durable start`,
+`tui`, `rpc`) take only tools from extensions, as before.
+
 ## Trust
 
 Hooks are trusted extension code that runs in the harness process. Native
