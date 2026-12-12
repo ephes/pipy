@@ -251,6 +251,14 @@ declared), and extension tools report usage.
 Ten of the sixteen rows now hold; six stay open (overlapping parallel tools,
 nested-call usage, the pending live path and DE45h's evidence). DE38b4
 closes P23's nested-call usage gap, so eleven hold and five stay open.
+DE45d audited P27, P28 and P33–P40 against the pin: nine Pi phases and
+the environment trace pass, and all ten rows hold with declared
+differences. The `wasi-journal` cuts recover in fresh writer and reader
+processes with the real guest, each tool once, and record Pi's codemode
+replay telemetry. Planted synthetic secret, prompt and output sentinels
+stay out of reports, telemetry, workflow files, the store's credential
+bytes and the committed evidence. The store, spill and staging files stay
+owner-only.
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md)
 DE45a2 recorded same-host baselines on the pre-switch build for the budget
 cells without an absolute ceiling (DE27f write tail, DE28f publication,

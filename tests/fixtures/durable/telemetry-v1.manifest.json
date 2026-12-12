@@ -53,7 +53,7 @@
     "tests/durable/telemetry_comparison_native.py": "aff918dd593790671b547e650072cb1cfe91ce10c49927c2ea95408f04bf518f",
     "tests/durable/test_telemetry_comparison.py": "9f07c0e7735e33d6742db7d6775fba46cfc87f0fd97b9630483a3a004d39d40e",
     "tests/durable/test_telemetry_phase.py": "618e5c671871045581af9d50c38057f2339c269f4099573828bfa166f71dd047",
-    "tests/fixtures/durable/telemetry-v1.declared.json": "adf31a5f8b54d8fec301f5fd058307d86c6a9648b3d614c48e89ea145133f6c8",
+    "tests/fixtures/durable/telemetry-v1.declared.json": "9872b5b96911b7fe85f6d2404eb3c36f236e3b8171231eab6b621f09afad3635",
     "tests/fixtures/durable/telemetry-v1.expected.json": "c3d07e44cbc5722aaa37b071c6fb4123ee20c6f4cb8be2c17141e6dc76614f90"
   }
 }

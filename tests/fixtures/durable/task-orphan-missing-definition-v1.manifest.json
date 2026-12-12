@@ -3,10 +3,10 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "94dfceefbbf3de25f35529d7b8d37f8941a94a8fbb5f516d26b4bd5f891ec169"
+    "definition_publication": "d9dab49d27838af62b3b2ca802b843d680ef67e828a0c0a739ea1c7d4c1f80a1"
   },
   "closure": {
-    "CHANGELOG.md": "42bfb50944ccbe28c069a3218f27dca04e9580a02e1527deb2e8a5fdd6882dda",
+    "CHANGELOG.md": "207d81e4e98172e31ff05ce289ead3d641031f180f0ad3b74bcad1042b156b09",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -16,7 +16,7 @@
     "docs/durable-headless.md": "ee39b22985a373ccb0006acbe77a8f0eadff305efee520ae9563fb632ae44f4a",
     "docs/durable-inspection.md": "8326e239f64c7708ca323c7314b789f820a48ce9b8d91d6d72b894c1f868bd77",
     "docs/durable-product-session.md": "5527d17f8f788ed587390cfd10abea22ffe77fa2c405d4cf13ac2d7080a3fea8",
-    "docs/durable-reference.md": "9ad471e3c177989ed2faa4b1f9e82f2b088daa271768c82e36a16746006655ff",
+    "docs/durable-reference.md": "01c4ee3b03ff3d128b16ecd0d9d60b5680f1ed1d8f581902bce3deaa2edd25e7",
     "docs/durable-restart-parking.md": "7a18102f2f39b9c5f74c4a66f4d76f59b4e03441525672c01efe5dc051f3a511",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",

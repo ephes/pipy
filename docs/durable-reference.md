@@ -2658,6 +2658,70 @@ recovery with a fresh reader's reopen. `test_de45c_fork_usage.py` replays
 Pi's fork-usage observations natively. `test_de45c_receipt.py` checks the
 receipt against `parity-inventory-v1.json` and the repository.
 
+## DE45d audit receipt
+
+`tests/fixtures/durable/de45d-receipt-v1.json` is the DE45d receipt for
+P27, P28 and P33–P40, in the shape of the DE45c receipt above. A row ends
+as `holds`, `holds-with-declared-differences` or `fails` with a named
+limit and owner. The receipt adds:
+
+- the preregistered `wasi-journal` cut points with what each observed;
+- the privacy matrix: the four inspections (DB/WAL, attachments, spill,
+  staging permissions) and the twelve sentinel/target pairs (secret, prompt
+  and output against reports, telemetry, workflow events and evidence
+  artifacts), each with its tests.
+
+The [DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45d-environment-tool-search-code-mode-view-and-telemetry-receipt)
+summarizes it.
+
+To repeat the Pi side, put Node v26.13.0 first on `PATH` and run each phase
+into a fresh directory under one fresh parent:
+
+```sh
+scratch="$(mktemp -d /tmp/pipy-de45d.XXXXXX)"; s="$scratch/runs"; mkdir -m 700 "$s"
+pi=/Users/jochen/src/pi-mono
+uv run python scripts/durable_pi_comparison.py acceptance --pi-source "$pi" --output "$s/parent"
+uv run python scripts/durable_pi_comparison.py reference --pi-source "$pi" --output "$s/reference"
+uv run python scripts/durable_pi_comparison.py compare \
+  tests/fixtures/durable/env-conformance-v1.json "$s/reference/env-conformance-v1/trace.json"
+for p in completed reporting; do
+  uv run python "scripts/durable_${p}_comparison.py" run --acceptance "$s/parent" --output "$s/$p"
+done
+uv run python scripts/durable_env_line_scan_comparison.py --pi-source "$pi" --output "$s/env_line_scan"
+for p in env_conformance coding_tools tool_search codemode_output codemode_models telemetry; do
+  uv run python "scripts/durable_${p}_comparison.py" --reference "$s/reference" --output "$s/$p"
+done
+uv run python scripts/durable_parity_inventory.py check --pi-source "$pi"
+```
+
+The completed and reporting runs are attested again with their module's
+`attest()` in fresh processes, as above.
+
+The native side is ordinary pytest over the receipt's modules. The new tests
+are:
+
+```sh
+uv run pytest -q tests/durable/test_de45d_wasi_journal_cuts.py \
+  tests/durable/test_de45d_privacy_sentinels.py \
+  tests/durable/test_de45d_codemode_describe.py tests/durable/test_de45d_receipt.py
+```
+
+- `test_de45d_wasi_journal_cuts.py` needs the installed code mode runtime.
+  It kills a code mode writer on SQLite at each `wasi-journal` point (the
+  child signals, the parent sends SIGKILL). Two fresh readers compare the
+  cut state. A fresh writer recovers, and a fresh reader compares what it
+  stored. Both must equal an uninterrupted run, each tool once, and the
+  test records the `pi.durable.replay` events.
+- `test_de45d_privacy_sentinels.py` plants synthetic secret, prompt and
+  output strings in a headless CLI run and in a product turn. It checks the
+  file modes, the store bytes in raw, hex and base64 form, the reports,
+  every other file, a spill file and the committed evidence.
+- `test_de45d_codemode_describe.py` ports the two remaining
+  `codemode-describe.test.ts` cases.
+- `test_de45d_receipt.py` checks the receipt against
+  `parity-inventory-v1.json` and the repository.
+
+
 ## Portable JSONL conformance and ownership (DE40c)
 
 The Storage contract runs against Memory, SQLite and JSONL, with additional
@@ -2756,7 +2820,8 @@ case's steps natively (`tests/durable/telemetry_comparison_native.py`) on
 Memory and SQLite (Pi's tests run on the storage they open, MemoryStorage)
 and requires exactly the per-case difference of
 `telemetry-v1.declared.json`, both sides' values pinned and each named;
-one case is equal, Pi's codemode journal case waits for DE36. The
+one case is equal, and Pi's codemode journal case is observed natively
+by `tests/durable/test_de45d_wasi_journal_cuts.py` (DE45d). The
 capture ran on Node 26.13.0 from the official
 `node-v26.13.0-darwin-arm64.tar.gz`, first on `PATH`. The differences are
 listed in [durable telemetry](durable-telemetry.md#differences-from-pi);

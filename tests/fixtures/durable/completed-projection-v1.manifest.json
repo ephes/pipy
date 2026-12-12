@@ -3,16 +3,16 @@
   "phase": "completed-projection-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "tools": "d8ec47a037dc9f8b01780c579c1ca92c4a9047312a50f09638e96a43c514ea4e"
+    "tools": "49029fb44ce08df75ac968a2053b7550d2d2e6468aec6ef5059896a19082954e"
   },
   "closure": {
-    "CHANGELOG.md": "42bfb50944ccbe28c069a3218f27dca04e9580a02e1527deb2e8a5fdd6882dda",
+    "CHANGELOG.md": "207d81e4e98172e31ff05ce289ead3d641031f180f0ad3b74bcad1042b156b09",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-canonical-codec.md": "7e016596798068ea59717bf64c4a90da4ec97272f6ec3888edb1f523ea163353",
     "docs/durable-completed-projection.md": "2bc1e77ec2aa197a28596aa22771983e85e38512c873ec98394e1c4db4d1eb85",
     "docs/durable-generation.md": "65990bfb02cf3d453fb10eb72657177822bc3ed9b0f3ed3bb50794a403ed4c8b",
-    "docs/durable-reference.md": "9ad471e3c177989ed2faa4b1f9e82f2b088daa271768c82e36a16746006655ff",
+    "docs/durable-reference.md": "01c4ee3b03ff3d128b16ecd0d9d60b5680f1ed1d8f581902bce3deaa2edd25e7",
     "docs/durable-restart-parking.md": "7a18102f2f39b9c5f74c4a66f4d76f59b4e03441525672c01efe5dc051f3a511",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
