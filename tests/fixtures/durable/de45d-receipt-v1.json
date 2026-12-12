@@ -1,0 +1,1872 @@
+{
+ "schema_version": 1,
+ "slice": "DE45d",
+ "pin": {
+  "package": {
+   "name": "@earendil-works/pi-durable",
+   "version": "1.5.0"
+  },
+  "commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
+  "tree": "b7734e15f2c1a10846284f77034a2214746a4da6"
+ },
+ "base_revision": "6548526f6c8feb458933e6d149b834c8e67f94dc",
+ "tested_tree": "base_revision (main 49a6e94c + the DE44n merge + DE38c2) plus this change; the integration SHA is recorded by DE45h",
+ "runtime": {
+  "node": "v26.13.0",
+  "node_tarball_sha256": "d38bd5e5a2ddce6bbb5ce45e46e208337da4d51fffe611e567fd32073d6439f6",
+  "npm": "11.20.0",
+  "python": "3.15.2",
+  "sqlite": "3.53.1",
+  "platform": "macOS 27.2.1 arm64 (studio)"
+ },
+ "pi_chain": {
+  "date": "2026-12-12",
+  "phases": [
+   "codemode-models-v1",
+   "codemode-output-v1",
+   "coding-tools-v1",
+   "completed-projection-b-v1",
+   "env-conformance-suite-v1",
+   "env-line-scan-v1",
+   "retained-tool-reporting-v1",
+   "telemetry-v1",
+   "tool-search-v1"
+  ],
+  "reference_traces": [
+   "env-conformance-v1"
+  ],
+  "run": "a fresh acceptance and reference on the clean base revision, the env-conformance-v1 trace compare (TRACE EQUAL), then the completed, reporting, env line scan, env conformance, coding tools, tool search, codemode output, codemode models and telemetry phases: every one PASS (exit 0); durable_parity_inventory.py check --pi-source OK",
+  "attested_in_fresh_process": [
+   "completed-projection-b-v1",
+   "retained-tool-reporting-v1"
+  ],
+  "inventory_pin_check": "OK"
+ },
+ "findings": [],
+ "cuts": [
+  {
+   "id": "wasi-journal",
+   "point": "issue",
+   "backends": [
+    "sqlite"
+   ],
+   "tests": [
+    "test_de45d_wasi_journal_cuts::test_a_wasi_journal_cut_recovers_in_fresh_processes",
+    "test_durable_codemode_tool::test_a_sigkill_before_the_outcome_resumes_on_reopen",
+    "test_de38b5_model_children::test_a_sigkill_between_admission_and_settlement_runs_the_child_once"
+   ],
+   "observed": "Killed after the first call's key was admitted, before its tool ran: two fresh readers read the same running task and key c1 and no tool run; a fresh writer runs c1 and c2 once each and stores the uninterrupted outcome, a fresh reader reads it again; no replay event (no stored result)."
+  },
+  {
+   "id": "wasi-journal",
+   "point": "delivery",
+   "backends": [
+    "sqlite"
+   ],
+   "tests": [
+    "test_de45d_wasi_journal_cuts::test_a_wasi_journal_cut_recovers_in_fresh_processes",
+    "test_durable_codemode_tool::test_a_sigkill_after_the_last_journal_commit_replays_to_the_outcome",
+    "test_durable_codemode_replay::test_a_replay_delivers_in_journal_order_not_call_order"
+   ],
+   "observed": "Killed after the first result's journal commit, before its delivery: the rerun answers it from the journal by reattaching its key (pi.durable.replay, tool.name echo), runs only c2, and stores the uninterrupted outcome; reordered completions replay in recorded journal order (in-process, the guest's calls run in turn)."
+  },
+  {
+   "id": "wasi-journal",
+   "point": "ack",
+   "backends": [
+    "sqlite"
+   ],
+   "tests": [
+    "test_de45d_wasi_journal_cuts::test_a_wasi_journal_cut_recovers_in_fresh_processes",
+    "test_codemode_replay_stress::test_sigkills_at_seeded_points_end_with_the_uninterrupted_output"
+   ],
+   "observed": "Killed after the delivery, before its acknowledgement (the count of calls issued after it) was committed: a lost ack; the rerun records the missing count, replays c1 without a second run and goes live for c2."
+  },
+  {
+   "id": "wasi-journal",
+   "point": "release",
+   "backends": [
+    "sqlite"
+   ],
+   "tests": [
+    "test_de45d_wasi_journal_cuts::test_a_wasi_journal_cut_recovers_in_fresh_processes",
+    "test_durable_codemode_release::test_a_rerun_releases_reattaches_the_held_call_and_goes_live"
+   ],
+   "observed": "Killed after a lost ack, then the rerun killed at its first launch after the historical gate released it: a third writer replays c1, launches c2 once and stores the uninterrupted outcome; no new effect before the gate (one run per key)."
+  },
+  {
+   "id": "wasi-journal",
+   "point": "successful store/result",
+   "backends": [
+    "sqlite"
+   ],
+   "tests": [
+    "test_de45d_wasi_journal_cuts::test_a_wasi_journal_cut_recovers_in_fresh_processes",
+    "test_durable_codemode_tool::test_a_sigkill_after_the_outcome_returns_it_without_a_worker",
+    "test_durable_codemode_store::test_a_sigkill_around_the_receipt_applies_the_writes_once"
+   ],
+   "observed": "Killed after the outcome was stored: the writer returns the stored result without a worker or a replay; one store/result, each tool once; store writes apply once around the receipt."
+  }
+ ],
+ "privacy": {
+  "planted_sha256": {
+   "secret": "33a01b0ebc200196212c560c61b65b156b066aa0945eccf8fc70d17585fbd00f",
+   "prompt": "518e7dbe872086aea81b0d2c005a8cbb5a52d5e621afc2a2bec2c1dc4806d5a8",
+   "output": "37d4ece64d6ac279a2cd0942ee023df430b89e90759dfb92a80550ff3330842e"
+  },
+  "inspect": [
+   {
+    "item": "DB/WAL",
+    "tests": [
+     "test_de45d_privacy_sentinels::test_headless_cli_keeps_planted_sentinels_out_of_reports_and_files",
+     "test_de45d_privacy_sentinels::test_a_product_turn_keeps_its_attachment_inside_the_private_store",
+     "test_sqlite_ownership::test_create_then_open_keeps_every_file_owner_only"
+    ],
+    "observed": "Every store file (database, WAL, shared memory, lock) is 0600 in a 0700 directory; the credential is in no byte of them, raw, hex (the canonical string form) or base64, while the prompt and output are (positive control)."
+   },
+   {
+    "item": "attachments",
+    "tests": [
+     "test_de45d_privacy_sentinels::test_a_product_turn_keeps_its_attachment_inside_the_private_store",
+     "test_durable_codemode_output::test_images_are_saved_and_named_next_to_the_image"
+    ],
+    "observed": "A tool's image block is stored inside the private store and nowhere else under the isolated home, state, config and workspace; code mode's saved images go to the run's output directory."
+   },
+   {
+    "item": "spill",
+    "tests": [
+     "test_de45d_privacy_sentinels::test_a_spill_file_is_private"
+    ],
+    "observed": "A shell spill file is written in a fresh 0700 directory and is writable by its owner only (its read bits follow the umask, inside the private directory)."
+   },
+   {
+    "item": "staging permissions",
+    "tests": [
+     "test_legacy_staging::test_staging_ignores_the_umask",
+     "test_de45d_privacy_sentinels::test_headless_cli_keeps_planted_sentinels_out_of_reports_and_files"
+    ],
+    "observed": "The legacy import's staged copy and locks are 0600 whatever the umask; the store's directory stays 0700."
+   }
+  ],
+  "absent": [
+   {
+    "target": "reports",
+    "sentinel": "secret",
+    "tests": [
+     "test_de45d_privacy_sentinels::test_headless_cli_keeps_planted_sentinels_out_of_reports_and_files",
+     "test_de45d_privacy_sentinels::test_a_product_turn_keeps_its_attachment_inside_the_private_store",
+     "test_report_lines::test_a_line_names_the_fixed_fields_and_nothing_of_the_exception"
+    ],
+    "observed": "The report line of a failing extension section and the report values of a product turn hold none of the three; report values carry only a host's own exception, as Pi's do."
+   },
+   {
+    "target": "reports",
+    "sentinel": "prompt",
+    "tests": [
+     "test_de45d_privacy_sentinels::test_headless_cli_keeps_planted_sentinels_out_of_reports_and_files",
+     "test_de45d_privacy_sentinels::test_a_product_turn_keeps_its_attachment_inside_the_private_store",
+     "test_report_lines::test_a_line_names_the_fixed_fields_and_nothing_of_the_exception"
+    ],
+    "observed": "The report line of a failing extension section and the report values of a product turn hold none of the three; report values carry only a host's own exception, as Pi's do."
+   },
+   {
+    "target": "reports",
+    "sentinel": "output",
+    "tests": [
+     "test_de45d_privacy_sentinels::test_headless_cli_keeps_planted_sentinels_out_of_reports_and_files",
+     "test_de45d_privacy_sentinels::test_a_product_turn_keeps_its_attachment_inside_the_private_store",
+     "test_report_lines::test_a_line_names_the_fixed_fields_and_nothing_of_the_exception"
+    ],
+    "observed": "The report line of a failing extension section and the report values of a product turn hold none of the three; report values carry only a host's own exception, as Pi's do."
+   },
+   {
+    "target": "telemetry",
+    "sentinel": "secret",
+    "tests": [
+     "test_durable_telemetry_phase::test_no_sentinel_reaches_telemetry",
+     "test_durable_telemetry_lifetime::test_spans_never_see_the_work_value_or_exception"
+    ],
+    "observed": "Spans, events and measurements of a turn whose prompt, provider key, tool arguments and answer are the sentinel hold none of it, on Memory and SQLite after reopen (DE39)."
+   },
+   {
+    "target": "telemetry",
+    "sentinel": "prompt",
+    "tests": [
+     "test_durable_telemetry_phase::test_no_sentinel_reaches_telemetry",
+     "test_durable_telemetry_lifetime::test_spans_never_see_the_work_value_or_exception"
+    ],
+    "observed": "Spans, events and measurements of a turn whose prompt, provider key, tool arguments and answer are the sentinel hold none of it, on Memory and SQLite after reopen (DE39)."
+   },
+   {
+    "target": "telemetry",
+    "sentinel": "output",
+    "tests": [
+     "test_durable_telemetry_phase::test_no_sentinel_reaches_telemetry",
+     "test_durable_telemetry_lifetime::test_spans_never_see_the_work_value_or_exception"
+    ],
+    "observed": "Spans, events and measurements of a turn whose prompt, provider key, tool arguments and answer are the sentinel hold none of it, on Memory and SQLite after reopen (DE39)."
+   },
+   {
+    "target": "workflow events",
+    "sentinel": "secret",
+    "tests": [
+     "test_de45d_privacy_sentinels::test_headless_cli_keeps_planted_sentinels_out_of_reports_and_files",
+     "test_de45d_privacy_sentinels::test_a_product_turn_keeps_its_attachment_inside_the_private_store",
+     "test_adoption_rehearsal::test_fresh_store_handed_forward_through_every_ordinary_mode"
+    ],
+    "observed": "Durable code writes no pipy-session workflow event; no file under the isolated home, state (the workflow archive's root), config or workspace other than the private store holds a sentinel."
+   },
+   {
+    "target": "workflow events",
+    "sentinel": "prompt",
+    "tests": [
+     "test_de45d_privacy_sentinels::test_headless_cli_keeps_planted_sentinels_out_of_reports_and_files",
+     "test_de45d_privacy_sentinels::test_a_product_turn_keeps_its_attachment_inside_the_private_store",
+     "test_adoption_rehearsal::test_fresh_store_handed_forward_through_every_ordinary_mode"
+    ],
+    "observed": "Durable code writes no pipy-session workflow event; no file under the isolated home, state (the workflow archive's root), config or workspace other than the private store holds a sentinel."
+   },
+   {
+    "target": "workflow events",
+    "sentinel": "output",
+    "tests": [
+     "test_de45d_privacy_sentinels::test_headless_cli_keeps_planted_sentinels_out_of_reports_and_files",
+     "test_de45d_privacy_sentinels::test_a_product_turn_keeps_its_attachment_inside_the_private_store",
+     "test_adoption_rehearsal::test_fresh_store_handed_forward_through_every_ordinary_mode"
+    ],
+    "observed": "Durable code writes no pipy-session workflow event; no file under the isolated home, state (the workflow archive's root), config or workspace other than the private store holds a sentinel."
+   },
+   {
+    "target": "evidence artifacts",
+    "sentinel": "secret",
+    "tests": [
+     "test_de45d_privacy_sentinels::test_no_planted_sentinel_reaches_a_committed_evidence_artifact",
+     "test_de44g_live_receipt::test_content_free"
+    ],
+    "observed": "No committed receipt, manifest, inventory, coverage or baseline file holds any sentinel a durable test plants (static scan), and the live receipt is content-free."
+   },
+   {
+    "target": "evidence artifacts",
+    "sentinel": "prompt",
+    "tests": [
+     "test_de45d_privacy_sentinels::test_no_planted_sentinel_reaches_a_committed_evidence_artifact",
+     "test_de44g_live_receipt::test_content_free"
+    ],
+    "observed": "No committed receipt, manifest, inventory, coverage or baseline file holds any sentinel a durable test plants (static scan), and the live receipt is content-free."
+   },
+   {
+    "target": "evidence artifacts",
+    "sentinel": "output",
+    "tests": [
+     "test_de45d_privacy_sentinels::test_no_planted_sentinel_reaches_a_committed_evidence_artifact",
+     "test_de44g_live_receipt::test_content_free"
+    ],
+    "observed": "No committed receipt, manifest, inventory, coverage or baseline file holds any sentinel a durable test plants (static scan), and the live receipt is content-free."
+   }
+  ]
+ },
+ "rows": [
+  {
+   "id": "P27",
+   "pinned_cases": [
+    {
+     "path": "packages/durable/test/harness-deferred-progress.test.ts",
+     "sha256": "309d29bbbd9d087a08ced5e16349718d4186195fa7ad650ef7ac359a901bce4e"
+    },
+    {
+     "path": "packages/durable/test/session-deferred-commits.test.ts",
+     "sha256": "6acfc01b89d41643a872a35df74a2ece2f1b73e772894df308ecd00018a66fb4"
+    },
+    {
+     "path": "packages/durable/test/harness-tools.test.ts",
+     "sha256": "89d0a43dd115af1b1c7f61adb1cb350e285a3834656de7ec03efdc1c3fc01b5b"
+    }
+   ],
+   "pi_phases": [],
+   "reference_traces": [],
+   "native": [
+    {
+     "module": "test_deferred_progress_reopen",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_deferred_progress",
+     "backends": [
+      "memory",
+      "sqlite"
+     ]
+    },
+    {
+     "module": "test_session_deferred_commits",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_tool_live_modes",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_tui_running_tools",
+     "backends": [
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_tool_output_windows",
+     "backends": [
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    }
+   ],
+   "checks": [
+    {
+     "item": "held changes stored by a reader, at the deadline and at a clean close; a crash loses only the held change (U20, against the pinned deferred-progress-reopen capture)",
+     "tests": [
+      "test_deferred_progress_reopen::test_held_changes_are_stored_by_a_reader_and_the_deadline",
+      "test_deferred_progress_reopen::test_a_crash_loses_the_held_change_and_a_clean_close_stores_it",
+      "test_session_deferred_commits::test_deadline_stores_every_held_document_in_one_transaction",
+      "test_session_deferred_commits::test_stores_them_at_close"
+     ]
+    },
+    {
+     "item": "generation partials shown at once, throttled with one commit in flight, stored by a third-party reader",
+     "tests": [
+      "test_deferred_progress::test_partials_show_at_once_and_store_together_at_the_deadline",
+      "test_deferred_progress::test_partial_commits_are_throttled_with_one_in_flight",
+      "test_deferred_progress::test_a_third_party_reader_stores_the_held_partial_with_what_it_derived"
+     ]
+    },
+    {
+     "item": "exact recoverable window: a SIGKILL loses only the unstored partial or window, and the run settles once",
+     "tests": [
+      "test_deferred_progress::test_a_crash_keeps_only_the_stored_window",
+      "test_deferred_progress::test_sigkill_loses_only_the_unstored_partial",
+      "test_session_deferred_commits::test_sigkill_loses_only_the_unstored_window"
+     ]
+    },
+    {
+     "item": "live slots and output deltas in the ordinary modes, through a kill (DE42t, DE43f2)",
+     "tests": [
+      "test_tool_live_modes::test_a_running_call_shows_its_progress_then_its_result",
+      "test_tool_live_modes::test_sigkill_while_progress_or_a_child_runs",
+      "test_tui_running_tools::test_kill_while_a_slow_tool_runs_reopen_paints_its_row_once"
+     ]
+    },
+    {
+     "item": "bounded output windows and the same projection after a reopen (DE32-33)",
+     "tests": [
+      "test_tool_output_windows::test_a_window_keeps_bounded_memory",
+      "test_tool_output_windows::test_a_pi_result_projects_the_same_after_a_reopen"
+     ]
+    },
+    {
+     "item": "bounded per-partial growth (U58): partials grow by bounded blocks",
+     "tests": [
+      "test_deferred_progress::test_long_partials_grow_by_bounded_blocks_and_convert_whole",
+      "test_deferred_progress::test_partial_blocks_join_adjacent_blocks_of_a_kind"
+     ]
+    },
+    {
+     "item": "multi-document deferred writes store immediately (declared)",
+     "tests": [
+      "test_deferred_progress_reopen::test_a_two_document_deferred_commit_is_the_declared_difference",
+      "test_session_deferred_commits::test_a_deferred_commit_writing_two_documents_stores_at_once"
+     ]
+    }
+   ],
+   "differences": [
+    {
+     "source": "docs/durable-deferred-progress.md#what-a-deferred-commit-holds",
+     "reason": "A deferred commit writing two documents is stored at once, so no held change depends on another hold; Pi queues each document separately",
+     "owner": "DE26 (coordinator decision 2026-12-01)"
+    },
+    {
+     "source": "docs/durable-deferred-progress.md#what-a-deferred-commit-holds",
+     "reason": "Generation partials live in the deferrable task document pi.generation.partial; Pi holds them in pi.live",
+     "owner": "DE26"
+    },
+    {
+     "source": "docs/durable-deferred-progress.md#not-covered-here",
+     "reason": "U21: a tool slot's running status, a nested call's final arguments and a generation attempt are stored at once rather than with the next commit, so a reopen never shows pending for a started call",
+     "owner": "DE26 (declared; DE25/DE19 own the slot document)"
+    }
+   ],
+   "limits": [],
+   "deferred": [
+    {
+     "item": "U58 cost: encoded delta bytes and producer CPU scale linearly for doubled chunks (progress and output budget row)",
+     "slice": "DE45g"
+    },
+    {
+     "item": "fresh writer and reader processes and a second reopen for the deferred-partial kills (progress-and-ownership cut family)",
+     "slice": "DE45e"
+    }
+   ],
+   "bridge": [
+    "U20",
+    "U21",
+    "U58",
+    "U60"
+   ],
+   "bridge_notes": {
+    "U60": "A documentation duty of the owners of U20/U40/U43/U45: docs/durable-deferred-progress.md states what a deferred commit holds and loses."
+   },
+   "verdict": "holds-with-declared-differences"
+  },
+  {
+   "id": "P28",
+   "pinned_cases": [
+    {
+     "path": "packages/durable/test/session-watches.test.ts",
+     "sha256": "fe9dcb88e78357d2bf9b90d06d434997c361cf5c8b8989f495da5bb8cfe310b6"
+    },
+    {
+     "path": "packages/durable/test/session-observers.test.ts",
+     "sha256": "05486dae2e157903cc932069e84df2313ab75f9239d3e8b6ef5333907144cd8e"
+    },
+    {
+     "path": "packages/durable/test/harness-observers.test.ts",
+     "sha256": "8c0156ac3177fede9c642204996e1bb311d3d0fa7087500af8e6b24aefacc116"
+    },
+    {
+     "path": "packages/durable/test/harness-view.test.ts",
+     "sha256": "cccc828f5697f731c878f37ff04b278e79457d1bc9913d29398f2763395c3183"
+    },
+    {
+     "path": "packages/durable/test/conversation-transcript.test.ts",
+     "sha256": "775ef73de2f397ffc2fea610e24afbdb18572982d3c549893f05dddd7826b621"
+    }
+   ],
+   "pi_phases": [
+    {
+     "script": "scripts/durable_completed_comparison.py",
+     "phase": "completed-projection-b-v1",
+     "status": "PASS",
+     "manifest": "tests/fixtures/durable/completed-projection-v1.manifest.json",
+     "manifest_sha256": "db077b376f34ff4668081647696eb7edaff02df45bc612731c8cc4772da4aa80"
+    }
+   ],
+   "reference_traces": [],
+   "native": [
+    {
+     "module": "test_watches_views_comparison",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_completed_comparison",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_document_watches",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_document_observers",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_conversation_view",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_conversation_watch",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_projection_watch_ends",
+     "backends": [
+      "memory",
+      "sqlite"
+     ]
+    },
+    {
+     "module": "test_session_batch_writer",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_session_deferred_commits",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    }
+   ],
+   "checks": [
+    {
+     "item": "observer, watch, view and graph traces equal Pi's capture, also reopened, masking only declared paths",
+     "tests": [
+      "test_watches_views_comparison::test_native_traces_match_pi",
+      "test_watches_views_comparison::test_reopened_sqlite_trace_matches_pi",
+      "test_watches_views_comparison::test_masks_change_only_the_declared_paths"
+     ]
+    },
+    {
+     "item": "atomic baseline plus subscription; observers read at dispatch (U15, U22, U23, U29)",
+     "tests": [
+      "test_document_observers::test_attaches_atomically_after_a_commit_holding_the_line",
+      "test_conversation_view::test_attaches_atomically_after_a_commit_holding_the_line",
+      "test_session_batch_writer::test_commit_observers_are_read_at_dispatch_and_checked_after_detach",
+      "test_session_deferred_commits::test_host_observers_get_exactly_what_was_stored"
+     ]
+    },
+    {
+     "item": "folded deliveries (U27)",
+     "tests": [
+      "test_document_watches::test_serializes_calls_and_folds_the_commits_made_while_one_runs",
+      "test_document_watches::test_replaces_the_root_once_more_than_10000_operations_are_pending",
+      "test_conversation_watch::test_folds_undelivered_commits_into_one_call_whose_ops_reach_the_newest_view"
+     ]
+    },
+    {
+     "item": "ended, failed and aborted ends with listener isolation (U22, U25)",
+     "tests": [
+      "test_projection_watch_ends::test_a_raising_listener_ends_only_its_own_listener_error",
+      "test_projection_watch_ends::test_a_cancelled_acquisition_ends_aborted",
+      "test_document_watches::test_a_failed_session_fails_its_watches",
+      "test_conversation_watch::test_ends_ended_at_close_and_refuses_later_acquisition"
+     ]
+    },
+    {
+     "item": "address-following watches across retirement and recreation (U26)",
+     "tests": [
+      "test_document_watches::test_follows_its_address_across_a_retirement_and_a_recreation_in_one_call",
+      "test_document_watches::test_a_task_documents_watch_delivers_its_task_end_retirement_then_ends"
+     ]
+    },
+    {
+     "item": "windowed views, head markers and gap filling after a reopen (U30, U31)",
+     "tests": [
+      "test_conversation_view::test_takes_appends_up_to_max_then_drops_its_oldest_down_to_min",
+      "test_conversation_view::test_keeps_head_markers_in_place",
+      "test_conversation_watch::test_reconnects_after_a_reopen_with_a_gap_that_fill_gap_closes"
+     ]
+    },
+    {
+     "item": "completed projection over 1.5 watches, without watchEvents or the Chord state getters (U28, U32), with sensitive mutants",
+     "tests": [
+      "test_completed_comparison::test_actual_completed_watch_facts_and_saved_order",
+      "test_completed_comparison::test_semantic_mutants_are_valid_and_mismatch"
+     ]
+    }
+   ],
+   "differences": [
+    {
+     "source": "tests/durable/test_watches_views_comparison.py",
+     "reason": "Masked paths: native mounts no pi.live document (U33, DE19; DE29g mounts pipy.live) and pi.usage carries a settlements ledger (DE18)",
+     "owner": "DE28 (declared projection)"
+    },
+    {
+     "source": "docs/durable-completed-projection.md",
+     "reason": "The completed projection compares logical facts and usage, not Pi's raw event stream or 100-frame buffer; Pi's successor generation versus native's same-parent request stays declared",
+     "owner": "DE09/DE28f"
+    },
+    {
+     "source": "docs/specs/2026-11-03-durable-release-1.5-bridge.md",
+     "reason": "U22: commit observers end failed 'session closed' at close, following the Pi source over spec section 4",
+     "owner": "R15-4"
+    },
+    {
+     "source": "docs/durable-watches.md",
+     "reason": "Live-run projection: harness-view-run.test.ts's run cases need pi.live's runFailure (U33, P13); native's view has no live-run slot",
+     "owner": "DE19 (U33)"
+    }
+   ],
+   "limits": [],
+   "deferred": [
+    {
+     "item": "DE28f publication cells at 4 and 16 MiB (pending-quiet baselines)",
+     "slice": "DE45g"
+    }
+   ],
+   "bridge": [
+    "U15",
+    "U22",
+    "U23",
+    "U25",
+    "U26",
+    "U27",
+    "U28",
+    "U29",
+    "U30",
+    "U31",
+    "U32"
+   ],
+   "bridge_notes": {
+    "U28": "Removed from the target: native adds no state getters.",
+    "U32": "Removed: native has no event stream API; the completed phase uses 1.5 watches."
+   },
+   "verdict": "holds-with-declared-differences"
+  },
+  {
+   "id": "P33",
+   "pinned_cases": [
+    {
+     "path": "packages/durable/test/env-node-conformance.test.ts",
+     "sha256": "b052a243a51aa777a4c835f15721ce08c2c875c976ca1c1d29a49e3641afbb9b"
+    },
+    {
+     "path": "packages/durable/test/env-line-scan.test.ts",
+     "sha256": "177b8fd52d5392bb4de4a81fe54e49c583a34d3e25a4b7d57b2a31a063fdb5e8"
+    },
+    {
+     "path": "packages/durable/test/env-node.test.ts",
+     "sha256": "27d23c2473c758952a9023e8462c59287952a9f1f03dea06e73cbf6881927cd0"
+    },
+    {
+     "path": "packages/durable/test/env-node-spill.test.ts",
+     "sha256": "8d28d92e9ee8bf7200cfafff871e50d32909305d855986f8e83c370c16918be0"
+    }
+   ],
+   "pi_phases": [
+    {
+     "script": "scripts/durable_env_conformance_comparison.py",
+     "phase": "env-conformance-suite-v1",
+     "status": "PASS",
+     "manifest": "tests/fixtures/durable/env-conformance-suite-v1.manifest.json",
+     "manifest_sha256": "fd59f668802354ef5205740044d8c8180d2af8764d21d613c9c8a479d4517ff3"
+    },
+    {
+     "script": "scripts/durable_env_line_scan_comparison.py",
+     "phase": "env-line-scan-v1",
+     "status": "PASS",
+     "manifest": "tests/fixtures/durable/env-line-scan-v1.manifest.json",
+     "manifest_sha256": "bf1d26b3ee3b8afb9d2fa31050bfb02d12110e03c7c3da149836ef9487a09ebd"
+    }
+   ],
+   "reference_traces": [
+    {
+     "case": "env-conformance-v1",
+     "fixture": "tests/fixtures/durable/env-conformance-v1.json",
+     "sha256": "0ce606e7429bd46dfdfd58595908db4ea22aaaea5b4b4412f0e25df5e09ad7fc",
+     "result": "TRACE EQUAL"
+    }
+   ],
+   "native": [
+    {
+     "module": "test_env_conformance_comparison",
+     "backends": [
+      "local-env",
+      "fake-remote-env"
+     ]
+    },
+    {
+     "module": "test_env_line_scan_comparison",
+     "backends": [
+      "pure"
+     ]
+    },
+    {
+     "module": "test_env_shell",
+     "backends": [
+      "local-env"
+     ]
+    },
+    {
+     "module": "test_env_remote",
+     "backends": [
+      "local-env",
+      "fake-remote-env"
+     ]
+    },
+    {
+     "module": "test_env_watch",
+     "backends": [
+      "local-env",
+      "fake-remote-env"
+     ]
+    },
+    {
+     "module": "test_env_list_files",
+     "backends": [
+      "memory",
+      "sqlite",
+      "local-env",
+      "fake-remote-env"
+     ]
+    },
+    {
+     "module": "test_env_remote_call",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen",
+      "local-env",
+      "fake-remote-env"
+     ]
+    },
+    {
+     "module": "test_env_call",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen",
+      "local-env"
+     ]
+    }
+   ],
+   "checks": [
+    {
+     "item": "every registered and capability-guarded case (29) is Pi's inventory and has Pi's outcome on both adapters",
+     "tests": [
+      "test_env_conformance_comparison::test_the_native_cases_are_pis_inventory",
+      "test_env_conformance_comparison::test_pi_passes_every_case_it_registers_on_node",
+      "test_env_conformance_comparison::test_each_case_has_pis_outcome"
+     ]
+    },
+    {
+     "item": "line scan over the closed 30,000-recipe corpus, all seven fields",
+     "tests": [
+      "test_env_line_scan_comparison::test_closed_corpus_native_all_seven_fields",
+      "test_env_line_scan_comparison::test_manifest_is_closed_and_current"
+     ]
+    },
+    {
+     "item": "shell argv and string, cancellation of one command group",
+     "tests": [
+      "test_env_shell::test_a_custom_shell_runs_the_string_with_dash_c",
+      "test_env_shell::test_an_aborted_command_kills_its_group_and_leaves_siblings_running",
+      "test_env_remote::test_cancellation_is_a_message_that_kills_only_that_command"
+     ]
+    },
+    {
+     "item": "spills and overflow",
+     "tests": [
+      "test_env_shell::test_preserves_complete_large_output_in_the_spill",
+      "test_env_remote::test_spill_files_live_in_the_remote",
+      "test_env_watch::test_a_scan_that_cannot_complete_reports_overflow_once_and_recovers"
+     ]
+    },
+    {
+     "item": "stable namespace and listing on the fake remote",
+     "tests": [
+      "test_env_remote::test_equal_ids_share_the_mutation_key_and_different_ids_never_do",
+      "test_env_list_files::test_a_remote_lists_a_large_tree_and_answers_a_cancel"
+     ]
+    },
+    {
+     "item": "U52 watches: failure to re-establish, stop ordering, reconnect with overflow",
+     "tests": [
+      "test_env_watch::test_a_watch_that_cannot_be_established_again_fails",
+      "test_env_watch::test_stop_waits_for_a_running_callback_and_no_call_starts_after_it",
+      "test_env_watch::test_a_reconnect_establishes_watches_again_and_reports_overflow"
+     ]
+    },
+    {
+     "item": "environment calls as durable tasks: process death while a command runs locally or remotely, a close cancels the remote command",
+     "tests": [
+      "test_env_remote_call::test_process_death_while_a_tool_command_runs_remotely",
+      "test_env_remote_call::test_a_session_close_cancels_the_remote_command",
+      "test_env_call::test_process_death_while_a_tool_reads_through_its_environment"
+     ]
+    }
+   ],
+   "differences": [
+    {
+     "source": "tests/durable/test_env_conformance_comparison.py",
+     "reason": "The five listing cases have no Node outcome (NodeExecutionEnv lists nothing); native adapters always list and must pass them (DE32b decisions 45, 51)",
+     "owner": "DE32b (declared projection)"
+    },
+    {
+     "source": "tests/durable/test_env_conformance_comparison.py",
+     "reason": "Native watches poll only, so each watch case is compared with both Pi registrations (DE32b decision 39)",
+     "owner": "DE32b"
+    },
+    {
+     "source": "tests/durable/test_env_conformance_comparison.py",
+     "reason": "Pi gives a watch case 30 s and waits 3 s per step; native waits WATCH_WAIT (DE32b decision 9)",
+     "owner": "DE32b"
+    },
+    {
+     "source": "docs/specs/2026-12-08-durable-de33-slices.md",
+     "reason": "env-truncate.test.ts tests src/truncate.ts, the coding tools' truncation: its native port is coding_tools/truncate.py, audited under P34 (test_coding_tools_read)",
+     "owner": "DE33 (traced under P34)"
+    }
+   ],
+   "limits": [],
+   "deferred": [],
+   "bridge": [
+    "U52"
+   ],
+   "verdict": "holds-with-declared-differences"
+  },
+  {
+   "id": "P34",
+   "pinned_cases": [
+    {
+     "path": "packages/durable/test/tools.test.ts",
+     "sha256": "1b2bb2277f4465fac766cad7f33aa9fc74fa43f7d6328fb81f3b2d90e1816182"
+    },
+    {
+     "path": "packages/durable/test/tools-images.test.ts",
+     "sha256": "5587d0f92d75de10cdfb3fe4b227f51c5238040c34318c20584499c4ad9d6a7c"
+    },
+    {
+     "path": "packages/durable/test/tools-read-differential.test.ts",
+     "sha256": "84b1d1aa23065f106d0f72bb76bdf185ee07808fdaad7fb174905cd2d8afab58"
+    }
+   ],
+   "pi_phases": [
+    {
+     "script": "scripts/durable_coding_tools_comparison.py",
+     "phase": "coding-tools-v1",
+     "status": "PASS",
+     "manifest": "tests/fixtures/durable/coding-tools-v1.manifest.json",
+     "manifest_sha256": "df7e3f901f3d69aa1c478debcf8afa5ce62834f56ea8e061fa955ed96958f7b4"
+    }
+   ],
+   "reference_traces": [],
+   "native": [
+    {
+     "module": "test_coding_tools_comparison",
+     "backends": [
+      "pure"
+     ]
+    },
+    {
+     "module": "test_coding_tools_install",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen",
+      "local-env"
+     ]
+    },
+    {
+     "module": "test_coding_tools_bash",
+     "backends": [
+      "local-env"
+     ]
+    },
+    {
+     "module": "test_coding_tools_images",
+     "backends": [
+      "pure"
+     ]
+    },
+    {
+     "module": "test_coding_tools_write_edit",
+     "backends": [
+      "local-env"
+     ]
+    },
+    {
+     "module": "test_coding_tools_read",
+     "backends": [
+      "local-env"
+     ]
+    },
+    {
+     "module": "test_coding_tools_edit_receipt",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_coding_tools_write_edit_receipt",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen",
+      "local-env"
+     ]
+    },
+    {
+     "module": "test_coding_tools_image_receipt",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_coding_tools_bash_receipt",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen",
+      "local-env"
+     ]
+    },
+    {
+     "module": "test_coding_tools_read_receipt",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen",
+      "local-env"
+     ]
+    }
+   ],
+   "checks": [
+    {
+     "item": "70 cases observe what Pi's tools do, PowerShell, edit-overlap and edit-duplicate included; the extension declares Pi's tools",
+     "tests": [
+      "test_coding_tools_comparison::test_each_case_observes_what_pis_tool_does",
+      "test_coding_tools_comparison::test_the_extension_declares_pis_tools",
+      "test_coding_tools_comparison::test_a_changed_capture_fails_the_comparison"
+     ]
+    },
+    {
+     "item": "PowerShell installed beside the extension, with Windows PowerShell fallback",
+     "tests": [
+      "test_coding_tools_install::test_powershell_is_installed_beside_the_extension",
+      "test_coding_tools_bash::test_powershell_falls_back_to_windows_powershell_and_reports_the_last_failure"
+     ]
+    },
+    {
+     "item": "image processor modes: pass-through, scale with coordinate note, EXIF orientation",
+     "tests": [
+      "test_coding_tools_images::test_passes_an_image_that_needs_no_change_through_untouched",
+      "test_coding_tools_images::test_scales_an_image_down_and_says_how_to_map_coordinates_back",
+      "test_coding_tools_images::test_turns_each_exif_orientation_upright"
+     ]
+    },
+    {
+     "item": "edit conflicts and mutation ordering",
+     "tests": [
+      "test_coding_tools_write_edit::test_matches_all_edits_against_the_original_and_rejects_overlaps",
+      "test_coding_tools_write_edit::test_rejects_missing_and_duplicate_target_text",
+      "test_coding_tools_write_edit::test_serializes_concurrent_edits_through_canonical_and_symlink_paths"
+     ]
+    },
+    {
+     "item": "effect cuts: SIGKILL after the result or around the write, host death while bash runs",
+     "tests": [
+      "test_coding_tools_edit_receipt::test_a_sigkill_after_the_result_commits_keeps_it_and_does_not_edit_again",
+      "test_coding_tools_write_edit_receipt::test_a_sigkill_around_the_write_settles_interrupted_without_a_second_write",
+      "test_coding_tools_image_receipt::test_a_sigkill_after_the_result_commits_keeps_it_and_does_not_run_again",
+      "test_coding_tools_bash_receipt::test_host_death_while_bash_runs_is_reported_through_the_launch_guard"
+     ]
+    },
+    {
+     "item": "U53: the read tool's structured image and text values",
+     "tests": [
+      "test_coding_tools_image_receipt::test_the_structured_image_value_keeps_the_read_contract",
+      "test_coding_tools_read_receipt::test_a_nested_call_gets_the_text_as_structured_output"
+     ]
+    }
+   ],
+   "differences": [
+    {
+     "source": "tests/durable/test_coding_tools_comparison.py",
+     "reason": "A thrown error projects to the tool_error result; reported and returned diagnostics form one list (Pi warn is native warning); an empty text result has no item (DE33g decision 46)",
+     "owner": "DE33g (declared projection)"
+    },
+    {
+     "source": "docs/specs/2026-12-08-durable-de33-slices.md",
+     "reason": "Re-encoded images are compared by MIME type and dimensions only (Pillow versus Photon, decision 2); EXIF orientation is pinned by DE33a, not the phase (decision 48)",
+     "owner": "DE33a/DE33g"
+    },
+    {
+     "source": "docs/specs/2026-12-08-durable-de33-slices.md",
+     "reason": "No counterpart of the Photon Node worker or the Cloudflare images module (decision 5), so images-wasm-module.test.ts is not ported; the fake environment's wording is not compared (decision 47)",
+     "owner": "DE33a/DE33g"
+    }
+   ],
+   "limits": [],
+   "deferred": [],
+   "bridge": [
+    "U53"
+   ],
+   "verdict": "holds-with-declared-differences",
+   "notes": "No pwsh on the audit host: the PowerShell cases run Pi's scripted programs environment on both sides, as the pinned capture does."
+  },
+  {
+   "id": "P35",
+   "pinned_cases": [
+    {
+     "path": "packages/durable/test/search.test.ts",
+     "sha256": "28ed0ce624cfc27c117c90e09446450657e55571ed59b581a351f3dabd74e48b"
+    },
+    {
+     "path": "packages/durable/test/tool-search.test.ts",
+     "sha256": "4a8fbef1199bb5ce44288365e9981abfb45c383c8716e30ec8288ee1d4f9dd12"
+    },
+    {
+     "path": "packages/durable/test/codemode-describe.test.ts",
+     "sha256": "dbcd0ca6a05773f3af8e8cf83ef4f9303a25e9ff0a470c598d6c3843635afaea"
+    }
+   ],
+   "pi_phases": [
+    {
+     "script": "scripts/durable_tool_search_comparison.py",
+     "phase": "tool-search-v1",
+     "status": "PASS",
+     "manifest": "tests/fixtures/durable/tool-search-v1.manifest.json",
+     "manifest_sha256": "35c1a556854ffdda676dfa0289a64a0298446a9afbb3eefa4188ddaf89c046f8"
+    }
+   ],
+   "reference_traces": [],
+   "native": [
+    {
+     "module": "test_tool_search_comparison",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_durable_tool_search",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_host_tool_search",
+     "backends": [
+      "memory",
+      "sqlite"
+     ]
+    },
+    {
+     "module": "test_durable_codemode_discovery",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_durable_search",
+     "backends": [
+      "pure"
+     ]
+    },
+    {
+     "module": "test_de45d_codemode_describe",
+     "backends": [
+      "memory",
+      "sqlite"
+     ]
+    }
+   ],
+   "checks": [
+    {
+     "item": "deferred discovery: Pi's six tool-search cases and errors; a deferred tool offered only once loaded",
+     "tests": [
+      "test_tool_search_comparison::test_native_gives_pis_trace",
+      "test_tool_search_comparison::test_the_capture_covers_pis_six_cases_and_the_errors",
+      "test_durable_tool_search::test_offers_a_deferred_tool_only_once_tool_search_loads_it"
+     ]
+    },
+    {
+     "item": "BM25 and name ranking (U54)",
+     "tests": [
+      "test_durable_search::test_rank_documents_gives_pis_ranking",
+      "test_durable_search::test_ranks_a_tool_first_when_the_query_contains_its_whole_name",
+      "test_durable_search::test_ranks_a_tool_matching_more_query_terms_first_whatever_the_scores"
+     ]
+    },
+    {
+     "item": "namespace ranking and matching",
+     "tests": [
+      "test_durable_search::test_searches_the_namespace_text",
+      "test_durable_codemode_discovery::test_namespaces_match_by_name_or_identifier"
+     ]
+    },
+    {
+     "item": "hidden tools never reach ALL_TOOLS, search or describe",
+     "tests": [
+      "test_durable_codemode_discovery::test_hidden_tools_never_reach_all_tools_search_or_describe"
+     ]
+    },
+    {
+     "item": "frozen schemas: the declaration byte for byte, the stored discovery record after a cut, and the description the same for every conversation (DE45d port)",
+     "tests": [
+      "test_tool_search_comparison::test_the_declaration_is_pis_byte_for_byte",
+      "test_durable_codemode_discovery::test_sqlite_rerun_after_sigkill_answers_from_the_stored_record",
+      "test_durable_codemode_discovery::test_memory_rerun_after_a_cut_answers_from_the_stored_record",
+      "test_de45d_codemode_describe::test_the_tool_description_is_the_same_for_every_conversation"
+     ]
+    },
+    {
+     "item": "the codemode section of the callable tools in the system prompt, deferred tools left to search (DE45d port)",
+     "tests": [
+      "test_de45d_codemode_describe::test_the_section_lists_the_callable_tools_in_the_system_prompt"
+     ]
+    },
+    {
+     "item": "Unicode tokenization and normalization",
+     "tests": [
+      "test_durable_search::test_tokenize_gives_pis_terms_outside_unspaced_scripts",
+      "test_durable_search::test_normalizes_canonically_equivalent_unicode_text",
+      "test_durable_search::test_a_katakana_word_next_to_han_or_hiragana_is_found"
+     ]
+    },
+    {
+     "item": "a SIGKILL during the search loads the tools once",
+     "tests": [
+      "test_durable_tool_search::test_a_sigkill_during_the_search_loads_the_tools_once"
+     ]
+    }
+   ],
+   "differences": [
+    {
+     "source": "docs/specs/2026-12-08-durable-de34-slices.md",
+     "reason": "Unspaced-script tokenization differs from Intl.Segmenter (decisions 3, 9, 14); the nine native terms are pinned in test_durable_search",
+     "owner": "DE34e"
+    },
+    {
+     "source": "docs/specs/2026-12-08-durable-de34-slices.md",
+     "reason": "A thrown search error renders [error (tool_error)] and the task ends completed (decision 11)",
+     "owner": "DE34e"
+    },
+    {
+     "source": "docs/specs/2026-12-08-durable-de34-slices.md",
+     "reason": "Discovery and the description use Python spelling and the pi_codemode__ prefix (decisions 15, 16)",
+     "owner": "DE34c, DE35"
+    },
+    {
+     "source": "tests/durable/test_de45d_codemode_describe.py",
+     "reason": "Pi's codemode declaration carries a constrainedSampling grammar of its JavaScript source; the Python guest has no counterpart, so native declares none",
+     "owner": "DE45d (decision 4)"
+    }
+   ],
+   "limits": [],
+   "deferred": [],
+   "bridge": [
+    "U54"
+   ],
+   "verdict": "holds-with-declared-differences"
+  },
+  {
+   "id": "P36",
+   "pinned_cases": [
+    {
+     "path": "packages/durable/test/codemode.test.ts",
+     "sha256": "5b176b07a22cb794b15dd5ea17cd59cc5fd7d68521a5fbbc85da0835bff1d417"
+    },
+    {
+     "path": "packages/durable/test/codemode-imports.test.ts",
+     "sha256": "2abdc6758279c53d873a8e764d3b06e0bf73ac37e07dfb930832a088df2d7426"
+    }
+   ],
+   "pi_phases": [],
+   "reference_traces": [],
+   "native": [
+    {
+     "module": "test_codemode_journal_fixture",
+     "backends": [
+      "memory",
+      "sqlite"
+     ]
+    },
+    {
+     "module": "test_codemode_replay_fixture",
+     "backends": [
+      "memory",
+      "sqlite"
+     ]
+    },
+    {
+     "module": "test_durable_codemode_replay",
+     "backends": [
+      "memory",
+      "sqlite"
+     ]
+    },
+    {
+     "module": "test_codemode_replay_stress",
+     "backends": [
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_durable_codemode_release",
+     "backends": [
+      "memory",
+      "sqlite"
+     ]
+    },
+    {
+     "module": "test_durable_codemode_tool",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_de45d_wasi_journal_cuts",
+     "backends": [
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    }
+   ],
+   "checks": [
+    {
+     "item": "start, fingerprint, time and seed probes and the durable traces against the native journal fixture",
+     "tests": [
+      "test_codemode_journal_fixture::test_the_probes",
+      "test_codemode_journal_fixture::test_the_durable_traces",
+      "test_codemode_journal_fixture::test_the_sigkill_cuts"
+     ]
+    },
+    {
+     "item": "replay through catch-up with the real pinned Python WASI guest: journal order, fingerprint gate before delivery, counts stored before the outcome",
+     "tests": [
+      "test_durable_codemode_replay::test_a_replay_delivers_in_journal_order_not_call_order",
+      "test_durable_codemode_replay::test_another_fingerprint_ends_the_rerun_before_any_delivery",
+      "test_durable_codemode_replay::test_counts_a_replay_acknowledged_are_stored_before_its_outcome",
+      "test_codemode_replay_fixture::test_the_rerun_traces"
+     ]
+    },
+    {
+     "item": "a count recorded on replay, then live, across a second restart",
+     "tests": [
+      "test_durable_codemode_release::test_a_count_recorded_on_replay_then_live_and_a_second_restart"
+     ]
+    },
+    {
+     "item": "seeded SIGKILLs end with the uninterrupted output",
+     "tests": [
+      "test_codemode_replay_stress::test_sigkills_at_seeded_points_end_with_the_uninterrupted_output"
+     ]
+    },
+    {
+     "item": "the preregistered wasi-journal cuts in fresh writer and reader processes: issue, delivery, ack, release and stored result recover to the uninterrupted run, each tool once (DE45d)",
+     "tests": [
+      "test_de45d_wasi_journal_cuts::test_a_wasi_journal_cut_recovers_in_fresh_processes",
+      "test_de45d_wasi_journal_cuts::test_the_uninterrupted_run_is_one_successful_script"
+     ]
+    },
+    {
+     "item": "importing the durable tool imports no wasmtime (codemode-imports)",
+     "tests": [
+      "test_durable_codemode_tool::test_importing_the_durable_tool_imports_no_wasmtime"
+     ]
+    }
+   ],
+   "differences": [
+    {
+     "source": "tests/fixtures/durable/codemode-journal-v1.manifest.json#declared_differences",
+     "reason": "guest-language, fingerprint, random-stream, start-clock, weak-references and declared-limits: a Python WASI guest in place of Pi's JavaScript VM",
+     "owner": "DE35 (decisions 2, 3, 4, 7, 8, 17)"
+    }
+   ],
+   "limits": [],
+   "deferred": [
+    {
+     "item": "100 and 1,000 journal deliveries after a killed real guest (fanout row)",
+     "slice": "DE45g"
+    }
+   ],
+   "bridge": [],
+   "verdict": "holds-with-declared-differences"
+  },
+  {
+   "id": "P37",
+   "pinned_cases": [
+    {
+     "path": "packages/durable/test/codemode.test.ts",
+     "sha256": "5b176b07a22cb794b15dd5ea17cd59cc5fd7d68521a5fbbc85da0835bff1d417"
+    },
+    {
+     "path": "packages/durable/test/codemode-describe.test.ts",
+     "sha256": "dbcd0ca6a05773f3af8e8cf83ef4f9303a25e9ff0a470c598d6c3843635afaea"
+    }
+   ],
+   "pi_phases": [],
+   "reference_traces": [],
+   "native": [
+    {
+     "module": "test_durable_codemode_divergence",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_durable_codemode_release",
+     "backends": [
+      "memory",
+      "sqlite"
+     ]
+    },
+    {
+     "module": "test_durable_codemode_closing",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_durable_codemode_globals",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_durable_codemode_replay",
+     "backends": [
+      "memory",
+      "sqlite"
+     ]
+    },
+    {
+     "module": "test_durable_codemode_tool",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_de38b6_model_recovery",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_de45d_wasi_journal_cuts",
+     "backends": [
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    }
+   ],
+   "checks": [
+    {
+     "item": "changed order or arguments diverge before any new effect",
+     "tests": [
+      "test_durable_codemode_replay::test_a_journaled_call_answered_by_another_call_diverges",
+      "test_durable_codemode_release::test_a_rerun_making_a_call_admitted_with_other_arguments_diverges",
+      "test_durable_codemode_divergence::test_a_diverging_replay_admits_no_call_even_one_never_made_before"
+     ]
+    },
+    {
+     "item": "a changed global or module version diverges or is refused before any effect, also after a SIGKILL",
+     "tests": [
+      "test_durable_codemode_globals::test_a_changed_historical_name_or_arguments_diverge_before_any_effect",
+      "test_durable_codemode_tool::test_a_rerun_refuses_another_module_version_and_a_passed_deadline",
+      "test_de38b6_model_recovery::test_a_historical_mismatch_admits_no_fresh_effect_after_a_sigkill"
+     ]
+    },
+    {
+     "item": "an early finish diverges",
+     "tests": [
+      "test_durable_codemode_divergence::test_a_rerun_ending_where_it_went_on_before_diverges"
+     ]
+    },
+    {
+     "item": "reattach without a second admission; owned calls cleaned at the end",
+     "tests": [
+      "test_durable_codemode_release::test_a_rerun_releases_reattaches_the_held_call_and_goes_live",
+      "test_durable_codemode_replay::test_a_reattaching_call_never_admits",
+      "test_durable_codemode_divergence::test_a_call_still_running_when_the_script_ends_is_aborted_in_its_outcome",
+      "test_durable_codemode_closing::test_a_sigkill_before_the_closing_commit_leaves_neither_and_the_reopen_replays"
+     ]
+    },
+    {
+     "item": "describe cuts arguments to 200 characters",
+     "tests": [
+      "test_durable_codemode_replay::test_describe_cuts_arguments_to_200_characters"
+     ]
+    },
+    {
+     "item": "the script is the committed call's argument: a rerun after a kill replays it whatever the host offers now (DE45d)",
+     "tests": [
+      "test_de45d_wasi_journal_cuts::test_a_rerun_runs_the_committed_script_whatever_the_host_offers_now"
+     ]
+    }
+   ],
+   "differences": [
+    {
+     "source": "tests/fixtures/durable/codemode-replay-v1.manifest.json#declared_differences",
+     "reason": "foreign-end, earlier-one-read, json-equality, local-refusal, children-end-in-closing-commit, pinned-limits, argument-previews, describe-spelling and globals-without-effects",
+     "owner": "DE36 (decisions 2, 4, 5, 6, 9, 10), DE35 decision 6, DE38"
+    }
+   ],
+   "limits": [],
+   "deferred": [],
+   "bridge": [],
+   "verdict": "holds-with-declared-differences"
+  },
+  {
+   "id": "P38",
+   "pinned_cases": [
+    {
+     "path": "packages/durable/test/codemode.test.ts",
+     "sha256": "5b176b07a22cb794b15dd5ea17cd59cc5fd7d68521a5fbbc85da0835bff1d417"
+    },
+    {
+     "path": "packages/durable/test/codemode-checkpoints.test.ts",
+     "sha256": "9409c19a882393d3bf656648691b74157de8bc179dd21137d58fa3a9e0415445"
+    },
+    {
+     "path": "packages/durable/test/codemode-describe.test.ts",
+     "sha256": "dbcd0ca6a05773f3af8e8cf83ef4f9303a25e9ff0a470c598d6c3843635afaea"
+    }
+   ],
+   "pi_phases": [
+    {
+     "script": "scripts/durable_codemode_output_comparison.py",
+     "phase": "codemode-output-v1",
+     "status": "PASS",
+     "manifest": "tests/fixtures/durable/codemode-output-v1.manifest.json",
+     "manifest_sha256": "f92cd6abf6fe98e4d49dbdce9e149ce9df128cfbd9b84cd00aa9289ca38e9dc8"
+    }
+   ],
+   "reference_traces": [],
+   "native": [
+    {
+     "module": "test_codemode_output_comparison",
+     "backends": [
+      "pure"
+     ]
+    },
+    {
+     "module": "test_durable_codemode_store",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_durable_codemode_mapping",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_durable_codemode_output",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_durable_codemode_discovery",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    }
+   ],
+   "checks": [
+    {
+     "item": "Pi's formatResult layout over the captured cases, the declared projections changing only their cases",
+     "tests": [
+      "test_codemode_output_comparison::test_native_format_result_is_pis",
+      "test_codemode_output_comparison::test_every_declared_projection_names_a_case"
+     ]
+    },
+    {
+     "item": "rewindable store per conversation and as of a fork; the Store64 checkpoint boundary",
+     "tests": [
+      "test_durable_codemode_store::test_store_values_are_kept_per_conversation_as_of_a_fork",
+      "test_durable_codemode_store::test_the_store_checkpoints_after_64_deltas_keeping_history_and_forks"
+     ]
+    },
+    {
+     "item": "atomic outcome: a failed run or an abort before the receipt changes no value; writes apply once around a SIGKILL",
+     "tests": [
+      "test_durable_codemode_store::test_a_failed_script_changes_no_value",
+      "test_durable_codemode_store::test_an_abort_between_the_result_and_the_receipt_changes_no_value",
+      "test_durable_codemode_store::test_a_sigkill_around_the_receipt_applies_the_writes_once"
+     ]
+    },
+    {
+     "item": "globals and result mapping, the same values on replay",
+     "tests": [
+      "test_durable_codemode_mapping::test_a_script_gets_pis_values_for_each_tool_result",
+      "test_durable_codemode_mapping::test_a_replay_hands_the_script_the_same_values"
+     ]
+    },
+    {
+     "item": "directories, images and limits: the stored layout, the spilled cut text, image files and the same paths after a crash (U53)",
+     "tests": [
+      "test_durable_codemode_output::test_the_durable_tool_stores_pis_layout_and_spills_the_cut_text",
+      "test_durable_codemode_output::test_images_are_saved_and_named_next_to_the_image",
+      "test_durable_codemode_output::test_a_rerun_after_a_crash_writes_to_the_same_paths",
+      "test_durable_codemode_output::test_a_read_image_shown_with_image_is_saved_and_labelled"
+     ]
+    },
+    {
+     "item": "discovery from the stored record after a SIGKILL (DE34c)",
+     "tests": [
+      "test_durable_codemode_discovery::test_sqlite_rerun_after_sigkill_answers_from_the_stored_record"
+     ]
+    }
+   ],
+   "differences": [
+    {
+     "source": "tests/fixtures/durable/codemode-journal-v1.manifest.json#declared_differences",
+     "reason": "store-text-form, store-at-receipt, ordinary-store, output-bound, output-layout, error-property-spelling, call-rows, module-version and globals-keyword-arguments",
+     "owner": "DE37a-c, DE38a"
+    }
+   ],
+   "limits": [],
+   "deferred": [],
+   "bridge": [
+    "U53"
+   ],
+   "verdict": "holds-with-declared-differences"
+  },
+  {
+   "id": "P39",
+   "pinned_cases": [
+    {
+     "path": "packages/durable/test/codemode-models.test.ts",
+     "sha256": "f05c7c77d80a627038352c872dc8cf0790fad7cf5a0968575002948f9d563860"
+    },
+    {
+     "path": "packages/durable/test/codemode.test.ts",
+     "sha256": "5b176b07a22cb794b15dd5ea17cd59cc5fd7d68521a5fbbc85da0835bff1d417"
+    }
+   ],
+   "pi_phases": [
+    {
+     "script": "scripts/durable_codemode_models_comparison.py",
+     "phase": "codemode-models-v1",
+     "status": "PASS",
+     "manifest": "tests/fixtures/durable/codemode-models-v1.manifest.json",
+     "manifest_sha256": "8efd8c54160f87205c2a90ec2a6f7259ca761ed786b0f9f9397a34c8e8b3dac5"
+    }
+   ],
+   "reference_traces": [],
+   "native": [
+    {
+     "module": "test_codemode_models_comparison",
+     "backends": [
+      "memory",
+      "sqlite"
+     ]
+    },
+    {
+     "module": "test_durable_codemode_models",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_codemode_model_calls",
+     "backends": [
+      "pure"
+     ]
+    },
+    {
+     "module": "test_de38b5_model_children",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_de38b6_model_recovery",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_durable_codemode_host",
+     "backends": [
+      "sqlite"
+     ]
+    }
+   ],
+   "checks": [
+    {
+     "item": "Pi's seven codemode-models cases and the generic-global restart trace on Memory and SQLite",
+     "tests": [
+      "test_codemode_models_comparison::test_native_matches_pis_capture",
+      "test_codemode_models_comparison::test_the_generic_global_restart_trace_matches_pis"
+     ]
+    },
+    {
+     "item": "negative controls: a fifth concurrent start, a leaked header and a double charge are reported",
+     "tests": [
+      "test_codemode_models_comparison::test_a_fifth_concurrent_start_is_reported",
+      "test_codemode_models_comparison::test_a_leaked_header_is_reported",
+      "test_codemode_models_comparison::test_a_double_charge_is_reported"
+     ]
+    },
+    {
+     "item": "secret-free typed catalog through the tool; scripts never get the runtime key",
+     "tests": [
+      "test_durable_codemode_models::test_a_script_reads_the_typed_catalog_through_the_tool",
+      "test_durable_codemode_host::test_the_scripts_models_never_get_the_runtime_key"
+     ]
+    },
+    {
+     "item": "hidden classify/image tools, four concurrent slots, children end with the script",
+     "tests": [
+      "test_de38b5_model_children::test_the_hidden_tools_are_pis_internal_tools",
+      "test_de38b5_model_children::test_eight_paid_calls_run_four_at_a_time",
+      "test_de38b5_model_children::test_running_children_end_with_the_script"
+     ]
+    },
+    {
+     "item": "cancellation before any transport and once-only usage after a SIGKILL",
+     "tests": [
+      "test_codemode_model_calls::test_a_cancelled_call_is_aborted_before_any_transport",
+      "test_de38b6_model_recovery::test_a_sigkill_cut_resumes_with_one_child_one_request_one_charge"
+     ]
+    }
+   ],
+   "differences": [
+    {
+     "source": "tests/fixtures/durable/codemode-models-v1.manifest.json#declared_differences",
+     "reason": "21 declared differences (internal names, admission before the end, restart cut, replay image count, no runtime key, ...), each with Pi's and native's side",
+     "owner": "DE38 (decisions per entry)"
+    }
+   ],
+   "limits": [],
+   "deferred": [],
+   "bridge": [],
+   "verdict": "holds-with-declared-differences",
+   "notes": "The live probe (scripts/durable_codemode_models_probe.py) skips on the audit host: no OpenRouter auth."
+  },
+  {
+   "id": "P40",
+   "pinned_cases": [
+    {
+     "path": "packages/durable/test/harness-telemetry.test.ts",
+     "sha256": "2221b035579538d1dd3a3d6029d93e0e224682ae2793ab5e0ca84ea0d6003652"
+    },
+    {
+     "path": "packages/durable/test/harness-telemetry-options.test.ts",
+     "sha256": "63a9df866bc34626ad83b304d86897f484408b94b20996112453aa6d6fa4286e"
+    },
+    {
+     "path": "packages/durable/test/harness-reports.test.ts",
+     "sha256": "f23056ef240df76fb954870a397975cd4ccd62fab343a90647c70b13617f2ccd"
+    }
+   ],
+   "pi_phases": [
+    {
+     "script": "scripts/durable_telemetry_comparison.py",
+     "phase": "telemetry-v1",
+     "status": "PASS",
+     "manifest": "tests/fixtures/durable/telemetry-v1.manifest.json",
+     "manifest_sha256": "67c4d03bb88e9f46be6d56e91789f76481295f956f8743808c524f5140472bee"
+    },
+    {
+     "script": "scripts/durable_reporting_comparison.py",
+     "phase": "retained-tool-reporting-v1",
+     "status": "PASS",
+     "manifest": "tests/fixtures/durable/retained-tool-reporting-v1.manifest.json",
+     "manifest_sha256": "6b09878254bad50eea80c2c37425efc1ddbd483043f03b17f51f0bf3f6f5e3ba"
+    }
+   ],
+   "reference_traces": [],
+   "native": [
+    {
+     "module": "test_reporting_comparison",
+     "backends": [
+      "sqlite"
+     ]
+    },
+    {
+     "module": "test_telemetry_comparison",
+     "backends": [
+      "memory",
+      "sqlite"
+     ]
+    },
+    {
+     "module": "test_durable_reports",
+     "backends": [
+      "memory",
+      "sqlite"
+     ]
+    },
+    {
+     "module": "test_durable_reports_sigkill",
+     "backends": [
+      "memory",
+      "sqlite"
+     ]
+    },
+    {
+     "module": "test_durable_telemetry_phase",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_durable_telemetry_lifetime",
+     "backends": [
+      "memory",
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    },
+    {
+     "module": "test_report_lines",
+     "backends": [
+      "sqlite"
+     ]
+    },
+    {
+     "module": "test_de45d_wasi_journal_cuts",
+     "backends": [
+      "sqlite",
+      "sqlite-reopen"
+     ]
+    }
+   ],
+   "checks": [
+    {
+     "item": "Pi's telemetry and report cases: native differs only by the declared difference; every Pi case has a scenario or is declared",
+     "tests": [
+      "test_telemetry_comparison::test_native_differs_from_pi_by_the_declared_difference",
+      "test_telemetry_comparison::test_every_pi_case_has_a_scenario_or_is_declared_pi_only",
+      "test_telemetry_comparison::test_an_edited_capture_fails_the_comparison"
+     ]
+    },
+    {
+     "item": "U03: an interruption by crashes is reported; restart limit after a stored reservation",
+     "tests": [
+      "test_durable_reports_sigkill::test_a_generation_ended_by_crashes_reports_task_interrupted",
+      "test_durable_reports::test_task_faulted_restart_limit_after_the_reservation_stored"
+     ]
+    },
+    {
+     "item": "U34: tagged reports (storage_failed, task_outdated reasons)",
+     "tests": [
+      "test_durable_reports::test_task_outdated_reports_each_reason",
+      "test_durable_reports::test_reports_tell_extension_listener_wake_and_timer_from_a_failed_session"
+     ]
+    },
+    {
+     "item": "U35: failing exporter isolation, the commit stands",
+     "tests": [
+      "test_durable_telemetry_lifetime::test_throwing_adapters_while_a_commit_publishes_leave_it_standing",
+      "test_durable_telemetry_lifetime::test_a_throwing_report_metric_is_dropped_after_on_report",
+      "test_durable_telemetry_lifetime::test_each_throwing_call_site_is_one_report_and_changes_nothing",
+      "test_durable_telemetry_lifetime::test_chaos_adapter_stores_what_noop_stores"
+     ]
+    },
+    {
+     "item": "U36: runtime reports routed by their source",
+     "tests": [
+      "test_durable_reports::test_runtime_report_is_routed_by_its_source"
+     ]
+    },
+    {
+     "item": "gauges after terminal, close, reopen and SIGKILL",
+     "tests": [
+      "test_durable_telemetry_lifetime::test_gauge_follows_live_tasks_and_closes_to_zero",
+      "test_durable_telemetry_lifetime::test_close_never_counts_out_before_the_count_in",
+      "test_durable_telemetry_lifetime::test_gauge_counts_live_tasks_again_after_reopen",
+      "test_durable_telemetry_lifetime::test_gauge_and_resumed_parent_after_sigkill"
+     ]
+    },
+    {
+     "item": "replay traces: a nested result and a codemode journal result answered without rerunning the tool record pi.durable.replay with the tool's name (Pi's codemode journal case, DE45d)",
+     "tests": [
+      "test_durable_telemetry_phase::test_nested_replay_after_sigkill_records_the_replay_event",
+      "test_de45d_wasi_journal_cuts::test_a_wasi_journal_cut_recovers_in_fresh_processes"
+     ]
+    },
+    {
+     "item": "content-free telemetry and report lines (sentinels)",
+     "tests": [
+      "test_durable_telemetry_phase::test_no_sentinel_reaches_telemetry",
+      "test_report_lines::test_headless_start_prints_one_content_free_report_line"
+     ]
+    },
+    {
+     "item": "retained reporting through the actual CLI on SQLite (R15-4)",
+     "tests": [
+      "test_reporting_comparison::test_actual_cli_reporting_failed_child_next_answer_and_reopen"
+     ]
+    }
+   ],
+   "differences": [
+    {
+     "source": "tests/fixtures/durable/telemetry-v1.declared.json",
+     "reason": "Per-case differences error-class, generation-settle, tool-settle, tools-direct, attempt, entry-kind, extension-unresolved, fault-message, hook-direct, in-turn-task, steer-at-provider, telemetry-decrement and compaction-phases; no pi.ai provider spans",
+     "owner": "DE39 (decisions 10, 12; DE39d, DE39e)"
+    },
+    {
+     "source": "tests/fixtures/durable/telemetry-v1.declared.json",
+     "reason": "Pi's codemode journal replay case stays outside the telemetry capture (it needs the real WASI guest and a process cut); test_de45d_wasi_journal_cuts records its observation natively",
+     "owner": "DE45d"
+    },
+    {
+     "source": "docs/durable-telemetry.md",
+     "reason": "Product report lines carry no exception class or message (decision 8)",
+     "owner": "DE39f"
+    }
+   ],
+   "limits": [],
+   "deferred": [],
+   "bridge": [
+    "U03",
+    "U34",
+    "U35",
+    "U36"
+   ],
+   "verdict": "holds-with-declared-differences"
+  }
+ ]
+}

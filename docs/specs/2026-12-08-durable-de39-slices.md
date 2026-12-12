@@ -1052,4 +1052,5 @@ delivered revision's gates.
   case on `beforeProviderRequest` with one scheduler per Session.
 - Product report lines appear in headless `--format text` and the TUI
   only (decision 8, DE39f decisions).
-- The codemode journal replay case waits for DE36.
+- The codemode journal replay case waits for DE36. (DE45d: it stays outside
+  the capture and is observed by `test_de45d_wasi_journal_cuts.py`.)

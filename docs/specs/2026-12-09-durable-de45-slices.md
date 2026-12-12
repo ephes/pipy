@@ -65,7 +65,7 @@ the actual DE44 candidate. Earlier green opt-in runs are baselines.
 | DE45a2 | Same-host baselines for the time/RSS cells of g without an absolute ceiling (below), on the last reviewed pre-switch build. Re-run `check --pi-source` and re-read the checklist evidence on the DE44 candidate after DE36–44. **Driver, re-read and samples landed**: 11 of 16 cells are baselines, the 128-task fanout and the 4/16 MiB publication cells are pending-quiet; a cell is a baseline only once it has five quiet samples without another heavy-slot command beside them ([status](#de45a2-same-host-baselines-and-candidate-re-read)). | a, DE36–44 deliveries, an exclusive host. |
 | DE45b | P01–P13, P29. Run the existing storage, document, task, abort and submission comparisons on Memory, SQLite and reopened SQLite. Add DE40 portable JSONL storage cases, including sidecars/markers, power-loss limits and reclamation. Check reduced retention and negative controls. **Landed** ([receipt](#de45b-storage-document-task-abort-and-submission-receipt)). | a, DE27–28, DE31, DE40; final product receipts after DE44. |
 | DE45c | P14–P26, P30–P32. Compare provider/tool/agent behavior, rich request/response wires, ownership, forks and compaction through the pinned faux cases. Verify one supported live path from adoption on the audited build. Index actual wire attempts and possible charges. **Landed with open rows** ([receipt](#de45c-provider-tool-agent-wire-ownership-fork-and-compaction-receipt)). | a, DE13–31 and DE44 integration. |
-| DE45d | P33–P40 plus P27–P28. Compare env/tool/search results, real WASI replay, views and content-free telemetry. Audit hidden inputs and privacy by planted synthetic sentinels. | a, DE32–35, DE36 catch-up, DE37 store/output, DE38 models/installation, DE39 reports. |
+| DE45d | P33–P40 plus P27–P28. Compare env/tool/search results, real WASI replay, views and content-free telemetry. Audit hidden inputs and privacy by planted synthetic sentinels. **Landed**: all ten rows hold with declared differences ([receipt](#de45d-environment-tool-search-code-mode-view-and-telemetry-receipt)). | a, DE32–35, DE36 catch-up, DE37 store/output, DE38 models/installation, DE39 reports. |
 | DE45e | P41–P42 and cross-cutting SIGKILL table. Drive the ordinary entry points through the DE44 rehearsal with the default unset. Confirm single writer, rollback, output and repeat-open evidence. | DE40, completed DE41 migration, DE42 PTY, DE43 and DE44h. |
 | DE45f | D1 comparison, measurements and retain/replace disposition. Deliver raw samples, aggregate and correctness receipts for the same workload. | a, R15-3/4, DE16 invocation/close cuts, DE44. |
 | DE45g | P43 operational budgets, watcher/history limits and read/cache/partial scaling. Verify on supported Linux and macOS with fixed input sizes. | a, DE45a2 baselines before any candidate sample of a relative cell; b–e workload manifests, DE36–40, DE41 long imports, DE42 views, DE44. Can run independently of f. |
@@ -363,7 +363,7 @@ Pending, with owners (also in the aggregate's `pending`):
 | Item | Owner | Reason |
 | --- | --- | --- |
 | WASI journal deliveries 100/1,000 after a killed real guest (fanout row) | DE45g | No native workload drives the durable codemode tool through a killed guest at those sizes on this build (DE36d's stress uses three short scripts). DE45g adds it to the driver and takes its baseline on `ae866625` first. |
-| DE38 models and installation (P39; DE45d dependency) | DE38 | Not delivered: the work order is a specification without an implementation. Nothing measured. |
+| DE38 models and installation (P39; DE45d dependency) | DE45g | Delivered (DE38a1–DE38c2, closed by the `codemode-models-v1` comparison; DE45d audits P39). No relative cell of DE45g measures DE38's model children, so no baseline is due; DE45g adds the cell and its baseline on the pre-switch `src` first if it needs one. |
 | DE44h default switch (P41, P42; DE45e dependency) | DE44h | Blocked by DE44g's limit 8. Nothing measured; DE45 audits h on the integrated revision. |
 
 **Re-read on the candidate.** On `ae866625` `check` and
@@ -373,8 +373,9 @@ checklist, worker order, coverage registry and preregistration digest
 agree, and every evidence module of P01–P43 exists. Of the DE36–44
 deliveries the checklist reads, DE36a1–d, DE37a–d, DE39a–f, DE40a–e, the
 DE41 staging, activation and reverse migration, DE42 with its PTY kill test
-and u1–u2, DE43a–g, and DE44a–g, i, j and k are on main; DE38 and DE44h
-are pending as above. DE42u3–u7 are open follow-ups the checklist does not
+and u1–u2, DE43a–g, and DE44a–g, i, j and k are on main; DE44h is
+pending as above, and DE38 has landed since (DE38a1–c2, audited by
+DE45d). DE42u3–u7 are open follow-ups the checklist does not
 name.
 
 ## DE45b — storage, document, task, abort and submission receipt
@@ -901,6 +902,145 @@ Decided by the worker:
    stream and the shared JSON client add `provider_response_opened: true`
    to a transport failure after the headers arrived (a metadata key the
    session projection does not keep), rather than a new result field.
+
+## DE45d — environment, tool, search, code mode, view and telemetry receipt
+
+**Status: landed on branch evidence (2026-12-12).** The receipt
+`tests/fixtures/durable/de45d-receipt-v1.json` audits P27, P28 and P33–P40
+on base `6548526f` (main `49a6e94c`, the DE44n merge and DE38c2) plus this
+change. DE45h records the integrated SHA. `tests/durable/test_de45d_receipt.py`
+binds the receipt to the DE45a worksheet the way the DE45c test does:
+
+- each row appears once, and its checklist modules and bridge rows are named;
+- every named test exists, and every claimed backend is visible;
+- the pinned case digests equal the worksheet's;
+- every phase is bound through Git to the manifest it attested on the base revision.
+
+It also enforces three rules:
+
+- a row `fails` exactly when it names a limit with an owner;
+- every preregistered `wasi-journal` cut point names its tests;
+- every privacy inspection, and every sentinel/target pair, names its tests and what they observed.
+
+See the [reproduction](../durable-reference.md#de45d-audit-receipt).
+
+**Pi side.** The Pi side ran on the clean base tree, on Node 26.13.0 (the
+official tarball, SHA-256 as in DE40e) and npm 11.20.0:
+
+- a fresh acceptance and reference;
+- the `env-conformance-v1` trace compare (`TRACE EQUAL`);
+- nine phases, each `PASS`: `completed-projection-b-v1`,
+  `retained-tool-reporting-v1`, `env-line-scan-v1`, `env-conformance-suite-v1`,
+  `coding-tools-v1`, `tool-search-v1`, `codemode-output-v1`,
+  `codemode-models-v1` and `telemetry-v1`;
+- `durable_parity_inventory.py check --pi-source` (`OK`).
+
+The completed and reporting runs also attest in fresh processes.
+
+**Native side.** The native side ran the receipt's 78 modules once. No
+behaviour finding came up and no product code changed.
+
+| ID | Verdict | Pi phases and traces | Left to |
+| --- | --- | --- | --- |
+| **P27** | holds, declared differences | — (ported Pi cases, deferred-progress capture) | U58 cost: DE45g; fresh-process reopen of partial kills: DE45e |
+| **P28** | holds, declared differences | completed projection | 4/16 MiB publication cells: DE45g |
+| **P33** | holds, declared differences | env conformance, env line scan, `env-conformance-v1` | — |
+| **P34** | holds, declared differences | coding tools | — |
+| **P35** | holds, declared differences | tool search | — |
+| **P36** | holds, declared differences | — (native journal and replay fixtures) | 100/1,000 deliveries after a killed guest: DE45g |
+| **P37** | holds, declared differences | — (ported Pi cases) | — |
+| **P38** | holds, declared differences | codemode output | — |
+| **P39** | holds, declared differences | codemode models | — |
+| **P40** | holds, declared differences | telemetry, retained reporting | — |
+
+**WASI journal cuts.** `tests/durable/test_de45d_wasi_journal_cuts.py` runs
+the preregistered `wasi-journal` points on SQLite with the real pinned Python
+WASI guest. It follows the process protocol: a child signals the cut and
+blocks, the parent sends SIGKILL, and `echo.runs` counts tool runs outside the
+store. The test then:
+
+1. has two fresh readers read the cut state, which must agree;
+2. has a fresh writer recover;
+3. has a fresh reader reopen what that writer stored.
+
+The points are:
+
+| Point | Where the child is killed |
+| --- | --- |
+| issue | after the first key's admission |
+| delivery | after the first result's journal commit |
+| ack | after the delivery, before the count commit (a lost ack) |
+| release | a lost ack, then the rerun at its first launch after the gate released it |
+| successful store/result | after the stored outcome |
+
+Every recovery equals an uninterrupted run, with each tool run once. The
+writer records Pi's `pi.durable.replay` event with the tool's name for a
+journaled result it reattaches. This is Pi's codemode journal telemetry case,
+which `telemetry-v1` keeps outside its capture; with the event removed, the
+three replaying points fail.
+
+A writer whose model would now send other code still finishes the committed
+script, because the code is the committed call's argument. Changed inputs
+after a kill are therefore the module-version, fingerprint and historical
+mismatch refusals the receipt names as related tests. Reordered completions
+replaying in journal order are covered in process: the guest's tool calls
+run in turn.
+
+**Privacy sentinels.** `tests/durable/test_de45d_privacy_sentinels.py`
+plants three synthetic strings:
+
+- `de45d-secret-sentinel` as the provider credential;
+- `de45d-prompt-sentinel` as the user input;
+- `de45d-output-sentinel` as the model's and a tool's output.
+
+They run on two routes: a headless CLI run with a failing extension section
+(one report), and a product turn whose tool returns the output beside an
+image. The results:
+
+- **Store files.** The database, WAL, shared-memory file and lock are 0600
+  in a 0700 directory. No byte of them holds the credential, in raw, hex
+  (the canonical string form) or base64 form. The prompt and output are
+  there, which is the scan's positive control.
+- **Image.** The image stays inside the store.
+- **Reports.** Neither the report line nor the report values hold a
+  sentinel.
+- **Other files.** No file under the isolated home, state (the root of the
+  workflow archive), config or workspace holds one.
+- **Spill files.** A shell spill file lives in a fresh 0700 directory and is
+  writable by its owner only.
+- **Committed artifacts.** No committed receipt, manifest, inventory,
+  coverage or baseline file holds any sentinel a durable test plants.
+
+Telemetry (DE39's `test_no_sentinel_reaches_telemetry`), report lines and
+staging are named from earlier slices.
+
+Decisions taken in DE45d:
+
+1. **Verdicts.** A row holds, holds with declared differences, or fails with
+   a named limit and owner. No row fails. Budget cells and the
+   fresh-process protocol of other cut families are listed as deferred to
+   DE45g and DE45e, as in DE45b and DE45c.
+2. **The codemode journal telemetry case is compared outside
+   `telemetry-v1`.** Its Pi capture needs the real guest and a process cut,
+   which the telemetry driver's in-process native steps do not have. The
+   case stays declared there, with its reason now pointing to the cut test,
+   which observes the same thing: `pi.durable.replay {"tool.name": ...}`
+   and one tool run.
+3. **Two `codemode-describe.test.ts` cases are ported** in
+   `tests/durable/test_de45d_codemode_describe.py`. They are the stable
+   description and the section in the system prompt; DE34c had ported only
+   the section function.
+4. **No `constrainedSampling` grammar.** Pi's code mode declaration carries
+   a grammar of its JavaScript source. The Python guest has none, so native
+   declares no grammar (P35 difference).
+5. **The privacy scan reads encodings.** Canonical strings are stored as
+   hex of their UTF-8 bytes, so a raw byte scan alone would miss a stored
+   value. The scan checks raw, hex and base64, and proves itself on the
+   prompt and output.
+6. **Evidence artifacts are scanned statically.** The comparison outputs
+   are not committed. The committed receipts, manifests, inventory, coverage
+   and baselines are the evidence a later reader sees.
+7. **`coverage.json` is unchanged.** P rows stay `OPEN` until DE45h.
 
 ## Process, wire and privacy evidence (b–e)
 

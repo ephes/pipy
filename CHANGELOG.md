@@ -8,6 +8,32 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- DE45d audit receipt for P27, P28 and P33–P40:
+  `tests/fixtures/durable/de45d-receipt-v1.json` records nine Pi phases
+  rerun on the pinned Node 26.13.0, every one passing: completed
+  projection, retained reporting, env line scan, env conformance, coding
+  tools, tool search, codemode output, codemode models and telemetry. It
+  also records the `env-conformance-v1` trace, the native evidence, the
+  checklist checks by test name, the declared differences, the deferred
+  budget cells, the `wasi-journal` cut points and the privacy sentinel
+  matrix; `tests/durable/test_de45d_receipt.py` binds it to the DE45a
+  worksheet. All ten rows hold with declared differences.
+
+  New tests:
+  - `tests/durable/test_de45d_wasi_journal_cuts.py` kills a code mode
+    writer with the real WASI guest at issue, delivery, lost ack, release
+    and the stored result. Fresh writer and reader processes recover to the
+    uninterrupted run, each tool once, with Pi's `pi.durable.replay` event
+    for a reattached journaled result.
+  - `tests/durable/test_de45d_privacy_sentinels.py` plants synthetic
+    secret, prompt and output sentinels and finds them in no report,
+    workflow file or committed evidence artifact, and the credential in no
+    store byte; store, spill and staging files stay owner-only.
+  - `tests/durable/test_de45d_codemode_describe.py` ports the last two
+    `codemode-describe.test.ts` cases.
+
+  The DE45a2 budget pending entry for DE38 now says it was delivered. No
+  runtime change. See `docs/durable-reference.md#de45d-audit-receipt`.
 - DE38c2: the pinned code mode models comparison (phase
   `codemode-models-v1`). `scripts/durable_codemode_models_comparison.py`
   runs Pi durable 1.5.0's seven `codemode-models.test.ts` cases and the

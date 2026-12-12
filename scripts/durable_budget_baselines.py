@@ -148,10 +148,12 @@ PENDING: dict[str, dict[str, str]] = {
         ),
     },
     "DE38": {
-        "owner": "DE38",
+        "owner": "DE45g",
         "reason": (
-            "Not delivered (P39, DE45d dependency): the work order is a "
-            "specification without an implementation; nothing measured."
+            "Delivered (DE38a1-DE38c2; P39 audited by DE45d): no relative "
+            "cell measures DE38's model children, so no baseline is due; "
+            "DE45g adds the cell and its baseline on the pre-switch src "
+            "first if it needs one."
         ),
     },
     "DE44h": {
