@@ -80,7 +80,6 @@ def tree_line(cid: Any, rows: Sequence[dict[str, Any]]) -> str:
         + "]}" * len(rows)
         + "]"
     )
-    leaf = rows[-1]["id"] if rows else None
     head: dict[str, Any] = {"type": "response", "command": "get_tree", "success": True}
     if cid is not None:
         head = {"id": cid, **head}
@@ -89,7 +88,7 @@ def tree_line(cid: Any, rows: Sequence[dict[str, Any]]) -> str:
         + ',"data":{"tree":'
         + tree
         + ',"leafId":'
-        + _dumps(leaf)
+        + _dumps(leaf(rows))
         + "}}"
     )
 
@@ -109,6 +108,13 @@ def since(
         return None
     after = _commit(cursor["id"])
     return [row for row in rows if _commit(row["id"]) > after]
+
+
+def leaf(rows: Sequence[dict[str, Any]]) -> str | None:
+    """``leafId``: the newest committed row, the cursor ``since`` advances
+    from (the last listed row unless a tool result committed after a shell
+    record listed after it)."""
+    return max((row["id"] for row in rows), key=_commit, default=None)
 
 
 def _commit(key: str) -> tuple[int, int]:

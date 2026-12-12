@@ -127,7 +127,8 @@ def test_get_entries_since_returns_what_was_committed_after_the_cursor(
     as Pi's appended entries are."""
     blocked = json.dumps({"command": "while [ ! -f go ]; do sleep 0.05; done; echo ok"})
     monkeypatch.setenv(ENV, "1")
-    use_wire(Script((("bash", blocked),)), tmp_path)
+    wire = Script((("bash", blocked),))
+    use_wire(wire, tmp_path)
     rpc = Ordinary(tmp_path, *TOOLS)
     try:
         assert ask(rpc, {"id": "p", "type": "prompt", "message": "FIRST"})["success"]
@@ -135,7 +136,19 @@ def test_get_entries_since_returns_what_was_committed_after_the_cursor(
         shell = ask(rpc, {"id": "b", "type": "bash", "command": "echo hi"})
         assert shell["success"] is True
         cursor = ask(rpc, {"id": "e", "type": "get_entries"})["data"]["leafId"]
+        # The next request waits: the tool result is the newest commit, so
+        # it is the leaf, and polling from it returns nothing again.
+        wire.entered.clear()
+        wire.release.clear()
         (work(tmp_path) / "go").write_text("")
+        assert wire.entered.wait(10)
+        polled = ask(rpc, {"id": "e1", "type": "get_entries", "since": cursor})
+        (result,) = polled["data"]["entries"]
+        assert result["message"]["role"] == "toolResult"
+        assert polled["data"]["leafId"] == result["id"]
+        again = ask(rpc, {"id": "e3", "type": "get_entries", "since": result["id"]})
+        assert again["data"] == {"entries": [], "leafId": result["id"]}
+        wire.release.set()
         rpc.until(ends(1))
         rows = chain(ask(rpc, {"id": "t", "type": "get_tree"})["data"]["tree"])
         roles = [row["message"]["role"] for row in rows]
@@ -150,5 +163,6 @@ def test_get_entries_since_returns_what_was_committed_after_the_cursor(
         later = ask(rpc, {"id": "e2", "type": "get_entries", "since": cursor})
         assert later["data"]["entries"] == [rows[2], rows[4]]
     finally:
+        wire.release.set()
         (work(tmp_path) / "go").write_text("")
         assert rpc.close() == 0

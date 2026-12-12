@@ -32,7 +32,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
-from .agent.messages import AgentUserMessage
+from .agent.messages import AgentSystemMessage, AgentUserMessage
 from .agent.request import AgentProviderRequestSnapshot
 from .durable.canonical_codec import decode_canonical, encode_canonical
 from .durable.context import ContextBounds, ContextView, derive_context
@@ -208,7 +208,7 @@ def fork_points(storage: Storage, cid: int) -> list[tuple[int, int | None, str]]
     return points
 
 
-def _snapshot(source: SessionCandidate, agent: bool = False) -> Branch:
+def _snapshot(source: SessionCandidate) -> Branch:
     if source.kind == "sqlite":
         from pipy_harness.durable_viewer import open_durable_viewer
 
@@ -244,12 +244,6 @@ def _snapshot(source: SessionCandidate, agent: bool = False) -> Branch:
             models, context = tree_context(tree)
         except SeedRefused:
             raise DurableProductError("not_supported") from None
-        if agent and context.system_anchors:
-            # An agent plans its own prompt sections and tool declarations
-            # against the copied branch and would replace the ones the file
-            # recorded, so the child's request would not be the parent's
-            # (DE44l limit 7, as a stage with extension or MCP tools).
-            raise DurableProductError("not_supported")
         return Branch(
             source.path.resolve(),
             tree.name,
@@ -284,7 +278,16 @@ def publish(
     the branch's tool stops, or the ordinary ones without a branch or when
     the branch's parent has none (see the module docstring)."""
     if selection.source is not None:
-        branch = _snapshot(selection.source, agent is not None)
+        branch = _snapshot(selection.source)
+        if agent is not None and any(
+            type(decode_canonical(m)) is AgentSystemMessage for m in branch.messages
+        ):
+            # The child's agent plans its own prompt sections and tool
+            # declarations against the copied branch and would replace the
+            # recorded ones, which the proof does not see (DE44l limit 7, as
+            # a stage with an agent refuses). A fork or clone by the
+            # parent's binding binds the agent those rows came from.
+            raise DurableProductError("not_supported")
     assert selection.session_id is not None and selection.path is not None
     stops = None if branch is None else branch.stops
 

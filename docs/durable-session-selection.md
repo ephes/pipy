@@ -252,12 +252,14 @@ copied so refuses `not_supported`. Tasks, receipts, usage, queued input,
 display-only entries (recorded bash executions) and a JSONL source's
 labels are not copied: labels are display state of that file, and Pi's
 durable store has none. RPC `get_fork_messages` and the terminal chooser
-list every user message that has its own entry; a migrated store's
-imported prompts share one entry (or none before the first run) and are
-not fork points, a clone copies them. A startup `--fork` of a JSONL tree
-whose branch carries system messages refuses `not_supported` when the
-child would bind extension or MCP tools, whose agent would replace them
-(as a stage refuses, DE44l limit 7). A legacy JSONL source is read strictly
+list every user message that is its entry's only message; a migrated
+store's imported prompts share the seed entry (none before the first
+run) and are no fork points, unless the seed holds a single prompt. A
+clone copies them. A startup `--fork` of a branch with system messages
+(a JSONL tree's, or a store's that copied them) refuses `not_supported`
+when the child would bind an agent (extension or MCP tools, or the
+built-in `tool_search`), which would replace them (as a stage refuses,
+DE44l limit 7). A legacy JSONL source is read strictly
 under its writer fence and copied as its active branch projects for the
 ordinary loop (the projection a migration seeds). Model and thinking
 settings in the source do not change the destination profile. An

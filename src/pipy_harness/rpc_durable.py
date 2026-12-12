@@ -385,7 +385,7 @@ class OrdinaryRpcServer(DurableRpcServer):
     def _tree_command(self, ctype: str, cid: Any, command: dict[str, Any]) -> None:
         """Pi's ``get_tree`` and ``get_entries`` over the listed records
         (DE44q, ``durable_rpc_tree``)."""
-        from .durable_rpc_tree import imported_ids, since, tree_entries, tree_line
+        from .durable_rpc_tree import imported_ids, leaf, since, tree_entries, tree_line
         from .native.automation.rpc import _js_since
 
         product = self._product
@@ -414,8 +414,7 @@ class OrdinaryRpcServer(DurableRpcServer):
                 cid, ctype, f"Entry not found: {_js_since(command.get('since'))}"
             )
             return
-        leaf = rows[-1]["id"] if rows else None
-        self._respond(cid, ctype, {"entries": after, "leafId": leaf})
+        self._respond(cid, ctype, {"entries": after, "leafId": leaf(rows)})
 
     def _project(self, snapshot: CompletedSnapshot) -> None:
         if self._baseline:

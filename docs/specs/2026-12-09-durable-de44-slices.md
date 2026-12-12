@@ -2597,15 +2597,20 @@ the updated `get_tree` checks in `test_ordinary_rpc.py` and
   entry, in list order: a tool result is listed after its call, so it can
   precede a shell record committed while the tool ran, and a positional
   slice would skip it (Pi's entries are appended, so its `since` means
-  committed after).
+  committed after). `leafId` is the newest committed row, the cursor
+  `since` advances from, so polling from it returns nothing again; in a
+  linear history it is the last listed row.
 - *Agent preparation.* The proof derives the child's request without
   agent preparation. A child created by its parent's binding binds the
   parent's agent, whose prompt-section rows it copies, so preparation
-  plans the same entries in parent and child. A startup `--fork` of a
-  JSONL tree with system messages (prompt sections, tool declarations)
-  that would bind extension or MCP tools refuses `not_supported` before
+  plans the same entries in parent and child. A startup `--fork` whose
+  branch carries system messages (prompt sections, tool declarations;
+  from a JSONL tree or from a store) and whose child would bind an agent
+  (extension or MCP tools, `tool_search`) refuses `not_supported` before
   any store exists: the agent would replace the recorded sections, as
-  DE44l limit 7 refuses a stage.
+  DE44l limit 7 refuses a stage. This also refuses the startup `--fork`
+  of a store bound with an agent; its RPC and terminal forks and clones
+  work.
 - *RPC `get_tree` and `get_entries` (ordinary route).* Pi
   `rpc-mode.ts` answers the session manager's tree. A durable session is
   one linear branch, so the tree is the records `get_messages` lists, in
@@ -2631,9 +2636,11 @@ the updated `get_tree` checks in `test_ordinary_rpc.py` and
      compaction kept nothing) refuses `not_supported`.
   5. A migrated store's imported prompts are no fork points: they share
      the seed entry (none before the first run), and a fork inside it
-     would split the imported branch. A clone copies them.
-  6. A startup `--fork` of a JSONL tree with system messages refuses with
-     extension or MCP tools (DE44l limit 7, see *Agent preparation*).
+     would split the imported branch; a seed holding a single prompt is
+     one. A clone copies them.
+  6. A startup `--fork` of a branch with system messages refuses when the
+     child binds an agent (DE44l limit 7, see *Agent preparation*),
+     including a store bound with an agent.
 
 *DE44h blockers after DE44q:*
 

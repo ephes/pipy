@@ -227,14 +227,16 @@ def test_a_startup_fork_of_a_tree_with_compaction_and_a_label(tmp_path):
     assert "other branch result" not in json.dumps(sent(forked))
 
 
+@pytest.mark.parametrize("source", ["jsonl", "sqlite"])
 @pytest.mark.parametrize("sections", [True, False])
 def test_a_startup_fork_with_an_agent_refuses_a_tree_s_system_messages(
-    tmp_path, sections
+    tmp_path, sections, source
 ):
     """An agent plans its own prompt sections against the copied branch and
-    would replace the ones a JSONL tree recorded, so a startup ``--fork``
-    that binds extension or MCP tools refuses a branch with system messages
-    before any store exists (DE44l limit 7); without them it forks."""
+    would replace the recorded ones, so a startup ``--fork`` that binds an
+    agent refuses a branch with system messages before any store exists
+    (DE44l limit 7), from the JSONL tree or from a store that copied it
+    without an agent; without them it forks."""
     from test_durable_migrate_cli import in_bucket
     from test_legacy_seed import tree_with
 
@@ -257,6 +259,12 @@ def test_a_startup_fork_with_an_agent_refuses_a_tree_s_system_messages(
         AgentAssistantMessage(ProductContent("hello")),
     )
     tree = in_bucket(tree, workspace)
+    if source == "sqlite":
+        # A child without an agent carries the tree's system rows.
+        plain = select_session(workspace, session_request(fork=str(tree)), durable=True)
+        publish_startup(plain, profile(tmp_path, Wire()), "", None, {})
+        assert plain.path is not None
+        tree = plain.path
     child = select_session(workspace, session_request(fork=str(tree)), durable=True)
     agent = AgentSource(Registry())
 

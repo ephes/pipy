@@ -895,9 +895,10 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
 - **Limits.** Extension commands stay refused (`commands`; skill and
   prompt-template commands expand since DE44m); extension providers, renderers and messages are
   not bound. A session bound with extension or MCP tools forks and clones
-  with its prompt-section rows since DE44q; a startup `--fork` of a JSONL
-  tree whose branch carries system messages refuses `not_supported` when
-  it would bind extension or MCP tools (DE44l limit 7). Migrated, such a
+  with its prompt-section rows since DE44q; a startup `--fork` of a branch
+  that carries system messages (from a JSONL tree or a store that copied
+  one) refuses `not_supported` when the child would bind an agent
+  (extension or MCP tools, or the built-in `tool_search`; DE44l limit 7). Migrated, such a
   session does not reverse (the export proof refuses the agent's system row). A catalog
   cannot change at a run boundary. When the workspace has protected
   resources, the global extensions are activated twice (once for the
