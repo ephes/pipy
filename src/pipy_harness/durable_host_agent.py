@@ -66,6 +66,7 @@ from pipy_harness.native.durable.registry import Extension, Registry
 from pipy_harness.native.durable.tool_execution import ToolRegistration
 
 if TYPE_CHECKING:
+    from pipy_harness.native.durable.registry import Caller
     from pipy_harness.native.extensions.contracts import (
         ExtensionActivationBatch,
         _ExtensionRuntime,
@@ -110,9 +111,6 @@ class Presented:
     descriptions: Mapping[str, str] = field(default_factory=dict)
     hidden: frozenset[str] = frozenset()
     scripted: frozenset[str] = frozenset()
-    # Of ``scripted``, the tools durable scripts may not reach (the route
-    # refuses them once the unit is installed).
-    unscriptable: tuple[str, ...] = ()
 
 
 # The ordinary selection (DE44l): given the extension tools by extension
@@ -325,7 +323,10 @@ def open_host_agent(
                 Extension(
                     BUILTIN_EXTENSION,
                     tools=_present(
-                        tuple(executable_tool(r) for r in chosen.values()),
+                        tuple(
+                            executable_tool(r, callers=_callers(r))
+                            for r in chosen.values()
+                        ),
                         presented,
                         host.hidden,
                     ),
@@ -701,6 +702,15 @@ def _shown(
     )
 
 
+def _callers(registration: ToolRegistration) -> tuple[Caller, ...] | None:
+    """Who may call a built-in or SDK caller's registration: a
+    ``model-only`` port the model alone, as the ordinary loop never lets
+    other tools or scripts call it (DE44zb review round 3)."""
+    if registration.port.definition.exposure == "model-only":
+        return ("model",)
+    return None
+
+
 def _present(
     tools: tuple[DurableTool, ...], presented: Presented, hidden: frozenset[str]
 ) -> tuple[DurableTool, ...]:
@@ -716,11 +726,8 @@ def _present(
         if description is not None and description != tool.definition.description:
             tool = presented_tool(tool, description)
         if tool.name in hidden:
-            # A tool only the model may call (by its callers, or an SDK
-            # caller's ``model-only`` port) is unreachable once hidden.
-            if (
-                tool.callers is not None and "tools" not in tool.callers
-            ) or tool.definition.exposure == "model-only":
+            # A tool only the model may call is unreachable once hidden.
+            if tool.callers is not None and "tools" not in tool.callers:
                 continue
             tool = replace(tool, callers=("tools",), deferred=False)
         found.append(tool)

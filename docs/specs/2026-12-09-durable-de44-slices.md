@@ -4432,7 +4432,7 @@ declares what the ordinary SDK declares (`codemode` alone) with the same
 `<tools>` and `<rules>` blocks; `--tools '*'` installs durable code mode
 after the host's probe; an extension's code-mode tool `hid` under
 `--tools +tool_search` is loaded by the durable `tool_search` and runs
-once, on SQLite and Memory; review round 1 added six, round 2 four). All 13 tests of
+once, on SQLite and Memory; review round 1 added six, round 2 four, round 3 two). All 13 tests of
 the first commit fail on the base commit (the two code-mode refusal tests of `test_durable_codemode_host.py`
 and DE44y's `test_a_presenting_tool_still_refuses_by_name` are removed;
 `test_ordinary_extension_catalog.py`'s
@@ -4528,11 +4528,13 @@ probe for `*`). Worker decisions (DE44zb):
      loadout declares it, a foreign schema copy. *Resolved in review
      round 2: arguments are checked in the registered schema mode
      (`_PinnedPort.checked_mode`), as the ordinary loop checks them.*
-  9. Under `codemode.mode: "only"` a `direct` tool durable scripts cannot
-     reach refuses `codemode`: a name with the durable code mode's
-     internal prefix (`pi_codemode__`), and one whose script identifier
-     another callable tool shares (`class_` and `class`; the ordinary
-     scripts call both, the durable guest keeps one per identifier).
+  9. Under `codemode.mode: "only"` a hidden `direct` tool the installed
+     durable script table does not reach refuses `codemode` (review
+     round 3: read from the bound registry, as `codemode_journal._declared`
+     keeps the first tool of each name and identifier and no internal
+     `pi_codemode__` tool): a name with that prefix, and the later of two
+     tools sharing a script identifier (`class_` and `class`; the
+     ordinary scripts call both).
 
 - *Review round 1 (`gpt-6.2-sol` high, base 12f4a3ed): 6 Critical, 2
   Warnings; 7 accepted, 1 disputed.* Repairs, each with a test in
@@ -4562,6 +4564,19 @@ probe for `*`). Worker decisions (DE44zb):
   left unbound, as unreachable as in the ordinary loop. (5, 6) The guide
   and release note describe recovery under a changed presentation and
   the `only` refusal.
+- *Review round 3 (`gpt-6.2-sol` high, base: round 2's recorded
+  baseline): 1 Critical, 2 Warnings, all accepted; simpler design.* (1)
+  An SDK caller's `model-only` tool was bound callable by tools, so under
+  `only` it could take a script identifier from the direct tool the
+  ordinary scripts reach; the binding gives a `model-only` built-in or
+  SDK registration `callers=("model",)`, as the ordinary loop never lets
+  tools call it (test failing on the round-2 repair commit). (2) The
+  collision check predicted durable reachability from the ordinary
+  callable set and counted internal tools; it is replaced by an exact
+  check over the bound registry (limit 9; the reviewer's scenario did not
+  reproduce, `test_an_internal_tool_does_not_collide_with_a_scripted_one`
+  covers it). (3) The guide and release note say a hidden `model-only`
+  tool is unreachable.
 
 *DE44h blockers after DE44zb:*
 

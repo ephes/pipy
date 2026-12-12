@@ -191,8 +191,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   RPC, the SDK, the terminal and line mode bind an extension tool with
   `prepare_loadout` as the ordinary session presents it: each declared
   tool carries the presented description, a hidden declaration is not
-  offered to the model but stays callable by tools and scripts, and the
-  system prompt leaves it out. The presented declarations are the store's
+  offered to the model but stays callable by tools and scripts (a hidden
+  `model-only` tool becomes unreachable, as in the ordinary loop), and
+  the system prompt leaves it out. An SDK caller's `model-only` tool is
+  no longer callable by other tools or scripts on these routes. The presented declarations are the store's
   catalog, so a reopen and a recovered run send them; a changed
   description is taken at the next run boundary (a recovered run does not
   offer that tool until then) and a changed hidden set at once.

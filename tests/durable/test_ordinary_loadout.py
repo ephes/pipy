@@ -829,3 +829,75 @@ def test_codemode_only_refuses_colliding_script_identifiers(
     assert "class" in streams.stderr
     assert bodies(coded) == [] and stores(coded) == []
     assert wire is not None
+
+
+# -- review round 3 --------------------------------------------------------------------
+
+
+@needs_runtime
+def test_a_model_only_caller_tool_is_never_a_script_target(
+    coded, monkeypatch, services
+):
+    """An SDK caller's ``model-only`` ``class_`` before a direct ``class``
+    (one script identifier): the ordinary scripts reach only ``class``
+    (model-only tools are not callable), so ``only`` hides it and a
+    script's ``tools.class_`` runs ``class``, never the model-only tool."""
+    from dataclasses import replace
+
+    from test_tool_execution import KeyedTool
+
+    from pipy_harness.native.durable.tool_execution import ToolRegistration
+    from pipy_harness.native.mcp.options import McpOptions
+    from pipy_harness.native.session_builtins import CodemodeOptions
+
+    _auto_codemode(coded, True)
+    first: list[object] = []
+    second: list[object] = []
+    model_only = KeyedTool("class_", first)
+    model_only.definition = replace(model_only.definition, exposure="model-only")
+    monkeypatch.setenv(ENV, "1")
+    wire = ScriptWire(coded, 'text({"r": tools.class_({"x": 1})})\n')
+    profile = sdk.DurableProviderProfile(
+        SPEC,
+        auth_path=coded / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=wire,
+    )
+    tools = {
+        "class_": ToolRegistration(model_only, "f.class_", "1", "safe"),
+        "class": ToolRegistration(KeyedTool("class", second), "f.class", "1", "safe"),
+    }
+    with sdk.create_product_session(
+        workspace=coded / "work",
+        provider=profile,
+        tools=tools,
+        mcp=McpOptions(),
+        codemode=CodemodeOptions(mode="only"),
+    ) as session:
+        session.submit("go")
+    offer = described(coded)[0]
+    assert "class_" in offer and "class" not in offer and "codemode" in offer
+    assert first == [] and len(second) == 1
+
+
+def test_an_internal_tool_does_not_collide_with_a_scripted_one(
+    coded, monkeypatch, services
+):
+    """A deferred ``pi_codemode__custom`` (internal to scripts, never in
+    their table) and a direct ``pi_codemode_-custom`` share an identifier;
+    only the direct one is in the durable script table, so ``only`` binds
+    and hides it (review round 3)."""
+    only(coded)
+    _extension(
+        coded,
+        "odd",
+        _tool("pi_codemode_-custom")
+        + _tool("pi_codemode__custom", ", exposure='deferred'"),
+    )
+    monkeypatch.setenv(ENV, "1")
+    scripted(coded, monkeypatch, "text(1)")
+    selection = ("--no-mcp", "--tools", "+codemode")
+    code, streams = run(monkeypatch, coded, "-p", "--no-session", *selection, "hi")
+    assert code == 0, streams.stderr
+    assert "pi_codemode_-custom" not in described(coded)[0]

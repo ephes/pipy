@@ -94,7 +94,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.session_builtins import CodemodeOptions
     from pipy_harness.native.settings import SettingsManager
     from pipy_harness.native.tool_capabilities import ToolFilterOptions
-    from pipy_harness.native.tools.base import ToolDefinition, ToolPort
+    from pipy_harness.native.tools.base import ToolPort
     from pipy_harness.ordinary_events import Observe
     from pipy_harness.ordinary_hooks import OrdinaryHooks
 
@@ -275,11 +275,12 @@ def bind_catalog(
                 "or codemode with --exclude-tools",
                 suffix,
             )
-        if host.codemode and select.unscriptable:
+        unreachable = _unscripted(host, select.scripted)
+        if unreachable:
             raise _refuse(
                 "codemode",
                 'under codemode.mode "only" durable scripts cannot call '
-                + ", ".join(select.unscriptable)
+                + ", ".join(unreachable)
                 + ", which would be unreachable; exclude them with "
                 '--exclude-tools or set codemode.mode to "on"',
                 suffix,
@@ -341,7 +342,7 @@ class _Selector:
         # The declared extension tools whose ``prepare_loadout`` presents
         # the loadout (DE44zb).
         self.presenting: tuple[str, ...] = ()
-        self.unscriptable: tuple[str, ...] = ()
+        self.scripted: frozenset[str] = frozenset()
         # ``codemode.mode: "only"`` (DE44zb).
         self._only = False
         self._descriptions: Mapping[str, str] = {}
@@ -472,7 +473,7 @@ class _Selector:
             reached |= {t.name for t in found if not _direct(t) and t.name in kept}
         self.declared = declared
         self._descriptions = presented.descriptions
-        self.unscriptable = presented.unscriptable
+        self.scripted = presented.scripted
         # A tool of the session's own (an SDK caller's) or a ``hidden``
         # extension tool owns its name: an MCP tool of that name is not
         # registered in the ordinary composition.
@@ -766,13 +767,10 @@ def _ordinary_selection(
     snapshot = NativeToolCapabilitySnapshot(capabilities, state)
     shown = snapshot.definitions()
     scripted: frozenset[str] = frozenset()
-    unscriptable: tuple[str, ...] = ()
     if only:
         registered = tuple(p.definition for n, p in state.registry.items() if n in kept)
-        callable_tools = snapshot.callable_tools()
-        loadout = ToolLoadout(shown, callable_tools, registered)
+        loadout = ToolLoadout(shown, snapshot.callable_tools(), registered)
         scripted = CodemodeLoadout(mode="only")(loadout).hidden_declarations
-        unscriptable = _unscriptable(scripted, callable_tools)
     return (
         frozenset(capabilities.declared_tool_names()),
         frozenset(d.name for d in capabilities.loadable_tools()),
@@ -781,33 +779,38 @@ def _ordinary_selection(
             {d.name: d.description for d in shown},
             snapshot.hidden_declarations(),
             scripted,
-            unscriptable,
         ),
     )
 
 
-def _unscriptable(
-    scripted: frozenset[str], callable_tools: tuple[ToolDefinition, ...]
-) -> tuple[str, ...]:
-    """The tools the ordinary ``only`` loadout hides for its scripts that
-    durable scripts may not reach (DE44zb review rounds 1-2): a name with
-    durable code mode's internal prefix, and one whose script identifier
-    another callable tool shares (the durable guest keeps one per
-    identifier)."""
+def _unscripted(host: HostAgent, scripted: frozenset[str]) -> list[str]:
+    """The tools ``only`` hides for scripts (DE44zb) that the installed
+    durable scripts cannot call: the script table keeps, in callable order,
+    the first tool of each name and identifier and never an internal
+    ``pi_codemode__`` tool (``codemode_journal._declared``)."""
     from pipy_harness.native.codemode.declarations import to_codemode_identifier
 
-    owners: dict[str, int] = {}
-    for tool in callable_tools:
-        key = to_codemode_identifier(tool.name)
-        owners[key] = owners.get(key, 0) + 1
-    return tuple(
-        sorted(
-            name
-            for name in scripted
-            if name.startswith(CODEMODE_INTERNAL_PREFIX)
-            or owners.get(to_codemode_identifier(name), 0) > 1
-        )
-    )
+    hidden = scripted & host.hidden
+    if not (host.codemode and hidden and host.agent is not None):
+        return []
+    reached: set[str] = set()
+    names: set[str] = set()
+    for _, tool in host.agent.registry.snapshot().tools():
+        if tool.callers is not None and "tools" not in tool.callers:
+            continue
+        identifier = to_codemode_identifier(tool.name)
+        if (
+            tool.name.startswith(CODEMODE_INTERNAL_PREFIX)
+            or {
+                tool.name,
+                identifier,
+            }
+            & names
+        ):
+            continue
+        names.update((tool.name, identifier))
+        reached.add(tool.name)
+    return sorted(hidden - reached)
 
 
 class _Unpresented:

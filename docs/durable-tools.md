@@ -853,8 +853,11 @@ session (DE44zb): the binding runs the ordinary loadout over the ordinary
 selection, so each declared tool carries the description the ordinary
 request carries, and a declaration it hides is bound callable by tools
 only (not offered to the model, still reached by `ctx.execute_tool` and
-scripts, as Pi durable's `modelTools` narrows the offer) and left out of
-the system prompt's tool list and rules. A failing `prepare_loadout`
+scripts, as Pi durable's `modelTools` narrows the offer; a hidden
+`model-only` tool is unreachable, as in the ordinary loop) and left out
+of the system prompt's tool list and rules. An SDK caller's `model-only`
+tool is callable by the model only (not by other tools or scripts). A
+failing `prepare_loadout`
 changes nothing and shows the ordinary warning once. The presented
 declarations are the store's catalog: a reopen and a recovered run send
 them, and a presented description that changes between opens is taken
