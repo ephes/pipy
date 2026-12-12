@@ -668,6 +668,7 @@ def test_recipes_forward_arguments_with_their_quoting() -> None:
 # Test files that look like tree scanners to the audit below but only walk temp
 # directories or name the repository files they read (mentions cover those).
 _NOT_TREE_SCANNERS = {
+    "tests/durable/test_codemode_models_comparison.py": "globs its temp store",
     "tests/durable/test_tool_interrupted_sdk.py": "walks temp copies",
     "tests/test_durable_loop_integration.py": "names scripts/durable_prototype",
     "tests/test_durable_prototype.py": "names scripts/durable_prototype",
