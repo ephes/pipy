@@ -1725,6 +1725,8 @@ the round-0 check refused them too; they now carry both and must be
 refused as incomplete. (4) The provider catalog names the wrong-type
 error for a registered row of any other type.
 
+*Review round 3 (base 069e5c30): CLEAN.*
+
 ## Review decisions
 
 - The work-order link uses the hosted documentation build's heading slug
