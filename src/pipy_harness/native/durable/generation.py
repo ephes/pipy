@@ -581,8 +581,7 @@ async def _context_rows(
     RunCut | None,
     dict[int, tuple[str, str]],
 ]:
-    """Entries, head marker, round index, a linked retry's run cut and the
-    run's input references (DE44t) of a ``product`` store (reads only)."""
+    """Entries, head, round index, retry run cut, input references (DE44t)."""
     from .tool_history import ORDER_DOC, ordered_entries
 
     order = (await tx.doc(ORDER_DOC)).snapshot().thaw()
