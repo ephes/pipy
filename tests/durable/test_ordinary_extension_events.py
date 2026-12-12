@@ -335,7 +335,8 @@ def test_a_kill_mid_run_recovers_without_running_the_tool_again(root, monkeypatc
     assert stores(root) == [store]
     observed = lifecycle(root)
     assert observed[0] == "session_start" and observed[-1] == "session_shutdown"
-    assert observed.count("agent_settled") == observed.count("agent_end") >= 1
+    # Both runs complete and settle here: the recovered one and ``after``.
+    assert observed.count("agent_end") == observed.count("agent_settled") == 2
     # Reopened twice more by independent owners: no hook runs.
     from pipy_harness import sdk
 
@@ -456,3 +457,29 @@ def test_a_session_change_shows_its_hook_notices_after_the_redraw(
     assert rows.count("hello from session_start") == 1
     assert "later" in rows and session._held is None
     assert durable_tui.DurableTerminalSession._held is None
+
+
+def test_a_notice_racing_the_redraw_is_still_shown(tmp_path):
+    """A notice from another thread that finds the change's queue held is
+    added before the queue is shown, never to a queue already shown."""
+    import threading
+
+    from test_tui_forks import _Feed, _Product, terminal_session
+
+    session, terminal = terminal_session(tmp_path, None, _Product(), _Feed())
+    shown: list[threading.Thread] = []
+
+    class Racing(list):
+        def append(self, text):
+            # The redraw ends while this notice is being added.
+            show = threading.Thread(target=session._show_held)
+            show.start()
+            show.join(0.2)
+            shown.append(show)
+            super().append(text)
+
+    session._held = Racing()
+    session.notice("late")
+    shown[0].join(5)
+    assert not shown[0].is_alive()
+    assert "late" in str(terminal.rows()) and session._held is None

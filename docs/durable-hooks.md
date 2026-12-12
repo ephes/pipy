@@ -368,8 +368,9 @@ prompt, DE44l).
 
 **Recovery.** The observers and gates change nothing that is sent or
 stored, so a recovery has nothing of theirs to keep or rerun: a run
-recovered after SIGKILL runs its observers in the recovering lifetime
-and no tool again. A compaction decline is kept by the compaction task's
+recovered after SIGKILL runs its observers in the recovering lifetime,
+and a tool whose result committed before the kill does not run again
+(the store's recovery rules, unchanged). A compaction decline is kept by the compaction task's
 commit (a crash before it asks again, Pi durable's rule).
 
 **Differences, documented.**

@@ -4047,12 +4047,13 @@ next and the previous store; the terminal's line mode runs the observers
 per run, refuses a clone at the leaf and on `/new` asks
 `session_before_switch` (`new`) and runs the `new` transition; the
 editor shows the notices a session change's hooks give through the
-host's notice line after its redraw; a print writer SIGKILLed inside a
-run's second provider request (after the tool ran), recovered by JSON in
-another process: the tool did not run again, the killed writer ran no
-`session_shutdown`, the recovering lifetime runs the observers, and two
-independent SDK reopens run no hook. All eleven fail on the base
-commit; `test_ordinary_extension_hooks.py`'s refusal test now covers
+host's notice line after its redraw, also when a notice races the
+redraw; a print writer SIGKILLed inside a run's second provider request
+(after the tool's result committed), recovered by JSON in another
+process: the tool did not run again, the killed writer ran no
+`session_shutdown`, the recovering lifetime completes and settles both
+runs (the recovered one and its own), and two independent SDK reopens
+run no hook. All twelve fail on the base commit; `test_ordinary_extension_hooks.py`'s refusal test now covers
 `before_agent_start`, `before_provider_request`, `before_provider_headers`
 and `mcp_servers_change`; `test_ordinary_extension_catalog.py`,
 `test_tui_trust.py` and `test_durable_migrate_cli.py` now take their
@@ -4091,7 +4092,9 @@ refusal from a `before_agent_start` hook. Worker decisions (DE44z):
   the product's loop. The editor holds the notices a change gives (the
   replacement's `session_start` hooks run inside it; the host's notice
   line now goes through the editor's `notice`) and shows them after the
-  redraw that clears the transcript (review round 2).
+  redraw that clears the transcript (review round 2); a notice from
+  another thread is held or shown under a lock, so one racing the redraw
+  is not lost (review round 3).
 - *Compaction gate as `beforeCompact`.* `session_before_compact` runs as
   the `pi.compaction` `beforeCompact` handler: a refusal returns Pi
   durable's `decline`, kept by the compaction task's commit (a crash

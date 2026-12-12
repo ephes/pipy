@@ -3,7 +3,7 @@
   "phase": "interrupted-tool-continuation-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "retained_reporting": "afedc130455f5b8585a1e790192598bc0d5c79985e3228f5b9ec29e0e8b3a144"
+    "retained_reporting": "ea2055d387bfe704bb096c2ee5e3fcb36ca95c0d658d3ab5d07722404fecd659"
   },
   "closure": {
     "CHANGELOG.md": "ee40d8c6fe5a1e22e9baa1d8f59418b329f6cf25368a8f39d96b997287f6041b",
@@ -743,7 +743,7 @@
     "src/pipy_harness/native/session_migration.py": "67f1054ac2c6901c05741b92b957f7fb50849af0692d01a6dc58633f95b8ea80",
     "src/pipy_harness/native/session_routes.py": "7fbe05ac09229ce8ec8afffaeda144efff1370ccd4f17521d9ea19c67392becb",
     "src/pipy_harness/native/ui/durable_transcript.py": "496639f722f00371aa587fb2188941ae9b9182ada41cd085e55494ce4160a629",
-    "src/pipy_harness/durable_tui.py": "dbf70d5e6f6ce78ad835d8f30c0bbcb75731eb149ae73743e2480c2455f2a341",
+    "src/pipy_harness/durable_tui.py": "8122f53ea8605d21087f3b94a5e3135a4229a98e89d600b819bb75be120a5ea7",
     "src/pipy_harness/durable_tui_input.py": "8f65bde4f9f064415fc6517b7f373bbff23c80a574574809cae3416f561a0aa8",
     "src/pipy_harness/native/durable/scheduler_registry.py": "b8345cbb39ffc02d5f338ac1e01d7e60949bd596d529b2ea9c0bcb0e2e206007",
     "src/pipy_harness/durable_sync_api.py": "9f042145ed722bb748bb494642cc2b2d4bad995a7eb9fb998fdce147c2041e49",
