@@ -198,8 +198,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `mcp_servers_change` runs after `session_start` and before each prompt
   that starts a run, once per change of the extensions' MCP
   registrations. Both refuse `extension_hooks` by name before any store
-  write beside the built-in MCP (pass `--no-mcp`), `before_agent_start`
-  also with a model that takes mid-conversation system messages. Only
+  write beside the built-in MCP (pass `--no-mcp`; an extension that owns
+  `/mcp` leaves none), `before_agent_start` also with a model that takes
+  mid-conversation system messages (RPC `set_model` and `cycle_model` to
+  such a model answer the refusal and change nothing). A transition
+  forgets what the outgoing session registered, as the ordinary
+  replacement loads the extensions again. Only
   `before_provider_request` and `before_provider_headers` still refuse
   on every route; extension messages still drop with a notice.
 - Tools that present the loadout and code mode `only` on the ordinary

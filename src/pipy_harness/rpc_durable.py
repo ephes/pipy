@@ -359,6 +359,7 @@ def _serve(
     server.start = start
     server.observe = catalog.observe()
     server.events = None if start.hooks is None else start.hooks.events
+    server.refuse_model = catalog.refuse_agent_start
     return server.run()
 
 

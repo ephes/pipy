@@ -1019,7 +1019,7 @@ class DurableProductSession:
 
         template = decode_canonical(value["template"])
         assert type(template) is AgentProviderRequestSnapshot
-        if self._seeding_start is not None:
+        if self._seeding_start is not None and _unseeded(value):
             # A migrated store's start is stored by its seeding admission.
             template = with_prompt(template, self._seeding_start[0])
         profile = self._profile

@@ -455,15 +455,23 @@ hook may change and which its appended text follows; the durable agent
 renders the list per request after the run's prompt), and
 `mcp_servers_change` beside the built-in MCP (the ordinary MCP connects
 every registration change too; the durable one connects what was registered
-at the open), where an extension's `/mcp` leaves no built-in MCP running.
-Pass `--no-mcp` (the SDK: no `mcp` option) to run them. And
+at the open). An extension that owns `/mcp` leaves no built-in MCP running,
+so its `mcp_servers_change` handlers run without `--no-mcp`; otherwise pass
+`--no-mcp` (the SDK: no `mcp` option) to run them. And
 `before_agent_start` with a model that takes mid-conversation system
 messages (its row's `supportsMidConvoSystemMessages`): a hook's forced
 prompt makes the ordinary request send no transcript system message, the
 durable agent's `pi.system` rows would still be sent. The start refuses
-before any store write; after a model change (RPC `set_model`, the
-terminal) the next prompt that starts a run refuses before its admission
-and before any hook runs.
+before any store write; RPC `set_model` and `cycle_model` to such a model
+answer the same refusal as their error and change nothing (the session
+keeps its model). Should a session still meet such a model, the next prompt
+that starts a run refuses before its admission and before any hook runs.
+
+**Transitions.** A new, switched, forked or cloned session fires
+`session_shutdown`, forgets what the outgoing session's handlers and
+commands registered (with its changes not yet fired), fires
+`session_start` and then the changes its handlers made, as the ordinary
+replacement loads the extensions again.
 
 **Differences, documented.**
 

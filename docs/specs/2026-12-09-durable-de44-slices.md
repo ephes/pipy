@@ -4958,8 +4958,10 @@ and `--no-mcp` before any file. All ten fail on the base commit;
      registry (DE44p binds tools at the open).
   6. `before_agent_start` with a model that takes mid-conversation system
      messages refuses `extension_hooks` (at the start before any store
-     write; after a model change at the next prompt that starts a run,
-     before its admission and before any hook): a hook's forced prompt
+     write; RPC `set_model`/`cycle_model` to such a model answers it and
+     changes nothing; a session that still meets one refuses at the next
+     prompt that starts a run, before its admission and before any hook,
+     without the name): a hook's forced prompt
      makes the ordinary request send no transcript system message, while
      the durable generation sends the agent's `pi.system` rows (changing
      that is a change of `generation.py`'s request phase).
@@ -4983,6 +4985,21 @@ and `--no-mcp` before any file. All ten fail on the base commit;
   the bound manager. (5) Messages an `mcp_servers_change` handler queued
   stayed without the drop notice. (6) The headless, RPC, terminal, tools
   and SDK guides still listed both events as refused.
+- *Review round 2 (`gpt-6.2-sol` high, from round 1's recorded baseline):
+  2 Critical, 2 Warnings, all accepted.* Repairs, the behaviour ones each
+  with a test in `test_ordinary_agent_start.py` failing on the round-2
+  commit: (1) the start pending for a migrated store's seeding admission
+  stayed the template the hooks were shown after the seed, so a prompt
+  configured later was ignored; it applies only while the store is
+  unseeded. (2) A transition fired the outgoing session's pending
+  registration changes with the replacement's; with a handler bound the
+  registry goes back to the extensions' load-time registrations between
+  `session_shutdown` and `session_start` (the ordinary
+  `reset_live_registrations`). (3) After RPC `set_model` to a model with
+  mid-conversation system messages the next prompt refused as
+  `unavailable`; the model change now answers the named refusal and
+  changes nothing (limit 6). (4) The hooks guide states that an
+  extension-owned `/mcp` runs `mcp_servers_change` without `--no-mcp`.
 
 *DE44h blockers after DE44zc:*
 

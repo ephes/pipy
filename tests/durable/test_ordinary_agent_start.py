@@ -99,6 +99,16 @@ def root(tmp_path, monkeypatch):
     return tmp_path
 
 
+@pytest.fixture
+def isolated(tmp_path, monkeypatch):
+    """``test_ordinary_start``'s isolation: a migrated store's route is
+    published in this test's own lock directory."""
+    for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME"):
+        monkeypatch.setenv(name, str(tmp_path / name))
+    monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", str(tmp_path / "locks"))
+    monkeypatch.setenv("PIPY_NATIVE_SESSIONS_ROOT", str(tmp_path / "sessions"))
+
+
 def _extension(root: Path, name: str, source: str) -> None:
     (root / "PIPY_CONFIG_HOME" / "extensions" / f"{name}.py").write_text(
         source.replace("__ROOT__", repr(str(root))), encoding="utf-8"
@@ -377,7 +387,7 @@ def test_beside_the_builtin_mcp_the_hooks_refuse_by_name(
 # -- review round 1 ------------------------------------------------------------------
 
 
-def test_a_migrated_store_shows_the_hooks_its_configured_prompt(tmp_path):
+def test_a_migrated_store_shows_the_hooks_its_configured_prompt(tmp_path, isolated):
     """The start a migrated store stores with its seeding admission is the
     prompt the hooks are shown and the run's record builds on."""
     import test_legacy_seed as legacy
@@ -415,6 +425,48 @@ def test_a_migrated_store_shows_the_hooks_its_configured_prompt(tmp_path):
     asyncio.run(asyncio.wait_for(first_input(), 30))
     assert shown_prompts == ["Seeded preamble."]
     assert system(wire.calls[0][1]["body"]) == "Seeded preamble.\nHooked."
+
+
+def test_a_prompt_configured_after_the_seed_is_the_one_shown(tmp_path, isolated):
+    """Once the seeding admission stored the migrated store's start, a
+    prompt configured later is the template the next run's hooks see."""
+    import test_legacy_seed as legacy
+    from generation_support import Wire
+    from test_ordinary_start import _migrated
+
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import (
+        AgentAssistantMessage,
+        AgentUserMessage,
+    )
+
+    _source, workspace, path = _migrated(
+        tmp_path,
+        AgentUserMessage(ProductContent("legacy question")),
+        AgentAssistantMessage(ProductContent("legacy answer")),
+    )
+    wire = Wire()
+    shown_prompts: list[str] = []
+
+    def before_run(prompt: str, _mid: bool) -> None:
+        shown_prompts.append(prompt)
+
+    async def two_inputs():
+        async with await sdk.open_durable_product_session(
+            path, workspace=workspace, profile=legacy.profile(tmp_path, wire), tools={}
+        ) as product:
+            await product.configure(
+                system_prompt="Seeded preamble.", before_run=before_run
+            )
+            await product.submit("first")
+            await product.resume()
+            await product.configure(system_prompt="Changed preamble.")
+            await product.submit("second")
+            await product.resume()
+
+    asyncio.run(asyncio.wait_for(two_inputs(), 30))
+    assert shown_prompts == ["Seeded preamble.", "Changed preamble."]
+    assert system(wire.calls[1][1]["body"]) == "Changed preamble."
 
 
 MID_CONVO = {"supportsMidConvoSystemMessages": True}
@@ -502,3 +554,72 @@ def test_a_registration_by_the_hooks_fires_before_the_run(root, monkeypatch):
     assert code == 0, streams.stderr
     assert changes(root) == [["late"]] and len(wire.calls) == 1
     assert "mcp_servers_change hooks: 1 queued message(s) dropped" in streams.stderr
+
+
+# -- RPC: a transition and a model change ---------------------------------------------
+
+
+def test_a_transition_forgets_the_outgoing_sessions_registrations(root, monkeypatch):
+    """As the ordinary runtime the replacement loads again: what the
+    outgoing session registered (its change not yet fired) is gone, the
+    replacement's ``session_start`` registers again and fires once."""
+    from test_ordinary_rpc import Ordinary, ask
+
+    _extension(root, "servers", SERVERS)
+    monkeypatch.setenv(ENV, "1")
+    use_wire(root, monkeypatch, calls=())
+    rpc = Ordinary(root, "--mode", "rpc", "--no-mcp")
+    try:
+        command = {"id": "a", "type": "prompt", "message": "/add other"}
+        assert ask(rpc, command)["success"]
+        assert ask(rpc, {"id": "n", "type": "new_session"})["success"]
+    finally:
+        assert rpc.close() == 0
+    assert changes(root) == [["remote"], ["remote"]]
+
+
+def test_a_model_change_to_mid_conversation_system_messages_refuses(root, monkeypatch):
+    """``set_model`` to a model the hooks refuse answers the named refusal
+    and changes nothing; the next prompt runs on the bound model."""
+    import dataclasses
+
+    from generation_support import SPEC
+    from test_ordinary_rpc import Ordinary, ask, ends
+
+    from pipy_harness import headless_durable
+
+    _extension(root, "start", START)
+    monkeypatch.setenv(ENV, "1")
+    wire = CountedWire(root, ())
+    mid = sdk.DurableProviderProfile(
+        dataclasses.replace(SPEC, model_id="gpt-mid", compat=MID_CONVO),
+        auth_path=root / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=wire,
+    )
+
+    def build(args, *_a, **_k):
+        return mid if args.native_model == "gpt-mid" else profile(root, wire)
+
+    monkeypatch.setattr(headless_durable, "headless_profile", build)
+    rpc = Ordinary(root, "--mode", "rpc", "--no-mcp")
+    try:
+        state = {"id": "s", "type": "get_state"}
+        before = ask(rpc, state)["data"]["model"]
+        command = {
+            "id": "m",
+            "type": "set_model",
+            "provider": "openai",
+            "modelId": "gpt-mid",
+        }
+        refused = ask(rpc, command)
+        assert not refused["success"]
+        assert "extension_hooks is not supported" in refused["error"]
+        assert "before_agent_start" in refused["error"]
+        assert ask(rpc, state)["data"]["model"] == before
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "go"})["success"]
+        rpc.until(ends(1))
+    finally:
+        assert rpc.close() == 0
+    assert len(wire.calls) == 1 and len(shown(root)) == 1

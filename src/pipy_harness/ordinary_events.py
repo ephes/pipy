@@ -173,6 +173,14 @@ class OrdinaryEvents:
         session that follows, then ``session_start`` naming the one before."""
         reason = REASONS[operation]
         self._fire("session_shutdown", reason=reason, target=target)
+        if self.handles_servers_change():
+            # As the ordinary replacement's runtime loads the extensions
+            # again (``reset_live_registrations``): the outgoing session's
+            # registrations and their changes not yet fired are gone. Only
+            # with a handler: the route then has no built-in MCP manager
+            # (``ordinary_catalog``) whose servers follow the registry.
+            with self._changes:
+                self.runtime.mcp_servers.reset()
         self._fire("session_start", reason=reason, previous=previous)
         self.servers_changed()
 
