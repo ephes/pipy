@@ -186,6 +186,7 @@ async def after_tool(
     build: Callable[[ToolExecutionOutcome, bool], Tree],
     *,
     message: str | None = None,
+    started: bool | None = None,
 ) -> tuple[ToolExecutionOutcome, Tree]:
     """The outcome and its stored output after the ``afterTool`` hooks.
 
@@ -217,6 +218,7 @@ async def after_tool(
             hooks.parent,
             # The diagnostic's message only while the diagnostic applies.
             message if erred else None,
+            started,
         )
         value = await hooks.call(handler, seen, _view(current[0].result))
         if value is None:

@@ -403,3 +403,25 @@ def test_a_nested_abort_result_reports_no_cut_of_the_output_it_discards(
     assert ended.is_error is True
     assert "one" not in ended.content and "three" not in ended.content
     assert ("truncated" in ended.content) is replaced, ended.content
+
+
+@pytest.mark.parametrize(
+    ("cut", "started"), [("invoke-before-effect", True), ("prepare", False)]
+)
+def test_an_abort_result_tells_whether_the_intent_committed(
+    session, tmp_path, cut, started
+):
+    """DE44v: ``ToolHookCall.started`` tells ``afterTool`` whether the
+    aborted call's intent had committed (its ``beforeTool`` hooks let it
+    run), so the ordinary ``tool_result`` hooks see only such calls."""
+    seen = []
+
+    def audit(call, result, api, context):
+        seen.append((call.code, call.started))
+
+    generation, tool, snapshot = hooked(
+        tmp_path, tool_hooks(afterTool=audit), barrier=_marking(session), cut=cut
+    )
+    admit(session, generation, snapshot)
+    run_idle(session, [generation, tool], None)
+    assert seen == [("aborted", started)]

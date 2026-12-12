@@ -511,7 +511,9 @@ def queue_session(tmp_path, worker):
     session._ui = SimpleNamespace(components=SimpleNamespace(pending_messages=pending))
     session._queue_changes = 0
     session._later = []
+    session._later_hooked = False
     session._admit = None
+    session._binding = SimpleNamespace(hooks=None)
     return session, terminal, product, pending
 
 

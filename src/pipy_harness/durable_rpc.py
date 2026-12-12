@@ -311,6 +311,11 @@ def read_command(
     return ctype, command.get("id"), command
 
 
+# The text a resend of a committed request is submitted with: the product
+# answers it with the committed submission and never reads the text.
+_RESENT = "(resent)"
+
+
 class DurableRpcServer:
     """One durable product store served over the ordinary RPC framing."""
 
@@ -524,8 +529,10 @@ class DurableRpcServer:
             self._respond_error(cid, command, refused)
         elif self._commands is not None and self._request_known(cid):
             # DE44v: a resend of a committed request is answered with its
-            # submission; no extension code runs for it again.
-            self._dispatch_input(cid, command, fields, message, images)
+            # submission; no extension code runs for it again. The product
+            # replays a known key whatever the text, and the text sent may
+            # not be admissible as it stands (an ``input`` hook changed it).
+            self._dispatch_input(cid, command, fields, _RESENT, ())
         elif self._extension_command(cid, command, message):
             return
         elif (message := self._expanded(cid, command, message)) is None:

@@ -3377,7 +3377,9 @@ during a run meeting the `input` hooks once, the hooks' context and
 decisions: arguments `1` to `True`, no `tool_result` hook on an abort,
 flags for `input` hooks) and extended the RPC test (`get_commands`, a
 resend of a committed `id` runs no hook or command), each failing on the
-round's commit. Updated:
+round's commit; round 2 added `test_de45c_abort_hooks.py`'s
+`started` case (Memory, SQLite) and a resend too large to admit, a
+fallback whose hooked text reads `/quit`. Updated:
 `test_ordinary_start.py` (an extension command runs; a positional
 `/nope` still refuses), `test_ordinary_extension_catalog.py`,
 `test_tui_trust.py` and `test_durable_migrate_cli.py` (their refusal now
@@ -3415,11 +3417,13 @@ comes from a `session_start` or `turn_end` hook). Worker decisions
   tool returned (`ToolHookCall.code` `None`), not on results the Harness
   writes instead (`blocked`, `invalid_arguments`, `tool_unavailable`,
   `interrupted`, `restart_limit`, `abandoned`): the ordinary loop runs
-  them only for a call that reached its `tool_call` hooks and settled. An
-  abort's `aborted` result is left out too (review round 1): the durable
-  abort writes it also for a call still in its `call` phase, which never
-  reached its `tool_call` hooks, and `ToolHookCall` does not tell the two
-  apart (limit 6). The `beforeTool` handler always returns the hooks'
+  them only for a call that reached its `tool_call` hooks and settled.
+  An abort's `aborted` result runs them only when the call's intent had
+  committed: the durable abort writes the same code for a call still in
+  its `call` phase, so `ToolHookCall` gained `started` (native, `None`
+  outside an abort's result), set from the aborted frame's intent (review
+  rounds 1 and 2: skipping every abort left a sanitizing hook's output
+  raw). The `beforeTool` handler always returns the hooks'
   arguments (`{"arguments": ...}`), so an edit Python equality cannot see
   (`1` to `True`) still reaches the validator and the intent.
 - *`input` hooks and commands at the prompt boundary.* `expand_prompt`
@@ -3438,9 +3442,11 @@ comes from a `session_start` or `turn_end` hook). Worker decisions
   prompts and resource lines meeting the `input` hooks first, as
   `_dispatch_resource_command` does, and text typed during a run meeting
   them before it is queued, not again when it falls back to the next
-  prompt). RPC `get_commands` lists the commands as `--mode rpc` does; a
+  prompt, which sends it as a prompt even when the hooks' text reads as
+  a command). RPC `get_commands` lists the commands as `--mode rpc` does; a
   resend of a committed request `id` is answered with its submission
-  before any command or hook runs (review round 1).
+  before any command or hook runs, whatever its text (review rounds 1
+  and 2).
 - *Context.* Hooks and commands get the durable route's extension tool
   context (DE44l): workspace, extension flags, project trust, no UI,
   notices on the route's line. A command's session controls raise
@@ -3479,10 +3485,7 @@ comes from a `session_start` or `turn_end` hook). Worker decisions
      session repeats when the writer dies after the hook and before the
      intent or receipt commits (Pi durable's rule, without a memo for
      ordinary hooks).
-  6. An aborted call's result reaches no `tool_result` hook, also when
-     the call ran (the ordinary loop shows a call that reached its
-     `tool_call` hooks and was aborted to them).
-  7. RPC runs `input` hooks on its command reader (the ordinary RPC runs
+  6. RPC runs `input` hooks on its command reader (the ordinary RPC runs
      a queued message's hooks on a worker): a slow hook delays the
      commands sent after it, `abort` included. A worker would let a later
      `abort` or control overtake the input it follows; kept on the reader

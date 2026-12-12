@@ -297,7 +297,7 @@ class DurableTerminalSession:
         # Typed lines that run once the current run ends (DE44s).
         self._later: list[tuple[str, bool]] = []
         # Whether the line ``take_later`` returned met the ``input`` hooks
-        # when it was typed (DE44v): ``prompt`` does not run them again.
+        # when it was typed (DE44v): it is a prompt, sent without them.
         self._later_hooked = False
         self._withdrawn: list[tuple[QueuedInputKind, str]] = []
         # Busy admission and Escape's abort, one at a time (DE44s).
@@ -839,7 +839,6 @@ class DurableTerminalSession:
             self._transcript.add_notice(self._read_only_reason)
             return
         hooks = self._binding.hooks
-        hooked, self._later_hooked = hooked or self._later_hooked, False
         if hooks is not None and not hooked:
             # DE44v: a typed prompt meets the ``input`` hooks before it is
             # sent; one that handles it sends nothing.
@@ -1044,6 +1043,11 @@ def _prompts(ui: TerminalUi, session: DurableTerminalSession) -> None:
 
     while True:
         text = session.take_later()
+        if text is not None and session._later_hooked:
+            # Typed during a run as a prompt and changed by the ``input``
+            # hooks (DE44v): still a prompt, never read as a command.
+            session.prompt(text, hooked=True)
+            continue
         if text is None:
             line = ui.read_line("")
             if not line:

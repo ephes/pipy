@@ -372,7 +372,7 @@ def test_the_ordinary_rpc_runs_commands_and_input_hooks(root, monkeypatch, flags
         assert ask(rpc, {"id": "p", "type": "prompt", "message": "swap"})["success"]
         rpc.until(ends(1))
         # A resend of the committed request runs no extension code again.
-        for again in ("swap", "/hello again"):
+        for again in ("swap", "/hello again", "a" * (1 << 20)):
             resent = ask(rpc, {"id": "p", "type": "prompt", "message": again})
             assert resent["success"] and resent["data"] != handled
         messages = ask(rpc, {"id": "m", "type": "get_messages"})["data"]["messages"]
@@ -435,7 +435,6 @@ def test_the_terminal_runs_typed_commands_and_input_hooks(tmp_path):
                 "T", (), {"add_notice": lambda _s, text: self.notices.append(text)}
             )()
 
-        _later_hooked = False
         command_line = durable_tui.DurableTerminalSession.command_line
         _extension_command = durable_tui.DurableTerminalSession._extension_command
         prompt = durable_tui.DurableTerminalSession.prompt
@@ -551,21 +550,26 @@ def test_text_typed_during_a_run_meets_the_input_hooks_once():
     session.answer = "later"
     session.busy_input(EditingAction.FOLLOW_UP, "swap")
     assert queued == [("swapped", "steer"), ("swapped", "followUp")]
-    text = session.take_later()
-    assert text == "swapped"
-    session.prompt(text)
-    assert sent == ["swapped"]
+    # The fallback is a prompt also when the hooks' text reads as a command.
+    hooks.input = lambda text: {"swap": "swapped", "quit": "/quit"}.get(text, text)
+    session.busy_input(EditingAction.FOLLOW_UP, "quit")
+    ui = type("U", (), {"read_line": lambda _u, _p: ""})()
+    durable_tui._prompts(ui, session)
+    assert sent == ["swapped", "/quit"]
     assert hooks.ran == ["input swap", "input drop", "input swap"]
     session.prompt("typed")
-    assert hooks.ran[-1] == "input typed"
+    assert sent[-1] == "typed"
 
 
 def test_the_ordinary_hook_context_and_decisions():
     """``tool_call`` hooks' arguments always reach the durable validator (an
     edit Python equality hides, ``1`` to ``True``, included), an abort's
-    result reaches no ``tool_result`` hook, ``input`` hooks see the flags."""
+    result reaches ``tool_result`` hooks only when its intent had committed,
+    ``input`` hooks see the flags."""
     from types import SimpleNamespace
 
+    from pipy_harness.native.agent.content import NO_STRUCTURED_CONTENT, ProductContent
+    from pipy_harness.native.agent.tool_details import NO_TOOL_DETAILS
     from pipy_harness.native.durable.hooks import ToolHookCall
     from pipy_harness.ordinary_hooks import HookContext, OrdinaryHooks
 
@@ -599,6 +603,22 @@ def test_the_ordinary_hook_context_and_decisions():
     assert type(decided["arguments"]["x"]) is bool
     aborted = ToolHookCall("c", "t", {"x": 1}, "aborted")
     assert asyncio.run(hooks._after_tool(aborted, None, None, None)) is None  # type: ignore[arg-type]
+    unstarted = ToolHookCall("c", "t", {"x": 1}, "aborted", started=False)
+    assert asyncio.run(hooks._after_tool(unstarted, None, None, None)) is None  # type: ignore[arg-type]
+    assert seen == []
+    result = SimpleNamespace(
+        content=ProductContent("partial"),
+        is_error=True,
+        structured_content=NO_STRUCTURED_CONTENT,
+        details=NO_TOOL_DETAILS,
+        nested_call_evidence=None,
+        blocks=(),
+        usage=None,
+    )
+    started = ToolHookCall("c", "t", {"x": 1}, "aborted", started=True)
+    asyncio.run(hooks._after_tool(started, result, None, None))  # type: ignore[arg-type]
+    assert seen == ["t"]
+    seen.clear()
     assert hooks.input("hi") == "hi"
     assert seen == ["fast"]
 

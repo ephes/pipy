@@ -61,13 +61,6 @@ if TYPE_CHECKING:
 
 HOOKS_EXTENSION = "pipy.hooks"
 
-# The ``afterTool`` code of the results the ordinary loop runs
-# ``tool_result`` hooks on: one the tool returned. An abort's result
-# (``aborted``) is left out: the durable abort also writes it for a call
-# that never reached its ``tool_call`` hooks, which ``ToolHookCall`` does
-# not tell apart (DE44v limit 6).
-_RESULT_CODES = (None,)
-
 
 @dataclass(frozen=True, slots=True)
 class HookContext:
@@ -172,7 +165,10 @@ class OrdinaryHooks:
         from pipy_harness.native.agent.loop_policy import AgentToolResultTransform
         from pipy_harness.native.extension_hooks import dispatch_tool_result_hooks
 
-        if call.code not in _RESULT_CODES:
+        # The ordinary loop runs ``tool_result`` hooks on a result the tool
+        # returned and on the abort of a call its ``tool_call`` hooks let
+        # run (its intent committed), never on one the Harness wrote instead.
+        if call.code is not None and not (call.code == "aborted" and call.started):
             return None
         context = self.context
         arguments = call.arguments if type(call.arguments) is dict else {}
