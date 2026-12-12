@@ -149,15 +149,17 @@ def projection(session):
     # counts; the full records of every task and entry for the
     # committed-prefix check.
     rows = sorted(tool_rows(session), key=lambda r: r["id"])
+    every = all_tasks(session)
     tasks = [
         {
             "id": row["id"],
+            "kind": row["kind"],
             "input": row["input"].get("kind"),
             "key": row["input"].get("key"),
             "status": row["state"]["status"],
             "outcome": (row["state"].get("outcome") or {}).get("status"),
         }
-        for row in rows
+        for row in every
     ]
     conversations = sorted({row["conversationId"] for row in rows})
     stored = [] if not conversations else entries(session, conversations[0])
@@ -183,7 +185,7 @@ def projection(session):
         "ledger": ledger,
         "display": display,
         "result": None if display is None else _text(session, conversations[0]),
-        "records": {"entries": stored, "tasks": all_tasks(session)},
+        "records": {"entries": stored, "tasks": every},
     }
 
 
@@ -341,7 +343,9 @@ def _cut_state(root: Path) -> dict[str, Any]:
     """Two fresh readers agree on the cut state, the script unsettled."""
     state: dict[str, Any] = _run(root, "reader")["state"]
     assert _run(root, "reader")["state"] == state
-    (codemode,) = [t for t in state["tasks"] if t["input"] != "nested"]
+    (codemode,) = [
+        t for t in state["tasks"] if t["kind"] == "pi.tool" and t["input"] != "nested"
+    ]
     assert codemode["status"] == "running" and codemode["outcome"] is None
     return state
 
@@ -386,6 +390,14 @@ def test_a_wasi_journal_cut_recovers_in_fresh_processes(point, tmp_path, uninter
 @needs_runtime
 def test_the_uninterrupted_run_is_one_successful_script(uninterrupted):
     assert uninterrupted["keys"] == ["c1", "c2"]
+    # One generation, the codemode call and its two nested calls: a
+    # recovery that adds a task of any kind differs from this.
+    assert [(t["kind"], t["input"], t["outcome"]) for t in uninterrupted["tasks"]] == [
+        ("pi.generation", None, "completed"),
+        ("pi.tool", "model", "completed"),
+        ("pi.tool", "nested", "completed"),
+        ("pi.tool", "nested", "completed"),
+    ]
     assert uninterrupted["display"] == [
         [1, "echo", '{"v":1}', "ok"],
         [2, "echo", '{"v":2}', "ok"],

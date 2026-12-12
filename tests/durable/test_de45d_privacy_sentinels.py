@@ -249,6 +249,8 @@ def test_a_product_turn_keeps_its_attachment_inside_the_private_store(
             assert result.status == "terminal", result.inspection
             assert result.inspection.outcome == "completed", result.inspection
             _check_store(store, live=True)
+            live = b"".join(p.read_bytes() for p in _store_files(store))
+            assert any(form in live for form in _forms(IMAGE))
             _check_no_other_file(tmp_path, store, IMAGE, PAYLOAD)
         finally:
             await product.close()
