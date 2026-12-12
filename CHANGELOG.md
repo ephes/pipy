@@ -206,7 +206,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   commits: changed input or a block is stored with it), its `tool_result`
   hooks (the transformed result is the stored receipt) and its `input`
   hooks (the text they leave is the admitted input; a handled prompt
-  admits nothing), and a `/name` prompt or typed line naming an extension
+  admits nothing; `@path` and `@image:` references resolve from that
+  text, as in the ordinary loop), and a `/name` prompt or typed line naming an extension
   command runs it as the ordinary route does instead of refusing
   `commands` (RPC `get_commands` lists them). A crash before the commit that keeps a hook's result runs
   that boundary's hooks again on recovery, as Pi durable does; after it
