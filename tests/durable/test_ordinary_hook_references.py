@@ -340,3 +340,53 @@ def _run_lines(monkeypatch, root: Path, lines: str, *flags: str):
         ["--input-runtime", "plain", "--no-tools", *flags, "--cwd", str(work(root))]
     )
     return code, out.getvalue(), err.getvalue()
+
+
+# -- overlapping RPC commands ---------------------------------------------------------
+
+
+def test_overlapping_commands_drop_only_their_own_messages(monkeypatch):
+    """RPC runs each extension command on a thread of its own: a command
+    that starts while another holds a queued message still has its own
+    message dropped with its notice (review round 1)."""
+    import threading
+    import time
+    from types import SimpleNamespace
+
+    from pipy_harness.native.extensions import dispatch
+    from pipy_harness.ordinary_hooks import HookContext, OrdinaryHooks
+
+    runtime = SimpleNamespace(
+        commands={"a": object(), "b": object()}, outbox=[], custom_outbox=[]
+    )
+    a_queued, go, b_go = threading.Event(), threading.Event(), threading.Event()
+
+    def fake(text, _commands, **_kwargs):
+        name = text[1:]
+        if name == "a":
+            runtime.outbox.append("from a")
+            a_queued.set()
+            go.wait(5)
+        else:
+            b_go.wait(5)
+            runtime.outbox.append("from b")
+        return SimpleNamespace(name=name, ran=True, message=None, error=None)
+
+    monkeypatch.setattr(dispatch, "dispatch_extension_command", fake)
+    notices: list[str] = []
+    hooks = OrdinaryHooks(runtime, HookContext("/", notices.append))  # type: ignore[arg-type]
+    first = threading.Thread(target=hooks.run_command, args=("/a",))
+    second = threading.Thread(target=hooks.run_command, args=("/b",))
+    first.start()
+    assert a_queued.wait(5)
+    second.start()
+    time.sleep(0.2)  # without serialization ``b`` counts ``a``'s message here
+    go.set()
+    first.join(10)
+    b_go.set()
+    second.join(10)
+    assert runtime.outbox == []
+    assert sorted(notices) == [
+        "extension command /a queued 1 message(s) a durable session does not deliver",
+        "extension command /b queued 1 message(s) a durable session does not deliver",
+    ]

@@ -3768,17 +3768,21 @@ other value, and refused a start without a terminal (`terminal`).
 **DE44v with DE44t and DE44w (integration).** The two slices were built
 in parallel; merged, they hold together on every ordinary durable route:
 
-- *Order (decision, as the ordinary loop).* An extension command a prompt
-  names runs first and admits nothing; then the `input` hooks see the
-  typed text; a skill, template or custom command in their text is
-  expanded (and reads no reference); otherwise the `@path` and `@image:`
-  references resolve from the text the hooks leave
-  (`CodingAcceptedInputPreparer`: `_transform_input`, then
-  `_resolve_references` on its result; Pi's `prompt` runs `input`
-  handlers before it expands the text). The same order holds on print,
-  JSON, the SDK, RPC `prompt`, `steer` and `follow_up`, a typed terminal
-  prompt and terminal busy steer and follow-up (the hooks' text is queued
-  with its references), so a hook may add or remove a reference.
+- *Order (decision, as the ordinary loop).* A prompt (print, JSON, the
+  SDK, RPC `prompt`, `steer` and `follow_up`): an extension command first
+  (admits nothing), then the `input` hooks on the typed text, then a skill,
+  template or custom command in their text is expanded (and reads no
+  reference), otherwise the `@path` and `@image:` references resolve from
+  the text the hooks leave (Pi's `prompt`, the ordinary
+  `dispatch_prompt`, then `CodingAcceptedInputPreparer`: `_transform_input`
+  and `_resolve_references` on its result). A typed terminal line follows
+  the ordinary `dispatch_command`: a plain line meets the hooks and its
+  references resolve from their text (a `/name` the hooks return is not
+  expanded, as the ordinary accepted turn does not dispatch it again); a
+  resource line meets the hooks first and is dispatched again when they
+  changed it (DE44v). Terminal busy steer and follow-up queue the hooks'
+  text with its references (busy input expands no resource, DE44s). So a
+  hook may add or remove a reference on every route.
 - *Resends.* An RPC resend of a committed request `id` is answered with
   its submission before any command, hook or reference read, whatever its
   text: the stored reference record of its admission stays the one the
@@ -3791,7 +3795,19 @@ in parallel; merged, they hold together on every ordinary durable route:
   hook that adds an `@path` reference on print, RPC `prompt` and
   `follow_up` and terminal busy input sends the excerpt; an RPC resend
   runs no hook and reads no file; line mode runs an extension command and
-  an `input` hook.
+  an `input` hook; overlapping RPC commands each drop their own queued
+  messages.
+- *Review.* Round 1 (`gpt-6.2-sol` high, baseline 7ac09e75, cumulative):
+  1 Critical, 2 Warnings. Accepted: overlapping RPC commands (each runs on
+  its own thread) counted and cleared the shared outboxes, so one command's
+  queued message could stay undelivered without a notice; commands now
+  run one at a time (`OrdinaryHooks.run_command` lock), regression test.
+  Declined: "a `/name` an `input` hook returns for a typed or busy line is
+  not expanded" — the ordinary `dispatch_command` resolves a plain typed
+  line's hooks in the accepted turn and dispatches no resource from their
+  text, and busy input never expanded a resource (DE44s); "a resource line
+  is expanded before its hooks and reused when they leave it unchanged" —
+  the ordinary `_dispatch_resource_command` does the same.
 
 *DE44h blockers after DE44v and DE44w:*
 

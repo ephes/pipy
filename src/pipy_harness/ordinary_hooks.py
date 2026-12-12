@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -109,6 +110,9 @@ class OrdinaryHooks:
 
     runtime: _ExtensionRuntime
     context: HookContext
+    # One command at a time: RPC runs each on a thread of its own, and a
+    # command's undelivered messages are counted from the shared outboxes.
+    _commands: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     # -- tool hooks (registry extension) ------------------------------------
 
@@ -215,22 +219,25 @@ class OrdinaryHooks:
 
     def run_command(self, text: str) -> CommandOutcome:
         """Run the extension command ``text`` names (``command`` found it),
-        as the ordinary prompt mode runs it: no run, nothing stored."""
+        as the ordinary prompt mode runs it: no run, nothing stored. Commands
+        run one at a time, so overlapping RPC commands cannot count or drop
+        each other's queued messages."""
         from pipy_harness.native.extensions.dispatch import dispatch_extension_command
 
         context = self.context
-        outbox = len(self.runtime.outbox), len(self.runtime.custom_outbox)
-        dispatched = dispatch_extension_command(
-            text,
-            self.runtime.commands,
-            cwd=context.cwd,
-            has_ui=False,
-            notify_sink=context.sink,
-            flags=context.flags,
-            project_trusted=context.project_trusted,
-        )
-        assert dispatched is not None
-        undelivered = self._undelivered(outbox)
+        with self._commands:
+            outbox = len(self.runtime.outbox), len(self.runtime.custom_outbox)
+            dispatched = dispatch_extension_command(
+                text,
+                self.runtime.commands,
+                cwd=context.cwd,
+                has_ui=False,
+                notify_sink=context.sink,
+                flags=context.flags,
+                project_trusted=context.project_trusted,
+            )
+            assert dispatched is not None
+            undelivered = self._undelivered(outbox)
         if undelivered:
             context.notify(
                 f"extension command /{dispatched.name} queued {undelivered} "
