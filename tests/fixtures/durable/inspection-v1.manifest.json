@@ -3,10 +3,10 @@
   "phase": "inspection-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "completed": "9bed4e15db2d5b75865f0dc6c4ac34ae85c9fecb82ca97fab9927605939a2573"
+    "completed": "95ba91e82123e0ed976c734f7c400e25f347d9c2a8e4bab037d49160400115ea"
   },
   "closure": {
-    "CHANGELOG.md": "7a8b682daa0f28d94c7f2e3ae5ed274762df2f7a92f20fb851f7ffd7d6b56aea",
+    "CHANGELOG.md": "503c7c4184d8f039fe39b2dd797d9117346ad304736520e29b0ae4f553a2f9c5",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-canonical-codec.md": "7e016596798068ea59717bf64c4a90da4ec97272f6ec3888edb1f523ea163353",

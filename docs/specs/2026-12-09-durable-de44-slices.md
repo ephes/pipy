@@ -2600,6 +2600,11 @@ Worker decisions (DE44p):
   `pi.system` rows keeps an agent (the `pipy.builtin` sections) even when
   the new selection binds none (`-ne`, `--no-mcp`, `--tools read`,
   `--no-tools`), so its earlier rows stay valid.
+- *Switching sessions.* A session switch to another ordinary store
+  (DE44a2) opens it with the switching session's catalog, which that
+  store takes from its next run on, as Pi `switchSession` keeps the
+  agent's tools; before DE44p it refused `incompatible`
+  (`test_session_children.py`, found by the full `tests/durable` run).
 - *The refusal that stays.* A store without ordinary tool stops (one the
   explicit durable SDK or `pipy durable` created with tools) still
   refuses `tools`: it has no ordinary catalog to rebind and its explicit

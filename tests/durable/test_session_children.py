@@ -341,7 +341,10 @@ def test_children_bind_the_tools_and_copy_the_tool_stops(tmp_path, tools, stops)
             assert texts(reopened.snapshot().messages) == ["first", "done"]
 
 
-def test_a_switch_to_a_store_with_other_tools_refuses_before_release(tmp_path):
+def test_a_switch_to_a_store_with_other_tools_takes_the_session_s(tmp_path):
+    """DE44p: as Pi's switch, which keeps the agent's tools, the other
+    ordinary store opens with this session's catalog and offers it from its
+    next run on (before DE44p the switch refused ``incompatible``)."""
     workspace = workspace_of(tmp_path)
     source = born(tmp_path, workspace, "parent")
     from pipy_harness.native.session_discovery import create_session_store
@@ -354,18 +357,18 @@ def test_a_switch_to_a_store_with_other_tools_refuses_before_release(tmp_path):
         tools=None,
         tool_stops=True,
     )
-    with opened(source, workspace) as session:
+    wire = Wire()
+    with sdk.open_product_session(
+        workspace=workspace,
+        session_path=source,
+        provider=profile(workspace, wire),
+        tools={},
+    ) as session:
         session.submit("first")
-        with pytest.raises(sdk.DurableProductError) as refused:
-            session.switch_session(other)
-        assert refused.value.code == "incompatible"
-        # The source stays bound and usable.
-        assert texts(session.submit("second").messages) == [
-            "first",
-            "done",
-            "second",
-            "done",
-        ]
+        session.switch_session(other)
+        assert texts(session.submit("second").messages) == ["second", "done"]
+    assert len(wire.calls) == 2
+    assert not wire.calls[-1][1]["body"].get("tools")
 
 
 def test_a_failed_source_close_still_rebinds_the_view(tmp_path, monkeypatch):

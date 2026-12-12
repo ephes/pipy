@@ -2786,8 +2786,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   keeps the catalog it started with: under a narrower one a withdrawn
   tool's call settles `tool_unavailable` or, after its intent,
   `interrupted`. A store `pipy durable` or the explicit durable SDK
-  created with tools still refuses `tools` there. Stores whose catalog
-  changed cannot be opened by an earlier pipy.
+  created with tools still refuses `tools` there. A session switch to
+  another ordinary store takes the switching session's catalog there
+  instead of refusing `incompatible`. Stores whose catalog changed cannot
+  be opened by an earlier pipy.
 - Durable tool calls validate their arguments as Pi 1.5.0 does
   (DE45c-R3, U49): pi-schema's coercion (`"42"` to 42, `1` to `"1"`,
   `"TRUE"` to `true`, a single value to a one-item array, an optional
