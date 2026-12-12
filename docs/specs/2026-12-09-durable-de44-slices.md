@@ -3799,8 +3799,10 @@ in parallel; merged, they hold together on every ordinary durable route:
   hook that adds an `@path` reference on print, RPC `prompt` and
   `follow_up` and terminal busy input sends the excerpt; an RPC resend
   runs no hook and reads no file; line mode runs an extension command and
-  an `input` hook; overlapping RPC commands each drop their own queued
-  messages.
+  an `input` hook; overlapping RPC commands run concurrently and every
+  message waiting after a command or the `input` hooks is dropped with one
+  notice counting what that boundary removed (also messages an `input`
+  hook queued), released outside the drop lock.
 - *Review.* Round 1 (`gpt-6.2-sol` high, baseline 7ac09e75, cumulative):
   1 Critical, 2 Warnings. Accepted: overlapping RPC commands (each runs on
   its own thread) counted and cleared the shared outboxes, so one command's
@@ -3823,6 +3825,11 @@ in parallel; merged, they hold together on every ordinary durable route:
   regression test synchronizes on the handlers explicitly (it fails on
   the lock and on the original snapshot); the order paragraph names the
   RPC `steer`/`follow_up` refusal and the resource-line resolution.
+  Round 3 (repair delta): 1 Critical, 2 Warnings, accepted: removing the
+  messages under the drop lock released them there, so a finalizer in a
+  message's options (extension code) ran while the lock was held; they
+  are now released after it (regression test). The tests paragraph and
+  the CHANGELOG name the drop notice.
 
 *DE44h blockers after DE44v and DE44w:*
 

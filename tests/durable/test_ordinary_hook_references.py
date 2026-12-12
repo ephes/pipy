@@ -418,3 +418,34 @@ def test_messages_input_hooks_queue_are_dropped_with_a_notice(monkeypatch):
         "input hooks: 1 queued message(s) dropped (a durable session does not "
         "deliver them)"
     ]
+
+
+def test_dropped_messages_are_released_outside_the_drop_lock(monkeypatch):
+    """A queued message's options may hold extension objects whose finalizer
+    runs when the message is released: never while the drop lock is held,
+    which another command's drop waits for (review round 3)."""
+    from types import SimpleNamespace
+
+    from pipy_harness.native import extension_hooks
+    from pipy_harness.ordinary_hooks import HookContext, OrdinaryHooks
+
+    free: list[bool] = []
+    hooks: OrdinaryHooks
+
+    class Finalized:
+        def __del__(self):
+            acquired = hooks._drop.acquire(blocking=False)
+            if acquired:
+                hooks._drop.release()
+            free.append(acquired)
+
+    runtime = SimpleNamespace(input_hooks=[object()], outbox=[], custom_outbox=[])
+
+    def fake(_hooks, text, **_kwargs):
+        runtime.custom_outbox.append(Finalized())
+        return text
+
+    monkeypatch.setattr(extension_hooks, "dispatch_input_hooks", fake)
+    hooks = OrdinaryHooks(runtime, HookContext("/", lambda _line: None))  # type: ignore[arg-type]
+    assert hooks.input("hi") == "hi"
+    assert free == [True]

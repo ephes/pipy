@@ -212,7 +212,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   that boundary's hooks again on recovery, as Pi durable does; after it
   nothing runs again. Hooks for other events (`session_start`,
   `turn_end`, `before_agent_start`, `before_provider_request`, ...) still
-  refuse `extension_hooks`, now naming the events. See
+  refuse `extension_hooks`, now naming the events. Messages an extension
+  queues with `send_user_message`/`send_message` are not delivered by a
+  durable session: after each command and after the `input` hooks every
+  waiting message is dropped with one notice (`…: N queued message(s)
+  dropped`). See
   `docs/durable-hooks.md#ordinary-extension-hooks-and-commands-de44v`.
 - Project trust in the durable terminal (DE44u): plain `pipy` under
   `PIPY_DURABLE_DEFAULT=1` asks the ordinary `Trust project folder?`

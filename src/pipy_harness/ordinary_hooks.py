@@ -251,15 +251,19 @@ class OrdinaryHooks:
         cannot be attributed; nothing else reads them on a durable route.
         Only what was counted is removed (a message appended meanwhile stays
         for the next drop); the lock covers the count and the removal and
-        never runs extension code."""
+        never runs extension code (the removed messages are released after
+        it)."""
         user, custom = self.runtime.outbox, self.runtime.custom_outbox
         with self._drop:
-            count = len(user), len(custom)
-            del user[: count[0]]
-            del custom[: count[1]]
-        if sum(count):
+            dropped = user[: len(user)], custom[: len(custom)]
+            del user[: len(dropped[0])]
+            del custom[: len(dropped[1])]
+        count = len(dropped[0]) + len(dropped[1])
+        # Released after the lock: a message's finalizer is extension code.
+        del dropped
+        if count:
             self.context.notify(
-                f"{after}: {sum(count)} queued message(s) dropped (a durable "
+                f"{after}: {count} queued message(s) dropped (a durable "
                 "session does not deliver them)"
             )
 

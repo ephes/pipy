@@ -3,10 +3,10 @@
   "phase": "restart-policy-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "migration": "2fd14c608f2fca1f046ff93a40be1b728e9e3a17d4a63e07e48abb1e31fa7b19"
+    "migration": "42aff333e257dbed6cac4fe13a462191cef8cc25f8633df8d25b70b6e0bd52b9"
   },
   "closure": {
-    "CHANGELOG.md": "8a77eefab6114c8f153047258c0b2433cb831bbb1e6b77426d0c15c7cfbaf2c1",
+    "CHANGELOG.md": "b9a3997ce0131dd9b1e1fc0cfe417158e5db76ae85b3509ea6383cd9718c1222",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -915,7 +915,7 @@
     "src/pipy_harness/durable_rpc_tree.py": "3b5eb5fac1e49898483885fffecd7f29cc26cc92e93374464aecbaf35f9c239f",
     "src/pipy_harness/native/durable/input_references.py": "9cdfb1e58c340ee33eb6974264453d70fcbc9fca22e6a549d5ddf31cba8a17f4",
     "src/pipy_harness/durable_line.py": "5591f3126966f03474ae70872103967b7f18819372c3d63b7ffce2599eb46aa7",
-    "src/pipy_harness/ordinary_hooks.py": "194cd8011036f96f577cf1dfe27835b4d6175287caf26fbeadaa25427ae55f71"
+    "src/pipy_harness/ordinary_hooks.py": "56b16a85011f48533ccebc65f82d9b059da003aa57d078ad1563e24dd862c5c9"
   },
   "reference_sources": {
     "packages/durable/src/harness/scheduler.ts": "2742e3a645aed8064d8073b5a1921c4b8c39bad7b41271bf2ffb3471bfe66678",
