@@ -2334,7 +2334,9 @@ class DurableProductSession:
     async def _drive_compaction(self, task_id: int) -> DurableCompaction:
         """Run the scheduler until the compaction is terminal (under the
         control). No deferred boundary is committed first: a summary that
-        drains kept items starts their run itself (DE29c)."""
+        drains kept items starts their run itself (DE29c), so on the ordinary
+        binding the catalog is rebound first (DE44p)."""
+        await self._rebind_before_compaction()
         self._compaction_drives += 1
         try:
             await self._run_to_rest(None, (task_id,), boundary=False)
@@ -2345,6 +2347,21 @@ class DurableProductSession:
         if done is None:
             raise DurableProductError("unavailable")
         return done
+
+    async def _rebind_before_compaction(self) -> None:
+        """A compaction offers no tools, but its summary may start the run
+        of kept items from the header: take this catalog first when no run
+        is live (DE44p)."""
+        if not self._rebinds:
+            return
+
+        async def rebind(tx: AsyncTx) -> bool:
+            value = self._header()
+            return await self._boundary_catalog(tx, value) is not value
+
+        rebound: bool = await self._session.acommit(rebind)
+        del rebound
+        await self._refresh_catalog()
 
     async def _drive_when_idle(self, task_id: int) -> DurableCompaction | None:
         # Under the control: no admission can start a run meanwhile. Another

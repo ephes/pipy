@@ -37,7 +37,7 @@
     "src/pipy_harness/durable_cli.py": "66788c694821c5f3f007fbf8e1a04b45afefbc44b8b59c9ba98ff07db0676ec8",
     "src/pipy_harness/durable_codemode.py": "8fcdc827ec35d62f92aa004765357172c7643af655d3762d23aeb7c22378f9d1",
     "src/pipy_harness/durable_host_agent.py": "b57d621330dcd815e2836c6eabe98ce557e53bd988e9da17c7855f6845f74709",
-    "src/pipy_harness/durable_product_api.py": "ae1e8fe831c0fd4062a4fd990aae949c5dbdfadcad3dd62268c2572a46434706",
+    "src/pipy_harness/durable_product_api.py": "6fb5aadc3927820b2f71dd36028c646372972dd082bb06df2bcad414e33cbfa6",
     "src/pipy_harness/exit_signals.py": "608a9c7f2cbb0f3e7439d1c3de58ae6a0dbf7005f29d70e0575ec5fd566f89c8",
     "src/pipy_harness/extensions.py": "24695c5d4c50704330badf3111616134f707a9c93cdcd036fdd7215d1d3594c3",
     "src/pipy_harness/models.py": "bf55b18a0f105b871eeada3a14fc9b84d7b059a3a014dd395434315989156ef3",

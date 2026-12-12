@@ -2031,12 +2031,14 @@ another revision of the `codemode` tool). The MCP servers' namespaces
   `tools`, `ALL_TOOLS`, `search_tools`, `describe_tool` or the prompt
   section; they are in the store's catalog (implementations
   `pi.codemode.models.classify`, `pi.codemode.models.generateImages`).
-- **The catalog belongs to the store.** Installing, removing or
-  switching `models` changes the bound catalog, so a store created with
-  code mode and opened without it (runtime gone, `models=False`,
+- **The catalog changes per run.** Installing, removing or switching
+  `models` changes the bound catalog. On the ordinary routes the change is
+  taken at the next run boundary like any other (DE44p): a store created
+  with code mode and continued without it (runtime gone, `models=False`,
   `autoEnableCodemode` off), or a store created before DE38c1 that a code
-  mode server now changes, follows the existing refusal (`incompatible`
-  on the explicit hosts, `tools` on the ordinary routes) before any
+  mode server now changes, offers the new catalog from its next run on,
+  and a run recovered across the change keeps its own catalog. The
+  explicit hosts keep the existing refusal (`incompatible`) before any
   provider call.
 - **MCP exposure.** An MCP tool port remembers the exposure it was
   published with (`McpToolPort.mcp_exposure`), so a tool bound without its

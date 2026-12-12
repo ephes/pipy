@@ -2545,8 +2545,8 @@ does not run), the refusal tests turned around in
 `test_ordinary_extension_catalog.py`, `test_ordinary_headless.py`,
 `test_ordinary_rpc.py`, `test_ordinary_tui.py` and
 `test_ordinary_tool_stops.py`, which also has a run behind items a
-failed run kept taking the new catalog and a live compaction not holding
-the rebind back, `test_ordinary_start.py` (a migrated store takes
+failed run kept taking the new catalog, also when a `compact()` summary
+starts it, and a live compaction not holding the rebind back, `test_ordinary_start.py` (a migrated store takes
 another catalog with its seed) and `test_context_generation.py` (a
 removed declaration passes only as an earlier binding offered it).
 Worker decisions (DE44p):
@@ -2573,7 +2573,8 @@ Worker decisions (DE44p):
   recovered one) the open keeps the stored catalog and the rebind waits
   for the next run boundary: the next admission (also one placed behind
   items a failed run kept) or the deferred boundary after the run, before
-  the run's inbox is consumed. An unseeded import
+  the run's inbox is consumed, and before a `compact()` drive, whose
+  summary may start the run of kept items itself (DE29c). An unseeded import
   (DE41) rebinds in its seeding admission's commit. An equal catalog
   writes nothing. `bindings` rows with `tools` are a forward-only format:
   an opener before DE44p refuses such a store.
@@ -2625,6 +2626,12 @@ Worker decisions (DE44p):
      changed-catalog frontier (`changed_frontier`): a pending terminating
      receipt or a sequential call slot not started yet refuses the run
      `incompatible`, as on the explicit API (review round 1).
+  8. Only an admission, the deferred boundary after a run and a
+     compaction drive (`compact()`) rebind. A compaction that the
+     scheduler runs on its own (a background one that outlives a failed
+     recovered run) and whose summary starts the run of kept items starts
+     it under the recovered catalog, narrowed to what is left; the new
+     tools are offered from the run after it (review round 2).
 
 *DE44h blockers after DE44p:*
 
