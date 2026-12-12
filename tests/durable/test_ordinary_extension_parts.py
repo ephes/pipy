@@ -71,6 +71,14 @@ def root(tmp_path, monkeypatch):
     monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", str(tmp_path / "locks"))
     monkeypatch.delenv(ENV, raising=False)
     monkeypatch.delenv("PI_SESSION_DIR", raising=False)
+    # ``test_ordinary_rpc.use_wire`` replaces both profile builders; restore
+    # them after each test, or later tests in the worker keep the fixture wire.
+    from pipy_harness import durable_cli, headless_durable
+
+    monkeypatch.setattr(durable_cli, "build_profile", durable_cli.build_profile)
+    monkeypatch.setattr(
+        headless_durable, "headless_profile", headless_durable.headless_profile
+    )
     (tmp_path / "work").mkdir()
     return tmp_path
 
