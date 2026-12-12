@@ -65,6 +65,7 @@ from pipy_harness.durable_sync_api import (
     open_durable_sync_session,
 )
 from pipy_harness.native.agent import AgentEventSink, ProductContent
+from pipy_harness.native.agent.content import ImageContent
 from pipy_harness.native.agent.events import (
     AgentEvent,
     AgentRunSettled,
@@ -90,8 +91,14 @@ from pipy_harness.native.durable.product_values import (
 from pipy_harness.native.durable.tool_execution import (
     ToolRegistration,
 )
-from pipy_harness.native.file_references import parse_file_references
-from pipy_harness.native.image_attachment import parse_image_references
+from pipy_harness.native.file_references import (
+    parse_file_references,
+    resolve_file_references,
+)
+from pipy_harness.native.image_attachment import (
+    parse_image_references,
+    resolve_image_attachments,
+)
 from pipy_harness.native.repl.session_transition import ProductSessionTransitionResult
 from pipy_harness.native.session_selection import Selection
 from pipy_harness.native.settings import SettingsManager
@@ -242,26 +249,47 @@ def sdk_catalog(
     return catalog
 
 
-def unbound_input(content: str) -> str | None:
-    """The capability an input text needs that no durable ordinary session
-    binds yet: ``file_references`` (an ``@path`` or ``@image:`` reference
-    the ordinary parser finds). Commands are expanded by :func:`expand_prompt`
-    (DE44m)."""
-    if parse_file_references(content) or parse_image_references(content):
-        return "file_references"
-    return None
+@dataclasses.dataclass(frozen=True)
+class OrdinaryInput:
+    """What one ordinary prompt admits (DE44m, DE44t): the ``text`` the
+    session stores, the ``@image:`` images stored after it (DE44n/o) and,
+    when an ``@path`` reference loaded, ``provider_text``: the text with its
+    bounded excerpts, which every request of the input's run sends instead
+    (stored privately with the submission, never shown)."""
+
+    text: str
+    images: tuple[ImageContent, ...] = ()
+    provider_text: str | None = None
+
+    @property
+    def content(self) -> str | AgentUserMessage:
+        """The stored input: the text, or a user message with its images."""
+        if not self.images:
+            return self.text
+        return AgentUserMessage(ProductContent(self.text), self.images)
 
 
-def refuse_unbound_text(content: str, suffix: str) -> None:
-    """Refuse a prompt the durable binding would not read as the ordinary
-    session does: an ``@path``/``@image:`` reference the ordinary parser
-    finds (its excerpt is sent with that turn's request only, DE44m)."""
-    if parse_file_references(content) or parse_image_references(content):
-        raise DurableOrdinaryUnsupported(
-            "file_references",
-            "include the file's text instead of an @path or @image: "
-            "reference (their expansion is not bound), " + suffix,
-        )
+def resolve_references(
+    content: str, workspace: Path, diagnostic: Callable[[str], None] | None
+) -> OrdinaryInput:
+    """``content``'s ``@path`` and ``@image:`` references as the ordinary loop
+    resolves an accepted prompt's (``CodingAcceptedInputPreparer``): the same
+    resolvers under the same limits, the same diagnostic lines in the same
+    order (a missing or unreadable file is skipped with its line), the
+    excerpts as the provider text and the loaded images (DE44t)."""
+    files = resolve_file_references(content, workspace_root=workspace)
+    images = resolve_image_attachments(content, workspace_root=workspace)
+    if diagnostic is not None:
+        for line in (*files.diagnostics(), *images.diagnostics()):
+            diagnostic(line)
+    return OrdinaryInput(
+        content,
+        tuple(
+            ImageContent(attachment.data_base64, attachment.media_type)
+            for attachment in images.attachments()
+        ),
+        files.augmented_prompt(content) if files.used else None,
+    )
 
 
 def ordinary_resources(
@@ -307,15 +335,18 @@ def expand_prompt(
     commands: frozenset[str],
     suffix: str,
     diagnostic: Callable[[str], None] | None = None,
-) -> str:
-    """The text an ordinary prompt admits (DE44m), as Pi's ``prompt`` and the
+    *,
+    workspace: Path,
+) -> OrdinaryInput:
+    """The input an ordinary prompt admits (DE44m), as Pi's ``prompt`` and the
     ordinary automation modes resolve it (``dispatch_prompt``): a ``/name``
     naming an extension command (``commands``) refuses ``commands`` (the
     durable host runs none); a skill command, prompt template or custom
     command is expanded and its expansion is the input (the ordinary
-    resource turn stores it as the user message); every other text, an
-    unknown ``/name`` included, is the input as it stands, after the
-    ``file_references`` check. A resource's message goes to ``diagnostic``."""
+    resource turn stores it as the user message and reads no reference in
+    it); every other text, an unknown ``/name`` included, is the input as it
+    stands with its references resolved (``resolve_references``, DE44t). A
+    resource's message and the references' lines go to ``diagnostic``."""
     from pipy_harness.native.resources import dispatch_resource_command
 
     if content.startswith("/"):
@@ -332,9 +363,8 @@ def expand_prompt(
             if resource.message and diagnostic is not None:
                 diagnostic(resource.message)
             if resource.is_run:
-                return resource.provider_text or ""
-    refuse_unbound_text(content, suffix)
-    return content
+                return OrdinaryInput(resource.provider_text or "")
+    return resolve_references(content, workspace, diagnostic)
 
 
 class _PromptOnly:
@@ -404,19 +434,24 @@ def ordinary_system_prompt(
     return adapter.prepare_session_context(workspace).system_prompt
 
 
-def as_given(content: str) -> str:
+def as_given(content: str) -> OrdinaryInput:
     """An input expanded before the session existed: admitted as it is."""
-    return content
+    return OrdinaryInput(content)
 
 
-def _text_only(content: str) -> str:
-    """Without a resource source: no command, no file reference."""
+def _text_only(content: str) -> OrdinaryInput:
+    """Without an ordinary start: no command, no file reference."""
     if content.startswith("/"):
         raise DurableOrdinaryUnsupported(
             "commands", "send the text without a leading '/', " + _CREATE
         )
-    refuse_unbound_text(content, _CREATE)
-    return content
+    if parse_file_references(content) or parse_image_references(content):
+        raise DurableOrdinaryUnsupported(
+            "file_references",
+            "include the file's text instead of an @path or @image: "
+            "reference (no ordinary start resolves it), " + _CREATE,
+        )
+    return OrdinaryInput(content)
 
 
 def _open_run(events: tuple[ProjectedEvent, ...]) -> frozenset[str]:
@@ -517,7 +552,7 @@ class DurableBackedProductSession(ProductSession):
         *,
         tools: Mapping[str, ToolRegistration] | None,
         catalog: OrdinaryCatalog | None = None,
-        expand: Callable[[str], str] | None = None,
+        expand: Callable[[str], OrdinaryInput] | None = None,
         start: OrdinaryStart | None = None,
     ) -> None:
         # The lifetime is the durable product's; no native lifetime is built.
@@ -627,8 +662,9 @@ class DurableBackedProductSession(ProductSession):
 
         The text is read as Pi's SDK ``prompt`` reads it (``expand_prompt``,
         DE44m): an extension command refuses, a skill command, prompt
-        template or custom command is expanded; a file reference refuses.
-        An error closes the lifetime, as in the ordinary facade.
+        template or custom command is expanded; file references resolve as
+        in the ordinary loop (DE44t). An error closes the lifetime, as in
+        the ordinary facade.
         """
         with self._entry():
             if self._closed:
@@ -637,10 +673,17 @@ class DurableBackedProductSession(ProductSession):
                 raise TypeError("content must be a str")
             if not content.strip():
                 raise ValueError("content must be nonempty")
-            content = self._expand(content)
+            admitted = self._expand(content)
+        return self.submit_input(admitted)
+
+    def submit_input(self, admitted: OrdinaryInput) -> CodingSessionResultSnapshot:
+        """``submit`` for an input already expanded (``expand_prompt``)."""
+        with self._entry():
+            if self._closed:
+                raise RuntimeError("product session is closed")
             self._settle_abort()
             try:
-                completed = self._drive(content)
+                completed = self._drive(admitted)
                 if self._projection is not None:
                     self._project(self._projection, completed)
                 self._last = self._snapshot_of(completed)
@@ -649,12 +692,16 @@ class DurableBackedProductSession(ProductSession):
                 self._shutdown()
                 raise
 
-    def _drive(self, content: str) -> CompletedSnapshot:
+    def _drive(self, admitted: OrdinaryInput) -> CompletedSnapshot:
         self._failure = None
         with self._cancel_lock:
             self._phase, self._cancelled = "admitting", False
         try:
-            admission = self._sync.submit(content, request_id=uuid.uuid4().hex)
+            admission = self._sync.submit(
+                admitted.content,
+                request_id=uuid.uuid4().hex,
+                provider_text=admitted.provider_text,
+            )
             with self._cancel_lock:
                 self._phase = "driving"
                 if self._cancelled:
@@ -841,12 +888,19 @@ class OrdinaryStart:
     tool_budget: int | None
     resources: WorkspaceResources
     commands: frozenset[str]
+    # The directory ``@path`` and ``@image:`` references resolve in (DE44t).
+    workspace: Path
 
     def expander(
         self, suffix: str, diagnostic: Callable[[str], None] | None = None
-    ) -> Callable[[str], str]:
+    ) -> Callable[[str], OrdinaryInput]:
         return lambda text: expand_prompt(
-            text, self.resources, self.commands, suffix, diagnostic
+            text,
+            self.resources,
+            self.commands,
+            suffix,
+            diagnostic,
+            workspace=self.workspace,
         )
 
     def apply(self, configure: Callable[..., object]) -> None:
@@ -886,6 +940,7 @@ def ordinary_start(
         tool_budget,
         ordinary_resources(workspace, settings, resources),
         catalog.command_names(),
+        workspace,
     )
 
 
@@ -994,7 +1049,7 @@ def open_store(
     load_context_files: bool = True,
     start: Callable[[OrdinaryCatalog, DurableProviderProfile], OrdinaryStart]
     | None = None,
-    expand: Callable[[str], str] | None = None,
+    expand: Callable[[str], OrdinaryInput] | None = None,
 ) -> ProductSession:
     """Open the selected SQLite store, validating its binding under the
     lease (``expected_binding``). ``require_projection`` (DE44d's JSON
@@ -1083,6 +1138,7 @@ def open_store(
 
 __all__ = [
     "STORE_TOOLS",
+    "OrdinaryInput",
     "OrdinaryStart",
     "as_given",
     "expand_prompt",
@@ -1093,6 +1149,5 @@ __all__ = [
     "create_ephemeral",
     "open_store",
     "ordinary_system_prompt",
-    "refuse_unbound_text",
-    "unbound_input",
+    "resolve_references",
 ]

@@ -368,8 +368,8 @@ DE44m: settings and resources resolve as on the ordinary routes: each
 start's system prompt and tool budget are stored when the store opens
 (Pi's `configure`), skill and template commands expand, `--api-key` is a
 runtime key, RPC uses the settings' defaults, trust flags and `--models`,
-the SDK takes `settings` and every resource option. File references and
-`--input-runtime` stay DE44h blockers.
+the SDK takes `settings` and every resource option. `--input-runtime`
+stays a DE44h blocker.
 [DE44m](specs/2026-12-09-durable-de44-slices.md#work-orders-and-acceptance)
 DE44n: RPC `prompt`/`steer`/`follow_up` admit `images` under the ordinary
 image limits; the user message stores them as Pi does, also after a kill
@@ -390,6 +390,12 @@ an agent's prompt-section rows; labels are not copied. The child's next
 request is proven equal to the parent's before it is published. The
 ordinary RPC answers `get_tree` and `get_entries` in Pi's shape.
 [Children](durable-session-selection.md#children-and-picker-edits-de44a2)
+DE44t: `@path` and `@image:` references resolve on every ordinary route
+as in the ordinary loop: the excerpt text is a private record of the
+submission that every request of the input's run sends, also after a
+kill, a retry or a reopen; later runs and every view see the typed text;
+`@image:` images are stored user images.
+[Input references](durable-generation.md#input-references-de44t)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

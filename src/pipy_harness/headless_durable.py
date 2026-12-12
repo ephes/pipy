@@ -79,7 +79,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.resource_loading import RuntimeResourceOptions
     from pipy_harness.native.settings import SettingsManager
     from pipy_harness.ordinary_catalog import OrdinaryCatalog
-    from pipy_harness.product_durable import OrdinaryStart
+    from pipy_harness.product_durable import OrdinaryInput, OrdinaryStart
 
 _NEXT = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
 
@@ -328,7 +328,7 @@ def _open(
     settings: SettingsManager,
     observer: Any,
     prompt: str,
-) -> tuple[DurableBackedProductSession, str]:
+) -> tuple[DurableBackedProductSession, OrdinaryInput]:
     """The session and the input the prompt admits (DE44m: expanded, and
     refused by name, before any session write)."""
     from pipy_harness.durable_sync_api import create_memory_sync_session
@@ -485,7 +485,7 @@ def _run(args: Any, app_mode: str, selection: Selection, prompt: str) -> int:
         writer = JsonlWriter(sys.stdout.buffer)
         events = _JsonEvents(writer)
     try:
-        session, prompt = _open(args, selection, profile, settings, events, prompt)
+        session, admitted = _open(args, selection, profile, settings, events, prompt)
     except HistoryNotProjectable:
         raise _refuse(
             "json_events",
@@ -497,7 +497,7 @@ def _run(args: Any, app_mode: str, selection: Selection, prompt: str) -> int:
         return _unavailable(error)
     try:
         with session:
-            result = _submit(session, prompt, selection, writer, events)
+            result = _submit(session, admitted, selection, writer, events)
     except DurableProductError as error:
         return _unavailable(error)
     except RuntimeError as error:
@@ -517,7 +517,7 @@ def _run(args: Any, app_mode: str, selection: Selection, prompt: str) -> int:
 
 def _submit(
     session: DurableBackedProductSession,
-    prompt: str,
+    prompt: OrdinaryInput,
     selection: Selection,
     writer: Any,
     events: _JsonEvents | None,
@@ -525,7 +525,7 @@ def _submit(
     if writer is not None:
         writer.write_line(_header(selection))
     try:
-        return session.submit(prompt)
+        return session.submit_input(prompt)
     finally:
         if writer is not None and events is not None and events.sink.run_started:
             writer.write_line({"type": "agent_settled"})

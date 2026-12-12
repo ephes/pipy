@@ -475,28 +475,6 @@ def test_a_store_bound_with_tools_refuses_before_any_write(tmp_path, monkeypatch
     assert store.read_bytes() == before
 
 
-def test_file_references_in_inputs_refuse_by_name(tmp_path, monkeypatch):
-    """DE44m: a ``/name`` that no resource or extension command claims is
-    text, as in the ordinary RPC (test_ordinary_start.py covers the
-    expansions); a file reference still refuses (a DE44h blocker)."""
-    monkeypatch.setenv(ENV, "1")
-    wire = TextWire()
-    use_wire(wire, tmp_path)
-    (work(tmp_path) / "notes.txt").write_text("x")
-    rpc = Ordinary(tmp_path, *BASE, "--no-session")
-    try:
-        for kind in ("prompt", "steer", "follow_up"):
-            reference = ask(
-                rpc, {"id": kind + "f", "type": kind, "message": "read @notes.txt"}
-            )
-            assert reference["error"] == "unsupported: file_references"
-        state = ask(rpc, {"id": "s", "type": "get_state"})["data"]
-        assert state["messageCount"] == 0 and state["pendingMessageCount"] == 0
-    finally:
-        assert rpc.close() == 0
-    assert wire.calls == []
-
-
 @pytest.mark.parametrize("flags", [("--no-session",), ()])
 def test_each_report_is_one_content_free_line_on_stderr(tmp_path, monkeypatch, flags):
     """DE39f's report line: the route passes ``report_sink`` to the Memory
@@ -533,8 +511,8 @@ def test_each_report_is_one_content_free_line_on_stderr(tmp_path, monkeypatch, f
 
 def test_a_resent_committed_request_skips_the_input_check(tmp_path, monkeypatch):
     """A keyed input another surface committed with a file reference is
-    answered with its submission on resend; a new key with the same text is
-    refused before admission."""
+    answered with its submission on resend and gains no provider text; a
+    new key with the same text resolves it (DE44t)."""
     from pipy_harness.sdk import open_durable_sync_session
 
     wire = TextWire()
@@ -550,6 +528,7 @@ def test_a_resent_committed_request_skips_the_input_check(tmp_path, monkeypatch)
     ) as session:
         session.submit("read @notes.txt", request_id="k")
         session.resume()
+    (work(tmp_path) / "notes.txt").write_text("NOTES-BODY")
     use_wire(wire, tmp_path)
     rpc = Ordinary(tmp_path, *BASE, "--session", "store-one")
     try:
@@ -557,12 +536,19 @@ def test_a_resent_committed_request_skips_the_input_check(tmp_path, monkeypatch)
         resent = ask(rpc, {"id": "k", "type": "prompt", "message": "read @notes.txt"})
         assert resent["data"] == {"disposition": "started"}
         fresh = ask(rpc, {"id": "n", "type": "prompt", "message": "read @notes.txt"})
-        assert fresh["error"] == "unsupported: file_references"
+        assert fresh["data"] == {"disposition": "started"}
+        rpc.until(lambda r: r.get("type") == "agent_end")
         state = ask(rpc, {"id": "s", "type": "get_state"})["data"]
-        assert state["messageCount"] == 2
+        assert state["messageCount"] == 4
     finally:
         assert rpc.close() == 0
-    assert len(wire.calls) == 1
+    first, fresh_call = (
+        [m["content"] for m in kwargs["body"]["messages"] if m["role"] == "user"]
+        for _url, kwargs in wire.calls
+    )
+    # The explicit SDK reads no reference; the fresh input sends its excerpt.
+    assert first == ["read @notes.txt"]
+    assert fresh_call[0] == "read @notes.txt" and "NOTES-BODY" in fresh_call[1]
 
 
 # -- the DE43 commands through the ordinary route --------------------------------

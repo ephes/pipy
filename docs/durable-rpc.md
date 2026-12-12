@@ -111,10 +111,13 @@ still completed: the command succeeds and stderr gets one line.
 A `prompt`, `steer` or `follow_up` whose text is a `/name` a skill,
 prompt template or custom command claims is admitted as its expansion, as
 the ordinary RPC expands it; one that names an extension command answers
-`unsupported: commands`, one with an `@path` or `@image:` reference
-`unsupported: file_references`, before anything is admitted, unless its
+`unsupported: commands` before anything is admitted, unless its
 string `id` is already committed: that resend is answered with its
-submission, as for any other input. Other text is sent as it is. The
+submission, as for any other input. Other text is sent as it is, its
+`@path` and `@image:` references resolved as in the ordinary RPC, a
+skipped reference's line on stderr
+([DE44t](durable-generation.md#input-references-de44t)); `@image:`
+images follow the input's `images` under the same limits. The
 request carries the ordinary system prompt with the bound tools
 (workspace context files unless `--no-context-files`; the skills the read
 tool can load unless `--no-skills`), as the

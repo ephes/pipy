@@ -416,12 +416,15 @@ def test_an_extension_command_refuses_before_any_file(
     assert session_files(tmp_path) == [] and wire.calls == []
 
 
-def test_file_references_still_refuse(tmp_path, workspace, monkeypatch, wire):
+def test_file_references_resolve_on_print(tmp_path, workspace, monkeypatch, wire):
+    """DE44t (test_ordinary_file_references.py has the requests)."""
     monkeypatch.setenv(ENV, "1")
     (workspace / "notes.txt").write_text("private")
-    code, streams = run(monkeypatch, workspace, "-p", *BASE, "read @notes.txt")
-    assert code == 2 and "file_references is not supported" in streams.stderr
-    assert session_files(tmp_path) == [] and wire.calls == []
+    seen = record_requests(monkeypatch)
+    code, streams = run(monkeypatch, workspace, "-p", *BASE, "read @notes.txt @gone")
+    assert code == 0, streams.stderr
+    assert streams.stderr.startswith("pipy: @gone reference skipped: ")
+    assert "private" in user_text(seen[0]) and len(wire.calls) == 1
 
 
 # -- the runtime API key ------------------------------------------------------------
@@ -529,16 +532,6 @@ def test_the_sdk_opens_a_store_with_its_start(tmp_path, workspace, monkeypatch, 
         session.submit("second")
     assert "Project addendum." not in seen[0].system_prompt
     assert "Project addendum." in seen[1].system_prompt
-    with pytest.raises(DurableOrdinaryUnsupported) as refused:
-        with sdk.open_product_session(
-            workspace=workspace,
-            session_path=store,
-            provider=profile(tmp_path, wire),
-            tools={},
-        ) as session:
-            session.submit("see @notes.txt")
-    assert refused.value.capability == "file_references"
-    assert len(seen) == 2
 
 
 # -- RPC ------------------------------------------------------------------------------
@@ -1049,20 +1042,21 @@ def test_rpc_transitions_store_the_lifetimes_start(
 
 def test_a_passed_through_resource_line_is_an_ordinary_turn(tmp_path, workspace):
     """A typed or initial line a skill cannot run passes through as an
-    ordinary turn, so its file references are checked."""
+    ordinary turn, so its file references resolve (DE44t); an expansion
+    reads none."""
     from pipy_harness import tui_durable
-    from pipy_harness.product_durable import ordinary_resources
+    from pipy_harness.product_durable import expand_prompt, ordinary_resources
 
+    (workspace / "notes.txt").write_text("private")
     resources = ordinary_resources(
         workspace, SettingsManager.for_workspace(workspace, project_trusted=False), None
     )
     resolve = tui_durable._resource_line(resources)
     text = "/skill:missing read @notes.txt"
     assert resolve(text) == (text, "pipy: no skill named 'missing'.", False)
-    with pytest.raises(DurableOrdinaryUnsupported) as refused:
-        tui_durable._refuse_initial(text, resolve)
-    assert refused.value.capability == "file_references"
-    tui_durable._refuse_initial("/skill:missing plain", resolve)
+    tui_durable._refuse_initial(text, resolve)
+    passed = expand_prompt(text, resources, frozenset(), "x", workspace=workspace)
+    assert passed.text == text and "private" in (passed.provider_text or "")
 
 
 def test_an_extension_command_name_ends_at_the_first_space(tmp_path, workspace):
@@ -1074,9 +1068,10 @@ def test_an_extension_command_name_ends_at_the_first_space(tmp_path, workspace):
         workspace, SettingsManager.for_workspace(workspace, project_trusted=False), None
     )
     commands = frozenset({"hello"})
-    assert expand_prompt("/hello\tthere", resources, commands, "x") == "/hello\tthere"
+    tab = expand_prompt("/hello\tthere", resources, commands, "x", workspace=workspace)
+    assert tab.text == "/hello\tthere" and tab.provider_text is None
     with pytest.raises(DurableOrdinaryUnsupported) as refused:
-        expand_prompt("/hello there", resources, commands, "x")
+        expand_prompt("/hello there", resources, commands, "x", workspace=workspace)
     assert refused.value.capability == "commands"
 
 

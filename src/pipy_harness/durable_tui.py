@@ -92,6 +92,7 @@ from pipy_harness.native.ui.durable_transcript import (
     DurableTranscriptSink,
     attach_transcript,
 )
+from pipy_harness.product_durable import OrdinaryInput
 from pipy_harness.sdk import DurableProductError, DurableProductSession
 
 T = TypeVar("T")
@@ -150,8 +151,8 @@ class TerminalBinding:
     ``open`` runs on the loop thread with the transcript's notice line and
     returns the product session and the host agent to close after it.
     ``store`` is the store path (``None`` on Memory), ``created`` whether
-    this lifetime makes the session, ``admit`` an optional check of a typed
-    prompt that returns the notice a refused one shows, ``resource`` the
+    this lifetime makes the session, ``resolve`` the input a typed prompt
+    admits with its file references resolved (DE44t), ``resource`` the
     expansion of a typed skill, template or custom command (DE44m). Ordinary
     outer-session forks create a sibling store that binds ``tools`` (the
     ordinary binding's registrations, ``None``: the built-in tools, DE44i).
@@ -162,7 +163,7 @@ class TerminalBinding:
     workspace: Path
     open: Callable[[Notice], Awaitable[Opened]]
     store: Path | None = None
-    admit: Callable[[str], str | None] | None = None
+    resolve: Callable[[str], OrdinaryInput] | None = None
     outer_sessions: bool = False
     tools: dict[str, ToolRegistration] | None = None
     # A typed ``/`` line's resource (DE44m): ``None`` when the line names no
@@ -227,7 +228,7 @@ class DurableTerminalSession:
 
     # A typed prompt's check and whether forks are taken (DE44f); set from
     # the binding.
-    _admit: Callable[[str], str | None] | None = None
+    _resolve: Callable[[str], OrdinaryInput] | None = None
     _outer_sessions = False
     # A transition's source failed to close (shown after the redraw).
     _close_failed = False
@@ -239,7 +240,7 @@ class DurableTerminalSession:
         worker: _LoopOwner,
     ) -> None:
         self._binding = binding
-        self._admit = binding.admit
+        self._resolve = binding.resolve
         self._outer_sessions = binding.outer_sessions
         self._workspace = binding.workspace
         self._ui = ui
@@ -315,14 +316,18 @@ class DurableTerminalSession:
         await _settle_view(feed)
         return result
 
-    async def _turn(self, text: str) -> DurableRunResult:
+    async def _turn(self, admitted: OrdinaryInput) -> DurableRunResult:
         product, feed = self._product, self._feed
         assert product is not None and feed is not None
         # Never admit a prompt the view could no longer show.
         await _settle_view(feed)
         # The TUI drives its own runs: a prompt beside a run that is still
         # active (held) refuses ``busy`` instead of queueing unseen (DE43c3).
-        await product.submit(text, when_busy="reject")
+        await product.submit(
+            admitted.content,
+            when_busy="reject",
+            provider_text=admitted.provider_text,
+        )
         return await self._resume()
 
     async def _compact(self, instructions: str | None) -> DurableCompaction:
@@ -582,13 +587,14 @@ class DurableTerminalSession:
             self._transcript.add_notice(self._read_only_reason)
             return
         # A resource's expansion is sent as it is (the ordinary resource
-        # turn reads no file reference in it).
-        refused = None if self._admit is None or expanded else self._admit(text)
-        if refused is not None:
-            # Never sent: the binding cannot read it as the ordinary TUI does.
-            self._transcript.add_notice(refused)
-            return
-        self._run(lambda: self._turn(text))
+        # turn reads no file reference in it); a typed prompt's references
+        # resolve as the ordinary TUI resolves them (DE44t).
+        admitted = (
+            OrdinaryInput(text)
+            if self._resolve is None or expanded
+            else self._resolve(text)
+        )
+        self._run(lambda: self._turn(admitted))
 
     def compact(self, instructions: str | None) -> None:
         self._view_refused()

@@ -90,6 +90,8 @@ class InputDraft:
     entry: dict[str, Any] | None = None
     when_busy: str | None = None
     when_idle: str | None = None
+    # DE44t: the ordinary routes' ``@path`` provider text of the input.
+    provider_text: str | None = None
 
 
 def input_draft(draft: dict[str, Any]) -> InputDraft:

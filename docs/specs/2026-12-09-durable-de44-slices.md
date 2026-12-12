@@ -110,6 +110,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44o | Stored user images in every request history, as Pi sends them, on every provider wire, with Pi's placeholders for blocked images and models without image input; replaces DE44n's run-input matching | n. Lifts DE44n limits 1, 2, 7, 8 and 9. |
 | DE44p | Catalog drift on the ordinary durable routes: another tool selection, a missing or changed MCP server, a changed extension declaration and code mode or `tool_search` coming and going take effect at the next run boundary, as Pi durable takes the current tools at each prepare; a recovered run keeps its catalog | l, m, DE43c5 template bindings, DE13e changed-catalog recovery. Lifts DE44l limit 1 (a blocker of h). |
 | DE44q | Children of every ordinary history (tool calls, compaction, labels, a migrated store, extension and MCP tools) and RPC `get_tree`/`get_entries` on the ordinary durable route | a2, e, l, DE41 seed. Lifts the DE44h blocker "children of sessions … and RPC `get_tree`" (DE44a2, DE44e limit 3, DE44l limit 2). |
+| DE44t | File references (`@path`, `@image:`) on every ordinary durable route: a stored, private per-submission provider text sent in every request of the input's run, recovered after SIGKILL, retries and reopen; images through the DE44n/o path | c, m, n, o, DE39 privacy. Lifts the DE44h blocker "file references" (DE44c refusal `file_references`, DE44m blocker item 1). |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -592,7 +593,7 @@ owner and reopened again by the ordinary SDK). Worker decisions
   effect or store write: `provider`, `tools` (anything but `tools={}`),
   `settings`, `resources`, `codemode`, `tool_search`, `mcp`, `commands` (a
   text starting with `/`), `file_references` (an `@path` or `@image:`
-  reference the ordinary parser finds). Refusing is simpler and safer than ignoring an
+  reference the ordinary parser finds; *lifted by DE44t*). Refusing is simpler and safer than ignoring an
   argument whose ordinary meaning cannot be kept.
 - *Same request.* A new Memory session's request template carries the
   system prompt the ordinary composition builds for the same workspace,
@@ -2809,7 +2810,7 @@ the updated `get_tree` checks in `test_ordinary_rpc.py` and
 *DE44h blockers after DE44q:*
 
 1. File references (`file_references`), owner DE44c with the DE39
-   privacy rules (unchanged).
+   privacy rules (unchanged). *Lifted by DE44t.*
 2. `input_runtime` other than `auto`, owner DE42 (unchanged).
 3. The unbound extension parts (DE44l limit 4, codemode only under
    DE38c1 limits 1–2), migrating or a
@@ -2820,3 +2821,136 @@ the updated `get_tree` checks in `test_ordinary_rpc.py` and
    streaming in the terminal (DE44f limits 3–4).
 4. Children of sessions and RPC `get_tree` are no longer a blocker
    (DE44q), nor is catalog drift (DE44p).
+
+
+**DE44t — file references on the ordinary durable routes.** Lift the
+DE44h blocker "file references" (DE44c refusal `file_references`, DE44m
+blocker item 1). The ordinary run sends an `@path`/`@image:` reference's
+content as a transient provider-only overlay for that turn and stores the
+typed text; a durable run must recover the same request after SIGKILL,
+retries and reopen. Design the stored, private per-submission record,
+when it is read, how recovery resends it once per turn, what later turns
+see (compared with Pi durable 1.5.0, `f9a26365`, and the ordinary loop),
+and the DE39 privacy rules for telemetry, exports, the viewer,
+`get_entries`/`get_tree`, reverse export and children. Images go through
+the DE44n/o path and limits; a missing or unreadable file answers as the
+ordinary route does. Memory, SQLite and reopened SQLite; SIGKILL before
+and after admission.
+
+*Status (2026-12-12): DE44t implemented.* [Input references](../durable-generation.md#input-references-de44t)
+Tests: `tests/durable/test_ordinary_file_references.py` (RPC, Memory and
+SQLite: the run's first request and its tool round send the excerpt text,
+a later turn and a reopened store's turn the typed text, events,
+`get_messages`, `get_entries` and `get_tree` carry no excerpt; a
+follow-up's run sends its own excerpt and the earlier input typed; a
+retried request sends it again; a missing file and an `@image:` reference
+answer with the ordinary lines, the image stored and sent in every later
+history; inspection, reports and a clone carry none, and only the parent
+store's bytes hold it; SIGKILL before and after the admission commit,
+the file changed after the kill: the committed admission recovers the
+excerpt it stored, the uncommitted one is admitted again with the new
+content, each sent once, a third process runs nothing),
+`test_file_references_send_the_ordinary_sdk_requests` in
+`test_ordinary_sdk.py` (the durable SDK's requests equal the ordinary
+non-durable SDK's for the turn and the next one; Memory, SQLite and a
+reopened SQLite store; the skipped-reference line on `diagnostic_sink`),
+`test_file_references_resolve_as_in_the_ordinary_run` in
+`test_ordinary_headless.py` (print and JSON, Memory and SQLite, then `-c`),
+`test_a_typed_reference_resolves_as_in_the_ordinary_tui` and
+`test_the_terminal_admits_the_provider_text` in `test_ordinary_tui.py`,
+`test_an_input_s_reference_text_is_sent_and_never_exported` in
+`test_legacy_reverse_export.py`, and the updated refusal tests in
+`test_ordinary_start.py`, `test_ordinary_rpc.py` and
+`test_durable_tui_compact.py`. Worker decisions (DE44t):
+
+- *Resolution is the ordinary loop's.* Every ordinary route resolves an
+  input's references with the ordinary preparer's two resolvers
+  (`resolve_file_references`, then `resolve_image_attachments`, the same
+  workspace, limits and diagnostic lines in the same order;
+  `product_durable.resolve_references`). A resource expansion reads none,
+  as the ordinary resource turn. A missing, unreadable, binary-image or
+  over-budget reference is skipped with its line; the input is admitted
+  (the ordinary route never refuses one). The lines go where the route
+  shows diagnostics: stderr (print, JSON, RPC, the terminal before it
+  paints, with the ordinary prefix only once), the terminal's notices,
+  the SDK's `diagnostic_sink`.
+- *What is stored.* The user message stores the typed text, as the
+  ordinary session file does. When a file loaded, the text with its
+  excerpts (the ordinary `augmented_prompt`) is a private `pipy.reference`
+  document keyed by the submission, `{"input", "text"}`, written in the
+  admission's commit (`provider_text` of the product's `submit`, `steer`
+  and `follow_up` and of the sync `submit`), so it is stored or lost with
+  the admission. The content is stored, not a hash plus bytes: it is
+  bounded (64 KiB of excerpts, the user message cap) and a hash would need
+  the file, which may change after admission. A known request's resend
+  keeps what its admission stored and gains no record.
+- *When it is read; recovery.* Only generation's prepare reads it
+  (`input_references.run_references`): the records of the inputs placed
+  in the run it serves (a retry generation's, the retried run's), applied
+  to the user message their entry contributes while it stands as stored
+  (an edit's replacement keeps its text). The request derived from it is
+  frozen in the prepare checkpoint as every request is. A kill before the
+  admission commit leaves nothing; after it, recovery prepares from the
+  record, so the request carries the excerpt read at admission, once per
+  attempt, whatever the file holds by then.
+- *What later turns see: the typed text.* The ordinary loop rewrites its
+  accepted message for every request of the turn
+  (`transformed_request_messages` with `provider_user_input`) and later
+  turns send the stored typed text. Pi has no prompt `@path` expansion
+  (its editor `@` only completes a path, sent as typed in every request;
+  its CLI `@file` arguments become the stored message text), so its later
+  requests carry the typed text as well. The durable route therefore
+  sends the excerpt in every request of the input's run (first request,
+  tool rounds, retries, a recovered or reopened attempt) and the typed
+  text afterwards. Sending it in every later history (as Pi sends stored
+  images) was not chosen: it would change what the ordinary loop sends,
+  and children and the reverse export would then have to carry it.
+- *Images.* `@image:` images are stored user images (DE44n/o): the
+  message carries them after its text, every later history sends them, a
+  blocked or text-only model gets Pi's placeholder, reverse migration
+  refuses a store holding them, views show them as RPC images. On the
+  RPC route they follow the input's `images` under the same limits (a
+  combined list over the limits refuses with the DE44n `images:` error).
+  The ordinary non-durable route sends them with the turn's first request
+  only (recorded under DE44o, not changed here).
+- *Steering and follow-ups.* A `steer` or `follow_up` resolves its
+  references at admission too; its record applies to the run it is placed
+  in. The ordinary queue delivers queued steering and follow-ups without
+  the accepted-input preparer, so their typed text goes unresolved there;
+  one rule for every input keeps the record simple and gives the typed
+  reference its meaning.
+- *Privacy (DE39).* Only generation reads the record. Events,
+  `get_messages`, `get_entries`, `get_tree` and completed views show the
+  typed text, as the ordinary route shows it; inspection, reports and
+  telemetry carry no content. Children copy the context, not the record
+  (the family forks `initial`); the source is idle, so the run that used
+  it is over and the child's next request equals the parent's. The
+  reverse export writes the typed text, which is what the ordinary
+  session file stores; the record is bookkeeping of a finished run and
+  does not refuse the export (only `host.` documents do).
+- *Surfaces.* `expand_prompt` returns an `OrdinaryInput` (text, images,
+  provider text); `OrdinaryStart` carries its workspace;
+  `DurableBackedProductSession.submit_input` admits an expanded input
+  (print and JSON expand before the store exists); the terminal binding's
+  `admit` check became `resolve`.
+- *Limits (documented, not handled).*
+  1. Queued steering and follow-ups resolve their references (above);
+     the ordinary queue sends their typed text.
+  2. A run that a later compaction cuts before the referenced message
+     (an overflow compaction inside the same run) sends the summary, not
+     the excerpt, as the stored message is gone from the context.
+  3. The record stays in the store after its run, as the request
+     checkpoint that froze it does; nothing reads it again.
+  4. The blocking-compaction estimate counts the typed text of messages
+     after the last reported usage, not the excerpt, as the ordinary
+     loop's transcript estimate does.
+
+*DE44h blockers after DE44t:*
+
+1. `input_runtime` other than `auto`, owner DE42 (unchanged).
+2. Unchanged from DE44q item 3 (the unbound extension parts, migrating or
+   a startup `--fork` of a branch with system messages with extension or
+   MCP tools, trust hooks without a UI in the terminal, reverse after
+   extension or MCP use, busy input and streaming in the terminal).
+3. File references are no longer a blocker (DE44t), nor are children,
+   RPC `get_tree` and catalog drift (DE44p, DE44q).

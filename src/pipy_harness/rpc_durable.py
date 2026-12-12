@@ -68,7 +68,7 @@ from pipy_harness.native.session_selection import (
     select_session,
     session_request,
 )
-from pipy_harness.product_durable import DurableOrdinaryUnsupported
+from pipy_harness.product_durable import DurableOrdinaryUnsupported, OrdinaryInput
 
 if TYPE_CHECKING:
     from pipy_harness.ordinary_catalog import OrdinaryCatalog
@@ -181,16 +181,16 @@ def _catalog(
 
 def _expander(
     start: OrdinaryStart, suffix: str, notify: Callable[[str], None]
-) -> Callable[[str], tuple[str, str | None]]:
-    """An input's admitted text, or the RPC error a refusal answers
-    (``unsupported: <capability>``), DE44m."""
+) -> Callable[[str], tuple[OrdinaryInput, str | None]]:
+    """An input's admitted input (DE44m, DE44t), or the RPC error a refusal
+    answers (``unsupported: <capability>``)."""
     expand = start.expander(suffix, notify)
 
-    def admitted(content: str) -> tuple[str, str | None]:
+    def admitted(content: str) -> tuple[OrdinaryInput, str | None]:
         try:
             return expand(content), None
         except DurableOrdinaryUnsupported as refused:
-            return content, f"unsupported: {refused.capability}"
+            return OrdinaryInput(content), f"unsupported: {refused.capability}"
 
     return admitted
 
@@ -218,7 +218,8 @@ def run_if_durable(
     errors = sys.stderr if error_stream is None else error_stream
 
     def notice(line: str) -> None:
-        errors.write(f"pipy: {line}\n")
+        # A reference's line carries the ordinary prefix already (DE44t).
+        errors.write(f"{line if line.startswith('pipy: ') else 'pipy: ' + line}\n")
         errors.flush()
 
     catalog = _catalog(

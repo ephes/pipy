@@ -416,8 +416,10 @@ What the durable product cannot bind yet raises
 action) before any provider call or effect: a live `ProviderPort`, `tools`
 given as plain tool ports (they carry no recovery identity),
 `tool_search=True`, an extension that registers hooks
-(`extension_hooks`), a text naming an extension command (`commands`) or
-holding an `@path`/`@image:` reference (`file_references`). `settings`
+(`extension_hooks`) or a text naming an extension command (`commands`).
+A text's `@path` and `@image:` references resolve as in the ordinary SDK
+([DE44t](durable-generation.md#input-references-de44t)); a skipped
+reference's line goes to `diagnostic_sink`. `settings`
 and every `resources` option are the ordinary SDK's (DE44m): the session
 composes the ordinary system prompt under them, a `/name` text a skill,
 prompt template or custom command claims is submitted as its expansion,

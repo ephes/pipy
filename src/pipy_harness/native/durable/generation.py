@@ -131,6 +131,7 @@ from .generation_transport import (
 )
 from .generation_yield import answer_hooks, continue_run, take_continuation
 from .hooks import HookRunner, UnadaptedHook, phase_hooks
+from .input_references import referenced, run_references
 from .legacy_import import legacy_summary
 from .provider_checkpoint import (
     PreparedProviderSettings,
@@ -283,6 +284,7 @@ def _history(
     head: EntryRecord | None,
     rounds: dict[int, list[int]] | None = None,
     cut: RunCut | None = None,
+    references: Mapping[int, tuple[str, str]] | None = None,
 ) -> tuple[
     tuple[AgentMessage, ...], tuple[ProviderSystemMessage, ...], int, ContextView
 ]:
@@ -297,7 +299,9 @@ def _history(
     here, before the provider. An empty history (a continue before any input)
     is left to :func:`_answerable`. A retry generation's ``cut`` (DE19c)
     limits the derivation to its run: the run's committed placement boundary
-    and the retry chain's own later entries.
+    and the retry chain's own later entries. ``references`` (DE44t: the
+    run's inputs with ``@path`` excerpts, by entry) replace such an entry's
+    stored user message with its excerpt text in the request history only.
     """
 
     try:
@@ -318,13 +322,14 @@ def _history(
     except ContextError:
         _fail()
     cutoff = bounds.tail
+    sent = referenced(view, references or {})
     history: list[AgentMessage] = []
     anchors: list[ProviderSystemMessage] = []
     for message in view.messages:
         if type(message) is AgentSystemMessage:
             anchors.append(ProviderSystemMessage(len(history), message))
         else:
-            history.append(cast(AgentMessage, message))
+            history.append(cast(AgentMessage, sent.get(id(message), message)))
     _correlations(history)
     return tuple(history), tuple(anchors), cutoff, view
 
@@ -558,8 +563,10 @@ async def _context(
 
     next_value = (await tx.doc(PREPARE_DOC)).snapshot().thaw()
     seed = initial_seed if not next_value else _seed(next_value["seed"])
-    entries, head, rounds, cut = await _context_rows(tx, current, product=product)
-    history, anchors, cutoff, view = _history(entries, head, rounds, cut)
+    entries, head, rounds, cut, references = await _context_rows(
+        tx, current, product=product
+    )
+    history, anchors, cutoff, view = _history(entries, head, rounds, cut, references)
     return seed, history, anchors, cutoff, view
 
 
@@ -570,9 +577,11 @@ async def _context_rows(
     EntryRecord | None,
     dict[int, list[int]],
     RunCut | None,
+    dict[int, tuple[str, str]],
 ]:
-    """The entries, newest head marker, validated round index and the run
-    cut of a linked retry in a ``product`` store (reads only)."""
+    """The entries, newest head marker, validated round index, the run
+    cut of a linked retry and the run's input references (DE44t) in a
+    ``product`` store (reads only)."""
     from .tool_history import ORDER_DOC, ordered_entries
 
     order = (await tx.doc(ORDER_DOC)).snapshot().thaw()
@@ -586,7 +595,12 @@ async def _context_rows(
     rounds = {int(key): ids for key, ids in order["rounds"].items()}
     head = await tx._tx.latest_head_marker(tx._conversation_id)
     cut = await _run_cut(tx, current, tuple(entries)) if product else None
-    return tuple(entries), head, rounds, cut
+    references = (
+        await run_references(tx._tx, current["conversationId"], current["id"])
+        if product
+        else {}
+    )
+    return tuple(entries), head, rounds, cut, references
 
 
 def _assistant(
@@ -1335,10 +1349,10 @@ class _Generation:
         """
 
         _current(current, frame)
-        entries, head, rounds, cut = await _context_rows(
+        entries, head, rounds, cut, references = await _context_rows(
             tx, current, product=self.catalog is not None
         )
-        fresh_history, _, _, fresh = _history(entries, head, rounds, cut)
+        fresh_history, _, _, fresh = _history(entries, head, rounds, cut, references)
         if not _answerable(fresh_history):
             return await self._nothing_to_answer(tx, current)
         if _moved(view, fresh):
@@ -1358,7 +1372,9 @@ class _Generation:
         appended = await append_system_entries(tx, fresh, prepared)
         # The appended entries carry this generation's task ID, which the
         # retry chain (and so ``cut``) always admits.
-        history, anchors, cutoff, _ = _history((*entries, *appended), head, rounds, cut)
+        history, anchors, cutoff, _ = _history(
+            (*entries, *appended), head, rounds, cut, references
+        )
         result.extend((history, anchors, cutoff, prepared))
         return None
 

@@ -17,6 +17,7 @@ from pipy_harness.durable_tui import (
     compact_instructions,
     compaction_notice,
 )
+from pipy_harness.product_durable import OrdinaryInput
 from pipy_harness.sdk import DurableCompaction
 
 
@@ -125,5 +126,5 @@ def test_turn_refuses_beside_an_active_run(monkeypatch: pytest.MonkeyPatch) -> N
     session._product = _Product()  # type: ignore[assignment]
     session._feed = object()  # type: ignore[assignment]
     with pytest.raises(DurableProductError, match="busy"):
-        asyncio.run(session._turn("hello"))
-    assert calls == [("hello", {"when_busy": "reject"})]
+        asyncio.run(session._turn(OrdinaryInput("hello")))
+    assert calls == [("hello", {"when_busy": "reject", "provider_text": None})]

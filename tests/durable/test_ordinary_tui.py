@@ -213,7 +213,6 @@ def test_no_session_runs_on_memory_without_session_files(
         # The terminal strips a typed line before it recognises a command.
         ([*BASE, "  /compact"], "commands"),
         ([*BASE, " !ls"], "commands"),
-        ([*BASE, "read @notes.txt"], "file_references"),
         ([*BASE, "--input-runtime", "plain"], "input_runtime"),
     ],
 )
@@ -226,6 +225,58 @@ def test_unbound_options_refuse_by_name_before_any_file(
     assert code == 2, err
     assert f"{capability} is not supported" in err
     assert terminal == [] and session_files(tmp_path) == []
+
+
+def test_a_typed_reference_resolves_as_in_the_ordinary_tui(
+    tmp_path, workspace, monkeypatch, terminal, wire
+):
+    """DE44t: the initial and every typed prompt resolve their ``@path``
+    references (the excerpt is the provider text, the typed text is
+    stored); a skipped reference's line keeps its one ordinary prefix."""
+    import sys
+
+    monkeypatch.setenv(ENV, "1")
+    (workspace / "notes.txt").write_text("private")
+    prompt = "read @notes.txt @gone"
+    code, err = run(monkeypatch, workspace, *BASE, prompt)
+    assert code == 0, err
+    ((binding, initial),) = terminal
+    assert initial == prompt
+    admitted = binding.resolve(prompt)
+    assert admitted.text == prompt and admitted.content == prompt
+    assert "private" in (admitted.provider_text or "")
+    # Before the terminal paints, a line goes to stderr with one prefix.
+    notices = tui_durable._Notices()
+    notices("pipy: @gone reference skipped: missing.")
+    notices("Durable report: x")
+    assert sys.stderr.getvalue().endswith(
+        "pipy: @gone reference skipped: missing.\npipy: Durable report: x\n"
+    )
+
+
+def test_the_terminal_admits_the_provider_text(monkeypatch):
+    from pipy_harness.product_durable import OrdinaryInput
+
+    calls = []
+
+    class Product:
+        async def submit(self, content, **options):
+            calls.append((content, options))
+
+    async def settled(_feed):
+        return None
+
+    async def resumed():
+        return "ran"
+
+    monkeypatch.setattr(durable_tui, "_settle_view", settled)
+    session = object.__new__(durable_tui.DurableTerminalSession)
+    session._product, session._feed, session._resume = Product(), object(), resumed
+    admitted = OrdinaryInput("t @a", provider_text="t @a\n\nexcerpt")
+    assert asyncio.run(session._turn(admitted)) == "ran"
+    assert calls == [
+        ("t @a", {"when_busy": "reject", "provider_text": "t @a\n\nexcerpt"})
+    ]
 
 
 @pytest.mark.parametrize("flags", [[], ["--no-session"]])

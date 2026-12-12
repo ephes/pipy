@@ -185,6 +185,20 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- File references on the ordinary durable routes (DE44t): under
+  `PIPY_DURABLE_DEFAULT=1` the SDK, print, JSON, RPC (`prompt`, `steer`,
+  `follow_up`) and the terminal no longer refuse an `@path` or `@image:`
+  reference (`file_references`). It resolves as in the ordinary loop, with
+  the same limits and the same `pipy: @… reference skipped: …` line for a
+  missing or unreadable file. The session stores the typed text; the text
+  with the bounded excerpts is a private record of the submission, written
+  in the admission's commit, and every request of the input's run (tool
+  rounds and retries included) sends it, also after a SIGKILL or a reopen,
+  with the excerpt read at admission. Later turns send the typed text, as
+  the ordinary loop does. `@image:` images are stored user images, as RPC
+  `images` (DE44n/o). No event, view, `get_entries`/`get_tree`,
+  inspection, report, child or reverse export carries the excerpt. See
+  `docs/durable-generation.md#input-references-de44t`.
 - Durable children of every ordinary history (DE44q): `--fork`, RPC and
   terminal `fork`/`clone` and the SDK's `fork()`/`clone()` under
   `PIPY_DURABLE_DEFAULT=1` no longer refuse `not_supported` for a history
