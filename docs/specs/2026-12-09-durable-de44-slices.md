@@ -3984,7 +3984,11 @@ reach. Worker decisions (DE44y):
      sees while it is declared, Pi `prepareLoadout`) still refuses
      `reaching_tools`, now naming it: the durable agent plans its
      declarations without the loadout. DE44h blocker; owner: a later DE44
-     slice.
+     slice. An SDK caller's own tool (`tools=`) that declares
+     `reaches_tools` or `prepare_loadout` refuses `reaching_tools` too
+     when the selection declares it (review round 2): the durable route
+     runs a reach only for extension tools, whose host adapter leaves it
+     out of the registry declaration.
 
 - *Review round 1 (`gpt-6.2-sol` high, base 1ebb6eeb): 3 Critical, 1
   Warning, all accepted.* Repairs, each with a test in
@@ -4001,9 +4005,28 @@ reach. Worker decisions (DE44y):
   listed the pinned model projection (exposure `direct`, no output schema
   or reach); it lists each registry tool's own port declaration
   (`_RegistryPort.source_definition` for the adapted ones), as the
-  ordinary `ctx.tools` does, also on the explicit hosts. (4) Limit 2
+  ordinary `ctx.tools` does, also on the explicit hosts (round 2: the
+  declaration captured with the registration that runs). (4) Limit 2
   now says that a resource call asks the servers as they are at the
   call.
+- *Review round 2 (`gpt-6.2-sol` high, base: round 1's recorded
+  baseline): 3 Critical, 2 Warnings, all accepted.* Repairs, each with a
+  test failing on the round-1 repair commit: (1) the discovery also
+  activated an SDK caller's own `codemode` that reaches tools, whose
+  calls the durable route would block `incompatible`; such a caller tool
+  now refuses `reaching_tools` by name before anything is stored (limit
+  5; `test_ordinary_reach.py`). (2) `ctx.tools` read `source_definition`
+  from any port; only the host adapter's (`_RegistryPort`) counts, so a
+  port that keeps another declaration under that attribute is listed
+  under its own name. (3) With a product catalog a call runs the
+  registration captured at the open, but `ctx.tools` listed the current
+  registry tool's metadata (an annotations-only reinstall passes the
+  catalog check); the capture now keeps the port's own declaration
+  (`_Registration.shown`) and `ctx.tools` lists the registration that
+  runs (both `test_tool_adapters.py`). (4) The user-facing limits in
+  `docs/durable-tools.md` follow limit 2. (5) The release note says the
+  explicit hosts keep their catalog and that their `ctx.tools` metadata
+  changes too.
 
 *DE44h blockers after DE44y:*
 

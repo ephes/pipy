@@ -286,6 +286,10 @@ class _Registration:
     # Stored output limits, ``None`` for the native bound.
     limits: Tree | None = None
     on_receipt: Callable[[TaskTx, bool], Awaitable[None]] | None = None
+    # The port's own declaration as captured (a host adapter's source, its
+    # exposure, namespace, annotations, output schema and reach), which
+    # ``ctx.tools`` lists for a registry tool (DE44y).
+    shown: ToolDefinition | None = None
 
 
 def _capture(name: str, raw: ToolRegistration) -> _Registration:
@@ -335,7 +339,18 @@ def _capture(name: str, raw: ToolRegistration) -> _Registration:
         and source.prepare_loadout is None,
         None if limits is None else limits.tree(),
         raw.on_receipt,
+        _own_declaration(raw.port),
     )
+
+
+def _own_declaration(port: Any) -> ToolDefinition:
+    """A port's own declaration: the source a host adapter
+    (``tool_adapters``) wrapped, else the port's."""
+    from .tool_adapters import _RegistryPort
+
+    if type(port) is _RegistryPort and port.source_definition is not None:
+        return port.source_definition
+    return cast(ToolDefinition, port.definition)
 
 
 def _same(current: Tree, previous: Tree) -> None:

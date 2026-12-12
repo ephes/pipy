@@ -199,7 +199,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `ctx.execute_tool` call a durable keyed call with its own intent and
   receipt, so a recovered run never repeats a reach that committed. An
   extension tool with `prepare_loadout` still refuses `reaching_tools`.
-  The explicit `pipy durable` hosts are unchanged. See
+  An SDK caller's own tool that reaches or presents other tools refuses
+  `reaching_tools` by name. The explicit `pipy durable` hosts bind the
+  catalog they bound before; on every route `ctx.tools` now lists each
+  extension or MCP tool with its own declaration (exposure, namespace,
+  annotations, output schema, reach) as the ordinary `ctx.tools` does. See
   `docs/durable-tools.md#the-ordinary-tool-catalog-de44l`.
 - Line mode under the durable policy (DE44w): plain `pipy` under
   `PIPY_DURABLE_DEFAULT=1` (and a durable store opened under either value)

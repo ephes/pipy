@@ -34,7 +34,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Final
 
 from pipy_harness.native.agent.system_messages import tool_declaration
-from pipy_harness.native.tools.base import ToolDefinition, ToolInfo, tool_info
+from pipy_harness.native.tools.base import ToolInfo, tool_info
 
 from .registry import Caller
 
@@ -194,9 +194,10 @@ def callable_infos(task: _Tool, agent: Agent[Any] | None) -> tuple[ToolInfo, ...
     """What ``nested_tools.tools()`` lists: the supported construction-time
     tools without an agent source, else the agent's callable tools that
     resolve to something supported, in agent order. A registry tool with
-    its own registration is listed with its port's own declaration (the
-    exposure, namespace, annotations, output schema and reach the ordinary
-    ``ctx.tools`` shows; DE44y), not the pinned model projection."""
+    its own registration is listed with the own declaration of the port
+    that runs (the exposure, namespace, annotations, output schema and
+    reach the ordinary ``ctx.tools`` shows, as captured; DE44y), not the
+    pinned model projection."""
     if agent is None:
         return tuple(
             tool_info(value.port.definition)
@@ -207,17 +208,6 @@ def callable_infos(task: _Tool, agent: Agent[Any] | None) -> tuple[ToolInfo, ...
     for tool in agent.callable:
         registration = _executable(task, tool)
         if registration is not None and registration.supported:
-            found.append(
-                tool_info(_own_declaration(tool) or registration.port.definition)
-            )
+            shown = None if tool.registration is None else registration.shown
+            found.append(tool_info(shown or registration.port.definition))
     return tuple(found)
-
-
-def _own_declaration(tool: DurableTool) -> ToolDefinition | None:
-    """The declaration of a registry tool's own port, if it has one: the
-    source a host adapter wrapped (``tool_adapters``) or the port itself."""
-    if tool.registration is None:
-        return None
-    port = tool.registration.port
-    source = getattr(port, "source_definition", None)
-    return source if isinstance(source, ToolDefinition) else port.definition

@@ -456,6 +456,37 @@ def test_an_extension_codemode_discovery_activates_is_declared(root, monkeypatch
     assert declarations(first) == declarations(expected)
 
 
+def test_a_caller_tool_that_reaches_tools_refuses_by_name(root, monkeypatch):
+    """An SDK caller's own ``codemode`` that reaches tools, which the
+    ordinary discovery activates for a code-mode server: the durable route
+    does not run a caller's reach, so it refuses by name before anything
+    is stored (review round 2)."""
+    from dataclasses import replace
+
+    from test_tool_execution import KeyedTool
+
+    from pipy_harness.native.durable.tool_execution import ToolRegistration
+    from pipy_harness.native.mcp.options import McpOptions
+
+    _auto_codemode(root, True)
+    monkeypatch.setenv(ENV, "1")
+    port = KeyedTool("codemode", [])
+    port.definition = replace(
+        port.definition, reaches_tools=lambda _arguments: "all", default_active=False
+    )
+    wire = ArgWire(root, ())
+    with pytest.raises(sdk.DurableOrdinaryUnsupported) as refused:
+        sdk.create_product_session(
+            workspace=root / "work",
+            provider=profile(root, wire),
+            tools={"codemode": ToolRegistration(port, "fixture.codemode", "1", "safe")},
+            mcp=McpOptions(),
+        )
+    assert refused.value.capability == "reaching_tools"
+    assert "codemode" in str(refused.value)
+    assert wire.calls == [] and session_files(root) == []
+
+
 @pytest.mark.parametrize("flags", [(), ("--no-session",)], ids=["sqlite", "memory"])
 def test_print_keeps_each_reached_call(root, monkeypatch, flags):
     _module(root, "reacher", REACH)

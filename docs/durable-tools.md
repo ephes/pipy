@@ -845,7 +845,9 @@ ordinary selection declares it, and an extension tool that declares
 ([DE24b](#nested-keyed-calls-de24b)) with its own intent, receipt and
 admission, and the code-mode and deferred tools the filters keep are bound
 for it (callable by tools, not offered to the model), so `ctx.tools`
-lists what it lists in the ordinary session (DE44y). With any extension or MCP tool the selected built-in tools are
+lists what it lists in the ordinary session, each tool with its own
+declaration as captured at the open (exposure, namespace, annotations,
+output schema, reach; on the explicit hosts too, DE44y). With any extension or MCP tool the selected built-in tools are
 registry tools of a first `pipy.builtin` extension, which also carries the
 ordinary system prompt as prompt sections named as the ordinary loop names
 them (`preamble`, `tools`, `rules`, ..., `cwd`; DE44r), so the agent's
@@ -942,9 +944,13 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   `commands`; skill and prompt-template commands expand since DE44m);
   extension providers, renderers and messages are not bound. A reaching
   tool's result carries no ordinary `nestedCalls` details (its calls are
-  stored as their own keyed calls, as Pi durable stores them), its calls
-  reach the servers that connected when the session was opened (no
-  per-call wait for a server still connecting), and an extension tool's
+  stored as their own keyed calls, as Pi durable stores them), no call
+  waits for a server still connecting (the bound tools are those of the
+  servers that connected when the session was opened; a resource tool
+  call asks the servers as they are at the call, but the resource tools
+  are bound only when a server with resources connected at the open),
+  an SDK caller's own tool that reaches or presents other tools refuses
+  `reaching_tools` when the selection declares it, and an extension tool's
   `ctx.get_all_tools()` is empty and `ctx.set_active_tools()` is not
   available; an extension tool that calls `ctx.execute_tool` without
   declaring `reaches_tools` reaches only what the binding binds anyway

@@ -333,6 +333,28 @@ class _Selector:
                 "--exclude-tools",
                 self._suffix,
             )
+        caller = sorted(
+            name
+            for name, port in owned.items()
+            if name in declared
+            and (
+                port.definition.reaches_tools is not None
+                or port.definition.prepare_loadout is not None
+            )
+        )
+        if caller:
+            # An SDK caller's own tool that reaches or presents other tools
+            # (a ``codemode`` the discovery activates, say): the durable
+            # route runs that for extension tools only, the caller's calls
+            # would be blocked ``incompatible`` (DE44y review round 2).
+            raise _refuse(
+                "reaching_tools",
+                "SDK tools that reach or present other tools ("
+                + ", ".join(caller)
+                + ") cannot run in a durable session yet; leave them out of "
+                "tools",
+                self._suffix,
+            )
         # A tool the model calls directly is kept when declared, one
         # ``tool_search`` can load when the binding can load it too (a
         # deferred tool), and a deferred or code-mode tool the selection

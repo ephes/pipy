@@ -400,3 +400,50 @@ def test_recovery_after_the_intent_resolves_the_registry_tool_again(
     else:
         assert result.is_error is True
         assert "interrupted" in result.content.value
+
+
+def test_a_ports_own_source_definition_attribute_names_nothing(session, tmp_path):
+    """Only the host adapter's ``source_definition`` is a tool's own
+    declaration: a port of ``alias`` that keeps a wrapped ``original`` under
+    that attribute is listed, and called, as ``alias`` (DE44y review round
+    2)."""
+    alias = Keyed(tmp_path, "alias")
+    alias.source_definition = ToolDefinition("original", "original", SCHEMA)  # type: ignore[attr-defined]
+    tools = [ext(alias), ext(Probe(tmp_path, ("alias",)))]
+    _conversation, rows = run(session, tmp_path, tools)
+    assert completed(rows)
+    assert lines(tmp_path) == [
+        "tools alias,probe",
+        "alias:False:actual fixture output",
+    ]
+
+
+def test_ctx_tools_lists_what_a_product_catalog_runs(tmp_path):
+    """With a product catalog a call runs the registration captured at the
+    open, never a reinstalled one; ``ctx.tools`` lists that registration's
+    metadata too, also when the reinstall changed only annotations (DE44y
+    review round 2)."""
+    from types import SimpleNamespace
+
+    from pipy_harness.native.durable.tool_adapters import mcp_resource_tool
+    from pipy_harness.native.durable.tool_execution import _capture
+    from pipy_harness.native.durable.tool_resolution import callable_infos
+    from pipy_harness.native.tools.base import ToolAnnotations
+
+    def tool(hint):
+        port = Keyed(tmp_path, "lookup")
+        port.definition = replace(
+            port.definition, annotations=ToolAnnotations(read_only_hint=hint)
+        )
+        made = mcp_resource_tool(port, "direct", revision="1")
+        assert made is not None and made.registration is not None
+        return made
+
+    opened, reinstalled = tool(False), tool(True)
+    task = SimpleNamespace(
+        registrations={"lookup": _capture("lookup", opened.registration)},
+        catalog=object(),
+    )
+    agent = SimpleNamespace(callable=(reinstalled,))
+    (listed,) = callable_infos(task, agent)  # type: ignore[arg-type]
+    assert listed.annotations == ToolAnnotations(read_only_hint=False)
