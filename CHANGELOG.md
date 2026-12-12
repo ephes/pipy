@@ -230,7 +230,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   store write on print, JSON, RPC, the terminal and the SDK instead of
   being sent to the built-in provider; RPC `set_model` to such a provider
   answers `unknown provider/model`. Messages an extension queues are still
-  dropped with a notice. See
+  dropped with a notice. `/mcp` runs as in the ordinary session where it
+  has no UI: print and JSON run every form (status, `login`, `logout`,
+  `reconnect`; notices dropped, no run follows), line mode shows the status
+  and the usage (also for an initial `/mcp`); the editor, RPC and the SDK
+  still refuse `commands`. `before_agent_start`,
+  `before_provider_request`, `before_provider_headers` and
+  `mcp_servers_change` hooks still refuse `extension_hooks` (the reasons
+  are in the work order). See
   `docs/durable-hooks.md#extension-renderers-providers-and-messages-de44za`.
 - The other extension events on the ordinary durable routes (DE44z):
   under `PIPY_DURABLE_DEFAULT=1` print, JSON, RPC, the SDK and the

@@ -17,6 +17,7 @@ MCP server ``srv``) with one more global extension, ``paint``.
 from __future__ import annotations
 
 import io
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -324,3 +325,105 @@ def test_the_sdk_refuses_an_extension_provider_of_the_model(root, monkeypatch):
             workspace=root / "work", provider=profile(root, wire)
         )
     assert session_files(root) == [] and wire.calls == []
+
+
+# -- /mcp --------------------------------------------------------------------------
+
+
+def _status_lines(text: str) -> list[str]:
+    """The ``/mcp`` status lines of the workspace's one server ``srv``."""
+    return [line for line in text.splitlines() if line.lstrip().startswith("srv:")]
+
+
+@pytest.mark.parametrize(
+    "line", ["/mcp", "/mcp reconnect srv", "/mcp logout", "/mcp what is this"]
+)
+@pytest.mark.parametrize("mode", [["-p"], ["--mode", "json"]], ids=["print", "json"])
+def test_print_and_json_run_mcp_as_the_ordinary_prompt_mode(
+    root, monkeypatch, mode, line
+):
+    """Every form runs as the ordinary prompt mode runs it (its notices
+    have no UI there and are dropped; the lifetime ends with the command):
+    no run and no input, as for an extension command (DE44v: print writes
+    nothing on stdout, JSON only its session line)."""
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, *mode, line)
+    assert code == 0, streams.stderr
+    assert "commands is not supported" not in streams.stderr
+    lines = [json.loads(row)["type"] for row in streams.stdout.splitlines()]
+    assert lines == ([] if mode == ["-p"] else ["session"])
+    assert wire.calls == [] and greeted(root) == []
+
+
+def test_the_line_mode_shows_the_ordinary_mcp_status(root, monkeypatch):
+    """``/mcp`` in line mode shows the ordinary status notice (the ordinary
+    line mode's, with the same server); a form that changes a server still
+    refuses ``commands`` (its tools would change in the running lifetime);
+    nothing is sent or stored."""
+    _no_editor(monkeypatch)
+    from pipy_harness import cli
+
+    def lines(text: str) -> tuple[int, str]:
+        err = io.StringIO()
+        monkeypatch.setattr("sys.stdout", io.StringIO())
+        monkeypatch.setattr("sys.stderr", err)
+        monkeypatch.setattr("sys.stdin", io.StringIO(text))
+        code = cli.main(["--input-runtime", "plain", "--cwd", str(root / "work")])
+        return code, err.getvalue()
+
+    # The ordinary line mode (the ordinary loop, no provider call: only a
+    # command is typed).
+    code, ordinary = lines("/mcp\n")
+    assert code == 0, ordinary
+    expected = _status_lines(ordinary)
+    assert expected and "connected" in expected[0], ordinary
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(root, monkeypatch, calls=())
+    code, shown = lines("/mcp\n/mcp reconnect srv\n")
+    assert code == 0, shown
+    # The ordinary line mode echoes the typed command line first; the
+    # durable one starts the notice on the input prompt's line (DE44w).
+    assert [line.strip() for line in _status_lines(shown)] == expected
+    # The reconnect is refused with the terminal's notice for a command it
+    # does not run, after the status.
+    status = shown.index("srv: connected")
+    assert shown.index("are not available in the durable TUI yet") > status
+    # The positional prompt is a typed line: the status, as the ordinary
+    # line mode shows it.
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    err = io.StringIO()
+    monkeypatch.setattr("sys.stderr", err)
+    code = cli.main(
+        ["--input-runtime", "plain", "--cwd", str(root / "work"), "-c", "/mcp"]
+    )
+    assert code == 0, err.getvalue()
+    assert [line.strip() for line in _status_lines(err.getvalue())] == expected
+    assert wire.calls == []
+
+
+def test_rpc_still_refuses_mcp(root, monkeypatch):
+    """RPC's ordinary ``/mcp`` notices are ``extension_ui_request`` records,
+    which the durable RPC does not write (its notices go to stderr): still
+    ``commands``."""
+    from test_ordinary_rpc import Ordinary, ask
+    from test_ordinary_rpc import use_wire as use_rpc_wire
+    from tool_support import CountedWire
+
+    from pipy_harness import headless_durable
+
+    monkeypatch.setenv(ENV, "1")
+    monkeypatch.setenv("PIPY_NATIVE_SESSIONS_ROOT", str(root / "XDG_STATE_HOME"))
+    monkeypatch.setattr(
+        headless_durable, "headless_profile", headless_durable.headless_profile
+    )
+    wire = CountedWire(root, ())
+    use_rpc_wire(wire, root)
+    argv = ("--mode", "rpc", "--native-provider", "openai", "--native-model", "gpt")
+    rpc = Ordinary(root, *argv)
+    try:
+        response = ask(rpc, {"id": "m", "type": "prompt", "message": "/mcp"})
+        assert not response["success"] and "commands" in response["error"]
+    finally:
+        assert rpc.close() == 0
+    assert wire.calls == []

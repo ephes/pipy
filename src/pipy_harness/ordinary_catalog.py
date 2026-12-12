@@ -192,8 +192,61 @@ class OrdinaryCatalog:
                 self.suffix,
             )
 
+    def run_mcp(
+        self,
+        text: str,
+        notify: Callable[[str, str], None],
+        *,
+        changes: bool,
+    ) -> bool:
+        """Run ``text`` (``/mcp`` and its arguments) as the ordinary
+        ``/mcp`` of a session without a UI (DE44za): no manager view, no
+        browser, nothing to choose from (``McpCommand``), notices to
+        ``notify``. ``changes`` says whether the forms that change the
+        servers (``login``, ``logout``, ``reconnect``) may run: only where
+        no run follows in the lifetime (print and JSON). Whether it ran:
+        ``False`` for another text, without the built-in MCP (the ordinary
+        session has no ``/mcp`` then) or for a form ``changes`` excludes."""
+        from pipy_harness.native.mcp.commands import McpCommand
+
+        if not self.runs_mcp(text, changes=changes):
+            return False
+        manager, home = self.host._manager, self.host._mcp_home
+        assert manager is not None and home is not None
+        McpCommand(
+            manager,
+            config_home=home,
+            notify=notify,
+            select=lambda _title, _options: None,
+            # Only a reconnect or a sign-in asks for it; their tools are
+            # never offered in this lifetime (print and JSON end with the
+            # command).
+            ensure_discovery=lambda: None,
+        ).run(text.partition(" ")[2])
+        return True
+
+    def runs_mcp(self, text: str, *, changes: bool) -> bool:
+        """Whether :meth:`run_mcp` runs ``text``."""
+        name, _, args = text.partition(" ")
+        return (
+            name == "/mcp"
+            and self.host._manager is not None
+            and self.host._mcp_home is not None
+            and (changes or not mcp_changes_servers(args))
+        )
+
     def close(self) -> None:
         self.host.close()
+
+
+def mcp_changes_servers(args: str) -> bool:
+    """Whether ``/mcp <args>`` is a form that changes a server
+    (``McpCommand.run``: one of its actions with at most a server name);
+    every other form shows the status or the usage."""
+    from pipy_harness.native.mcp.commands import _ACTIONS
+
+    words = args.split()
+    return bool(words) and len(words) <= 2 and words[0] in _ACTIONS
 
 
 def _refuse(capability: str, action: str, suffix: str) -> Exception:

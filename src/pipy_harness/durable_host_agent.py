@@ -122,6 +122,8 @@ class HostAgent:
     _lock: threading.Lock = field(default_factory=threading.Lock)
     # Whether the built-in MCP (and its ``/mcp`` command) is on (DE44m).
     _mcp_on: bool = False
+    # The MCP configuration's home, for ``/mcp`` (DE44za).
+    _mcp_home: Path | None = None
     # Whether the ``codemode`` extension is installed (DE38c1).
     codemode: bool = False
     # Without ``agent``: the agent over the built-in extension alone, which a
@@ -241,6 +243,7 @@ def open_host_agent(
             else (None, {}, {})
         )
         host._manager = manager
+        host._mcp_home = settings.global_path.parent
         mcp_tools = _fresh(_mcp_tools(ports, exposures), taken)
         search: bool | None = None
         kept: frozenset[str] | None = None

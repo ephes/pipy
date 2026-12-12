@@ -429,7 +429,9 @@ hooks and `mcp_servers_change` still refuse.
 [The other events](durable-hooks.md#the-other-events-de44z)
 DE44za: the durable terminal and its line mode draw extension tools'
 calls with the extensions' renderers; a model of a provider an extension
-registers refuses `extension_providers` by name.
+registers refuses `extension_providers` by name; `/mcp` runs in print,
+JSON (every form) and line mode (status); the four remaining hook events
+still refuse.
 [Extension renderers, providers and messages](durable-hooks.md#extension-renderers-providers-and-messages-de44za)
 DE44x: a startup `--fork` whose child binds an agent adopts a branch's
 system messages as a migrated store's seed does, and a migrated branch

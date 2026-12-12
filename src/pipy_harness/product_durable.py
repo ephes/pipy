@@ -344,13 +344,15 @@ def expand_prompt(
     hooks: OrdinaryHooks | None = None,
     *,
     workspace: Path,
+    mcp: Callable[[str], bool] | None = None,
 ) -> OrdinaryInput | None:
     """The input an ordinary prompt admits (DE44m), as Pi's ``prompt`` and the
     ordinary automation modes resolve it (``dispatch_prompt``), ``None`` when
     it admits nothing. A ``/name`` naming an extension command runs it
     (DE44v, ``hooks``; its failure goes to ``diagnostic`` as the ordinary
     prompt mode reports it) and admits nothing; one ``hooks`` does not run
-    (``/mcp``) refuses ``commands``. Then the ``input`` hooks see the typed
+    (``/mcp``) refuses ``commands`` unless ``mcp`` ran it (DE44za). Then the
+    ``input`` hooks see the typed
     text: one may change it or handle it (nothing is admitted). A skill
     command, prompt template or custom command in their text is expanded and
     its expansion is the input (the ordinary resource turn stores it as the
@@ -362,7 +364,7 @@ def expand_prompt(
     from pipy_harness.native.resources import dispatch_resource_command
 
     if content.startswith("/") and _command(
-        content, commands, suffix, diagnostic, hooks
+        content, commands, suffix, diagnostic, hooks, mcp
     ):
         return None
     if hooks is not None:
@@ -386,13 +388,16 @@ def _command(
     suffix: str,
     diagnostic: Callable[[str], None] | None,
     hooks: OrdinaryHooks | None,
+    mcp: Callable[[str], bool] | None = None,
 ) -> bool:
-    """Whether ``content`` ran an extension command (DE44v); a command
-    ``hooks`` does not run (``/mcp``) refuses ``commands``."""
+    """Whether ``content`` ran an extension command (DE44v) or ``/mcp``
+    (``mcp``, DE44za); a command neither runs refuses ``commands``."""
     if hooks is not None and hooks.command(content) is not None:
         report = hooks.run_command(content).report()
         if report is not None and diagnostic is not None:
             diagnostic(report)
+        return True
+    if mcp is not None and mcp(content):
         return True
     # The extension dispatcher's split: the name ends at the first space.
     name = content[1:].partition(" ")[0]
@@ -969,8 +974,14 @@ class OrdinaryStart:
     hooks: OrdinaryHooks | None = None
 
     def expander(
-        self, suffix: str, diagnostic: Callable[[str], None] | None = None
+        self,
+        suffix: str,
+        diagnostic: Callable[[str], None] | None = None,
+        *,
+        mcp: Callable[[str], bool] | None = None,
     ) -> Callable[[str], OrdinaryInput | None]:
+        """``mcp`` runs a ``/mcp`` prompt where the route binds it
+        (DE44za: print and JSON), whether it ran."""
         return lambda text: expand_prompt(
             text,
             self.resources,
@@ -979,6 +990,7 @@ class OrdinaryStart:
             diagnostic,
             self.hooks,
             workspace=self.workspace,
+            mcp=mcp,
         )
 
     def apply(self, configure: Callable[..., object]) -> None:

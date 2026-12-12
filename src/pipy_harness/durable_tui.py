@@ -221,6 +221,10 @@ class TerminalBinding:
     # What draws the extension and MCP tools' calls (DE44za,
     # ``OrdinaryCatalog.tool_renderers``); ``None``: pipy's own rows.
     renderers: ToolRendererLookup | None = None
+    # ``/mcp`` without a UI (DE44za, ``OrdinaryCatalog.run_mcp`` with its
+    # status and usage forms only): the line mode runs it, the editor (whose
+    # ordinary ``/mcp`` is the manager view) does not.
+    mcp: Callable[[str, Callable[[str, str], None]], bool] | None = None
 
 
 def command_binding(command: DurableCommand) -> TerminalBinding:
@@ -288,6 +292,8 @@ class DurableTerminalSession:
     # Whether a running round is drawn as it runs (the line mode prints a
     # call with its result, DE44w).
     _LIVE_ROUNDS = True
+    # Whether a typed ``/mcp`` runs here (DE44za: only in line mode).
+    _MCP = False
 
     def __init__(
         self,
@@ -850,6 +856,30 @@ class DurableTerminalSession:
             self._transcript.add_notice(failed)
         return True
 
+    def _own_line(self, text: str) -> bool:
+        """``/trust`` on an ordinary start (DE44u) and, in line mode,
+        ``/mcp`` (DE44za); whether ``text`` was one of them."""
+        if text == TRUST_COMMAND and self._binding.settings is not None:
+            self._trust()
+            return True
+        return self._MCP and self._mcp(text)
+
+    def _mcp(self, text: str) -> bool:
+        """DE44za: ``/mcp`` as the ordinary line mode runs it (no manager
+        view: the status or the usage, as local notices); whether it ran."""
+        from pipy_harness.native.session_tree_commands import sanitize_label_text
+
+        run = self._binding.mcp
+        if run is None:
+            return False
+
+        def notify(_kind: str, message: str) -> None:
+            self._transcript.add_notice(
+                "\n".join(sanitize_label_text(line) for line in message.splitlines())
+            )
+
+        return run(text, notify)
+
     def command_line(self, text: str) -> None:
         """A typed ``/`` or ``!`` line the terminal's own commands did not
         take: a skill, template or custom command runs as the ordinary TUI
@@ -857,8 +887,7 @@ class DurableTerminalSession:
         other commands and shell lines mean something else in the ordinary
         TUI and are never sent to the model. ``/trust`` is the ordinary
         one on an ordinary start (DE44u)."""
-        if text.strip() == TRUST_COMMAND and self._binding.settings is not None:
-            self._trust()
+        if self._own_line(text.strip()):
             return
         resolve = self._binding.resource
         found = (

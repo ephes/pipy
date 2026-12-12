@@ -204,6 +204,7 @@ class DurableLineSession(DurableTerminalSession):
     next line when the turn ended), Ctrl+C aborts."""
 
     _LIVE_ROUNDS = False
+    _MCP = True
 
     def __init__(
         self,

@@ -333,7 +333,9 @@ outboxes (`send_user_message`/`send_message`) after a command or the
 `input` hooks are dropped with one notice (`…: N queued message(s)
 dropped`), whoever queued them (RPC runs commands concurrently, so a
 message is not attributed). `/mcp` is
-not an activated extension's command and still refuses `commands`.
+not an activated extension's command; since DE44za print, JSON and line
+mode run it ([`/mcp`](#mcp-de44za)), the editor, RPC and the SDK still
+refuse `commands`.
 RPC runs `input` hooks on
 its command reader: a slow hook delays the commands sent after it, an
 `abort` included.
@@ -440,6 +442,23 @@ text as a prompt, steer or follow-up), and draws it with the extension's
 message renderer; a durable store has no record kind for a custom message
 and the generation no conversion of one, so the message renderers and
 entry renderers have nothing to draw either.
+
+### `/mcp` (DE44za)
+
+The ordinary `/mcp` (`McpCommand`) runs over the durable host's MCP
+manager where the ordinary session runs it without a UI and the durable
+route can match what follows:
+
+| Route | `/mcp` | Why |
+| --- | --- | --- |
+| print, JSON | every form (status, usage, `login`, `logout`, `reconnect`), notices dropped | the ordinary prompt mode has no UI (its notices are dropped) and the lifetime ends with the command: a changed server's tools are never offered, so the outcome (no run, the same server and credential state) is the ordinary one |
+| line mode | the status and the usage, as local notices on stderr (also an initial positional `/mcp`) | the ordinary line mode shows them the same way; `login`, `logout` and `reconnect` change a server's tools in the running lifetime, which the bound catalog takes only at the next open (DE44p), so they refuse with the terminal's notice |
+| editor | refused (`commands`, the notice) | the ordinary `/mcp` opens the manager view, whose actions change servers |
+| RPC | refused (`commands`) | the ordinary notices are `extension_ui_request` records; the durable RPC writes extension notices to stderr (DE44v) |
+| SDK | refused (`commands`) when MCP is on | the product session has no notice sink for them |
+
+The line mode does not echo a typed command line on a non-terminal stdin
+(DE44w): the status starts on the input prompt's line.
 
 ## Trust
 
