@@ -293,9 +293,10 @@ Each difference is pinned per case, with both sides' values, in
   held at the provider instead of in a tool, an in-turn input submitted
   from a task phase into the host's conversation, the hook case on
   `beforeProviderRequest` with one scheduler per Session. Pi's codemode
-  journal replay case stays outside the capture, since it needs the real
-  WASI guest and a process cut; `tests/durable/test_de45d_wasi_journal_cuts.py`
-  observes it natively: a reattached journaled result records
+  journal replay case has Pi's trace pinned in `telemetry-v1.expected.json`,
+  but the paired comparison has no native step for it, since it needs the
+  real WASI guest and a process cut; `tests/durable/test_de45d_wasi_journal_cuts.py`
+  supplies the native observation instead: a reattached journaled result records
   `pi.durable.replay` with the tool's name, and the tool runs once (DE45d).
 
 ## Durable schema v1

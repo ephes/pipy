@@ -973,18 +973,25 @@ The points are:
 | release | a lost ack, then the rerun at its first launch after the gate released it |
 | successful store/result | after the stored outcome |
 
-Every recovery equals an uninterrupted run, with each tool run once. The
-writer records Pi's `pi.durable.replay` event with the tool's name for a
-journaled result it reattaches. This is Pi's codemode journal telemetry case,
-which `telemetry-v1` keeps outside its capture; with the event removed, the
-three replaying points fail.
+Every recovery equals an uninterrupted run in tasks, keys, entries, usage,
+display keys (the code mode result's call list) and the result, runs each
+tool once, and keeps every entry and task committed before the cut
+unchanged under its id. The writer records Pi's `pi.durable.replay` event with the tool's name for a
+journaled result it reattaches. This is Pi's codemode journal telemetry case:
+`telemetry-v1.expected.json` pins Pi's trace for it, and the paired comparison
+excludes it because it has no native step; with the event removed, the three
+replaying points fail.
 
 A writer whose model would now send other code still finishes the committed
 script, because the code is the committed call's argument. Changed inputs
 after a kill are therefore the module-version, fingerprint and historical
-mismatch refusals the receipt names as related tests. Reordered completions
-replaying in journal order are covered in process: the guest's tool calls
-run in turn.
+mismatch refusals the receipt names as related tests.
+
+Nested tool calls run in turn, so a reordered completion needs a global: a
+held tool call issued first is journaled after a later `search_tools`
+global. Killed once both are journaled, a fresh writer delivers id 2, then
+id 1, in recorded journal order, runs no tool again and stores the
+uninterrupted outcome.
 
 **Privacy sentinels.** `tests/durable/test_de45d_privacy_sentinels.py`
 plants three synthetic strings:
@@ -995,15 +1002,18 @@ plants three synthetic strings:
 
 They run on two routes: a headless CLI run with a failing extension section
 (one report), and a product turn whose tool returns the output beside an
-image. The results:
+image and whose failing prompt section raises an error carrying all three.
+The results:
 
 - **Store files.** The database, WAL, shared-memory file and lock are 0600
-  in a 0700 directory. No byte of them holds the credential, in raw, hex
-  (the canonical string form) or base64 form. The prompt and output are
+  in a 0700 directory. They are scanned while the store is open, with its
+  WAL present, and again after close. No byte of them holds the credential,
+  in raw, hex (the canonical string form) or base64 form. The prompt and output are
   there, which is the scan's positive control.
-- **Image.** The image stays inside the store.
-- **Reports.** Neither the report line nor the report values hold a
-  sentinel.
+- **Image.** The image stays inside the store; no other file holds its
+  payload.
+- **Reports.** No report line holds a sentinel. The in-process report
+  callback receives the error object itself, as Pi's `onReport` does.
 - **Other files.** No file under the isolated home, state (the root of the
   workflow archive), config or workspace holds one.
 - **Spill files.** A shell spill file lives in a fresh 0700 directory and is
@@ -1020,8 +1030,10 @@ Decisions taken in DE45d:
    a named limit and owner. No row fails. Budget cells and the
    fresh-process protocol of other cut families are listed as deferred to
    DE45g and DE45e, as in DE45b and DE45c.
-2. **The codemode journal telemetry case is compared outside
-   `telemetry-v1`.** Its Pi capture needs the real guest and a process cut,
+2. **The codemode journal telemetry case is observed outside the paired
+   `telemetry-v1` comparison.** Pi's trace stays pinned in
+   `telemetry-v1.expected.json`; the paired comparison excludes the case
+   because it needs the real guest and a process cut,
    which the telemetry driver's in-process native steps do not have. The
    case stays declared there, with its reason now pointing to the cut test,
    which observes the same thing: `pi.durable.replay {"tool.name": ...}`

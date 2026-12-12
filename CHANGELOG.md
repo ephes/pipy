@@ -22,13 +22,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
   New tests:
   - `tests/durable/test_de45d_wasi_journal_cuts.py` kills a code mode
     writer with the real WASI guest at issue, delivery, lost ack, release
-    and the stored result. Fresh writer and reader processes recover to the
-    uninterrupted run, each tool once, with Pi's `pi.durable.replay` event
-    for a reattached journaled result.
+    and the stored result, and once more with reordered completions. Fresh
+    writer and reader processes recover to the uninterrupted run, keep the
+    records committed before the cut, run each tool once and deliver in
+    journal order, with Pi's `pi.durable.replay` event for a reattached
+    journaled result.
   - `tests/durable/test_de45d_privacy_sentinels.py` plants synthetic
-    secret, prompt and output sentinels and finds them in no report,
+    secret, prompt and output sentinels and finds them in no report line,
     workflow file or committed evidence artifact, and the credential in no
-    store byte; store, spill and staging files stay owner-only.
+    store byte, live WAL included; store, spill and staging files stay
+    owner-only.
   - `tests/durable/test_de45d_codemode_describe.py` ports the last two
     `codemode-describe.test.ts` cases.
 

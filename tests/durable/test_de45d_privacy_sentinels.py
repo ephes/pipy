@@ -36,7 +36,12 @@ from pipy_harness.native.agent.content import ImageContent, TextContent
 from pipy_harness.native.durable.env.local import LocalExecutionEnv
 from pipy_harness.native.durable.env.results import Ok
 from pipy_harness.native.durable.env.types import ShellSpillOptions
+from pipy_harness.native.durable.generation_agent import AgentSource
+from pipy_harness.native.durable.prompt import PromptSection
+from pipy_harness.native.durable.registry import Extension, Registry
+from pipy_harness.native.durable.report_lines import report_line
 from pipy_harness.native.durable.tool_execution import ToolRegistration
+from pipy_harness.native.durable.tool_resolution import executable_tool
 from pipy_harness.native.tools.base import ToolExecutionResult
 from pipy_harness.sdk import DurableProviderProfile
 
@@ -44,6 +49,8 @@ SECRET = "de45d-secret-sentinel"
 PROMPT = "de45d-prompt-sentinel"
 OUTPUT = "de45d-output-sentinel"
 PLANTED = {"secret": SECRET, "prompt": PROMPT, "output": OUTPUT}
+# The attachment's payload: distinctive, so a copy outside the store shows.
+IMAGE = base64.b64encode(b"de45d-image-payload").decode()
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures/durable"
 STORE_SUFFIXES = ("", "-wal", "-shm", "-wal-shm", "-journal", ".lock")
 
@@ -77,7 +84,7 @@ class PlantedTool(KeyedTool):
             request.tool_request_id,
             OUTPUT,
             provider_correlation_id=request.provider_correlation_id,
-            blocks=(TextContent(OUTPUT), ImageContent("aW1hZ2U=", "image/png")),
+            blocks=(TextContent(OUTPUT), ImageContent(IMAGE, "image/png")),
         )
 
 
@@ -115,12 +122,17 @@ def _forms(value: str) -> tuple[bytes, ...]:
     )
 
 
-def _check_store(store: Path) -> None:
+def _check_store(store: Path, *, live: bool = False) -> None:
     """DB/WAL: every store file is the owner's only; the credential is in
     no byte of them in any form, while the transcript the store exists for
-    is (the positive control that the scan reads what is stored)."""
+    is (the positive control that the scan reads what is stored). ``live``:
+    the store is open and its WAL, which holds the latest commits, must be
+    there and is scanned too."""
     files = _store_files(store)
     assert store in files
+    if live:
+        wal = store.with_name(store.name + "-wal")
+        assert wal in files and wal.stat().st_size > 0, files
     for path in files:
         assert _mode(path) == 0o600, path
     stored = b"".join(path.read_bytes() for path in files)
@@ -130,16 +142,18 @@ def _check_store(store: Path) -> None:
     assert any(form in stored for form in _forms(OUTPUT))
 
 
-def _check_no_other_file(root: Path, store: Path) -> None:
+def _check_no_other_file(root: Path, store: Path, *extra: bytes) -> None:
     """Workflow events, archives and any stray copy: no file under the
     isolated home, state, config and workspace other than the store holds a
-    sentinel (pipy-session's workflow archive lives under XDG_STATE_HOME)."""
+    sentinel or one of the ``extra`` values (pipy-session's workflow archive
+    lives under XDG_STATE_HOME)."""
     store_files = set(_store_files(store))
+    values = [value.encode() for value in PLANTED.values()] + list(extra)
     for path in sorted(root.rglob("*")):
         if path.is_file() and not path.is_symlink() and path not in store_files:
             data = path.read_bytes()
-            for name, value in PLANTED.items():
-                assert value.encode() not in data, (name, path)
+            for value in values:
+                assert value not in data, (value, path)
 
 
 def test_headless_cli_keeps_planted_sentinels_out_of_reports_and_files(
@@ -190,12 +204,28 @@ def test_headless_cli_keeps_planted_sentinels_out_of_reports_and_files(
     _check_no_other_file(tmp_path, store)
 
 
+def _sentinel_agent(port: PlantedTool) -> AgentSource:
+    """The planted tool and a prompt section that fails with every
+    sentinel in its error: the turn goes on and the Session reports the
+    failed section."""
+
+    async def broken(_prompt: Any) -> str:
+        raise RuntimeError(" ".join(PLANTED.values()))
+
+    registry: Registry[Any] = Registry()
+    registry.install(Extension("sections", sections=(PromptSection("broken", broken),)))
+    registration = ToolRegistration(port, "fixture.planted", "1", "safe")
+    registry.install(Extension("tool:planted", tools=(executable_tool(registration),)))
+    return AgentSource(registry)
+
+
 def test_a_product_turn_keeps_its_attachment_inside_the_private_store(
     tmp_path, monkeypatch
 ):
     """Attachments: a tool's image block is stored inside the private store
-    and no staging file is written beside it; reports and every other file
-    hold no sentinel."""
+    (scanned live, WAL included, and after close) and no file beside it
+    holds the image or a sentinel; the report line the turn raises, whose
+    error carries every sentinel, holds none of them."""
     _isolated(tmp_path, monkeypatch)
     wire = SentinelWire()
     port = PlantedTool()
@@ -208,24 +238,32 @@ def test_a_product_turn_keeps_its_attachment_inside_the_private_store(
             store,
             workspace=tmp_path,
             profile=_profile(tmp_path, wire),
-            tools={"planted": ToolRegistration(port, "fixture.planted", "1", "safe")},
+            tools={},
+            agent=_sentinel_agent(port),
         )
         try:
             await product.submit(PROMPT)
             result = await product.resume()
             assert result.status == "terminal", result.inspection
             assert result.inspection.outcome == "completed", result.inspection
+            _check_store(store, live=True)
         finally:
             await product.close()
 
     asyncio.run(asyncio.wait_for(scenario(), 20))
     assert len(port.calls) == 1 and len(wire.calls) == 2
+    # The in-process callback receives the error object itself, as Pi's
+    # onReport does; the report line, what leaves the process, holds none
+    # of the sentinels its error carries.
+    assert reports and all(SECRET in str(r.error) for r in reports)
+    rendered = "\n".join(report_line(r) for r in reports)
+    assert "extension_error" in rendered
     for value in PLANTED.values():
-        assert value not in repr(reports)
+        assert value not in rendered
     _check_store(store)
     stored = b"".join(p.read_bytes() for p in _store_files(store))
-    assert any(form in stored for form in _forms("aW1hZ2U="))
-    _check_no_other_file(tmp_path, store)
+    assert any(form in stored for form in _forms(IMAGE))
+    _check_no_other_file(tmp_path, store, IMAGE.encode(), b"de45d-image-payload")
 
 
 def test_a_spill_file_is_private(tmp_path, monkeypatch):

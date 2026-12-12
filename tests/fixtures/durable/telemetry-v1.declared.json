@@ -995,6 +995,6 @@
   "tools-direct": "A submit to an ownerless native conversation offers no tools, so native runs the case's nested tools through a directly admitted generation (DE39d evidence shape): no submit spans, generation phases without a submit parent (the first prepare resumed, as the task exists before the scheduler opens), the second turn as a second attempt, the DE39d tool set (`caller`, `inner`, `keyed`) and their gauge counts."
  },
  "pi_only": {
-  "harness-telemetry: emits replay for a codemode journal result without rerunning its nested tool": "Needs the real WASI guest and a process cut, which the in-process native steps lack; Pi's capture is pinned and tests/durable/test_de45d_wasi_journal_cuts.py observes the case natively (pi.durable.replay with the tool's name, one tool run; DE45d)."
+  "harness-telemetry: emits replay for a codemode journal result without rerunning its nested tool": "Needs the real WASI guest and a process cut, which the in-process native steps lack, so the paired comparison excludes it; Pi's trace stays pinned in telemetry-v1.expected.json and tests/durable/test_de45d_wasi_journal_cuts.py supplies the native observation (pi.durable.replay with the tool's name, one tool run; DE45d)."
  }
 }

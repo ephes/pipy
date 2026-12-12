@@ -66,9 +66,10 @@
    "tests": [
     "test_de45d_wasi_journal_cuts::test_a_wasi_journal_cut_recovers_in_fresh_processes",
     "test_durable_codemode_tool::test_a_sigkill_after_the_last_journal_commit_replays_to_the_outcome",
+    "test_de45d_wasi_journal_cuts::test_reordered_completions_recover_in_journal_order",
     "test_durable_codemode_replay::test_a_replay_delivers_in_journal_order_not_call_order"
    ],
-   "observed": "Killed after the first result's journal commit, before its delivery: the rerun answers it from the journal by reattaching its key (pi.durable.replay, tool.name echo), runs only c2, and stores the uninterrupted outcome; reordered completions replay in recorded journal order (in-process, the guest's calls run in turn)."
+   "observed": "Killed after the first result's journal commit, before its delivery: the rerun answers it from the journal by reattaching its key (pi.durable.replay, tool.name echo), runs only c2, and stores the uninterrupted outcome; reordered completions recover in recorded journal order in fresh processes too: a tool call issued first is journaled after a later search_tools global, and killed once both are journaled the rerun delivers id 2, then id 1, runs no tool again and stores the uninterrupted outcome."
   },
   {
    "id": "wasi-journal",
@@ -122,7 +123,7 @@
      "test_de45d_privacy_sentinels::test_a_product_turn_keeps_its_attachment_inside_the_private_store",
      "test_sqlite_ownership::test_create_then_open_keeps_every_file_owner_only"
     ],
-    "observed": "Every store file (database, WAL, shared memory, lock) is 0600 in a 0700 directory; the credential is in no byte of them, raw, hex (the canonical string form) or base64, while the prompt and output are (positive control)."
+    "observed": "Every store file (database, WAL, shared memory, lock) is 0600 in a 0700 directory, scanned while the store is open (its WAL present and non-empty) and after close; the credential is in no byte of them, raw, hex (the canonical string form) or base64, while the prompt and output are (positive control)."
    },
    {
     "item": "attachments",
@@ -130,7 +131,7 @@
      "test_de45d_privacy_sentinels::test_a_product_turn_keeps_its_attachment_inside_the_private_store",
      "test_durable_codemode_output::test_images_are_saved_and_named_next_to_the_image"
     ],
-    "observed": "A tool's image block is stored inside the private store and nowhere else under the isolated home, state, config and workspace; code mode's saved images go to the run's output directory."
+    "observed": "A tool's image block is stored inside the private store, and neither its payload nor a sentinel is in any other file under the isolated home, state, config and workspace; code mode's saved images go to the run's output directory."
    },
    {
     "item": "spill",
@@ -157,7 +158,7 @@
      "test_de45d_privacy_sentinels::test_a_product_turn_keeps_its_attachment_inside_the_private_store",
      "test_report_lines::test_a_line_names_the_fixed_fields_and_nothing_of_the_exception"
     ],
-    "observed": "The report line of a failing extension section and the report values of a product turn hold none of the three; report values carry only a host's own exception, as Pi's do."
+    "observed": "The report line of a failing extension section holds none of the three, in the headless CLI and in a product turn whose section error carries all three; the in-process callback receives the error object itself, as Pi's onReport does."
    },
    {
     "target": "reports",
@@ -167,7 +168,7 @@
      "test_de45d_privacy_sentinels::test_a_product_turn_keeps_its_attachment_inside_the_private_store",
      "test_report_lines::test_a_line_names_the_fixed_fields_and_nothing_of_the_exception"
     ],
-    "observed": "The report line of a failing extension section and the report values of a product turn hold none of the three; report values carry only a host's own exception, as Pi's do."
+    "observed": "The report line of a failing extension section holds none of the three, in the headless CLI and in a product turn whose section error carries all three; the in-process callback receives the error object itself, as Pi's onReport does."
    },
    {
     "target": "reports",
@@ -177,7 +178,7 @@
      "test_de45d_privacy_sentinels::test_a_product_turn_keeps_its_attachment_inside_the_private_store",
      "test_report_lines::test_a_line_names_the_fixed_fields_and_nothing_of_the_exception"
     ],
-    "observed": "The report line of a failing extension section and the report values of a product turn hold none of the three; report values carry only a host's own exception, as Pi's do."
+    "observed": "The report line of a failing extension section holds none of the three, in the headless CLI and in a product turn whose section error carries all three; the in-process callback receives the error object itself, as Pi's onReport does."
    },
    {
     "target": "telemetry",
@@ -1273,10 +1274,16 @@
      ]
     },
     {
-     "item": "the preregistered wasi-journal cuts in fresh writer and reader processes: issue, delivery, ack, release and stored result recover to the uninterrupted run, each tool once (DE45d)",
+     "item": "the preregistered wasi-journal cuts in fresh writer and reader processes: issue, delivery, ack, release and stored result recover to the uninterrupted run (tasks, keys, entries, usage, display keys, result), keep every record committed before the cut and run each tool once (DE45d)",
      "tests": [
       "test_de45d_wasi_journal_cuts::test_a_wasi_journal_cut_recovers_in_fresh_processes",
       "test_de45d_wasi_journal_cuts::test_the_uninterrupted_run_is_one_successful_script"
+     ]
+    },
+    {
+     "item": "reordered nested completions killed once both are journaled recover in fresh processes in recorded journal order, no tool run again (DE45d)",
+     "tests": [
+      "test_de45d_wasi_journal_cuts::test_reordered_completions_recover_in_journal_order"
      ]
     },
     {
