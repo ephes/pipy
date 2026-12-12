@@ -5045,6 +5045,11 @@ to a model of an extension's provider refuses (limit 1), checked after
 the defaults so an empty field naming the extension's provider refuses
 too; `listed_model` is gone. The rewritten RPC test fails on the round-3
 repair commit.
+Round 5 (cumulative from round 4's recorded baseline): 2 Warnings, no
+behaviour finding, so no further round: the RPC command reference did
+not state the `set_model` exception, and the RPC test did not cover an
+empty `provider` or `modelId` the settings' defaults fill with a listed
+extension model; both added.
 
 *(2) `before_provider_request` and `before_provider_headers`: refusal
 kept (decision, 2026-12-12).* Both still refuse `extension_hooks` by name

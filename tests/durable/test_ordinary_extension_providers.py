@@ -404,10 +404,17 @@ def test_rpc_runs_the_extension_provider_and_refuses_switching_to_it(root, monke
     session switches only to a selectable row, listed, available and of a
     tool-capable port, which the durable route does not prove): another
     listed model, its exact spelling next to a fuzzy neighbour, another
-    case, the startup model's provider in another case."""
+    case, the startup model's provider in another case, and an empty
+    ``provider`` or ``modelId`` the settings' defaults would fill with a
+    listed extension model (review round 5)."""
     from test_ordinary_rpc import ask, ends
 
     _models(root, models=("m", "newer", "ext/new"))
+    settings = root / "PIPY_CONFIG_HOME" / "settings.json"
+    stored = json.loads(settings.read_text()) if settings.exists() else {}
+    settings.write_text(
+        json.dumps({**stored, "defaultProvider": "ext", "defaultModel": "newer"})
+    )
     rpc = _rpc(root, monkeypatch, *SELECT)
     try:
         assert ask(rpc, {"id": "p", "type": "prompt", "message": "please greet"})[
@@ -419,6 +426,8 @@ def test_rpc_runs_the_extension_provider_and_refuses_switching_to_it(root, monke
             ("ext", "ext/new"),
             ("ext", "NEWER"),
             ("EXT", "newer"),
+            ("", "newer"),
+            ("ext", ""),
         ):
             refused = ask(
                 rpc,

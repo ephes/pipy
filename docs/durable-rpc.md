@@ -256,7 +256,7 @@ document, so a reopened RPC, SDK or TUI process keeps it.
 | `cycle_thinking_level` | Pi's cycle over the model's available levels; `data: null` for a model without reasoning, else `{"level": …}`. |
 | `set_auto_compaction` | At the next prepare's threshold check, over a per-model `modelOverrides` `enabled` too (the server's own default stays Pi's policy with `enabled: false`). |
 | `set_auto_retry` | At the next failed provider attempt. |
-| `set_model` | Builds the profile for `provider`/`modelId` from the catalog as the command line does and answers `{"provider", "id"}`. Only while nothing is live: while a run or any task is live it answers `busy` and changes nothing. One commit rebinds the store's header selection; the runs before it keep theirs. |
+| `set_model` | Builds the profile for `provider`/`modelId` from the catalog as the command line does and answers `{"provider", "id"}`; on the ordinary route a model of a provider an activated extension registers answers `unknown provider/model` and keeps the model (DE44zd limit 1), also when an empty field would take the settings' default. Only while nothing is live: while a run or any task is live it answers `busy` and changes nothing. One commit rebinds the store's header selection; the runs before it keep theirs. |
 | `cycle_model` | The next of the catalog's models with configured auth (catalog order); `{"model", "thinkingLevel", "isScoped": false}`, `data: null` with fewer than two. `busy` as `set_model`. |
 
 After a model change the store opens only with a profile for the new
