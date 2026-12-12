@@ -1,0 +1,990 @@
+{
+ "cases": {
+  "catalog": {
+   "value": [
+    [
+     "judge"
+    ],
+    "judge",
+    false,
+    [
+     "painter"
+    ]
+   ],
+   "note": null,
+   "spilled": false,
+   "imageBlocks": 0,
+   "isError": false,
+   "rows": [],
+   "requests": {
+    "classify": 0,
+    "images": 0,
+    "maxInFlight": 0
+   },
+   "children": [],
+   "spend": {},
+   "leaked": false
+  },
+  "hidden-classify": {
+   "value": [
+    "stop",
+    true,
+    false,
+    false,
+    0,
+    false
+   ],
+   "note": null,
+   "spilled": false,
+   "imageBlocks": 0,
+   "isError": false,
+   "rows": [
+    {
+     "id": 2,
+     "name": "models.classify",
+     "status": "ok"
+    }
+   ],
+   "requests": {
+    "classify": 1,
+    "images": 0,
+    "maxInFlight": 1
+   },
+   "children": [
+    {
+     "key": "c2",
+     "tool": "pi.codemode.models.classify",
+     "model": {
+      "id": "judge",
+      "name": "Judge",
+      "api": "test-classifier",
+      "provider": "test",
+      "baseUrl": "https://example.invalid",
+      "input": [
+       "text"
+      ],
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0
+      },
+      "type": "classifier",
+      "contextWindow": 1000
+     },
+     "outcome": "completed",
+     "settlements": [
+      {
+       "isError": false,
+       "usage": {
+        "input": 10,
+        "output": 2,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 12,
+        "cost": {
+         "input": 0.001,
+         "output": 0.0002,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "total": 0.0012
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "spend": {
+    "pi.codemode.models.classify": {
+     "input": 10,
+     "output": 2,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "totalTokens": 12,
+     "cost": {
+      "input": 0.001,
+      "output": 0.0002,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "total": 0.0012
+     }
+    }
+   },
+   "leaked": false
+  },
+  "declared-failure": {
+   "value": [
+    "error",
+    "quota exceeded"
+   ],
+   "note": null,
+   "spilled": false,
+   "imageBlocks": 0,
+   "isError": false,
+   "rows": [
+    {
+     "id": 2,
+     "name": "models.classify",
+     "status": "error"
+    }
+   ],
+   "requests": {
+    "classify": 1,
+    "images": 0,
+    "maxInFlight": 0
+   },
+   "children": [
+    {
+     "key": "c2",
+     "tool": "pi.codemode.models.classify",
+     "model": {
+      "id": "judge",
+      "name": "Judge",
+      "api": "test-classifier",
+      "provider": "test",
+      "baseUrl": "https://example.invalid",
+      "input": [
+       "text"
+      ],
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0
+      },
+      "type": "classifier",
+      "contextWindow": 1000
+     },
+     "outcome": "completed",
+     "settlements": [
+      {
+       "isError": true,
+       "usage": null
+      }
+     ]
+    }
+   ],
+   "spend": {},
+   "leaked": false
+  },
+  "bad-context": {
+   "value": [
+    "models.classify() context.state must be an object, got undefined. Expected context: { state: { ... }, images?: [{ type: \"image\", data: <base64>, mimeType }], questions: { <id>: { type: \"choice\", instructions, criteria: { <label>: <meaning> } } | { type: \"score\", instructions, criteria: [<lowest level>, ..., <highest level>] } | { type: \"bool\", instructions, criteria: { true: <meaning>, false: <meaning> } } } }."
+   ],
+   "note": null,
+   "spilled": false,
+   "imageBlocks": 0,
+   "isError": false,
+   "rows": [
+    {
+     "id": 2,
+     "name": "models.classify",
+     "status": "error",
+     "error": "models.classify() context.state must be an object, got undefined. Expected context: { state: { ... }, images?: [{ type: \"image\", data: <base64>, mimeType }], questions: { <id>: { type: \"choice\", instructions, criteria: { <label>: <meaning> } } | { type: \"score\", instructions, criteria: [<lowest level>, ..., <highest level>] } | { type: \"bool\", instructions, criteria: { true: <meaning>, false: <meaning> } } } }."
+    }
+   ],
+   "requests": {
+    "classify": 0,
+    "images": 0,
+    "maxInFlight": 0
+   },
+   "children": [
+    {
+     "key": "c2",
+     "tool": "pi.codemode.models.classify",
+     "model": {
+      "id": "judge",
+      "name": "Judge",
+      "api": "test-classifier",
+      "provider": "test",
+      "baseUrl": "https://example.invalid",
+      "input": [
+       "text"
+      ],
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0
+      },
+      "type": "classifier",
+      "contextWindow": 1000
+     },
+     "outcome": "failed",
+     "settlements": [
+      {
+       "isError": true,
+       "usage": null
+      }
+     ]
+    }
+   ],
+   "spend": {},
+   "leaked": false
+  },
+  "four-at-once": {
+   "value": 8,
+   "note": null,
+   "spilled": false,
+   "imageBlocks": 0,
+   "isError": false,
+   "rows": [
+    {
+     "id": 2,
+     "name": "models.classify",
+     "status": "ok"
+    },
+    {
+     "id": 3,
+     "name": "models.classify",
+     "status": "ok"
+    },
+    {
+     "id": 4,
+     "name": "models.classify",
+     "status": "ok"
+    },
+    {
+     "id": 5,
+     "name": "models.classify",
+     "status": "ok"
+    },
+    {
+     "id": 6,
+     "name": "models.classify",
+     "status": "ok"
+    },
+    {
+     "id": 7,
+     "name": "models.classify",
+     "status": "ok"
+    },
+    {
+     "id": 8,
+     "name": "models.classify",
+     "status": "ok"
+    },
+    {
+     "id": 9,
+     "name": "models.classify",
+     "status": "ok"
+    }
+   ],
+   "requests": {
+    "classify": 8,
+    "images": 0,
+    "maxInFlight": 4
+   },
+   "children": [
+    {
+     "key": "c2",
+     "tool": "pi.codemode.models.classify",
+     "model": {
+      "id": "judge",
+      "name": "Judge",
+      "api": "test-classifier",
+      "provider": "test",
+      "baseUrl": "https://example.invalid",
+      "input": [
+       "text"
+      ],
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0
+      },
+      "type": "classifier",
+      "contextWindow": 1000
+     },
+     "outcome": "completed",
+     "settlements": [
+      {
+       "isError": false,
+       "usage": {
+        "input": 10,
+        "output": 2,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 12,
+        "cost": {
+         "input": 0.001,
+         "output": 0.0002,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "total": 0.0012
+        }
+       }
+      }
+     ]
+    },
+    {
+     "key": "c3",
+     "tool": "pi.codemode.models.classify",
+     "model": {
+      "id": "judge",
+      "name": "Judge",
+      "api": "test-classifier",
+      "provider": "test",
+      "baseUrl": "https://example.invalid",
+      "input": [
+       "text"
+      ],
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0
+      },
+      "type": "classifier",
+      "contextWindow": 1000
+     },
+     "outcome": "completed",
+     "settlements": [
+      {
+       "isError": false,
+       "usage": {
+        "input": 10,
+        "output": 2,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 12,
+        "cost": {
+         "input": 0.001,
+         "output": 0.0002,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "total": 0.0012
+        }
+       }
+      }
+     ]
+    },
+    {
+     "key": "c4",
+     "tool": "pi.codemode.models.classify",
+     "model": {
+      "id": "judge",
+      "name": "Judge",
+      "api": "test-classifier",
+      "provider": "test",
+      "baseUrl": "https://example.invalid",
+      "input": [
+       "text"
+      ],
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0
+      },
+      "type": "classifier",
+      "contextWindow": 1000
+     },
+     "outcome": "completed",
+     "settlements": [
+      {
+       "isError": false,
+       "usage": {
+        "input": 10,
+        "output": 2,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 12,
+        "cost": {
+         "input": 0.001,
+         "output": 0.0002,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "total": 0.0012
+        }
+       }
+      }
+     ]
+    },
+    {
+     "key": "c5",
+     "tool": "pi.codemode.models.classify",
+     "model": {
+      "id": "judge",
+      "name": "Judge",
+      "api": "test-classifier",
+      "provider": "test",
+      "baseUrl": "https://example.invalid",
+      "input": [
+       "text"
+      ],
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0
+      },
+      "type": "classifier",
+      "contextWindow": 1000
+     },
+     "outcome": "completed",
+     "settlements": [
+      {
+       "isError": false,
+       "usage": {
+        "input": 10,
+        "output": 2,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 12,
+        "cost": {
+         "input": 0.001,
+         "output": 0.0002,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "total": 0.0012
+        }
+       }
+      }
+     ]
+    },
+    {
+     "key": "c6",
+     "tool": "pi.codemode.models.classify",
+     "model": {
+      "id": "judge",
+      "name": "Judge",
+      "api": "test-classifier",
+      "provider": "test",
+      "baseUrl": "https://example.invalid",
+      "input": [
+       "text"
+      ],
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0
+      },
+      "type": "classifier",
+      "contextWindow": 1000
+     },
+     "outcome": "completed",
+     "settlements": [
+      {
+       "isError": false,
+       "usage": {
+        "input": 10,
+        "output": 2,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 12,
+        "cost": {
+         "input": 0.001,
+         "output": 0.0002,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "total": 0.0012
+        }
+       }
+      }
+     ]
+    },
+    {
+     "key": "c7",
+     "tool": "pi.codemode.models.classify",
+     "model": {
+      "id": "judge",
+      "name": "Judge",
+      "api": "test-classifier",
+      "provider": "test",
+      "baseUrl": "https://example.invalid",
+      "input": [
+       "text"
+      ],
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0
+      },
+      "type": "classifier",
+      "contextWindow": 1000
+     },
+     "outcome": "completed",
+     "settlements": [
+      {
+       "isError": false,
+       "usage": {
+        "input": 10,
+        "output": 2,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 12,
+        "cost": {
+         "input": 0.001,
+         "output": 0.0002,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "total": 0.0012
+        }
+       }
+      }
+     ]
+    },
+    {
+     "key": "c8",
+     "tool": "pi.codemode.models.classify",
+     "model": {
+      "id": "judge",
+      "name": "Judge",
+      "api": "test-classifier",
+      "provider": "test",
+      "baseUrl": "https://example.invalid",
+      "input": [
+       "text"
+      ],
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0
+      },
+      "type": "classifier",
+      "contextWindow": 1000
+     },
+     "outcome": "completed",
+     "settlements": [
+      {
+       "isError": false,
+       "usage": {
+        "input": 10,
+        "output": 2,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 12,
+        "cost": {
+         "input": 0.001,
+         "output": 0.0002,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "total": 0.0012
+        }
+       }
+      }
+     ]
+    },
+    {
+     "key": "c9",
+     "tool": "pi.codemode.models.classify",
+     "model": {
+      "id": "judge",
+      "name": "Judge",
+      "api": "test-classifier",
+      "provider": "test",
+      "baseUrl": "https://example.invalid",
+      "input": [
+       "text"
+      ],
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0
+      },
+      "type": "classifier",
+      "contextWindow": 1000
+     },
+     "outcome": "completed",
+     "settlements": [
+      {
+       "isError": false,
+       "usage": {
+        "input": 10,
+        "output": 2,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 12,
+        "cost": {
+         "input": 0.001,
+         "output": 0.0002,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "total": 0.0012
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "spend": {
+    "pi.codemode.models.classify": {
+     "input": 80,
+     "output": 16,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "totalTokens": 96,
+     "cost": {
+      "input": 0.008,
+      "output": 0.0016000000000000003,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "total": 0.0096
+     }
+    }
+   },
+   "leaked": false
+  },
+  "waiter-after-end": {
+   "value": null,
+   "note": null,
+   "spilled": true,
+   "imageBlocks": 0,
+   "isError": false,
+   "rows": [
+    {
+     "id": 2,
+     "name": "models.classify",
+     "status": "cancelled"
+    },
+    {
+     "id": 3,
+     "name": "models.classify",
+     "status": "cancelled"
+    },
+    {
+     "id": 4,
+     "name": "models.classify",
+     "status": "cancelled"
+    },
+    {
+     "id": 5,
+     "name": "models.classify",
+     "status": "cancelled"
+    },
+    {
+     "id": 6,
+     "name": "models.classify",
+     "status": "cancelled"
+    },
+    {
+     "id": 7,
+     "name": "models.classify",
+     "status": "cancelled"
+    }
+   ],
+   "requests": {
+    "classify": 4,
+    "images": 0,
+    "maxInFlight": 4
+   },
+   "children": [
+    {
+     "key": "c2",
+     "tool": "pi.codemode.models.classify",
+     "model": {
+      "id": "judge",
+      "name": "Judge",
+      "api": "test-classifier",
+      "provider": "test",
+      "baseUrl": "https://example.invalid",
+      "input": [
+       "text"
+      ],
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0
+      },
+      "type": "classifier",
+      "contextWindow": 1000
+     },
+     "outcome": "completed",
+     "settlements": [
+      {
+       "isError": false,
+       "usage": {
+        "input": 10,
+        "output": 2,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 12,
+        "cost": {
+         "input": 0.001,
+         "output": 0.0002,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "total": 0.0012
+        }
+       }
+      }
+     ]
+    },
+    {
+     "key": "c3",
+     "tool": "pi.codemode.models.classify",
+     "model": {
+      "id": "judge",
+      "name": "Judge",
+      "api": "test-classifier",
+      "provider": "test",
+      "baseUrl": "https://example.invalid",
+      "input": [
+       "text"
+      ],
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0
+      },
+      "type": "classifier",
+      "contextWindow": 1000
+     },
+     "outcome": "completed",
+     "settlements": [
+      {
+       "isError": false,
+       "usage": {
+        "input": 10,
+        "output": 2,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 12,
+        "cost": {
+         "input": 0.001,
+         "output": 0.0002,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "total": 0.0012
+        }
+       }
+      }
+     ]
+    },
+    {
+     "key": "c4",
+     "tool": "pi.codemode.models.classify",
+     "model": {
+      "id": "judge",
+      "name": "Judge",
+      "api": "test-classifier",
+      "provider": "test",
+      "baseUrl": "https://example.invalid",
+      "input": [
+       "text"
+      ],
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0
+      },
+      "type": "classifier",
+      "contextWindow": 1000
+     },
+     "outcome": "completed",
+     "settlements": [
+      {
+       "isError": false,
+       "usage": {
+        "input": 10,
+        "output": 2,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 12,
+        "cost": {
+         "input": 0.001,
+         "output": 0.0002,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "total": 0.0012
+        }
+       }
+      }
+     ]
+    },
+    {
+     "key": "c5",
+     "tool": "pi.codemode.models.classify",
+     "model": {
+      "id": "judge",
+      "name": "Judge",
+      "api": "test-classifier",
+      "provider": "test",
+      "baseUrl": "https://example.invalid",
+      "input": [
+       "text"
+      ],
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0
+      },
+      "type": "classifier",
+      "contextWindow": 1000
+     },
+     "outcome": "completed",
+     "settlements": [
+      {
+       "isError": false,
+       "usage": {
+        "input": 10,
+        "output": 2,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 12,
+        "cost": {
+         "input": 0.001,
+         "output": 0.0002,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "total": 0.0012
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "spend": {
+    "pi.codemode.models.classify": {
+     "input": 40,
+     "output": 8,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "totalTokens": 48,
+     "cost": {
+      "input": 0.004,
+      "output": 0.0008,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "total": 0.0048
+     }
+    }
+   },
+   "leaked": false
+  },
+  "images-hidden": {
+   "value": 1,
+   "note": "Note: models.generateImages() returned 1 image that the script did not show. Show each image block of result.output with image(block).",
+   "spilled": false,
+   "imageBlocks": 0,
+   "isError": false,
+   "rows": [
+    {
+     "id": 2,
+     "name": "models.generateImages",
+     "status": "ok"
+    }
+   ],
+   "requests": {
+    "classify": 0,
+    "images": 1,
+    "maxInFlight": 0
+   },
+   "children": [
+    {
+     "key": "c2",
+     "tool": "pi.codemode.models.generateImages",
+     "model": {
+      "id": "painter",
+      "name": "Painter",
+      "api": "test-images",
+      "provider": "test",
+      "baseUrl": "https://example.invalid",
+      "input": [
+       "text"
+      ],
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0
+      },
+      "type": "image",
+      "output": [
+       "image"
+      ]
+     },
+     "outcome": "completed",
+     "settlements": [
+      {
+       "isError": false,
+       "usage": null
+      }
+     ]
+    }
+   ],
+   "spend": {},
+   "leaked": false
+  },
+  "images-shown": {
+   "value": null,
+   "note": null,
+   "spilled": false,
+   "imageBlocks": 1,
+   "isError": false,
+   "rows": [
+    {
+     "id": 2,
+     "name": "models.generateImages",
+     "status": "ok"
+    }
+   ],
+   "requests": {
+    "classify": 0,
+    "images": 1,
+    "maxInFlight": 0
+   },
+   "children": [
+    {
+     "key": "c2",
+     "tool": "pi.codemode.models.generateImages",
+     "model": {
+      "id": "painter",
+      "name": "Painter",
+      "api": "test-images",
+      "provider": "test",
+      "baseUrl": "https://example.invalid",
+      "input": [
+       "text"
+      ],
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0
+      },
+      "type": "image",
+      "output": [
+       "image"
+      ]
+     },
+     "outcome": "completed",
+     "settlements": [
+      {
+       "isError": false,
+       "usage": null
+      }
+     ]
+    }
+   ],
+   "spend": {},
+   "leaked": false
+  }
+ },
+ "restart": {
+  "status": "done",
+  "value": [
+   1,
+   101
+  ],
+  "isError": false,
+  "beforeRestart": {
+   "first": 1,
+   "replacement": 0
+  },
+  "executors": {
+   "first": 1,
+   "replacement": 1
+  }
+ }
+}

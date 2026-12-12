@@ -8,6 +8,24 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- DE38c2: the pinned code mode models comparison (phase
+  `codemode-models-v1`). `scripts/durable_codemode_models_comparison.py`
+  runs Pi durable 1.5.0's seven `codemode-models.test.ts` cases and the
+  generic-global restart trace of `codemode.test.ts` over a verified
+  reference (`scripts/durable_reference/cases/codemode-models.mts`) and
+  compares them with `tests/fixtures/durable/codemode-models-v1.expected.json`;
+  `tests/durable/test_codemode_models_comparison.py` runs the same scripts
+  in Python on Memory and SQLite and equals the capture (results and rows
+  in order, stopped waiters, request counts and the high-water mark of
+  four, the image note, structured errors, the planted header in no stored
+  commit, each child's spend) under five declared projections; the
+  manifest records every DE38 declared difference one by one, and a fifth
+  concurrent start, a leaked header and a double charge are each reported.
+  `scripts/durable_codemode_models_probe.py` calls `classify` and
+  `generate_images` once each when OpenRouter auth is configured and prints
+  only the operation, model and status (skipped on studio: no auth). DE38
+  is closed. See `docs/durable-reference.md#codemode-models-comparison-de38c2`
+  and `docs/provider-catalog.md#codemode-model-operations`.
 - DE44g limit 8: live provider evidence for the adoption rehearsal.
   `tests/durable/test_adoption_rehearsal_live.py` (skipped unless
   `PIPY_LIVE_PROVIDER=openai-codex`) runs the rehearsal's workflows once

@@ -1,7 +1,9 @@
 # DE38 — durable codemode globals and model operations
 
 **Target.** Pi durable 1.5.0, commit `f9a26365568127461c47a07a37dcb42c140a3ac5`.
-**Starting point.** Pipy `41f30c72540b`. DE38 and P39 are OPEN. This specification
+**Starting point.** Pipy `41f30c72540b`. DE38 is closed with DE38c2
+([decisions](#de38c2-decisions-2026-12-12)); P39 passes and closes with the
+integrated gates. This specification
 assigns implementation and evidence. DE38a1 is done
 ([decisions](#de38a1-decisions-2026-12-11)), DE38a2 is done
 ([decisions](#de38a2-decisions-2026-12-11)), DE38b1 is done on its branch
@@ -11,7 +13,8 @@ assigns implementation and evidence. DE38a1 is done
 ([decisions](#de38b4-decisions-2026-12-11)), DE38b5 is done on its branch
 ([decisions](#de38b5-decisions-2026-12-11)), DE38b6 is done on its branch
 ([decisions](#de38b6-decisions-2026-12-11)), DE38c1 is done on its branch
-([decisions](#de38c1-decisions-2026-12-11)); DE38c2 is OPEN.
+([decisions](#de38c1-decisions-2026-12-11)), DE38c2 is done on its branch
+([decisions](#de38c2-decisions-2026-12-12)).
 See the [DE38 work order](2026-10-19-durable-execution-plan.md#milestone-c-full-workflows-python-codemode-and-host-facilities),
 [P39 gap](2026-11-30-durable-parity-gap.md), [evidence ledger](2026-10-19-durable-execution-evidence.md#parity-status)
 and [DE35 handoff](2026-12-08-durable-de35-slices.md#how-de36de38-follow-on-de35).
@@ -84,7 +87,7 @@ assignment and starts OPEN.
 | DE38b5 | Route the two paid globals to hidden children, with shared admission, concurrent owned-child dispatch and cancellation | a1, b1, b4, DE36, DE37 result mapping | Done (branch `durable-de38b5-1211`) |
 | DE38b6 | Recovery cuts, call details and generated-image note through the real guest | b5, DE37 atomic result and output | Done (branch `durable-de38b6-1211`) |
 | DE38c1 | Durable host installation, MCP exposure and product options | a2, b2, b3, b6, DE34d | Done (branch `durable-de38c1-1211`) |
-| DE38c2 | Pinned comparison, capability documentation and P39 evidence | all above, integrated DE37 | OPEN |
+| DE38c2 | Pinned comparison, capability documentation and P39 evidence | all above, integrated DE37 | Done (branch `durable-de38c2-1212`) |
 
 Land a1 then a2. b2, b3 and b4 can proceed independently from b1 with
 operation-specific transport files. b5/b6 can exercise injected providers
@@ -1574,6 +1577,155 @@ credentials (process environment, default auth store, `models.json`):
 never the session's runtime
 key (`--api-key`, which the ordinary session gives its scripts'
 starting provider) nor an SDK profile's `env`, `auth_path` or key.
+
+## DE38c2 decisions (2026-12-12)
+
+DE38c2 delivers the c2 acceptance: the pinned phase `codemode-models-v1`
+(`scripts/durable_codemode_models_comparison.py`, the Pi driver
+`scripts/durable_reference/cases/codemode-models.mts`, the capture
+`tests/fixtures/durable/codemode-models-v1.expected.json` and its manifest),
+the native comparison `tests/durable/test_codemode_models_comparison.py`,
+the live probe `scripts/durable_codemode_models_probe.py` and the
+capability documentation ([codemode](../codemode.md),
+[durable tools](../durable-tools.md#the-pinned-codemode-models-comparison-de38c2),
+[provider capabilities](../provider-catalog.md#codemode-model-operations),
+[reference](../durable-reference.md#codemode-models-comparison-de38c2)).
+No product code changes. Decisions the worker took:
+
+1. **The oracle is Pi's own test, run as a capture.** The driver copies
+   Pi's `modelsChat()` (the `test` provider with the classifier `judge`,
+   its header, and the image model `painter`, the gate that opens 50 ms
+   after four requests run) and runs the seven cases of
+   `codemode-models.test.ts` through Pi's faux chat, the real VM and
+   `MemoryStorage`, as the test does. The header value is a distinctive
+   planted string instead of Pi's `"secret"`. The restart trace is
+   `codemode.test.ts`'s counter case on Node SQLite: closed while the
+   script waits in the replay-safe `hold` tool, reopened with a
+   replacement `next` (`100 +` its own count), so the trace shows the
+   replay answering from the journal (no executor) and the call after the
+   catch-up running the replacement (`[1, 101]`, one call each). Two runs
+   of the capture were byte-identical.
+2. **One observation shape on both sides.** Per case: the returned value
+   (the result text without the note, when that is JSON), the
+   unshown-image note, the spill marker, the image blocks, `isError`, the
+   details rows (`id`, `name`, `status`, `error`), the provider's
+   classify and image request counts and in-flight high-water mark, the
+   paid children (key, tool, model argument, task outcome and each
+   settlement's `isError` and usage, read on both sides from the stored
+   commit that writes the child's result to the caller's nested-call
+   document, which retires with the caller), the `pi.usage.tools` ledger and `leaked`: the planted header
+   value in any stored commit (every document, task and entry change: the
+   start, the journal, the children's results), the result, the entries,
+   the tasks or (native SQLite) the database files. Pi's commit scan was
+   checked to see journaled answers (a scan for the row's name finds it).
+3. **The native side runs the same scripts in Python** on Memory and
+   SQLite with a provider of Pi's rows and answers (`OnlyTest` state: only
+   `test` configured; the built-in typed rows after Pi's), Pi's
+   `SlowTempFiles` as a first output write that opens the gate and waits
+   100 ms, and the restart trace through DE36's in-process rerun cut
+   after the first global's delivery.
+4. **Comparison.** Exact JSON equality after the declared projections,
+   with numbers as one JSON type (Pi writes `0`, native `0.0`) rounded to
+   12 digits (cost sums may add in another settlement order). Each
+   projection applies only to the cases it names and must change each
+   of them.
+5. **Declared differences, one record each** (manifest
+   `declared_differences`: id, owning decision, Pi side, native side,
+   the cases whose observations it projects and the scripts it changes).
+   Projected: `internal-names` (decision 5), `public-names` (b1
+   decision 7), `effective-model` (decision 6, b5 decision 3),
+   `refusal-outcome` (b5 decision 4: a validation refusal's child task
+   completes with an error result where Pi's throws and fails) and
+   `error-spelling` (a2/b1 decision 7: `got undefined` is `got None`).
+   Script-level: `python-scripts`, `admission-before-end` (decision 7,
+   b5 decision 7: the native waiter script holds until its four
+   requests run) and `restart-cut`. Not observable in these cases, each
+   pinned by its own slice's tests: `builtins-shadowable` (a1 decision
+   5), `absent-is-none` (decision 1), `catalog-projection` (decision 3,
+   a2 decision 5), `checked-provider-result` (b1 decision 4), `no-retry`,
+   `socket-timeout`, `redirects-refused` and `transport-parsing` (b2
+   decisions 7–10, b3 decision 6), `ordinary-tool-serialisation` (b5
+   decision 6), `replay-image-count` (b6 decision 1), `no-runtime-key`
+   (c1 decision 2), `tools-pattern` and `mode-only-refused` (c1 limits 1
+   and 2).
+6. **What still differs is detected.** Three negative controls break the
+   native side for real and must be reported: a fifth concurrent start
+   (the slot limit patched to five: `four-at-once.requests.maxInFlight`),
+   a leaked header (the public projection patched to keep `headers`:
+   `catalog.leaked` and the script's `"headers" in one`) and a double
+   charge (the settlement adds the usage twice:
+   `hidden-classify.spend...cost.total`). The phase test changes the
+   capture the same three ways (and the restart trace) and gets a
+   mismatch (exit 1).
+7. **Live probe.** `scripts/durable_codemode_models_probe.py` calls
+   `classify` on `openrouter/~typesafe/jev-latest` and `generate_images`
+   on `openrouter/google/gemini-2.5-flash-image` (the cheapest registered
+   image row) through the host's catalog and transports when OpenRouter
+   has configured auth, and prints only operation, model and
+   `stopReason`, or the reason it skipped. On studio, 2026-12-12: both
+   skipped, `provider openrouter has no configured auth` (no login was
+   attempted).
+8. **Native crash matrix, run separately** (studio, `-n 2`, 68 s, 51
+   passed): DE38b6's five cuts after a paid effect on Memory and as
+   SIGKILLs on SQLite (one child per key, one request, one charge, each
+   resumed twice) and its six historical mismatches, DE38b5's SIGKILLs
+   between admission and settlement and inside a slot wait, DE38a1's
+   SIGKILLs after a global's journal commit and inside its executor,
+   DE38a2's SIGKILL after a catalog answer's journal commit, and the
+   other a1 cut and stop cases the selection matched.
+9. **P39.** The evidence row is recorded in the
+   [ledger](2026-10-19-durable-execution-evidence.md#parity-status) and
+   in the [DE45 checklist](2026-12-09-durable-de45-slices.md) (with the
+   DE45a worksheet's P39 evidence modules); the ledger status stays OPEN
+   until the coordinator's integrated gates, as for P38.
+
+### Acceptance and the native tests
+
+| Acceptance (c2) | Evidence |
+| --- | --- |
+| pinned `codemode-models-v1` comparison with the reference workflow | `scripts/durable_codemode_models_comparison.py` over a fresh verified reference (Node v26.13.0): exit 0; `tests/durable/test_codemode_models_phase.py` (closed manifest, closure drift, malformed difference lists, unverified reference, four changed captures, runtime drift, invalid output, a planted driver, an existing output entry) |
+| the seven upstream cases and the generic-global restart trace, equivalent real scripts, deterministic providers | `test_native_matches_pis_capture` (8 scripts × Memory/SQLite), `test_the_generic_global_restart_trace_matches_pis` (Memory/SQLite), `test_the_capture_has_pis_seven_cases_and_the_restart_trace` (Pi's own assertions hold in the capture) |
+| ordered results/details, stopped waiters, provider counts and high-water mark, image presence/note, structured errors, redaction, per-child spend | the observation shape (decision 2), compared exactly (decision 4) |
+| negative controls | `test_a_fifth_concurrent_start_is_reported`, `test_a_leaked_header_is_reported`, `test_a_double_charge_is_reported` |
+| hashed manifests, declared differences individually | `codemode-models-v1.manifest.json`; `test_the_manifest_declares_each_difference_once_with_its_owner`, `test_each_projection_changes_every_case_it_names` |
+| native crash matrix separately | decision 8 |
+| live capability probe | `tests/durable/test_codemode_models_probe.py` (skipped without auth, one call per operation with auth, no answer, error text or credential in the report); decision 7 |
+
+Limits: the comparison runs Pi's cases on Pi's storage (Memory, the
+restart on SQLite) and native on both; the declared differences that no
+case here observes rest on their slices' tests; no live call was made on
+this host.
+
+*Review round 1 (gpt-6.2-sol, base d98961a7): 1 Critical, 4 Warning,
+all accepted.* (1) The phase accepted a receipt without an archive or
+case results and with empty inventories; it now attests the reference as
+`codemode-output-v1` does (`verified_snapshot` of
+`durable_codemode_output_comparison.py`, reused, with the phase's own
+sources), and `test_an_unverified_or_incomplete_reference_refuses` fails
+on the round-0 script. (2) Two runs over one reference could overwrite
+or remove each other's driver; it is created exclusively (`O_EXCL`, a
+link included) and only the run's own file is removed. (3) The native
+per-child usage was read before the settlement was committed; both sides
+now read each child's settlement from the committed nested-call document
+(decision 2). (4) The bad-context case compared only the row, not the
+message the script caught; both scripts return it in a list, and
+`error-spelling` projects the returned messages too. (5) The provider
+capability notes named the wrong outcome for a model of another provider
+(its lookup fails first).
+
+*Review round 2 (base 11b84f4e): 4 Warning, all accepted.* (1) A failed
+driver copy left a partial driver that refused the next run; cleanup now
+starts right after the exclusive create
+(`test_a_failed_driver_copy_leaves_no_driver`). (2) The native watcher
+decoded any document with a `result.output` as a settlement; it matches
+the nested-call family as Pi's driver does, after the leak check
+(`test_only_nested_call_documents_count_as_settlements`). (3) The
+incomplete-receipt fixtures lacked the pinned reference and runtime, so
+the round-0 check refused them too; they now carry both and must be
+refused as incomplete. (4) The provider catalog names the wrong-type
+error for a registered row of any other type.
+
+*Review round 3 (base 069e5c30): CLEAN.*
 
 ## Review decisions
 

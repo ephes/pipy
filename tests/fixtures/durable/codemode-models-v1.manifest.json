@@ -1,0 +1,278 @@
+{
+  "schema_version": 1,
+  "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
+  "sources": {
+    "packages/coding-agent/src/experimental/source-resolver.ts": "c584d52fb68860c0c6ae5dfbbcb6052fa104d6e34c7ef231b9e6eb7e0ec5b2a6",
+    "packages/durable/src/codemode/codemode.ts": "f3567c303df555599cb618ed2da46b0494a25d59abdf968f76a1e01d258f2a54",
+    "packages/durable/src/codemode/models.ts": "ca43ea7e9bd656766c995b9ff342d3b6d73d3c736beb3c05ed629effefcd02c8",
+    "packages/durable/src/codemode/output.ts": "eab0bcbb9ee871a5c686f6b0e12ff4549d28ee15fa640b0411eb56ff7933423d",
+    "packages/durable/src/harness/tool.ts": "4f9e3f815cc02ff377fdfff3bc1192d7563a0ccf79bada390cd8b20d2b757852",
+    "packages/durable/src/storage/sqlite/node.ts": "a71180a69e8d9225ccdba50f8eb7e908a3454b6b537657ba18a964d891f29e1c",
+    "packages/durable/test/chat-support.ts": "6c42a37aa4b4dc578e150e8644bcecdd77f281de66b11da5c544e05768e4f98c",
+    "packages/durable/test/codemode-models.test.ts": "f05c7c77d80a627038352c872dc8cf0790fad7cf5a0968575002948f9d563860",
+    "packages/durable/test/codemode.test.ts": "5b176b07a22cb794b15dd5ea17cd59cc5fd7d68521a5fbbc85da0835bff1d417",
+    "packages/durable/test/harness-support.ts": "c15c15f38cece43076e80700f726535f851b761a22eeea0d0e81f34d557b7f71",
+    "packages/durable/test/session-support.ts": "bfa32d6f0cf7427c94b0933fdca72cfe95cdc40b8616e913aca19e133a6e428b",
+    "packages/durable/test/task-support.ts": "e62db7f773113df23b62fa0d6c653559d7b7333de8181ffdd84709ccdf31393d"
+  },
+  "closure": {
+    "scripts/durable_codemode_models_comparison.py": "a89dadddd75e79522396f8121c579bff8484d99cd0849e9e8beb52765909af5c",
+    "scripts/durable_codemode_output_comparison.py": "362952402cbd751ab14a947290e1ec590b0e8aabd1ad2a98d8e9a9cec095805d",
+    "scripts/durable_pi_comparison.py": "dff7851979a327a2d8d853984923e092875a462ebbf81a65ab6940ae81fc39b7",
+    "scripts/durable_reference/cases/codemode-models.mts": "367c6f57981410c1325724cbb6e2791303b4e81ae501b3dd8bf8b5ecf16a3d00",
+    "scripts/durable_reference_acceptance.py": "f616f596730c685c8c509df93f4e213df7ea8a446de70c9dbe583ab8a9d929a5",
+    "scripts/durable_reference_contract.py": "d67d997afa327e70f60276ac16540537440f8ad4aa5ca0d5beb03726394e5bdd",
+    "src/pipy_harness/native/catalog_types.py": "84d48dd5641425ea492d98838b81dbba1d72a2554cdc086fdd628b16c5c8ce65",
+    "src/pipy_harness/native/codemode/host_globals.py": "c2ef5021f25187f04a337ca66b59ef2c22429721e26e246f92039996e0e0f4b0",
+    "src/pipy_harness/native/durable/codemode_journal.py": "a8f70cfb49eeccc5f4f9b8177afbfe8c28687f4ec295718237257fb961fb47da",
+    "src/pipy_harness/native/durable/codemode_model_calls.py": "aeeaf0a5afd61726879ba516bb44e5949ea50e3366df25f5a0cc6e26d7e72951",
+    "src/pipy_harness/native/durable/codemode_model_tools.py": "af152bdfbea78088d45581a4bed6549b53d39c1211dd7fb3584df38d17ca099b",
+    "src/pipy_harness/native/durable/codemode_models.py": "691b6a28f3e62f91b722ccd9a3bd672cf745074857dc8f8a6225d23eae10233e",
+    "src/pipy_harness/native/durable/codemode_output.py": "85c798277b765ff8105e3299f71cf167cdc823c5e728b9d1ba8a89d0171e71d9",
+    "src/pipy_harness/native/durable/codemode_tool.py": "a56dfd79587c70919baf898cb4ed2800edb848d1386753d15d534eca6795d313",
+    "src/pipy_harness/native/durable/tool_execution.py": "d7d6324e55b3e5118baacbfae869384206440ed976e0da4fc8818a22fb0c2350",
+    "src/pipy_harness/native/durable/usage_ledger.py": "fb796ed9e032276a538868ba4bff0a7c63a62f15d44ed5f0d536814dc0a47f5a",
+    "src/pipy_harness/native/model_operations.py": "2949387cae30ffbd59548efbe1fac4fbdd317131a6a8a97bbd0a58baa4abc355",
+    "tests/durable/test_codemode_models_comparison.py": "b0935ac74eff2fa7eb35f3124bd7521da32fdfd4c822ef507708090424b8b1cf",
+    "tests/durable/test_codemode_models_phase.py": "965f1039e5c3e3cf7070d9d3d20689da3093bad6bae9a56bbff30389e9838111",
+    "tests/fixtures/durable/codemode-models-v1.expected.json": "32ceb5bb47b4cc22167ea6f8260ab7eada33ec6f79bc52c50fe5029cc0eda3f9"
+  },
+  "declared_differences": [
+    {
+      "id": "internal-names",
+      "owner": "DE38 decision 5",
+      "pi_side": "The hidden tools are pi.codemode.models.classify and pi.codemode.models.generateImages: the paid children's tool names and the pi.usage.tools keys.",
+      "native_side": "pi_codemode__models_classify and pi_codemode__models_generate_images (DE34 decision 16: legal tool names); same ids, keys c<id>, settlement under that name.",
+      "cases": [
+        "hidden-classify",
+        "declared-failure",
+        "bad-context",
+        "four-at-once",
+        "waiter-after-end",
+        "images-hidden",
+        "images-shown"
+      ],
+      "scripts": [
+        "hidden-classify"
+      ],
+      "projection": "internal-names",
+      "map": {
+        "pi.codemode.models.classify": "pi_codemode__models_classify",
+        "pi.codemode.models.generateImages": "pi_codemode__models_generate_images"
+      }
+    },
+    {
+      "id": "public-names",
+      "owner": "DE38b1 decision 7",
+      "pi_side": "The public functions and their details rows are models.classify and models.generateImages (and getModelsOfType, getAvailableOfType, getModelOfType).",
+      "native_side": "Python spelling: models.classify, models.generate_images, models.get_models_of_type, get_available_of_type, get_model_of_type; the unshown-image note keeps Pi's models.generateImages() (DE37's pinned output).",
+      "cases": [
+        "images-hidden",
+        "images-shown"
+      ],
+      "scripts": [
+        "catalog",
+        "hidden-classify",
+        "declared-failure",
+        "bad-context",
+        "four-at-once",
+        "waiter-after-end",
+        "images-hidden",
+        "images-shown"
+      ],
+      "projection": "public-names",
+      "map": {
+        "models.generateImages": "models.generate_images"
+      }
+    },
+    {
+      "id": "effective-model",
+      "owner": "DE38 decision 6, DE38b5 decision 3",
+      "pi_side": "A paid child's arguments hold the guest's whole model object (the public row: name, api, baseUrl, input, cost, type, limits).",
+      "native_side": "A valid model is reduced to its provider and id before the child is keyed; the context stays whole. Ignored model metadata never reaches a receipt or the transport.",
+      "cases": [
+        "hidden-classify",
+        "declared-failure",
+        "bad-context",
+        "four-at-once",
+        "waiter-after-end",
+        "images-hidden",
+        "images-shown"
+      ],
+      "scripts": [],
+      "projection": "effective-model"
+    },
+    {
+      "id": "refusal-outcome",
+      "owner": "DE38b5 decision 4",
+      "pi_side": "A lookup or validation failure throws in the child: its task ends failed (Tool ... threw), the script's call rejects, the row is an error.",
+      "native_side": "The child returns an error result with the message as its diagnostic: its task completes; the script's call raises ValueError with the message, the row is an error, nothing is sent.",
+      "cases": [
+        "bad-context"
+      ],
+      "scripts": [],
+      "projection": "refusal-outcome",
+      "pi": "failed",
+      "native": "completed"
+    },
+    {
+      "id": "error-spelling",
+      "owner": "DE38a2 decision 7, DE38b1 decision 7",
+      "pi_side": "Error texts describe JavaScript values: undefined, null, array.",
+      "native_side": "Python spelling: None for both undefined and null, list for array, a2's describe_value; hints name the snake_case functions. Projected in the rows' errors and the messages a script returns.",
+      "cases": [
+        "bad-context"
+      ],
+      "scripts": [],
+      "projection": "error-spelling",
+      "replace": [
+        [
+          "got undefined",
+          "got None"
+        ]
+      ]
+    },
+    {
+      "id": "python-scripts",
+      "owner": "DE35 (Python codemode), DE38a1 decision 3",
+      "pi_side": "Scripts are JavaScript: await, Promise.all, return value, Object.keys(tools), describeTool(\"pi.codemode.models.classify\").",
+      "native_side": "The same scripts in Python: blocking calls, .submit(...).result() for concurrency, text(value) as the returned value, dir(tools), describe_tool with the native internal name.",
+      "cases": [],
+      "scripts": [
+        "catalog",
+        "hidden-classify",
+        "declared-failure",
+        "bad-context",
+        "four-at-once",
+        "waiter-after-end",
+        "images-hidden",
+        "images-shown",
+        "restart"
+      ]
+    },
+    {
+      "id": "admission-before-end",
+      "owner": "DE38 decision 7, DE38b5 decision 7",
+      "pi_side": "Only a waiter rechecks the end; a call past its slot check is launched after the script ended, so Pi's journaled read after six calls is enough to have four running.",
+      "native_side": "The end check sits in every paid call's admission commit, so a call admitted after the script ended creates nothing; the native script holds (a declared global) until the four requests run, then ends.",
+      "cases": [],
+      "scripts": [
+        "waiter-after-end"
+      ]
+    },
+    {
+      "id": "restart-cut",
+      "owner": "DE36 (in-process rerun), DE38a1",
+      "pi_side": "The restart trace closes the SQLite Harness while the script waits in a replay-safe hold tool and reopens it with a replacement executor.",
+      "native_side": "The attempt is cut after the first global's delivery and rerun in process (Memory and SQLite) with a replacement executor; an echo tool stands where hold is. The SIGKILL cut of a global is DE38a1's test.",
+      "cases": [],
+      "scripts": [
+        "restart"
+      ]
+    },
+    {
+      "id": "builtins-shadowable",
+      "owner": "DE38a1 decision 5",
+      "pi_side": "JavaScript built-ins are frozen: a global cannot shadow one.",
+      "native_side": "Python built-ins are not reserved: a declared global shadows one in the script's namespace (Pi's counter global is next).",
+      "cases": [],
+      "scripts": []
+    },
+    {
+      "id": "absent-is-none",
+      "owner": "DE38 decision 1, DE38a2 decision 7",
+      "pi_side": "undefined and null are distinct guest values.",
+      "native_side": "Both are None in the guest; storage keeps an omitted argument ([]) apart from null ([null]).",
+      "cases": [],
+      "scripts": []
+    },
+    {
+      "id": "catalog-projection",
+      "owner": "DE38 decision 3, DE38a2 decision 5",
+      "pi_side": "A public row is the catalog row without its headers: baseUrl and compat stay; chat rows usually have no type.",
+      "native_side": "An explicit serializer per type: no baseUrl, compat, headers or credential state; type always present; no inputLimits, promptCache or sampling defaults.",
+      "cases": [],
+      "scripts": []
+    },
+    {
+      "id": "checked-provider-result",
+      "owner": "DE38b1 decision 4",
+      "pi_side": "A provider's result is trusted as returned.",
+      "native_side": "The port checks and detaches it through the JSON codec it is stored with; anything else is an error result (Provider x returned a malformed <type> result).",
+      "cases": [],
+      "scripts": []
+    },
+    {
+      "id": "no-retry",
+      "owner": "DE38b2 decision 8, DE38b3 decision 6",
+      "pi_side": "postClassifierRequest and retryProviderRequest retry a retryable status or transport error.",
+      "native_side": "A paid child is not replay-safe: exactly one dispatch; a 429, 5xx or reset is an error result; no chat retry path can repeat it.",
+      "cases": [],
+      "scripts": []
+    },
+    {
+      "id": "socket-timeout",
+      "owner": "DE38b2 decision 9, DE38b3 decision 6",
+      "pi_side": "The classifier request has no timeout; the image request keeps the OpenAI SDK default.",
+      "native_side": "300 seconds per socket operation for the classifier, 600 for images (Request timed out after <n>ms).",
+      "cases": [],
+      "scripts": []
+    },
+    {
+      "id": "redirects-refused",
+      "owner": "DE38 decision 4, DE38b2 decision 7",
+      "pi_side": "Node's fetch follows redirects and drops Authorization cross-origin.",
+      "native_side": "Both paid transports refuse every redirect (redirect refused); nothing is sent to the Location.",
+      "cases": [],
+      "scripts": []
+    },
+    {
+      "id": "transport-parsing",
+      "owner": "DE38b2 decision 10, DE38b3 decision 6",
+      "pi_side": "Token counts are coerced (\"12\", fractions kept), Infinity for huge integers, body text cut by UTF-16 units, the SDK's error texts, a null images entry or a non-string url throws, a truthy non-object usage prices as zero.",
+      "native_side": "A token count must be a whole number (else 0), a huge integer is not finite, text is cut by code points, error texts carry the label and the trimmed body, a non-object images entry or non-string url is skipped, a non-object usage is none; no onPayload/onResponse hooks.",
+      "cases": [],
+      "scripts": []
+    },
+    {
+      "id": "ordinary-tool-serialisation",
+      "owner": "DE38b5 decision 6",
+      "pi_side": "Every owned child of a script may run side by side.",
+      "native_side": "Only leaf children (the paid calls) run side by side; a script's ordinary nested tools still run one at a time (DE25e), so a paid child admitted while an ordinary nested tool of the same script runs starts after it.",
+      "cases": [],
+      "scripts": []
+    },
+    {
+      "id": "replay-image-count",
+      "owner": "DE38b6 decision 1",
+      "pi_side": "generatedImages counts only live calls: a rerun's replayed generateImages calls are not counted, so a resumed script may lose the note or note fewer images.",
+      "native_side": "The count is kept by call id from every keyed result, live or reattached, so the note's count is the script's whole count after any restart, each call once.",
+      "cases": [],
+      "scripts": []
+    },
+    {
+      "id": "no-runtime-key",
+      "owner": "DE38c1 decision 2, limit 5",
+      "pi_side": "The coding agent gives --api-key to its scripts' starting provider.",
+      "native_side": "Scripts read the catalog's credentials (environment, auth store, models.json) only: never the session's runtime key nor an SDK profile's env, auth path or key.",
+      "cases": [],
+      "scripts": []
+    },
+    {
+      "id": "tools-pattern",
+      "owner": "DE38c1 limit 1 (DE44l, DE44h)",
+      "pi_side": "A --tools pattern that keeps codemode installs it after the runtime probe.",
+      "native_side": "Only a named selection or a code-mode MCP server installs the unit; a pattern such as * does not.",
+      "cases": [],
+      "scripts": []
+    },
+    {
+      "id": "mode-only-refused",
+      "owner": "DE38c1 decision 6, limit 2",
+      "pi_side": "The coding agent's codemode.mode: \"only\" hides the other tools from the model.",
+      "native_side": "The ordinary routes and the SDK refuse codemode by name for mode only; the explicit hosts never read the setting.",
+      "cases": [],
+      "scripts": []
+    }
+  ]
+}
