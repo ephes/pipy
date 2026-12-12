@@ -22,6 +22,7 @@ from pipy_harness.native.tools.base import (
     ToolDefinition,
     ToolInfo,
     ToolPort,
+    materialize_tool_input_schema,
 )
 
 from .call_env import NO_ENV, tool_env
@@ -237,6 +238,26 @@ def builtin_registrations() -> Mapping[str, ToolRegistration]:
     )
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class _RegistryPort:
+    """The port as a registry tool runs it (``tool_adapters``):
+    reachability is the registry tool's ``callers`` and ``deferred``, so the
+    declaration is ``direct``."""
+
+    port: ToolPort
+    definition: ToolDefinition
+    # The port's own declaration (its exposure, namespace, annotations,
+    # output schema and reach), which ``ctx.tools`` lists (DE44y).
+    source_definition: ToolDefinition | None = None
+
+    def invoke(self, request: Any, context: ToolContext) -> Any:
+        return self.port.invoke(request, context)
+
+    def prepare_arguments(self, arguments: object) -> object:
+        prepare = getattr(self.port, "prepare_arguments", None)
+        return arguments if prepare is None else prepare(arguments)
+
+
 @dataclass(frozen=True, slots=True, eq=False, repr=False)
 class _PinnedPort:
     definition: ToolDefinition
@@ -286,6 +307,10 @@ class _Registration:
     # Stored output limits, ``None`` for the native bound.
     limits: Tree | None = None
     on_receipt: Callable[[TaskTx, bool], Awaitable[None]] | None = None
+    # The port's own declaration as captured (a host adapter's source, its
+    # exposure, namespace, annotations, output schema and reach), which
+    # ``ctx.tools`` lists for a registry tool (DE44y).
+    shown: ToolDefinition | None = None
 
 
 def _capture(name: str, raw: ToolRegistration) -> _Registration:
@@ -335,6 +360,22 @@ def _capture(name: str, raw: ToolRegistration) -> _Registration:
         and source.prepare_loadout is None,
         None if limits is None else limits.tree(),
         raw.on_receipt,
+        _own_declaration(raw.port),
+    )
+
+
+def _own_declaration(port: Any) -> ToolDefinition:
+    """A port's own declaration as captured: the source a host adapter
+    (``tool_adapters``) wrapped, else the port's, with its schemas
+    snapshotted (a later change of the port's mappings never shows)."""
+    own = cast(ToolDefinition, port.definition)
+    if type(port) is _RegistryPort and port.source_definition is not None:
+        own = port.source_definition
+    output = own.output_schema
+    return replace(
+        own,
+        input_schema=materialize_tool_input_schema(own.input_schema),
+        output_schema=None if output is None else materialize_tool_input_schema(output),
     )
 
 

@@ -19,11 +19,14 @@ over the same ports, filter options and ``defaultTools`` reader as the
 ordinary session's, and the binding keeps
 
 * a tool the model calls directly (built-in, extension, ``direct`` MCP
-  tool) when the ordinary selection declares it,
+  tool, the MCP resource tools; DE44y) when the ordinary selection declares
+  it, and a deferred or code-mode tool the selection names, declared from
+  the start as the ordinary session declares it (DE44y),
 * a ``deferred`` tool when the ordinary filters keep it registered and the
   selection declares ``tool_search``, which reaches it, and
-* with code mode, every tool the filters keep registered that scripts
-  reach (``codemode`` MCP tools, deferred tools).
+* with code mode, or an extension tool that declares ``reaches_tools``
+  (DE44y), every tool the filters keep registered that scripts and
+  ``ctx.execute_tool`` reach (``codemode`` MCP tools, deferred tools).
 
 ``tool_search`` is installed exactly when the ordinary selection declares
 it (with the ``tool-search`` extension, DE34d). Durable code mode (DE38c1,
@@ -38,8 +41,9 @@ What the binding cannot keep refuses by name before any store write
 (``DurableOrdinaryUnsupported``): code mode under ``codemode.mode``
 ``"only"``, an activated extension that registers hooks other than
 ``tool_call``, ``tool_result`` and ``input`` (those run through
-``ordinary_hooks``, DE44v) and MCP resource tools the
-selection declares (they have no registry form). The project trust is resolved as
+``ordinary_hooks``, DE44v) and an extension tool with ``prepare_loadout``
+(``reaching_tools``: it changes what the model sees while declared). The
+project trust is resolved as
 the ordinary startup resolves it, a global extension's ``project_trust``
 decision included, and the extensions that decision activated are
 finalized, not activated again (DE44u). The catalog is bound per run (DE44p): an
@@ -243,19 +247,6 @@ def bind_catalog(
     )
     try:
         _refuse_hooks(host, suffix)
-        if host.codemode and select.scripted:
-            # Scripts call every registered code-mode or deferred tool the
-            # filters keep (Pi ``_getCallableTools``), the resource tools
-            # too, once the host installed code mode.
-            raise _refuse(
-                "mcp_resources",
-                "exclude "
-                + ", ".join(sorted(select.scripted))
-                + " with --exclude-tools, or disable the server's resources "
-                "(MCP resource tools are not bound, and code-mode scripts "
-                "could call them)",
-                suffix,
-            )
         tools = select.builtins(None)
         ports: dict[str, ToolPort] = {n: r.port for n, r in tools.items()}
         if host.agent is not None:
@@ -298,13 +289,12 @@ class _Selector:
         self._offer_tool_search = offer_tool_search
         self._codemode = codemode
         self.declared: frozenset[str] = frozenset()
-        self.scripted: frozenset[str] = frozenset()
 
     def __call__(
         self,
         groups: list[tuple[str, tuple[DurableTool, ...]]],
         offer: McpOffer,
-    ) -> tuple[frozenset[str], bool | None, bool, frozenset[str]]:
+    ) -> tuple[frozenset[str], bool | None, bool, dict[str, bool]]:
         workspace, settings, options, resources = self._inputs
         found = (*[t for _, tools in groups for t in tools], *offer.tools)
         owned = {name: r.port for name, r in self._registrations.items()}
@@ -325,9 +315,10 @@ class _Selector:
             owned,
             self._production,
             extension_ports,
-            {**{t.name: _port(t) for t in offer.tools}, **offer.resource_ports},
+            {t.name: _port(t) for t in offer.tools},
             self._offer_tool_search,
             offer.exposures,
+            offer.auto_enable_codemode,
         )
         # The built-in ``tool_search`` as the ordinary selection decides:
         # bound when it declares it and no other tool owns the name (a
@@ -336,80 +327,71 @@ class _Selector:
         search = TOOL_SEARCH in declared and TOOL_SEARCH not in others
         if not search:
             loadable = frozenset()
-        reaching = sorted(
-            name
+        listed = {
+            name: port
             for name, port in extension_ports.items()
-            if name in kept
-            and name not in offer.hidden_ports
+            if name in kept and name not in offer.hidden_ports
+        }
+        presenting = sorted(
+            name for name, port in listed.items() if port.definition.prepare_loadout
+        )
+        if presenting:
+            # A tool that presents other tools changes what the model sees
+            # while it is declared (an extension's ``codemode``); the durable
+            # agent does not plan that (DE44y limit).
+            raise _refuse(
+                "reaching_tools",
+                "extension tools that present other tools ("
+                + ", ".join(presenting)
+                + ") cannot run in a durable session yet; exclude them with "
+                "--exclude-tools",
+                self._suffix,
+            )
+        caller = sorted(
+            name
+            for name, port in owned.items()
+            if name in declared
             and (
                 port.definition.reaches_tools is not None
                 or port.definition.prepare_loadout is not None
             )
         )
-        if reaching:
-            # A tool that reaches or presents other tools (an extension's
-            # ``codemode`` or ``tool_search``): the ordinary session may
-            # declare or activate it, durable execution cannot run it.
+        if caller:
+            # An SDK caller's own tool that reaches or presents other tools
+            # (a ``codemode`` the discovery activates, say): the durable
+            # route runs that for extension tools only, the caller's calls
+            # would be blocked ``incompatible`` (DE44y review round 2).
             raise _refuse(
                 "reaching_tools",
-                "extension tools that reach other tools ("
-                + ", ".join(reaching)
-                + ") cannot run in a durable session yet; exclude them with "
-                "--exclude-tools",
-                self._suffix,
-            )
-        early = sorted(t.name for t in found if t.deferred and t.name in declared)
-        if early:
-            # The ordinary session declares a deferred tool the selection
-            # names from the start; the durable binding offers it only after
-            # ``tool_search`` loaded it.
-            raise _refuse(
-                "deferred_tools",
-                "a selection that names deferred tools ("
-                + ", ".join(early)
-                + ") declares them from the start, which a durable session "
-                "cannot yet; leave them to tool_search",
-                self._suffix,
-            )
-        reachable = declared | loadable
-        # The resource tools scripts could call: refused by the catalog
-        # once the host installed code mode (``bind_catalog``).
-        self.scripted = frozenset(
-            n
-            for n, port in offer.resource_ports.items()
-            if codemode
-            and n in kept
-            and n not in others
-            and port.definition.exposure in ("codemode", "deferred")
-        )
-        if {n for n in offer.resource_ports if n in reachable and n not in others}:
-            # The ordinary session offers them; the durable binding has no
-            # registry form for them, so dropping them would change the
-            # offer silently.
-            raise _refuse(
-                "mcp_resources",
-                "exclude list_mcp_resources, list_mcp_resource_templates and "
-                "read_mcp_resource with --exclude-tools, or disable the "
-                "server's resources (MCP resource tools are not bound)",
+                "SDK tools that reach or present other tools ("
+                + ", ".join(caller)
+                + ") cannot run in a durable session yet; leave them out of "
+                "tools",
                 self._suffix,
             )
         # A tool the model calls directly is kept when declared, one
         # ``tool_search`` can load when the binding can load it too (a
-        # deferred tool). A code-mode MCP tool the ordinary search can load
-        # is bound deferred, so the durable ``tool_search`` loads it as the
+        # deferred tool), and a deferred or code-mode tool the selection
+        # names is declared from the start, as the ordinary session declares
+        # it (DE44y). A code-mode MCP tool the ordinary search can load is
+        # bound deferred, so the durable ``tool_search`` loads it as the
         # ordinary one does (scripts still call it); an extension's
         # code-mode tool it could load refuses, since the binding has no
         # search route for it.
-        searchable = frozenset(
-            t.name
+        shown: dict[str, bool] = {
+            t.name: False for t in found if not _direct(t) and t.name in declared
+        }
+        shown.update(
+            (t.name, True)
             for t in offer.tools
-            if not (t.deferred or _direct(t)) and t.name in loadable
+            if not (t.deferred or _direct(t) or t.name in shown) and t.name in loadable
         )
         reached = {
             t.name
             for t in found
-            if (t.name in declared if _direct(t) else t.deferred and t.name in loadable)
-        } | searchable
+            if t.name in shown
+            or (t.name in declared if _direct(t) else t.deferred and t.name in loadable)
+        }
         unreached = loadable - reached - owned.keys()
         if unreached:
             raise _refuse(
@@ -420,11 +402,25 @@ class _Selector:
                 "with --exclude-tools",
                 self._suffix,
             )
-        if codemode:
-            # Scripts reach every tool the filters keep registered.
+        reaching = any(
+            port.definition.reaches_tools is not None and name in reached
+            for name, port in listed.items()
+        )
+        if codemode or reaching:
+            # Scripts, and a tool that reaches other tools, call every tool
+            # the filters keep registered (the ordinary ``ctx.tools``: the
+            # declared tools and every code-mode or deferred one).
             reached |= {t.name for t in found if not _direct(t) and t.name in kept}
         self.declared = declared
-        return frozenset(reached), search, codemode, searchable
+        # A tool of the session's own (an SDK caller's) or a ``hidden``
+        # extension tool owns its name: an MCP tool of that name is not
+        # registered in the ordinary composition.
+        return (
+            frozenset(reached - owned.keys() - offer.hidden_ports.keys()),
+            search,
+            codemode,
+            shown,
+        )
 
     def _wants_codemode(self, offer: McpOffer, others: Collection[str]) -> bool:
         """Whether the ordinary session registers its built-in ``codemode``
@@ -630,12 +626,15 @@ def _ordinary_selection(
     mcp_ports: Mapping[str, ToolPort],
     offer_tool_search: bool,
     exposures: frozenset[str],
+    auto_enable_codemode: bool = False,
 ) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
     """The names the ordinary session declares, those its ``tool_search``
     may load (``loadable_tools``) and those its filters keep registered, from its own capability composition after
     its MCP discovery (Pi ``ensureDiscoveryActive``) activated
-    ``tool_search`` for deferred tools. Code mode is not offered to it (the
-    caller decides it without the probe a registration would run)."""
+    ``tool_search`` for deferred tools and an extension ``codemode`` that
+    reaches tools for code-mode servers (``auto_enable_codemode``). The
+    built-in code mode is not registered (the caller decides it without the
+    probe a registration would run)."""
     from pipy_harness.native.mcp.discovery import McpDiscovery
     from pipy_harness.native.tool_capabilities import (
         NativeToolCapabilities,
@@ -663,9 +662,9 @@ def _ordinary_selection(
     capabilities.publish(capabilities.prepare_extensions(extension_ports))
     capabilities.publish_mcp_tools(mcp_ports)
     McpDiscovery(
-        configured_exposures=lambda: exposures - {CODEMODE},
-        auto_enable_codemode=False,
-        tools=capabilities,
+        configured_exposures=lambda: exposures,
+        auto_enable_codemode=auto_enable_codemode,
+        tools=_NoCodemodeProbe(capabilities),
         notify=lambda _level, _message: None,
     ).ensure_active()
     return (
@@ -673,6 +672,22 @@ def _ordinary_selection(
         frozenset(d.name for d in capabilities.loadable_tools()),
         frozenset(_kept_names(capabilities.state)),
     )
+
+
+class _NoCodemodeProbe:
+    """The capability value as the selection's discovery sees it: the
+    built-in ``codemode`` is never registered (no runtime probe), an
+    extension ``codemode`` that reaches tools is activated as the ordinary
+    discovery activates it."""
+
+    def __init__(self, capabilities: Any) -> None:
+        self._capabilities = capabilities
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._capabilities, name)
+
+    def register_codemode(self) -> bool:
+        return False
 
 
 def _refuse_hooks(host: HostAgent, suffix: str) -> None:

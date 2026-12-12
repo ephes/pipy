@@ -334,13 +334,23 @@ class McpResourceToolPort:
         self,
         definition: ToolDefinition,
         run: _Run,
+        mcp_exposure: str | None = None,
     ) -> None:
         self._definition = definition
         self._run = run
+        self._exposure = mcp_exposure or definition.exposure
 
     @property
     def definition(self) -> ToolDefinition:
         return self._definition
+
+    @property
+    def mcp_exposure(self) -> str:
+        """The MCP exposure the tools were built with (``codemode`` and
+        ``deferred`` both declare ``deferred``; the durable binding keeps
+        them apart, DE44y)."""
+
+        return self._exposure
 
     def invoke(self, request: ToolRequest, context: ToolContext) -> ToolExecutionResult:
         try:
@@ -567,6 +577,7 @@ def create_mcp_resource_tools(
                 _resources_page,
                 lambda server, options: server.all_resources(options),
             ),
+            exposure,
         ),
         McpResourceToolPort(
             definition(
@@ -581,6 +592,7 @@ def create_mcp_resource_tools(
                 _templates_page,
                 lambda server, options: server.all_resource_templates(options),
             ),
+            exposure,
         ),
         McpResourceToolPort(
             definition(
@@ -590,5 +602,6 @@ def create_mcp_resource_tools(
                 _READ_OUTPUT_SCHEMA,
             ),
             tools.read,
+            exposure,
         ),
     ]

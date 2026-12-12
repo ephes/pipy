@@ -2137,7 +2137,7 @@
     },
     {
       "path": "src/pipy_harness/native/mcp/resources.py",
-      "current_sha256": "52eca2f34b307e5db686727e655bf34ed35aaeccaa3fe9041000ebc6495e95a0",
+      "current_sha256": "5e12ab8c4281d145b65c92a78645d60571ac7d59297a0d6cda7ec6e0849523b0",
       "disposition": "Builtin MCP resource results produce explicit mapping metadata or omit details; new generic DTO default preserves actual absence."
     },
     {

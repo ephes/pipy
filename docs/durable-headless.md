@@ -300,14 +300,15 @@ ordinary tool stops), `codemode` (under `codemode.mode:
 "only"`, or for an extension's code-mode tools the built-in
 `tool_search` could load; durable code mode is installed otherwise, see
 [Durable tools](durable-tools.md#durable-code-mode-in-the-hosts-de38c1)),
-`reaching_tools` (an extension tool that reaches other tools),
-`deferred_tools` (a selection that names a deferred tool),
+`reaching_tools` (an extension tool that presents other tools,
+`prepare_loadout`; MCP resource tools, an extension tool with
+`reaches_tools` and a deferred tool the selection names are bound since
+DE44y),
 `extension_hooks` (an activated extension that
 registers `before_agent_start`, `before_provider_request`,
 `before_provider_headers` or `mcp_servers_change` hooks; every other
 event runs since DE44v and DE44z: [ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v),
-[other events](durable-hooks.md#the-other-events-de44z)), `mcp_resources` (MCP resource tools the selection
-declares, `tool_search` can load or code-mode scripts can call),
+[other events](durable-hooks.md#the-other-events-de44z)),
 `provider` (no catalog model, or the fake provider) or a
 prompt that names `/mcp` (`commands`; an activated extension's command
 runs since DE44v). A prompt's `@path` and `@image:` references resolve as

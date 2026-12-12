@@ -193,7 +193,11 @@ def current_support(
 def callable_infos(task: _Tool, agent: Agent[Any] | None) -> tuple[ToolInfo, ...]:
     """What ``nested_tools.tools()`` lists: the supported construction-time
     tools without an agent source, else the agent's callable tools that
-    resolve to something supported, in agent order."""
+    resolve to something supported, in agent order. A registry tool with
+    its own registration is listed with the own declaration of the port
+    that runs (the exposure, namespace, annotations, output schema and
+    reach the ordinary ``ctx.tools`` shows, as captured; DE44y), not the
+    pinned model projection."""
     if agent is None:
         return tuple(
             tool_info(value.port.definition)
@@ -204,5 +208,6 @@ def callable_infos(task: _Tool, agent: Agent[Any] | None) -> tuple[ToolInfo, ...
     for tool in agent.callable:
         registration = _executable(task, tool)
         if registration is not None and registration.supported:
-            found.append(tool_info(registration.port.definition))
+            shown = None if tool.registration is None else registration.shown
+            found.append(tool_info(shown or registration.port.definition))
     return tuple(found)

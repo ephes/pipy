@@ -117,6 +117,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44v | Extension hooks and commands on the ordinary durable routes: `tool_call`, `tool_result` and `input` hooks with the ordinary meaning, kept by the intent, the receipt and the admission (rerun on recovery only before that commit, as Pi durable); extension commands dispatched as the ordinary prompt mode and terminal; every other hook event refused by name | l, m, u, DE22b tool hooks. Lifts DE44l limit 4 for hooks of those events and commands (a blocker of h) |
 | DE44w | `--input-runtime` other than `auto` under the durable policy: the ordinary rule (the editor for `auto` on a terminal, else the line-mode REPL) selects a line-mode loop over the same durable session, with the ordinary input adapters and line-mode renderer, Ctrl+C aborting a run, resume after SIGKILL | f, s, t, u. Lifts the DE44h blocker "`input_runtime`" (DE44m blocker item 2) and the DE44f non-terminal refusal. |
 | DE44x | The last system-state edges: a startup `--fork` whose child binds an agent adopts the branch's system messages as a migrated store's seed does and sends the ordinary loop's request for the same fork; reverse after extension or MCP use of a branch written before system messages | q, r. Lifts DE44q limit 6 and DE44r limit 5 (DE44h blocker item 1 after DE44w, system-state parts). |
+| DE44y | MCP resource tools, reaching tools and named deferred tools on the ordinary durable routes: the resource tools bound where the ordinary session registers them, with its declarations and results; an extension tool with `reaches_tools` runs, each reached call kept by its intent, receipt and admission (a committed reach never reruns, as Pi durable); a deferred tool the selection names is declared from the start; a tool with `prepare_loadout` still refuses by name | l, p, v, DE24b nested calls, DE38c1. Lifts three parts of DE44l limit 4 (`mcp_resources`, `reaching_tools` narrowed to `prepare_loadout`, `deferred_tools`), a blocker of h. |
 | DE44z | The remaining extension hook events on the ordinary durable routes (lifecycle observers, session gates) with the ordinary meaning; providers, renderers and messages; `/mcp` | v, x. Lifts DE44v limit 1 except `before_agent_start`, `before_provider_request`, `before_provider_headers` and `mcp_servers_change` (part of DE44h blocker item 1 after DE44x) |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
@@ -1980,6 +1981,10 @@ reverses as before). Worker decisions (DE44l):
      run except `before_agent_start`, `before_provider_request`,
      `before_provider_headers` and `mcp_servers_change`; providers,
      renderers and messages and `/mcp` stay (DE44z limits 1–4).*
+     *Partly resolved by DE44y: MCP resource
+     tools, extension tools with `reaches_tools` and deferred tools a
+     selection names are bound on every ordinary route; a tool with
+     `prepare_loadout` still refuses `reaching_tools` (DE44y limit 5).*
   5. Explicit host finding (not changed): `pipy durable start`, `tui` and
      `rpc` with extension tools offer only the registry's tools (the
      built-ins are hidden) and send no template system prompt. Changing
@@ -4168,3 +4173,211 @@ refusal from a `before_agent_start` hook. Worker decisions (DE44z):
    `session_before_fork`, `session_before_compact`, `user_bash`,
    `session_before_tree`) are no longer a blocker (DE44z), nor is
    anything the list after DE44x names in item 2.
+
+**DE44y — MCP resource tools, reaching tools and named deferred tools on
+the ordinary durable routes.** Lift three parts of the DE44h blocker
+"unbound extension parts" (DE44l limit 4): MCP resource tools
+(`mcp_resources`), extension tools that reach other tools
+(`reaching_tools`) and deferred tools a selection names
+(`deferred_tools`, e.g. `--tools +tool_search,+lazy`) on print, JSON,
+the SDK, RPC, the terminal and line mode, with the ordinary loop's
+meaning and as Pi durable 1.5.0 (f9a26365) keeps tool calls. What cannot
+be proven equal still refuses by name before any store write. Memory,
+SQLite and reopened SQLite; SIGKILL mid-run recovers without a second
+side effect.
+
+*Status (2026-12-12): DE44y implemented; `reaching_tools` narrowed to
+`prepare_loadout` (limit 5).* [The ordinary tool catalog](../durable-tools.md#the-ordinary-tool-catalog-de44l)
+Tests: `tests/durable/test_ordinary_reach.py` (the durable SDK on Memory
+declares the three resource tools last, as the ordinary SDK does, with
+equal declarations and system prompt, and its `list_mcp_resources` and
+`read_mcp_resource` results equal the ordinary ones in text, error flag
+and details; print on SQLite and Memory offers them after the server's
+tools, reads the resource once, stores `mcp-resources.<tool>` and a
+reopen offers the same without reading again; JSON with a deferred
+server under `--tools tool_search` offers them to the search, which
+loads `read_mcp_resource`; RPC on SQLite and Memory calls both; the
+terminal's and line mode's `cli_catalog` binds them in `pipy.mcp`; an
+extension `reach` with `reaches_tools` calling `greet` and the code-mode
+`mcp__srv__coded` through `ctx.execute_tool` returns the text the
+ordinary SDK's returns, `ctx.tools` listing the same names, each reached
+tool running once per session; print on SQLite and Memory stores both
+reached calls as nested `pi.tool` tasks and a reopen runs nothing; a tool
+with `prepare_loadout` refuses `reaching_tools` naming it before any
+file; `--tools +tool_search,+lazy` declares `lazy` in the first request
+and runs it once, and a reopen without naming it takes the other
+selection at the run boundary (`tool_search` only); a SIGKILL after the
+resource read's receipt, after a reached call's receipt while its caller
+runs, and after the caller's receipt, each recovered by JSON in another
+process and reopened twice by independent owners, with the read or the
+reached tool's effect counted once). 14 of its 15 tests fail on the base
+commit (the `prepare_loadout` refusal held before).
+`test_durable_codemode_host.py`: a code-mode server with resources and
+`autoEnableCodemode` lets a durable script list and read the resource
+(it refused `mcp_resources` before). `test_ordinary_extension_catalog.py`:
+the four refusal tests these parts replace are removed; an extension
+`codemode` with `reaches_tools` binds with the code-mode tool it may
+reach. Worker decisions (DE44y):
+
+- *Resource tools as MCP registry tools.* The manager's resource ports
+  carry the MCP exposure they were built with (`mcp_exposure`, the widest
+  of the servers with resources, as Pi `syncResourceTools`), and
+  `tool_adapters.mcp_resource_tool` maps them as `mcp_tool` maps a
+  server's tool (`direct`, `codemode` for scripts, `deferred` for
+  `tool_search`, `hidden` none), implementation `mcp-resources.<tool>`
+  (apart from every `mcp.<server>.<tool>`), revision the declaration
+  digest, replay `unsafe`. On the ordinary routes they join the MCP offer
+  in the manager's order (each server's tools, then the resource tools),
+  so the ordinary selection decides them as it decides every MCP tool and
+  `McpOffer.resource_ports` with its refusals is gone. The explicit hosts
+  bind none, so explicit stores keep their catalog.
+- *Reaching tools run their calls as keyed nested calls.* An extension
+  tool already gets the durable `ToolContext.nested_tools` (DE24b): each
+  `ctx.execute_tool` call is a `pi.tool` task admitted under its key in
+  the caller's `pi.tool.nested-call` family, with its own intent and
+  receipt, as Pi durable's `executeTool`. What kept a tool with
+  `reaches_tools` from running was the capture's `supported` rule. In the
+  ordinary loop the reach is only the MCP readiness wait (which servers a
+  call waits for while they connect) and the discovery's
+  `hasReachingTool`; neither applies to a durable registry tool, whose
+  host binds the servers that connected at its open. So
+  `extension_tool(..., reaching=True)` leaves the reach out of the
+  registry declaration on the ordinary routes (the explicit hosts keep
+  such a tool bound but unsupported). Pi durable has no `reachesTools`.
+  With a bound reaching tool the binding also binds the code-mode and
+  deferred tools the filters keep (callable by tools, not offered), as
+  with code mode, because the ordinary `ctx.tools` lists every registered
+  code-mode or deferred tool; the test compares the lists. An extension
+  tool is `unsafe` by default, so a recovered run settles an interrupted
+  caller `interrupted` and never reruns it, and so never repeats a reach
+  whose receipt committed (Pi: `abandonOnRestart` for the calls of a
+  caller that cannot rerun, DE25d).
+- *Named deferred tools declared.* The selection returns, by name, the
+  tools it offers otherwise than their exposure (`Select`'s fourth value,
+  a mapping to `deferred`): a deferred or code-mode tool the ordinary
+  selection declares is bound callable by the model from the start, a
+  code-mode MCP tool the ordinary `tool_search` can load is bound
+  deferred (DE38c1), each with its own registration (`dataclasses.replace`
+  of the registry tool; `_deferred` is gone). The ordinary selection does
+  not declare a code-mode MCP tool a `+name` modifier names (it stays
+  loadable), and neither does the binding. Another selection on a later
+  open takes effect at the next run boundary (DE44p); the agent plans the
+  transition.
+- *A caller's tool owns its name.* A resource tool whose name an SDK
+  caller's tool has is not bound, as the ordinary composition leaves it
+  out (the selection drops every name a caller's tool owns from what it
+  keeps).
+- *Limits (documented, not handled).*
+  1. A reaching tool's result has no ordinary `nestedCalls` details (the
+     native nested-call evidence): the reached calls are stored as their
+     own keyed calls (Pi durable's nested-call documents) and shown live
+     as nested slots. The model-visible text is equal; JSON and RPC
+     clients that read the result's details see none.
+  2. No call waits for a server still connecting: the ordinary session
+     waits, per call, for the servers a reaching tool's reach names, every
+     server for a resource tool (Pi's `tool_call` readiness wait). The
+     bound declarations are those of the servers that connected when the
+     session was opened (a later server's tools are bound at the next
+     open, DE44p); a resource tool call asks the servers with resources
+     as they are at the call, so it reaches one that connected later, but
+     the resource tools are bound only when a server with resources
+     connected at the open.
+  3. An extension tool's `ctx.get_all_tools()` is empty and
+     `ctx.set_active_tools()` is not available on a durable route (any
+     extension tool, since DE24e2c); an extension `tool_search` that
+     activates what it found therefore declares nothing.
+  4. An extension tool that calls `ctx.execute_tool` without declaring
+     `reaches_tools` reaches only the tools the binding binds anyway (the
+     declared ones, and the code-mode and deferred tools only beside code
+     mode or a reaching tool); in the ordinary session it reaches every
+     registered code-mode or deferred tool. Binding them for every
+     extension tool would change the catalog of every session with an
+     extension tool for a reach it does not declare.
+  5. An extension tool with `prepare_loadout` (it changes what the model
+     sees while it is declared, Pi `prepareLoadout`) still refuses
+     `reaching_tools`, now naming it: the durable agent plans its
+     declarations without the loadout. DE44h blocker; owner: a later DE44
+     slice. An SDK caller's own tool (`tools=`) that declares
+     `reaches_tools` or `prepare_loadout` refuses `reaching_tools` too
+     when the selection declares it (review round 2): the durable route
+     runs a reach only for extension tools, whose host adapter leaves it
+     out of the registry declaration.
+
+- *Review round 1 (`gpt-6.2-sol` high, base 1ebb6eeb): 3 Critical, 1
+  Warning, all accepted.* Repairs, each with a test in
+  `test_ordinary_reach.py` failing on the round-1 commit: (1) the
+  reaching branch bound a code-mode MCP tool whose name a `hidden`
+  extension tool owns (the ordinary composition registers the hidden
+  one, so the call is refused); the selection now drops every name a
+  hidden extension tool owns, as it drops a caller's. (2) The selection's
+  discovery left out code-mode exposures, so an extension `codemode` that
+  reaches tools and is inactive by default was not activated for a
+  code-mode server with `autoEnableCodemode`, as the ordinary discovery
+  activates it; it now runs with every exposure over a view that never
+  registers the built-in `codemode` (no runtime probe). (3) `ctx.tools`
+  listed the pinned model projection (exposure `direct`, no output schema
+  or reach); it lists each registry tool's own port declaration
+  (`_RegistryPort.source_definition` for the adapted ones), as the
+  ordinary `ctx.tools` does, also on the explicit hosts (round 2: the
+  declaration captured with the registration that runs). (4) Limit 2
+  now says that a resource call asks the servers as they are at the
+  call.
+- *Review round 2 (`gpt-6.2-sol` high, base: round 1's recorded
+  baseline): 3 Critical, 2 Warnings, all accepted.* Repairs, each with a
+  test failing on the round-1 repair commit: (1) the discovery also
+  activated an SDK caller's own `codemode` that reaches tools, whose
+  calls the durable route would block `incompatible`; such a caller tool
+  now refuses `reaching_tools` by name before anything is stored (limit
+  5; `test_ordinary_reach.py`). (2) `ctx.tools` read `source_definition`
+  from any port; only the host adapter's (`_RegistryPort`) counts, so a
+  port that keeps another declaration under that attribute is listed
+  under its own name. (3) With a product catalog a call runs the
+  registration captured at the open, but `ctx.tools` listed the current
+  registry tool's metadata (an annotations-only reinstall passes the
+  catalog check); the capture now keeps the port's own declaration
+  (`_Registration.shown`) and `ctx.tools` lists the registration that
+  runs (both `test_tool_adapters.py`). (4) The user-facing limits in
+  `docs/durable-tools.md` follow limit 2. (5) The release note says the
+  explicit hosts keep their catalog and that their `ctx.tools` metadata
+  changes too.
+- *Review round 3 (`gpt-6.2-sol` high, base: round 2's recorded
+  baseline): 1 Critical, accepted.* The captured declaration kept the
+  port's schema mappings, so after an equivalent reinstall a change of
+  the retired port's schemas showed in `ctx.tools` while the call still
+  ran the captured registration; the capture now snapshots both schemas
+  (`test_tool_adapters.py`, failing on the round-2 repair commit). The
+  host adapter's port class (`_RegistryPort`) lives in `tool_execution`,
+  so the capture recognizes it without importing `tool_adapters` (a
+  producer's native module map stays the pure import's,
+  `test_tool_comparison.py`, which failed in the final full run).
+- *Review round 4 (`gpt-6.2-sol` high, base: round 3's recorded
+  baseline): CLEAN.*
+
+*DE44h blockers after DE44y:*
+
+1. The unbound extension parts (DE44l limit 4, codemode only under
+   DE38c1 limits 1–2) without `tool_call`, `tool_result` and `input`
+   hooks, extension commands, MCP resource tools, reaching tools and
+   named deferred tools: hooks for every other event (DE44v limit 1),
+   providers, renderers and messages, tools with `prepare_loadout`
+   (DE44y limit 5); a startup `--fork` of a branch with system messages
+   whose child binds an agent (DE44q limit 6); reverse after extension or
+   MCP use only for a branch written before system messages (DE44r
+   limit 5).
+2. MCP resource tools, reaching tools and named deferred tools are no
+   longer a blocker (DE44y), nor are `tool_call`, `tool_result` and
+   `input` hooks and extension commands (DE44v), `input_runtime` (DE44w),
+   file references (DE44t), trust hooks (DE44u), busy input and
+   streaming (DE44s), imported system state (DE44r), children, RPC
+   `get_tree` and catalog drift (DE44p, DE44q).
+
+*DE44h blockers after DE44y and DE44z:*
+
+1. The unbound extension parts (DE44l limit 4, codemode only under
+   DE38c1 limits 1–2): `before_agent_start`, `before_provider_request`,
+   `before_provider_headers` and `mcp_servers_change` hooks (DE44z limits
+   1–2), providers, renderers and messages (DE44z limit 3), `/mcp`
+   (DE44z limit 4) and tools with `prepare_loadout` (DE44y limit 5).
+2. MCP resource tools, extension tools with `reaches_tools` and named
+   deferred tools are no longer a blocker (DE44y), nor is anything the
+   lists after DE44x and DE44z name in item 2.
