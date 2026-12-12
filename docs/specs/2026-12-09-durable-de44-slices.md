@@ -2496,6 +2496,7 @@ and `test_native_tool_result_text_signatures.py`. Worker decisions
   DE45c-R2). Regression test:
   `test_projection_omits_a_user_message_s_absent_images_as_the_codec_does`.
   Missed because the DE44n and DE44o workers ran only affected tests.
+  Review (gpt-6.2-sol, high, base 2d89a307): round 1 CLEAN.
 
 *DE44h blockers after DE44o:*
 
