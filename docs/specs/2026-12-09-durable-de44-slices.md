@@ -4432,8 +4432,8 @@ declares what the ordinary SDK declares (`codemode` alone) with the same
 `<tools>` and `<rules>` blocks; `--tools '*'` installs durable code mode
 after the host's probe; an extension's code-mode tool `hid` under
 `--tools +tool_search` is loaded by the durable `tool_search` and runs
-once, on SQLite and Memory). All 13 of its tests fail on the base
-commit (the two code-mode refusal tests of `test_durable_codemode_host.py`
+once, on SQLite and Memory; review round 1 added six). All 13 tests of
+the first commit fail on the base commit (the two code-mode refusal tests of `test_durable_codemode_host.py`
 and DE44y's `test_a_presenting_tool_still_refuses_by_name` are removed;
 `test_ordinary_extension_catalog.py`'s
 `test_the_selection_never_probes_code_mode` now expects the host's one
@@ -4517,6 +4517,39 @@ probe for `*`). Worker decisions (DE44zb):
   6. Code mode `only`: the coding agent's `codemode` description lists
      the scriptable tools inline, the durable one in its `codemode`
      section (the DE38c1 description difference, unchanged).
+  7. A presentation that changes between a kill and its recovery: the
+     recovered run follows DE44p (a tool whose presented declaration
+     changed is not offered for the rest of that run; a changed hidden
+     set, like an exposure change, applies at once and is not detected);
+     the next run takes the new presentation. The presentation is not
+     stored apart from the catalog's declarations (review round 1,
+     disputed: the same rule as any declaration or exposure change).
+  8. A presented description over 4 KiB is declared as the ordinary
+     loadout declares it, a foreign schema copy; the durable argument
+     check reads that copy, so an extra property a strict object schema
+     would refuse is accepted for that tool (the ordinary loop checks
+     against the registered definition).
+  9. Under `codemode.mode: "only"` a `direct` tool whose name has the
+     durable code mode's internal prefix (`pi_codemode__`) refuses
+     `codemode`: the ordinary loadout hides it for its scripts, durable
+     scripts cannot call it.
+
+- *Review round 1 (`gpt-6.2-sol` high, base 12f4a3ed): 6 Critical, 2
+  Warnings; 7 accepted, 1 disputed.* Repairs, each with a test in
+  `test_ordinary_loadout.py` failing on the round-1 commit: (1) a
+  presented description over 4 KiB exited with status 2; it is declared
+  as the ordinary foreign copy (limit 8). (2) A deferred presenter
+  `tool_search` could load bypassed the refusal; presenters among the
+  loadable tools refuse too. (3) The built-in `tool_search` was installed
+  without the presentation; it is presented (and, hidden, not bound).
+  (4) A model-only presenter hiding itself and a built-in left no agent,
+  so the hidden built-in was offered; a hidden tool binds the agent.
+  (5) Under `only` a direct tool with the internal prefix became
+  unreachable; it refuses `codemode` (limit 9). (6) An SDK caller's
+  presenter ran inside the selection before its refusal; the selection
+  sees caller ports without `prepare_loadout`. (7) The DE38c1 row of
+  `durable-plan.md` said `only` refuses. Disputed: a presentation that
+  changes between a kill and its recovery (limit 7).
 
 *DE44h blockers after DE44zb:*
 

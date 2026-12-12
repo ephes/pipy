@@ -78,6 +78,7 @@ from pipy_harness.durable_host_agent import (
     Presented,
     open_host_agent,
 )
+from pipy_harness.native.durable.codemode_discovery import CODEMODE_INTERNAL_PREFIX
 from pipy_harness.native.durable.prompt import PromptInput, PromptSection
 from pipy_harness.native.durable.tool_execution import (
     ToolRegistration,
@@ -274,6 +275,15 @@ def bind_catalog(
                 "or codemode with --exclude-tools",
                 suffix,
             )
+        if host.codemode and select.unscriptable:
+            raise _refuse(
+                "codemode",
+                'under codemode.mode "only" durable scripts cannot call '
+                + ", ".join(select.unscriptable)
+                + ", which would be unreachable; exclude them with "
+                '--exclude-tools or set codemode.mode to "on"',
+                suffix,
+            )
         tools = select.builtins(None)
         # The ordinary system prompt lists the tools requests declare: not
         # those the loadout hides (DE44zb).
@@ -331,6 +341,7 @@ class _Selector:
         # The declared extension tools whose ``prepare_loadout`` presents
         # the loadout (DE44zb).
         self.presenting: tuple[str, ...] = ()
+        self.unscriptable: tuple[str, ...] = ()
         # ``codemode.mode: "only"`` (DE44zb).
         self._only = False
         self._descriptions: Mapping[str, str] = {}
@@ -343,6 +354,11 @@ class _Selector:
         workspace, settings, options, resources = self._inputs
         found = (*[t for _, tools in groups for t in tools], *offer.tools)
         owned = {name: r.port for name, r in self._registrations.items()}
+        # A caller's presenter refuses below; its function never runs.
+        quiet = {
+            name: _Unpresented(port) if port.definition.prepare_loadout else port
+            for name, port in owned.items()
+        }
         # Every extension tool, ``hidden`` ones included: in the ordinary
         # composition each owns its name against the built-in optional
         # tools and the MCP tools.
@@ -357,7 +373,7 @@ class _Selector:
             settings,
             options,
             resources,
-            owned,
+            quiet,
             self._production,
             extension_ports,
             {t.name: _port(t) for t in offer.tools},
@@ -383,7 +399,8 @@ class _Selector:
             sorted(
                 name
                 for name, port in listed.items()
-                if port.definition.prepare_loadout and name in declared
+                if port.definition.prepare_loadout
+                and (name in declared or name in loadable)
             )
         )
         if self.presenting and loadable:
@@ -453,6 +470,11 @@ class _Selector:
             reached |= {t.name for t in found if not _direct(t) and t.name in kept}
         self.declared = declared
         self._descriptions = presented.descriptions
+        # Durable scripts never reach a name with the internal prefix: the
+        # ordinary ``only`` hides it, the binding would leave it unreachable.
+        self.unscriptable = tuple(
+            sorted(n for n in presented.scripted if n.startswith(CODEMODE_INTERNAL_PREFIX))
+        )
         # A tool of the session's own (an SDK caller's) or a ``hidden``
         # extension tool owns its name: an MCP tool of that name is not
         # registered in the ordinary composition.
@@ -760,6 +782,20 @@ def _ordinary_selection(
             scripted,
         ),
     )
+
+
+class _Unpresented:
+    """A caller's port as the selection sees it: without its
+    ``prepare_loadout`` (it refuses ``reaching_tools`` when declared)."""
+
+    def __init__(self, port: ToolPort) -> None:
+        from dataclasses import replace
+
+        self._port = port
+        self.definition = replace(port.definition, prepare_loadout=None)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._port, name)
 
 
 class _NoCodemodeProbe:

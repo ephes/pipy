@@ -195,9 +195,11 @@ def presented_registration(
         inner, source = port.port, port.source_definition
     else:
         inner, source = port, port.definition
-    shown = _RegistryPort(
-        inner, replace(port.definition, description=description), source
-    )
+    # The ordinary declared copy: over the strict 4 KiB cap a foreign
+    # schema (``tool_capabilities._redescribed``).
+    from pipy_harness.native.tool_capabilities import _redescribed
+
+    shown = _RegistryPort(inner, _redescribed(port.definition, description), source)
     return replace(registration, port=shown)
 
 

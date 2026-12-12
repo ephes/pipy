@@ -330,7 +330,14 @@ def open_host_agent(
                 )
             )
         installed = _install(
-            registry, groups, taken, search, listed, mcp_extension, unit
+            registry,
+            groups,
+            taken,
+            search,
+            listed,
+            mcp_extension,
+            unit,
+            lambda tools: _present(tools, presented, host.hidden),
         )
         # DE44v: the ordinary routes (``select``) run the extensions' hooks.
         installed = _bind_hooks(
@@ -342,7 +349,9 @@ def open_host_agent(
             chosen,
             bool(chosen or sections),
         )
-        if installed:
+        if installed or (host.hidden and (chosen or sections)):
+            # A hidden built-in is callable by tools only, which only the
+            # agent enforces (DE44zb).
             host.agent = AgentSource(registry)
         elif chosen or sections:
             # Only the built-in extension: no agent, unless the store's
@@ -429,6 +438,7 @@ def _install(
     listed: tuple[PromptSection, ...] = (),
     mcp_extension: str = MCP_EXTENSION,
     unit: Extension[DurableTool] | None = None,
+    present: Callable[[tuple[DurableTool, ...]], tuple[DurableTool, ...]] | None = None,
 ) -> bool:
     """Install each nonempty group as an extension of its name (the MCP
     one with the ``listed`` servers section, only when it has tools), the
@@ -445,7 +455,7 @@ def _install(
         registry.install(unit)
         installed = True
     if search is not False and _offer_tool_search(
-        registry, taken, always=search is True
+        registry, taken, always=search is True, present=present
     ):
         installed = True
     return installed
@@ -464,7 +474,11 @@ def _servers_section(manager: McpManager) -> PromptSection:
 
 
 def _offer_tool_search(
-    registry: Registry[DurableTool], taken: set[str], *, always: bool = False
+    registry: Registry[DurableTool],
+    taken: set[str],
+    *,
+    always: bool = False,
+    present: Callable[[tuple[DurableTool, ...]], tuple[DurableTool, ...]] | None = None,
 ) -> bool:
     """Install the ``tool-search`` extension last when a deferred tool is
     registered (DE34 decision 7), so the model can load it, or ``always``
@@ -485,7 +499,15 @@ def _offer_tool_search(
         or snapshot.extension(TOOL_SEARCH_EXTENSION) is not None
     ):
         return False
-    registry.install(tool_search_extension())
+    extension = tool_search_extension()
+    if present is not None:
+        # As the ordinary loadout presents the declared ``tool_search``
+        # (DE44zb); hidden, the model-only tool is unreachable.
+        tools = present(extension.tools)
+        if not tools:
+            return False
+        extension = Extension(extension.name, tools=tools)
+    registry.install(extension)
     return True
 
 

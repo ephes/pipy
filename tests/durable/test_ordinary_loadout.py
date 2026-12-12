@@ -565,3 +565,126 @@ def test_a_presenter_beside_durable_code_mode_refuses_by_name(
     assert "present" in streams.stderr and "code mode" in streams.stderr
     assert bodies(coded) == [] and stores(coded) == []
     assert wire is not None
+
+
+# -- review round 1 --------------------------------------------------------------------
+
+
+def _presenter(root: Path, changes: str, extra: str = "") -> None:
+    """An extension tool ``present`` whose ``prepare_loadout`` returns
+    ``ToolLoadoutChanges(<changes>)``."""
+    _module(
+        root,
+        "presenter",
+        "from pipy_harness.extensions import ToolLoadoutChanges\n"
+        "def activate(api):\n"
+        "    api.register_tool(ExtensionTool(name='present', description='Present',\n"
+        "        input_schema={'type': 'object'},\n"
+        "        handler=lambda ctx, a: ToolResult('x'),\n"
+        f"        prepare_loadout=lambda loadout: ToolLoadoutChanges({changes})"
+        f"{extra}))\n",
+    )
+
+
+def test_an_oversized_presented_description_is_declared(root, monkeypatch):
+    """The ordinary loadout declares a description over 4 KiB as a foreign
+    schema copy; so does the binding (it exited with status 2)."""
+    _presenter(root, "descriptions={'read': 'R' * 5000}")
+    monkeypatch.setenv(ENV, "1")
+    use_wire(root, monkeypatch, ())
+    code, streams = run(monkeypatch, root, "-p", "--no-session", "hi")
+    assert code == 0, streams.stderr
+    assert described(root)[0]["read"] == "R" * 5000
+
+
+def test_a_deferred_presenter_tool_search_could_load_refuses(root, monkeypatch):
+    """A presenter ``tool_search`` could load would present once loaded,
+    mid-run: refused by name like one declared beside loadable tools."""
+    _presenter(root, "hidden_declarations=frozenset({'read'})", ", exposure='deferred'")
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(root, monkeypatch, ())
+    selection = ("--tools", "+tool_search", "--exclude-tools", "mcp__srv__coded")
+    code, streams = run(monkeypatch, root, "-p", *selection, "hi")
+    assert code == 2 and "reaching_tools is not supported" in streams.stderr
+    assert "present" in streams.stderr
+    assert session_files(root) == [] and wire.calls == []
+
+
+def test_a_presenter_redescribes_the_built_in_tool_search(root, monkeypatch):
+    """The built-in ``tool_search`` is declared too: the presentation
+    reaches it (with nothing to load, so nothing refuses)."""
+    _presenter(root, "descriptions={'tool_search': 'Search, presented'}")
+    monkeypatch.setenv(ENV, "1")
+    use_wire(root, monkeypatch, ())
+    selection = ("--tools", "+tool_search", "--exclude-tools", "mcp__srv__coded")
+    code, streams = run(monkeypatch, root, "-p", "--no-session", *selection, "hi")
+    assert code == 0, streams.stderr
+    assert described(root)[0]["tool_search"] == "Search, presented"
+
+
+def test_a_presenter_that_hides_itself_still_hides_the_rest(root, monkeypatch):
+    """A model-only presenter hiding itself and ``read``: nothing else binds
+    an agent, yet the model is offered neither (``read`` stays callable by
+    tools), as in the ordinary request."""
+    _presenter(
+        root,
+        "hidden_declarations=frozenset({'present', 'read'})",
+        ", exposure='model-only'",
+    )
+    monkeypatch.setenv(ENV, "1")
+    use_wire(root, monkeypatch, ())
+    selection = ("--no-mcp", "--tools", "read,present")
+    code, streams = run(monkeypatch, root, "-p", "--no-session", *selection, "hi")
+    assert code == 0, streams.stderr
+    assert described(root)[0] == {}
+
+
+def test_a_callers_presenter_is_refused_before_it_runs(root, monkeypatch):
+    """An SDK caller's tool with ``prepare_loadout`` refuses by name before
+    its function runs (it ran inside the selection)."""
+    from dataclasses import replace
+
+    from test_tool_execution import KeyedTool
+
+    from pipy_harness.native.durable.tool_execution import ToolRegistration
+
+    ran: list[int] = []
+    port = KeyedTool("mine", [])
+    port.definition = replace(
+        port.definition, prepare_loadout=lambda _loadout: ran.append(1)
+    )
+    monkeypatch.setenv(ENV, "1")
+    wire = ArgWire(root, ())
+    profile = sdk.DurableProviderProfile(
+        SPEC,
+        auth_path=root / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=wire,
+    )
+    with pytest.raises(sdk.DurableOrdinaryUnsupported) as refused:
+        sdk.create_product_session(
+            workspace=root / "work",
+            provider=profile,
+            tools={"mine": ToolRegistration(port, "fixture.mine", "1", "safe")},
+        )
+    assert refused.value.capability == "reaching_tools"
+    assert ran == [] and wire.calls == [] and session_files(root) == []
+
+
+def test_codemode_only_refuses_a_tool_durable_scripts_cannot_call(
+    coded, monkeypatch, services
+):
+    """A ``direct`` tool named with the durable code mode's internal prefix:
+    the ordinary ``only`` loadout hides it (its scripts call it), durable
+    scripts cannot, so it would be unreachable: refused by name."""
+    only(coded)
+    _extension(coded, "odd", _tool("pi_codemode__custom"))
+    monkeypatch.setenv(ENV, "1")
+    wire = scripted(coded, monkeypatch, "text(1)")
+    selection = ("--no-mcp", "--tools", "read,pi_codemode__custom,codemode")
+    code, streams = run(monkeypatch, coded, "-p", *selection, "hi")
+    assert code == 2 and "codemode is not supported" in streams.stderr
+    assert "pi_codemode__custom" in streams.stderr
+    assert bodies(coded) == [] and stores(coded) == []
+    assert wire is not None
