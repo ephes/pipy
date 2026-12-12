@@ -28,8 +28,9 @@ import os
 import signal
 import sqlite3
 import sys
+import threading
 import time
-from contextlib import closing
+from contextlib import closing, nullcontext
 
 import pytest
 from test_tui_process import PRELUDE, READY, RELEASED, TuiChild, restored, screen_rows
@@ -431,6 +432,8 @@ def test_a_draft_a_restored_queue_and_commands_while_streaming(pty_root):
         proc.type("\r")
         proc.wait_for(b"Steering: steer B", after=mark)
         proc.type("draft D")
+        # The busy editor has read the whole draft before the run ends.
+        until(proc, lambda screen: "draft D" in screen)
         send(proc, "answer")
         proc.ready_after(b"answer-for B", after=mark)
         # The draft, not the queued steer, is in the idle editor.
@@ -506,7 +509,6 @@ def queue_session(tmp_path, worker):
     session, terminal = session_on(tmp_path, worker, product, [], None)
     pending = _Pending()
     session._ui = SimpleNamespace(components=SimpleNamespace(pending_messages=pending))
-    session._withdrawn = []
     session._queue_changes = 0
     session._later = []
     session._admit = None
@@ -551,3 +553,89 @@ def test_busy_input_waits_for_a_view_that_stopped(tmp_path, worker):
     assert product.submits == []
     assert session.read_only
     assert any("view stopped" in line for _, line in terminal.rows())
+
+
+def test_a_line_typed_while_the_abort_withdraws_runs_after_the_run(tmp_path, worker):
+    """Escape's abort withdraws the queue and then marks the run, which
+    withdraws what is queued by then: a line typed in between is not
+    admitted (it would vanish) but runs as the next prompt."""
+    from types import SimpleNamespace
+
+    session, _terminal, product, pending = queue_session(tmp_path, worker)
+    session._feed = SimpleNamespace(unsupported=False)
+    gate = threading.Event()
+    reading = threading.Event()
+    listed = product.queued
+
+    async def queued():
+        reading.set()
+        assert await asyncio.to_thread(gate.wait, 10)
+        return (await listed())[:1]
+
+    product.queued = queued
+    aborting = worker.schedule(lambda: session._abort(True))
+    assert reading.wait(10)
+    session.busy_input(EditingAction.STEER, "late")
+    gate.set()
+    assert aborting.result(10) is None
+    session._abort_ended(aborting)
+    assert product.submits == [] and product.aborts == 1
+    assert session.take_later() == "late"
+    assert pending.restored == [(("steering", "one"),)]
+
+
+def test_a_second_restore_merges_into_the_edited_draft(tmp_path, monkeypatch):
+    """Alt+Up restores into the editor; the draft is edited; a second Alt+Up
+    puts the newly withdrawn input ahead of the edited draft."""
+    import io
+
+    from pipy_harness.durable_tui_input import watch_busy_input
+    from pipy_harness.native.terminal_driver import TerminalDriver
+    from pipy_harness.native.tui import TURN_SETTLED, TerminalUi
+    from pipy_harness.native.ui.screen import Screen
+
+    class _Input(io.StringIO):
+        def fileno(self):
+            return 0
+
+    keys = ["alt-up", " ", "x", "alt-up"]
+    done = threading.Event()
+    ui = TerminalUi(input_stream=_Input(), terminal_stream=io.StringIO(), cwd=tmp_path)
+
+    def read_key(_self, _fd, _timeout):
+        if not keys:
+            done.set()
+            return None
+        return keys.pop(0)
+
+    monkeypatch.setattr(TerminalDriver, "raw_mode", lambda _self: nullcontext())
+    monkeypatch.setattr(TerminalDriver, "read_key_if_available", read_key)
+    monkeypatch.setattr(Screen, "poll_resize_repaint", lambda _self: False)
+    withdrawn = [(("steering", "one"),), (("follow_up", "two"),)]
+
+    def on_input(action, text):
+        assert action is EditingAction.RESTORE_PENDING
+        ui.components.pending_messages.restore_pending_to_editor(withdrawn.pop(0))
+
+    assert watch_busy_input(ui, done, threading.Event(), on_input) == TURN_SETTLED
+    assert ui.components.input_editor.text == "two\n\none x"
+
+
+def test_busy_input_is_refused_when_the_drain_refused_the_history(tmp_path, worker):
+    """The drain itself finds history the view cannot show (it returns, the
+    feed is ``unsupported``): the line is not admitted, the session turns
+    read-only and says why."""
+    from types import SimpleNamespace
+
+    session, terminal, product, _ = queue_session(tmp_path, worker)
+    feed = SimpleNamespace(unsupported=False)
+
+    async def drain():
+        feed.unsupported = True
+
+    feed.watch = SimpleNamespace(drain=drain)
+    session._feed = feed
+    session.busy_input(EditingAction.FOLLOW_UP, "follow C")
+    assert product.submits == [] and session.read_only
+    assert session.take_later() is None
+    assert terminal.rows()

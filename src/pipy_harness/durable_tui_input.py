@@ -85,9 +85,13 @@ def watch_busy_input(ui: TerminalUi, done: Any, abort: Any, on_input: OnInput) -
                     raise KeyboardInterrupt
                 if outcome.action in handed:
                     action, text = outcome.action, outcome.text or ""
-                    if action is not EditingAction.RESTORE_PENDING:
-                        # A submission consumes a restored draft's staged copy.
-                        editor.clear_initial_text()
+                    # A submission consumes a restored draft's staged copy;
+                    # a restore merges into the draft as it is now.
+                    editor.pending_initial_text = (
+                        editor.text or None
+                        if action is EditingAction.RESTORE_PENDING
+                        else None
+                    )
                     if action in _QUEUEING and submitted_text_is_local_command(text):
                         # Alt+Enter on a ``/`` or ``!`` line: a command, as Enter.
                         action = EditingAction.LOCAL_COMMAND

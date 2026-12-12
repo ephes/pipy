@@ -2876,8 +2876,8 @@ the steer and answers it; a second reopen sends nothing). Worker decisions
   While work executes the terminal reads the latest generation's partial
   (`DurableProductSession.streamed()`) every 50 ms (Pi's partial interval
   is 100 ms) and draws it in the live region (`TranscriptComponent.streamed`):
-  thinking as a thinking row (hidden as the transcript's thinking is;
-  Ctrl+T stays unavailable in this route), text as an answer row.
+  thinking as a visible thinking row (Ctrl+T, the fold, stays
+  unavailable in this route), text as an answer row.
   It is never added to history: each committed fact the transcript paints
   clears it first, and a read made before a fact was painted is dropped
   (the sink's `painted` count), so the stream and its committed answer are
@@ -2900,9 +2900,13 @@ the steer and answers it; a second reopen sends nothing). Worker decisions
   stays in the editor the next line opens; a submission consumes the
   staged copy a restore left, so a restored input sent again is not
   brought back. Withdrawals join the editor as each commits, so a later
-  failed withdrawal or a refused abort loses none of them. A busy line is
-  admitted only after the view painted what the run committed (as a
-  prompt): a stopped view refuses it and is shown.
+  failed withdrawal or a refused abort loses none of them, and a second
+  Alt+Up merges into the draft as it is then. A busy line is admitted only
+  after the view painted what the run committed (as a prompt): a stopped
+  or refusing view refuses it and is shown. Escape's abort would withdraw
+  a line admitted while it withdraws the queue, so admissions and the
+  abort take turns: a line typed while an abort is in flight runs as the
+  next prompt.
 - *Own mid-turn editor.* `durable_tui_input.watch_busy_input` uses the
   ordinary editor keys (`EditingMode.ACTIVE_QUEUE`) but hands Enter,
   Alt+Enter, Alt+Up and commands to the terminal instead of the editor's

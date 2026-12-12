@@ -279,6 +279,9 @@ class DurableTerminalSession:
         # Typed lines that run once the current run ends (DE44s).
         self._later: list[str] = []
         self._withdrawn: list[tuple[QueuedInputKind, str]] = []
+        # Busy admission and Escape's abort, one at a time (DE44s).
+        self._admission = asyncio.Lock()
+        self._aborting = False
         # Bumped by each queue change made here: a queue read before one is
         # not shown (DE44s).
         self._queue_changes = 0
@@ -476,12 +479,20 @@ class DurableTerminalSession:
 
     async def _abort(self, run: bool) -> None:
         """Pi's Escape: during a run the queued inputs back to the editor,
-        then abort (during a compaction only the abort)."""
+        then abort (during a compaction only the abort). A busy line
+        admitted meanwhile would be withdrawn by the abort unseen: one in
+        flight ends first, a later one runs after the run (``_queue``)."""
         product = self._product
         assert product is not None
-        if run:
-            await self._withdraw_queued()
-        await product.abort()
+        self._aborting = True
+        try:
+            async with self._admission:
+                pass
+            if run:
+                await self._withdraw_queued()
+            await product.abort()
+        finally:
+            self._aborting = False
 
     async def _withdraw_queued(self) -> None:
         """Withdraw every queued input (Pi ``clearQueue``). Each one still
@@ -497,22 +508,28 @@ class DurableTerminalSession:
                 )
         await self._show_queued()
 
-    async def _queue(self, text: str, mode: str) -> bool:
-        """Admit ``text`` on the active run; False when the run already
-        ended (``idle``): the text then runs as the next prompt."""
+    async def _queue(self, text: str, mode: str) -> str:
+        """Admit ``text`` on the active run: ``queued``; ``later`` when the
+        run already ended (``idle``) or is being aborted, so the text runs
+        as the next prompt; ``refused`` when the view refuses the history."""
         product, feed = self._product, self._feed
         assert product is not None and feed is not None
-        # As a prompt: only while the view paints what the run commits.
-        await _settle_view(feed)
-        self._queue_changes += 1
-        try:
-            await product.submit(text, when_idle="reject", when_busy=mode)
-        except DurableProductError as error:
-            if error.code != "idle":
-                raise
-            return False
+        async with self._admission:
+            if self._aborting:
+                return "later"
+            # As a prompt: only while the view paints what the run commits.
+            await _settle_view(feed)
+            if feed.unsupported:
+                return "refused"
+            self._queue_changes += 1
+            try:
+                await product.submit(text, when_idle="reject", when_busy=mode)
+            except DurableProductError as error:
+                if error.code != "idle":
+                    raise
+                return "later"
         await self._show_queued()
-        return True
+        return "queued"
 
     async def _disconnect(self) -> None:
         feed, product, host = self._feed, self._product, self._host
@@ -578,8 +595,11 @@ class DurableTerminalSession:
         except ProjectionClosed as closed:
             self._stopped_view(closed)
             return
-        if not queued:
+        if queued == "later":
             self._later.append(text)
+        elif queued == "refused":
+            self._view_refused()
+            self._transcript.add_notice(self._read_only_reason)
 
     def _restore(self, withdrawing: concurrent.futures.Future[None]) -> None:
         """Put the withdrawn queued inputs into the editor, steering first
