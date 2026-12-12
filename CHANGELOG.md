@@ -120,10 +120,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   peak RSS
   into `tests/fixtures/durable/budget-baselines-v1.json` (raw samples in
   `budget-baselines-v1.samples.jsonl`; samples taken before the overlap
-  check are kept and marked superseded). Eleven of the 16 cells have a
-  baseline; the 128-task fanout and the 4/16 MiB publication cells (no
-  five quiet samples yet), the WASI journal cells, DE38 and DE44h are
-  recorded as pending with their owners. The parity inventory check passes on the pre-switch build with
+  check are kept and marked superseded). Fifteen of the 16 cells have a
+  baseline (the 128-task fanout, both 4 MiB and the Memory 16 MiB
+  publication cells were measured in the quiet night of 2026-12-12); the
+  SQLite 16 MiB publication cell (no five quiet samples yet), the WASI
+  journal cells, DE38 and DE44h are recorded as pending with their owners. The parity inventory check passes on the pre-switch build with
   and without the pinned Pi source. No runtime change. See
   `docs/durable-reference.md`.
 - Phase `codemode-output-v1` (DE37d):
