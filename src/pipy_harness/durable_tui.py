@@ -278,6 +278,7 @@ class DurableTerminalSession:
         self._live: tuple[int, ...] = ()
         # Typed lines that run once the current run ends (DE44s).
         self._later: list[str] = []
+        self._withdrawn: list[tuple[QueuedInputKind, str]] = []
         # Bumped by each queue change made here: a queue read before one is
         # not shown (DE44s).
         self._queue_changes = 0
@@ -473,34 +474,36 @@ class DurableTerminalSession:
         self._sink = DurableTranscriptSink(self._renderer, self._transcript)
         await self._attach()
 
-    async def _abort(self, run: bool) -> tuple[tuple[QueuedInputKind, str], ...]:
+    async def _abort(self, run: bool) -> None:
         """Pi's Escape: during a run the queued inputs back to the editor,
         then abort (during a compaction only the abort)."""
         product = self._product
         assert product is not None
-        withdrawn = await self._withdraw_queued() if run else ()
+        if run:
+            await self._withdraw_queued()
         await product.abort()
-        return withdrawn
 
-    async def _withdraw_queued(self) -> tuple[tuple[QueuedInputKind, str], ...]:
-        """Withdraw every queued input (Pi ``clearQueue``); the ones that
-        were still queued, as editor lanes. A placed one is in the
-        transcript already."""
+    async def _withdraw_queued(self) -> None:
+        """Withdraw every queued input (Pi ``clearQueue``). Each one still
+        queued joins ``_withdrawn`` as its withdrawal commits, so a later
+        failure loses none; a placed one is in the transcript already."""
         product = self._product
         assert product is not None
-        withdrawn: list[tuple[QueuedInputKind, str]] = []
         self._queue_changes += 1
         for sid, mode, text in await product.queued():
             if await product.withdraw(sid) == "aborted":
-                withdrawn.append(("steering" if mode == "steer" else "follow_up", text))
+                self._withdrawn.append(
+                    ("steering" if mode == "steer" else "follow_up", text)
+                )
         await self._show_queued()
-        return tuple(withdrawn)
 
     async def _queue(self, text: str, mode: str) -> bool:
         """Admit ``text`` on the active run; False when the run already
         ended (``idle``): the text then runs as the next prompt."""
-        product = self._product
-        assert product is not None
+        product, feed = self._product, self._feed
+        assert product is not None and feed is not None
+        # As a prompt: only while the view paints what the run commits.
+        await _settle_view(feed)
         self._queue_changes += 1
         try:
             await product.submit(text, when_idle="reject", when_busy=mode)
@@ -551,6 +554,9 @@ class DurableTerminalSession:
         if action is EditingAction.RESTORE_PENDING:
             self._restore(self._worker.schedule(self._withdraw_queued))
             return
+        if self._view_refused():
+            self._transcript.add_notice(self._read_only_reason)
+            return
         if action is EditingAction.LOCAL_COMMAND:
             # Commands act on the session between runs, as the ordinary
             # TUI runs them after interrupting its turn; never sent.
@@ -569,22 +575,29 @@ class DurableTerminalSession:
         except DurableProductError as error:
             self._refused(error, startup=False)
             return
+        except ProjectionClosed as closed:
+            self._stopped_view(closed)
+            return
         if not queued:
             self._later.append(text)
 
-    def _restore(
-        self,
-        withdrawing: concurrent.futures.Future[tuple[tuple[QueuedInputKind, str], ...]],
-    ) -> None:
-        """Put withdrawn queued inputs into the editor, steering first and
-        ahead of the draft (the ordinary queue's restore)."""
+    def _restore(self, withdrawing: concurrent.futures.Future[None]) -> None:
+        """Put the withdrawn queued inputs into the editor, steering first
+        and ahead of the draft (the ordinary queue's restore), also when a
+        later withdrawal failed; then show the failure."""
+        concurrent.futures.wait((withdrawing,))
+        self._restore_withdrawn()
         try:
-            withdrawn = withdrawing.result()
+            withdrawing.result()
         except DurableProductError as error:
             self._refused(error, startup=False)
-            return
+
+    def _restore_withdrawn(self) -> None:
+        withdrawn, self._withdrawn = self._withdrawn, []
         if withdrawn:
-            self._ui.components.pending_messages.restore_pending_to_editor(withdrawn)
+            self._ui.components.pending_messages.restore_pending_to_editor(
+                tuple(withdrawn)
+            )
 
     def _wait(self, future: concurrent.futures.Future[T], *, busy: bool = False) -> T:
         """Wait for ``future`` while watching the terminal: Escape aborts
@@ -594,9 +607,7 @@ class DurableTerminalSession:
         wake = threading.Event()
         future.add_done_callback(lambda _: wake.set())
         escape = threading.Event()
-        aborting: (
-            concurrent.futures.Future[tuple[tuple[QueuedInputKind, str], ...]] | None
-        ) = None
+        aborting: concurrent.futures.Future[None] | None = None
         while True:
             # Cleared before the checks: a completion after them wakes the
             # watcher again.
@@ -630,13 +641,11 @@ class DurableTerminalSession:
             self._abort_ended(aborting)
         return future.result()
 
-    def _abort_ended(
-        self,
-        aborting: concurrent.futures.Future[tuple[tuple[QueuedInputKind, str], ...]],
-    ) -> None:
+    def _abort_ended(self, aborting: concurrent.futures.Future[None]) -> None:
         """Show a refused abort; an abort that reached the run shows nothing
         of its own (the run's committed end is painted). Withdrawn queued
-        inputs go back to the editor."""
+        inputs go back to the editor, also when the abort failed."""
+        self._restore_withdrawn()
         if aborting.cancelled():
             return
         error = aborting.exception()
@@ -645,8 +654,6 @@ class DurableTerminalSession:
         elif error is not None:
             # Private backend payloads stay private.
             self._transcript.add_error(ABORT_FAILED)
-        else:
-            self._restore(aborting)
 
     def _run(
         self, body: Callable[[], Awaitable[DurableRunResult]], *, startup: bool = False

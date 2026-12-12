@@ -35,7 +35,8 @@ import pytest
 from test_tui_process import PRELUDE, READY, RELEASED, TuiChild, restored, screen_rows
 
 from pipy_harness.native.agent.messages import AgentAssistantMessage
-from pipy_harness.sdk import open_durable_product_session
+from pipy_harness.native.ui.components.input_editor import EditingAction
+from pipy_harness.sdk import DurableProductError, open_durable_product_session
 
 pytestmark = pytest.mark.skipif(
     sys.platform.startswith("win"), reason="POSIX PTY acceptance"
@@ -151,6 +152,21 @@ def gone(proc, text, timeout=60):
         time.sleep(0.05)
 
 
+def until(proc, check, timeout=60):
+    """Wait for a frame ``check`` accepts."""
+    deadline = time.monotonic() + timeout
+    while not check(proc.screen_text()):
+        assert time.monotonic() < deadline, proc.screen_text()
+        time.sleep(0.05)
+
+
+def restored_in_editor(screen, first, second):
+    """No queue rows and ``first`` then ``second`` in the editor."""
+    if "Steering:" in screen or "Follow-up:" in screen or first not in screen:
+        return False
+    return second in screen[screen.rindex(first) :]
+
+
 def requests(root):
     """The user texts of each provider request, in order."""
     with closing(sqlite3.connect(root / "effects.sqlite")) as db:
@@ -251,12 +267,9 @@ def test_alt_up_and_escape_take_the_queue_back_into_the_editor(pty_root, memory)
         proc.wait_for(b"Steering: steer B", after=mark)
         mark = len(proc.captured())
         proc.type(ALT_UP)
-        # The queue is gone and the editor holds both, steering first.
-        gone(proc, "Steering:")
-        screen = proc.screen_text()
-        assert "Follow-up:" not in screen
-        editor = screen[screen.rindex("steer B") :]
-        assert "follow C" in editor
+        # The queue is gone and the editor holds both, steering first (the
+        # queue and the editor are painted one after the other).
+        until(proc, lambda screen: restored_in_editor(screen, "steer B", "follow C"))
         send(proc, "answer")
         answered = proc.ready_after(b"streamed-A answered", after=mark)
         # Sent again: one prompt, answered by its last word.
@@ -392,3 +405,149 @@ def test_a_retried_stream_leaves_only_the_committed_rows(pty_root):
             lines,
             answers,
         )
+
+
+def test_a_draft_a_restored_queue_and_commands_while_streaming(pty_root):
+    """Text typed during the stream without submitting stays in the editor
+    after the run; a restored steer sent again is queued once and not
+    brought back afterwards; Alt+Enter on a ``/`` line is a command that
+    runs after the run, never a follow-up for the model."""
+    root, workspace = pty_root
+    proc = child(root, workspace)
+    try:
+        assert proc.event()["event"] == "launch"
+        ready = proc.ready_after(b"(new store)")
+        proc.type("prompt A\r")
+        assert proc.event()["event"] == "streaming"
+        mark = shown(proc, "streamed-A", after=ready) and len(proc.captured())
+        proc.type("/nothing here" + ALT_ENTER)
+        proc.wait_for(b"/nothing runs when the current run ends.", after=mark)
+        proc.type("steer B\r")
+        proc.wait_for(b"Steering: steer B", after=mark)
+        proc.type(ALT_UP)
+        until(proc, lambda screen: "Steering:" not in screen)
+        # Sent again from the editor: queued once more.
+        mark = len(proc.captured())
+        proc.type("\r")
+        proc.wait_for(b"Steering: steer B", after=mark)
+        proc.type("draft D")
+        send(proc, "answer")
+        proc.ready_after(b"answer-for B", after=mark)
+        # The draft, not the queued steer, is in the idle editor.
+        until(proc, lambda screen: "draft D" in screen)
+        assert proc.screen_text().count("steer B") == 1
+        proc.type("\r")
+        proc.ready_after(b"answer-for D", after=mark)
+        lines = finish(proc)
+    finally:
+        proc.close()
+    assert requests(root) == [
+        ["prompt A"],
+        ["prompt A", "steer B"],
+        ["prompt A", "steer B", "draft D"],
+    ]
+    once(lines, "steer B")
+    once(lines, "draft D")
+
+
+# -- unit cases: withdrawals and admission on the session --------------------
+
+
+class _Pending:
+    def __init__(self):
+        self.restored = []
+
+    def show(self, entries):
+        pass
+
+    def restore_pending_to_editor(self, entries=None):
+        self.restored.append(entries)
+
+
+class _Queue:
+    """Two queued inputs; withdrawing the second fails."""
+
+    def __init__(self):
+        self.aborts = 0
+        self.submits = []
+
+    async def queued(self):
+        return ((1, "steer", "one"), (2, "followUp", "two"))
+
+    async def withdraw(self, sid):
+        if sid == 2:
+            raise DurableProductError("unavailable")
+        return "aborted"
+
+    async def abort(self):
+        self.aborts += 1
+
+    async def submit(self, text, **kwargs):
+        self.submits.append(text)
+
+
+@pytest.fixture
+def worker():
+    from pipy_harness.durable_sync_api import _LoopOwner
+
+    owner = _LoopOwner(name="test-durable-tui-busy")
+    try:
+        yield owner
+    finally:
+        owner.stop()
+
+
+def queue_session(tmp_path, worker):
+    from types import SimpleNamespace
+
+    from test_tui_abort import session_on
+
+    product = _Queue()
+    session, terminal = session_on(tmp_path, worker, product, [], None)
+    pending = _Pending()
+    session._ui = SimpleNamespace(components=SimpleNamespace(pending_messages=pending))
+    session._withdrawn = []
+    session._queue_changes = 0
+    session._later = []
+    session._admit = None
+    return session, terminal, product, pending
+
+
+@pytest.mark.parametrize("escape", [False, True], ids=["alt-up", "escape"])
+def test_a_failed_withdrawal_keeps_the_earlier_ones_in_the_editor(
+    tmp_path, worker, escape
+):
+    """Alt+Up or Escape withdraw one input, then the next withdrawal fails:
+    the withdrawn one is in the editor and the refusal is shown."""
+    session, terminal, product, pending = queue_session(tmp_path, worker)
+    if escape:
+        # As ``_wait``: the abort's end is handled once it is done.
+        aborting = worker.schedule(lambda: session._abort(True))
+        assert aborting.exception(10) is not None
+        session._abort_ended(aborting)
+    else:
+        session.busy_input(EditingAction.RESTORE_PENDING, "")
+    assert pending.restored == [(("steering", "one"),)]
+    assert terminal.rows()
+    assert product.aborts == 0
+
+
+def test_busy_input_waits_for_a_view_that_stopped(tmp_path, worker):
+    """A steer typed after the view stopped is not admitted: the view's
+    end is shown, as for a prompt."""
+    from types import SimpleNamespace
+
+    from pipy_harness.native.durable.completed_projection import ProjectionClosed
+
+    session, terminal, product, _ = queue_session(tmp_path, worker)
+
+    async def drain():
+        raise ProjectionClosed("refused")
+
+    session._feed = SimpleNamespace(
+        unsupported=False, watch=SimpleNamespace(drain=drain)
+    )
+    session.busy_input(EditingAction.STEER, "steer B")
+    assert product.submits == []
+    assert session.read_only
+    assert any("view stopped" in line for _, line in terminal.rows())

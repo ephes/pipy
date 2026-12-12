@@ -111,6 +111,7 @@ def session_on(tmp_path, worker, product, script, release):
     session.read_only = False
     session._read_only_reason = durable_tui.VIEW_STOPPED
     session._live = ()
+    session._withdrawn = []
     session._ui = _Ui(script, terminal, release)
     return session, terminal
 

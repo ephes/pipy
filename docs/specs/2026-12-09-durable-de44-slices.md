@@ -2876,7 +2876,8 @@ the steer and answers it; a second reopen sends nothing). Worker decisions
   While work executes the terminal reads the latest generation's partial
   (`DurableProductSession.streamed()`) every 50 ms (Pi's partial interval
   is 100 ms) and draws it in the live region (`TranscriptComponent.streamed`):
-  thinking as a thinking row (folded with Ctrl+T), text as an answer row.
+  thinking as a thinking row (hidden as the transcript's thinking is;
+  Ctrl+T stays unavailable in this route), text as an answer row.
   It is never added to history: each committed fact the transcript paints
   clears it first, and a read made before a fact was painted is dropped
   (the sink's `painted` count), so the stream and its committed answer are
@@ -2892,8 +2893,16 @@ the steer and answers it; a second reopen sends nothing). Worker decisions
   stream replaces the failed one's, whose stopped answer is committed
   first. In each case exactly the committed rows remain.
 - *Commands while busy.* A typed `/` or `!` line runs when the run ends
-  (a notice says so); the ordinary TUI interrupts its turn to run it, Pi
-  runs most commands at once. Never sent to the model.
+  (a notice says so), with Enter or Alt+Enter; the ordinary TUI interrupts
+  its turn to run it, Pi runs most commands at once. Never sent to the
+  model.
+- *The editor across the run.* Text typed during the run and not submitted
+  stays in the editor the next line opens; a submission consumes the
+  staged copy a restore left, so a restored input sent again is not
+  brought back. Withdrawals join the editor as each commits, so a later
+  failed withdrawal or a refused abort loses none of them. A busy line is
+  admitted only after the view painted what the run committed (as a
+  prompt): a stopped view refuses it and is shown.
 - *Own mid-turn editor.* `durable_tui_input.watch_busy_input` uses the
   ordinary editor keys (`EditingMode.ACTIVE_QUEUE`) but hands Enter,
   Alt+Enter, Alt+Up and commands to the terminal instead of the editor's

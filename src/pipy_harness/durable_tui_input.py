@@ -27,6 +27,7 @@ from pipy_harness.native.ui.components.input_editor import (
 # What ``on_input`` gets: the action and the text it carries.
 OnInput = Callable[[EditingAction, str], None]
 POLL_SECONDS = 0.05
+_QUEUEING = (EditingAction.STEER, EditingAction.FOLLOW_UP)
 
 
 def watch_busy_input(ui: TerminalUi, done: Any, abort: Any, on_input: OnInput) -> str:
@@ -66,23 +67,36 @@ def watch_busy_input(ui: TerminalUi, done: Any, abort: Any, on_input: OnInput) -
         EditingAction.RESTORE_PENDING,
         EditingAction.LOCAL_COMMAND,
     }
-    with driver.raw_mode():
-        while not done.is_set():
-            screen.poll_resize_repaint()
-            key = screen.read_driver_key(driver.read_key_if_available(fd, POLL_SECONDS))
-            if key is None:
-                continue
-            outcome = apply_editing_key(editor, key, context)
-            if outcome.action is EditingAction.ABORT:
-                abort.set()
-                return TURN_ABORTED
-            if outcome.action is EditingAction.INTERRUPT:
-                abort.set()
-                raise KeyboardInterrupt
-            if outcome.action in handed:
-                on_input(outcome.action, outcome.text or "")
-                screen.paint()
-    return TURN_SETTLED
+    try:
+        with driver.raw_mode():
+            while not done.is_set():
+                screen.poll_resize_repaint()
+                key = screen.read_driver_key(
+                    driver.read_key_if_available(fd, POLL_SECONDS)
+                )
+                if key is None:
+                    continue
+                outcome = apply_editing_key(editor, key, context)
+                if outcome.action is EditingAction.ABORT:
+                    abort.set()
+                    return TURN_ABORTED
+                if outcome.action is EditingAction.INTERRUPT:
+                    abort.set()
+                    raise KeyboardInterrupt
+                if outcome.action in handed:
+                    action, text = outcome.action, outcome.text or ""
+                    if action is not EditingAction.RESTORE_PENDING:
+                        # A submission consumes a restored draft's staged copy.
+                        editor.clear_initial_text()
+                    if action in _QUEUEING and submitted_text_is_local_command(text):
+                        # Alt+Enter on a ``/`` or ``!`` line: a command, as Enter.
+                        action = EditingAction.LOCAL_COMMAND
+                    on_input(action, text)
+                    screen.paint()
+        return TURN_SETTLED
+    finally:
+        # The draft typed meanwhile stays in the editor the next line opens.
+        editor.pending_initial_text = editor.text or None
 
 
 __all__ = ["OnInput", "watch_busy_input"]
