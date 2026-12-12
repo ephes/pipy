@@ -366,3 +366,112 @@ def test_kill_during_a_line_mode_run_then_continue(pty_root):
     assert len(bodies) == 3
     assert user_texts(bodies[-1]) == ["prompt A", "prompt B"]
     assert store.exists() and once(text.splitlines(), "answer-for B") >= 0
+
+
+# -- review round 1 ----------------------------------------------------------
+
+
+class Flushed(io.StringIO):
+    """stdout whose flushed text a reader on a pipe would have seen."""
+
+    def __init__(self):
+        super().__init__()
+        self.seen = ""
+
+    def flush(self):
+        self.seen = self.getvalue()
+
+
+def test_each_answer_reaches_a_pipe_before_the_next_line_is_read(
+    tmp_path, workspace, monkeypatch, wire, no_editor
+):
+    monkeypatch.setenv(ENV, "1")
+    out = Flushed()
+    lines = iter(["prompt A\n", "prompt B\n", ""])
+    seen_at_read = []
+
+    class Stdin(io.StringIO):
+        def readline(self, *args):
+            seen_at_read.append(out.seen)
+            return next(lines)
+
+    monkeypatch.setattr("sys.stdout", out)
+    monkeypatch.setattr("sys.stderr", io.StringIO())
+    monkeypatch.setattr("sys.stdin", Stdin())
+    assert cli.main([*PLAIN, *BASE, "--cwd", str(workspace)]) == 0
+    assert "answer-for A" in seen_at_read[1]
+    assert "answer-for B" in seen_at_read[2]
+
+
+class Preamble(Answers):
+    """The first answer says something and calls ``read`` with a bad
+    argument; the next one answers."""
+
+    def post_json(self, url, **kwargs):
+        response = super().post_json(url, **kwargs)
+        if len(self.calls) > 1:
+            return response
+        body = json.loads(json.dumps(response.body))
+        message = body["choices"][0]["message"]
+        message["content"] = "looking first"
+        message["tool_calls"] = [
+            {
+                "id": "call:0",
+                "type": "function",
+                "function": {"name": "read", "arguments": "{}"},
+            }
+        ]
+        body["choices"][0]["finish_reason"] = "tool_calls"
+        return JsonResponse(200, body)
+
+
+def test_the_text_before_a_tool_call_is_printed(
+    tmp_path, workspace, monkeypatch, no_editor
+):
+    """The ordinary line mode streams it; here it commits, and is printed."""
+    from pipy_harness import headless_durable
+
+    value = Preamble()
+    monkeypatch.setattr(
+        headless_durable,
+        "headless_profile",
+        lambda *_args, **_kwargs: profile(tmp_path, value),
+    )
+    monkeypatch.setenv(ENV, "1")
+    code, out, err = run_lines(
+        monkeypatch, workspace, "prompt A\n", *PLAIN, "-ne", tty=True
+    )
+    assert code == 0, err
+    assert len(value.calls) == 2
+    assert out.index("looking first") < out.index("answer-for A")
+
+
+class Tty(io.StringIO):
+    def isatty(self):
+        return True
+
+
+def test_only_an_echoed_line_is_redrawn_over_its_echo(tmp_path):
+    """A skill or template expansion, or a prompt nobody typed, is printed
+    below; the line the adapter echoed replaces its echo rows."""
+    error = Tty()
+    renderer = durable_line._CommittedLineRenderer(
+        output_stream=io.StringIO(), error_stream=error, cwd=tmp_path
+    )
+    renderer._cursor_control_enabled = True
+    sink = durable_line.LineSink(renderer, durable_line._StreamLines(error))
+    sink.quiet = False
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.events import MessageCompleted
+    from pipy_harness.native.agent.messages import AgentUserMessage
+
+    def user(text):
+        return MessageCompleted(0, AgentUserMessage(ProductContent(text)))
+
+    sink.typed = "/skill:x"
+    sink.emit(user("the expanded skill\nwith two lines"))
+    assert "\x1b[1A" not in error.getvalue() and sink.typed is None
+    sink.typed = "prompt A"
+    sink.emit(user("prompt A"))
+    assert "\x1b[1A" in error.getvalue()
+    assert renderer._cursor_control_enabled

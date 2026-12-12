@@ -91,11 +91,31 @@ class _StreamLines:
 
 
 class _CommittedLineRenderer(_ToolLoopRenderer):
-    """The ordinary line-mode renderer; a stored answer's start is history
-    and starts no ``Working...`` line."""
+    """The ordinary line-mode renderer over committed answers: a stored
+    answer's start is history and starts no ``Working...`` line, and its
+    text is printed whole when it commits."""
 
     def start_assistant_message(self) -> None:
         self.begin_provider_turn()
+
+    def render_buffered_assistant_text(
+        self, text: str, *, has_tool_calls: bool
+    ) -> None:
+        # The ordinary line mode shows the text before a tool call as it
+        # streams; here it is only ever committed, so it is printed then.
+        del has_tool_calls
+        print(text, file=self._output_stream, flush=True)
+
+    def render_committed_user(self, text: str, *, typed: bool) -> None:
+        """The prompt's user-message rows. Only a line the input adapter
+        just echoed as ``text`` is redrawn over its echo and separator;
+        another text (a skill or template expansion) is printed below."""
+        cursor = self._cursor_control_enabled
+        self._cursor_control_enabled = cursor and typed
+        try:
+            self.render_user_message(text)
+        finally:
+            self._cursor_control_enabled = cursor
 
 
 class LineSink:
@@ -107,13 +127,15 @@ class LineSink:
     fact committed after it is printed once.
     """
 
-    def __init__(self, renderer: _ToolLoopRenderer, lines: _StreamLines) -> None:
+    def __init__(self, renderer: _CommittedLineRenderer, lines: _StreamLines) -> None:
         self._renderer = renderer
         self._adapter = RenderingAgentEventAdapter(renderer)
         self._lines = lines
         self.quiet = True
         self.render_failed = False
         self.painted = 0
+        # The line the input adapter echoed last, until a prompt is printed.
+        self.typed: str | None = None
 
     def set_live(self, live: bool) -> None:
         del live  # no working row: answers print when they commit
@@ -146,7 +168,9 @@ class LineSink:
             type(event.message) is AgentUserMessage
         ):
             if isinstance(event, MessageCompleted):
-                self._renderer.render_user_message(event.message.content.value)
+                text = event.message.content.value
+                typed, self.typed = self.typed, None
+                self._renderer.render_committed_user(text, typed=text == typed)
             return
         self._adapter.emit(event)
         if isinstance(event, AgentRunCompleted):
@@ -190,7 +214,12 @@ class DurableLineSession(DurableTerminalSession):
         )
         lines = _StreamLines(error)
         self._lines = lines
-        self._setup(binding, worker, lines, LineSink(self._line_renderer, lines))
+        self._line_sink = LineSink(self._line_renderer, lines)
+        self._setup(binding, worker, lines, self._line_sink)
+
+    def typed(self, text: str) -> None:
+        """``text`` was just echoed by the input adapter."""
+        self._line_sink.typed = text
 
     async def _attach(self) -> None:
         """Attach a watch whose baseline is not printed."""
@@ -198,7 +227,7 @@ class DurableLineSession(DurableTerminalSession):
         assert product is not None
         watch = await product.observe_completed()
         sink = LineSink(self._line_renderer, self._lines)
-        self._sink = sink
+        self._sink = self._line_sink = sink
         self._feed = attach_transcript(watch, sink, self._lines, live=False)
         # The watch's listener runs on this loop, so nothing committed after
         # the baseline is missed.
@@ -274,11 +303,16 @@ class DurableLineSession(DurableTerminalSession):
 
 
 def _read_lines(
-    reader: NativeReplInput, session: DurableLineSession, error: TextIO
+    reader: NativeReplInput,
+    session: DurableLineSession,
+    output: TextIO,
+    error: TextIO,
 ) -> None:
     """Read and run lines until EOF, Ctrl+C at the prompt or a quit
     command."""
     while True:
+        # A reader on a pipe sees each answer before the next line is read.
+        output.flush()
         print_input_separator(error)
         try:
             line = reader.read_line("")
@@ -291,7 +325,18 @@ def _read_lines(
         text = line.rstrip("\n")
         if text.strip() in QUIT_COMMANDS:
             return
+        session.typed(text)
         _dispatch(session, text)
+
+
+def _show_typed(session: DurableLineSession, text: str, error: TextIO) -> None:
+    """The positional prompt as a typed line shows: the input separator
+    and, on a terminal, the echoed line (the user-message renderer
+    replaces both rows, as after a typed line)."""
+    print_input_separator(error)
+    if error.isatty():
+        print(f" {text}", file=error, flush=True)
+        session.typed(text)
 
 
 def run_line(
@@ -321,8 +366,9 @@ def run_line(
     try:
         session.connect()
         if initial is not None:
+            _show_typed(session, initial, sys.stderr)
             _dispatch(session, initial)
-        _read_lines(reader, session, sys.stderr)
+        _read_lines(reader, session, sys.stdout, sys.stderr)
     except KeyboardInterrupt:
         code = 130
     except (DurableProductError, DurableCLIError) as error:

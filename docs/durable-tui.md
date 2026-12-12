@@ -367,7 +367,8 @@ the same store, binding, settings, file references, skill and template
 commands, `/compact`, `/tree`, `/fork <entry-id>`, `/clone`, `/new`,
 `/name`, `/resume <store-path>`, refusals and notices; a reopened store
 resumes its unfinished run once and prints it. Ctrl+C while a run or
-`/compact` executes aborts it through the product (`Operation aborted`);
+`/compact` executes aborts it through the product (`Operation aborted`,
+`Compaction cancelled`);
 a second Ctrl+C while that abort is pending disconnects (exit code 130;
 the next start resumes what was committed). Ctrl+C at the prompt, EOF,
 `/quit` and `/exit` end the session with exit code 0.

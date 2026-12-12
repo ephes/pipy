@@ -3514,7 +3514,8 @@ other value, and refused a start without a terminal (`terminal`).
   printed, as the ordinary line mode prints no restored history.
 - *Ctrl+C.* While a run or `/compact` executes, Ctrl+C calls the
   product's `abort()` (the Escape of the editor); the committed end prints
-  `Operation aborted` and the next line is read. One abort at a time: a
+  `Operation aborted` (`Compaction cancelled` for `/compact`) and the next
+  line is read. One abort at a time: a
   Ctrl+C after an abort that found no live work yet (still admitting)
   aborts again; a Ctrl+C while an abort is pending disconnects (status
   130). The wait polls every 50 ms: a lock wait without a timeout is not
@@ -3565,6 +3566,19 @@ other value, and refused a start without a terminal (`terminal`).
   prompt A's request with `plain`, then `-c` in line mode under `0`
   resumes A once, B answers, EOF exits 0 with the terminal mode
   untouched, three provider requests.
+
+- *Review (gpt-6.2-sol, high).* Round 1 (base dff03275): 5 Warnings.
+  Accepted and repaired with regression tests: stdout was not flushed
+  before the next line was read (a caller on a pipe waiting for the answer
+  deadlocked); the text of an answer that calls tools was dropped (the
+  ordinary renderer hides it as an already streamed preamble; committed,
+  it is now printed); the user-message redraw moved the cursor over rows
+  the adapter never drew (an initial prompt, a skill or template
+  expansion longer than the typed line): only a line the adapter just
+  echoed with the same text is redrawn, the initial prompt is shown as a
+  typed line. Docs: `/compact` aborted prints `Compaction cancelled`.
+  Declined: the `readline` adapter writes its prompt to a redirected
+  stdout; that is the ordinary route's adapter and behaviour unchanged.
 
 *DE44h blockers after DE44w:*
 
