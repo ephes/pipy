@@ -4183,7 +4183,7 @@ be proven equal still refuses by name before any store write. Memory,
 SQLite and reopened SQLite; SIGKILL mid-run without duplicate effects.
 
 *Status (2026-12-12): (1) implemented for renderers; providers narrowed to
-a refusal by name; messages stay a limit.*
+a refusal by name; messages stay a limit. (2) refusal kept (below).*
 [Extension renderers, providers and messages](../durable-hooks.md#extension-renderers-providers-and-messages-de44za)
 Tests: `tests/durable/test_ordinary_extension_parts.py` (a global
 extension `paint` with a `register_tool_renderer` resolver for `greet` and
@@ -4238,3 +4238,38 @@ eleven fail on the base commit. Worker decisions (DE44za):
      record of custom messages with its request conversion (DE37/DE38).
   3. RPC `get_available_models` is still unsupported, so extension models
      are not listed there either.
+
+*(2) `before_agent_start` and `mcp_servers_change`: refusal kept
+(decision, 2026-12-12).* Both still refuse `extension_hooks` by name
+before any store write (the DE44z test covers both events on print and
+JSON). Reasons, against the ordinary loop and Pi durable 1.5.0:
+
+- `before_agent_start` runs once per user prompt, before the agent run;
+  the text it appends and the prompt sections it changes are the system
+  prompt of every request of that run, also of the requests after a steer
+  or follow-up the run takes in. A durable run's system prompt is its
+  seed's template: `product_binding.bound_seed` rebuilds the seed from the
+  binding's template and the admitted message and compares it with the
+  generation's stored input, and a run a queued input starts at a boundary
+  is seeded in the generation's commit (`generation.py`). Keeping the
+  hook's result (never rerunning it after the admission) needs a
+  per-admission system record that `bound_seed` applies, that the
+  boundary runs of the same prompt inherit, and that a reverse export and
+  a fork carry: a change to the seed validation and to the generation
+  commit, and `generation.py` is at the god-file ceiling (2451 lines).
+  Rerunning the hook on recovery instead is not the ordinary meaning (a
+  recovered request could carry another prompt than the committed answer
+  was made for).
+- `mcp_servers_change` is fired by the ordinary session for every change
+  of the extension-registered MCP servers, at its next turn start, and an
+  extension that handles it connects those servers itself (the built-in
+  MCP then reports none unhandled), typically registering their tools
+  while the session runs. The durable host starts the registered servers
+  once at the open and binds tools only at the open (a changed set is
+  taken at the next open, DE44p); a bound handler would be told of servers
+  whose tools the durable catalog does not offer when the ordinary session
+  does.
+- *Limit (documented, not handled):* DE44z limit 1 stays. DE44h blocker;
+  owner: a later DE44 slice (a per-admission system record with the seed,
+  after `generation.py` is split; live catalog changes for
+  `mcp_servers_change`).
