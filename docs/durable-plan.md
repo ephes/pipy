@@ -263,9 +263,9 @@ owner-only.
 DE45a2 recorded same-host baselines on the pre-switch build for the budget
 cells without an absolute ceiling (DE27f write tail, DE28f publication,
 fanout reopen), counting only samples with a low load and no other
-heavy-slot command beside them: 11 of 16 cells are baselines, the 128-task
-fanout and the 4/16 MiB publication cells stay pending-quiet, and the WASI
-journal cells, DE38 and DE44h are pending with their owners.
+heavy-slot command beside them: 15 of 16 cells are baselines, the SQLite
+16 MiB publication cell stays pending-quiet, and the WASI journal cells,
+DE38 and DE44h are pending with their owners.
 [Baselines](durable-reference.md#same-host-budget-baselines-de45a2)
 DE42 has started: `pipy durable tui` drives one store from the ordinary
 terminal UI, painting committed facts through the existing reducer and

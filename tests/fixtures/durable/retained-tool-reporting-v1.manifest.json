@@ -3,10 +3,10 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "16aa03cac393a7f7207205d1c796d583fb847843555e0e45a3e261c81af57be7"
+    "normal_details": "4a75f504c0e1f580f4080c9231db4dae630ffdf953eb543ce679e343c60b57dc"
   },
   "closure": {
-    "CHANGELOG.md": "207d81e4e98172e31ff05ce289ead3d641031f180f0ad3b74bcad1042b156b09",
+    "CHANGELOG.md": "35c524455d624121e9a2ad4114387cc6d68c126c64203c1a896fce69ca96fe73",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
