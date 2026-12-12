@@ -4968,6 +4968,11 @@ and `--no-mcp` before any file. All ten fail on the base commit;
   7. A registration change a tool makes during a run fires before the
      next prompt that starts a run (the ordinary session: before its next
      provider turn).
+  8. Without an `mcp_servers_change` handler a transition keeps the
+     outgoing session's MCP registrations (as before DE44zc; the ordinary
+     replacement loads the extensions again): beside the built-in MCP the
+     registry is the manager's server list, which the durable route does
+     not restart on a transition.
 
 - *Review round 1 (`gpt-6.2-sol` high, cumulative from 84b2feb7): 2
   Critical, 4 Warnings, all accepted.* Repairs, each with a test in
@@ -5000,6 +5005,11 @@ and `--no-mcp` before any file. All ten fail on the base commit;
   `unavailable`; the model change now answers the named refusal and
   changes nothing (limit 6). (4) The hooks guide states that an
   extension-owned `/mcp` runs `mcp_servers_change` without `--no-mcp`.
+- *Review round 3 (`gpt-6.2-sol` high, from round 2's recorded baseline):
+  1 Warning (documentation), accepted.* The hooks guide and the changelog
+  described the transition's reset of the registrations as unconditional;
+  both now name its scope (an `mcp_servers_change` handler bound; limit
+  8). No behaviour finding, so no further round.
 
 *DE44h blockers after DE44zc:*
 

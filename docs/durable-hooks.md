@@ -467,11 +467,14 @@ answer the same refusal as their error and change nothing (the session
 keeps its model). Should a session still meet such a model, the next prompt
 that starts a run refuses before its admission and before any hook runs.
 
-**Transitions.** A new, switched, forked or cloned session fires
-`session_shutdown`, forgets what the outgoing session's handlers and
-commands registered (with its changes not yet fired), fires
-`session_start` and then the changes its handlers made, as the ordinary
-replacement loads the extensions again.
+**Transitions.** With an `mcp_servers_change` handler bound, a new,
+switched, forked or cloned session fires `session_shutdown`, forgets what
+the outgoing session's handlers and commands registered (with its changes
+not yet fired), fires `session_start` and then the changes its handlers
+made, as the ordinary replacement loads the extensions again. Without such
+a handler the registrations are kept across the transition, as before
+DE44zc (`get_mcp_servers()` in the replacement's `session_start` still
+lists the outgoing session's).
 
 **Differences, documented.**
 

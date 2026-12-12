@@ -201,9 +201,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   write beside the built-in MCP (pass `--no-mcp`; an extension that owns
   `/mcp` leaves none), `before_agent_start` also with a model that takes
   mid-conversation system messages (RPC `set_model` and `cycle_model` to
-  such a model answer the refusal and change nothing). A transition
-  forgets what the outgoing session registered, as the ordinary
-  replacement loads the extensions again. Only
+  such a model answer the refusal and change nothing). With an
+  `mcp_servers_change` handler bound, a transition forgets what the
+  outgoing session registered, as the ordinary replacement loads the
+  extensions again. Only
   `before_provider_request` and `before_provider_headers` still refuse
   on every route; extension messages still drop with a notice.
 - Tools that present the loadout and code mode `only` on the ordinary
