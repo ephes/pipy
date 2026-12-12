@@ -204,6 +204,7 @@ class DurableLineSession(DurableTerminalSession):
     next line when the turn ended), Ctrl+C aborts."""
 
     _LIVE_ROUNDS = False
+    _MCP = True
 
     def __init__(
         self,
@@ -215,7 +216,10 @@ class DurableLineSession(DurableTerminalSession):
     ) -> None:
         self._error = error
         self._line_renderer = _CommittedLineRenderer(
-            output_stream=output, error_stream=error, cwd=binding.workspace
+            output_stream=output,
+            error_stream=error,
+            cwd=binding.workspace,
+            tool_renderers=binding.renderers,
         )
         lines = _StreamLines(error)
         self._lines = lines

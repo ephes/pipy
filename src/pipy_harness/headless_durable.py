@@ -384,10 +384,17 @@ def _open(
     settings, pending = trusted
     catalog = cli_catalog(args, settings, workspace, _NEXT, preloaded=pending)
     try:
+        # DE44za: the start refuses an extension provider's model first.
+        start = start_composer(args, workspace, settings)(catalog, profile)
         # DE44z: ``session_start`` before the prompt's command and hooks.
         catalog.start()
-        start = start_composer(args, workspace, settings)(catalog, profile)
-        text = start.expander(_NEXT, _stderr_line)(prompt)
+        # DE44za: ``/mcp``'s status and usage as in the ordinary prompt
+        # mode, whose notices are dropped (no UI).
+        text = start.expander(
+            _NEXT,
+            _stderr_line,
+            mcp=lambda line: catalog.run_mcp(line, lambda _kind, _text: None),
+        )(prompt)
     except BaseException:
         catalog.close()
         raise

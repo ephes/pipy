@@ -333,7 +333,9 @@ outboxes (`send_user_message`/`send_message`) after a command or the
 `input` hooks are dropped with one notice (`…: N queued message(s)
 dropped`), whoever queued them (RPC runs commands concurrently, so a
 message is not attributed). `/mcp` is
-not an activated extension's command and still refuses `commands`.
+not an activated extension's command; since DE44za print, JSON and line
+mode run it ([`/mcp`](#mcp-de44za)), the editor, RPC and the SDK still
+refuse `commands`.
 RPC runs `input` hooks on
 its command reader: a slow hook delays the commands sent after it, an
 `abort` included.
@@ -404,6 +406,64 @@ commit (a crash before it asks again, Pi durable's rule).
   provider profile without an extension seam. `mcp_servers_change` means
   the extension connects MCP servers itself, which the bound catalog
   cannot take at a run boundary.
+
+## Extension renderers, providers and messages (DE44za)
+
+[Work order](specs/2026-12-09-durable-de44-slices.md)
+
+**Renderers.** The durable terminal (the editor and its line mode) draws
+the calls of extension and MCP tools with the renderers the ordinary
+session draws stored calls with (its published lookup,
+`published_tool_renderer_lookup`): every activated extension's tools with
+their own `render_call`/`render_result`, the resolvers extensions
+registered with `register_tool_renderer` (in load order, each able to
+defer to the next) and the MCP tools' titles. They draw committed rows
+only, so nothing they do is stored or replayed; a reopened store's history
+is drawn with them too. Code: `OrdinaryCatalog.tool_renderers`.
+
+**Providers.** A provider an activated extension registers hides the
+built-in rows of the same name (case-insensitive) in the ordinary catalog
+(`ProviderCatalogState`), so the ordinary session sends that provider's
+models to the extension's `ProviderPort`. A durable generation builds its
+provider from a stored checkpoint of a built-in wire family and cannot run
+an extension's factory, so a route whose model is of such a provider
+refuses `extension_providers` by name before any store write (print and
+JSON before `session_start`; the terminal, RPC and the SDK at the start),
+instead of sending the model to the built-in wire. RPC `set_model` to such
+a provider answers `unknown provider/model` and `cycle_model` skips it. A
+provider of another name changes nothing a durable route sends; one the
+extension unregisters again hides nothing. A model only the extension's
+provider has (no built-in row of that provider and model) refuses
+`provider` instead: the startup resolves the model before the extensions
+bind, so it still refuses by name before any store write.
+
+**Messages.** Not bound (DE44za limit): `send_user_message` and
+`send_message` still drop with one notice after a command or the `input`
+hooks (DE44v). The ordinary delivery appends a custom message entry to the
+session tree, which the next requests carry as user context (or queues the
+text as a prompt, steer or follow-up), and draws it with the extension's
+message renderer; a durable store has no record kind for a custom message
+and the generation no conversion of one, so the message renderers and
+entry renderers have nothing to draw either.
+
+### `/mcp` (DE44za)
+
+The ordinary `/mcp` (`McpCommand`) runs over the durable host's MCP
+manager where the ordinary session runs it without a UI and the durable
+route can match what follows:
+
+| Route | `/mcp` | Why |
+| --- | --- | --- |
+| print, JSON | the status and the usage, notices dropped, no run; `login`, `logout` and `reconnect` refuse `commands` before any store write | the ordinary prompt mode has no UI (its notices are dropped); a changing form would sign out or reconnect before the store opens and validates, so a later refusal of the same command could leave the server changed where the ordinary session would not have run it |
+| line mode | the status and the usage, as local notices on stderr (also an initial positional `/mcp`), after a prompt template or command of the name | the ordinary line mode shows them the same way; `login`, `logout` and `reconnect` change a server's tools in the running lifetime, which the bound catalog takes only at the next open (DE44p), so they refuse with the terminal's notice |
+| editor | refused (`commands`, the notice) | the ordinary `/mcp` opens the manager view, whose actions change servers |
+| RPC | refused (`commands`) | the ordinary notices are `extension_ui_request` records; the durable RPC writes extension notices to stderr (DE44v) |
+| SDK | refused (`commands`) when MCP is on | the product session has no notice sink for them |
+
+The line mode does not echo a typed command line on a non-terminal stdin
+(DE44w): the status starts on the input prompt's line. The terminal's
+renderer lookup takes the MCP titles of every tool the servers published,
+also one `--exclude-tools` drops, as the ordinary `mcp_tool_labels`.
 
 ## Trust
 

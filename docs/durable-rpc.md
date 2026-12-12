@@ -75,6 +75,7 @@ write, with the supported next action:
 | `codemode` | `codemode.mode: "only"` with code mode selected or activated (durable code mode is installed otherwise, DE38c1), or an extension's code-mode tools the built-in `tool_search` could load (the message names them) |
 | `reaching_tools` | an extension tool that presents other tools (`prepare_loadout`); one with `reaches_tools` runs since DE44y |
 | `extension_hooks` | an activated extension registers `before_agent_start`, `before_provider_request`, `before_provider_headers` or `mcp_servers_change` hooks (every other event runs: [DE44v](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v), [DE44z](durable-hooks.md#the-other-events-de44z)) |
+| `extension_providers` | an activated extension registers the provider of the startup model (the ordinary catalog has the extension's models in place of its built-in rows, DE44za); `set_model` to such a provider answers `unknown provider/model` and `cycle_model` skips it |
 | `provider` | neither `--native-provider`/`--native-model` nor the `defaultProvider`/`defaultModel` settings name a catalog model, or they name the fake provider |
 | `thinking` | an invalid `--thinking` level |
 

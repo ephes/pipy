@@ -79,6 +79,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.session_builtins import CodemodeOptions
     from pipy_harness.native.settings import SettingsManager
     from pipy_harness.native.tool_capabilities import ToolFilterOptions
+    from pipy_harness.native.tool_renderer_lookup import ToolRendererLookup
     from pipy_harness.native.tools.base import ToolPort
     from pipy_harness.ordinary_events import Observe
     from pipy_harness.ordinary_hooks import OrdinaryHooks
@@ -104,6 +105,8 @@ class OrdinaryCatalog:
     host: HostAgent = field(default_factory=HostAgent)
     declared: dict[str, ToolPort] = field(default_factory=dict)
     settings: SettingsManager | None = None
+    # The refusals' next action (``bind_catalog``'s ``suffix``).
+    suffix: str = ""
 
     @property
     def agent(self) -> AgentSource | None:
@@ -137,8 +140,105 @@ class OrdinaryCatalog:
             return None
         return hooks.events.observe
 
+    def tool_renderers(self) -> ToolRendererLookup | None:
+        """What draws the stored calls of the bound tools on the durable
+        terminal and its line mode (DE44za), as the ordinary session draws
+        stored calls (``published_tool_renderer_lookup``): every extension
+        tool, with or without renderers, the resolvers extensions
+        registered and the MCP tools' titles. ``None`` without extensions."""
+        from pipy_harness.native.tool_renderer_lookup import ToolRendererLookup
+
+        runtime = self.host._runtime
+        if runtime is None:
+            return None
+        return ToolRendererLookup(
+            tools={r.tool.name: r.tool for r in runtime.tools},
+            # Every tool the servers published, also one the selection
+            # leaves out (a stored call to it keeps its title).
+            mcp_labels=dict(self.host.mcp_labels),
+            resolvers=runtime.tool_renderers,
+        )
+
+    def hidden_providers(self) -> frozenset[str]:
+        """The providers (lower case) an activated extension registers: the
+        ordinary catalog shows the extension's models in place of the
+        built-in rows of the same name (``ProviderCatalogState``), and a
+        durable generation cannot run an extension's provider (DE44za)."""
+        from pipy_harness.native.catalog_state import (
+            _derive_extension_provider_overlay_maps,
+        )
+
+        runtime = self.host._runtime
+        if runtime is None:
+            return frozenset()
+        shown, _ = _derive_extension_provider_overlay_maps(
+            runtime.providers, runtime.unregistered_providers
+        )
+        return frozenset(shown)
+
+    def refuse_provider(self, provider: str) -> None:
+        """Refuse a route whose model is of a provider an extension
+        registers (DE44za): the ordinary session would send its requests to
+        the extension's provider, the durable one to the built-in wire."""
+        if provider.lower() in self.hidden_providers():
+            raise _refuse(
+                "extension_providers",
+                "pass -ne or disable the extension that registers the "
+                f"provider {provider!r}, or choose a model of another provider "
+                "(the ordinary session sends this model's requests to the "
+                "extension's provider, which a durable session cannot run)",
+                self.suffix,
+            )
+
+    def run_mcp(self, text: str, notify: Callable[[str, str], None]) -> bool:
+        """Run ``text`` (``/mcp`` and its arguments) as the ordinary
+        ``/mcp`` of a session without a UI (DE44za): no manager view, no
+        browser, nothing to choose from (``McpCommand``), notices to
+        ``notify``. Only the forms that change nothing (the status and the
+        usage): ``login``, ``logout`` and ``reconnect`` change a server or
+        its credentials, which a route would do before its store opened
+        (print, JSON) or in a lifetime whose catalog does not take the
+        change (line mode, DE44p). Whether it ran: ``False`` for another
+        text, a changing form or without the built-in MCP (the ordinary
+        session has no ``/mcp`` then)."""
+        from pipy_harness.native.mcp.commands import McpCommand
+
+        if not self.runs_mcp(text):
+            return False
+        manager, home = self.host._manager, self.host._mcp_home
+        assert manager is not None and home is not None
+        McpCommand(
+            manager,
+            config_home=home,
+            notify=notify,
+            select=lambda _title, _options: None,
+            # Only a reconnect or a sign-in asks for it; neither runs here.
+            ensure_discovery=lambda: None,
+        ).run(text.partition(" ")[2])
+        return True
+
+    def runs_mcp(self, text: str) -> bool:
+        """Whether :meth:`run_mcp` runs ``text``."""
+        name, _, args = text.partition(" ")
+        return (
+            name == "/mcp"
+            and self.host._manager is not None
+            and self.host._mcp_home is not None
+            and not mcp_changes_servers(args)
+        )
+
     def close(self) -> None:
         self.host.close()
+
+
+def mcp_changes_servers(args: str) -> bool:
+    """Whether ``/mcp <args>`` is a form that changes a server
+    (``McpCommand.run``: one of its actions with at most a server name);
+    every other form shows the status or the usage."""
+    from pipy_harness.native.mcp.commands import _ACTIONS
+
+    words = args.split()
+    return bool(words) and len(words) <= 2 and words[0] in _ACTIONS
 
 
 def _refuse(capability: str, action: str, suffix: str) -> Exception:
@@ -260,7 +360,7 @@ def bind_catalog(
 
             ports.setdefault(CODEMODE, CodemodeTool())
         full = builtins is None and tools.keys() == registrations.keys()
-        return OrdinaryCatalog(None if full else tools, host, ports)
+        return OrdinaryCatalog(None if full else tools, host, ports, suffix=suffix)
     except BaseException:
         host.close()
         raise

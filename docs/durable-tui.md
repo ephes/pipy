@@ -25,7 +25,10 @@ The transcript is drawn only from committed facts. The store's completed
 view and each later committed snapshot go through the committed event
 projection, the ordinary reducer and the ordinary TUI renderer, so rows look
 as in the normal TUI and each committed row appears once, also after a
-reopen. A prompt appears when its admission has committed, not when it is
+reopen. Extension and MCP tools' calls are drawn with the renderers the
+ordinary session draws stored calls with (the tools' own renderers, the
+resolvers extensions registered, the MCP tools' titles; DE44za), in the
+editor and in line mode. A prompt appears when its admission has committed, not when it is
 typed. Tool calls are drawn as stored (no edit preview from today's files),
 and a failed run shows its cause once.
 
@@ -277,7 +280,7 @@ extension's code-mode tools `tool_search` could load, an
 extension tool that presents other tools (`reaching_tools`,
 `prepare_loadout`; MCP resource tools, an extension tool with
 `reaches_tools` and a deferred tool the selection names are bound since
-DE44y), an extension that registers `before_agent_start`, `before_provider_request`, `before_provider_headers` or `mcp_servers_change` hooks (`extension_hooks`; every other event runs, [DE44v](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v), [DE44z](durable-hooks.md#the-other-events-de44z)), and a positional prompt that is a `!` line, a
+DE44y), an extension that registers `before_agent_start`, `before_provider_request`, `before_provider_headers` or `mcp_servers_change` hooks (`extension_hooks`; every other event runs, [DE44v](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v), [DE44z](durable-hooks.md#the-other-events-de44z)), an extension that registers the model's provider (`extension_providers`, DE44za), and a positional prompt that is a `!` line, a
 `/name` no extension command, skill or prompt template claims (after
 leading spaces, as a typed line). A typed or positional extension command
 runs after the terminal's own commands and sends nothing; a typed prompt,
@@ -367,7 +370,7 @@ ordinary input separator. What commits is printed by the ordinary
 line-mode renderer: the prompt, tool calls with their results and errors
 on stderr, answers on stdout. The session is the one the editor drives:
 the same store, binding, settings, file references, extension commands
-and `input` hooks (DE44v), skill and template commands, `/compact`, `/tree`, `/fork <entry-id>`, `/clone`, `/new`,
+and `input` hooks (DE44v), `/mcp`'s status (DE44za; the editor refuses it, as the ordinary `/mcp` there is the manager view), skill and template commands, `/compact`, `/tree`, `/fork <entry-id>`, `/clone`, `/new`,
 `/name`, `/resume <store-path>`, refusals and notices; a reopened store
 resumes its unfinished run once and prints it. Ctrl+C while a run or
 `/compact` executes aborts it through the product (`Operation aborted`,

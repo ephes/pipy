@@ -238,6 +238,29 @@ entries oldest-first, and a version bump shows the new entries at startup.
   waiting message is dropped with one notice (`…: N queued message(s)
   dropped`). See
   `docs/durable-hooks.md#ordinary-extension-hooks-and-commands-de44v`.
+- Extension renderers and providers on the ordinary durable routes
+  (DE44za): under `PIPY_DURABLE_DEFAULT=1` the durable terminal and its
+  line mode draw extension and MCP tools' calls with the renderers the
+  ordinary session uses for stored calls (the tools' own renderers, the
+  `register_tool_renderer` resolvers, the MCP tools' titles), also for a
+  reopened store's history. A model whose provider an activated extension
+  registers (the ordinary catalog has the extension's models in place of
+  the built-in rows) now refuses `extension_providers` by name before any
+  store write on print, JSON, RPC, the terminal and the SDK instead of
+  being sent to the built-in provider (a model with no built-in row at all
+  refuses `provider`, as before); RPC `set_model` to such a provider
+  answers `unknown provider/model`. Messages an extension queues are still
+  dropped with a notice. `/mcp` runs as in the ordinary session where it
+  has no UI: print and JSON run the status and the usage (notices dropped,
+  no run follows), line mode shows them (also for an initial `/mcp`; a
+  prompt template or command named `mcp` still comes first); `login`,
+  `logout` and `reconnect`, the editor, RPC and the SDK still refuse
+  `commands`. The terminal keeps the title of an MCP tool the selection
+  excludes. `before_agent_start`,
+  `before_provider_request`, `before_provider_headers` and
+  `mcp_servers_change` hooks still refuse `extension_hooks` (the reasons
+  are in the work order). See
+  `docs/durable-hooks.md#extension-renderers-providers-and-messages-de44za`.
 - The other extension events on the ordinary durable routes (DE44z):
   under `PIPY_DURABLE_DEFAULT=1` print, JSON, RPC, the SDK and the
   terminal (also line mode) run `session_start` and `session_shutdown`
