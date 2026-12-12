@@ -338,15 +338,19 @@ entries oldest-first, and a version bump shows the new entries at startup.
   before, they answered `unsupported`. The user message stores them as Pi
   does (`content: [text, ...images]`, a queued input in its inbox item;
   canonical codec version 6, only for a message with images), events and
-  `get_messages` show them, and the provider receives them as the ordinary
-  loop sends an `@image:` turn: as the attachments of the turn's first
-  request, so a recovered or retried request sends the same images and a
-  tool round, a later turn or the prompt after a failed or aborted run
-  sends none. The ordinary image limits refuse
+  `get_messages` show them, and the provider receives them as Pi sends
+  them (DE44o): after the message's text in every request whose history
+  holds it (a tool round's, a later turn's, the next run's after a failed
+  or aborted one), on every provider wire (Anthropic and Bedrock, OpenAI
+  Responses and Codex, Google and Vertex, Chat Completions), with Pi's
+  `(image omitted: model does not support images)` line for a model
+  without image input; a recovered or retried request sends the same
+  images. The ordinary image limits refuse
   before admission (`images: unsupported_or_non_image_type`,
   `images: oversized_image`, `images: attachment_budget_exhausted`;
-  malformed blocks `invalid_request`); `images.blockImages` sends the
-  placeholder line instead. A store holding one refuses reverse migration
+  malformed blocks `invalid_request`), per input; as Pi, a request has no
+  image budget of its own. `images.blockImages` sends the placeholder line
+  instead. A store holding one refuses reverse migration
   (the native session file keeps the text only). The ordinary non-durable
   `--mode rpc` still ignores `images`.
 - Extension and MCP tools on the ordinary durable routes (DE44l): under

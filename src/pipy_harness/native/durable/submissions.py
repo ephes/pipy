@@ -289,23 +289,6 @@ async def active_run(tx: AsyncTx, cid: int, generation: int) -> Any:
     return run
 
 
-async def run_input_entries(tx: AsyncTx, cid: int, task_id: int) -> frozenset[int]:
-    """The entries of the inputs placed in generation ``task_id``'s run, a
-    retry's the retried run's (DE44n); none without a run."""
-    link = await retry_link(tx, cid, task_id)
-    key = str(task_id if link is None else link["runId"])
-    if not doc_stored(tx, RUN, cid, key):
-        return frozenset()
-    run = await tx.doc(RUN, conversation_id=cid, key=key, seed=None)
-    found = set[int]()
-    for sid in run["inputs"]:
-        record = await tx.submission(sid)
-        entry = None if record is None else record.to_tree().get("entry")
-        if type(entry) is int:
-            found.add(entry)
-    return frozenset(found)
-
-
 async def end_run(
     tx: AsyncTx,
     cid: int,

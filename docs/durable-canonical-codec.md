@@ -345,7 +345,8 @@ lossless version.
 ## V6 user message images
 
 `AgentUserMessage.images` is the image blocks of Pi's user `content: [text,
-...images]` (DE44n, a durable RPC input with `images`). V6 adds it to the
+...images]` (DE44n, a durable RPC input with `images`; every request
+whose history holds the message sends them, DE44o). V6 adds it to the
 user message schema as a list of `ImageContent` present only when the
 message has an image; a stored empty list is refused. A message with
 images, or any value holding one (a frozen request, an entry), requires

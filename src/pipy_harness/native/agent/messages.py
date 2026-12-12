@@ -65,9 +65,9 @@ class AgentUserMessage:
     """One user message retained by the reusable agent loop.
 
     ``images`` are Pi's image blocks after the text (``content: [text,
-    ...images]``); only a durable RPC input carries them (DE44n). The
-    provider receives them as the first request's attachments of their
-    turn, as the ordinary loop sends a turn's images.
+    ...images]``); only a durable RPC input carries them (DE44n). As Pi,
+    every request whose history holds the message sends them after its text
+    (DE44o), unless images are blocked or the model takes none.
     """
 
     content: ProductContent
@@ -520,21 +520,28 @@ NON_VISION_TOOL_IMAGE_PLACEHOLDER = (
 )
 """Pi ``transform-messages.ts``: what a model without image input is sent."""
 
+NON_VISION_USER_IMAGE_PLACEHOLDER = "(image omitted: model does not support images)"
+"""Pi ``transform-messages.ts``: a user message's images for such a model."""
 
-def without_tool_result_images(
+
+def without_unsupported_images(
     messages: Sequence[AgentMessage],
 ) -> tuple[AgentMessage, ...]:
     """History for a model that takes no images (Pi ``downgradeUnsupportedImages``).
 
     In every tool result each run of images becomes one placeholder text
-    block, so the result is text only. The stored history is not changed:
-    a model that takes images gets them again.
+    block, so the result is text only; a user message's images (DE44o)
+    become one line :data:`NON_VISION_USER_IMAGE_PLACEHOLDER` after its
+    text. The stored history is not changed: a model that takes images gets
+    them again.
     """
 
     downgraded = tuple(
         _without_images(message)
         if isinstance(message, AgentToolResultMessage)
         and tool_result_images(message.blocks)
+        else _user_images_replaced(message, NON_VISION_USER_IMAGE_PLACEHOLDER)
+        if isinstance(message, AgentUserMessage) and message.images
         else message
         for message in messages
     )
@@ -573,16 +580,15 @@ def without_blocked_images(
     In every tool result each image becomes the text
     :data:`BLOCKED_IMAGE_PLACEHOLDER`, and of consecutive text blocks with
     that text only the first is kept (also a text the tool wrote). A user
-    message's image blocks (DE44n) are left out: its turn's attachments
-    carry them, and their placeholder line is the turn's
-    (:func:`with_user_images_blocked`). The stored history is not changed.
+    message's images (DE44o) become one line of that text after its own.
+    The stored history is not changed.
     """
 
     blocked = tuple(
         _with_images_blocked(message)
         if isinstance(message, AgentToolResultMessage)
         and tool_result_images(message.blocks)
-        else replace(message, images=())
+        else _user_images_replaced(message, BLOCKED_IMAGE_PLACEHOLDER)
         if isinstance(message, AgentUserMessage) and message.images
         else message
         for message in messages
@@ -623,12 +629,25 @@ def with_user_images_blocked(
     return tuple(messages), _with_placeholder_line(user_prompt, None)
 
 
-def _with_placeholder_line(text: str, limit: int | None) -> str:
-    joined = (
-        f"{text}\n{BLOCKED_IMAGE_PLACEHOLDER}" if text else BLOCKED_IMAGE_PLACEHOLDER
-    )
+def _with_placeholder_line(
+    text: str, limit: int | None, placeholder: str = BLOCKED_IMAGE_PLACEHOLDER
+) -> str:
+    joined = f"{text}\n{placeholder}" if text else placeholder
     # A placeholder may take the text past the cap a user message has.
     return joined if limit is None else joined[:limit]
+
+
+def _user_images_replaced(
+    message: AgentUserMessage, placeholder: str
+) -> AgentUserMessage:
+    """``message`` with its images as one ``placeholder`` line: Pi replaces
+    each image block and keeps one of consecutive placeholders, and a user
+    message's images follow its text. Joined into the text as pipy's tool
+    results are."""
+    text = _with_placeholder_line(
+        message.content.value, message.CONTENT_MAX_LENGTH, placeholder
+    )
+    return replace(message, content=ProductContent(text), images=())
 
 
 def _with_images_blocked(message: AgentToolResultMessage) -> AgentToolResultMessage:

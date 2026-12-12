@@ -170,7 +170,14 @@ def envelope_to_content(
     """
 
     if isinstance(envelope, AgentUserMessage):
-        return {"role": "user", "parts": [{"text": envelope.content.value}]}
+        # Pi ``google-shared.ts``: the images follow the text.
+        return {
+            "role": "user",
+            "parts": [
+                {"text": envelope.content.value},
+                *_image_parts(envelope.images),
+            ],
+        }
     if isinstance(envelope, AgentAssistantMessage):
         parts = _model_parts(envelope, target)
         if not parts:

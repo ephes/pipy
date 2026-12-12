@@ -2032,7 +2032,7 @@
     },
     {
       "path": "src/pipy_harness/native/agent/messages.py",
-      "current_sha256": "ad6fc9194b2dd29c6160501aa175beb40f63661287eed480dac8c5b3fda93353",
+      "current_sha256": "adfecb22f8ae963c82637190c78e3546cd16afddad646f2379724030cdb8dd0c",
       "disposition": "AgentToolResultMessage owns generic details and one optional validated finite nested evidence field."
     },
     {
@@ -2077,7 +2077,7 @@
     },
     {
       "path": "src/pipy_harness/native/durable/generation.py",
-      "current_sha256": "97f906931bc631fa947673692d71d995f8e10b01e25f6b148d11b3b94c1ea483",
+      "current_sha256": "7f63b353fb7d462eea662b4d0ace8f773680cf85fc2390ea03090259aeb527cd",
       "disposition": "Existing synthetic unavailable result has explicit mapping details; no change needed.; release1.4 explicit required checkpoint policy declaration, existing details ABI unchanged"
     },
     {

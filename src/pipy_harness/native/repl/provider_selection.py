@@ -41,7 +41,7 @@ from pipy_harness.native.agent.history import (
 )
 from pipy_harness.native.agent.messages import (
     without_blocked_images,
-    without_tool_result_images,
+    without_unsupported_images,
 )
 from pipy_harness.native.agent.provider_retry import ProviderManagedRetryPolicy
 from pipy_harness.native.agent.provider_turn import (
@@ -1391,7 +1391,7 @@ class ProviderMutationEffects:
             messages = without_blocked_images(messages)
         if self.model_takes_images(binding):
             return messages
-        return without_tool_result_images(messages)
+        return without_unsupported_images(messages)
 
     def apply_compaction(self, trigger: str) -> CodingCompactionOutcome:
         """Settle manual input: this command has no later canonical settlement.

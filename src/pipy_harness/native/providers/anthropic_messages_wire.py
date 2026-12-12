@@ -300,10 +300,26 @@ def envelope_to_message(
     """Translate one ``AgentMessage`` into one Anthropic-shape message dict."""
 
     if isinstance(envelope, AgentUserMessage):
-        return {
-            "role": "user",
-            "content": [{"type": "text", "text": envelope.content.value}],
-        }
+        text = envelope.content.value
+        # Pi: the images follow the text; with images a blank text is left
+        # out, as Pi drops a user message's whitespace-only text blocks.
+        blocks: list[dict[str, object]] = (
+            [{"type": "text", "text": text}]
+            if text.strip() or not envelope.images
+            else []
+        )
+        blocks.extend(
+            {
+                "type": "image",
+                "source": {
+                    "type": "base64",
+                    "media_type": image.mime_type,
+                    "data": image.data,
+                },
+            }
+            for image in envelope.images
+        )
+        return {"role": "user", "content": blocks}
     if isinstance(envelope, AgentAssistantMessage):
         content: list[dict[str, object]] = []
         for block in transform_assistant_blocks(envelope, target):

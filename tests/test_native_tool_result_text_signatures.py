@@ -124,9 +124,9 @@ def test_image_rewrites_leave_a_signed_text_only_result_alone():
     image input or with images blocked; the caller's tuple is kept."""
     from pipy_harness.native.agent.messages import (
         without_blocked_images,
-        without_tool_result_images,
+        without_unsupported_images,
     )
 
     history = (_signed(SIGNED),)
-    assert without_tool_result_images(history) is history
+    assert without_unsupported_images(history) is history
     assert without_blocked_images(history) is history

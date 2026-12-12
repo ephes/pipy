@@ -24,7 +24,7 @@ from pipy_harness.native.agent import (
 from pipy_harness.native.agent.content import ImageContent, TextContent
 from pipy_harness.native.agent.messages import (
     NON_VISION_TOOL_IMAGE_PLACEHOLDER,
-    without_tool_result_images,
+    without_unsupported_images,
 )
 from pipy_harness.native.http import ProviderHTTPError
 from pipy_harness.native.models import ProviderRequest, ProviderSystemMessage
@@ -251,7 +251,7 @@ def test_chat_completions_keeps_a_later_system_message_out_of_a_run_of_results()
 def test_a_model_without_image_input_gets_a_placeholder_per_run_of_images() -> None:
     two_in_a_row = _result("call-4", IMAGE, PHOTO, TextContent("after"), IMAGE)
     history = _request(MIXED, two_in_a_row, PLAIN).messages
-    downgraded = without_tool_result_images(history)
+    downgraded = without_unsupported_images(history)
     assert downgraded[:2] == history[:2]
     assert downgraded[-1] is history[-1]
     texts = [message.content.value for message in downgraded[2:4]]
@@ -269,7 +269,7 @@ def test_a_model_without_image_input_gets_a_placeholder_per_run_of_images() -> N
         assert message.blocks == ()
     # Nothing to drop keeps the caller's tuple; the stored history is untouched.
     plain_history = _request(PLAIN).messages
-    assert without_tool_result_images(plain_history) is plain_history
+    assert without_unsupported_images(plain_history) is plain_history
     assert history[2] is MIXED and MIXED.blocks
 
 
@@ -281,7 +281,7 @@ def test_a_downgraded_request_carries_no_image_in_any_family() -> None:
         provider_name="provider",
         model_id="model",
         cwd=Path("/unused"),
-        messages=without_tool_result_images(request.messages),
+        messages=without_unsupported_images(request.messages),
     )
     wires: list[Any] = [
         messages_payload(downgraded, parse_error_class=ProviderHTTPError),
@@ -306,7 +306,7 @@ def test_copilot_requests_with_a_tool_result_image_are_vision_requests() -> None
         provider_name="provider",
         model_id="model",
         cwd=Path("/unused"),
-        messages=without_tool_result_images(_request(MIXED).messages),
+        messages=without_unsupported_images(_request(MIXED).messages),
     )
     assert "Copilot-Vision-Request" not in copilot_dynamic_headers(
         downgraded, images_sent=False

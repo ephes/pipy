@@ -138,17 +138,19 @@ resend is answered with its submission). An empty list is no image.
 The user message stores the images after its text, as Pi does: events and
 `get_messages` show `content: [{"type": "text", ...}, {"type": "image",
 "data", "mimeType"}, ...]`, and a queued input keeps them in its inbox
-item. The provider receives them as the ordinary loop sends an `@image:`
-turn: as the attachments of the turn's first request, riding on its
-latest user message; a tool round and a later turn send none (also after
-a failed run), and the images of several inputs that start one run (a
-steer and a follow-up placed at one boundary) all ride the latest one, in
-order, up to the per-turn budget of 4 images and 16 MiB. A request is
-derived from the stored context, so a recovered or retried request sends
-the same images once. With `images.blockImages` the request carries the
-placeholder line instead; the stored message keeps its images. Inspection
-and report lines carry no image data. A store holding such a message
-refuses reverse migration (the native session file keeps the text only).
+item. The provider receives them as Pi sends them (DE44o): the message
+carries its own images after its text in every request whose history
+holds it (a tool round's, a later turn's, the next run's after a failed
+or aborted one), on every provider wire (Anthropic and Bedrock, OpenAI
+Responses, Google, Chat Completions). As in Pi there is no per-request
+image budget; the limits above apply per input. A request is derived from
+the stored context, so a recovered or retried request sends the same
+images. With `images.blockImages` each such message carries the line
+`Image reading is disabled.` instead, and a model whose catalog row has no
+`image` input gets `(image omitted: model does not support images)`; the
+stored message keeps its images. Inspection and report lines carry no
+image data. A store holding such a message refuses reverse migration (the
+native session file keeps the text only).
 
 ## Protocol
 

@@ -1,14 +1,14 @@
-"""DE44n: image attachments on the ordinary durable RPC route.
+"""DE44n/DE44o: image attachments on the ordinary durable RPC route.
 
 A ``prompt``, ``steer`` or ``follow_up`` with ``images`` is admitted and its
 user message stores them as Pi does (``content: [text, ...images]``, Pi
 durable's ``UserInput``; a queued input keeps them in its inbox item). The
-provider receives them as the ordinary loop sends a turn's images: as the
-request's attachments on the first request of their turn, riding on the
-latest user message; a tool round or a later turn sends none. Recovery
-re-prepares from the stored message, so a kill between admission and the
-provider call sends them once. The ordinary image limits refuse before
-admission. Memory, SQLite and a reopened SQLite store.
+provider receives them as Pi sends them (DE44o): each user message carries
+its own images after its text in every request's history, a tool round's
+and a later turn's too. Recovery re-prepares from the stored message, so a
+kill between admission and the provider call sends them in one request. The
+ordinary image limits refuse before admission. Memory, SQLite and a
+reopened SQLite store.
 """
 
 from __future__ import annotations
@@ -37,7 +37,10 @@ from test_ordinary_rpc import (  # noqa: F401 - fixture
 )
 
 from pipy_harness import cli, durable_cli, headless_durable, rpc_durable
-from pipy_harness.native.agent.messages import BLOCKED_IMAGE_PLACEHOLDER
+from pipy_harness.native.agent.messages import (
+    BLOCKED_IMAGE_PLACEHOLDER,
+    NON_VISION_USER_IMAGE_PLACEHOLDER,
+)
 from pipy_harness.native.catalog import NativeModelSpec
 from pipy_harness.native.durable import sqlite
 from pipy_harness.native.http import JsonResponse
@@ -115,9 +118,11 @@ class VisionWire:
         )
 
 
-def vision_profile(root: Path, wire, **options) -> DurableProviderProfile:
+def vision_profile(
+    root: Path, wire, spec: NativeModelSpec = VISION, **options
+) -> DurableProviderProfile:
     return DurableProviderProfile(
-        VISION,
+        spec,
         auth_path=root / "auth.json",
         env={},
         runtime_api_key="fixture-key",
@@ -161,6 +166,26 @@ def user_messages(messages: list[dict]) -> list:
     return [m["content"] for m in messages if m["role"] == "user"]
 
 
+def sent_users(body: dict) -> list:
+    """Each user message of a request, its blocks without cache markers."""
+    return [
+        [_part(part) for part in message["content"]]
+        for message in body["messages"]
+        if message["role"] == "user"
+    ]
+
+
+def text(value: str) -> dict:
+    return {"type": "text", "text": value}
+
+
+SENT_FIRST = [
+    text("look"),
+    sent_image(PNG, "image/png"),
+    sent_image(JPEG, "image/jpeg"),
+]
+
+
 FIRST = [{"type": "text", "text": "look"}, image(PNG), image(JPEG, "image/jpeg")]
 
 
@@ -185,7 +210,7 @@ def test_a_prompt_with_images_is_stored_sent_and_replayed(tmp_path, monkeypatch,
             if e["type"] == "message_end" and e["message"]["role"] == "user"
         ]
         assert stored == FIRST
-        # A later turn sends no image.
+        # A later turn's history carries the earlier message with its images.
         assert ask(rpc, {"id": "q", "type": "prompt", "message": "again"})["success"]
         rpc.until(lambda r: r.get("type") == "agent_end")
         messages = ask(rpc, {"id": "m", "type": "get_messages"})["data"]["messages"]
@@ -194,13 +219,10 @@ def test_a_prompt_with_images_is_stored_sent_and_replayed(tmp_path, monkeypatch,
     finally:
         assert rpc.close() == 0
     first, second = wire.calls
-    # The ordinary adapter's attachments: after the text of the turn's message.
-    assert last_user(first) == [
-        {"type": "text", "text": "look"},
-        sent_image(PNG, "image/png"),
-        sent_image(JPEG, "image/jpeg"),
-    ]
-    assert sent_images(second) == []
+    # Pi's user content blocks: the images after the message's text.
+    assert sent_users(first) == [SENT_FIRST]
+    # As Pi: every later request's history keeps them (DE44o).
+    assert sent_users(second) == [SENT_FIRST, [text("again")]]
     if flags:
         return
     # A reopened store replays the same rows and runs nothing.
@@ -209,17 +231,20 @@ def test_a_prompt_with_images_is_stored_sent_and_replayed(tmp_path, monkeypatch,
     try:
         replay = again.until(ends(2))
         listed = ask(again, {"id": "m", "type": "get_messages"})["data"]["messages"]
+        assert len(wire.calls) == 2
+        # A turn on the reopened store sends the stored images again.
+        assert ask(again, {"id": "r", "type": "prompt", "message": "third"})["success"]
+        again.until(lambda r: r.get("type") == "agent_end")
     finally:
         assert again.close() == 0
     assert replay == keyed
     assert listed == messages
-    assert len(wire.calls) == 2
+    third = wire.calls[2]
+    assert sent_users(third) == [SENT_FIRST, [text("again")], [text("third")]]
 
 
 @pytest.mark.parametrize("flags", [(), ("--no-session",)])
-def test_a_tool_round_sends_the_images_only_with_the_first_request(
-    tmp_path, monkeypatch, flags
-):
+def test_a_tool_round_sends_the_images_again(tmp_path, monkeypatch, flags):
     monkeypatch.setenv(ENV, "1")
     wire = VisionWire(tool_first=True)
     use_vision(wire, tmp_path)
@@ -236,12 +261,10 @@ def test_a_tool_round_sends_the_images_only_with_the_first_request(
     finally:
         assert rpc.close() == 0
     first, second = wire.calls
-    assert sent_images(first) == [sent_image(PNG, "image/png")]
-    # As the ordinary loop: the tool round's request carries no attachment.
-    assert sent_images(second) == []
-    assert [_part(p) for p in second["messages"][0]["content"]] == [
-        {"type": "text", "text": "look"}
-    ]
+    assert sent_users(first) == [[text("look"), sent_image(PNG, "image/png")]]
+    # As Pi: the tool round's history keeps the user message's image (DE44o).
+    assert sent_users(second)[0] == [text("look"), sent_image(PNG, "image/png")]
+    assert sent_images(second) == [sent_image(PNG, "image/png")]
 
 
 @pytest.mark.parametrize("flags", [(), ("--no-session",)])
@@ -279,20 +302,14 @@ def test_steer_and_follow_up_keep_their_images(tmp_path, monkeypatch, flags):
         [{"type": "text", "text": "steered"}, image(PNG)],
         [{"type": "text", "text": "later"}, image(JPEG, "image/jpeg")],
     ]
-    # Both are placed at the final boundary and start one run (DE19b): the
-    # images of the messages that start a turn ride its latest user message,
-    # in order, as a turn's attachments do.
+    # Both are placed at the final boundary and start one run (DE19b); as
+    # Pi, each message carries its own images (DE44o).
     first, placed = wire.calls
     assert sent_images(first) == []
-    assert [m["role"] for m in placed["messages"]][-2:] == ["user", "user"]
-    assert last_user(placed) == [
-        {"type": "text", "text": "later"},
-        sent_image(PNG, "image/png"),
-        sent_image(JPEG, "image/jpeg"),
-    ]
-    assert sent_images(placed) == [
-        sent_image(PNG, "image/png"),
-        sent_image(JPEG, "image/jpeg"),
+    assert sent_users(placed) == [
+        [text("first")],
+        [text("steered"), sent_image(PNG, "image/png")],
+        [text("later"), sent_image(JPEG, "image/jpeg")],
     ]
 
 
@@ -317,11 +334,11 @@ def test_a_retried_request_sends_the_images_again(tmp_path, monkeypatch):
     assert sent_images(failed) == sent_images(retried) == [sent_image(PNG, "image/png")]
 
 
-def test_a_prompt_after_a_failed_image_run_sends_no_earlier_image(
+def test_a_prompt_after_a_failed_image_run_keeps_the_earlier_image(
     tmp_path, monkeypatch
 ):
-    """Review round 1: the failed answer is skipped on the wire, but the
-    images belong to the failed run's turn, not to the next prompt."""
+    """The failed answer is skipped on the wire; the failed run's user
+    message stays in the history with its image, as in Pi (DE44o)."""
     monkeypatch.setenv(ENV, "1")
     wire = VisionWire(fail_first=400)
     use_vision(wire, tmp_path)
@@ -340,14 +357,16 @@ def test_a_prompt_after_a_failed_image_run_sends_no_earlier_image(
     finally:
         assert rpc.close() == 0
     failed, again = wire.calls
-    assert sent_images(failed) == [sent_image(PNG, "image/png")]
-    assert sent_images(again) == []
-    assert last_user(again) == [{"type": "text", "text": "again"}]
+    assert sent_users(failed) == [[text("look"), sent_image(PNG, "image/png")]]
+    assert sent_users(again)[0] == [text("look"), sent_image(PNG, "image/png")]
+    assert last_user(again) == [text("again")]
 
 
-def test_a_prompt_after_an_aborted_image_run_sends_none(tmp_path, monkeypatch):
-    """Review round 3: an abort before the provider answers leaves no
-    answer entry; the next run's text-only prompt still sends no image."""
+def test_a_prompt_after_an_aborted_image_run_keeps_the_earlier_image(
+    tmp_path, monkeypatch
+):
+    """An abort before the provider answers leaves no answer entry; the
+    aborted run's user message keeps its image in the next history."""
     monkeypatch.setenv(ENV, "1")
     wire = VisionWire()
     use_vision(wire, tmp_path)
@@ -373,15 +392,17 @@ def test_a_prompt_after_an_aborted_image_run_sends_none(tmp_path, monkeypatch):
     # The aborted run left only its user message.
     assert [m["role"] for m in messages] == ["user", "user", "assistant"]
     aborted, again = wire.calls
-    assert sent_images(aborted) == [sent_image(PNG, "image/png")]
-    assert sent_images(again) == []
-    assert last_user(again) == [{"type": "text", "text": "again"}]
+    assert sent_users(aborted) == [[text("look"), sent_image(PNG, "image/png")]]
+    assert sent_users(again) == [
+        [text("look"), sent_image(PNG, "image/png")],
+        [text("again")],
+    ]
 
 
-def test_inputs_placed_together_keep_the_per_turn_budget(tmp_path, monkeypatch):
-    """Review round 1: a steer and a follow-up of four images each start one
-    run; as the ordinary loader skips references over the budget, the
-    request carries the first four."""
+def test_inputs_placed_together_each_send_all_their_images(tmp_path, monkeypatch):
+    """A steer and a follow-up of four images each start one run; each was
+    admitted within the per-input limits and, as Pi, the request has no
+    image budget of its own (DE44o)."""
     monkeypatch.setenv(ENV, "1")
     wire = VisionWire()
     use_vision(wire, tmp_path)
@@ -405,7 +426,10 @@ def test_inputs_placed_together_keep_the_per_turn_budget(tmp_path, monkeypatch):
         wire.release.set()
         assert rpc.close() == 0
     _first, placed = wire.calls
-    assert sent_images(placed) == [sent_image(PNG, "image/png")] * 4
+    assert sent_users(placed)[1:] == [
+        [text("steer"), *[sent_image(PNG, "image/png")] * 4],
+        [text("follow_up"), *[sent_image(JPEG, "image/jpeg")] * 4],
+    ]
 
 
 @pytest.mark.parametrize(
@@ -421,9 +445,8 @@ def test_inputs_placed_together_keep_the_per_turn_budget(tmp_path, monkeypatch):
 def test_equal_inputs_of_one_run_each_send_their_images(
     tmp_path, monkeypatch, steered, followed, expected
 ):
-    """Review round 2: the run's inputs are found by their entries, not by
-    comparing messages, so an equal later input does not hide an earlier
-    one's images."""
+    """Equal inputs: each message carries its own images (DE44n review
+    round 2; by construction since DE44o)."""
     monkeypatch.setenv(ENV, "1")
     wire = VisionWire()
     use_vision(wire, tmp_path)
@@ -448,6 +471,13 @@ def test_equal_inputs_of_one_run_each_send_their_images(
     _first, placed = wire.calls
     assert sent_images(placed) == [
         sent_image(d, "image/png" if d == PNG else "image/jpeg") for d in expected
+    ]
+    assert sent_users(placed)[1:] == [
+        [
+            text("same"),
+            *(sent_image(d, "image/jpeg" if d == JPEG else "image/png") for d in datas),
+        ]
+        for datas in (steered, followed)
     ]
 
 
@@ -522,32 +552,90 @@ def test_block_images_sends_the_placeholder_and_stores_the_images(
         }
         assert ask(rpc, prompt)["success"]
         rpc.until(lambda r: r.get("type") == "agent_end")
+        assert ask(rpc, {"id": "q", "type": "prompt", "message": "again"})["success"]
+        rpc.until(lambda r: r.get("type") == "agent_end")
         messages = ask(rpc, {"id": "m", "type": "get_messages"})["data"]["messages"]
     finally:
         assert rpc.close() == 0
-    (call,) = wire.calls
-    assert PNG not in json.dumps(call)
-    assert last_user(call) == [
-        {"type": "text", "text": f"look\n{BLOCKED_IMAGE_PLACEHOLDER}"}
+    first, second = wire.calls
+    blocked = [text(f"look\n{BLOCKED_IMAGE_PLACEHOLDER}")]
+    for call in (first, second):
+        assert PNG not in json.dumps(call)
+    assert sent_users(first) == [blocked]
+    # Every later history blocks the stored image again.
+    assert sent_users(second) == [blocked, [text("again")]]
+    assert user_messages(messages) == [
+        [{"type": "text", "text": "look"}, image(PNG)],
+        [{"type": "text", "text": "again"}],
     ]
-    assert user_messages(messages) == [[{"type": "text", "text": "look"}, image(PNG)]]
+
+
+TEXT_ONLY = NativeModelSpec(
+    "anthropic", "claude-test", "Test", "anthropic-messages", input=("text",)
+)
+
+
+@pytest.mark.parametrize("flags", [(), ("--no-session",)])
+def test_a_model_without_image_input_gets_the_placeholder(tmp_path, monkeypatch, flags):
+    """Pi ``downgradeUnsupportedImages``: a model whose catalog row takes no
+    image gets one placeholder line per user message instead of its images,
+    in every request; the stored message keeps them (DE44o)."""
+    monkeypatch.setenv(ENV, "1")
+    wire = VisionWire()
+    use_vision(wire, tmp_path, spec=TEXT_ONLY)
+    rpc = Ordinary(tmp_path, *BASE, *flags)
+    try:
+        prompt = {"id": "p", "type": "prompt", "message": "look", "images": IMAGES}
+        assert ask(rpc, prompt)["success"]
+        rpc.until(lambda r: r.get("type") == "agent_end")
+        assert ask(rpc, {"id": "q", "type": "prompt", "message": "again"})["success"]
+        rpc.until(lambda r: r.get("type") == "agent_end")
+        messages = ask(rpc, {"id": "m", "type": "get_messages"})["data"]["messages"]
+    finally:
+        assert rpc.close() == 0
+    omitted = [text(f"look\n{NON_VISION_USER_IMAGE_PLACEHOLDER}")]
+    first, second = wire.calls
+    assert sent_users(first) == [omitted]
+    assert sent_users(second) == [omitted, [text("again")]]
+    assert sent_images(first) == sent_images(second) == []
+    assert user_messages(messages)[0] == FIRST
 
 
 def test_blocked_history_carries_no_user_image():
-    """Review round 1: with ``images.blockImages`` the request the hooks see
-    holds no user image block either."""
-    from pipy_harness.native.agent.content import ImageContent, ProductContent
+    """With ``images.blockImages`` the request the hooks see holds no user
+    image block: each user message's images become one placeholder line (Pi
+    ``convertToLlmWithBlockImages`` keeps one of consecutive placeholders)."""
+    from pipy_harness.native.agent.content import ProductContent
     from pipy_harness.native.agent.messages import (
         AgentUserMessage,
         without_blocked_images,
     )
 
-    message = AgentUserMessage(
-        ProductContent("look"), (ImageContent(PNG, "image/png"),)
+    assert without_blocked_images((_user("look", PNG, PNG), _user("", PNG))) == (
+        AgentUserMessage(ProductContent(f"look\n{BLOCKED_IMAGE_PLACEHOLDER}")),
+        AgentUserMessage(ProductContent(BLOCKED_IMAGE_PLACEHOLDER)),
     )
-    assert without_blocked_images((message,)) == (
-        AgentUserMessage(ProductContent("look")),
+
+
+def test_a_model_without_images_gets_a_user_placeholder_line():
+    """Pi ``downgradeUnsupportedImages`` for a user message; a message
+    without images is kept as it is."""
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import (
+        AgentUserMessage,
+        without_unsupported_images,
     )
+
+    plain = _user("plain")
+    history = (_user("look", PNG, PNG), plain)
+    downgraded = without_unsupported_images(history)
+    assert downgraded == (
+        AgentUserMessage(ProductContent(f"look\n{NON_VISION_USER_IMAGE_PLACEHOLDER}")),
+        plain,
+    )
+    assert downgraded[1] is plain
+    plain_history = (plain,)
+    assert without_unsupported_images(plain_history) is plain_history
 
 
 def _user(text, *datas):
@@ -556,38 +644,6 @@ def _user(text, *datas):
 
     blocks = tuple(ImageContent(d, "image/png") for d in datas)
     return AgentUserMessage(ProductContent(text), blocks)
-
-
-@pytest.mark.parametrize(
-    ("history", "placed", "sent"),
-    [
-        # A retried request: a failed answer adds no message.
-        ((("p", PNG),), [("p", PNG)], 1),
-        # An application's answer ends the earlier input's turn.
-        ((("look", PNG), "answer", ("next",)), [("next",)], 0),
-        # An earlier run's equal input, after an abort left no answer.
-        ((("look", PNG), ("look", PNG)), [("look", PNG)], 1),
-        # A run's earlier input before its tool round sends nothing.
-        ((("look", PNG), "answer"), [("look", PNG)], 0),
-    ],
-    ids=["retry", "application-answer", "earlier-equal-input", "tool-round"],
-)
-def test_a_turn_sends_the_images_of_its_runs_inputs_that_end_it(history, placed, sent):
-    """Review round 3: the run's own placed inputs that end the final
-    history, matched from the end."""
-    from pipy_harness.native.agent.content import ProductContent
-    from pipy_harness.native.agent.messages import AgentAssistantMessage
-    from pipy_harness.native.image_attachment import turn_image_attachments
-
-    def message(value):
-        if isinstance(value, str):
-            return AgentAssistantMessage(ProductContent(value))
-        return _user(*value)
-
-    attachments = turn_image_attachments(
-        tuple(message(v) for v in history), tuple(_user(*v) for v in placed)
-    )
-    assert len(attachments) == sent
 
 
 def test_an_overlong_text_with_images_refuses_as_without(tmp_path, monkeypatch):

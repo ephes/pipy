@@ -107,6 +107,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44l | Extension, MCP and tool selections on the ordinary entry points | i, k, DE24e2c host adapters, DE34d tool search, g's rehearsal. Lifts i limit 2 and k limit 2 (blockers of h). |
 | DE44m | Settings and resources on the ordinary entry points: each start's system prompt and tool budget stored at the open boundary, commands, `--api-key`, RPC startup resolution | l, DE43c5 template bindings, g's rehearsal. Lifts DE44c limit 6 except file references and `input_runtime` (blockers of h). |
 | DE44n | RPC image attachments on the ordinary durable route: stored as Pi stores them, sent as the ordinary loop sends a turn's images, recovered once, under the ordinary image limits | e, m, DE37 image blocks, DE39 privacy. Lifts DE44e limit 5 (a blocker of h). |
+| DE44o | Stored user images in every request history, as Pi sends them, on every provider wire, with Pi's placeholders for blocked images and models without image input; replaces DE44n's run-input matching | n. Lifts DE44n limits 1, 2, 7, 8 and 9. |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -2283,7 +2284,8 @@ session form`), and the updated refusals in `test_ordinary_rpc.py` and
   Pi's `content: [text, ...images]`; the durable JSON output adds
   `images`. A user image counts 4800 characters in the token estimates
   (Pi `estimateMessageTokens`).
-- *The wire is the ordinary loop's.* pipy's adapters send a user's images
+- *The wire is the ordinary loop's* (superseded by DE44o: every request's
+  history now carries a user message's images, as Pi). pipy's adapters send a user's images
   only as the current turn's `attachments`, riding on the latest user
   message (the ordinary `@image:` route), and the ordinary loop sends them
   with the turn's first request only. Prepare now derives a request's
@@ -2332,14 +2334,12 @@ session form`), and the updated refusals in `test_ordinary_rpc.py` and
   RPC does. The native session file keeps a user message's text only, so
   reverse export refuses such a store as lossy rather than dropping them.
 - *Limits (documented, not handled).*
-  1. The images of several inputs that start one run (a steer and a
-     follow-up placed at one boundary) all ride its latest user message,
-     in order, at most the per-turn budget (the rest are stored but not
-     sent); Pi sends each with its own message.
-  2. Adapters that render no user attachments (OpenAI Completions and the
-     others the ordinary `@image:` route does not reach) send the text
-     only, as the ordinary route; a model whose catalog row has no image
-     input still gets them, as the ordinary loop sends them.
+  1. ~~The images of several inputs that start one run all ride its
+     latest user message~~ (lifted by DE44o: each message carries its
+     own).
+  2. ~~Adapters that render no user attachments send the text only; a
+     model without image input still gets them~~ (lifted by DE44o: every
+     wire renders them, and such a model gets Pi's placeholder).
   3. No resize or re-encoding (Pi `processImage`, `images.autoResize`).
   4. The Python SDKs accept an `AgentUserMessage` with images on
      `submit` (async also `steer`/`follow_up`) without the RPC's limits
@@ -2350,17 +2350,8 @@ session form`), and the updated refusals in `test_ordinary_rpc.py` and
      ordinary loop sends a turn's images, where they were resent on every
      round before (review round 1, kept: `durable-generation.md` already
      promised the ordinary loop's behaviour).
-  7. A generation without a run (a `define_generation` caller outside a
-     product store) derives no user images; product routes always have one.
-  8. The match is by value: an application-written user message equal to
-     one of the run's inputs (text and images) that ends a later round's
-     history sends that input's images again (review round 4).
-  9. An agent render that edits a run input's text in the history it
-     returns sends the edited text without the input's images (review
-     round 4). Limits 8–9 need entry provenance through agent rendering,
-     or user images rendered in every request's history as Pi does (each
-     adapter's user message, blockImages and the non-vision path), a
-     larger change than this slice.
+  7. ~~A generation without a run derives no user images~~ (lifted by
+     DE44o: no derivation is left; the history carries them).
 - *Review (gpt-6.2-sol, high).* Round 1 (base fb101435): 3 Critical,
   5 Warning; 6 accepted and repaired (a failed run's images resent, the
   blocked images in the hook request, the budget across several inputs,
@@ -2395,3 +2386,98 @@ session form`), and the updated refusals in `test_ordinary_rpc.py` and
 4. RPC image attachments are no longer a blocker (DE44n); the ordinary
    non-durable `--mode rpc` ignoring `images` is recorded above, not a
    blocker of the durable switch.
+
+**DE44o — stored user images in every request history.** Lift DE44n
+limits 8–9 with the clean fix DE44n names: a user message's stored image
+blocks (DE37 codec V6) are part of that message in every request's
+history, as Pi durable sends them at `f9a26365`, on every provider wire
+pipy has, replacing DE44n's matching of a run's inputs. Recovery after
+SIGKILL still sends one provider request per attempt; inspection and
+reports stay free of image data (DE39). Memory, SQLite and reopened
+SQLite.
+
+*Status (2026-12-12): DE44o implemented.* [Images on the durable RPC](../durable-rpc.md#images-de44n)
+Tests: `tests/test_native_user_image_wires.py` (each wire renders a
+history user message as Pi: Anthropic and Bedrock `[text, image…]` with
+base64 sources, a blank text left out; OpenAI Responses `input_text`
+then `input_image` with `detail: "auto"`; Google `text` then
+`inlineData`; Chat Completions and Mistral `text` then `image_url`
+parts, a message without images keeping its string content and an empty
+text part left out; a downgraded history carries one placeholder and no
+image data on any wire; Copilot's vision header follows a user image in
+the history), `tests/durable/test_ordinary_rpc_images.py` (Memory and
+SQLite: a later turn's, a tool round's, the next run's after a failed or
+an aborted image run, and a reopened store's request carry the earlier
+message with its images; a steer and a follow-up placed together each
+carry their own, four each; `images.blockImages` and a text-only model
+send the placeholder line in every request and keep the stored images;
+the SIGKILL cuts still send one request), and the renamed
+`without_unsupported_images` in `test_native_tool_result_image_wires.py`
+and `test_native_tool_result_text_signatures.py`. Worker decisions
+(DE44o):
+
+- *Pi per wire* (`packages/ai/src/api` at `f9a26365`). Every converter
+  maps a user message's `content` blocks in order: Anthropic
+  (`anthropic-messages.ts`, Bedrock the same blocks) text then `image`
+  blocks with a base64 source, whitespace-only text blocks dropped;
+  OpenAI Responses (`openai-responses-shared.ts`) `input_text` then
+  `input_image` (`detail: "auto"`, a data URL); Google
+  (`google-shared.ts`, Vertex the same) `text` then `inlineData` parts;
+  Chat Completions (`openai-completions.ts`) `text` then `image_url`
+  parts without empty text parts; Mistral (`mistral-conversations.ts`)
+  the same, pipy's Mistral wire keeping its `image_url` object as for
+  tool result images. pipy's four renderers now do the same; the ordinary
+  `@image:` attachments (`attach_images`) are unchanged and still ride
+  the latest user message of the turn's first request.
+- *Models without image input.* Pi `transformMessages`
+  (`downgradeUnsupportedImages`) replaces a user message's images with
+  `(image omitted: model does not support images)`, keeping one of
+  consecutive placeholders; `without_tool_result_images` became
+  `without_unsupported_images` and does this for user messages too, so
+  the durable `_for_model` sends the placeholder before and after the
+  hooks. As for tool results, pipy joins the placeholder into the text as
+  one line where Pi sends a second text block.
+- *`images.blockImages`.* Pi `convertToLlmWithBlockImages` replaces user
+  images with `Image reading is disabled.` (consecutive ones once);
+  `without_blocked_images` now gives a user message with images that line
+  after its text instead of dropping its images, in every request.
+- *No per-request image limit.* Pi's chat wires cap nothing (only the
+  System One and decisions operations count images); the ordinary limits
+  (4 images, 5 MiB each, 16 MiB together) stay the admission check of each
+  input, and DE44n's per-turn sending budget is gone with its matching.
+  A long session can so exceed a provider's per-request image limit, as
+  in Pi (limit 1).
+- *Removed:* `turn_image_attachments`, `image_block_attachments`,
+  `placed_users` and `run_input_entries`; prepare no longer reads the
+  run's inputs. A seed's explicit `attachments` still ride its first
+  round only (DE44n limit 6).
+- *Copilot.* `copilot_dynamic_headers` sets `Copilot-Vision-Request` for
+  a user image in the history, as Pi `hasCopilotVisionInput`.
+- *The ordinary non-durable route differs from Pi (recorded, not
+  changed).* Its `@image:` images are the turn's attachments, sent with
+  the turn's first request only (`loop_step.py`: `turn_index == 0`) and
+  never in a later request's history, and they go to a model without
+  image input as well; Pi sends them in every history and replaces them
+  with the placeholder for such a model. The non-durable session file
+  keeps the text only. Aligning it is ordinary-route work outside DE44.
+- *Limits (documented, not handled).*
+  1. No per-request image budget (as Pi): a session with many image
+     inputs sends them all in every request.
+  2. No resize or re-encoding (DE44n limit 3 unchanged).
+  3. The placeholder for blocked images or a text-only model is joined
+     into the message's text as one line; Pi sends it as its own text
+     block (same text, one block fewer).
+
+*DE44h blockers after DE44o:*
+
+1. File references (`file_references`), owner DE44c with the DE39
+   privacy rules (unchanged).
+2. `input_runtime` other than `auto`, owner DE42 (unchanged).
+3. Unchanged from DE44m item 3 (the unbound extension parts, codemode
+   only under DE38c1 limits 1–2, catalog drift, migrating a branch with
+   system messages with extension or MCP tools, trust hooks without a UI
+   in the terminal, children of sessions and RPC `get_tree` (DE44a2),
+   reverse after extension or MCP use, busy input and streaming in the
+   terminal).
+4. RPC images are no blocker (DE44n, DE44o); the ordinary non-durable
+   route's differences above are not blockers of the durable switch.

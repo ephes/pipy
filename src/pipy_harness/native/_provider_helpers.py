@@ -139,7 +139,23 @@ def envelope_to_chat_message(
     )
 
     if isinstance(envelope, AgentUserMessage):
-        return {"role": "user", "content": envelope.content.value}
+        if not envelope.images:
+            return {"role": "user", "content": envelope.content.value}
+        from pipy_harness.native.providers.replay_content import image_data_url
+
+        # Pi ``convertMessages``: text then ``image_url`` parts, without an
+        # empty text part.
+        text = envelope.content.value
+        return {
+            "role": "user",
+            "content": [
+                *([{"type": "text", "text": text}] if text else []),
+                *(
+                    {"type": "image_url", "image_url": {"url": image_data_url(image)}}
+                    for image in envelope.images
+                ),
+            ],
+        }
     if isinstance(envelope, AgentAssistantMessage):
         from pipy_harness.native.providers.chat_reasoning import assistant_fields
         from pipy_harness.native.providers.replay_content import (

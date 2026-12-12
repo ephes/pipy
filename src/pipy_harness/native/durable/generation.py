@@ -44,7 +44,7 @@ from pipy_harness.native.agent.messages import (
     provider_replay_messages,
     with_user_images_blocked,
     without_blocked_images,
-    without_tool_result_images,
+    without_unsupported_images,
 )
 from pipy_harness.native.agent.provider_result_validation import (
     validate_provider_result,
@@ -93,7 +93,6 @@ from .context import (
     ContextView,
     RunCut,
     derive_context,
-    placed_users,
     run_range,
 )
 from .documents import Doc, define_doc
@@ -417,7 +416,6 @@ def _with_system(
     anchors: tuple[ProviderSystemMessage, ...],
     initial: ProviderRequest,
     suffix: str = "",
-    placed: tuple[AgentUserMessage, ...] = (),
 ) -> ProviderRequest:
     """Prompt state from this prepare's context, never from an earlier round.
 
@@ -428,9 +426,8 @@ def _with_system(
     anchors came from an earlier context); its anchors must still fit
     ``history`` and are checked against this request's authorized tools like
     transcript anchors (DE21). ``suffix`` is the compaction summary of an
-    active imported history (DE41), appended as the ordinary loop does. The
-    images of the run's ``placed`` inputs that end ``history`` ride as
-    attachments (DE44n), unless the seed has its own.
+    active imported history (DE41), appended as the ordinary loop does. A
+    user message's images ride in ``history`` itself (DE44o, as Pi).
     """
 
     if anchors:
@@ -444,14 +441,11 @@ def _with_system(
             _authorized_tools(request, anchors)
     if any(anchor.position > len(history) for anchor in anchors):
         _fail()
-    from pipy_harness.native.image_attachment import turn_image_attachments
-
     return replace(
         request,
         system_prompt=prompt + suffix,
         messages=history,
         system_messages=anchors,
-        attachments=request.attachments or turn_image_attachments(history, placed),
     )
 
 
@@ -1036,9 +1030,9 @@ class _Generation:
 
     def _blocked(self, request: ProviderRequest, blocked: bool) -> ProviderRequest:
         """With images blocked, the request the hooks see (Pi
-        ``convertToLlmWithBlockImages``): each tool result image becomes a
-        placeholder and ``@image`` attachments a line of the latest user
-        message."""
+        ``convertToLlmWithBlockImages``): each tool result image and each user
+        message's images become a placeholder, and a seed's ``attachments`` a
+        line of the latest user message."""
 
         if not blocked:
             return request
@@ -1055,11 +1049,13 @@ class _Generation:
         )
 
     def _for_model(self, request: ProviderRequest) -> ProviderRequest:
-        """What a model without image input is sent (Pi ``transformMessages``)."""
+        """What a model without image input is sent (Pi ``transformMessages``):
+        placeholders for tool result and user images. A seed's ``attachments``
+        are still sent, as the ordinary loop sends ``@image`` ones."""
 
         if "image" in self.spec.input:
             return request
-        return replace(request, messages=without_tool_result_images(request.messages))
+        return replace(request, messages=without_unsupported_images(request.messages))
 
     async def _run_of(self, tx: TaskTx, current: Tree) -> bool:
         """Whether this generation controls the conversation's latest run:
@@ -1131,10 +1127,6 @@ class _Generation:
             seed, history, anchors, cutoff, view = await _context(
                 tx, initial_seed, current, product=self.catalog is not None
             )
-            from .submissions import run_input_entries
-
-            cid, task_id = current["conversationId"], current["id"]
-            placed = placed_users(view, await run_input_entries(tx._tx, cid, task_id))
             stop = await self._before_request(
                 tx, current, frame, history, view, seed_blocking
             )
@@ -1146,15 +1138,12 @@ class _Generation:
             chosen.extend(
                 (seed, history, anchors, cutoff, session_id, view, state, authority)
             )
-            chosen.append(placed)
             return None
 
         await runtime.commit(capture)
         if not chosen:
             return
-        seed, history, anchors, cutoff, session_id, view, state, authority, placed = (
-            chosen
-        )
+        seed, history, anchors, cutoff, session_id, view, state, authority = chosen
         request, fallback = seed.request, initial_seed.request
         if registry is not None:
             assert source is not None
@@ -1180,7 +1169,6 @@ class _Generation:
                 anchors,
                 fallback,
                 legacy_summary(view),
-                placed,
             ),
             messages=history,
         )

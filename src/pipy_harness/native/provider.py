@@ -121,9 +121,10 @@ def copilot_dynamic_headers(
     (a follow-up after assistant/tool messages) and ``user`` otherwise; a
     request with no message envelope is a single user turn. Pi sets
     ``Copilot-Vision-Request`` when a user or tool-result message carries an
-    image. In pipy a user's images are the current turn's attachments, so the
-    adapter passes whether it sends those; the images of tool results are
-    found here, since every adapter sends them.
+    image. The ordinary ``@image`` images are the current turn's
+    attachments, so the adapter passes whether it sends those; the images of
+    tool results and of user messages (DE44o) are found here, since every
+    adapter sends them.
     """
 
     from pipy_harness.native.agent.messages import (
@@ -132,7 +133,8 @@ def copilot_dynamic_headers(
     )
 
     images_sent = images_sent or any(
-        isinstance(message, AgentToolResultMessage) and bool(message.blocks)
+        (isinstance(message, AgentToolResultMessage) and bool(message.blocks))
+        or (isinstance(message, AgentUserMessage) and bool(message.images))
         for message in request.messages
     )
 

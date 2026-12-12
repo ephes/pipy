@@ -40,10 +40,7 @@ from typing import TYPE_CHECKING
 from pipy_harness.native.tools.path_utils import resolve_read_path
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
     from pipy_harness.native.agent.content import ImageContent
-    from pipy_harness.native.agent.messages import AgentMessage, AgentUserMessage
 
 MAX_IMAGE_ATTACHMENTS_PER_TURN: int = 4
 MAX_IMAGE_ATTACHMENT_BYTES: int = 5 * 1024 * 1024
@@ -427,60 +424,6 @@ def _decoded_blocks(
     return decoded
 
 
-def image_block_attachments(
-    images: tuple[ImageContent, ...],
-) -> tuple[ProviderImageAttachment, ...]:
-    """A user message's image blocks as the attachments an adapter sends."""
-    attachments = []
-    for index, image in enumerate(images, 1):
-        try:
-            data = base64.b64decode(image.data)
-        except ValueError:
-            data = b""
-        attachments.append(
-            ProviderImageAttachment(
-                media_type=image.mime_type,
-                data_base64=image.data,
-                byte_count=len(data),
-                sha256=hashlib.sha256(data).hexdigest(),
-                source_label=f"image {index}",
-            )
-        )
-    return tuple(attachments)
-
-
-def turn_image_attachments(
-    history: Sequence[AgentMessage], placed: Sequence[AgentUserMessage]
-) -> tuple[ProviderImageAttachment, ...]:
-    """The attachments of a durable request's turn (DE44n): the images of
-    the user messages that end ``history`` and are inputs ``placed`` in the
-    request's run, matched from the end (an earlier run's input stops the
-    match, also an equal one), in order, within the ordinary per-turn budget
-    (an image over it is skipped, as the ``@image:`` loader skips a
-    reference). The ordinary loop sends a turn's images with the turn's
-    first request, riding on the latest user message; a tool round and a
-    later turn end with no such message."""
-    from pipy_harness.native.agent.messages import AgentUserMessage
-
-    pool, inputs = list(placed), list[AgentUserMessage]()
-    for message in reversed(tuple(history)):
-        if type(message) is not AgentUserMessage or message not in pool:
-            break
-        pool.remove(message)
-        inputs.insert(0, message)
-    kept: list[ProviderImageAttachment] = []
-    total = 0
-    for message in inputs:
-        for attachment in image_block_attachments(message.images):
-            if (
-                len(kept) < MAX_IMAGE_ATTACHMENTS_PER_TURN
-                and total + attachment.byte_count <= MAX_TOTAL_IMAGE_ATTACHMENT_BYTES
-            ):
-                kept.append(attachment)
-                total += attachment.byte_count
-    return tuple(kept)
-
-
 def _display_label(raw: str) -> str:
     """Return a terminal-safe rendering of a raw reference token."""
 
@@ -499,8 +442,6 @@ __all__ = [
     "ResolvedImageAttachment",
     "checked_image_blocks",
     "detect_image_media_type",
-    "image_block_attachments",
     "parse_image_references",
     "resolve_image_attachments",
-    "turn_image_attachments",
 ]

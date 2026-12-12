@@ -120,10 +120,21 @@ class ResponsesReplay:
         """Translate one ``AgentMessage`` into Responses input items."""
 
         if isinstance(envelope, AgentUserMessage):
+            # Pi ``convertResponsesMessages``: the images follow the text.
             return [
                 {
                     "role": "user",
-                    "content": [{"type": "input_text", "text": envelope.content.value}],
+                    "content": [
+                        {"type": "input_text", "text": envelope.content.value},
+                        *(
+                            {
+                                "type": "input_image",
+                                "detail": "auto",
+                                "image_url": image_data_url(image),
+                            }
+                            for image in envelope.images
+                        ),
+                    ],
                 }
             ]
         if isinstance(envelope, AgentAssistantMessage):

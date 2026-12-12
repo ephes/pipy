@@ -363,9 +363,10 @@ the SDK takes `settings` and every resource option. File references and
 `--input-runtime` stay DE44h blockers.
 [DE44m](specs/2026-12-09-durable-de44-slices.md#work-orders-and-acceptance)
 DE44n: RPC `prompt`/`steer`/`follow_up` admit `images` under the ordinary
-image limits; the user message stores them as Pi does and the provider gets
-them as the ordinary loop sends a turn's images (the first request of the
-turn), also after a kill between admission and the provider call.
+image limits; the user message stores them as Pi does, also after a kill
+between admission and the provider call. DE44o: as Pi, every request whose
+history holds the message sends its images, on every provider wire, with
+Pi's placeholders for blocked images and models without image input.
 [Images on the durable RPC](durable-rpc.md#images-de44n)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
