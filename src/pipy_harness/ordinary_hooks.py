@@ -264,28 +264,7 @@ class OrdinaryHooks:
         return CommandOutcome(dispatched.name, error, dispatched.error or error)
 
     def _drop_queued(self, after: str) -> None:
-        """Drop the messages waiting in the extensions' outboxes
-        (``send_user_message``, ``send_message``) with a notice: the durable
-        route has no queue for them, so they never wait unseen. Everything
-        waiting is dropped, not only what this command or hook queued: RPC
-        runs commands concurrently and the outboxes are shared, so a message
-        cannot be attributed; nothing else reads them on a durable route.
-        Each message is taken with one atomic ``pop`` and counted by the
-        caller that took it, without a lock: a message's finalizer is
-        extension code and may wait for another command's drop."""
-        count = 0
-        for queue in (self.runtime.outbox, self.runtime.custom_outbox):
-            while True:
-                try:
-                    queue.pop(0)
-                except IndexError:
-                    break
-                count += 1
-        if count:
-            self.context.notify(
-                f"{after}: {count} queued message(s) dropped (a durable "
-                "session does not deliver them)"
-            )
+        drop_queued(self.runtime, self.context, after)
 
     def has_input_hooks(self) -> bool:
         return bool(self.runtime.input_hooks)
@@ -319,7 +298,22 @@ class OrdinaryHooks:
             self.events.handles_servers_change()
         )
 
-    def before_run(self, prompt: str) -> str | None:
+    def refuse_mid_convo(self) -> None:
+        """``before_agent_start`` with a model that takes mid-conversation
+        system messages refuses ``extension_hooks`` (DE44zc): a hook's
+        forced prompt makes the ordinary request send no transcript system
+        message, the durable agent's ``pi.system`` rows still would."""
+        from pipy_harness.product_durable import DurableOrdinaryUnsupported
+
+        if self.runtime.before_agent_start_hooks:
+            raise DurableOrdinaryUnsupported(
+                "extension_hooks",
+                "choose a model without mid-conversation system messages or "
+                "disable the extensions that register before_agent_start "
+                "hooks (a durable session runs them only for such a model)",
+            )
+
+    def before_run(self, prompt: str, mid_convo: bool = False) -> str | None:
         """The system prompt of the run a prompt starts, ``None`` when it
         is ``prompt`` (the template's), as the ordinary loop composes it
         (``loop_step._RunSystemPrompt``): first ``mcp_servers_change`` for
@@ -329,8 +323,11 @@ class OrdinaryHooks:
         ``mcp_servers`` section beside them, ``ordinary_catalog``); the
         sections they set replace or follow the prompt's
         (``with_custom_sections``), an invalid one is reported and left out,
-        and their appended text follows on a line of its own. The caller
-        (the product admission) stores the result with the run."""
+        and their appended text follows on a line of its own; the changes
+        they made fire before the run's request. The caller (the product
+        admission) stores the result with the run. ``mid_convo``: the model
+        takes mid-conversation system messages (:meth:`refuse_mid_convo`,
+        before any hook runs)."""
         from pipy_harness.native.extension_hooks import (
             dispatch_before_agent_start_hooks,
         )
@@ -341,6 +338,8 @@ class OrdinaryHooks:
         )
         from pipy_harness.ordinary_catalog import ordinary_sections
 
+        if mid_convo:
+            self.refuse_mid_convo()
         self.events.servers_changed()
         hooks = self.runtime.before_agent_start_hooks
         if not hooks:
@@ -366,6 +365,8 @@ class OrdinaryHooks:
             render_system_prompt=current,
         )
         self._drop_queued("before_agent_start hooks")
+        # The ordinary turn start takes what the hooks registered.
+        self.events.servers_changed()
         valid, invalid = split_custom_sections(custom)
         for name in invalid:
             context.notify(
@@ -389,6 +390,31 @@ class OrdinaryHooks:
                 entry["sourceInfo"] = {"path": command.extension}
             listed.append(entry)
         return listed
+
+
+def drop_queued(runtime: _ExtensionRuntime, context: HookContext, after: str) -> None:
+    """Drop the messages waiting in the extensions' outboxes
+    (``send_user_message``, ``send_message``) with a notice: the durable
+    route has no queue for them, so they never wait unseen. Everything
+    waiting is dropped, not only what this command or hook queued: RPC runs
+    commands concurrently and the outboxes are shared, so a message cannot
+    be attributed; nothing else reads them on a durable route. Each message
+    is taken with one atomic ``pop`` and counted by the caller that took it,
+    without a lock: a message's finalizer is extension code and may wait
+    for another command's drop."""
+    count = 0
+    for queue in (runtime.outbox, runtime.custom_outbox):
+        while True:
+            try:
+                queue.pop(0)
+            except IndexError:
+                break
+            count += 1
+    if count:
+        context.notify(
+            f"{after}: {count} queued message(s) dropped (a durable "
+            "session does not deliver them)"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -416,6 +442,7 @@ class CommandOutcome:
 
 __all__ = [
     "HOOKS_EXTENSION",
+    "drop_queued",
     "CommandOutcome",
     "HookContext",
     "OrdinaryHooks",

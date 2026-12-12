@@ -620,7 +620,7 @@ class DurableProductSession:
         self._agents: tuple[AgentSource | None, AgentSource | None] = (agent, None)
         self._imported_refusal: str | None = None
         # The ordinary route's ``before_agent_start`` hooks (DE44zc).
-        self._before_run: Callable[[str], str | None] | None = None
+        self._before_run: Callable[[str, bool], str | None] | None = None
 
     def _check(self, method: str, *, closing: bool = False) -> None:
         if asyncio.get_running_loop() is not self._loop:
@@ -966,14 +966,15 @@ class DurableProductSession:
     ) -> DurableAdmission:
         if pause and self._scheduler is not None:
             await self._scheduler.apause()
+        system = None
+        if (
+            draft.kind == "input"
+            and draft.when_idle != "reject"
+            and not (busy_only or explicit)
+        ):
+            # Before the refusal mapping: a hook's refusal names its event.
+            system = await self._before_run_system(draft)
         try:
-            system = None
-            if (
-                draft.kind == "input"
-                and draft.when_idle != "reject"
-                and not (busy_only or explicit)
-            ):
-                system = await self._before_run_system(draft)
             return await self._session.acommit(
                 lambda tx: self._admission(
                     tx,
@@ -1013,9 +1014,23 @@ class DurableProductSession:
         ):
             # Queued on the active run (the commit decides again).
             return None
+        from .native.durable.start_configuration import with_prompt
+        from .native.provider_construction import resolve_transcript_compat
+
         template = decode_canonical(value["template"])
         assert type(template) is AgentProviderRequestSnapshot
-        return await asyncio.to_thread(before_run, template.request.system_prompt)
+        if self._seeding_start is not None:
+            # A migrated store's start is stored by its seeding admission.
+            template = with_prompt(template, self._seeding_start[0])
+        profile = self._profile
+        mid_convo = profile is not None and (
+            resolve_transcript_compat(
+                profile._driver.spec
+            ).supports_mid_convo_system_messages
+        )
+        return await asyncio.to_thread(
+            before_run, template.request.system_prompt, mid_convo
+        )
 
     async def _submit_in_commit(
         self,
@@ -2786,7 +2801,7 @@ class DurableProductSession:
         auto_retry: bool | None = None,
         system_prompt: str | None = None,
         tool_budget: int | None = None,
-        before_run: Callable[[str], str | None] | None = None,
+        before_run: Callable[[str, bool], str | None] | None = None,
         **unsupported: object,
     ) -> None:
         """Store configuration in one commit (DE43c5; Pi
@@ -2794,8 +2809,9 @@ class DurableProductSession:
 
         ``before_run`` is not stored: the ordinary route's
         ``before_agent_start`` hooks (DE44zc), given the template's system
-        prompt before each idle input's admission and returning the run's
-        own prompt (``None``: unchanged), which the admission keeps.
+        prompt and whether the model takes mid-conversation system messages
+        before each idle input's admission and returning the run's own
+        prompt (``None``: unchanged), which the admission keeps.
 
         ``system_prompt`` and ``tool_budget`` are an ordinary start's (DE44m,
         Pi's ``instructions`` and ``maxTurns``), committed with the other

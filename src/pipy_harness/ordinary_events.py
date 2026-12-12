@@ -33,7 +33,11 @@ route has the same moment:
   change of the extensions' MCP registrations, with the registrations after
   it, where the ordinary session takes the changes: after ``session_start``
   (the changes its handlers made) and before each prompt that starts a run
-  (the ordinary turn start, :meth:`OrdinaryEvents.servers_changed`). It is
+  (the ordinary turn start, :meth:`OrdinaryEvents.servers_changed`), after
+  that prompt's ``before_agent_start`` hooks and after a transition's
+  ``session_start``; a change a tool makes during a run fires before the
+  next such prompt (the ordinary session takes it before its next provider
+  turn). Messages the handlers queue drop with the DE44v notice. It is
   bound only beside no built-in MCP (``ordinary_catalog``): then, as in the
   ordinary session, only the handler connects what extensions register.
 
@@ -133,13 +137,15 @@ class OrdinaryEvents:
         next time."""
         from pipy_harness.native.extension_hooks import dispatch_lifecycle_hooks
         from pipy_harness.native.extension_types import McpServersChangeEvent
+        from pipy_harness.ordinary_hooks import drop_queued
 
         hooks = self.runtime.lifecycle_hooks.get("mcp_servers_change")
         if not hooks:
             return
         context = self.context
         with self._changes:
-            for change in self.runtime.mcp_servers.take_changes():
+            changes = self.runtime.mcp_servers.take_changes()
+            for change in changes:
                 dispatch_lifecycle_hooks(
                     hooks,
                     McpServersChangeEvent(servers=tuple(change)),
@@ -149,6 +155,8 @@ class OrdinaryEvents:
                     flags=context.flags,
                     project_trusted=context.project_trusted,
                 )
+        if changes:
+            drop_queued(self.runtime, context, "mcp_servers_change hooks")
 
     def shutdown(self) -> None:
         """``session_shutdown`` (``quit``), once, after a ``start``."""
@@ -166,6 +174,7 @@ class OrdinaryEvents:
         reason = REASONS[operation]
         self._fire("session_shutdown", reason=reason, target=target)
         self._fire("session_start", reason=reason, previous=previous)
+        self.servers_changed()
 
     def observe(self, event: AgentEvent) -> None:
         """The observers of one delivered agent event."""

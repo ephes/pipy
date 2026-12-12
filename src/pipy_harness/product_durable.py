@@ -1027,6 +1027,7 @@ def ordinary_start(
     and commands its prompts resolve against. A model of a provider an
     extension registers refuses ``extension_providers`` (DE44za)."""
     catalog.refuse_provider(profile._selection[0])
+    catalog.refuse_agent_start(profile)
     prompt = ordinary_system_prompt(
         workspace,
         profile,

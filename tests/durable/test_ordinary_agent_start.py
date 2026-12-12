@@ -265,7 +265,8 @@ def test_a_boundary_run_keeps_its_prompt_and_the_store_reopens(tmp_path):
 
     calls: list[str] = []
 
-    def before_run(prompt: str) -> str:
+    def before_run(prompt: str, mid_convo: bool) -> str:
+        assert not mid_convo
         calls.append(prompt)
         return prompt + "\nHooked."
 
@@ -371,3 +372,133 @@ def test_beside_the_builtin_mcp_the_hooks_refuse_by_name(
     assert event in streams.stderr and "--no-mcp" in streams.stderr
     assert streams.stdout == "" and session_files(root) == []
     assert wire.calls == [] and shown(root) == []
+
+
+# -- review round 1 ------------------------------------------------------------------
+
+
+def test_a_migrated_store_shows_the_hooks_its_configured_prompt(tmp_path):
+    """The start a migrated store stores with its seeding admission is the
+    prompt the hooks are shown and the run's record builds on."""
+    import test_legacy_seed as legacy
+    from generation_support import Wire
+    from test_ordinary_start import _migrated
+
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import (
+        AgentAssistantMessage,
+        AgentUserMessage,
+    )
+
+    _source, workspace, path = _migrated(
+        tmp_path,
+        AgentUserMessage(ProductContent("legacy question")),
+        AgentAssistantMessage(ProductContent("legacy answer")),
+    )
+    wire = Wire()
+    shown_prompts: list[str] = []
+
+    def before_run(prompt: str, _mid: bool) -> str:
+        shown_prompts.append(prompt)
+        return prompt + "\nHooked."
+
+    async def first_input():
+        async with await sdk.open_durable_product_session(
+            path, workspace=workspace, profile=legacy.profile(tmp_path, wire), tools={}
+        ) as product:
+            await product.configure(
+                system_prompt="Seeded preamble.", before_run=before_run
+            )
+            await product.submit("after")
+            await product.resume()
+
+    asyncio.run(asyncio.wait_for(first_input(), 30))
+    assert shown_prompts == ["Seeded preamble."]
+    assert system(wire.calls[0][1]["body"]) == "Seeded preamble.\nHooked."
+
+
+MID_CONVO = {"supportsMidConvoSystemMessages": True}
+
+
+def test_a_model_with_mid_conversation_system_messages_refuses(root, monkeypatch):
+    """The ordinary request of a hooked run sends its forced prompt and no
+    transcript system message; the durable agent's rows would be sent."""
+    import dataclasses
+
+    from generation_support import SPEC
+
+    from pipy_harness import headless_durable
+
+    _extension(root, "start", START)
+    monkeypatch.setenv(ENV, "1")
+    wire = CountedWire(root, ())
+    mid = sdk.DurableProviderProfile(
+        dataclasses.replace(SPEC, compat=MID_CONVO),
+        auth_path=root / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=wire,
+    )
+    monkeypatch.setattr(headless_durable, "headless_profile", lambda *_a, **_k: mid)
+    code, streams = run(monkeypatch, root, "-p", "--no-mcp", "hello")
+    assert code == 2, streams.stderr
+    assert "extension_hooks is not supported" in streams.stderr
+    assert "before_agent_start" in streams.stderr
+    assert session_files(root) == [] and wire.calls == [] and shown(root) == []
+
+
+def test_the_admission_tells_the_hooks_the_models_compat(tmp_path):
+    """A model change after the start (RPC ``set_model``, the terminal) is
+    met at the next admission: the hooks are told before they run."""
+    import dataclasses
+
+    from generation_support import SPEC
+    from test_inbox_boundaries import Script
+    from test_product_configure import create
+
+    seen: list[bool] = []
+
+    def before_run(prompt: str, mid_convo: bool) -> None:
+        seen.append(mid_convo)
+
+    async def admit():
+        async with await create(
+            tmp_path, Script(), dataclasses.replace(SPEC, compat=MID_CONVO)
+        ) as product:
+            await product.configure(before_run=before_run)
+            await product.submit("first")
+
+    asyncio.run(asyncio.wait_for(admit(), 30))
+    assert seen == [True]
+
+
+LATE = r"""
+import json
+from pathlib import Path
+ROOT = Path(__ROOT__)
+def on_start(event, ctx):
+    API[0].register_mcp_server("late", {"url": "https://example.invalid/mcp"})
+def on_change(event, ctx):
+    with (ROOT / "servers.log").open("a") as out:
+        out.write(json.dumps(sorted(s.name for s in event.servers)) + "\n")
+    API[0].send_user_message("queued by the handler")
+API = []
+def activate(api):
+    API.append(api)
+    api.on("before_agent_start", on_start)
+    api.on("mcp_servers_change", on_change)
+    api.register_command("mcp", "Own MCP", lambda ctx, args: None)
+"""
+
+
+def test_a_registration_by_the_hooks_fires_before_the_run(root, monkeypatch):
+    """A server ``before_agent_start`` registers fires before the run's
+    request; the handler's queued message drops with the notice; an
+    extension that owns ``/mcp`` leaves no built-in MCP to refuse beside."""
+    _extension(root, "late", LATE)
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "hello")
+    assert code == 0, streams.stderr
+    assert changes(root) == [["late"]] and len(wire.calls) == 1
+    assert "mcp_servers_change hooks: 1 queued message(s) dropped" in streams.stderr

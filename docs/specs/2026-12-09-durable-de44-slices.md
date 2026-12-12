@@ -4956,6 +4956,33 @@ and `--no-mcp` before any file. All ten fail on the base commit;
   5. A tool a handler (of any bound hook) registers after the open raises
      `ExtensionCapabilityError` in it: the durable host keeps no live tool
      registry (DE44p binds tools at the open).
+  6. `before_agent_start` with a model that takes mid-conversation system
+     messages refuses `extension_hooks` (at the start before any store
+     write; after a model change at the next prompt that starts a run,
+     before its admission and before any hook): a hook's forced prompt
+     makes the ordinary request send no transcript system message, while
+     the durable generation sends the agent's `pi.system` rows (changing
+     that is a change of `generation.py`'s request phase).
+  7. A registration change a tool makes during a run fires before the
+     next prompt that starts a run (the ordinary session: before its next
+     provider turn).
+
+- *Review round 1 (`gpt-6.2-sol` high, cumulative from 84b2feb7): 2
+  Critical, 4 Warnings, all accepted.* Repairs, each with a test in
+  `test_ordinary_agent_start.py` failing on the round-1 commit: (1) a
+  migrated store's first prompt showed the hooks the staged template's
+  prompt and its result replaced the configured one; the hooks are shown
+  the start the seeding admission stores. (2) A hooked run's appended text
+  forces the ordinary prompt and drops the transcript's system messages,
+  which a model with mid-conversation system messages would receive from
+  the durable agent's rows; such a model refuses (limit 6). (3) A server
+  `before_agent_start` registered fired only at the next prompt; changes
+  fire again after the hooks and after a transition's `session_start`
+  (limit 7 for tools during a run). (4) An extension that owns `/mcp`
+  (no built-in manager) refused `mcp_servers_change`; the refusal checks
+  the bound manager. (5) Messages an `mcp_servers_change` handler queued
+  stayed without the drop notice. (6) The headless, RPC, terminal, tools
+  and SDK guides still listed both events as refused.
 
 *DE44h blockers after DE44zc:*
 

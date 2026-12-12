@@ -441,10 +441,12 @@ appends, which the durable agent's sections still render from the seed.
 
 **`mcp_servers_change`.** Fired once per change of the extensions' MCP
 registrations, with the registrations after it, where the ordinary session
-takes the changes: after `session_start` (the changes its handlers made)
-and before each prompt that starts a run (the ordinary turn start). A
-registration made while an extension loads is no change, as in the ordinary
-session.
+takes the changes: after `session_start` (the changes its handlers made,
+also after a transition's) and before each prompt that starts a run (the
+ordinary turn start), again after that prompt's `before_agent_start` hooks
+(what they registered fires before the run's request). A registration made
+while an extension loads is no change, as in the ordinary session.
+Messages the handlers queue drop with the DE44v notice.
 
 **Refused by name** (`extension_hooks`, before any store write):
 `before_agent_start` while the route lists MCP servers in its
@@ -453,7 +455,15 @@ hook may change and which its appended text follows; the durable agent
 renders the list per request after the run's prompt), and
 `mcp_servers_change` beside the built-in MCP (the ordinary MCP connects
 every registration change too; the durable one connects what was registered
-at the open). Pass `--no-mcp` (the SDK: no `mcp` option) to run them.
+at the open), where an extension's `/mcp` leaves no built-in MCP running.
+Pass `--no-mcp` (the SDK: no `mcp` option) to run them. And
+`before_agent_start` with a model that takes mid-conversation system
+messages (its row's `supportsMidConvoSystemMessages`): a hook's forced
+prompt makes the ordinary request send no transcript system message, the
+durable agent's `pi.system` rows would still be sent. The start refuses
+before any store write; after a model change (RPC `set_model`, the
+terminal) the next prompt that starts a run refuses before its admission
+and before any hook runs.
 
 **Differences, documented.**
 
@@ -462,6 +472,9 @@ at the open). Pass `--no-mcp` (the SDK: no `mcp` option) to run them.
   is the ordinary one): the durable agent's sections are the ordinary
   loop's fixed names, and the ordinary transcript records the sections
   without the appended text, which it sends without recording.
+- A registration change a tool makes during a run fires before the next
+  prompt that starts a run; the ordinary session takes it before its next
+  provider turn.
 - A tool a handler registers after the open raises
   `ExtensionCapabilityError` in the handler, as for every hook and command
   on a durable route (the durable host binds tools at the open and keeps

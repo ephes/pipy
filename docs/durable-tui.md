@@ -280,7 +280,7 @@ What the binding cannot keep refuses by name before any session write
 (`reaching_tools`, `prepare_loadout`; presented as in the ordinary
 session otherwise since DE44zb, and MCP resource tools, an extension
 tool with `reaches_tools` and a deferred tool the selection names are
-bound since DE44y), an extension that registers `before_agent_start`, `before_provider_request`, `before_provider_headers` or `mcp_servers_change` hooks (`extension_hooks`; every other event runs, [DE44v](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v), [DE44z](durable-hooks.md#the-other-events-de44z)), an extension that registers the model's provider (`extension_providers`, DE44za), and a positional prompt that is a `!` line, a
+bound since DE44y), an extension that registers `before_provider_request` or `before_provider_headers` hooks, `before_agent_start` hooks beside listed MCP servers or with a model that takes mid-conversation system messages, or `mcp_servers_change` hooks beside the built-in MCP (`extension_hooks`; every other event runs, [DE44v](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v), [DE44z](durable-hooks.md#the-other-events-de44z), [DE44zc](durable-hooks.md#before_agent_start-and-mcp_servers_change-de44zc)), an extension that registers the model's provider (`extension_providers`, DE44za), and a positional prompt that is a `!` line, a
 `/name` no extension command, skill or prompt template claims (after
 leading spaces, as a typed line). A typed or positional extension command
 runs after the terminal's own commands and sends nothing; a typed prompt,

@@ -305,10 +305,12 @@ DE44y; durable code mode, `codemode.mode: "only"` included, is installed
 where the ordinary session registers code mode, see
 [Durable tools](durable-tools.md#durable-code-mode-in-the-hosts-de38c1)),
 `extension_hooks` (an activated extension that
-registers `before_agent_start`, `before_provider_request`,
-`before_provider_headers` or `mcp_servers_change` hooks; every other
-event runs since DE44v and DE44z: [ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v),
-[other events](durable-hooks.md#the-other-events-de44z)),
+registers `before_provider_request` or `before_provider_headers` hooks,
+`before_agent_start` hooks beside listed MCP servers or with a model that
+takes mid-conversation system messages, or `mcp_servers_change` hooks
+beside the built-in MCP; every other event runs since DE44v, DE44z and
+DE44zc: [ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v),
+[other events](durable-hooks.md#the-other-events-de44z), [DE44zc](durable-hooks.md#before_agent_start-and-mcp_servers_change-de44zc)),
 `extension_providers` (an activated extension registers the model's
 provider, [DE44za](durable-hooks.md#extension-renderers-providers-and-messages-de44za)),
 or `provider` (no catalog model, or the fake provider); an activated

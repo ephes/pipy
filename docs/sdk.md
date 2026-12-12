@@ -415,9 +415,11 @@ What the durable product cannot bind yet raises
 `DurableOrdinaryUnsupported` (a `ValueError` with `capability` and the next
 action) before any provider call or effect: a live `ProviderPort`, `tools`
 given as plain tool ports (they carry no recovery identity),
-`tool_search=True`, an extension that registers `before_agent_start`,
-`before_provider_request`, `before_provider_headers` or
-`mcp_servers_change` hooks (`extension_hooks`), an activated extension
+`tool_search=True`, an extension that registers `before_provider_request`
+or `before_provider_headers` hooks, `before_agent_start` hooks beside
+listed MCP servers or with a model that takes mid-conversation system
+messages, or `mcp_servers_change` hooks beside the built-in MCP
+(`extension_hooks`, [DE44zc](durable-hooks.md#before_agent_start-and-mcp_servers_change-de44zc)), an activated extension
 that registers the profile's provider (`extension_providers`, DE44za) or
 a text naming `/mcp` (`commands`). An activated extension's command runs
 and `submit` returns the last result unchanged, as does a text an `input`

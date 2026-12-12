@@ -88,6 +88,7 @@ from pipy_harness.native.durable.tool_execution import (
 if TYPE_CHECKING:
     from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
     from pipy_harness.native.durable.generation_agent import AgentSource, DurableTool
+    from pipy_harness.native.durable.product_values import DurableProviderProfile
     from pipy_harness.native.extensions.contracts import ExtensionActivationBatch
     from pipy_harness.native.mcp.options import McpOptions
     from pipy_harness.native.resource_loading import RuntimeResourceOptions
@@ -204,6 +205,22 @@ class OrdinaryCatalog:
                 "extension's provider, which a durable session cannot run)",
                 self.suffix,
             )
+
+    def refuse_agent_start(self, profile: DurableProviderProfile) -> None:
+        """A start whose model takes mid-conversation system messages
+        refuses ``before_agent_start`` hooks (DE44zc,
+        ``OrdinaryHooks.refuse_mid_convo``) before any store write."""
+        from pipy_harness.native.provider_construction import (
+            resolve_transcript_compat,
+        )
+
+        hooks = self.host.hooks
+        spec = profile._driver.spec
+        if (
+            hooks is not None
+            and resolve_transcript_compat(spec).supports_mid_convo_system_messages
+        ):
+            hooks.refuse_mid_convo()
 
     def run_mcp(self, text: str, notify: Callable[[str, str], None]) -> bool:
         """Run ``text`` (``/mcp`` and its arguments) as the ordinary
@@ -975,7 +992,7 @@ def _refuse_hooks(host: HostAgent, suffix: str) -> None:
             "while it lists no MCP servers)",
             suffix,
         )
-    if runtime.lifecycle_hooks.get("mcp_servers_change") and host._mcp_on:
+    if runtime.lifecycle_hooks.get("mcp_servers_change") and host._manager is not None:
         # The ordinary built-in MCP connects every registration change as
         # well; the durable one connects what was registered at the open.
         raise _refuse(
