@@ -4183,7 +4183,7 @@ be proven equal still refuses by name before any store write. Memory,
 SQLite and reopened SQLite; SIGKILL mid-run without duplicate effects.
 
 *Status (2026-12-12): (1) implemented for renderers; providers narrowed to
-a refusal by name; messages stay a limit. (2) refusal kept (below).*
+a refusal by name; messages stay a limit. (2) and (3) refusals kept (below).*
 [Extension renderers, providers and messages](../durable-hooks.md#extension-renderers-providers-and-messages-de44za)
 Tests: `tests/durable/test_ordinary_extension_parts.py` (a global
 extension `paint` with a `register_tool_renderer` resolver for `greet` and
@@ -4273,3 +4273,33 @@ JSON). Reasons, against the ordinary loop and Pi durable 1.5.0:
   owner: a later DE44 slice (a per-admission system record with the seed,
   after `generation.py` is split; live catalog changes for
   `mcp_servers_change`).
+
+*(3) `before_provider_request` and `before_provider_headers`: refusal
+kept (decision, 2026-12-12).* The seam the brief proposes was designed
+and rejected: run the hooks once per new attempt and store their
+effective request (and the header decision) with the attempt, so a
+committed attempt replays it and recovery never reruns it, and let the
+answer's tool tasks authorize by that stored request. Why it is not
+provable in this slice:
+
+- Pi durable 1.5.0 itself does not keep the decision: its
+  `beforeProviderRequest` runs per attempt and the saved snapshot stays
+  the authority (DE22c, `generation_hooks.py`: a tool the hook adds still
+  settles `tool_unavailable`, one it withholds stays callable). The
+  ordinary loop's meaning (a withheld tool refused for the answer's calls,
+  nested codemode calls included) therefore differs from both Pi durable
+  and pipy's current durable contract.
+- Storing the effective request moves the tool authority from the saved
+  snapshot to a per-attempt record that the generation's request phase
+  writes, the answer's tool tasks read, the scheduler's admission check
+  reads and recovery replays (and code mode's nested calls): changes in
+  `generation.py`, `scheduler.py`, `tx.py`, `session_core.py`, all at or
+  within 25 lines of the god-file ceiling, plus a codec migration of the
+  attempt record.
+- `before_provider_headers` also runs on the ordinary compaction's summary
+  request; the durable compaction task builds that request from the
+  provider profile with no extension seam and stores no attempt for it.
+- *Limit (documented, not handled):* DE44z limit 2 stays: both events
+  refuse `extension_hooks` before any store write. DE44h blocker; owner: a
+  later DE44 slice after the generation, scheduler and transaction modules
+  are split (the stored attempt authority and a compaction header seam).
