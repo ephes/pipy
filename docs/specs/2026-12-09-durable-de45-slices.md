@@ -268,8 +268,10 @@ Decisions taken in DE45a2:
    `superseded` reason in the raw file; the aggregate counts it per cell
    and never uses it, and it is exempt from the digest check (several
    were taken under an earlier digest). The evening run measured twelve
-   of the 16 cells again; the four 4 and 16 MiB publication cells have no
-   sample since ([pending cells](#de45a2-pending-quiet-cells)).
+   of the 16 cells again; the four 4 and 16 MiB publication cells got no
+   sample in it. The night run of 2026-12-11/12 measured three of them
+   and the 128-task fanout to five quiet samples; SQLite 16 MiB still has
+   none ([pending cells](#de45a2-pending-quiet-cells)).
    **Evening procedure.** The recorded run started an attempt only while
    the pool had no holder or waiter. Its first longer samples showed that
    such a sample raises the load by itself: the first 32-task fanout
