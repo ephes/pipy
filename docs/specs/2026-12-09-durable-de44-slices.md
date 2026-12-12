@@ -2949,6 +2949,14 @@ reopened SQLite store; the skipped-reference line on `diagnostic_sink`),
   4. The blocking-compaction estimate counts the typed text of messages
      after the last reported usage, not the excerpt, as the ordinary
      loop's transcript estimate does.
+- *Review (gpt-6.2-sol, high).* Round 1 (base 0a6834ad): 1 Critical,
+  1 Warning, both accepted and repaired with regression tests: an RPC
+  resend of a committed request ID refused `invalid_request` once its
+  referenced file had grown past the input limit (the provider text is
+  now checked after the known-key answer); a terminal prompt over the
+  input limit with an `@image:` raised a raw `ValueError` (now
+  `invalid_request`, as the text alone). Round 2 (recorded baseline of
+  round 1): CLEAN.
 
 *DE44h blockers after DE44t:*
 
