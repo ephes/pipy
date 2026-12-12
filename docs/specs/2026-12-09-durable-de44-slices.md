@@ -118,6 +118,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44w | `--input-runtime` other than `auto` under the durable policy: the ordinary rule (the editor for `auto` on a terminal, else the line-mode REPL) selects a line-mode loop over the same durable session, with the ordinary input adapters and line-mode renderer, Ctrl+C aborting a run, resume after SIGKILL | f, s, t, u. Lifts the DE44h blocker "`input_runtime`" (DE44m blocker item 2) and the DE44f non-terminal refusal. |
 | DE44x | The last system-state edges: a startup `--fork` whose child binds an agent adopts the branch's system messages as a migrated store's seed does and sends the ordinary loop's request for the same fork; reverse after extension or MCP use of a branch written before system messages | q, r. Lifts DE44q limit 6 and DE44r limit 5 (DE44h blocker item 1 after DE44w, system-state parts). |
 | DE44z | The remaining extension hook events on the ordinary durable routes (lifecycle observers, session gates) with the ordinary meaning; providers, renderers and messages; `/mcp` | v, x. Lifts DE44v limit 1 except `before_agent_start`, `before_provider_request`, `before_provider_headers` and `mcp_servers_change` (part of DE44h blocker item 1 after DE44x) |
+| DE44za | Extension providers, renderers and messages, `before_agent_start` and `mcp_servers_change`, the provider request and header hooks, `/mcp` on the ordinary durable routes, each with the ordinary meaning or refused by name | z. Lifts or narrows DE44z limits 1–4 (part of DE44h blocker item 1 after DE44z) |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -4168,3 +4169,72 @@ refusal from a `before_agent_start` hook. Worker decisions (DE44z):
    `session_before_fork`, `session_before_compact`, `user_bash`,
    `session_before_tree`) are no longer a blocker (DE44z), nor is
    anything the list after DE44x names in item 2.
+
+**DE44za — the last extension parts.** Lift the DE44z limits in order,
+each in its own commit: (1) extension providers, renderers and messages
+(DE44z limit 3) bound where the ordinary session binds them, a provider's
+requests and extension messages kept as durable records with the ordinary
+meaning, renderers on the terminal and line mode; (2) `before_agent_start`
+and `mcp_servers_change` hooks (DE44z limit 1); (3)
+`before_provider_request` and `before_provider_headers` (DE44z limit 2):
+record the hook's effective decision so recovery replays it, or keep the
+refusal by name with the reason; (4) `/mcp` (DE44z limit 4). What cannot
+be proven equal still refuses by name before any store write. Memory,
+SQLite and reopened SQLite; SIGKILL mid-run without duplicate effects.
+
+*Status (2026-12-12): (1) implemented for renderers; providers narrowed to
+a refusal by name; messages stay a limit.*
+[Extension renderers, providers and messages](../durable-hooks.md#extension-renderers-providers-and-messages-de44za)
+Tests: `tests/durable/test_ordinary_extension_parts.py` (a global
+extension `paint` with a `register_tool_renderer` resolver for `greet` and
+its own tool `brush` with renderers; a global extension `models` that
+registers a provider): line mode on SQLite and Memory draws both calls and
+results with the extensions' renderers, each tool ran once; the editor's
+renderer reopening that SQLite store draws the stored calls with them and
+nothing runs again; print and JSON (`openai` and `OpenAI`), line mode, RPC
+and the SDK refuse `extension_providers` before any file and before
+`session_start` when an extension registers the model's provider; a
+provider of another name, or one the extension unregisters again, runs;
+RPC `set_model` to another such provider refuses and keeps the model. All
+eleven fail on the base commit. Worker decisions (DE44za):
+
+- *Renderers: the ordinary published lookup.* The durable terminal draws
+  committed rows only, so it takes the lookup the ordinary session draws
+  stored calls with (every extension tool, the resolvers, the MCP titles),
+  not the per-turn advertised one; both draw the same rows for a call the
+  turn advertised. The lookup is built once per route lifetime from the
+  bound catalog (extensions and tools do not change during a durable
+  lifetime, DE44p). Renderers store nothing, so there is nothing to keep
+  or replay; a SIGKILL changes nothing they draw (the reopen test).
+- *Providers refused, narrowly.* A durable generation reconstructs its
+  provider from a stored checkpoint of a built-in wire family
+  (`provider_checkpoint.reconstruct_provider`: settings, request material,
+  credentials). An extension's provider is a live factory with no such
+  material: binding it would mean a new checkpoint family whose recovery
+  re-activates the extension and trusts its factory to build the same
+  port, plus the `extension-provider` rows' placeholder limits in the
+  request; not provable here. Before DE44za a model of a provider an
+  extension registers was silently sent to the built-in wire (the durable
+  route's catalog has no extension rows, the ordinary one hides the
+  built-in ones): that now refuses `extension_providers` in
+  `ordinary_start` (every route, before any store write; print and JSON
+  compose the start before `session_start` now). Extension providers of
+  other names stay unlisted, as before.
+- *Messages stay unbound.* The ordinary delivery of `send_message`
+  appends a custom message entry to the session tree that later requests
+  carry, routed by `deliverAs`/`triggerTurn` (next-turn context, steer,
+  follow-up or a prompt), and `send_user_message` queues an extension
+  prompt in the ordinary input queue. A durable store has no record kind
+  for a custom message and the generation no conversion of one
+  (`generation.py` is at the god-file ceiling); delivering only the user
+  messages would change the order against the custom ones the same
+  extension queues. They are still dropped with one notice (DE44v).
+- *Limits (documented, not handled).*
+  1. Extension providers are not bound; a model of one refuses
+     `extension_providers` (above). DE44h blocker; owner: DE38 models and
+     installation (a durable checkpoint family for extension providers).
+  2. Messages an extension queues are dropped with a notice; message and
+     entry renderers have nothing to draw. DE44h blocker; owner: a durable
+     record of custom messages with its request conversion (DE37/DE38).
+  3. RPC `get_available_models` is still unsupported, so extension models
+     are not listed there either.

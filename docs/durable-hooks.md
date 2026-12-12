@@ -405,6 +405,42 @@ commit (a crash before it asks again, Pi durable's rule).
   the extension connects MCP servers itself, which the bound catalog
   cannot take at a run boundary.
 
+## Extension renderers, providers and messages (DE44za)
+
+[Work order](specs/2026-12-09-durable-de44-slices.md)
+
+**Renderers.** The durable terminal (the editor and its line mode) draws
+the calls of extension and MCP tools with the renderers the ordinary
+session draws stored calls with (its published lookup,
+`published_tool_renderer_lookup`): every activated extension's tools with
+their own `render_call`/`render_result`, the resolvers extensions
+registered with `register_tool_renderer` (in load order, each able to
+defer to the next) and the MCP tools' titles. They draw committed rows
+only, so nothing they do is stored or replayed; a reopened store's history
+is drawn with them too. Code: `OrdinaryCatalog.tool_renderers`.
+
+**Providers.** A provider an activated extension registers hides the
+built-in rows of the same name (case-insensitive) in the ordinary catalog
+(`ProviderCatalogState`), so the ordinary session sends that provider's
+models to the extension's `ProviderPort`. A durable generation builds its
+provider from a stored checkpoint of a built-in wire family and cannot run
+an extension's factory, so a route whose model is of such a provider
+refuses `extension_providers` by name before any store write (print and
+JSON before `session_start`; the terminal, RPC and the SDK at the start),
+instead of sending the model to the built-in wire. RPC `set_model` to such
+a provider answers `unknown provider/model` and `cycle_model` skips it. A
+provider of another name changes nothing a durable route sends; one the
+extension unregisters again hides nothing.
+
+**Messages.** Not bound (DE44za limit): `send_user_message` and
+`send_message` still drop with one notice after a command or the `input`
+hooks (DE44v). The ordinary delivery appends a custom message entry to the
+session tree, which the next requests carry as user context (or queues the
+text as a prompt, steer or follow-up), and draws it with the extension's
+message renderer; a durable store has no record kind for a custom message
+and the generation no conversion of one, so the message renderers and
+entry renderers have nothing to draw either.
+
 ## Trust
 
 Hooks are trusted extension code that runs in the harness process. Native

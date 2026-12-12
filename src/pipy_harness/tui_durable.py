@@ -522,6 +522,7 @@ def _binding(
         start=start,
         settings=settings,
         hooks=start.hooks,
+        renderers=catalog.tool_renderers(),
     ), catalog
 
 

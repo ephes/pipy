@@ -63,8 +63,14 @@ class CatalogModels:
         args: Any = None,
         settings: SettingsManager | None = None,
         key_owner: str | None = None,
+        *,
+        hidden: frozenset[str] = frozenset(),
     ) -> None:
         self._command = command
+        # The providers (lower case) an extension registers: the ordinary
+        # catalog has the extension's models in place of their built-in
+        # rows, which a durable session cannot run (DE44za).
+        self._hidden = hidden
         self._args = args
         self._settings = settings
         # The provider of the startup profile's row: ``--api-key`` is its
@@ -93,6 +99,8 @@ class CatalogModels:
         from pipy_harness import durable_cli
         from pipy_harness.native.automation.durable_args import DurableCLIError
 
+        if provider.lower() in self._hidden:
+            return None
         if self._args is not None and self._settings is not None:
             return self._ordinary(provider, model)
         try:
@@ -135,7 +143,10 @@ class CatalogModels:
         # ``--api-key`` counts for its provider alone (``provider_configured``,
         # Pi ``setRuntimeApiKey``): another provider's models get no key.
         rows = [
-            s for s in state.get_all() if state.provider_configured(s.provider_name)
+            s
+            for s in state.get_all()
+            if state.provider_configured(s.provider_name)
+            and s.provider_name.lower() not in self._hidden
         ]
         found = [
             (spec.provider_name, spec.model_id)

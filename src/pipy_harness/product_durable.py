@@ -1000,7 +1000,9 @@ def ordinary_start(
 ) -> OrdinaryStart:
     """Compose an ordinary start over the bound ``catalog``: the ordinary
     system prompt under ``settings`` and ``resources`` and the resources
-    and commands its prompts resolve against."""
+    and commands its prompts resolve against. A model of a provider an
+    extension registers refuses ``extension_providers`` (DE44za)."""
+    catalog.refuse_provider(profile._selection[0])
     prompt = ordinary_system_prompt(
         workspace,
         profile,

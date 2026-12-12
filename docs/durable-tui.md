@@ -25,7 +25,10 @@ The transcript is drawn only from committed facts. The store's completed
 view and each later committed snapshot go through the committed event
 projection, the ordinary reducer and the ordinary TUI renderer, so rows look
 as in the normal TUI and each committed row appears once, also after a
-reopen. A prompt appears when its admission has committed, not when it is
+reopen. Extension and MCP tools' calls are drawn with the renderers the
+ordinary session draws stored calls with (the tools' own renderers, the
+resolvers extensions registered, the MCP tools' titles; DE44za), in the
+editor and in line mode. A prompt appears when its admission has committed, not when it is
 typed. Tool calls are drawn as stored (no edit preview from today's files),
 and a failed run shows its cause once.
 
@@ -275,7 +278,7 @@ What the binding cannot keep refuses by name before any session write
 (`tools`), `codemode` under `codemode.mode: "only"` or for an
 extension's code-mode tools `tool_search` could load, an
 extension tool that reaches other tools (`reaching_tools`), a selection
-that names a deferred tool (`deferred_tools`), an extension that registers `before_agent_start`, `before_provider_request`, `before_provider_headers` or `mcp_servers_change` hooks (`extension_hooks`; every other event runs, [DE44v](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v), [DE44z](durable-hooks.md#the-other-events-de44z)), MCP resource tools
+that names a deferred tool (`deferred_tools`), an extension that registers `before_agent_start`, `before_provider_request`, `before_provider_headers` or `mcp_servers_change` hooks (`extension_hooks`; every other event runs, [DE44v](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v), [DE44z](durable-hooks.md#the-other-events-de44z)), an extension that registers the model's provider (`extension_providers`, DE44za), MCP resource tools
 declared, loadable through `tool_search` or callable from code-mode
 scripts (`mcp_resources`), and a positional prompt that is a `!` line, a
 `/name` no extension command, skill or prompt template claims (after

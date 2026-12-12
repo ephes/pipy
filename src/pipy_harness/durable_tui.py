@@ -78,6 +78,7 @@ from typing import TYPE_CHECKING, Protocol, TypeVar
 if TYPE_CHECKING:
     from .native.agent.events import AgentEvent
     from .native.settings import SettingsManager
+    from .native.tool_renderer_lookup import ToolRendererLookup
     from .ordinary_hooks import OrdinaryHooks
     from .ordinary_session_transition import Operation
     from .product_durable import OrdinaryStart
@@ -217,6 +218,9 @@ class TerminalBinding:
     # The extension commands a typed line runs and the ``input`` hooks a
     # typed prompt meets (DE44v, ``ordinary_hooks.OrdinaryHooks``).
     hooks: OrdinaryHooks | None = None
+    # What draws the extension and MCP tools' calls (DE44za,
+    # ``OrdinaryCatalog.tool_renderers``); ``None``: pipy's own rows.
+    renderers: ToolRendererLookup | None = None
 
 
 def command_binding(command: DurableCommand) -> TerminalBinding:
@@ -298,6 +302,7 @@ class DurableTerminalSession:
             chrome=components.chrome.record,
             render_inputs=components.screen.render_inputs,
             cwd=binding.workspace,
+            tool_renderers=binding.renderers,
         )
         self._renderer = renderer
         self._setup(

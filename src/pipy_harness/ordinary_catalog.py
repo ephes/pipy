@@ -75,6 +75,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.session_builtins import CodemodeOptions
     from pipy_harness.native.settings import SettingsManager
     from pipy_harness.native.tool_capabilities import ToolFilterOptions
+    from pipy_harness.native.tool_renderer_lookup import ToolRendererLookup
     from pipy_harness.native.tools.base import ToolPort
     from pipy_harness.ordinary_events import Observe
     from pipy_harness.ordinary_hooks import OrdinaryHooks
@@ -100,6 +101,8 @@ class OrdinaryCatalog:
     host: HostAgent = field(default_factory=HostAgent)
     declared: dict[str, ToolPort] = field(default_factory=dict)
     settings: SettingsManager | None = None
+    # The refusals' next action (``bind_catalog``'s ``suffix``).
+    suffix: str = ""
 
     @property
     def agent(self) -> AgentSource | None:
@@ -132,6 +135,62 @@ class OrdinaryCatalog:
         if hooks is None or not hooks.events.observes():
             return None
         return hooks.events.observe
+
+    def tool_renderers(self) -> ToolRendererLookup | None:
+        """What draws the stored calls of the bound tools on the durable
+        terminal and its line mode (DE44za), as the ordinary session draws
+        stored calls (``published_tool_renderer_lookup``): every extension
+        tool, with or without renderers, the resolvers extensions
+        registered and the MCP tools' titles. ``None`` without extensions."""
+        from pipy_harness.native.tool_renderer_lookup import ToolRendererLookup
+
+        runtime = self.host._runtime
+        if runtime is None:
+            return None
+        labels: dict[str, str] = {}
+        for source in (self.host.agent, self.host.history_agent):
+            if source is None:
+                continue
+            for _, tool in source.registry.snapshot().tools():
+                label = getattr(_port(tool), "label", None)
+                if isinstance(label, str):
+                    labels.setdefault(tool.name, label)
+        return ToolRendererLookup(
+            tools={r.tool.name: r.tool for r in runtime.tools},
+            mcp_labels=labels,
+            resolvers=runtime.tool_renderers,
+        )
+
+    def hidden_providers(self) -> frozenset[str]:
+        """The providers (lower case) an activated extension registers: the
+        ordinary catalog shows the extension's models in place of the
+        built-in rows of the same name (``ProviderCatalogState``), and a
+        durable generation cannot run an extension's provider (DE44za)."""
+        from pipy_harness.native.catalog_state import (
+            _derive_extension_provider_overlay_maps,
+        )
+
+        runtime = self.host._runtime
+        if runtime is None:
+            return frozenset()
+        shown, _ = _derive_extension_provider_overlay_maps(
+            runtime.providers, runtime.unregistered_providers
+        )
+        return frozenset(shown)
+
+    def refuse_provider(self, provider: str) -> None:
+        """Refuse a route whose model is of a provider an extension
+        registers (DE44za): the ordinary session would send its requests to
+        the extension's provider, the durable one to the built-in wire."""
+        if provider.lower() in self.hidden_providers():
+            raise _refuse(
+                "extension_providers",
+                "pass -ne or disable the extension that registers the "
+                f"provider {provider!r}, or choose a model of another provider "
+                "(the ordinary session sends this model's requests to the "
+                "extension's provider, which a durable session cannot run)",
+                self.suffix,
+            )
 
     def close(self) -> None:
         self.host.close()
@@ -269,7 +328,7 @@ def bind_catalog(
 
             ports.setdefault(CODEMODE, CodemodeTool())
         full = builtins is None and tools.keys() == registrations.keys()
-        return OrdinaryCatalog(None if full else tools, host, ports)
+        return OrdinaryCatalog(None if full else tools, host, ports, suffix=suffix)
     except BaseException:
         host.close()
         raise

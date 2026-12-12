@@ -384,9 +384,10 @@ def _open(
     settings, pending = trusted
     catalog = cli_catalog(args, settings, workspace, _NEXT, preloaded=pending)
     try:
+        # DE44za: the start refuses an extension provider's model first.
+        start = start_composer(args, workspace, settings)(catalog, profile)
         # DE44z: ``session_start`` before the prompt's command and hooks.
         catalog.start()
-        start = start_composer(args, workspace, settings)(catalog, profile)
         text = start.expander(_NEXT, _stderr_line)(prompt)
     except BaseException:
         catalog.close()

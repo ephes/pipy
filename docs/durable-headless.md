@@ -308,6 +308,8 @@ registers `before_agent_start`, `before_provider_request`,
 event runs since DE44v and DE44z: [ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v),
 [other events](durable-hooks.md#the-other-events-de44z)), `mcp_resources` (MCP resource tools the selection
 declares, `tool_search` can load or code-mode scripts can call),
+`extension_providers` (an activated extension registers the model's
+provider, [DE44za](durable-hooks.md#extension-renderers-providers-and-messages-de44za)),
 `provider` (no catalog model, or the fake provider) or a
 prompt that names `/mcp` (`commands`; an activated extension's command
 runs since DE44v). A prompt's `@path` and `@image:` references resolve as
