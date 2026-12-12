@@ -3738,6 +3738,11 @@ Worker decisions (DE44x):
   2. The JSONL fork refusal for an unoffered imported declaration names
      no tool (payload-free product error), where the stage names them.
 
+*Review (Codex `gpt-6.2-sol`, high):* round 1 ISSUES (the unoffered
+removal Critical, the children-order and the stale-spec Warnings; all
+accepted and fixed with regression tests), round 2 ISSUES (the built-in
+stage Critical, fixed with a regression test), round 3 CLEAN.
+
 *DE44h blockers after DE44x:*
 
 1. The unbound extension parts (DE44l limit 4, codemode only under
