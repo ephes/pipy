@@ -522,28 +522,42 @@ class DurableRpcServer:
             and not self._request_known(cid)
         ):
             self._respond_error(cid, command, refused)
+        elif self._commands is not None and self._request_known(cid):
+            # DE44v: a resend of a committed request is answered with its
+            # submission; no extension code runs for it again.
+            self._dispatch_input(cid, command, fields, message, images)
         elif self._extension_command(cid, command, message):
             return
         elif (message := self._expanded(cid, command, message)) is None:
             return
         else:
-            # DE44n: Pi's ``content: [text, ...images]``.
-            content: str | AgentUserMessage = message
-            if images:
-                try:
-                    content = AgentUserMessage(ProductContent(message), images)
-                except (TypeError, ValueError):
-                    # As the product refuses the same text without images.
-                    self._respond_error(cid, command, "invalid_request")
-                    return
-            if command == "prompt":
-                self._call(
-                    lambda: self._prompt(
-                        cid, content, fields.get("streamingBehavior") == "steer"
-                    )
+            self._dispatch_input(cid, command, fields, message, images)
+
+    def _dispatch_input(
+        self,
+        cid: Any,
+        command: str,
+        fields: dict[str, Any],
+        message: str,
+        images: tuple[ImageContent, ...],
+    ) -> None:
+        # DE44n: Pi's ``content: [text, ...images]``.
+        content: str | AgentUserMessage = message
+        if images:
+            try:
+                content = AgentUserMessage(ProductContent(message), images)
+            except (TypeError, ValueError):
+                # As the product refuses the same text without images.
+                self._respond_error(cid, command, "invalid_request")
+                return
+        if command == "prompt":
+            self._call(
+                lambda: self._prompt(
+                    cid, content, fields.get("streamingBehavior") == "steer"
                 )
-            else:
-                self._call(lambda: self._busy_input(cid, command, content))
+            )
+        else:
+            self._call(lambda: self._busy_input(cid, command, content))
 
     def _images(
         self, cid: Any, command: str, value: object
@@ -1172,8 +1186,10 @@ class DurableRpcServer:
         return session_stats(await self._view(), self.store, self._session_id)
 
     async def _get_commands(self) -> dict[str, Any]:
-        # No extensions or prompt templates on the durable path yet.
-        return {"commands": []}
+        # DE44v: an activated extension's commands; prompt templates and
+        # skills are not listed yet.
+        commands = self._commands
+        return {"commands": [] if commands is None else commands.listed()}
 
     _READS: dict[str, Callable[[DurableRpcServer], Awaitable[dict[str, Any]]]] = {
         "get_state": _get_state,

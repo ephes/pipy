@@ -363,8 +363,18 @@ def test_the_ordinary_rpc_runs_commands_and_input_hooks(root, monkeypatch, flags
             ask(rpc, {"id": "d", "type": "prompt", "message": "drop"})["data"]
             == handled
         )
+        listed = ask(rpc, {"id": "g", "type": "get_commands"})["data"]["commands"]
+        assert [(c["name"], c["source"]) for c in listed] == [
+            ("hello", "extension"),
+            ("broken", "extension"),
+        ]
+        assert listed[0]["description"] == "Say hello"
         assert ask(rpc, {"id": "p", "type": "prompt", "message": "swap"})["success"]
         rpc.until(ends(1))
+        # A resend of the committed request runs no extension code again.
+        for again in ("swap", "/hello again"):
+            resent = ask(rpc, {"id": "p", "type": "prompt", "message": again})
+            assert resent["success"] and resent["data"] != handled
         messages = ask(rpc, {"id": "m", "type": "get_messages"})["data"]["messages"]
         assert [m["role"] for m in messages] == ["user", "assistant"]
         assert "swapped" in json.dumps(messages[0])
@@ -372,6 +382,7 @@ def test_the_ordinary_rpc_runs_commands_and_input_hooks(root, monkeypatch, flags
         assert rpc.close() == 0
     assert len(wire.calls) == 1
     assert watched(root, "command") == [["command", "rpc"]]
+    assert watched(root, "input") == [["input", "drop"], ["input", "swap"]]
     assert bool(stores(root)) is not bool(flags)
 
 
@@ -400,6 +411,7 @@ class _Hooks:
         return True
 
     def input(self, text: str) -> str | None:
+        self.ran.append(f"input {text}")
         return {"swap": "swapped", "drop": None}.get(text, text)
 
 
@@ -423,6 +435,7 @@ def test_the_terminal_runs_typed_commands_and_input_hooks(tmp_path):
                 "T", (), {"add_notice": lambda _s, text: self.notices.append(text)}
             )()
 
+        _later_hooked = False
         command_line = durable_tui.DurableTerminalSession.command_line
         _extension_command = durable_tui.DurableTerminalSession._extension_command
         prompt = durable_tui.DurableTerminalSession.prompt
@@ -441,9 +454,153 @@ def test_the_terminal_runs_typed_commands_and_input_hooks(tmp_path):
     durable_tui._dispatch(session, "/broken")
     durable_tui._dispatch(session, "drop")
     durable_tui._dispatch(session, "swap")
-    assert hooks.ran == ["/hello there", "/broken"]
+    assert hooks.ran == ["/hello there", "/broken", "input drop", "input swap"]
     assert session.notices == ["pipy: extension command /broken failed (RuntimeError)"]
     assert [work() for work in session.sent] == ["swapped"]
+
+
+def test_a_resource_of_the_same_name_comes_before_an_extension_command():
+    """The ordinary ``dispatch_command`` resolves a skill, template or
+    custom command before an extension command of the same name."""
+    from pipy_harness import durable_tui
+
+    hooks = _Hooks()
+    hooks.has_input_hooks = lambda: False  # type: ignore[method-assign]
+    sent: list[tuple[str, bool]] = []
+
+    class Session:
+        _binding = type(
+            "B",
+            (),
+            {
+                "resource": staticmethod(
+                    lambda text: (
+                        ("template hello", None, True)
+                        if text.startswith("/hello")
+                        else None
+                    )
+                ),
+                "settings": None,
+                "hooks": hooks,
+            },
+        )()
+        _transcript = type("T", (), {"add_notice": lambda _s, text: None})()
+        command_line = durable_tui.DurableTerminalSession.command_line
+        _extension_command = durable_tui.DurableTerminalSession._extension_command
+
+        def prompt(self, text, *, expanded=False, hooked=False):
+            sent.append((text, expanded))
+
+    session = Session()
+    durable_tui._dispatch(session, "/hello there")
+    durable_tui._dispatch(session, "/broken")
+    assert sent == [("template hello", True)]
+    assert hooks.ran == ["/broken"]
+
+
+def test_text_typed_during_a_run_meets_the_input_hooks_once():
+    """Enter and Alt+Enter during a run queue the ``input`` hooks' text (a
+    handled one queues nothing); a line that falls back to the next prompt
+    does not meet them again."""
+    from concurrent.futures import Future
+
+    from pipy_harness import durable_tui
+    from pipy_harness.native.ui.components.input_editor import EditingAction
+
+    hooks = _Hooks()
+    queued: list[tuple[str, str]] = []
+    sent: list[str] = []
+
+    def done(value):
+        future: Future = Future()
+        future.set_result(value)
+        return future
+
+    class Session:
+        _admit = None
+        _binding = type("B", (), {"resource": None, "settings": None, "hooks": hooks})()
+        read_only = False
+
+        def __init__(self):
+            self._later: list = []
+            self._later_hooked = False
+            self.answer = "queued"
+            self._worker = type("W", (), {"schedule": lambda _w, work: done(work())})()
+
+        busy_input = durable_tui.DurableTerminalSession.busy_input
+        _queued_input = durable_tui.DurableTerminalSession._queued_input
+        take_later = durable_tui.DurableTerminalSession.take_later
+        prompt = durable_tui.DurableTerminalSession.prompt
+
+        def _view_refused(self):
+            return False
+
+        def _queue(self, text, mode):
+            queued.append((text, mode))
+            return self.answer
+
+        def _run(self, work):
+            sent.append(work())
+
+        def _turn(self, text):
+            return text
+
+    session = Session()
+    session.busy_input(EditingAction.STEER, "swap")
+    session.busy_input(EditingAction.FOLLOW_UP, "drop")
+    session.answer = "later"
+    session.busy_input(EditingAction.FOLLOW_UP, "swap")
+    assert queued == [("swapped", "steer"), ("swapped", "followUp")]
+    text = session.take_later()
+    assert text == "swapped"
+    session.prompt(text)
+    assert sent == ["swapped"]
+    assert hooks.ran == ["input swap", "input drop", "input swap"]
+    session.prompt("typed")
+    assert hooks.ran[-1] == "input typed"
+
+
+def test_the_ordinary_hook_context_and_decisions():
+    """``tool_call`` hooks' arguments always reach the durable validator (an
+    edit Python equality hides, ``1`` to ``True``, included), an abort's
+    result reaches no ``tool_result`` hook, ``input`` hooks see the flags."""
+    from types import SimpleNamespace
+
+    from pipy_harness.native.durable.hooks import ToolHookCall
+    from pipy_harness.ordinary_hooks import HookContext, OrdinaryHooks
+
+    seen: list[object] = []
+
+    def to_true(event, ctx):
+        event.input["x"] = True
+
+    def on_result(event, ctx):
+        seen.append(event.tool_name)
+
+    def on_input(event, ctx):
+        seen.append(ctx.flags.get("mode"))
+
+    runtime = SimpleNamespace(
+        tool_call_hooks=(to_true,),
+        tool_result_hooks=(on_result,),
+        input_hooks=(on_input,),
+        commands={},
+        outbox=[],
+        custom_outbox=[],
+    )
+    hooks = OrdinaryHooks(
+        runtime,
+        HookContext("/w", lambda _t: None, {"mode": "fast"}),  # type: ignore[arg-type]
+    )
+    decided = asyncio.run(
+        hooks._before_tool(ToolHookCall("c", "t", {"x": 1}), None, None)
+    )
+    assert decided == {"arguments": {"x": True}}
+    assert type(decided["arguments"]["x"]) is bool
+    aborted = ToolHookCall("c", "t", {"x": 1}, "aborted")
+    assert asyncio.run(hooks._after_tool(aborted, None, None, None)) is None  # type: ignore[arg-type]
+    assert hooks.input("hi") == "hi"
+    assert seen == ["fast"]
 
 
 def test_the_terminal_accepts_an_initial_extension_command():

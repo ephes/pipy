@@ -61,10 +61,12 @@ if TYPE_CHECKING:
 
 HOOKS_EXTENSION = "pipy.hooks"
 
-# The ``afterTool`` codes of results the ordinary loop runs ``tool_result``
-# hooks on: one the tool returned (``None``) and the abort of a call that
-# reached its ``tool_call`` hooks.
-_RESULT_CODES = (None, "aborted")
+# The ``afterTool`` code of the results the ordinary loop runs
+# ``tool_result`` hooks on: one the tool returned. An abort's result
+# (``aborted``) is left out: the durable abort also writes it for a call
+# that never reached its ``tool_call`` hooks, which ``ToolHookCall`` does
+# not tell apart (DE44v limit 6).
+_RESULT_CODES = (None,)
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,7 +141,6 @@ class OrdinaryHooks:
         if type(call.arguments) is not dict:
             return None
         arguments: dict[str, object] = copy.deepcopy(call.arguments)
-        before = copy.deepcopy(arguments)
         context = self.context
         block = await asyncio.to_thread(
             dispatch_tool_call_hooks,
@@ -156,9 +157,9 @@ class OrdinaryHooks:
         )
         if block is not None:
             return {"block": str(block.reason)}
-        if arguments != before:
-            return {"arguments": arguments}
-        return None
+        # Always the hooks' arguments: an edit Python equality cannot see
+        # (``1`` to ``True``) still reaches the validator and the intent.
+        return {"arguments": arguments}
 
     async def _after_tool(
         self,
@@ -275,8 +276,22 @@ class OrdinaryHooks:
             cwd=context.cwd,
             has_ui=False,
             notify_sink=context.sink,
+            flags=context.flags,
             project_trusted=context.project_trusted,
         )
+
+    def listed(self) -> list[dict[str, Any]]:
+        """The extension commands as RPC ``get_commands`` lists them."""
+        listed: list[dict[str, Any]] = []
+        for name, command in self.runtime.commands.items():
+            entry: dict[str, Any] = {"name": name}
+            if command.description:
+                entry["description"] = command.description
+            entry["source"] = "extension"
+            if command.extension:
+                entry["sourceInfo"] = {"path": command.extension}
+            listed.append(entry)
+        return listed
 
 
 @dataclass(frozen=True, slots=True)

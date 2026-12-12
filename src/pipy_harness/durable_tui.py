@@ -295,7 +295,10 @@ class DurableTerminalSession:
         self._read_only_reason = VIEW_STOPPED
         self._live: tuple[int, ...] = ()
         # Typed lines that run once the current run ends (DE44s).
-        self._later: list[str] = []
+        self._later: list[tuple[str, bool]] = []
+        # Whether the line ``take_later`` returned met the ``input`` hooks
+        # when it was typed (DE44v): ``prompt`` does not run them again.
+        self._later_hooked = False
         self._withdrawn: list[tuple[QueuedInputKind, str]] = []
         # Busy admission and Escape's abort, one at a time (DE44s).
         self._admission = asyncio.Lock()
@@ -585,7 +588,11 @@ class DurableTerminalSession:
 
     def take_later(self) -> str | None:
         """The next line typed during a run that runs after it (DE44s)."""
-        return self._later.pop(0) if self._later else None
+        if not self._later:
+            self._later_hooked = False
+            return None
+        text, self._later_hooked = self._later.pop(0)
+        return text
 
     def busy_input(self, action: EditingAction, text: str) -> None:
         """A key the editor handed on while a run executes (DE44s)."""
@@ -598,11 +605,13 @@ class DurableTerminalSession:
         if action is EditingAction.LOCAL_COMMAND:
             # Commands act on the session between runs, as the ordinary
             # TUI runs them after interrupting its turn; never sent.
-            self._later.append(text)
+            self._later.append((text, False))
             self.notice(LATER_COMMAND.format(text.split(maxsplit=1)[0]))
             return
-        if not text.strip():
+        hooked, queued_text = self._queued_input(text)
+        if queued_text is None:
             return
+        text = queued_text
         refused = None if self._admit is None else self._admit(text)
         if refused is not None:
             self._transcript.add_notice(refused)
@@ -617,10 +626,22 @@ class DurableTerminalSession:
             self._stopped_view(closed)
             return
         if queued == "later":
-            self._later.append(text)
+            self._later.append((text, hooked))
         elif queued == "refused":
             self._view_refused()
             self._transcript.add_notice(self._read_only_reason)
+
+    def _queued_input(self, text: str) -> tuple[bool, str | None]:
+        """DE44v: text typed during a run meets the ``input`` hooks as a
+        typed prompt does (Pi ``prompt`` runs them before it queues):
+        whether they ran, and their text (``None``: blank, or one handled
+        it)."""
+        if not text.strip():
+            return False, None
+        hooks = self._binding.hooks
+        if hooks is None or not hooks.has_input_hooks():
+            return False, text
+        return True, hooks.input(text)
 
     def _restore(self, withdrawing: concurrent.futures.Future[None]) -> None:
         """Put the withdrawn queued inputs into the editor, steering first
@@ -753,7 +774,8 @@ class DurableTerminalSession:
 
     def _extension_command(self, text: str) -> bool:
         """DE44v: the ordinary TUI runs an extension command after its
-        built-ins; nothing is sent. Whether ``text`` named one."""
+        built-ins and its skills, templates and custom commands; nothing is
+        sent. Whether ``text`` named one."""
         hooks = self._binding.hooks
         if hooks is None or hooks.command(text.strip()) is None:
             return False
@@ -772,14 +794,16 @@ class DurableTerminalSession:
         if text.strip() == TRUST_COMMAND and self._binding.settings is not None:
             self._trust()
             return
-        if self._extension_command(text):
-            return
         resolve = self._binding.resource
         found = (
             None
             if resolve is None or not text.lstrip().startswith("/")
             else resolve(text)
         )
+        # A skill, template or custom command first, then an extension
+        # command (the ordinary ``dispatch_command`` order).
+        if found is None and self._extension_command(text):
+            return
         hooks = self._binding.hooks
         if found is not None and hooks is not None and hooks.has_input_hooks():
             # A resource line meets the ``input`` hooks first; a line they
@@ -815,6 +839,7 @@ class DurableTerminalSession:
             self._transcript.add_notice(self._read_only_reason)
             return
         hooks = self._binding.hooks
+        hooked, self._later_hooked = hooked or self._later_hooked, False
         if hooks is not None and not hooked:
             # DE44v: a typed prompt meets the ``input`` hooks before it is
             # sent; one that handles it sends nothing.

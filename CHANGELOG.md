@@ -194,7 +194,7 @@ entries oldest-first, and a version bump shows the new entries at startup.
   hooks (the text they leave is the admitted input; a handled prompt
   admits nothing), and a `/name` prompt or typed line naming an extension
   command runs it as the ordinary route does instead of refusing
-  `commands`. A crash before the commit that keeps a hook's result runs
+  `commands` (RPC `get_commands` lists them). A crash before the commit that keeps a hook's result runs
   that boundary's hooks again on recovery, as Pi durable does; after it
   nothing runs again. Hooks for other events (`session_start`,
   `turn_end`, `before_agent_start`, `before_provider_request`, ...) still

@@ -278,9 +278,9 @@ ordinary extension registers with `api.on(...)` and
 | Ordinary part | Runs on the durable route as | Kept by |
 | --- | --- | --- |
 | `tool_call` hooks | the `beforeTool` hook of a `pipy.hooks` registry extension: after the arguments are validated, before the intent commits; `event.input` changed in place replaces the arguments, a `ToolBlock` blocks the call, a raising hook blocks it (`extension tool_call hook error`) | the call's intent (the arguments) or its blocked result |
-| `tool_result` hooks | its `afterTool` hook, on a result the tool returned or an abort wrote; a `ToolResultTransform` replaces the result | the receipt, the result entry and every later request |
+| `tool_result` hooks | its `afterTool` hook, on a result the tool returned (not on a blocked, invalid, unavailable or aborted call's result); a `ToolResultTransform` replaces the result | the receipt, the result entry and every later request |
 | `input` hooks | at the prompt boundary, after an extension command and before skill or template expansion; `InputTransform` replaces the text, `InputHandled` admits nothing | the admitted input |
-| extension commands | a prompt `/name args` runs the command before the `input` hooks (Pi `prompt`): no run, nothing stored | nothing (the command writes nothing) |
+| extension commands | a prompt `/name args` runs the command before the `input` hooks (Pi `prompt`); a typed terminal line runs it after the terminal's built-ins and skills, templates and custom commands of the same name (the ordinary `dispatch_command` order): no run, nothing stored; RPC `get_commands` lists them | nothing (the command writes nothing) |
 
 Each route keeps its ordinary answer to a prompt that admits nothing:
 print writes nothing to stdout and exits 0, JSON writes only the session
@@ -289,11 +289,15 @@ Pi's `extension_error` line first; `steer` and `follow_up` naming a command
 answer `Extension command "/<name>" cannot be queued. …`), the SDK's
 `submit` returns the last result unchanged and the terminal sends nothing
 (a typed command that fails shows `pipy: extension command /<name> failed
-(<error type>)`). In print and JSON a failed command writes
+(<error type>)`; text typed during a run, steering or follow-up, meets
+the `input` hooks before it is queued and not again when it falls back to
+the next prompt). In print and JSON a failed command writes
 `Extension error (command:<name>): <error>` on stderr. A prompt-mode
 command or `input` hook runs before the store is opened, so a handled
 first prompt still creates the session (an empty store), as the ordinary
-print still writes its session file.
+print still writes its session file. An RPC resend of a committed
+request `id` is answered with its submission without running a command or
+a hook again.
 
 **Replay (decision).** A hook's result is not stored on its own: it is
 kept by the commit that consumes it, as Pi durable 1.5.0 `HookRunner`
@@ -323,6 +327,11 @@ with `terminate=True` does not end the run. A command's session controls
 reported as the command's failure; messages it queues with
 `send_user_message`/`send_message` are dropped with a notice. `/mcp` is
 not an activated extension's command and still refuses `commands`.
+An aborted call's result reaches no `tool_result` hook (the durable abort
+writes the same code for a call that never reached its `tool_call` hooks,
+which the ordinary loop never shows to them). RPC runs `input` hooks on
+its command reader: a slow hook delays the commands sent after it, an
+`abort` included.
 
 **Refused by name.** A hook for any other event (`session_start`,
 `session_shutdown`, `agent_start`, `agent_end`, `agent_settled`,
