@@ -664,7 +664,9 @@ def test_the_terminal_expands_typed_resource_commands(tmp_path, workspace):
         def __init__(self):
             self.sent, self.notices = [], []
             self._outer_sessions = True
-            self._binding = type("B", (), {"resource": staticmethod(resolve)})()
+            self._binding = type(
+                "B", (), {"resource": staticmethod(resolve), "settings": None}
+            )()
             self._transcript = type(
                 "T", (), {"add_notice": lambda _s, text: self.notices.append(text)}
             )()

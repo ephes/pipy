@@ -321,10 +321,11 @@ session write. In a workspace with protected project resources (a
 `SYSTEM.md`, `APPEND_SYSTEM.md` or `mcp.json`, or an `.agents/skills`
 folder) and without `--approve`/`--no-approve`:
 
-1. Each global or `-e` extension's `project_trust` hook runs with the
-   terminal's UI (`ctx.has_ui` is true; its `select`, `input` and
-   `confirm` dialogs are drawn on the terminal) and may decide, saving
-   its decision with `remember`.
+1. The global and `-e` extensions' `project_trust` hooks run in order with
+   the terminal's UI (`ctx.has_ui` is true; their `select`, `input` and
+   `confirm` dialogs are drawn on the terminal) until the first one
+   answers `yes` or `no` (later hooks do not run), which decides, saved
+   with `remember`.
 2. Otherwise the saved decision or `defaultProjectTrust` applies, and
    when neither decides the ordinary `Trust project folder?` question is
    asked. The answer is saved in the same trust store (`trust.json`);
@@ -336,7 +337,11 @@ selector and saves a decision for the next start; the running session
 keeps its trust. The extensions the `project_trust` decision activated
 are the ones the session binds: they are activated once, as in the
 ordinary start (print, JSON and RPC too; those ask nothing and run the
-hooks without a UI, as their ordinary forms do).
+hooks without a UI, as their ordinary forms do). The question and the
+hooks' dialogs are drawn on stdout, as in the ordinary start: with stdout
+redirected (`pipy > file`; this terminal paints on stderr) nothing is
+asked, the hooks run without a UI and an undecided project stays
+untrusted for that lifetime.
 
 ## Not yet
 

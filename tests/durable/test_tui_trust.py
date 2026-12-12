@@ -345,3 +345,25 @@ def test_a_project_trust_hook_asks_on_the_terminal_once_activated(pty_root):
     (body,) = provider_bodies(root)
     assert marked(body)
     assert activations(root) == 1
+
+
+def test_a_redirected_stdout_gives_the_hooks_no_ui(root, monkeypatch, terminal):
+    """Review round 1: the question and the hooks' dialogs are drawn on
+    stdout. With stdout redirected (the durable terminal paints on stderr)
+    the hooks run without a UI and nothing is asked, as on a headless
+    start; nothing is drawn into the redirected output."""
+    (root / "PIPY_CONFIG_HOME" / "extensions" / "seen.py").write_text(
+        "import os\n"
+        "def activate(api):\n"
+        "    @api.on('project_trust')\n"
+        "    def trust(event, ctx):\n"
+        "        with open(os.environ['PIPY_TEST_ACTIVATIONS'] + '.ui', 'a') as f:\n"
+        "            f.write(f'{ctx.has_ui}\\n')\n"
+        "        return {'trusted': 'undecided'}\n"
+    )
+    code, err = main(monkeypatch, root, tty=True)
+    assert code == 0, err
+    assert (root / "activations.txt.ui").read_text() == "False\n"
+    (binding,) = terminal
+    assert binding.settings is not None and binding.settings.project_trusted
+    assert activations(root) == 1

@@ -3,7 +3,7 @@
   "phase": "task-migration-cold-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "interrupted": "e619e06805f90a0552bffccd445616e931ea7620b6bb6616227106f63a96a826"
+    "interrupted": "e19327e1760c2aed567813dddc4542f1e7fdbed097d511ac74a988f27926b3ff"
   },
   "closure": {
     "CHANGELOG.md": "4341d63d308c574e24a0084dfcae6d133953b70d13016d75e0eebf219341db36",
@@ -751,7 +751,7 @@
     "src/pipy_harness/native/session_migration.py": "3537b781335d9511de4c3b0335dbae488c9bea349844ab29c25c93ee4eea6c69",
     "src/pipy_harness/native/session_routes.py": "7fbe05ac09229ce8ec8afffaeda144efff1370ccd4f17521d9ea19c67392becb",
     "src/pipy_harness/native/ui/durable_transcript.py": "8377a65e5a766e3065d2ec7c1c2db5a9b0a8c219a7f350705dca8e601dc86ed5",
-    "src/pipy_harness/durable_tui.py": "d46939387f9c1df6dad29f077736bea53e92f5c1c5419ea1ae7beac47de944e5",
+    "src/pipy_harness/durable_tui.py": "cceecdb13622888d91c04c2cd5b50a042eca22fd12f938e62c2f8790d7846350",
     "src/pipy_harness/durable_tui_input.py": "8f65bde4f9f064415fc6517b7f373bbff23c80a574574809cae3416f561a0aa8",
     "src/pipy_harness/native/durable/scheduler_registry.py": "b8345cbb39ffc02d5f338ac1e01d7e60949bd596d529b2ea9c0bcb0e2e206007",
     "src/pipy_harness/durable_sync_api.py": "1d7a33cdeedd5608e89a0c53dfae4eef155e1a8b9ecdbea03212cf9dac7462b6",
@@ -880,7 +880,7 @@
     "src/pipy_harness/native/durable/report_lines.py": "a3fb7c803ac12fb75d84c0751741dbfe12ec12c10c6e12b31658216727750b56",
     "src/pipy_harness/headless_durable.py": "f87b688956910097564157d04a5b3c9fe36d720e7b73eeff43119200d47735cc",
     "src/pipy_harness/rpc_durable.py": "60d93a189206ed3ec12500eeeb1f5570bd0bffe6fc236159a26224182fc0082d",
-    "src/pipy_harness/tui_durable.py": "7bd26abb9cd939ea914c595cd5548121e9017d999d8d2f24f20708a38ea43161",
+    "src/pipy_harness/tui_durable.py": "85a2ca2691889d534af273eada163cc0e18446e2f2316f62cb162a43d989704f",
     "src/pipy_harness/native/durable/codemode_output.py": "85c798277b765ff8105e3299f71cf167cdc823c5e728b9d1ba8a89d0171e71d9",
     "src/pipy_harness/native/durable/tool_stops.py": "decf32b4cb78184150d6882548bc689ed28e2223a63fb90e71b7dffff26bb23e",
     "src/pipy_harness/native/session_children.py": "0c98863d8aa15db5cd8a2f7f5e3d53a97b35da14e6dcee2084555eb853b2b75d",

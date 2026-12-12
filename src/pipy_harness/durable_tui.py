@@ -132,6 +132,9 @@ COMMANDS_UNAVAILABLE = (
     "available in the durable TUI yet; /quit or Ctrl+D disconnects."
 )
 TRUST_COMMAND = "/trust"
+TRUST_COMMANDS_UNAVAILABLE = COMMANDS_UNAVAILABLE.replace(
+    "/compact, /tree, /fork and /clone", "/compact, /tree, /fork, /clone and /trust"
+)
 # The ordinary TUI's warning (Pi ``renderProjectTrustWarningIfNeeded``).
 UNTRUSTED = (
     "This project is not trusted. Project .pipy resources and packages are "
@@ -761,7 +764,11 @@ class DurableTerminalSession:
             else resolve(text)
         )
         if found is None:
-            self._transcript.add_notice(COMMANDS_UNAVAILABLE)
+            self._transcript.add_notice(
+                COMMANDS_UNAVAILABLE
+                if self._binding.settings is None
+                else TRUST_COMMANDS_UNAVAILABLE
+            )
             return
         send, notice, expanded = found
         if notice:

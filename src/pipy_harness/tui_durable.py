@@ -110,7 +110,12 @@ def run_if_durable(
         raise ValueError(f"cwd is not a directory: {workspace}")
     workspace = workspace.resolve()
     initial = None if args.prompt is None else str(args.prompt)
-    binding, catalog = _binding(args, selection, workspace, initial, stdin_is_tty())
+    # DE44u: the trust question and the ``project_trust`` hooks' dialogs
+    # are drawn on stdout, as in the ordinary start; with stdout redirected
+    # (this terminal paints on stderr) they would draw into the output and
+    # wait unseen, so trust resolves as on a headless start then.
+    interactive = stdin_is_tty() and _stdout_is_tty()
+    binding, catalog = _binding(args, selection, workspace, initial, interactive)
     try:
         return durable_tui.run_terminal(binding, initial=initial, failure=FAILURE)
     finally:
@@ -163,6 +168,13 @@ def _refuse_initial(
 def _stderr_is_tty() -> bool:
     try:
         return sys.stderr.isatty()
+    except (AttributeError, ValueError, OSError):
+        return False
+
+
+def _stdout_is_tty() -> bool:
+    try:
+        return sys.stdout.isatty()
     except (AttributeError, ValueError, OSError):
         return False
 

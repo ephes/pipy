@@ -3039,11 +3039,19 @@ activations, no question, no hook dialog). Worker decisions (DE44u):
   same five choices and shows the same warning, `/trust` selector and
   notice in its own wording (an ordinary-pipy difference, not a durable
   one). No frame repeated a row or left the question on screen.
+- *Review round 1 (gpt-6.2-sol, high): 1 Warning, 2 Suggestions, all
+  accepted.* (1) the hooks got a UI with stdout redirected, drawn into the
+  output while startup waited unseen; the terminal now resolves trust
+  interactively only when stdin and stdout are terminals
+  (`test_a_redirected_stdout_gives_the_hooks_no_ui`, failing before the
+  repair). (2) the unsupported-command notice names `/trust` on an
+  ordinary start. (3) the docs say the hooks stop at the first decision.
 - *Limits (documented, not handled).*
   1. As in the ordinary start, the question and the hooks' dialogs need
      stdout to be a terminal: `pipy > file` under the durable policy (stdin
-     and stderr a terminal) asks nothing and the project stays untrusted
-     for that lifetime, not saved.
+     and stderr a terminal) asks nothing, runs the hooks without a UI
+     (review round 1: they were given one drawn into the file) and an
+     undecided project stays untrusted for that lifetime, not saved.
   2. `pipy durable migrate stage` still resolves trust with the headless
      resolution and disposes the decision's batch, so its catalog
      activates the global extensions a second time (an explicit command;
