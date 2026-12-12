@@ -24,6 +24,7 @@ from pipy_harness.native.agent.content import ProductContent
 from pipy_harness.native.agent.messages import (
     AgentAssistantMessage,
     AgentMessage,
+    AgentToolDeclaration,
     AgentToolResultMessage,
     AgentTranscriptMessage,
     AgentUserMessage,
@@ -216,16 +217,10 @@ def unadoptable_tools(
     )
 
 
-def legacy_seed(storage: Storage, value: Tree, *, agent: bool = False) -> Tree:
-    """The proven seed entry draft of an activated store, or :class:`SeedRefused`.
-
-    ``value`` is the store's product header; its request template supplies
-    the prompt and the authorized tools, as for every later run. With an
-    ``agent`` (the store continues with the ordinary catalog's agent,
-    DE44l) the imported declarations need only be authorized ones
-    (:func:`adopted_authority`): the agent declares the rest. The draft is
-    the same either way.
-    """
+def seed_draft(storage: Storage) -> tuple[Tree, CodingSessionTreeContext]:
+    """The seed entry draft of the store's imported branch and the branch's
+    coding context, or :class:`SeedRefused` when the branch does not
+    replay, encode or answer. Its request is proven by :func:`legacy_seed`."""
     record, tree = _imported_tree(storage)
     try:
         context = tree.build_coding_context()
@@ -247,19 +242,36 @@ def legacy_seed(storage: Storage, value: Tree, *, agent: bool = False) -> Tree:
     data: Tree = {"source": record["sha256"], "leaf": tree.leaf_id}
     if context.prior_summary is not None:
         data["summary"] = context.prior_summary
-    draft: Tree = {"kind": SEED_KIND, "model": model, "data": data}
+    return {"kind": SEED_KIND, "model": model, "data": data}, context
+
+
+def legacy_seed(storage: Storage, value: Tree, *, agent: bool = False) -> Tree:
+    """The proven seed entry draft of an activated store, or :class:`SeedRefused`.
+
+    ``value`` is the store's product header; its request template supplies
+    the prompt and the authorized tools, as for every later run. With an
+    ``agent`` (the store continues with the ordinary catalog's agent,
+    DE44l) the imported declarations need only be authorized ones
+    (:func:`adopted_authority`): the agent declares the rest, and a
+    declaration the branch removed again may be any the template
+    authorizes, as the run's authority does. The draft is the same either
+    way.
+    """
+    draft, context = seed_draft(storage)
     template = decode_canonical(value["template"])
     assert type(template) is AgentProviderRequestSnapshot
     request = template.request
+    historical: tuple[AgentToolDeclaration, ...] = ()
     if agent and context.system_anchors:
         request = adopted_authority(request, context)
+        historical = tuple(map(tool_declaration, template.request.available_tools))
     cid = value["conversation"]
     records = (
         EntryRecord({**draft, "id": 1, "conversationId": cid}),
         EntryRecord({**message_entry(PROBE), "id": 2, "conversationId": cid}),
     )
     try:
-        durable = context_request(request, records)
+        durable = context_request(request, records, historical)
     except GenerationError:
         raise SeedRefused(TOOLS if context.system_anchors else UNSENDABLE) from None
     expected = ordinary_request(context, PROBE, request)
@@ -331,6 +343,7 @@ __all__ = [
     "open_call",
     "ordinary_request",
     "provider_view",
+    "seed_draft",
     "transcript",
     "unadoptable_tools",
 ]

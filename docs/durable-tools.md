@@ -898,7 +898,9 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   as the ordinary loop does, and an imported declaration the catalog does
   not offer as declared refuses the stage (`imported_tools`, naming it).
   `reverse` exports the agent's `pi.system` rows as native system
-  messages ([imported system state](durable-legacy-migration.md#imported-system-state-de44r));
+  messages ([imported system state](durable-legacy-migration.md#imported-system-state-de44r);
+  a branch written before system messages still refuses, the store led
+  with the agent's first row);
   a tool result is exported without its structured content, which Pi
   leaves out of the message it stores.
 - **Refused by name before any write:** code mode under `codemode.mode`

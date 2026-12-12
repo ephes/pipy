@@ -3508,13 +3508,26 @@ async def _open_session(
 
 def _system_rows(storage: Storage, value: Tree) -> bool:
     """Whether the bound conversation's history has ``pi.system`` entries
-    (an agent's prompt sections and tool declarations)."""
+    (an agent's prompt sections and tool declarations) or imported system
+    messages, which an agent adopts without writing one (DE44r)."""
+    from .native.agent.messages import AgentSystemMessage
     from .native.durable.context import SYSTEM_KIND
+    from .native.legacy_seed import SeedRefused, imported_transcript, seed_draft
 
-    return any(
+    if any(
         record.to_tree()["kind"] == SYSTEM_KIND
         for record in entries(storage, value["conversation"]).values()
-    )
+    ):
+        return True
+
+    def draft() -> Tree | None:
+        try:
+            return seed_draft(storage)[0]
+        except SeedRefused:
+            return None
+
+    imported = imported_transcript(storage, value, value["conversation"], draft)
+    return any(type(message) is AgentSystemMessage for message in imported)
 
 
 def _seeding(

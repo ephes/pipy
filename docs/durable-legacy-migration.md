@@ -80,9 +80,12 @@ pipy durable migrate reverse --session 0b7c --workspace . --format json
   ordinary routes run the session's tools under the same stops
   ([Ordinary tool stops](durable-tools.md#ordinary-tool-stops-de44i)).
   `reverse` of a session that ran with extension or MCP tools exports the
-  agent's system rows as native system messages (DE44r); a tool result is
-  exported without its structured content, which the native session file
-  never holds.
+  agent's system rows as native system messages (DE44r) when the imported
+  branch carries the ordinary loop's system state; on a branch written
+  before system messages it still refuses (`the exported tree would send
+  another request`: the store leads with the agent's first row, which no
+  native record can). A tool result is exported without its structured
+  content, which the native session file never holds.
 - Each action is the DE41 call below under its own fences, so repeating
   it after a lost acknowledgement gives DE41's answer: `stage` refuses
   (`destination already exists`; validate that stage), `validate` checks
@@ -573,31 +576,47 @@ imported state:
 - The seed proof of such a store takes the imported declarations as the
   authority (`legacy_seed.adopted_authority`): each must be a tool the
   bound catalog offers with the same declaration. One it does not refuses
-  the stage (`imported_tools`, naming it): the agent never removes an
-  imported declaration it did not authorize.
+  the stage (`imported_tools`, naming it, quoted and escaped): the agent
+  never removes an imported declaration it did not authorize. A tool the
+  branch declared and removed again may be any the catalog offers, as for
+  the run.
+- An open whose selection binds no extension or MCP tool still continues
+  with the agent when the history holds imported system messages (also
+  after an adopting run that wrote no `pi.system` row, or before the
+  seed), so the agent removes the declarations the workspace no longer
+  offers, as the ordinary loop does.
 
 Reverse after extension or MCP use exports the agent's `pi.system` rows
-as native system messages where their entries stand. Pi durable leads
-with an agent's first system row when only user messages precede it
-(`leadWithSystem`, here: a migrated branch without system messages); a
-native session file has no such rule. The export proof therefore
-compares the request the exported tree sends with durable preparation
-that keeps that row at its entry, and proves that leading it moves the
-row's anchor alone (the same replayed prompt and messages). The exported
-rows carry the ordinary section names, so the ordinary loop continues the
-tree with the store's last request and declares nothing new when its
-configuration is the same.
+as native system messages where their entries stand, and the export
+proof is unchanged: the ordinary request on the exported tree must equal
+durable preparation of the same entries, system message positions
+included; a declaration a later row removes may be one an earlier
+binding authorized, as for generation (`catalog_rebinding.earlier_declarations`).
+On a branch with the ordinary system state the agent's rows are patches
+after the imported leading system message, so the positions agree. On a
+branch written before system messages Pi durable leads with the agent's
+first row (`leadWithSystem`); a native record cannot lead before the
+imported history, and a model that takes system messages
+mid-conversation would be sent it as a later update, so reverse refuses
+there. The exported rows carry the ordinary section names, so the
+ordinary loop continues the tree with the store's last request and
+declares nothing new when its configuration is the same.
 
 Tests: `tests/durable/test_migrated_system_state.py` (the ordinary SDK on
 a copy of the tree is the oracle; a branch the ordinary loop wrote, a
-changed project instruction file, an unoffered imported declaration;
-reverse after extension and MCP calls from a branch with and without
-system messages, then the ordinary loop on the exported tree; Memory and
-SQLite exports alike; SIGKILL before and after the stage publish, before
-and after the activation's route rename, and after the export rename or
-before the reverse route rename, each leaving the previous route
-selected) and `test_adoption_rehearsal.py` (the migrated path with
-extension and MCP tools now reverses).
+changed project instruction file, an unoffered imported declaration and
+its escaped name, a tool the branch removed and the catalog offers
+again, tools removed from the workspace before the seed and after an
+adopting run; reverse after extension and MCP calls, then the ordinary
+loop on the exported tree, also after the store's catalog dropped the
+tools; the refused reverse of a branch without system messages; Memory
+and SQLite exports alike; SIGKILL before and after the stage publish and
+before the activation's route rename leaves the tree selected, after
+that rename the store; SIGKILL after the export rename or before the
+reverse route rename leaves the store selected and a repeated reverse
+completes) and `test_adoption_rehearsal.py` (its migrated branch was
+written before system messages, so with extension and MCP tools its
+reverse still refuses, limit 3).
 
 Limits (DE44r):
 
@@ -608,9 +627,10 @@ Limits (DE44r):
 2. Placement: the agent's row follows the turn's user message, the
    ordinary loop's precedes it. A model that takes system messages in
    mid-conversation (`supportsMidConvoSystemMessages`) sees the update on
-   the other side of that message; the reversed tree's first agent row is
-   not leading there (the store led with it). Every other provider sends
-   the same request.
+   the other side of that message; every other provider sends the same
+   request.
+3. Reverse after extension or MCP use of a branch written before system
+   messages refuses (the store led with the agent's first row).
 
 ## Not yet available
 

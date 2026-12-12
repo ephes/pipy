@@ -39,6 +39,7 @@ from pipy_harness.native.agent.messages import (
 )
 from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
 from pipy_harness.native.durable.canonical_codec import decode_canonical
+from pipy_harness.native.durable.catalog_rebinding import earlier_declarations
 from pipy_harness.native.durable.codec import OwnedJson
 from pipy_harness.native.durable.generation import (
     GenerationError,
@@ -57,13 +58,14 @@ from pipy_harness.native.durable.storage import (
     SubmissionQuery,
     TaskQuery,
 )
+from pipy_harness.native.durable.tool_values import DurableToolError
 from pipy_harness.native.legacy_seed import (
     PROBE,
     SeedRefused,
     canonical_view,
-    legacy_seed,
     open_call,
     ordinary_request,
+    seed_draft,
 )
 from pipy_harness.native.session_tree import (
     MessageEntry,
@@ -227,9 +229,9 @@ def _seed_rows(storage: Storage, value: Tree) -> list[EntryRecord]:
         raise ExportRefused(NOT_SEEDED)
     seed = rows[0].to_tree()
     try:
-        # The draft is the same with or without an agent (DE44r); the
-        # request the rows send is proven by ``_prove``.
-        proven = legacy_seed(storage, value, agent=True)
+        # The request the seed sends with the rows after it is proven by
+        # ``_prove`` under the store's current catalog (DE44r).
+        proven, _context = seed_draft(storage)
     except SeedRefused:
         raise ExportRefused(SEED) from None
     if (
@@ -342,21 +344,12 @@ def _prove(
         }
     )
     try:
-        led = context_request(template.request, (*rows, probe))
-        durable = context_request(template.request, (*rows, probe), lead=False)
-    except GenerationError:
+        # A declaration a later row removes may be one an earlier binding
+        # authorized, as for generation (DE44p, DE44r).
+        historical = earlier_declarations(value)
+        durable = context_request(template.request, (*rows, probe), historical)
+    except (GenerationError, DurableToolError):
         raise ExportRefused(DIFFERENT) from None
-    # DE44r: Pi durable leads with an agent's first system row when only
-    # user messages precede it or it is the baseline (``leadWithSystem``);
-    # a native session file has no such rule and anchors it where its
-    # record stands. Moving the first system message changes its anchor
-    # alone: the replayed prompt and the messages must be the same.
-    if (
-        led.system_prompt != durable.system_prompt
-        or led.messages != durable.messages
-        or len(led.system_messages) != len(durable.system_messages)
-    ):
-        raise ExportRefused(DIFFERENT)
     # The durable request keeps structured content the native form leaves
     # out (``_native``); no provider is sent it.
     durable = replace(durable, messages=tuple(map(_native, durable.messages)))

@@ -12,16 +12,21 @@ agent (DE44l), whose prompt sections are the ordinary sections by name
   nothing changed, as the ordinary loop declares nothing then;
 * an imported declaration the bound catalog does not offer as declared
   refuses the stage by name (``imported_tools``) before any store exists;
+* an open without extension or MCP tools continues with the agent, which
+  removes the imported declarations the workspace no longer offers;
 * reverse after extension and MCP use exports the agent's system rows as
   native system messages where their entries stand, and the ordinary loop
   continues the exported tree with the request the store sent and without
-  declaring anything new.
+  declaring anything new; on a branch without system messages the store
+  leads with the agent's first row, which no native record can, so
+  reverse refuses there.
 
 The workspace is ``test_host_agent``'s: a global extension ``greet`` and the
 fake stdio MCP server ``srv``. The ordinary oracle is the ordinary SDK
 (``PIPY_DURABLE_DEFAULT`` unset) on a copy of the same tree. SQLite evidence
 from fresh processes: SIGKILL during stage, activation and reverse leaves
-the previously selected route intact.
+a complete route (the tree before the activation's route rename, the
+store after it and during reverse).
 """
 
 from __future__ import annotations
@@ -254,17 +259,31 @@ def legacy_branch(root: Path) -> Path:
     return path
 
 
-@pytest.mark.parametrize("imported", [False, True], ids=["legacy", "ordinary"])
+def ordinary_branch(root: Path) -> Path:
+    """A branch the ordinary loop wrote with the extension and the server;
+    the project instructions change after it, so the agent's first
+    durable run writes a ``project_context`` patch row."""
+    instructions = workspace_of(root) / "AGENTS.md"
+    instructions.write_text("Prefer long answers.\n")
+    path = new_tree(root)
+    ordinary_turn(root, path, "hello")
+    instructions.write_text("Prefer short answers.\n")
+    return path
+
+
+def drop_tools(root: Path) -> None:
+    """Remove the global extension and the MCP server from the workspace."""
+    config = root / "PIPY_CONFIG_HOME"
+    (config / "extensions" / "greet.py").unlink()
+    (config / "mcp.json").unlink()
+
+
 def test_reverse_after_extension_and_mcp_calls_continues_the_ordinary_loop(
-    root, monkeypatch, imported
+    root, monkeypatch
 ):
     from test_host_agent import greeted, server_calls
 
-    if imported:
-        path = new_tree(root)
-        ordinary_turn(root, path, "hello")
-    else:
-        path = legacy_branch(root)
+    path = ordinary_branch(root)
     frozen = path.read_bytes()
     assert migrate(root, "stage") == 0
     assert migrate(root, "activate") == 0
@@ -299,7 +318,7 @@ def test_memory_and_sqlite_export_the_agents_rows_alike(root, monkeypatch):
     from pipy_harness.native.durable.sqlite import open_sqlite_storage
     from pipy_harness.native.legacy_export import export_store
 
-    path = legacy_branch(root)
+    path = ordinary_branch(root)
     frozen = path.read_bytes()
     assert migrate(root, "stage") == 0
     assert migrate(root, "activate") == 0
@@ -338,7 +357,107 @@ def test_memory_and_sqlite_export_the_agents_rows_alike(root, monkeypatch):
 
     assert messages(from_sqlite.raw) == messages(from_memory.raw)
     system = [m for m in messages(from_sqlite.raw) if "AgentSystemMessage" in m]
-    assert len(system) == 1 and "'preamble'" in system[0]
+    assert len(system) == 2 and "'project_context'" in system[-1]
+
+
+def test_reverse_refuses_the_agents_leading_row_on_a_branch_without_system_state(
+    root, monkeypatch, capsys
+):
+    """A branch written before system messages existed: the store leads its
+    agent's first system row (Pi ``leadWithSystem``), which no native record
+    can: a provider keeping later system messages in place would be sent
+    another request, so reverse refuses and the store stays selected."""
+    path = legacy_branch(root)
+    frozen = path.read_bytes()
+    assert migrate(root, "stage") == 0
+    assert migrate(root, "activate") == 0
+    (sent,) = durable_turn(root, path, "after", monkeypatch)
+    assert sent.system_messages and sent.system_messages[0].position == 0
+    capsys.readouterr()
+    assert migrate(root, "reverse") == 1
+    _, err = capsys.readouterr()
+    assert "another request" in err
+    route = read_route(IDENTITY)
+    assert route is not None and route.store == "sqlite"
+    assert path.read_bytes() == frozen
+
+
+@pytest.mark.parametrize("adopted", [True, False], ids=["after_run", "before_seed"])
+def test_tools_removed_from_the_workspace_are_removed_by_the_agent(
+    root, monkeypatch, adopted
+):
+    """An open without the extension and the server still continues with
+    the agent when the history holds imported system messages, also after
+    an adopting run that wrote no system row, or before the seed: it
+    removes their imported declarations (as the ordinary loop does)."""
+    path = new_tree(root)
+    ordinary_turn(root, path, "hello")
+    assert migrate(root, "stage") == 0
+    assert migrate(root, "activate") == 0
+    if adopted:
+        durable_turn(root, path, "first", monkeypatch)
+        assert "pi.system" not in [row["kind"] for row in store_rows(root)]
+    drop_tools(root)
+    (sent,) = durable_turn(root, path, "second", monkeypatch)
+    names = [tool.name for tool in sent.available_tools]
+    assert "greet" not in names and "mcp__srv__echo" not in names
+    from pipy_harness.native.durable.canonical_codec import decode_canonical
+
+    (row,) = [row for row in store_rows(root) if row["kind"] == "pi.system"]
+    removed = decode_canonical(row["model"][0]).tools_removed
+    assert {"greet", "mcp__srv__echo"} <= set(removed)
+
+
+def test_a_tool_the_branch_removed_and_the_catalog_offers_again(root, monkeypatch):
+    """The branch declared ``greet`` and removed it; staged after it came
+    back, the agent declares it again as the ordinary loop does."""
+    extension = root / "PIPY_CONFIG_HOME" / "extensions" / "greet.py"
+    source = extension.read_text()
+    path = new_tree(root)
+    ordinary_turn(root, path, "hello")
+    extension.unlink()
+    ordinary_turn(root, path, "without")
+    (removal,) = [m for m in system_messages(path) if m is not None][1:]
+    assert removal.tools_removed == ("greet",)
+    extension.write_text(source)
+    expected, _ = ordinary_request(root, path, "back")
+
+    assert migrate(root, "stage") == 0
+    assert migrate(root, "activate") == 0
+    (sent,) = durable_turn(root, path, "back", monkeypatch)
+    assert wire_view(sent) == wire_view(expected)
+
+
+def test_reverse_after_tools_were_removed_from_the_store(root, monkeypatch):
+    """An imported declaration a later catalog dropped: the export proof
+    authorizes it from the binding that offered it, as generation does."""
+    path = new_tree(root)
+    ordinary_turn(root, path, "hello")
+    assert migrate(root, "stage") == 0
+    assert migrate(root, "activate") == 0
+    durable_turn(root, path, "first", monkeypatch)
+    drop_tools(root)
+    durable_turn(root, path, "second", monkeypatch)
+    assert migrate(root, "reverse") == 0
+    route = read_route(IDENTITY)
+    assert route is not None and route.store == "jsonl"
+    before = len(system_messages(path))
+    ordinary_turn(root, path, "again")
+    assert [m for m in system_messages(path)[before:] if m is not None] == []
+
+
+def test_an_imported_tool_name_is_escaped_in_the_refusal(root, capsys):
+    gone = AgentToolDeclaration("gone\x1b[2J\nforged", "Gone", '{"type":"object"}')
+    tree = NativeSessionTree.create(workspace_of(root), session_id=IDENTITY)
+    tree.append_message(AgentSystemMessage(tools_added=(gone,)))
+    tree.append_message(AgentUserMessage(ProductContent("hi")))
+    tree.append_message(AgentAssistantMessage(ProductContent("hello")))
+    tree.close_writer()
+    capsys.readouterr()
+    assert migrate(root, "stage") == 1
+    _, err = capsys.readouterr()
+    assert "\x1b" not in err and err.count("\n") == 1
+    assert "'gone\\x1b[2J\\nforged'" in err
 
 
 # -- process death during stage, activation and reverse ----------------------------
@@ -431,7 +550,7 @@ def test_process_death_during_stage_and_activation(root, monkeypatch, cut):
 
 @pytest.mark.parametrize("cut", ["after_export_rename", "before_reverse_route_rename"])
 def test_process_death_during_reverse_keeps_the_store_selected(root, monkeypatch, cut):
-    path = legacy_branch(root)
+    path = ordinary_branch(root)
     frozen = path.read_bytes()
     assert migrate(root, "stage") == 0
     assert migrate(root, "activate") == 0

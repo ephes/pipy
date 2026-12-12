@@ -208,17 +208,13 @@ def derive_context(
     bounds: ContextBounds | None,
     entries: Sequence[EntryRecord],
     rounds: Mapping[int, Sequence[int]] | None = None,
-    *,
-    lead: bool = True,
 ) -> ContextView:
     """Derive the context view from the range's visible entries, oldest first.
 
     ``rounds``, when given, is the native DE08 tool-round index: assistant
     entry ID to the entry IDs holding its results. It only decides which
     assistant may claim an indexed result (:func:`_order_rounds`); entry
-    and message positions stay as committed. Without ``lead`` the first
-    system message stays where its entry stands, as a native session file
-    projects it (DE44r: the reverse export's proof); Pi has no such view.
+    and message positions stay as committed.
     """
 
     if bounds is None:
@@ -259,7 +255,7 @@ def derive_context(
         ordered = order_tool_results(
             [message for part in contributions for message in part]
         )
-    messages = _lead_with_system(ordered, baseline) if lead else ordered
+    messages = _lead_with_system(ordered, baseline)
     return ContextView(marker, active, contributions, tuple(messages))
 
 

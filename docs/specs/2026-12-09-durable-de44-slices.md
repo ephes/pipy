@@ -1943,10 +1943,10 @@ reverses as before). Worker decisions (DE44l):
      request`) and the store stays selected. Exporting the row as the
      tree's system prompt, or dropping it with a proven equivalence, is a
      design decision. DE44h blocker; owner: the DE41 reverse export.
-     *Resolved by DE44r: the export carries the row as a native system
-     message where its entry stands; the proof compares the request with
-     the row at that entry and proves that Pi's lead moves its anchor
-     alone.*
+     *Resolved by DE44r for branches with the ordinary system state:
+     the export carries the agent's rows as native system messages where
+     their entries stand, and the unchanged proof holds. A branch written
+     before system messages still refuses (DE44r limit 5).*
   4. Not bound: codemode and code-mode MCP tools (DE36). *Resolved by
      DE38c1: durable code mode is installed where the ordinary session
      registers it, with the code-mode tools; still refused or unbound:
@@ -2703,16 +2703,23 @@ ordinary loop wrote with the extension and the MCP server stages, and the
 first durable request is the ordinary one with no agent row; new project
 instructions are patched by name with the ordinary loop's patch; an
 imported declaration the catalog does not offer refuses `imported_tools`
-before any store; reverse after one extension and one MCP call from a
-branch with and without system messages, then the ordinary loop
-continues the exported tree with the store's last request and declares
-nothing; Memory and SQLite export the agent's row alike; SIGKILL before
-and after the stage publish and the activation's route rename, and after
-the export rename and before the reverse route rename, each leaving the
-previous route; the parser of the ordinary sections),
+before any store, its name quoted and escaped; a tool the branch removed
+and the catalog offers again is declared again as the ordinary loop
+does; tools removed from the workspace before the seed or after an
+adopting run are removed by the agent; reverse after one extension and
+one MCP call, then the ordinary loop continues the exported tree with
+the store's last request and declares nothing, also after the store's
+catalog dropped the tools; a branch without system messages refuses
+reverse and keeps the store; Memory and SQLite export the agent's rows
+alike; SIGKILL before and after the stage publish and before the
+activation's route rename leaves the tree selected, after that rename
+the store; SIGKILL after the export rename or before the reverse route
+rename leaves the store selected and a repeated reverse completes; the
+parser of the ordinary sections),
 `test_durable_migrate_cli.py` (the stage of a branch with sections no
-longer refuses) and `test_adoption_rehearsal.py` (the migrated path with
-extension and MCP tools reverses and continues as the built-in one).
+longer refuses) and `test_adoption_rehearsal.py` (its branch was
+written before system messages: with extension and MCP tools reverse
+still refuses, limit 5).
 Worker decisions (DE44r):
 
 - *Pi reference.* Pi durable 1.5.0 has no export to the coding agent's
@@ -2736,36 +2743,57 @@ Worker decisions (DE44r):
   replaces its `pipy-system-prompt` section once at its next request
   (same prompt text).
 - *Imported declarations are adopted, not removed.* The seed proof of an
-  agent-bound store (the product open passes the agent; the viewer and
-  the export re-prove the draft, which is the same either way) takes the
+  agent-bound store (the product open passes the agent, the passive
+  viewer always; the export reads the draft, which is the same either
+  way) takes the
   imported declarations as the authority
   (`legacy_seed.adopted_authority`): the agent declares the tools they
   lack at its first prepare. The agent cannot remove an imported
   declaration its binding did not authorize (DE21), so `migrate stage`
-  refuses `unsupported: imported_tools (names)` before the stage is
-  published (`unadoptable_tools`).
-- *The export carries the row (limit 3).* Dropping it would lose the
-  `<mcp_servers>` section the stored template lacks. The row is exported
-  as a native system message where its entry stands; the proof derives
-  the durable request without Pi's lead (`derive_context(lead=False)`,
-  `context_request(lead=False)`) and proves that the lead changes the
-  row's anchor only (same replayed prompt, messages and number of system
-  messages), then compares with the ordinary request as before. Its
-  sections are the ordinary names, so the ordinary loop on the exported
-  tree declares nothing new.
+  refuses `unsupported: imported_tools (names)` (quoted and escaped)
+  before the stage is published (`unadoptable_tools`). A declaration the
+  branch removed again may be any the template authorizes (the seed
+  proof's `historical`), as the run's authority does.
+- *The agent also without extension or MCP tools.* The open continues
+  with the ordinary catalog's history agent when the history holds
+  imported system messages, not only `pi.system` rows
+  (`durable_product_api._system_rows`): an adopting run writes none, and
+  without the agent nothing would remove the declarations the workspace
+  dropped.
+- *The export carries the rows (limit 3).* Dropping them would lose the
+  `<mcp_servers>` section the stored template lacks. Each row is exported
+  as a native system message where its entry stands, and the proof is
+  DE41's: the ordinary request on the exported tree equals durable
+  preparation, anchors included, with the declarations earlier bindings
+  authorized (`catalog_rebinding.earlier_declarations`, as generation)
+  and the seed read as its draft (`legacy_seed.seed_draft`; the full
+  request proof covers it). On a branch with the ordinary system state
+  the rows are patches after the imported leading message and the
+  positions agree. Review round 1 rejected the first design, which proved
+  only that Pi's lead moved the first row's anchor: a model with
+  `supportsMidConvoSystemMessages` would be sent the reversed tree's row
+  as a later update, and the reverse does not know the model, so a branch
+  written before system messages still refuses. Its sections are the
+  ordinary names, so the ordinary loop on the exported tree declares
+  nothing new.
 - *Limits (documented, not handled).*
   1. Pi's planner re-sends every section when one is added before
      existing ones and re-declares every tool when the order differs; the
      ordinary loop appends a new section (its prompt then lists it last).
   2. The agent's row follows the turn's user message, the ordinary
-     loop's precedes it, and the store leads with a first row the
-     reversed tree keeps in place: different only on a model that takes
-     system messages mid-conversation.
+     loop's precedes it: different only on a model that takes system
+     messages mid-conversation.
   3. A prompt whose own text mimics the ordinary tags splits at the first
      reading that renders it back exactly; the prompt text is unchanged.
   4. The passive viewer proves the imported draft with the adopted
      authority (it does not know the writer's agent), so it can show an
      imported branch a writer without an agent refuses to seed.
+  5. Reverse after extension or MCP use of a branch written before
+     system messages refuses `the exported tree would send another
+     request`: Pi durable leads with the agent's first row, which a
+     native record cannot. Lifting it needs the export to re-root the
+     branch behind a leading system record (copying the imported
+     entries) or a model-aware proof.
 
 *DE44h blockers after DE44r:*
 
@@ -2775,5 +2803,7 @@ Worker decisions (DE44r):
 3. DE44p item 3 without its system-state parts: the unbound extension
    parts, codemode only under DE38c1 limits 1–2, trust hooks without a UI
    in the terminal, children of sessions and RPC `get_tree` (DE44a2),
-   busy input and streaming in the terminal.
+   busy input and streaming in the terminal; reverse after extension or
+   MCP use only for a branch written before system messages (DE44r
+   limit 5).
 4. Unchanged from DE44o item 4.
