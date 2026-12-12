@@ -50,6 +50,7 @@ the selection binds none, so its next run plans the transition.
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -57,7 +58,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from pipy_harness.durable_codemode import CodemodeChoice
 from pipy_harness.durable_host_agent import HostAgent, McpOffer, open_host_agent
-from pipy_harness.native.durable.prompt import PromptSection
+from pipy_harness.native.durable.prompt import PromptInput, PromptSection
 from pipy_harness.native.durable.tool_execution import (
     ToolRegistration,
     builtin_registrations,
@@ -201,7 +202,7 @@ def bind_catalog(
         mcp=mcp,
         select=select,
         builtins=select.builtins,
-        sections=(system_prompt_section(),),
+        sections=system_prompt_sections(),
         # The ordinary session reserves its own tools' names (the SDK
         # caller's included) against extension tools.
         reserved=tuple(registrations),
@@ -426,38 +427,113 @@ class _Selector:
         return {n: r for n, r in self._registrations.items() if n in self.declared}
 
 
-SYSTEM_SECTION = "pipy-system-prompt"
+# The ordinary loop's section names in the order it renders them (Pi
+# ``buildSystemPromptSections``; ``system_prompt_sections.py``).
+ORDINARY_SECTIONS = (
+    "preamble",
+    "tools",
+    "rules",
+    "docs",
+    "addendum",
+    "project_context",
+    "skills",
+    "cwd",
+    "resume",
+)
 
 
-def system_prompt_section() -> PromptSection:
-    """The ordinary system prompt as the agent's first section, untagged.
+@functools.lru_cache(maxsize=8)
+def ordinary_sections(prompt: str) -> tuple[tuple[str, str], ...]:
+    """``prompt`` as the ordinary loop records it: its named sections.
+
+    The ordinary prompt is its sections joined by a blank line, the untagged
+    ``preamble`` first and every later one wrapped ``<name>\\n...\\n</name>``
+    in :data:`ORDINARY_SECTIONS` order. The first split into such sections
+    wins (each covers the prompt exactly); a prompt that splits no such way
+    is one ``preamble``, as the ordinary loop records a prompt it did not
+    compose (``sections_for_prompt``)."""
+    found = _tagged(prompt, 0, ORDINARY_SECTIONS[1:])
+    cut = prompt.find("\n\n<")
+    while found is None and cut != -1:
+        rest = _tagged(prompt, cut + 2, ORDINARY_SECTIONS[1:])
+        if rest is not None:
+            found = [("preamble", prompt[:cut]), *rest]
+        cut = prompt.find("\n\n<", cut + 1)
+    if found is None:
+        return (("preamble", prompt),) if prompt else ()
+    return tuple(found)
+
+
+def _tagged(
+    prompt: str, start: int, keys: tuple[str, ...]
+) -> list[tuple[str, str]] | None:
+    """The tagged sections ``prompt[start:]`` is, in ``keys`` order."""
+    for index, key in enumerate(keys):
+        if prompt.startswith(f"<{key}>\n", start):
+            found = _closed(prompt, start, key, keys[index + 1 :])
+            if found is not None:
+                return found
+    return None
+
+
+def _closed(
+    prompt: str, start: int, key: str, later: tuple[str, ...]
+) -> list[tuple[str, str]] | None:
+    """Section ``key`` from ``start`` up to one of its closing tags, then
+    the sections of ``later`` keys (or the end)."""
+    closing = f"\n</{key}>"
+    end = prompt.find(closing, start + len(key) + 2)
+    while end != -1:
+        stop = end + len(closing)
+        if stop == len(prompt):
+            return [(key, prompt[start:stop])]
+        if prompt.startswith("\n\n", stop):
+            rest = _tagged(prompt, stop + 2, later)
+            if rest is not None:
+                return [(key, prompt[start:stop]), *rest]
+        end = prompt.find(closing, end + 1)
+    return None
+
+
+def system_prompt_sections() -> tuple[PromptSection, ...]:
+    """The ordinary system prompt as the agent's first sections, by name.
 
     With an agent the durable generation sends no system prompt of the
-    request template's, only the agent's sections (Pi). The section renders
-    the system prompt of the template the run was seeded from (``seed``),
-    which the route composed as the ordinary session does (DE44d) and stored
-    with its start (DE44m), so a run keeps its prompt across a later start
-    and its recovery, as without an agent; without a seed it renders the
-    store's current template."""
+    request template's, only the agent's sections (Pi). These render the
+    system prompt of the template the run was seeded from (``seed``), which
+    the route composed as the ordinary session does (DE44d) and stored with
+    its start (DE44m), so a run keeps its prompt across a later start and
+    its recovery, as without an agent; without a seed they render the
+    store's current template. DE44r: each section is one of the ordinary
+    loop's (:func:`ordinary_sections`), so the agent's ``pi.system`` rows
+    patch a migrated branch's imported sections by name as the ordinary
+    loop does, and a native tree the reverse export writes holds the
+    sections the ordinary loop records."""
+
+    def section(key: str) -> PromptSection:
+        async def render(prompt: PromptInput) -> str | None:
+            text = await _seeded_prompt(prompt)
+            return dict(ordinary_sections(text)).get(key) if text else None
+
+        return PromptSection(key, render, tag=False)
+
+    return tuple(section(key) for key in ORDINARY_SECTIONS)
+
+
+async def _seeded_prompt(prompt: PromptInput) -> str:
     from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
     from pipy_harness.native.durable.canonical_codec import decode_canonical
-    from pipy_harness.native.durable.prompt import PromptInput
     from pipy_harness.native.durable.recovery_catalog import HEADER
 
-    async def render(prompt: PromptInput) -> str | None:
-        seed = prompt.seed
-        if isinstance(seed, AgentProviderRequestSnapshot):
-            return seed.request.system_prompt or None
-        found = await prompt.read.asnapshot(HEADER)
-        if found is None:
-            return None
-        value = cast("dict[str, Any]", found.value.thaw())
-        template = cast(
-            "AgentProviderRequestSnapshot", decode_canonical(value["template"])
-        )
-        return template.request.system_prompt or None
-
-    return PromptSection(SYSTEM_SECTION, render, tag=False)
+    seed = prompt.seed
+    if isinstance(seed, AgentProviderRequestSnapshot):
+        return seed.request.system_prompt
+    found = await prompt.read.asnapshot(HEADER)
+    if found is None:
+        return ""
+    value = cast("dict[str, Any]", found.value.thaw())
+    template = cast("AgentProviderRequestSnapshot", decode_canonical(value["template"]))
+    return template.request.system_prompt
 
 
 def _port(tool: DurableTool) -> ToolPort:

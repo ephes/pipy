@@ -732,13 +732,12 @@ def test_stage_refuses_what_the_ordinary_binding_refuses(tmp_path, capsys):
 
 
 @pytest.mark.parametrize("sections", [True, False], ids=["sections", "plain"])
-def test_stage_with_extension_tools_refuses_imported_system_state(
+def test_stage_with_extension_tools_adopts_imported_system_state(
     tmp_path, capsys, sections
 ):
-    """An agent replaces the prompt sections and tool declarations a
-    migrated branch carries, so a stage that would bind extension or MCP
-    tools refuses a branch with system messages before any store exists
-    (a DE44h blocker); a branch without them stages with the extension."""
+    """A stage that binds extension or MCP tools stages a branch with system
+    messages too (DE44r, lifting DE44l limit 7): the agent adopts the
+    imported sections by name (``test_migrated_system_state.py``)."""
     from test_legacy_seed import tree_with
 
     from pipy_harness.native.agent.content import ProductContent
@@ -777,14 +776,8 @@ def test_stage_with_extension_tools_refuses_imported_system_state(
         "--model",
         "gpt-test",
     )
-    if sections:
-        assert (code, out) == (1, "")
-        assert err.startswith("Durable migration refused: unsupported: ")
-        assert "system" in err
-        assert not source.with_suffix(".sqlite").exists()
-    else:
-        assert (code, err) == (0, "")
-        assert source.with_suffix(".sqlite").exists()
+    assert (code, err) == (0, "")
+    assert source.with_suffix(".sqlite").exists()
 
 
 def test_stage_resolves_trust_as_the_ordinary_reopen(tmp_path, capsys):

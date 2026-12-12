@@ -2077,7 +2077,7 @@
     },
     {
       "path": "src/pipy_harness/native/durable/generation.py",
-      "current_sha256": "95c7c089625cf01d26cc0289fcf316bc5b8d6c5e7643d05440173df4a505b488",
+      "current_sha256": "06e50c0ba3d0ffc56df7ca6aff8a2b7f3f6476a6c516d0477ff6a2ab6f76cec5",
       "disposition": "Existing synthetic unavailable result has explicit mapping details; no change needed.; release1.4 explicit required checkpoint policy declaration, existing details ABI unchanged"
     },
     {

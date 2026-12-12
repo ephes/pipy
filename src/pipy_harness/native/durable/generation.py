@@ -465,6 +465,7 @@ def context_request(
     request: ProviderRequest,
     entries: tuple[EntryRecord, ...],
     rounds: dict[int, list[int]] | None = None,
+    historical: tuple[AgentToolDeclaration, ...] = (),
 ) -> ProviderRequest:
     """The request prepare sends for ``entries`` and seed ``request``.
 
@@ -472,8 +473,9 @@ def context_request(
     without an agent source, run over records that are not stored
     (``rounds``: the conversation's tool-round index). DE41 uses it to
     prove a seed of imported history before committing it, DE44q to prove
-    a child's copied context. Raises :class:`GenerationError` where
-    prepare would fault.
+    a child's copied context; ``historical`` are the declarations earlier
+    bindings authorized (:func:`_authorized_tools`). Raises
+    :class:`GenerationError` where prepare would fault.
     """
 
     ascending = sorted(entries, key=lambda entry: entry.id)
@@ -481,7 +483,9 @@ def context_request(
     history, anchors, _cutoff, view = _history(tuple(ascending), head, rounds)
     if not _answerable(history):
         _fail()
-    return _with_system(request, history, anchors, request, legacy_summary(view))
+    return _with_system(
+        request, history, anchors, request, legacy_summary(view), historical
+    )
 
 
 def check_seed_anchors(request: ProviderRequest) -> None:

@@ -2823,6 +2823,26 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Changed
 
+- Durable imported system state (DE44r): under `PIPY_DURABLE_DEFAULT=1`
+  `pipy durable migrate stage` binds extension and MCP tools also for a
+  branch whose history carries the ordinary loop's prompt sections and
+  tool declarations (before, it refused `unsupported`). The agent's
+  prompt sections now carry the ordinary loop's section names
+  (`preamble`, `tools`, ..., `cwd`, `mcp_servers`), so a migrated session
+  continues with the request the ordinary loop sends on the same tree and
+  patches a changed section by name. An imported declaration the bound
+  catalog does not offer as declared refuses the stage
+  (`unsupported: imported_tools`, naming it). An open without extension
+  or MCP tools continues such a session with the agent, which removes the
+  imported declarations the workspace no longer offers. `migrate reverse`
+  of a session that ran with extension or MCP tools now exports the
+  agent's system rows as native system messages instead of refusing; the
+  ordinary loop then continues the tree without declaring anything new.
+  A branch written before system messages still refuses reverse there,
+  as does a store after a run bound a catalog without a tool its history
+  declares or removes (until a run with the tool back).
+  Stores written before keep their `pipy-system-prompt` section until
+  their next request replaces it.
 - Durable catalog drift (DE44p): under `PIPY_DURABLE_DEFAULT=1` the
   ordinary routes (`pipy -p`, `--mode json`, `--mode rpc`, plain `pipy`
   and the ordinary SDK) continue a session with other tool flags, without

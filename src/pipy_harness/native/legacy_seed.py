@@ -25,6 +25,7 @@ from pipy_harness.native.agent.messages import (
     AgentAssistantMessage,
     AgentMessage,
     AgentSystemMessage,
+    AgentToolDeclaration,
     AgentToolResultMessage,
     AgentTranscriptMessage,
     AgentUserMessage,
@@ -32,8 +33,10 @@ from pipy_harness.native.agent.messages import (
 )
 from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
 from pipy_harness.native.agent.system_messages import (
+    current_tools,
     remap_system_messages,
     replayed_system_prompt,
+    tool_declaration,
 )
 from pipy_harness.native.durable.canonical_codec import (
     decode_canonical,
@@ -172,6 +175,49 @@ def provider_view(
     return request.system_prompt, tuple(replayed), tuple(anchors)
 
 
+def adopted_authority(
+    request: ProviderRequest, context: CodingSessionTreeContext
+) -> ProviderRequest:
+    """An agent-bound store's seed authority (DE44r): ``request``'s tools
+    that the imported branch declares, in its replay order.
+
+    The agent adopts the imported sections and declarations: its first
+    preparation plans its own sections and tools against them (Pi
+    ``planSystemEntries``), declaring the tools the branch lacks as the
+    ordinary loop declares them at its next turn. It removes no imported
+    declaration it did not authorize, so every imported declaration must
+    be one of ``request``'s (:func:`unadoptable_tools`)."""
+    hidden = {*request.hidden_tool_names, *request.undeclared_tool_names}
+    by_name = {tool.name: tool for tool in request.available_tools}
+    declared = current_tools(message for _, message in context.system_anchors)
+    kept = [
+        by_name[tool.name]
+        for tool in declared
+        if tool.name in by_name and tool.name not in hidden
+    ]
+    rest = [tool for tool in request.available_tools if tool.name in hidden]
+    return replace(request, available_tools=(*kept, *rest))
+
+
+def unadoptable_tools(
+    request: ProviderRequest, context: CodingSessionTreeContext
+) -> tuple[str, ...]:
+    """The tools the imported branch declares that ``request`` does not
+    authorize with the same declaration, sorted (DE44r)."""
+    hidden = {*request.hidden_tool_names, *request.undeclared_tool_names}
+    authorized = {tool.name: tool_declaration(tool) for tool in request.available_tools}
+    return tuple(
+        sorted(
+            {
+                tool.name
+                for _, message in context.system_anchors
+                for tool in message.tools_added
+                if tool.name not in hidden and authorized.get(tool.name) != tool
+            }
+        )
+    )
+
+
 def tree_context(
     tree: NativeSessionTree,
 ) -> tuple[list[Tree], CodingSessionTreeContext]:
@@ -205,30 +251,48 @@ def same_request(durable: ProviderRequest, expected: ProviderRequest) -> bool:
     return OwnedJson(canonical_view(durable)) == OwnedJson(canonical_view(expected))
 
 
-def legacy_seed(storage: Storage, value: Tree) -> Tree:
-    """The proven seed entry draft of an activated store, or :class:`SeedRefused`.
-
-    ``value`` is the store's product header; its request template supplies
-    the prompt and the authorized tools, as for every later run.
-    """
+def seed_draft(storage: Storage) -> tuple[Tree, CodingSessionTreeContext]:
+    """The seed entry draft of the store's imported branch and the branch's
+    coding context, or :class:`SeedRefused` when the branch does not
+    replay, encode or answer. Its request is proven by :func:`legacy_seed`."""
     record, tree = _imported_tree(storage)
     model, context = tree_context(tree)
     data: Tree = {"source": record["sha256"], "leaf": tree.leaf_id}
     if context.prior_summary is not None:
         data["summary"] = context.prior_summary
-    draft: Tree = {"kind": SEED_KIND, "model": model, "data": data}
+    return {"kind": SEED_KIND, "model": model, "data": data}, context
+
+
+def legacy_seed(storage: Storage, value: Tree, *, agent: bool = False) -> Tree:
+    """The proven seed entry draft of an activated store, or :class:`SeedRefused`.
+
+    ``value`` is the store's product header; its request template supplies
+    the prompt and the authorized tools, as for every later run. With an
+    ``agent`` (the store continues with the ordinary catalog's agent,
+    DE44l) the imported declarations need only be authorized ones
+    (:func:`adopted_authority`): the agent declares the rest, and a
+    declaration the branch removed again may be any the template
+    authorizes, as the run's authority does. The draft is the same either
+    way.
+    """
+    draft, context = seed_draft(storage)
     template = decode_canonical(value["template"])
     assert type(template) is AgentProviderRequestSnapshot
+    request = template.request
+    historical: tuple[AgentToolDeclaration, ...] = ()
+    if agent and context.system_anchors:
+        request = adopted_authority(request, context)
+        historical = tuple(map(tool_declaration, template.request.available_tools))
     cid = value["conversation"]
     records = (
         EntryRecord({**draft, "id": 1, "conversationId": cid}),
         EntryRecord({**message_entry(PROBE), "id": 2, "conversationId": cid}),
     )
     try:
-        durable = context_request(template.request, records)
+        durable = context_request(request, records, historical=historical)
     except GenerationError:
         raise SeedRefused(TOOLS if context.system_anchors else UNSENDABLE) from None
-    if not same_request(durable, ordinary_request(context, PROBE, template.request)):
+    if not same_request(durable, ordinary_request(context, PROBE, request)):
         raise SeedRefused(DIFFERENT)
     return draft
 
@@ -301,11 +365,14 @@ def canonical_view(request: ProviderRequest) -> Tree:
 __all__ = [
     "PROBE",
     "SeedRefused",
+    "adopted_authority",
     "canonical_view",
     "imported_transcript",
     "legacy_seed",
     "open_call",
     "ordinary_request",
     "provider_view",
+    "seed_draft",
     "transcript",
+    "unadoptable_tools",
 ]

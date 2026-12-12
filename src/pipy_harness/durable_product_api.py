@@ -3447,7 +3447,11 @@ async def _open_session(
                 require_bound_tools,
                 (agent, history_agent),
             )
-            seeding.extend(_seeding(session._owner.storage, value, path))
+            seeding.extend(
+                _seeding(
+                    session._owner.storage, value, path, agent=chosen[0] is not None
+                )
+            )
             # DE43c5: the stored settings, read at open.
             configured.update(stored_settings(session._owner.storage))
             if selection is not None:
@@ -3504,24 +3508,40 @@ async def _open_session(
 
 def _system_rows(storage: Storage, value: Tree) -> bool:
     """Whether the bound conversation's history has ``pi.system`` entries
-    (an agent's prompt sections and tool declarations)."""
+    (an agent's prompt sections and tool declarations) or imported system
+    messages, which an agent adopts without writing one (DE44r)."""
+    from .native.agent.messages import AgentSystemMessage
     from .native.durable.context import SYSTEM_KIND
+    from .native.legacy_seed import SeedRefused, imported_transcript, seed_draft
 
-    return any(
+    if any(
         record.to_tree()["kind"] == SYSTEM_KIND
         for record in entries(storage, value["conversation"]).values()
-    )
+    ):
+        return True
+
+    def draft() -> Tree | None:
+        try:
+            return seed_draft(storage)[0]
+        except SeedRefused:
+            return None
+
+    imported = imported_transcript(storage, value, value["conversation"], draft)
+    return any(type(message) is AgentSystemMessage for message in imported)
 
 
-def _seeding(storage: Storage, value: Tree, path: Path) -> list[Tree | str]:
+def _seeding(
+    storage: Storage, value: Tree, path: Path, *, agent: bool
+) -> list[Tree | str]:
     """For an activated store not seeded yet, its proven seed entry or why
-    its imported history cannot be seeded (DE41); else nothing."""
+    its imported history cannot be seeded (DE41); else nothing. With an
+    ``agent`` it adopts the imported declarations (DE44r)."""
     from .native.legacy_seed import SeedRefused, legacy_seed
 
     if not _imported(storage, value, path) or "legacy_seed" in value:
         return []
     try:
-        return [legacy_seed(storage, value)]
+        return [legacy_seed(storage, value, agent=agent)]
     except SeedRefused as refused:
         return [refused.reason]
 
