@@ -110,9 +110,8 @@ class OrdinaryHooks:
 
     runtime: _ExtensionRuntime
     context: HookContext
-    # One command at a time: RPC runs each on a thread of its own, and a
-    # command's undelivered messages are counted from the shared outboxes.
-    _commands: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    # Guards counting and removing the outboxes' messages (``_drop_queued``).
+    _drop: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     # -- tool hooks (registry extension) ------------------------------------
 
@@ -219,30 +218,21 @@ class OrdinaryHooks:
 
     def run_command(self, text: str) -> CommandOutcome:
         """Run the extension command ``text`` names (``command`` found it),
-        as the ordinary prompt mode runs it: no run, nothing stored. Commands
-        run one at a time, so overlapping RPC commands cannot count or drop
-        each other's queued messages."""
+        as the ordinary prompt mode runs it: no run, nothing stored."""
         from pipy_harness.native.extensions.dispatch import dispatch_extension_command
 
         context = self.context
-        with self._commands:
-            outbox = len(self.runtime.outbox), len(self.runtime.custom_outbox)
-            dispatched = dispatch_extension_command(
-                text,
-                self.runtime.commands,
-                cwd=context.cwd,
-                has_ui=False,
-                notify_sink=context.sink,
-                flags=context.flags,
-                project_trusted=context.project_trusted,
-            )
-            assert dispatched is not None
-            undelivered = self._undelivered(outbox)
-        if undelivered:
-            context.notify(
-                f"extension command /{dispatched.name} queued {undelivered} "
-                "message(s) a durable session does not deliver"
-            )
+        dispatched = dispatch_extension_command(
+            text,
+            self.runtime.commands,
+            cwd=context.cwd,
+            has_ui=False,
+            notify_sink=context.sink,
+            flags=context.flags,
+            project_trusted=context.project_trusted,
+        )
+        assert dispatched is not None
+        self._drop_queued(f"extension command /{dispatched.name}")
         if dispatched.ran:
             return CommandOutcome(dispatched.name, None, None)
         error = (
@@ -252,15 +242,26 @@ class OrdinaryHooks:
         )
         return CommandOutcome(dispatched.name, error, dispatched.error or error)
 
-    def _undelivered(self, before: tuple[int, int]) -> int:
-        """Messages a command queued (``send_user_message``,
-        ``send_message``): the durable route has no queue for them, so they
-        are dropped with a notice instead of waiting unseen."""
+    def _drop_queued(self, after: str) -> None:
+        """Drop the messages waiting in the extensions' outboxes
+        (``send_user_message``, ``send_message``) with a notice: the durable
+        route has no queue for them, so they never wait unseen. Everything
+        waiting is dropped, not only what this command or hook queued: RPC
+        runs commands concurrently and the outboxes are shared, so a message
+        cannot be attributed; nothing else reads them on a durable route.
+        Only what was counted is removed (a message appended meanwhile stays
+        for the next drop); the lock covers the count and the removal and
+        never runs extension code."""
         user, custom = self.runtime.outbox, self.runtime.custom_outbox
-        count = len(user) - before[0] + len(custom) - before[1]
-        del user[before[0] :]
-        del custom[before[1] :]
-        return max(count, 0)
+        with self._drop:
+            count = len(user), len(custom)
+            del user[: count[0]]
+            del custom[: count[1]]
+        if sum(count):
+            self.context.notify(
+                f"{after}: {sum(count)} queued message(s) dropped (a durable "
+                "session does not deliver them)"
+            )
 
     def has_input_hooks(self) -> bool:
         return bool(self.runtime.input_hooks)
@@ -273,7 +274,7 @@ class OrdinaryHooks:
         if not self.runtime.input_hooks:
             return text
         context = self.context
-        return dispatch_input_hooks(
+        hooked = dispatch_input_hooks(
             self.runtime.input_hooks,
             text,
             cwd=context.cwd,
@@ -282,6 +283,8 @@ class OrdinaryHooks:
             flags=context.flags,
             project_trusted=context.project_trusted,
         )
+        self._drop_queued("input hooks")
+        return hooked
 
     def listed(self) -> list[dict[str, Any]]:
         """The extension commands as RPC ``get_commands`` lists them."""

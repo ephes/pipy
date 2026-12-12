@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "1b489c494d7bdb589babd596dbcb32f79a35daa18182ea11eacadeb83eb50088"
+    "definition_publication": "d93fffee45e46e69cb3bf5df4939d47b0e963ae0986fcc4e5f43e40c1b406891"
   },
   "closure": {
     "CHANGELOG.md": "8a77eefab6114c8f153047258c0b2433cb831bbb1e6b77426d0c15c7cfbaf2c1",
@@ -938,7 +938,7 @@
     "src/pipy_harness/durable_rpc_tree.py": "3b5eb5fac1e49898483885fffecd7f29cc26cc92e93374464aecbaf35f9c239f",
     "src/pipy_harness/native/durable/input_references.py": "9cdfb1e58c340ee33eb6974264453d70fcbc9fca22e6a549d5ddf31cba8a17f4",
     "src/pipy_harness/durable_line.py": "5591f3126966f03474ae70872103967b7f18819372c3d63b7ffce2599eb46aa7",
-    "src/pipy_harness/ordinary_hooks.py": "d055991f6266d8c2f69d1320fe565a53a619b29de54c409b3a4e0044218208a4"
+    "src/pipy_harness/ordinary_hooks.py": "194cd8011036f96f577cf1dfe27835b4d6175287caf26fbeadaa25427ae55f71"
   },
   "reference_sources": {
     "packages/durable/src/harness/tool.ts": "4f9e3f815cc02ff377fdfff3bc1192d7563a0ccf79bada390cd8b20d2b757852",

@@ -345,12 +345,12 @@ def _run_lines(monkeypatch, root: Path, lines: str, *flags: str):
 # -- overlapping RPC commands ---------------------------------------------------------
 
 
-def test_overlapping_commands_drop_only_their_own_messages(monkeypatch):
-    """RPC runs each extension command on a thread of its own: a command
-    that starts while another holds a queued message still has its own
-    message dropped with its notice (review round 1)."""
+def test_overlapping_commands_leave_no_message_unseen(monkeypatch):
+    """RPC runs each extension command on a thread of its own, and one may
+    wait for another. A command that starts while another's message waits
+    and queues its own after that command ended still has it dropped with a
+    notice; neither command blocks the other (review rounds 1 and 2)."""
     import threading
-    import time
     from types import SimpleNamespace
 
     from pipy_harness.native.extensions import dispatch
@@ -359,17 +359,21 @@ def test_overlapping_commands_drop_only_their_own_messages(monkeypatch):
     runtime = SimpleNamespace(
         commands={"a": object(), "b": object()}, outbox=[], custom_outbox=[]
     )
-    a_queued, go, b_go = threading.Event(), threading.Event(), threading.Event()
+    a_queued, b_entered, a_done = (threading.Event() for _ in range(3))
+    waited: list[bool] = []
 
     def fake(text, _commands, **_kwargs):
         name = text[1:]
         if name == "a":
             runtime.outbox.append("from a")
             a_queued.set()
-            go.wait(5)
+            # ``a`` waits for ``b`` to be running: serialized commands
+            # would never get here.
+            waited.append(b_entered.wait(5))
         else:
-            b_go.wait(5)
-            runtime.outbox.append("from b")
+            b_entered.set()
+            assert a_done.wait(5)
+            runtime.custom_outbox.append("from b")
         return SimpleNamespace(name=name, ran=True, message=None, error=None)
 
     monkeypatch.setattr(dispatch, "dispatch_extension_command", fake)
@@ -380,13 +384,37 @@ def test_overlapping_commands_drop_only_their_own_messages(monkeypatch):
     first.start()
     assert a_queued.wait(5)
     second.start()
-    time.sleep(0.2)  # without serialization ``b`` counts ``a``'s message here
-    go.set()
     first.join(10)
-    b_go.set()
+    a_done.set()
     second.join(10)
+    assert waited == [True]
+    assert (runtime.outbox, runtime.custom_outbox) == ([], [])
+    assert notices == [
+        "extension command /a: 1 queued message(s) dropped (a durable session "
+        "does not deliver them)",
+        "extension command /b: 1 queued message(s) dropped (a durable session "
+        "does not deliver them)",
+    ]
+
+
+def test_messages_input_hooks_queue_are_dropped_with_a_notice(monkeypatch):
+    from types import SimpleNamespace
+
+    from pipy_harness.native import extension_hooks
+    from pipy_harness.ordinary_hooks import HookContext, OrdinaryHooks
+
+    runtime = SimpleNamespace(input_hooks=[object()], outbox=[], custom_outbox=[])
+
+    def fake(_hooks, text, **_kwargs):
+        runtime.outbox.append("queued by a hook")
+        return text.upper()
+
+    monkeypatch.setattr(extension_hooks, "dispatch_input_hooks", fake)
+    notices: list[str] = []
+    hooks = OrdinaryHooks(runtime, HookContext("/", notices.append))  # type: ignore[arg-type]
+    assert hooks.input("hi") == "HI"
     assert runtime.outbox == []
-    assert sorted(notices) == [
-        "extension command /a queued 1 message(s) a durable session does not deliver",
-        "extension command /b queued 1 message(s) a durable session does not deliver",
+    assert notices == [
+        "input hooks: 1 queued message(s) dropped (a durable session does not "
+        "deliver them)"
     ]

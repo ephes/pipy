@@ -3604,8 +3604,10 @@ comes from a `session_start` or `turn_end` hook). Worker decisions
 - *Context.* Hooks and commands get the durable route's extension tool
   context (DE44l): workspace, extension flags, project trust, no UI,
   notices on the route's line. A command's session controls raise
-  `ExtensionCapabilityError` (reported as its failure); messages it queues
-  are dropped with a notice instead of waiting unseen.
+  `ExtensionCapabilityError` (reported as its failure); messages waiting
+  in the outboxes after a command or the `input` hooks are dropped with a
+  notice instead of waiting unseen (integration review round 2: all of
+  them, not attributed to one command).
 - *Refused by name.* Every other event names itself in the
   `extension_hooks` refusal. Observers (`session_start`, `turn_end`, ...)
   fire in the ordinary loop from live agent events and session
@@ -3770,7 +3772,8 @@ in parallel; merged, they hold together on every ordinary durable route:
 
 - *Order (decision, as the ordinary loop).* A prompt (print, JSON, the
   SDK, RPC `prompt`, `steer` and `follow_up`): an extension command first
-  (admits nothing), then the `input` hooks on the typed text, then a skill,
+  (`prompt` runs it and admits nothing; `steer` and `follow_up` refuse it,
+  Pi `_throwIfExtensionCommand`), then the `input` hooks on the typed text, then a skill,
   template or custom command in their text is expanded (and reads no
   reference), otherwise the `@path` and `@image:` references resolve from
   the text the hooks leave (Pi's `prompt`, the ordinary
@@ -3779,8 +3782,9 @@ in parallel; merged, they hold together on every ordinary durable route:
   the ordinary `dispatch_command`: a plain line meets the hooks and its
   references resolve from their text (a `/name` the hooks return is not
   expanded, as the ordinary accepted turn does not dispatch it again); a
-  resource line meets the hooks first and is dispatched again when they
-  changed it (DE44v). Terminal busy steer and follow-up queue the hooks'
+  resource line is resolved first, then meets the hooks, and is resolved
+  again only when they changed it (DE44v, the ordinary
+  `_dispatch_resource_command`). Terminal busy steer and follow-up queue the hooks'
   text with its references (busy input expands no resource, DE44s). So a
   hook may add or remove a reference on every route.
 - *Resends.* An RPC resend of a committed request `id` is answered with
@@ -3808,6 +3812,17 @@ in parallel; merged, they hold together on every ordinary durable route:
   text, and busy input never expanded a resource (DE44s); "a resource line
   is expanded before its hooks and reused when they leave it unchanged" —
   the ordinary `_dispatch_resource_command` does the same.
+  Round 2 (repair delta): 1 Critical, 3 Warnings, all accepted. The
+  round-1 lock serialized commands, so a command waiting for another
+  could block it (and RPC shutdown); and the outbox snapshot still
+  counted messages an overlapping `input` hook queued. Redesigned without
+  a handler lock: after every command and after the `input` hooks
+  everything waiting in the outboxes is dropped with one notice (a short
+  lock covers only counting and removing; nothing else reads the outboxes
+  on a durable route, so no message is attributed or left unseen). The
+  regression test synchronizes on the handlers explicitly (it fails on
+  the lock and on the original snapshot); the order paragraph names the
+  RPC `steer`/`follow_up` refusal and the resource-line resolution.
 
 *DE44h blockers after DE44v and DE44w:*
 

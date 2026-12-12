@@ -328,8 +328,11 @@ ordinary loop writes `blocked by extension: <reason>`, and a `ToolBlock`
 with `terminate=True` does not end the run. A command's session controls
 (`ctx.append_entry`, `set_session_name`, `send_message`, `complete`,
 `set_model`, `set_active_tools`, ...) raise `ExtensionCapabilityError`,
-reported as the command's failure; messages it queues with
-`send_user_message`/`send_message` are dropped with a notice. `/mcp` is
+reported as the command's failure; messages waiting in the extensions'
+outboxes (`send_user_message`/`send_message`) after a command or the
+`input` hooks are dropped with one notice (`…: N queued message(s)
+dropped`), whoever queued them (RPC runs commands concurrently, so a
+message is not attributed). `/mcp` is
 not an activated extension's command and still refuses `commands`.
 RPC runs `input` hooks on
 its command reader: a slow hook delays the commands sent after it, an
