@@ -3554,6 +3554,8 @@ other value, and refused a start without a terminal (`terminal`).
   3. Main-thread waits other than a run or `/compact` (connect, `/tree`,
      a transition) are not polled; Ctrl+C there takes effect when they
      return.
+  4. A terminal on stdin with `ECHO` turned off counts as echoing: the
+     prompt's rows replace two rows above (as in the ordinary line mode).
 - *Tests* (`tests/durable/test_ordinary_line.py`, failing before the
   change): Memory with two prompts, a new SQLite store and the same store
   reopened with `-c` under `0` (B's request carries A's exchange, A is
@@ -3583,7 +3585,12 @@ other value, and refused a start without a terminal (`terminal`).
   accepted with regression tests: a line read from piped stdin was
   treated as echoed (only a terminal on stdin echoes it now), and the
   initial prompt's echo was written where the renderer cannot replace it
-  (`TERM=dumb`; now only with cursor control).
+  (`TERM=dumb`; now only with cursor control). Round 3 (recorded
+  baseline of round 2): 1 Warning, declined: a terminal on stdin with
+  `ECHO` turned off still counts as echoing, so the prompt's rows replace
+  two rows the adapter did not draw; the ordinary line mode redraws the
+  same way after every read, and it is the second finding in a row made
+  by the redraw repair, so the loop stopped (limit 4).
 
 *DE44h blockers after DE44w:*
 
