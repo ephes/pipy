@@ -24,6 +24,7 @@ from pipy_harness.native.agent.content import ProductContent
 from pipy_harness.native.agent.messages import (
     AgentAssistantMessage,
     AgentMessage,
+    AgentSystemMessage,
     AgentToolResultMessage,
     AgentTranscriptMessage,
     AgentUserMessage,
@@ -171,13 +172,13 @@ def provider_view(
     return request.system_prompt, tuple(replayed), tuple(anchors)
 
 
-def legacy_seed(storage: Storage, value: Tree) -> Tree:
-    """The proven seed entry draft of an activated store, or :class:`SeedRefused`.
-
-    ``value`` is the store's product header; its request template supplies
-    the prompt and the authorized tools, as for every later run.
-    """
-    record, tree = _imported_tree(storage)
+def tree_context(
+    tree: NativeSessionTree,
+) -> tuple[list[Tree], CodingSessionTreeContext]:
+    """The canonical messages of a native tree's active branch as the
+    ordinary loop projects them, with that projection, or
+    :class:`SeedRefused`. A migration's seed (DE41) and a durable child of
+    the tree (DE44q) start from them."""
     try:
         context = tree.build_coding_context()
     except Exception:  # noqa: BLE001 - e.g. a branch summary too long to project
@@ -195,6 +196,23 @@ def legacy_seed(storage: Storage, value: Tree) -> Tree:
         raise SeedRefused(UNENCODABLE)
     if open_call(context.messages):
         raise SeedRefused(OPEN_CALL)
+    return model, context
+
+
+def same_request(durable: ProviderRequest, expected: ProviderRequest) -> bool:
+    """Whether both requests send the same prompt, messages and anchors
+    after the provider projection."""
+    return OwnedJson(canonical_view(durable)) == OwnedJson(canonical_view(expected))
+
+
+def legacy_seed(storage: Storage, value: Tree) -> Tree:
+    """The proven seed entry draft of an activated store, or :class:`SeedRefused`.
+
+    ``value`` is the store's product header; its request template supplies
+    the prompt and the authorized tools, as for every later run.
+    """
+    record, tree = _imported_tree(storage)
+    model, context = tree_context(tree)
     data: Tree = {"source": record["sha256"], "leaf": tree.leaf_id}
     if context.prior_summary is not None:
         data["summary"] = context.prior_summary
@@ -210,8 +228,7 @@ def legacy_seed(storage: Storage, value: Tree) -> Tree:
         durable = context_request(template.request, records)
     except GenerationError:
         raise SeedRefused(TOOLS if context.system_anchors else UNSENDABLE) from None
-    expected = ordinary_request(context, PROBE, template.request)
-    if OwnedJson(canonical_view(durable)) != OwnedJson(canonical_view(expected)):
+    if not same_request(durable, ordinary_request(context, PROBE, template.request)):
         raise SeedRefused(DIFFERENT)
     return draft
 
@@ -234,13 +251,7 @@ def imported_transcript(
     at open) read through this one function.
     """
     if "parent_session" in value:
-        from .durable.inspection_read import entries
-
-        return tuple(
-            cast(AgentTranscriptMessage, decode_canonical(row["model"][0]))
-            for _, record in sorted(entries(storage, conversation).items())
-            if (row := cast(Tree, record.to_tree()))["kind"] == CHILD_KIND
-        )
+        return tuple(message for _, message in child_rows(storage, conversation))
     if "legacy_import" not in value:
         return ()
     seeded = value.get("legacy_seed")
@@ -256,6 +267,24 @@ def imported_transcript(
     return tuple(
         cast(AgentTranscriptMessage, decode_canonical(item)) for item in found["model"]
     )
+
+
+def child_rows(
+    storage: Storage, conversation: int
+) -> list[tuple[int, AgentTranscriptMessage]]:
+    """A child's copied rows (DE44a2, DE44q) with their entry IDs, without
+    the prompt-section rows: as its parent's ``pi.system`` entries, they are
+    prompt state, not listed messages."""
+    from .durable.inspection_read import entries
+
+    rows = []
+    for key, record in sorted(entries(storage, conversation).items()):
+        row = cast(Tree, record.to_tree())
+        if row["kind"] == CHILD_KIND:
+            message = decode_canonical(row["model"][0])
+            if type(message) is not AgentSystemMessage:
+                rows.append((key, cast(AgentTranscriptMessage, message)))
+    return rows
 
 
 def canonical_view(request: ProviderRequest) -> Tree:

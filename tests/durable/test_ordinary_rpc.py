@@ -612,7 +612,9 @@ def test_busy_controls_settings_shell_and_refusals_through_the_ordinary_route(
         )
         assert images["error"] == "images: unsupported_or_non_image_type"
         assert ask(rpc, {"id": "g", "type": "get_commands"})["data"] == {"commands": []}
-        assert ask(rpc, {"id": "tree", "type": "get_tree"})["error"] == "unsupported"
+        # DE44q: the tree lists the same records (test_ordinary_rpc_tree.py).
+        tree = ask(rpc, {"id": "tree", "type": "get_tree"})["data"]
+        assert tree["leafId"] is not None
     finally:
         wire.release.set()
         assert rpc.close() == 0
@@ -1036,27 +1038,32 @@ def test_rpc_a_failed_source_close_still_completes_the_transition(
         assert rpc.close() == 0
 
 
-def test_rpc_fork_points_stop_at_the_first_tool_call(tmp_path, monkeypatch):
-    """A tool call hides only the fork points after it (review round 1)."""
+def test_rpc_fork_points_list_every_user_message(tmp_path, monkeypatch):
+    """A tool call no longer hides the fork points after it (DE44q): a fork
+    after the round copies the call with its result."""
     from test_ordinary_tool_stops import Script
 
     monkeypatch.setenv(ENV, "1")
     use_wire(Script((), (("ls", '{"path": "."}'),), ()), tmp_path)
     rpc = Ordinary(tmp_path, *TOOLS)
     try:
-        assert ask(rpc, {"id": "p", "type": "prompt", "message": "FIRST"})["success"]
-        rpc.until(ends(1))
-        assert ask(rpc, {"id": "q", "type": "prompt", "message": "LIST"})["success"]
-        rpc.until(ends(1))
+        for index, text in enumerate(("FIRST", "LIST", "LAST")):
+            reply = ask(rpc, {"id": f"p{index}", "type": "prompt", "message": text})
+            assert reply["success"]
+            rpc.until(ends(1))
         points = ask(rpc, {"id": "g", "type": "get_fork_messages"})["data"]["messages"]
-        assert [p["text"] for p in points] == ["FIRST", "LIST"]
-        reply = ask(rpc, {"id": "f", "type": "fork", "entryId": points[1]["entryId"]})
+        assert [p["text"] for p in points] == ["FIRST", "LIST", "LAST"]
+        reply = ask(rpc, {"id": "f", "type": "fork", "entryId": points[2]["entryId"]})
         assert reply["success"], reply
         messages = ask(rpc, {"id": "m", "type": "get_messages"})["data"]["messages"]
-        assert roles_and_texts(messages) == [
-            ("user", "FIRST"),
-            ("assistant", "done"),
-            ("user", "LIST"),
+        assert [role for role, _ in roles_and_texts(messages)] == [
+            "user",
+            "assistant",
+            "user",
+            "assistant",
+            "toolResult",
+            "assistant",
+            "user",
         ]
     finally:
         assert rpc.close() == 0

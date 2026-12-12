@@ -361,8 +361,8 @@ DE44l: the ordinary entry points bind the ordinary tool catalog (built-in,
 extension and MCP tools under the ordinary tool flags and `defaultTools`)
 through the explicit host's adapters, and `migrate stage` binds the same
 catalog; extension hooks and commands still refuse (code mode binds since
-DE38c1), and a session using them does not fork, clone or reverse yet
-(DE44h blockers).
+DE38c1), and a session using them does not reverse yet (DE44h
+blocker; children since DE44q).
 [The ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)
 DE44m: settings and resources resolve as on the ordinary routes: each
 start's system prompt and tool budget are stored when the store opens
@@ -382,6 +382,14 @@ changed extension declaration no longer refuses `tools` on the ordinary
 routes; the catalog is taken at the next run boundary as Pi takes the
 current tools, and a recovered run keeps its own.
 [The ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)
+DE44q: a fork, clone or startup `--fork` copies its parent's context at
+the fork entry, as a Pi durable fork starts with it: tool calls with
+their results (a cut call gets Pi's missing result), a compaction's
+summary and kept entries, a migrated store's imported branch and summary,
+an agent's prompt-section rows; labels are not copied. The child's next
+request is proven equal to the parent's before it is published. The
+ordinary RPC answers `get_tree` and `get_entries` in Pi's shape.
+[Children](durable-session-selection.md#children-and-picker-edits-de44a2)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

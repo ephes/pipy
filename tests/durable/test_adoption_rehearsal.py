@@ -645,10 +645,16 @@ def final_rpc(
         listed = mode.ask({"id": "m", "type": "get_messages"})["data"]["messages"]
         assert state["messageCount"] == len(listed)
         stats = mode.ask({"id": "t", "type": "get_session_stats"})["data"]
-        # Session navigation waits for DE44a2 (DE44e limit 3). Since DE44n an
-        # image is admitted under the ordinary limits; these bytes are no PNG
-        # and refuse before admission.
-        assert mode.ask({"id": "g", "type": "get_tree"})["error"] == "unsupported"
+        # DE44q: the tree is the listed records as one linear branch. Since
+        # DE44n an image is admitted under the ordinary limits; these bytes
+        # are no PNG and refuse before admission.
+        nodes = mode.ask({"id": "g", "type": "get_tree"})["data"]["tree"]
+        branch = []
+        while nodes:
+            (node,) = nodes
+            branch.append(node["entry"]["message"])
+            nodes = node["children"]
+        assert branch == listed
         image = {"type": "image", "data": "aGk=", "mimeType": "image/png"}
         attached = mode.ask(
             {"id": "i", "type": "prompt", "message": "look", "images": [image]}

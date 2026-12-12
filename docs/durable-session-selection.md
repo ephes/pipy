@@ -217,7 +217,7 @@ Use `--fork <source> --name <child-name>` to start a separate session.
 A confirmed copy from another workspace uses the same builder. The
 ordinary SDK, RPC and TUI can also fork at a visible entry or clone the
 current leaf. Each SQLite child has its own file, session ID and local entry
-IDs. The selected user and assistant messages supply its first request.
+IDs. The parent's context at the fork entry supplies its first request.
 Its own admissions, usage counters and replayable events start empty.
 The header records the parent path and inherits its name unless overridden.
 A fresh sibling (`/new`, RPC or SDK) starts with empty history and no name.
@@ -237,13 +237,34 @@ so the effective budget is the running process's, as in an ordinary
 transition; a refused one (a `busy` target) stores no start (opening
 and closing the target still touch its activity marker).
 
-A fork requires an idle source with standalone messages. A migrated store,
-tool call or result, compaction, reset or other unsupported entry in the
-selected prefix refuses the copy. RPC `get_fork_messages` and the terminal chooser
-list the fork points before the first such entry. A legacy JSONL source is read strictly
-under its writer fence. Model and thinking settings in the source do not
-change the destination profile. A branch with labels refuses the fork because
-the child cannot preserve their targets. An ephemeral lifetime refuses file transitions.
+A fork requires an idle source. Since DE44q a child starts with its
+parent's context at the fork entry, as a Pi durable fork does: the
+messages the parent's next request would carry, each copied as one row.
+Tool calls keep their results; a call whose result comes after the fork
+entry gets Pi's synthesized error result (`Tool result unavailable: …`); a
+compaction or reset contributes its summary and the entries it keeps; a
+migrated store contributes its imported branch, and the compaction summary
+that branch appends to the system prompt rides the child's first row; an
+extension or MCP agent's prompt-section rows (`pi.system`) are copied as
+prompt state, not listed. Before publishing, the child's request for one
+more input is proven equal to the parent's; a context that cannot be
+copied so refuses `not_supported`. Tasks, receipts, usage, queued input,
+display-only entries (recorded bash executions) and a JSONL source's
+labels are not copied: labels are display state of that file, and Pi's
+durable store has none. RPC `get_fork_messages` and the terminal chooser
+list every user message that is its entry's only message; a migrated
+store's imported prompts share the seed entry (none before the first
+run) and are no fork points, unless the seed holds a single prompt. A
+clone copies them. A startup `--fork` of a branch with system messages
+(a JSONL tree's, or a store's that copied them) refuses `not_supported`
+when the child would bind an agent (extension or MCP tools, or the
+built-in `tool_search` or `codemode`), which would replace them (as a stage refuses,
+DE44l limit 7). A legacy JSONL source is read strictly
+under its writer fence and copied as its active branch projects for the
+ordinary loop (the projection a migration seeds). Model and thinking
+settings in the source do not change the destination profile. An
+ephemeral lifetime refuses file transitions.
+[DE44q](specs/2026-12-09-durable-de44-slices.md)
 Switching a running lifetime takes the exact path to a born SQLite session
 with the same workspace and compatible profile. The lifetime moves to the replacement before
 the source closes: if that close fails, the transition still completes and

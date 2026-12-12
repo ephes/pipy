@@ -68,14 +68,18 @@ def legacy_summary(view: Any) -> str:
     The ordinary loop appends ``"\n\n" + summary`` of the latest compaction
     to its system prompt. A seed carries that summary; it applies while the
     seed entry is active in the derived context ``view``, so a later head
-    marker past it ends it like a new compaction ends the old summary.
+    marker past it ends it like a new compaction ends the old summary. A
+    child of such a context (DE44q) carries it on its first copied row
+    (``CHILD_KIND``), under the same rule.
     """
     for entry in view.entries:
         tree = entry.to_tree()
-        if tree.get("kind") == SEED_KIND:
+        kind = tree.get("kind")
+        if kind in (SEED_KIND, CHILD_KIND):
             data = tree.get("data")
             summary = data.get("summary") if type(data) is dict else None
-            return "\n\n" + summary if type(summary) is str and summary else ""
+            if kind == SEED_KIND or summary is not None:
+                return "\n\n" + summary if type(summary) is str and summary else ""
     return ""
 
 
