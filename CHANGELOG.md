@@ -3150,9 +3150,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
   with DE44r): without extension or MCP tools the child sent the
   imported prompt without the ordinary sections the parent's agent adds,
   so its first request differed from the parent's (and from the ordinary
-  loop's on the same tree). A clone of such a store before its first
-  run, whose branch lacks a declaration the agent adds, no longer
-  refuses `not_supported`.
+  loop's on the same tree). The child records that binding in its
+  header (`history_agent`), so it also holds after a reset or handoff
+  left no system message in the copied context. A clone of such a store
+  before its first run whose branch lacks a declaration the agent adds,
+  a clone after a run dropped an imported tool from the catalog, and a
+  startup `--fork` of such a store before its first run no longer refuse
+  `not_supported`.
 - A durable codemode call row of a call that resolved with an error
   result's value (a paid call's provider-declared failure) no longer
   reads "Tool pi_codemode__models_classify failed": as Pi's `finishRow`,

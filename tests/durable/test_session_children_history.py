@@ -252,6 +252,89 @@ def test_a_clone_of_an_agent_adopting_store_sends_the_ordinary_loop_s_request(
     assert any(anchor.message.sections for anchor in parent.system_messages)
 
 
+@pytest.mark.parametrize("handoff", [None, "carry on"])
+def test_a_child_keeps_its_parent_s_agent_without_copied_system_messages(
+    tmp_path, monkeypatch, handoff
+):
+    """A reset (or a handoff) drops the system rows from the context, but
+    the parent still continues with the history agent: its clone binds it
+    too (the binding is stored with the child, also across a reopen), so
+    both send the agent's full sections again."""
+    from test_legacy_activation import staged_and_validated
+    from test_ordinary_sdk import record_requests
+
+    from pipy_harness.native.session_migration import activate_staged_session
+
+    source, workspace, staged = staged_and_validated(tmp_path)
+    activate_staged_session(source, staged.path, workspace=workspace)
+    seen = record_requests(monkeypatch)
+
+    def lifetime(path):
+        return sdk.open_product_session(
+            workspace=workspace,
+            session_path=path,
+            provider=profile(tmp_path, Wire()),
+            tools={},
+        )
+
+    with lifetime(source) as session:
+        session.submit("first")
+        session._sync.reset(handoff)
+        child = session.clone()
+        assert child.refusal is None
+    with lifetime(source) as session:
+        session.submit("next")
+    parent = seen[-1]
+    with lifetime(child.active.session_path) as session:
+        session.submit("next")
+    assert replace(seen[-1], session_id=None) == replace(parent, session_id=None)
+    assert any(anchor.message.sections for anchor in parent.system_messages)
+
+
+def test_a_startup_fork_of_an_unseeded_store_proves_with_the_history_agent(
+    tmp_path, monkeypatch
+):
+    """The DE41 tree migrated with the built-in tools: its imported system
+    message declares none, so only the history agent's adopted authority
+    proves its seed. A startup ``--fork`` of the store, whose ordinary open
+    binds that agent, proves it so as well and sends the parent's
+    messages and tools."""
+    from test_ordinary_sdk import record_requests
+
+    from pipy_harness.native.session_children import publish_startup
+    from pipy_harness.native.session_migration import (
+        activate_staged_session,
+        stage_legacy_session,
+        validate_staged_session,
+    )
+    from pipy_harness.native.session_selection import select_session, session_request
+
+    workspace = workspace_of(tmp_path)
+    source = migrated_source(tmp_path, workspace)
+    store = tmp_path / "stores" / "migrated.sqlite"
+    store.parent.mkdir(mode=0o700)
+    stage_legacy_session(
+        source, store, workspace=workspace, profile=profile(tmp_path, Wire())
+    )
+    validate_staged_session(source, store, workspace=workspace)
+    activate_staged_session(source, store, workspace=workspace)
+    child = select_session(workspace, session_request(fork=str(store)), durable=True)
+    publish_startup(child, profile(tmp_path, Wire()), "", None, None)
+    assert child.path is not None
+    seen = record_requests(monkeypatch)
+    for path in (store, child.path):
+        with sdk.open_product_session(
+            workspace=workspace, session_path=path, provider=profile(tmp_path, Wire())
+        ) as session:
+            session.submit("next")
+    parent, forked = seen
+    assert [t.name for t in parent.available_tools] == [
+        t.name for t in forked.available_tools
+    ]
+    assert "read" in [t.name for t in parent.available_tools]
+    assert forked.messages == parent.messages
+
+
 def test_a_startup_fork_of_a_tree_with_compaction_and_a_label(tmp_path):
     """The DE41 fixture tree's active branch: a compaction, a custom
     message and a label. The child sends what the store migrated from the

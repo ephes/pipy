@@ -2979,21 +2979,32 @@ context as against its parent's (`planSystemEntries`, the agent is always
 bound). Decisions:
 
 - *A child binds the agent its parent binds.* `_system_rows` also counts
-  a `CHILD_KIND` row holding a system message, so a child of a store that
-  continues with the history agent binds it at every open, as its parent
-  does; with extension or MCP tools both bind the running lifetime's
-  agent, as before. Chosen over storing a binding flag in the child's
-  header: the copied context carries the system state the parent's
-  `_system_rows` saw (a compaction keeps it), and the header format
-  stays unchanged.
+  a `CHILD_KIND` row holding a system message, and a child whose parent's
+  `_system_rows` held when it was created is marked in its header
+  (`history_agent: true`, only with `parent_session`; openers that
+  predate the key refuse the store as `incompatible`, as for every
+  header key): it binds the history agent at every open as its parent
+  does, also when its copied context has no system message (a reset or
+  handoff drops the rows from the context, a fork can start before the
+  first row). With extension or MCP tools both bind the running
+  lifetime's agent, as before. Review round 1 rejected the first design,
+  which inferred the binding from the copied rows alone: after a reset
+  the clone sent no sections where the parent sent the agent's full row.
 - *The child's proof uses the parent's authority.* `read_branch` proves
   an unseeded parent's draft with the parent's agent
   (`legacy_seed(agent=...)`), and both sides of the child's proof take
-  the adopted authority over the copied system messages with the
-  template's declarations as historical (`legacy_seed.adopted`). Before,
-  a clone of an unseeded agent store whose branch lacks a declaration the
-  agent adds (a tool the branch removed and the catalog offers again)
-  refused `not_supported`, though the parent continues.
+  the adopted authority over the copied system messages, with the
+  template's declarations and those of the parent's earlier catalogs
+  (`catalog_rebinding.earlier_declarations`, as the parent's run
+  authorizes them) as historical (`legacy_seed.adopted`). Before, a clone
+  of an unseeded agent store whose branch lacks a declaration the agent
+  adds (a tool the branch removed and the catalog offers again), and a
+  clone after a run bound a catalog without an imported tool, refused
+  `not_supported`, though the parent continues. A startup `--fork` of a
+  SQLite store proves with the agent the ordinary routes bind there (the
+  history agent when `_system_rows` holds), so an unseeded store whose
+  imported system message declares fewer tools than the catalog forks as
+  it clones (round 1).
 - *What the seed proof covers on the agent path.* The proof
   (`legacy_seed`, `Branch._prove`) compares requests without agent
   preparation; it shows that the durable context (messages, anchors,
@@ -3006,10 +3017,15 @@ bound). Decisions:
   first request against the oracle where sections are added:
   `test_a_clone_of_an_agent_adopting_store_sends_the_ordinary_loop_s_request`
   (DE41 tree, history agent; parent equals the ordinary loop, clone
-  equals parent, before and after the seed) and
-  `test_a_clone_adopts_what_its_parent_adopts` in
-  `test_migrated_system_state.py` (extension and MCP agent, a branch that
-  removed `greet`; before and after the seed).
+  equals parent, before and after the seed),
+  `test_a_child_keeps_its_parent_s_agent_without_copied_system_messages`
+  (after a reset and a handoff),
+  `test_a_startup_fork_of_an_unseeded_store_proves_with_the_history_agent`,
+  and `test_a_clone_adopts_what_its_parent_adopts` and
+  `test_a_clone_after_the_catalog_dropped_imported_tools` in
+  `test_migrated_system_state.py` (extension and MCP agent: a branch that
+  removed `greet`, before and after the seed; a store whose catalog
+  dropped the imported tools).
 - *Startup `--fork`.* A child published without an agent whose copied
   context carries system messages now binds the history agent at its
   open as well (the ordinary routes pass it), as a store holding those

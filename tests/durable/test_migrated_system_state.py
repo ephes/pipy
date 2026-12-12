@@ -475,6 +475,44 @@ def test_a_clone_adopts_what_its_parent_adopts(root, monkeypatch, seeded):
     assert replace(seen[-1], session_id=None) == replace(parent, session_id=None)
 
 
+def test_a_clone_after_the_catalog_dropped_imported_tools(root, monkeypatch):
+    """The imported branch declares ``greet`` and the MCP tool; a run
+    bound without them removed them (the agent's request hides them). The
+    clone's proof authorizes what the parent's earlier catalog declared,
+    as the parent's run does, and the clone sends the parent's request."""
+    from dataclasses import replace
+
+    path = new_tree(root)
+    ordinary_turn(root, path, "hello")
+    assert migrate(root, "stage") == 0
+    assert migrate(root, "activate") == 0
+    durable_turn(root, path, "first", monkeypatch)
+    drop_tools(root)
+    durable_turn(root, path, "second", monkeypatch)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv(ENV, "1")
+        seen = record_requests(patch)
+
+        def lifetime(session_path: Path) -> sdk.ProductSession:
+            return sdk.open_product_session(
+                workspace=workspace_of(root),
+                session_path=session_path,
+                provider=profile(root, Wire()),
+            )
+
+        with lifetime(path) as session:
+            child = session.clone()
+            assert child.refusal is None
+        with lifetime(path) as session:
+            session.submit("third")
+        parent = seen[-1]
+        with lifetime(child.active.session_path) as session:
+            session.submit("third")
+    assert "greet" not in [tool.name for tool in parent.available_tools]
+    assert replace(seen[-1], session_id=None) == replace(parent, session_id=None)
+
+
 def test_reverse_after_tools_were_removed_from_the_store(root, monkeypatch, capsys):
     """An imported declaration a later catalog dropped: the agent's request
     hides it (``project_history``), the native tree would keep it and its

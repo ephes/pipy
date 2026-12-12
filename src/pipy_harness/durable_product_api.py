@@ -3510,14 +3510,18 @@ def _system_rows(storage: Storage, value: Tree) -> bool:
     """Whether the bound conversation's history has ``pi.system`` entries
     (an agent's prompt sections and tool declarations) or imported system
     messages, which an agent adopts without writing one (DE44r). A child's
-    copied system messages (DE44q) count as its parent's did: the child
-    binds the agent its parent binds, so it sends the parent's request."""
+    copied system messages (DE44q) count as its parent's did, and a child
+    whose parent's history had them is marked so (``history_agent``, also
+    when its copied context has none, as after a reset): the child binds
+    the agent its parent binds, so it sends the parent's request."""
     from .native.agent.messages import AgentSystemMessage
     from .native.durable.canonical_codec import decode_canonical
     from .native.durable.context import SYSTEM_KIND
     from .native.durable.legacy_import import CHILD_KIND
     from .native.legacy_seed import SeedRefused, imported_transcript, seed_draft
 
+    if value.get("history_agent") is True:
+        return True
     for record in entries(storage, value["conversation"]).values():
         row = cast(Tree, record.to_tree())
         if row["kind"] == SYSTEM_KIND or (

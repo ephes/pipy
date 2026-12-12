@@ -77,8 +77,13 @@ class Branch:
     # The parent's request for one more input under a request template.
     expect: Expect | None = field(default=None, compare=False)
     # Whether the parent runs with an agent, which adopts the branch's
-    # system messages (DE44r): the proofs use its authority.
+    # system messages (DE44r): the proofs use its authority, with the
+    # declarations the parent's earlier catalogs authorized (``historical``).
     agent: bool = False
+    historical: tuple[AgentToolDeclaration, ...] = ()
+    # Whether the parent's history makes it continue with the history
+    # agent (``_system_rows``): the child is marked to do the same.
+    history_agent: bool = False
 
     def rows(self) -> list[Tree]:
         rows: list[Tree] = [
@@ -95,6 +100,8 @@ class Branch:
         binding["parent_session"] = str(self.parent)
         if self.name:
             binding["session_name"] = self.name
+        if self.history_agent:
+            binding["history_agent"] = True
         cid = binding["conversation"]
         rows = self.rows()
         template = cast(Tree, binding.snapshot().thaw())["template"]
@@ -119,6 +126,7 @@ class Branch:
                 if type(message) is AgentSystemMessage
             ]
             request, historical = adopted(request, system)
+            historical = (*historical, *self.historical)
         records = [
             EntryRecord({**row, "id": index, "conversationId": cid})
             for index, row in enumerate(rows, 1)
@@ -162,11 +170,22 @@ def _derive(records: list[EntryRecord], rounds: dict[int, list[int]]) -> Context
 
 
 def read_branch(
-    storage: Storage, value: dict[str, Any], at: int | None, *, agent: bool = False
+    storage: Storage,
+    value: dict[str, Any],
+    at: int | None,
+    *,
+    agent: bool | None = None,
 ) -> Branch:
     """The parent's context at ``at`` (``None``: its leaf); ``agent`` when
     the parent runs with one (DE44r: its seed adopts the imported
-    declarations, and the child binds the agent as well)."""
+    declarations, and the child binds the agent as well). ``None`` (a
+    startup ``--fork``): as the ordinary routes open the parent without
+    extension or MCP tools, with the history agent when its history
+    carries system messages."""
+    from pipy_harness.durable_product_api import _system_rows
+
+    from .durable.catalog_rebinding import earlier_declarations
+
     cid = value["conversation"]
     inbox = peek_document(storage, INBOX, cid)
     if (inbox and inbox["value"]["items"]) or any(
@@ -174,6 +193,9 @@ def read_branch(
     ):
         raise DurableProductError("busy")
     records = _visible(storage, cid, at)
+    history_agent = _system_rows(storage, value)
+    if agent is None:
+        agent = history_agent
     if "legacy_import" in value and value.get("legacy_seed") is None:
         # Before its first admission a migrated store's context is the
         # proven seed that admission would append (DE41).
@@ -204,6 +226,8 @@ def read_branch(
         suffix[2:] or None,
         partial(_context_request, records=(*records, probe), rounds=rounds),
         agent,
+        earlier_declarations(value),
+        history_agent,
     )
 
 

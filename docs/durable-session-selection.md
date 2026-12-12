@@ -248,9 +248,10 @@ that branch appends to the system prompt rides the child's first row; an
 extension or MCP agent's prompt-section rows (`pi.system`) are copied as
 prompt state, not listed. A child binds the agent its parent binds: the
 running lifetime's extension or MCP agent, or the ordinary history agent
-when the copied context carries system messages (a migrated store's
-imported ones included, DE44r), so its first request is the parent's
-request. Before publishing, the child's request for one
+when the parent's history carries system messages (a migrated store's
+imported ones included, DE44r; the child's header records it as
+`history_agent`, so it holds also when a reset left none in the copied
+context), so its first request is the parent's request. Before publishing, the child's request for one
 more input is proven equal to the parent's; a context that cannot be
 copied so refuses `not_supported`. Tasks, receipts, usage, queued input,
 display-only entries (recorded bash executions) and a JSONL source's

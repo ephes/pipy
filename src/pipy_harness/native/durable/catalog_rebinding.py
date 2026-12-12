@@ -86,7 +86,7 @@ def rebind_catalog(header: Any, value: Tree, current: Tree, newest: int) -> None
     )
 
 
-__all__ = ["catalog_differs", "rebind_catalog"]
+__all__ = ["catalog_differs", "earlier_declarations", "rebind_catalog"]
 
 
 def under(
@@ -115,10 +115,16 @@ def under(
     authority = catalog.next_snapshot(header, cid, initial) if agent else initial
     if not agent and not catalog.covers:
         seed = catalog.next_snapshot(header, cid, seed)
+    return authority, seed, earlier_declarations(header)
+
+
+def earlier_declarations(header: Tree) -> tuple[AgentToolDeclaration, ...]:
+    """The declarations of every template kept in the header's
+    ``bindings`` (the catalogs earlier runs were bound to)."""
     earlier: list[AgentToolDeclaration] = []
     for row in header.get("bindings", ()):
         template = decode_canonical(row["template"])
         if type(template) is not AgentProviderRequestSnapshot:
             refuse()
         earlier.extend(map(tool_declaration, template.request.available_tools))
-    return authority, seed, tuple(earlier)
+    return tuple(earlier)
