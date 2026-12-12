@@ -282,6 +282,7 @@ def stage_legacy_session(
     request_template: AgentProviderRequestSnapshot | None = None,
     agent: AgentSource | None = None,
     expected_identity: str | None = None,
+    adopt: bool = False,
 ) -> StagedSession:
     """Copy one strictly valid tree into a new durable store at ``destination``.
 
@@ -292,7 +293,9 @@ def stage_legacy_session(
     fence is held from the read to the publication, so the stage matches the
     tree; an open writer makes this raise ``LegacyWriterBusy``. An existing
     destination always refuses and is neither opened nor removed. The legacy
-    tree is not changed.
+    tree is not changed. ``adopt``: the ordinary reopen binds an agent
+    without one here (the history agent with the built-in tools), which
+    adopts the branch's system messages as ``agent`` does (DE44x).
     """
     source = _source_path(source)
     destination = _destination(destination)
@@ -341,7 +344,7 @@ def stage_legacy_session(
                 )
             except Exception as exc:  # noqa: BLE001 - no paths or payloads
                 raise LegacyMigrationError("staged store cannot be created") from exc
-            if agent is not None:
+            if agent is not None or adopt:
                 _require_adoptable(store, destination, workspace, snapshot)
             _publish(store, destination)
         finally:
@@ -380,11 +383,13 @@ def _require_adoptable(
     except Exception as exc:  # noqa: BLE001 - no paths or payloads
         raise LegacyMigrationError("staged store cannot be created") from exc
     assert type(template) is AgentProviderRequestSnapshot
-    names = unadoptable_tools(template.request, context)
+    names = unadoptable_tools(
+        template.request, (message for _, message in context.system_anchors)
+    )
     if names:
         raise StageUnsupported(
-            "imported_tools: the session's history declares tools the "
-            "extension and MCP catalog does not offer as declared ("
+            "imported_tools: the session's history declares or removes "
+            "tools the extension and MCP catalog does not offer as declared ("
             # Imported names are any nonempty string: quoted and escaped.
             + ", ".join(map(repr, names))
             + "); stage with them bound, or with --no-tools"

@@ -261,10 +261,19 @@ list every user message that is its entry's only message; a migrated
 store's imported prompts share the seed entry (none before the first
 run) and are no fork points, unless the seed holds a single prompt. A
 clone copies them. A startup `--fork` of a branch with system messages
-(a JSONL tree's, or a store's that copied them) refuses `not_supported`
-when the child would bind an agent (extension or MCP tools, or the
-built-in `tool_search` or `codemode`), which would replace them (as a stage refuses,
-DE44l limit 7). A legacy JSONL source is read strictly
+(a JSONL tree's, or a store's that copied them) binds an agent (the
+child's extension or MCP tools, the built-in `tool_search` or
+`codemode`, or else the history agent at its open) and adopts them as a
+migrated store's seed does (DE44x): the
+proof takes the imported declarations as the authority
+(`legacy_seed.adopted`), the child is marked `history_agent` and sends
+the ordinary loop's request for the same fork (a store: its parent's).
+An imported declaration of a JSONL tree that the child's catalog does not
+offer as declared, or an imported removal of a tool it does not offer,
+refuses `imported_history` before any store exists, as a stage refuses
+`imported_tools`. A child of imported native history (a JSONL tree, a
+migrated store's seed) keeps its system messages where they stand, as
+its parent does. A legacy JSONL source is read strictly
 under its writer fence and copied as its active branch projects for the
 ordinary loop (the projection a migration seeds). Model and thinking
 settings in the source do not change the destination profile. An

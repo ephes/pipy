@@ -17,9 +17,8 @@ agent (DE44l), whose prompt sections are the ordinary sections by name
 * reverse after extension and MCP use exports the agent's system rows as
   native system messages where their entries stand, and the ordinary loop
   continues the exported tree with the request the store sent and without
-  declaring anything new; on a branch without system messages the store
-  leads with the agent's first row, which no native record can, so
-  reverse refuses there.
+  declaring anything new (a branch without system messages:
+  ``test_system_state_edges.py``, DE44x).
 
 The workspace is ``test_host_agent``'s: a global extension ``greet`` and the
 fake stdio MCP server ``srv``. The ordinary oracle is the ordinary SDK
@@ -225,12 +224,20 @@ def test_a_changed_section_is_patched_by_name_as_the_ordinary_loop_does(
     assert [decode_canonical(row["model"][0]) for row in rows] == [patch]
 
 
+@pytest.mark.parametrize("change", ["declared", "removed"])
 def test_an_imported_declaration_the_catalog_does_not_offer_refuses_the_stage(
-    root, capsys
+    root, capsys, change
 ):
+    """An imported removal of a tool the catalog does not offer refuses as
+    well: the agent's request hides it, the ordinary loop keeps it (DE44x
+    review round 1)."""
     gone = AgentToolDeclaration("gone", "Removed since", '{"type":"object"}')
     tree = NativeSessionTree.create(workspace_of(root), session_id=IDENTITY)
-    tree.append_message(AgentSystemMessage(tools_added=(gone,)))
+    if change == "declared":
+        tree.append_message(AgentSystemMessage(tools_added=(gone,)))
+    else:
+        tree.append_message(AgentSystemMessage(sections=(("policy", "Be careful."),)))
+        tree.append_message(AgentSystemMessage(tools_removed=("gone",)))
     tree.append_message(AgentUserMessage(ProductContent("hi")))
     tree.append_message(AgentAssistantMessage(ProductContent("hello")))
     assert tree.path is not None
@@ -358,28 +365,6 @@ def test_memory_and_sqlite_export_the_agents_rows_alike(root, monkeypatch):
     assert messages(from_sqlite.raw) == messages(from_memory.raw)
     system = [m for m in messages(from_sqlite.raw) if "AgentSystemMessage" in m]
     assert len(system) == 2 and "'project_context'" in system[-1]
-
-
-def test_reverse_refuses_the_agents_leading_row_on_a_branch_without_system_state(
-    root, monkeypatch, capsys
-):
-    """A branch written before system messages existed: the store leads its
-    agent's first system row (Pi ``leadWithSystem``), which no native record
-    can: a provider keeping later system messages in place would be sent
-    another request, so reverse refuses and the store stays selected."""
-    path = legacy_branch(root)
-    frozen = path.read_bytes()
-    assert migrate(root, "stage") == 0
-    assert migrate(root, "activate") == 0
-    (sent,) = durable_turn(root, path, "after", monkeypatch)
-    assert sent.system_messages and sent.system_messages[0].position == 0
-    capsys.readouterr()
-    assert migrate(root, "reverse") == 1
-    _, err = capsys.readouterr()
-    assert "another request" in err
-    route = read_route(IDENTITY)
-    assert route is not None and route.store == "sqlite"
-    assert path.read_bytes() == frozen
 
 
 @pytest.mark.parametrize("adopted", [True, False], ids=["after_run", "before_seed"])
@@ -585,24 +570,22 @@ def test_reverse_after_tools_were_removed_from_the_store(root, monkeypatch, caps
     assert [m for m in system_messages(path)[before:] if m is not None] == []
 
 
-def test_reverse_refuses_a_removal_the_agents_request_hides(root, monkeypatch, capsys):
+def test_a_removal_the_agents_request_hides_refuses_the_stage(root, capsys):
     """An imported removal of a tool the active history never declared:
-    the agent's request hides it (``project_history``), the native tree
-    keeps it for a provider with native tool changes, so reverse refuses."""
+    the agent's request would hide it (``project_history``) where the
+    ordinary loop keeps it for a provider with native tool changes. Since
+    DE44x the stage refuses it by name (before, the store sent the other
+    request and only reverse refused)."""
     path = new_tree(root)
     ordinary_turn(root, path, "hello")
     tree = NativeSessionTree.open(path)
     tree.append_message(AgentSystemMessage(tools_removed=("ghost",)))
     tree.close_writer()
-    assert migrate(root, "stage") == 0
-    assert migrate(root, "activate") == 0
-    (sent,) = durable_turn(root, path, "first", monkeypatch)
-    assert "ghost" in sent.hidden_tool_names
     capsys.readouterr()
-    assert migrate(root, "reverse") == 1
-    assert "another request" in capsys.readouterr().err
-    route = read_route(IDENTITY)
-    assert route is not None and route.store == "sqlite"
+    assert migrate(root, "stage") == 1
+    err = capsys.readouterr().err
+    assert "imported_tools" in err and "'ghost'" in err
+    assert read_route(IDENTITY) is None
 
 
 def test_an_imported_tool_name_is_escaped_in_the_refusal(root, capsys):

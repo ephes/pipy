@@ -249,6 +249,9 @@ def _stage(
             tools=catalog.tools,
             expected_identity=found.session_id,
             agent=catalog.agent,
+            # The reopen binds the history agent with the built-in tools
+            # alone too; ``--no-tools`` stays the exception (DE44x).
+            adopt=catalog.history_agent is not None and not command.no_tools,
         )
     finally:
         catalog.close()

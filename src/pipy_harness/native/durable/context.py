@@ -17,7 +17,11 @@ A conversation's context is derived from its committed entries alone:
   missing one is synthesized and unmatched results are dropped;
 * the first system message leads when only user messages precede it, or
   when it is the baseline (the first ``pi.system`` entry after the marker,
-  or of a transcript that carried no system message before it).
+  or of a transcript that carried no system message before it); none
+  moves while imported native history is active (:func:`imported_order`:
+  a migrated store's seed, or a child's first row copied from such a
+  context): the ordinary loop wrote that history and keeps a later system
+  message where it stands, as its native file does (DE44x).
 
 The derivation is pure. :func:`read_session_context` captures the bounds
 and scans the range on the Session line, so no commit falls between them;
@@ -46,6 +50,7 @@ from pipy_harness.native.agent.messages import (
 )
 
 from .canonical_codec import CanonicalCodecError, decode_canonical
+from .legacy_import import CHILD_KIND, SEED_KIND
 from .records import SAFE_INTEGER, EntryId, EntryRecord
 from .storage import Cursor, EntryQuery, Page
 
@@ -255,7 +260,11 @@ def derive_context(
         ordered = order_tool_results(
             [message for part in contributions for message in part]
         )
-    messages = _lead_with_system(ordered, baseline)
+    if any(map(imported_order, active_trees)):
+        # Imported native history: no system message moves ahead of it.
+        messages = ordered
+    else:
+        messages = _lead_with_system(ordered, baseline)
     return ContextView(marker, active, contributions, tuple(messages))
 
 
@@ -276,6 +285,19 @@ def _contribute(
             type(message) is AgentAssistantMessage
             and message.stop_reason in EXCLUDED_STOP_REASONS
         )
+    )
+
+
+def imported_order(tree: Mapping[str, Any]) -> bool:
+    """Whether the entry holds imported native history, whose system
+    messages stay where they stand (DE44x): a migrated store's seed
+    (DE41), or a child's first copied row marked ``data.imported`` when
+    its source's context was such history (a native tree, or a context
+    with either entry active), so a child keeps its parent's order."""
+    kind = tree.get("kind")
+    data = tree.get("data")
+    return kind == SEED_KIND or (
+        kind == CHILD_KIND and type(data) is dict and data.get("imported") is True
     )
 
 

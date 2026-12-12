@@ -423,6 +423,11 @@ DE44v: the ordinary durable routes run extensions' `tool_call`,
 admission; rerun on recovery only before that commit, as Pi durable) and
 their commands; hooks for other events refuse `extension_hooks` by name.
 [Ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v)
+DE44x: a startup `--fork` whose child binds an agent adopts a branch's
+system messages as a migrated store's seed does, and a migrated branch
+written before system messages reverses after extension or MCP use (no
+system message moves ahead of imported history).
+[Imported system state](durable-legacy-migration.md#imported-system-state-de44r)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

@@ -75,7 +75,6 @@ from test_tui_process import PRELUDE, TuiChild, screen_rows
 from pipy_harness.native.agent.content import ProductContent
 from pipy_harness.native.agent.messages import AgentAssistantMessage, AgentUserMessage
 from pipy_harness.native.durable import ownership
-from pipy_harness.native.session_routes import read_route
 from pipy_harness.native.session_tree import (
     MessageEntry,
     NativeSessionTree,
@@ -1068,40 +1067,11 @@ def test_migrated_session_handed_back_through_every_ordinary_mode(
     sent_calls = ["A", "A+", "B", "B+", "B+", "C", "C+", "D", "D+", "E", "E+"]
     assert requests(root) == sent_calls
 
-    if extensions:
-        # DE44r limit 5: this branch was written before system messages,
-        # so the store leads with its bound agent's first system row (Pi
-        # ``leadWithSystem``), which no native record can; the export proof
-        # refuses and the store stays selected. A branch with the ordinary
-        # system state reverses (test_migrated_system_state.py).
-        code, out, err = run(
-            root,
-            workspace,
-            [
-                "durable",
-                "migrate",
-                "reverse",
-                "--session",
-                LEGACY,
-                "--workspace",
-                str(workspace),
-                "--format",
-                "json",
-            ],
-        )
-        assert (code, out) == (1, ""), err
-        assert "the exported tree would send another request" in err
-        assert source.read_bytes() == frozen
-        route = read_route(LEGACY)
-        assert route is not None and route.store == "sqlite"
-        assert requests(root) == sent_calls
-        assert extension_calls(root) == ran(5)
-        assert_private(root, store, *diagnostics, err)
-        return
-
     # 7. Reverse after writes: the tree is selected again and holds the
     #    imported branch and every durable turn with its tool call and
-    #    result (DE41 reverse export).
+    #    result (DE41 reverse export). With extension and MCP tools the
+    #    branch, written before system messages, also gets the agent's
+    #    rows where they stand (DE44x lifted DE44r limit 5).
     reversed_ = migrate(root, workspace, "reverse")
     assert (reversed_["selected"], reversed_["generation"]) == ("jsonl", 2)
     history = [f"legacy question {SENTINEL}", "legacy answer"]
