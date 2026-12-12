@@ -4033,6 +4033,8 @@ reach. Worker decisions (DE44y):
   the retired port's schemas showed in `ctx.tools` while the call still
   ran the captured registration; the capture now snapshots both schemas
   (`test_tool_adapters.py`, failing on the round-2 repair commit).
+- *Review round 4 (`gpt-6.2-sol` high, base: round 3's recorded
+  baseline): CLEAN.*
 
 *DE44h blockers after DE44y:*
 
