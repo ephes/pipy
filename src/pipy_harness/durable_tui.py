@@ -45,9 +45,18 @@ above its durable rows (DE44f, ``imported_history()``). Input on it runs
 on that history (DE41 seeding); a history that cannot become a durable
 context is refused with its reason.
 
-Not yet (docs/specs/2026-12-09-durable-de42-followups.md): queued or
-steering input while a run executes (busy admission), tree switching and
-streamed partials.
+While a run executes the editor stays open (DE44s): Enter steers and
+Alt+Enter queues a follow-up through the product's busy admission (the
+ordinary RPC's ``prompt`` with a streaming behaviour), the queued inputs are
+the store's and are shown as the ordinary TUI shows its queue, and Alt+Up
+withdraws them (Pi ``Submission.abort``) into the editor; Escape restores
+them the same way before it aborts. An input the run's end refused
+(``idle``) and a ``/`` or ``!`` line typed meanwhile are dispatched once the
+run ends. The run's streamed partial (DE26, the Session's held
+``pi.generation.partial``) is drawn live and replaced by the committed rows;
+it is never painted as history.
+
+Not yet (docs/specs/2026-12-09-durable-de42-followups.md): tree switching.
 Disconnect (EOF, ``/quit``, Ctrl+C) stops the watch, closes the product
 session, which releases the store, and restores the terminal.
 
@@ -57,6 +66,7 @@ instead (``durable_tui_viewer``, DE43d2).
 
 from __future__ import annotations
 
+import asyncio
 import concurrent.futures
 import sys
 import threading
@@ -75,6 +85,7 @@ from pipy_harness.durable_product_api import (
     open_reporting_product_session,
 )
 from pipy_harness.durable_sync_api import _LoopOwner
+from pipy_harness.durable_tui_input import watch_busy_input
 from pipy_harness.durable_tui_tree import fork_choices, tree_lines
 from pipy_harness.native.automation.durable_args import DurableCLIError, DurableCommand
 from pipy_harness.native.durable.completed_projection import ProjectionClosed
@@ -84,8 +95,10 @@ from pipy_harness.native.durable.product_compaction import DurableCompaction
 from pipy_harness.native.durable.product_values import DurableRunResult
 from pipy_harness.native.durable.report_lines import report_sink
 from pipy_harness.native.durable.tool_execution import ToolRegistration
+from pipy_harness.native.editor_state import QueuedInputKind
 from pipy_harness.native.tui import TURN_ABORTED, TerminalUi
 from pipy_harness.native.ui.components.custom_editor import HOTKEY_TOGGLE_TOOLS
+from pipy_harness.native.ui.components.input_editor import EditingAction
 from pipy_harness.native.ui.components.tool_loop_renderer import TuiToolLoopRenderer
 from pipy_harness.native.ui.durable_transcript import (
     DurableTranscriptFeed,
@@ -97,6 +110,9 @@ from pipy_harness.sdk import DurableProductError, DurableProductSession
 T = TypeVar("T")
 
 LOOP_THREAD_NAME = "pipy-durable-tui-loop"
+# How often a run's streamed partial and the store's queue are read (DE44s).
+FOLLOW_SECONDS = 0.05
+LATER_COMMAND = "{} runs when the current run ends."
 QUIT_COMMANDS = frozenset({"/quit", "/exit"})
 COMPACT_COMMAND = "/compact"
 FORK_COMMAND, CLONE_COMMAND = "/fork", "/clone"
@@ -260,6 +276,15 @@ class DurableTerminalSession:
         self.read_only = False
         self._read_only_reason = VIEW_STOPPED
         self._live: tuple[int, ...] = ()
+        # Typed lines that run once the current run ends (DE44s).
+        self._later: list[str] = []
+        self._withdrawn: list[tuple[QueuedInputKind, str]] = []
+        # Busy admission and Escape's abort, one at a time (DE44s).
+        self._admission = asyncio.Lock()
+        self._aborting = False
+        # Bumped by each queue change made here: a queue read before one is
+        # not shown (DE44s).
+        self._queue_changes = 0
 
     # -- loop-thread bodies ---------------------------------------------------
 
@@ -280,6 +305,52 @@ class DurableTerminalSession:
             self._sink.imported(history)
         watch = await product.observe_completed()
         self._feed = attach_transcript(watch, self._sink, self._transcript)
+        await self._show_queued()
+
+    async def _show_queued(self) -> None:
+        """Show the store's queued inputs as the ordinary queue (DE44s)."""
+        product = self._product
+        assert product is not None
+        changes = self._queue_changes
+        queued = await product.queued()
+        if changes != self._queue_changes:
+            return
+        self._ui.components.pending_messages.show(
+            tuple(
+                ("steering" if mode == "steer" else "follow_up", text)
+                for _, mode, text in queued
+            )
+        )
+
+    async def _follow(self) -> None:
+        """While work executes: draw the run's streamed partial (read with
+        the count of committed facts painted before it) and the queue."""
+        product, sink = self._product, self._sink
+        assert product is not None
+        try:
+            while True:
+                painted = sink.painted
+                sink.streamed(await product.streamed(), painted)
+                await self._show_queued()
+                await asyncio.sleep(FOLLOW_SECONDS)
+        except DurableProductError:
+            return  # a closing session; its rows are committed facts
+
+    async def _executing(self, work: Callable[[], Awaitable[T]]) -> T:
+        """``work`` with the working row, the streamed partial and the queue
+        followed; afterwards the streamed text is gone and the queue read."""
+        self._sink.set_live(True)
+        follower = asyncio.create_task(self._follow())
+        try:
+            return await work()
+        finally:
+            follower.cancel()
+            await asyncio.gather(follower, return_exceptions=True)
+            self._sink.set_live(False)
+            try:
+                await self._show_queued()
+            except DurableProductError:
+                pass
 
     async def _live_work(self) -> tuple[int, ...] | None:
         """The live generation IDs when a task is not terminal yet, else None."""
@@ -300,16 +371,13 @@ class DurableTerminalSession:
     async def _resume(self) -> DurableRunResult:
         product, feed = self._product, self._feed
         assert product is not None and feed is not None
-        self._sink.set_live(True)
         try:
-            result = await product.resume()
+            result = await self._executing(product.resume)
         except DurableProductError:
             # A watch that ended meanwhile is the failure to report: input
             # must stop even when the run itself was refused.
             await _settle_view(feed)
             raise
-        finally:
-            self._sink.set_live(False)
         # The run's final committed view is painted through the watch before
         # the next prompt; a watch that ended (a paint failure) is reported.
         await _settle_view(feed)
@@ -330,11 +398,7 @@ class DurableTerminalSession:
         assert product is not None and feed is not None
         await _settle_view(feed)
         # A summary that drains kept items starts their run (DE29c).
-        self._sink.set_live(True)
-        try:
-            result = await product.compact(instructions)
-        finally:
-            self._sink.set_live(False)
+        result = await self._executing(lambda: product.compact(instructions))
         await _settle_view(feed)
         return result
 
@@ -413,10 +477,59 @@ class DurableTerminalSession:
         self._sink = DurableTranscriptSink(self._renderer, self._transcript)
         await self._attach()
 
-    async def _abort(self) -> None:
+    async def _abort(self, run: bool) -> None:
+        """Pi's Escape: during a run the queued inputs back to the editor,
+        then abort (during a compaction only the abort). A busy line
+        admitted meanwhile would be withdrawn by the abort unseen: one in
+        flight ends first, a later one runs after the run (``_queue``)."""
         product = self._product
         assert product is not None
-        await product.abort()
+        self._aborting = True
+        try:
+            async with self._admission:
+                pass
+            if run:
+                await self._withdraw_queued()
+            await product.abort()
+        finally:
+            self._aborting = False
+
+    async def _withdraw_queued(self) -> None:
+        """Withdraw every queued input (Pi ``clearQueue``). Each one still
+        queued joins ``_withdrawn`` as its withdrawal commits, so a later
+        failure loses none; a placed one is in the transcript already."""
+        product = self._product
+        assert product is not None
+        self._queue_changes += 1
+        for sid, mode, text in await product.queued():
+            if await product.withdraw(sid) == "aborted":
+                self._withdrawn.append(
+                    ("steering" if mode == "steer" else "follow_up", text)
+                )
+        await self._show_queued()
+
+    async def _queue(self, text: str, mode: str) -> str:
+        """Admit ``text`` on the active run: ``queued``; ``later`` when the
+        run already ended (``idle``) or is being aborted, so the text runs
+        as the next prompt; ``refused`` when the view refuses the history."""
+        product, feed = self._product, self._feed
+        assert product is not None and feed is not None
+        async with self._admission:
+            if self._aborting:
+                return "later"
+            # As a prompt: only while the view paints what the run commits.
+            await _settle_view(feed)
+            if feed.unsupported:
+                return "refused"
+            self._queue_changes += 1
+            try:
+                await product.submit(text, when_idle="reject", when_busy=mode)
+            except DurableProductError as error:
+                if error.code != "idle":
+                    raise
+                return "later"
+        await self._show_queued()
+        return "queued"
 
     async def _disconnect(self) -> None:
         feed, product, host = self._feed, self._product, self._host
@@ -449,10 +562,68 @@ class DurableTerminalSession:
             self._transcript.add_notice("Resuming the unfinished run.")
             self._run(self._resume, startup=True)
 
-    def _wait(self, future: concurrent.futures.Future[T]) -> T:
+    def take_later(self) -> str | None:
+        """The next line typed during a run that runs after it (DE44s)."""
+        return self._later.pop(0) if self._later else None
+
+    def busy_input(self, action: EditingAction, text: str) -> None:
+        """A key the editor handed on while a run executes (DE44s)."""
+        if action is EditingAction.RESTORE_PENDING:
+            self._restore(self._worker.schedule(self._withdraw_queued))
+            return
+        if self._view_refused():
+            self._transcript.add_notice(self._read_only_reason)
+            return
+        if action is EditingAction.LOCAL_COMMAND:
+            # Commands act on the session between runs, as the ordinary
+            # TUI runs them after interrupting its turn; never sent.
+            self._later.append(text)
+            self.notice(LATER_COMMAND.format(text.split(maxsplit=1)[0]))
+            return
+        if not text.strip():
+            return
+        refused = None if self._admit is None else self._admit(text)
+        if refused is not None:
+            self._transcript.add_notice(refused)
+            return
+        mode = "steer" if action is EditingAction.STEER else "followUp"
+        try:
+            queued = self._worker.schedule(lambda: self._queue(text, mode)).result()
+        except DurableProductError as error:
+            self._refused(error, startup=False)
+            return
+        except ProjectionClosed as closed:
+            self._stopped_view(closed)
+            return
+        if queued == "later":
+            self._later.append(text)
+        elif queued == "refused":
+            self._view_refused()
+            self._transcript.add_notice(self._read_only_reason)
+
+    def _restore(self, withdrawing: concurrent.futures.Future[None]) -> None:
+        """Put the withdrawn queued inputs into the editor, steering first
+        and ahead of the draft (the ordinary queue's restore), also when a
+        later withdrawal failed; then show the failure."""
+        concurrent.futures.wait((withdrawing,))
+        self._restore_withdrawn()
+        try:
+            withdrawing.result()
+        except DurableProductError as error:
+            self._refused(error, startup=False)
+
+    def _restore_withdrawn(self) -> None:
+        withdrawn, self._withdrawn = self._withdrawn, []
+        if withdrawn:
+            self._ui.components.pending_messages.restore_pending_to_editor(
+                tuple(withdrawn)
+            )
+
+    def _wait(self, future: concurrent.futures.Future[T], *, busy: bool = False) -> T:
         """Wait for ``future`` while watching the terminal: Escape aborts
         the executing work through the product (Pi aborts a streaming run
-        on Escape), one abort at a time; Ctrl+C raises (disconnect)."""
+        on Escape), one abort at a time; Ctrl+C raises (disconnect). With
+        ``busy`` (a run) the editor takes busy input (DE44s)."""
         wake = threading.Event()
         future.add_done_callback(lambda _: wake.set())
         escape = threading.Event()
@@ -469,7 +640,11 @@ class DurableTerminalSession:
                 aborting = None
             if future.done():
                 break
-            outcome = self._ui.wait_for_active_turn_interrupt(wake, escape)
+            outcome = (
+                watch_busy_input(self._ui, wake, escape, self.busy_input)
+                if busy
+                else self._ui.wait_for_active_turn_interrupt(wake, escape)
+            )
             escape.clear()
             if outcome != TURN_ABORTED or future.done():
                 continue
@@ -478,7 +653,7 @@ class DurableTerminalSession:
                 self._abort_ended(aborting)
                 aborting = None
             if aborting is None:
-                aborting = self._worker.schedule(self._abort)
+                aborting = self._worker.schedule(lambda: self._abort(busy))
                 aborting.add_done_callback(lambda _: wake.set())
         if aborting is not None:
             # The product's abort returns once the work it marked ended.
@@ -488,7 +663,9 @@ class DurableTerminalSession:
 
     def _abort_ended(self, aborting: concurrent.futures.Future[None]) -> None:
         """Show a refused abort; an abort that reached the run shows nothing
-        of its own (the run's committed end is painted)."""
+        of its own (the run's committed end is painted). Withdrawn queued
+        inputs go back to the editor, also when the abort failed."""
+        self._restore_withdrawn()
         if aborting.cancelled():
             return
         error = aborting.exception()
@@ -502,7 +679,7 @@ class DurableTerminalSession:
         self, body: Callable[[], Awaitable[DurableRunResult]], *, startup: bool = False
     ) -> None:
         try:
-            result = self._wait(self._worker.schedule(body))
+            result = self._wait(self._worker.schedule(body), busy=True)
         except DurableProductError as error:
             self._refused(error, startup=startup)
             return
@@ -752,10 +929,12 @@ def _prompts(ui: TerminalUi, session: DurableTerminalSession) -> None:
     """Read and run prompts until EOF or a quit command."""
 
     while True:
-        line = ui.read_line("")
-        if not line:
-            return
-        text = line.rstrip("\n")
+        text = session.take_later()
+        if text is None:
+            line = ui.read_line("")
+            if not line:
+                return
+            text = line.rstrip("\n")
         if text.strip() in QUIT_COMMANDS:
             return
         _dispatch(session, text)

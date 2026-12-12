@@ -73,6 +73,43 @@ A kill while an answer streams loses only what was not stored yet: the
 reopen turns the stored partial into one aborted answer row, asks the
 provider again and paints the new answer once.
 
+## Busy input and streaming (DE44s)
+
+While a run executes the editor stays open, as in the ordinary TUI and Pi:
+
+- **Enter** queues a steer and **Alt+Enter** a follow-up. Each line is
+  admitted through the product's busy admission (the ordinary RPC's
+  `prompt` with a streaming behaviour), so it is committed in the store
+  before it is shown and survives a kill. Queued lines are shown below the
+  transcript as the ordinary TUI shows its queue (`Steering: …`,
+  `Follow-up: …`); the rows are the store's queued inputs, so a reopen
+  shows inputs another lifetime queued, and a row leaves when the run's
+  boundary places its input (Pi places steers after a tool round or at
+  the end, follow-ups at the end). A line that arrives after the run's end
+  was committed, or while Escape's abort is withdrawing the queue, is not
+  queued: it waits in memory (not across a kill) and runs as the next
+  prompt.
+- **Alt+Up** withdraws every input still queued (Pi durable's
+  `Submission.abort`; one already placed stays in the transcript) and puts
+  them into the editor ahead of the draft, steering first.
+- **Escape** does the same before it aborts the run.
+- A `/` or `!` line typed meanwhile (Enter or Alt+Enter) runs when the run
+  ends (a notice says so); it is never sent to the model.
+- Text typed and not submitted stays in the editor after the run.
+
+The answer streams: the thinking and text the provider has streamed so far
+(the generation's held partial, DE26) are drawn in the live region while
+the run executes and are replaced by the committed answer row, never
+stored or painted as history. Each committed row clears the streamed text
+first, so a streamed answer and its committed row are never on screen
+together. After a kill the reopen draws the stored partial until the
+recovery commits it as the aborted answer it becomes, then the new
+attempt's stream; a retried attempt's stream replaces the failed one's.
+The stream is drawn as the Session holds it (at most every 100 ms), not
+chunk by chunk. Busy input during `/compact` is not taken (Escape still
+cancels), and streamed tool-call arguments are not drawn. Limits are listed
+in the [DE44s work order](specs/2026-12-09-durable-de44-slices.md).
+
 ## Fork and clone (DE42u1)
 
 `/clone` forks the bound conversation at its newest visible entry; `/fork <entry-id>` forks at that durable entry (the
@@ -286,7 +323,6 @@ ones whose capability exists into slices.
   opt-in `subagent` extension (DE31e decision 53); a store whose runs made
   one shows the call's row naming its child, not the child's own
   transcript under it.
-- Steering or follow-up input while a run executes (busy admission).
 - Switching to another existing conversation from `/tree` (this needs a
   product call to bind an existing conversation), a session picker in
   `pipy durable tui` (it opens one exact path; plain `pipy -r` has the
@@ -297,11 +333,9 @@ ones whose capability exists into slices.
   shows a notice and is never sent to the model. Of the editor hotkeys only
   Ctrl+O (expand tool output) works; model and thinking hotkeys show a notice,
   since the store keeps the profile it was started with.
-- Streamed answer partials on screen: answer rows appear when they
-  commit. Held partials reach document observers and watches
-  (DE28a–b); the conversation view (DE28c) mounts no task document. Tool
-  progress is drawn (DE42t, above), without the `Elapsed` time of a running
-  `bash` row (the stored progress has no start time).
+- The `Elapsed` time of a running `bash` row (the stored progress has no
+  start time); tool progress is drawn (DE42t, above), streamed answers
+  since DE44s.
 - The imported history of a migrated store whose history cannot be
   seeded losslessly: it opens read-only, every prompt is answered with a
   notice naming the reason, nothing is committed, and the imported branch
@@ -327,6 +361,15 @@ it covers the selection under both values, Memory, every refusal by name
 before any session file, the picker's two kinds, a picked legacy tree
 handed to the ordinary TUI and a cancelled picker, and the imported-history
 read (no write before seeding, the seed entry after it, a clone).
+
+`tests/durable/test_tui_busy_stream.py` (DE44s) runs plain `pipy` in a
+real PTY on SQLite and on Memory (`--no-session`): the streamed thinking
+and text on screen before anything is committed, a steer and a follow-up
+shown as the queue and placed at the final boundary, every row once
+(also after `-c`), Alt+Up and Escape restoring the queue into the editor,
+a SIGKILL after a steer was queued and the partial stored (the reopen
+paints the partial once, answers, places the steer), and a retried
+stream that leaves exactly the committed rows.
 
 `tests/durable/test_tui_process.py` runs the DE42 process acceptance in a
 real PTY with a private HOME, config, theme, session root, store and effects

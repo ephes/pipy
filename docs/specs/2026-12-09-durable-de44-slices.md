@@ -110,6 +110,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44o | Stored user images in every request history, as Pi sends them, on every provider wire, with Pi's placeholders for blocked images and models without image input; replaces DE44n's run-input matching | n. Lifts DE44n limits 1, 2, 7, 8 and 9. |
 | DE44p | Catalog drift on the ordinary durable routes: another tool selection, a missing or changed MCP server, a changed extension declaration and code mode or `tool_search` coming and going take effect at the next run boundary, as Pi durable takes the current tools at each prepare; a recovered run keeps its catalog | l, m, DE43c5 template bindings, DE13e changed-catalog recovery. Lifts DE44l limit 1 (a blocker of h). |
 | DE44q | Children of every ordinary history (tool calls, compaction, labels, a migrated store, extension and MCP tools) and RPC `get_tree`/`get_entries` on the ordinary durable route | a2, e, l, DE41 seed. Lifts the DE44h blocker "children of sessions … and RPC `get_tree`" (DE44a2, DE44e limit 3, DE44l limit 2). |
+| DE44s | Busy input and streaming in the ordinary durable terminal: Enter and Alt+Enter queue a steer or follow-up through the product's busy admission (the ordinary RPC's), shown as the ordinary queue; Alt+Up and Escape take the queue back into the editor; the run's streamed partial is drawn live and replaced by the committed rows | e, f, DE43b–g busy controls, DE26 partials. Lifts DE44f limits 3–4 (a blocker of h). |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -1052,9 +1053,11 @@ decisions (DE44f):
   3. No busy input: the editor reads no prompt while a run executes
      (steer/follow-up, DE42u); model and thinking hotkeys and `/model`,
      `/settings`, `/reload` show a notice (a durable configuration document).
+     *Busy input resolved by DE44s; the hotkeys and commands stay.*
   4. Answers appear when committed (no streamed partials, DE42u7); the
      kill at a stored partial is covered by `test_tui_step5.py` on the same
-     session, not through this route.
+     session, not through this route. *Resolved by DE44s, including the
+     kill at a stored partial through this route.*
   5. Trust is resolved as for a headless start: the saved decision or the
      default, without the ordinary startup question; the settings' theme is
      not applied.
@@ -2820,3 +2823,139 @@ the updated `get_tree` checks in `test_ordinary_rpc.py` and
    streaming in the terminal (DE44f limits 3–4).
 4. Children of sessions and RPC `get_tree` are no longer a blocker
    (DE44q), nor is catalog drift (DE44p).
+
+**DE44s — busy input and streaming in the ordinary durable terminal.** Lift
+the DE44h blocker "busy input and streaming in the terminal" (DE44f limits
+3–4): the durable terminal (`durable_tui`, plain `pipy` under the durable
+policy and `pipy durable tui`) takes a steer (Enter) or follow-up
+(Alt+Enter) while a run executes, through the durable busy controls the
+ordinary RPC uses (DE43b–g), shown as Pi shows queued messages and
+dequeued or restored as Pi does; the streamed answer text and thinking
+appear while the provider streams and are replaced by the committed rows,
+without duplicating or losing text across a SIGKILL, a recovery or a
+retry. Streamed text is never stored as committed history. Memory, SQLite
+and reopened SQLite.
+
+*Status (2026-12-12): DE44s implemented.* [Busy input and streaming](../durable-tui.md#busy-input-and-streaming-de44s)
+Tests: `tests/durable/test_tui_busy_stream.py` (plain `pipy` in a real
+PTY on SQLite and on Memory with `--no-session`: thinking and text on
+screen while the provider holds and nothing is committed; a steer and a
+follow-up shown as `Steering:`/`Follow-up:`, placed together at the final
+boundary, every row once, the stream's text only in the committed answer;
+`-c` paints the same rows without a request. Alt+Up takes both back into
+the editor steering first and sends them again as one prompt; Escape with
+a queued steer restores it and aborts; withdrawn inputs never reach a
+request. SIGKILL after a steer was queued and the partial stored: `-c`
+paints the stored partial once as an aborted answer, answers A, places
+the steer and answers it; a second reopen sends nothing). Worker decisions
+(DE44s):
+
+- *The queue is the store's.* Pi's interactive mode calls
+  `session.prompt(text, {streamingBehavior})` and shows
+  `getSteeringMessages()`/`getFollowUpMessages()`. The terminal admits a
+  busy line as the ordinary RPC's `prompt` with a streaming behaviour
+  (`submit(when_idle="reject", when_busy="steer" | "followUp")`), so it
+  is committed before it is shown and survives a kill; the pending rows
+  mirror the bound conversation's `pi.inbox` input items
+  (`DurableProductSession.queued()`), read at connect, while work executes
+  and after it. The ordinary editor queue only renders them. A line the
+  run's final boundary refused (`idle`) runs as the next prompt, as Pi's
+  `prompt` starts a run when nothing streams.
+- *Dequeue is Pi durable's `Submission.abort`.* Alt+Up withdraws each
+  queued input (`DurableProductSession.withdraw()`: `aborted` settles it
+  `unanswered`, a placed one is `already_placed` and stays in the
+  transcript) and puts the withdrawn ones into the editor ahead of the
+  draft, steering first (the ordinary restore, Pi
+  `restoreQueuedMessagesToEditor`). Escape during a run does the same
+  before the product's `abort()`, which would withdraw them too; Escape
+  during `/compact` only aborts (Pi `abortCompaction`). No local queue
+  exists, so nothing can be sent twice.
+- *Streaming reads the held partial.* The generation holds its streamed
+  deltas as deferred commits of the task document `pi.generation.partial`
+  (DE26), which the Session's memory view shows before they are stored.
+  While work executes the terminal reads the latest generation's partial
+  (`DurableProductSession.streamed()`) every 50 ms (Pi's partial interval
+  is 100 ms) and draws it in the live region (`TranscriptComponent.streamed`):
+  thinking as a visible thinking row (Ctrl+T, the fold, stays
+  unavailable in this route), text as an answer row.
+  It is never added to history: each committed fact the transcript paints
+  clears it first, and a read made before a fact was painted is dropped
+  (the sink's `painted` count), so the stream and its committed answer are
+  never on screen together. An empty partial (the outcome cleared it in
+  the commit before the answer's) keeps the text until the answer is
+  painted, so the answer does not blink. The read is cheaper and simpler
+  than attaching a document observer: the partial document of a new
+  generation exists only from its request's first commit, which no
+  committed snapshot announces.
+- *Recovery and retries.* A reopen draws the stored partial of the run it
+  resumes until the recovery converts it into the aborted answer it
+  becomes (DE26), then the new attempt's stream; a retried attempt's
+  stream replaces the failed one's, whose stopped answer is committed
+  first. In each case exactly the committed rows remain.
+- *Commands while busy.* A typed `/` or `!` line runs when the run ends
+  (a notice says so), with Enter or Alt+Enter; the ordinary TUI interrupts
+  its turn to run it, Pi runs most commands at once. Never sent to the
+  model.
+- *The editor across the run.* Text typed during the run and not submitted
+  stays in the editor the next line opens; a submission consumes the
+  staged copy a restore left, so a restored input sent again is not
+  brought back. Withdrawals join the editor as each commits, so a later
+  failed withdrawal or a refused abort loses none of them, and a second
+  Alt+Up merges into the draft as it is then. A busy line is admitted only
+  after the view painted what the run committed (as a prompt): a stopped
+  or refusing view refuses it and is shown. Escape's abort would withdraw
+  a line admitted while it withdraws the queue, so admissions and the
+  abort take turns: a line typed while an abort is in flight runs as the
+  next prompt.
+- *Own mid-turn editor.* `durable_tui_input.watch_busy_input` uses the
+  ordinary editor keys (`EditingMode.ACTIVE_QUEUE`) but hands Enter,
+  Alt+Enter, Alt+Up and commands to the terminal instead of the editor's
+  queue; `TerminalUi.wait_for_active_turn_interrupt` is unchanged (its
+  module is size-pinned) and still serves `/compact`.
+- *tmux comparison.* Sampled frames (`tmux-transient-ui-verify`, 110x40,
+  100 ms) of the durable terminal, the ordinary non-durable TUI and Pi 1.9
+  against one local fake server streaming thinking and text word by word
+  (pipy through the Responses wire, Pi through chat completions): the
+  durable terminal draws thinking and text in place under the prompt like
+  the ordinary TUI, with the working row kept below the stream as Pi keeps
+  its loader; a steer and a follow-up typed mid-stream show as
+  `Steering:`/`Follow-up:` rows with the restore hint under the stream as
+  in Pi; Alt+Up puts both into the editor ahead of a draft as Pi does;
+  every committed row appears once and no frame repeats a transient row.
+  The ordinary non-durable TUI aborted its stream on the mid-stream Enter
+  and ran the line as a new prompt instead of queueing it, so Pi is the
+  reference for the queue.
+- *Limits (documented, not handled).*
+  1. Busy input during `/compact` is not taken (Pi queues it locally for
+     after the compaction); the editor watches for Escape only.
+  2. Streamed tool-call arguments are not drawn (the generation holds text
+     and thinking only); a call's row appears when the answer commits.
+  3. The stream is drawn at most every 50 ms and only as committed to the
+     Session's memory (at most every `partial_interval_ms`, 100 ms), not
+     chunk by chunk as the ordinary loop draws it.
+  4. The pending rows and the stream are read only while this terminal
+     executes work; the read-only viewer shows neither (it reads committed
+     snapshots of another process).
+  5. The queued rows use the ordinary TUI's hint line (`alt+up to restore
+     queued messages to the editor`), not Pi's `↳ alt+up to edit all
+     queued messages`.
+  6. A steer and a follow-up queued in one run reach the next generation
+     together (the durable inbox places both at the final boundary, as in
+     the ordinary RPC); Pi's interactive mode answers the steer and then
+     the follow-up in two generations.
+  7. Alt+Up shows no `Restored N queued messages` status (the ordinary TUI
+     shows none either); the restored text is the same as Pi's.
+
+*DE44h blockers after DE44s:*
+
+1. File references (`file_references`), owner DE44c with the DE39
+   privacy rules (unchanged).
+2. `input_runtime` other than `auto`, owner DE42 (unchanged).
+3. The unbound extension parts (DE44l limit 4, codemode only under
+   DE38c1 limits 1–2), migrating or a startup `--fork` of a branch with
+   system messages with extension or MCP tools (DE44l limit 7, DE44q
+   limit 6), trust hooks without a UI in the terminal (DE44l limit 8,
+   DE44f limit 5), reverse after extension or MCP use (DE44l limit 3).
+4. Busy input and streaming in the terminal are no longer a blocker
+   (DE44s), nor are children of sessions and RPC `get_tree` (DE44q) or
+   catalog drift (DE44p).

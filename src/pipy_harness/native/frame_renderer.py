@@ -156,6 +156,8 @@ class FrameSnapshot:
     pending_tool: tuple[str, ...] = ()
     # The thinking level the editor border shows (Pi `updateEditorBorderColor`).
     thinking_level: str = "off"
+    # A durable run's streamed partial, ``(kind, text)`` runs (DE44s).
+    streamed: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -597,6 +599,14 @@ def _history_and_transient_lines(snapshot: FrameSnapshot) -> tuple[FrameLine, ..
 
 def _transient_lines(snapshot: FrameSnapshot) -> tuple[FrameLine, ...]:
     blocks: list[FrameBlock] = []
+    for kind, text in snapshot.streamed:
+        if kind != "thinking":
+            blocks.append(FrameBlock("assistant", tuple(text.splitlines()) or ("",)))
+        elif snapshot.thinking_hidden:
+            blocks.append(FrameBlock("reasoning", (snapshot.hidden_thinking_label,)))
+        else:
+            lines = tuple(text.replace("**", "").splitlines()) or ("",)
+            blocks.append(FrameBlock("reasoning", lines))
     if snapshot.assistant_text:
         blocks.append(
             FrameBlock(
