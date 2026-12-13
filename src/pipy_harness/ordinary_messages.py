@@ -55,7 +55,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from pipy_harness.native.agent.messages import AgentUserMessage
-from pipy_harness.native.durable.custom_messages import CustomMessageRecord
+from pipy_harness.native.durable.custom_messages import (
+    CustomEntryRecord,
+    CustomMessageRecord,
+)
 
 if TYPE_CHECKING:
     from pipy_harness.native.extension_types import (
@@ -188,6 +191,9 @@ class NextTurnMessages:
         self._epoch = 0
         self._unsettled: set[int] = set()
         self._held: list[tuple[int, CustomMessageRecord]] = []
+        # A command's ``ctx.append_entry`` records waiting for the idle
+        # conversation (DE44zi), in the order appended.
+        self._entries: list[CustomEntryRecord] = []
         self._inputs: list[tuple[int, HeldInput]] = []
         # The inputs prepared once (their hooks ran), by request key, with
         # the drain number reached when their preparation began.
@@ -389,6 +395,27 @@ class NextTurnMessages:
             item.key, message, item.entry, item.mode, item.record, provider_text
         )
 
+    def hold_entry(self, entry: CustomEntryRecord) -> None:
+        """Hold a command's ``ctx.append_entry`` record (DE44zi) until the
+        route commits it, before the inputs that command queued."""
+        with self._lock:
+            self._entries.append(entry)
+
+    def entries(self) -> tuple[CustomEntryRecord, ...]:
+        """The held ``ctx.append_entry`` records, in the order appended."""
+        with self._lock:
+            return tuple(self._entries)
+
+    def taken_entry(self, entry: CustomEntryRecord) -> None:
+        """Forget ``entry``: its commit is about to be made (a failing
+        commit drops it, so it is never stored twice)."""
+        with self._lock:
+            self._entries = [held for held in self._entries if held is not entry]
+
+    def notify(self, text: str) -> None:
+        """A route notice (a held entry dropped, DE44zi)."""
+        self._notify(text)
+
     def clear(self) -> None:
         """Forget every held message and input: another session replaces
         this one (the ordinary transition clears its extension inputs and
@@ -396,6 +423,7 @@ class NextTurnMessages:
         with self._lock:
             self._held.clear()
             self._inputs.clear()
+            self._entries.clear()
             self._prepared.clear()
             self._retained.clear()
             self._unsettled.clear()
@@ -429,6 +457,22 @@ def durable(held: CustomMessageRecord) -> bool:
         # Every writer encodes it as UTF-8 (no unpaired surrogate).
         json.dumps(held.payload(), ensure_ascii=False).encode("utf-8")
     except ValueError:
+        return False
+    return True
+
+
+def storable_entry(entry: CustomEntryRecord) -> bool:
+    """Whether a store keeps ``entry``'s record exactly and every writer
+    can write it (DE44zi), as :func:`durable` checks a message's."""
+    from pipy_harness.native.durable.codec import OwnedJson
+    from pipy_harness.native.durable.custom_messages import custom_entry_draft
+
+    if type(entry.custom_type) is not str:
+        return False
+    try:
+        OwnedJson(custom_entry_draft(entry))
+        json.dumps(entry.payload(), ensure_ascii=False).encode("utf-8")
+    except (TypeError, ValueError):
         return False
     return True
 
@@ -598,4 +642,5 @@ __all__ = [
     "rendered_lines",
     "route_queued",
     "routing",
+    "storable_entry",
 ]

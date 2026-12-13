@@ -328,10 +328,11 @@ route's notice line (stderr, the terminal's transcript). A blocked call's
 result reads `Tool call blocked: <reason>` (Pi durable's text) where the
 ordinary loop writes `blocked by extension: <reason>`, and a `ToolBlock`
 with `terminate=True` does not end the run. A command's session controls
-(`ctx.append_entry`, `set_session_name`, `complete`,
+(`set_session_name`, `complete`,
 `set_model`, `set_active_tools`, ...) raise `ExtensionCapabilityError`,
 reported as the command's failure; `ctx.send_message` queues as
-`api.send_message` does since DE44zg. The messages waiting in the
+`api.send_message` does since DE44zg, and `ctx.append_entry` appends a
+display-only entry since DE44zi ([Custom entries](#custom-entries-de44zi)). The messages waiting in the
 extensions' outboxes (`send_user_message`/`send_message`) after a command
 or the `input` hooks are taken whoever queued them (RPC runs commands
 concurrently, so a message is not attributed): a custom message with
@@ -527,8 +528,9 @@ is a durable record that the next run carries and its message renderer
 draws ([Extension messages](#extension-messages-de44zf)); since DE44zg
 steers, follow-ups, `triggerTurn` messages and `send_user_message` prompts
 run with the ordinary meaning ([Extension inputs](#extension-inputs-de44zg));
-a message without a routing still drops by name, and entry renderers have
-nothing to draw (`ctx.append_entry` stays unavailable).
+a message without a routing still drops by name; since DE44zi a command's
+`ctx.append_entry` is a display-only record its entry renderer draws
+([Custom entries](#custom-entries-de44zi)).
 
 ### `/mcp` (DE44za)
 
@@ -647,8 +649,8 @@ is sanitized as every diagnostic is.
 
 **The other routings** run since DE44zg ([Extension
 inputs](#extension-inputs-de44zg)); a custom message without a routing is
-dropped by name. `ctx.append_entry` in a command still raises
-`ExtensionCapabilityError` (DE44v).
+dropped by name. `ctx.append_entry` in a command appends a display-only
+entry since DE44zi ([Custom entries](#custom-entries-de44zi)).
 
 **Differences, documented.**
 
@@ -786,8 +788,9 @@ outgoing session holds (the ordinary `clear_extension_inputs`).
   durable session does not)`. The ordinary session persists it in its tree
   without a run (its live requests leave it out, a resumed session sends
   it); Pi steers it into a streaming run and otherwise appends it to the
-  agent's context. Neither is a run's input here, the two disagree, and a
-  durable append beside an open tool round is not proven safe.
+  agent's context. Decided by DE44zi: the drop stays, since a durable
+  record has one meaning in every request and every reopen, so it would
+  differ from the ordinary session on one of its two paths.
 - A custom message no store keeps exactly, as DE44zf (`…: N custom
   message(s) dropped (a durable store cannot keep them exactly)`). A prompt
   is stored as a typed one (an unpaired surrogate included).
@@ -813,6 +816,57 @@ outgoing session holds (the ordinary `clear_extension_inputs`).
 - The editor draws a custom input as its run's user message (its content)
   and shows a displayed one on the notice line when it is taken; the
   ordinary terminal draws the message with its renderer.
+
+## Custom entries (DE44zi)
+
+[Work order](specs/2026-12-09-durable-de44-slices.md)
+
+A command's `ctx.append_entry(custom_type, data)` keeps the ordinary
+meaning on every ordinary durable route (print, JSON, RPC, the SDK, the
+terminal and line mode): the ordinary session appends Pi's `custom` entry
+to its tree (Pi `appendEntry`), which no request carries, the terminal
+draws with the extension's entry renderer and RPC lists. Code:
+`ordinary_hooks.py` (`_append_entry`), `ordinary_messages.py`
+(`NextTurnMessages.hold_entry`, `storable_entry`),
+`DurableProductSession._append_held_entries`, the record in
+`native/durable/custom_messages.py` (`pipy.custom-entry`), its display in
+`completed_values.py` and `product_binding.display_only`, the editor's
+`durable_transcript.py` and RPC's `durable_rpc_tree.py`.
+
+| Part | Durable route | Kept by |
+| --- | --- | --- |
+| the call | the type checked as the ordinary context checks it, the data made JSON-safe and bounded as the ordinary session makes it (`safe_custom_entry_data`); held on the route until the conversation is idle; returns no entry ID (the record commits after the command) | memory |
+| record | one display-only entry of kind `pipy.custom-entry` (`data`: `customType` and `data` when given; no model message), committed on its own once the conversation is idle, before the inputs the command queued (the ordinary session appends it when the command runs, before the runs of what it queued) | the entry's commit |
+| requests | never carried, as the ordinary tree's `custom` entry (`tests/durable/test_ordinary_custom_entries.py` compares the requests with the ordinary SDK's) | — |
+| display | the completed view lists it under `displays`; the editor draws it where it stands with the extension's entry renderer (Pi's `custom` entry as payload: its entry ID, no parent, the epoch timestamp), also when a store is reopened, and nothing without a renderer; print, JSON and line mode show nothing, as the ordinary headless session | the record |
+| RPC | `get_tree` and `get_entries` list Pi's `custom` entry (`customType`, `data` when given) at its place; `get_messages` leaves it out | — |
+
+**Recovery.** A record is forgotten before its commit, so none is stored
+twice; a committed one is in every reopen, and one not committed when the
+process ends is dropped with it, as the held inputs.
+
+**Refused by name.**
+
+- Data a store cannot keep exactly or no UTF-8 writer encodes (an unpaired
+  surrogate): `ctx.append_entry` raises `ExtensionCapabilityError` (`custom
+  entry data a durable store cannot keep exactly`) before any write,
+  reported as the command's failure. Values the ordinary JSON-safe copy
+  cannot encode (a `NaN`, an object) are stored as its text, as there.
+- A migrated store before its first prompt (its imported history is placed
+  by that admission): `extension command: 1 custom entry dropped (a
+  migrated session places its imported history with its first prompt)`.
+
+**Differences, documented.**
+
+- `ctx.append_entry` returns no entry ID (the ordinary session returns
+  the tree entry's ID), as `ctx.send_message` returns none.
+- One appended while a run is admitted or executes (an RPC command beside a
+  run) commits after that run; the ordinary tree appends it at once,
+  between the run's messages.
+- A fork or clone child does not carry it (it copies the model context),
+  and a reverse export (DE41) of a store with one refuses `unrepresentable`
+  (nothing written), as for a DE44zf record; the ordinary branch copy
+  carries the tree entry.
 
 ## Trust
 

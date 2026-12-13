@@ -352,6 +352,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
   run, as in the ordinary session. A custom message whose hooks' text
   references images is dropped by name. See
   `docs/durable-hooks.md#extension-inputs-de44zg`.
+- Extension custom entries on the ordinary durable routes (DE44zi): under
+  `PIPY_DURABLE_DEFAULT=1` a command's `ctx.append_entry(custom_type,
+  data)` no longer raises `ExtensionCapabilityError`: the entry is stored
+  as a display-only `pipy.custom-entry` record once the conversation is
+  idle (before the inputs the command queued), never sent to the model,
+  drawn by the extension's entry renderer in the terminal, listed by RPC
+  `get_tree`/`get_entries` as Pi's `custom` entry and by the completed
+  view as a display. It returns no entry ID; data no store keeps exactly
+  refuses by name. See `docs/durable-hooks.md#custom-entries-de44zi`.
 - Extension providers on the ordinary durable routes (DE44zd): under
   `PIPY_DURABLE_DEFAULT=1` a model of a provider an activated extension
   registers and lists now runs on the extension's provider on print,

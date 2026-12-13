@@ -132,7 +132,9 @@ from pipy_harness.native.durable.completed_values import (
     CompletedSnapshot,
 )
 from pipy_harness.native.durable.custom_messages import (
+    CustomEntryRecord,
     CustomMessageRecord,
+    custom_entry_record,
     shown_record,
 )
 from pipy_harness.native.durable.event_projection import CommittedEventProjection
@@ -1424,16 +1426,33 @@ def listed_messages(snapshot: CompletedSnapshot) -> list[tuple[int, dict[str, An
     return [(key, record) for key, record, _ in listed_records(snapshot)]
 
 
-def listed_records(
+def listed_entries(
     snapshot: CompletedSnapshot,
-) -> list[tuple[int, dict[str, Any], CustomMessageRecord | None]]:
+) -> list[tuple[int, dict[str, Any] | CustomEntryRecord, CustomMessageRecord | None]]:
+    """:func:`listed_records` with each ``ctx.append_entry`` record (DE44zi)
+    at its place: the entries of ``get_tree`` and ``get_entries`` (Pi's
+    ``custom`` entry), which ``get_messages`` leaves out."""
+    return listed_records(snapshot, entries=True)
+
+
+def listed_records(
+    snapshot: CompletedSnapshot, *, entries: bool = False
+) -> list[tuple[int, Any, CustomMessageRecord | None]]:
     """:func:`listed_messages` with the custom message (DE44zf) each record
-    lists, ``None`` for another record."""
-    shown: list[tuple[int, dict[str, Any], CustomMessageRecord | None]] = []
+    lists, ``None`` for another record; ``entries``: also each
+    ``ctx.append_entry`` record (its :class:`CustomEntryRecord` in the
+    record's place)."""
+    shown: list[tuple[int, Any, CustomMessageRecord | None]] = []
     displays = list(snapshot.displays)
     for index, message in enumerate((*snapshot.messages, None)):
         while displays and displays[0].after == index:
             display = displays.pop(0)
+            if entries:
+                data = None if display.data is None else display.data.thaw()
+                entry = custom_entry_record(display.kind, data)
+                if entry is not None:
+                    shown.append((display.entry_id, entry, None))
+                    continue
             record = display_message(display)
             if record is not None:
                 data = None if display.data is None else display.data.thaw()

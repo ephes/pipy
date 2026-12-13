@@ -15,6 +15,7 @@ import os
 import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
 from typing import Any, Protocol, TypeVar, cast
 
@@ -49,7 +50,9 @@ from .native.durable.completed_values import capture
 from .native.durable.conversation_reset import admit_reset
 from .native.durable.conversation_tree import ChildCursor, Children, ConversationTree
 from .native.durable.custom_messages import (
+    CustomEntryRecord,
     CustomMessageRecord,
+    custom_entry_draft,
     custom_message_entry,
 )
 from .native.durable.documents import Doc, define_doc
@@ -343,6 +346,12 @@ class HeldInputs(NextTurnSource, Protocol):
     def prepared(self, item: HeldInput) -> HeldInput | None: ...
 
     def retain(self, item: HeldInput) -> None: ...
+
+    def entries(self) -> tuple[CustomEntryRecord, ...]: ...
+
+    def taken_entry(self, entry: CustomEntryRecord) -> None: ...
+
+    def notify(self, text: str) -> None: ...
 
     def bind(self, executing: Callable[[], bool]) -> None: ...
 
@@ -2744,6 +2753,8 @@ class DurableProductSession:
         if source is None or take is None:
             return ()
         held = cast(HeldInputs, source)
+        if not await self._append_held_entries(held):
+            return ()
         admitted: list[DurableAdmission] = []
         while waiting := take():
             item = waiting[0]
@@ -2780,6 +2791,55 @@ class DurableProductSession:
             held.taken_input(item)
             admitted.append(admission)
         return tuple(admitted)
+
+    async def _append_held_entries(self, held: HeldInputs) -> bool:
+        """Commit the ``ctx.append_entry`` records the route holds (DE44zi),
+        one display-only entry each, in the order appended, before the
+        inputs (the ordinary session appends one when the command runs,
+        before the runs of what it queued); ``False`` while a run is
+        admitted or executes (they wait, and so do the inputs). Each is
+        forgotten before its commit, so none is stored twice; on a migrated
+        store before its first admission (the imported history is placed by
+        that admission) it is dropped by name."""
+        entries = getattr(held, "entries", None)
+        if entries is None or not (waiting := entries()):
+            return True
+        if await self._busy_now():
+            return False
+        for entry in waiting:
+            self._mutation_gate()
+            held.taken_entry(entry)
+            if _unseeded(await self._read(self._header)):
+                held.notify(
+                    "extension command: 1 custom entry dropped (a migrated "
+                    "session places its imported history with its first "
+                    "prompt)"
+                )
+                continue
+            try:
+                await asyncio.shield(self._spawn(partial(self._append, entry)))
+            except BaseException:
+                held.notify(
+                    "extension command: 1 custom entry dropped (its commit failed)"
+                )
+                raise
+        return True
+
+    async def _append(self, entry: CustomEntryRecord) -> int:
+        """Append ``entry`` as a display-only ``pipy.custom-entry`` to the
+        bound conversation in a commit of its own (Pi ``appendEntry``)."""
+        self._mutation_gate()
+        draft = custom_entry_draft(entry)
+
+        async def change(tx: AsyncTx) -> int:
+            record: EntryRecord = await tx.append_entry(self._bound(), draft)
+            return record.id
+
+        try:
+            appended: int = await self._session.acommit(change)
+        except Exception as error:  # noqa: BLE001 - public refusal codes only
+            raise self._product_error(error) from None
+        return appended
 
     async def _busy_now(self) -> bool:
         """Whether a run is admitted or executes: an input the extensions

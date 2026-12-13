@@ -304,14 +304,18 @@ def _structure(storage: Storage, value: Tree) -> None:
 
 
 def display_only(record: object) -> bool:
-    """A host's display-only entry: its own kind and data, nothing else.
+    """A host's display-only entry: its own kind and data, nothing else
+    (also a ``pipy.custom-entry``, DE44zi).
 
     No model message, context edit, head or task owner, so no run's
     context or attribution depends on it.
     """
+    from .custom_messages import custom_entry_row
+
     tree = cast(Tree, cast(Any, record).to_tree())
     kind = tree.get("kind")
-    return (
+    # A command's ``ctx.append_entry`` (DE44zi) is one too.
+    return custom_entry_row(tree) or (
         type(kind) is str
         and not kind.startswith(("pi.", "pipy."))
         and set(tree) <= {"id", "conversationId", "kind", "data"}

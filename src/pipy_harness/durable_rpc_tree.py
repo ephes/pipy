@@ -18,11 +18,14 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from typing import Any
 
-from pipy_harness.durable_rpc import listed_records
+from pipy_harness.durable_rpc import listed_entries
 from pipy_harness.native.agent.messages import AgentTranscriptMessage
 from pipy_harness.native.automation.serialize import serialize_message
 from pipy_harness.native.durable.completed_values import CompletedSnapshot
-from pipy_harness.native.durable.custom_messages import CustomMessageRecord
+from pipy_harness.native.durable.custom_messages import (
+    CustomEntryRecord,
+    CustomMessageRecord,
+)
 from pipy_harness.native.durable.storage import Storage
 from pipy_harness.native.legacy_seed import child_rows
 
@@ -46,11 +49,11 @@ def tree_entries(
     snapshot: CompletedSnapshot,
 ) -> list[dict[str, Any]]:
     """The session's entries in Pi's ``SessionEntry`` shape, oldest first."""
-    listed: list[tuple[str, dict[str, Any], CustomMessageRecord | None]] = [
-        (key, serialize_message(message), None) for key, message in imported
-    ]
+    listed: list[
+        tuple[str, dict[str, Any] | CustomEntryRecord, CustomMessageRecord | None]
+    ] = [(key, serialize_message(message), None) for key, message in imported]
     listed.extend(
-        (str(key), record, custom) for key, record, custom in listed_records(snapshot)
+        (str(key), record, custom) for key, record, custom in listed_entries(snapshot)
     )
     shown: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -67,7 +70,13 @@ def tree_entries(
             "parentId": parent,
             "timestamp": EPOCH,
         }
-        if custom is None:
+        if isinstance(record, CustomEntryRecord):
+            # Pi's ``CustomEntry`` (DE44zi: a command's ``ctx.append_entry``).
+            entry["type"] = "custom"
+            entry["customType"] = record.custom_type
+            if record.data is not None:
+                entry["data"] = record.data
+        elif custom is None:
             entry["message"] = record
         else:
             # Pi's ``CustomMessageEntry`` (DE44zf).

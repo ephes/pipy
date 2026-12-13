@@ -126,7 +126,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44zf | Extension messages as durable records on the ordinary durable routes: a custom message record kind with the ordinary request conversion (user context), next-turn delivery placed by the admission of the next run, the message renderers on every route; the other routings keep the drop notice | za, zc. Narrows DE44za limit 2 and DE44zc limit 1 (part of DE44h blocker item 1) |
 | DE44ze | `before_provider_request` and `before_provider_headers` on the ordinary durable routes: the ordinary dispatch in the generation's prepare, its result the saved request, withheld tools out of nested eligibility, a `user_prompt` rewrite in every request of the run, the header hooks per HTTP request (the compaction summary request included), never stored | zc, zd. Resolves DE44zd item 2's obligations 1–4 (3 and 4 narrowed) and lifts DE44za item 3 (part of DE44h blocker item 1) |
 | DE44zg | The remaining extension message routings on the ordinary durable routes: steer through the product's steer admission, follow-up continuing the run it waited for, `triggerTurn` and `send_user_message` as admissions that start a run, `ctx.send_message`, in the ordinary queue order; an unpaired surrogate in a prompt no longer stops the RPC output | zf. Lifts DE44zf limits 1 (except a message without a routing), 2 (`ctx.send_message`) and 4 (part of DE44h blocker item 1) |
-| DE44zi | Request parity of extension steers, follow-ups and prompts with the ordinary session (each a run of its own, prepared as the ordinary loop prepares a taken input, the ordinary retained handoff), compared request by request; a custom message without a routing keeps its named drop (decided); `ctx.append_entry` | zg. Resolves DE44zg limit 4 (DE44h blocker item 2 after DE44ze and DE44zg); decides DE44zg limit 1; DE44zg limit 2 |
+| DE44zi | Request parity of extension steers, follow-ups and prompts with the ordinary session (each a run of its own, prepared as the ordinary loop prepares a taken input, the ordinary retained handoff), compared request by request; a custom message without a routing keeps its named drop (decided); `ctx.append_entry` | zg. Resolves DE44zg limits 2 and 4 (DE44h blocker item 2 after DE44ze and DE44zg, part of item 1); decides DE44zg limit 1 (the drop stays) |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -5481,7 +5481,8 @@ twenty-five fail on the base commit. Worker decisions
      messages is its queue priority (`take_next`), which a durable
      admission does not keep. DE44h blocker; owner: a later DE44 slice (a
      custom-message input the projections and the seed validation read).
-  2. *Narrowed by DE44zg to `ctx.append_entry`.* `ctx.send_message` and
+  2. *Narrowed by DE44zg to `ctx.append_entry`; resolved by DE44zi.*
+     `ctx.send_message` and
      `ctx.append_entry` of a command context still
      raise `ExtensionCapabilityError` (DE44v); only `api.send_message`
      queues, so entry renderers have nothing to draw.
@@ -5851,7 +5852,8 @@ a run is marked as its continuation. Worker decisions (DE44zg):
   on its notice line when it is taken; the ordinary terminal draws the
   message with its renderer.
 - *Limits (documented, not handled).*
-  1. A custom message without a routing, or with `triggerTurn` while a run
+  1. *Decided by DE44zi: the named drop stays (the reason there).* A
+     custom message without a routing, or with `triggerTurn` while a run
      executes, is dropped with its own notice (`…: N custom message(s)
      without a routing dropped (the ordinary session appends them outside
      any run; a durable session does not)`). The ordinary session appends
@@ -5861,9 +5863,9 @@ a run is marked as its continuation. Worker decisions (DE44zg):
      other, and a durable append of a model entry beside an open tool
      round is not proven safe. DE44h blocker; owner: a later DE44 slice
      (an append outside a run with the ordinary meaning).
-  2. `ctx.append_entry` of a command context still raises
-     `ExtensionCapabilityError` (DE44v), so entry renderers have nothing to
-     draw (DE44zf limit 2, unchanged).
+  2. *Resolved by DE44zi.* `ctx.append_entry` of a command context still
+     raises `ExtensionCapabilityError` (DE44v), so entry renderers have
+     nothing to draw (DE44zf limit 2, unchanged).
   3. DE44zf limit 3 holds for the input records too: a fork or clone
      copies one as a user message row of the child, a reverse export
      refuses `unrepresentable`.
@@ -5971,9 +5973,10 @@ name with the reason. What cannot be proven equal to the ordinary loop
 keeps the drop notice or refuses by name before any store write. Memory,
 SQLite and reopened SQLite; SIGKILL mid-run without duplicate effects.
 
-*Status (2026-12-13): item 1 implemented (DE44zg limit 4 resolved); item
-2 decided: the named drop stays.*
+*Status (2026-12-13): implemented. Item 1 resolves DE44zg limit 4, item 2
+is decided (the named drop stays), item 3 resolves DE44zg limit 2.*
 [Extension inputs](../durable-hooks.md#extension-inputs-de44zg)
+· [Custom entries](../durable-hooks.md#custom-entries-de44zi)
 Code: `ordinary_messages.py` (`NextTurnMessages.prepared` for every held
 input, `retain`, the order with the retained handoffs first),
 `DurableProductSession.admit_held_inputs` (every input an idle admission
@@ -6001,7 +6004,25 @@ follow-up held before its preparation. All fail on the base commit
 loop where DE44zg followed the inbox (a steer taken while a run is
 admitted waits for its end, an abort leaves the held inputs, a custom
 input meets the hooks, the history keeps a hooked prompt's text, RPC runs
-a prompt's hook steer after its run). Worker decisions (DE44zi):
+a prompt's hook steer after its run). Item 3: `ordinary_hooks.py`
+(`_append_entry`), `ordinary_messages.py` (`hold_entry`,
+`storable_entry`), `DurableProductSession._append_held_entries`,
+`custom_messages.py` (`pipy.custom-entry`), `completed_values._display`,
+`product_binding.display_only`, `durable_transcript.py` (the entry
+renderer), `durable_rpc.listed_entries` and `durable_rpc_tree.py`; tests
+`tests/durable/test_ordinary_custom_entries.py` (an extension `entries`
+whose `/mark n` appends an entry and queues a prompt): the ordinary and
+the durable SDK send the same requests around entries; print on SQLite
+and Memory stores the entry before the command's run, a JSON reopen sends
+no entry and the completed view lists it once (twice reopened); an entry
+without data; data no store keeps refuses by name; the SDK and line mode;
+the editor draws the stored entry with its entry renderer before the
+run's rows; RPC `get_entries` lists Pi's `custom` entry and
+`get_messages` leaves it out; a fresh print process SIGKILLed after the
+entry's commit (no request yet) keeps it once in every reopen and sends
+nothing for it; an entry taken while a run is admitted commits after that
+run; a migrated store before its first prompt drops it by name. All fail
+on the commit before it. Worker decisions (DE44zi):
 
 - *The exact difference.* The ordinary loop (`CodingSessionController.
   select_next_step`, `CodingInputQueue.take_next`, `AgentLoop.run`) takes
@@ -6057,6 +6078,26 @@ a prompt's hook steer after its run). Worker decisions (DE44zi):
   sent. A durable record has one meaning in every request and every
   reopen, so either choice differs from the ordinary session on one of its
   paths; nothing can be proven equal, and the notice names the reason.
+- *`ctx.append_entry` (item 3).* The ordinary session appends Pi's
+  `custom` entry to its tree (`extension_append_entry`), which no request
+  carries (live or resumed) and the terminal draws with the extension's
+  entry renderer; Pi's `appendEntry` likewise. That meaning can be proven
+  equal for the requests (none carries it), so the entry is a durable
+  record: one display-only entry of kind `pipy.custom-entry` (no model
+  message; `data` its `customType` and `data` when given), which the
+  completed view lists as a display (`completed_values._display`) and a
+  store's structure check accepts before the first input as a host's
+  display (`product_binding.display_only`). The command's context holds it
+  on the route (as `ctx.send_message` queues) and the route commits it
+  once the conversation is idle, before the held inputs
+  (`admit_held_inputs`), each in its own commit; forgotten before the
+  commit (at most once). Its data is made JSON-safe as the ordinary
+  session makes it; data no store keeps exactly refuses by name at the
+  call. A migrated store before its first admission drops it by name (the
+  seed must be the conversation's first entry). The editor draws it with
+  the entry renderer (Pi's `custom` entry payload with the durable entry
+  ID), RPC `get_tree`/`get_entries` list Pi's `custom` entry, and
+  `get_messages` leaves it out, as the ordinary RPC.
 - *Limits (documented, not handled).*
   1. A user's own prompt (RPC, the editor's) that arrives while extension
      inputs wait is admitted as the route admits it; the ordinary agent
@@ -6067,3 +6108,23 @@ a prompt's hook steer after its run). Worker decisions (DE44zi):
   2. DE44zf's next-turn difference stays: the ordinary in-process overlay
      carries a next-turn message only in its own run, the durable record
      in every later request (as Pi and a resumed ordinary session).
+  3. `ctx.append_entry` returns no entry ID (the ordinary session returns
+     its tree entry's); one appended while a run is admitted or executes
+     commits after the run (the ordinary tree appends it between the run's
+     messages); a fork or clone child does not carry it and a reverse
+     export refuses `unrepresentable` (as DE44zf limit 3); only a command's
+     context appends (the hooks' contexts have no session controls, DE44v).
+
+*DE44h blockers after DE44zi:*
+
+1. The unbound extension parts (DE44l limit 4): a custom message without
+   a routing (DE44zg limit 1, decided by DE44zi: the named drop stays,
+   since the ordinary session gives it two meanings; an owner decision to
+   accept the drop, or a chosen meaning, closes it), `/mcp` in the editor,
+   RPC and the SDK and its changing forms (DE44zd item 3), RPC `set_model`
+   to an extension provider's model (DE44zd limit 1), and a tool with
+   `prepare_loadout` beside `tool_search` with tools to load or beside
+   durable code mode, or an SDK caller's own (DE44zb limits 1–3).
+2. The request parity of extension steers and follow-ups (DE44zg limit 4)
+   and `ctx.append_entry` (DE44zg limit 2) are no longer blockers, nor is
+   anything the lists after DE44zf, DE44ze and DE44zg name in item 3 or 2.
