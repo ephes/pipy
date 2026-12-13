@@ -294,13 +294,21 @@ def _ordinary(
 def fork_points(storage: Storage, cid: int) -> list[tuple[int, int | None, str]]:
     """Every user message of the conversation that is its entry's only
     model message, with the entry before it: the entries a fork can
-    start at (a child includes its fork entry)."""
+    start at (a child includes its fork entry). An extension's custom
+    message (DE44zf) is none, as Pi forks at user messages only."""
+    from .durable.custom_messages import CUSTOM_MESSAGE_KIND
+
     points: list[tuple[int, int | None, str]] = []
     previous: int | None = None
     for key, record in sorted(entries(storage, cid).items()):
         row = record.to_tree()
         model = row.get("model")
-        if "head" not in row and isinstance(model, list) and len(model) == 1:
+        if (
+            "head" not in row
+            and row.get("kind") != CUSTOM_MESSAGE_KIND
+            and isinstance(model, list)
+            and len(model) == 1
+        ):
             message = decode_canonical(model[0])
             if type(message) is AgentUserMessage:
                 points.append((key, previous, message.content.value))

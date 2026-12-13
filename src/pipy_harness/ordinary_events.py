@@ -62,6 +62,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.durable.registry import Hook
     from pipy_harness.native.extensions.contracts import _ExtensionRuntime
     from pipy_harness.ordinary_hooks import HookContext
+    from pipy_harness.ordinary_messages import NextTurnMessages
 
 # The ordinary transition reasons (``session_transition._REASONS``).
 REASONS: Mapping[str, str] = {
@@ -78,6 +79,8 @@ class OrdinaryEvents:
 
     runtime: _ExtensionRuntime
     context: HookContext
+    # The route's next-turn custom messages (DE44zf), ``None`` for none.
+    messages: NextTurnMessages | None = None
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _started: bool = False
     _closed: bool = False
@@ -137,7 +140,7 @@ class OrdinaryEvents:
         next time."""
         from pipy_harness.native.extension_hooks import dispatch_lifecycle_hooks
         from pipy_harness.native.extension_types import McpServersChangeEvent
-        from pipy_harness.ordinary_hooks import drop_queued
+        from pipy_harness.ordinary_messages import route_queued
 
         hooks = self.runtime.lifecycle_hooks.get("mcp_servers_change")
         if not hooks:
@@ -156,7 +159,12 @@ class OrdinaryEvents:
                     project_trusted=context.project_trusted,
                 )
         if changes:
-            drop_queued(self.runtime, context, "mcp_servers_change hooks")
+            route_queued(
+                self.runtime,
+                context.notify,
+                "mcp_servers_change hooks",
+                self.messages,
+            )
 
     def shutdown(self) -> None:
         """``session_shutdown`` (``quit``), once, after a ``start``."""
@@ -173,6 +181,19 @@ class OrdinaryEvents:
         session that follows, then ``session_start`` naming the one before."""
         reason = REASONS[operation]
         self._fire("session_shutdown", reason=reason, target=target)
+        if self.messages is not None:
+            # What the outgoing session's extensions sent stays with it: the
+            # ordinary transition delivers it there, then clears the queued
+            # next-turn context (DE44zf).
+            from pipy_harness.ordinary_messages import route_queued
+
+            route_queued(
+                self.runtime,
+                self.context.notify,
+                "session_shutdown hooks",
+                self.messages,
+            )
+            self.messages.clear()
         if self.handles_servers_change():
             # As the ordinary replacement's runtime loads the extensions
             # again (``reset_live_registrations``): the outgoing session's

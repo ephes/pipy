@@ -38,7 +38,7 @@ settle in call order).
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Protocol
 
@@ -64,7 +64,12 @@ from pipy_harness.native.durable.completed_values import (
     CompletedMessage,
     CompletedSnapshot,
 )
+from pipy_harness.native.durable.custom_messages import (
+    CustomMessageRecord,
+    shown_record,
+)
 from pipy_harness.native.durable.event_projection import CommittedEventProjection
+from pipy_harness.native.extensions.contracts import RegisteredMessageRenderer
 from pipy_harness.native.local_shell_record import (
     bash_execution_record,
     shell_result_lines,
@@ -76,6 +81,7 @@ from pipy_harness.native.ui.components.session_history import (
 from pipy_harness.native.ui.components.tool_loop_renderer import TuiToolLoopRenderer
 from pipy_harness.native.ui.components.transcript import TranscriptComponent
 from pipy_harness.native.ui.rendering import RenderingAgentEventAdapter
+from pipy_harness.native.ui.screen import ScreenRenderInputs
 from pipy_harness.native.ui.stopped_turn import stopped_assistant_marker
 
 UNSUPPORTED_NOTICE = (
@@ -164,8 +170,14 @@ class DurableTranscriptSink:
     """
 
     def __init__(
-        self, renderer: TuiToolLoopRenderer, transcript: TranscriptComponent
+        self,
+        renderer: TuiToolLoopRenderer,
+        transcript: TranscriptComponent,
+        messages: tuple[Mapping[str, RegisteredMessageRenderer], ScreenRenderInputs]
+        | None = None,
     ) -> None:
+        # The extensions' message renderers and the screen's width (DE44zf).
+        self._messages = messages
         self._renderer = renderer.detached(transcript)
         self._adapter = RenderingAgentEventAdapter(_CommittedReplay(self._renderer))
         self._transcript = transcript
@@ -212,8 +224,13 @@ class DurableTranscriptSink:
             raise
 
     def display(self, display: CompletedDisplay) -> None:
-        """Draw a committed ``bashExecution`` record as a restored ``!`` row."""
+        """Draw a committed ``bashExecution`` record as a restored ``!`` row,
+        a displayed custom message (DE44zf) with its message renderer."""
         data = None if display.data is None else display.data.thaw()
+        custom = shown_record(display.kind, data)
+        if custom is not None:
+            self._custom_message(custom)
+            return
         record = bash_execution_record(display.kind, data)
         if record is None:
             return
@@ -229,6 +246,47 @@ class DurableTranscriptSink:
             raise
         if self._live:
             self._renderer.show_working()
+
+    def _custom_message(self, custom: CustomMessageRecord) -> None:
+        """As the ordinary terminal draws a custom message entry
+        (``add_custom_message_entry_to_terminal``): its renderer's lines, or
+        its content under its type's label."""
+        from pipy_harness.native.extensions.custom_payloads import (
+            render_extension_message,
+        )
+
+        if not custom.display or self._messages is None:
+            return
+        renderers, inputs = self._messages
+        try:
+            self._committed()
+            if custom.custom_type not in renderers:
+                self._transcript.add_custom_entry(
+                    custom.custom_type, custom.content.splitlines() or [""]
+                )
+            else:
+                rendered = render_extension_message(
+                    renderers,
+                    custom.custom_type,
+                    custom.payload(),
+                    width=inputs.width(),
+                    expanded=inputs.expanded(),
+                    theme=inputs.theme(),
+                )
+                if rendered.styled:
+                    self._transcript.add_custom_entry_styled(
+                        rendered.lines,
+                        custom_type=custom.custom_type,
+                        data=custom.payload(),
+                        renderers=renderers,
+                    )
+                else:
+                    self._transcript.add_custom_entry(
+                        custom.custom_type, rendered.lines
+                    )
+        except BaseException:
+            self.render_failed = True
+            raise
 
     def history(
         self,
