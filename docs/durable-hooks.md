@@ -616,9 +616,10 @@ shows them: `user_prompt` is the provider text of the run's prompt (its
 file references expanded) and the messages hold the run's accepted message
 as stored. A `user_prompt` rewrite replaces that
 message in the request (`ActiveInput.transformed_request_messages`), in
-every request of the run, steers and follow-ups included; the stored
-history keeps the message as accepted, so a later round starts from it and
-rewrites do not accumulate. A system prompt rewrite is the request's
+every request of the run, steers and follow-ups included, and the saved
+request keeps the rewritten `user_prompt` a provider may read; the stored
+history keeps the message as accepted and each request starts from the
+run's own prompt, so rewrites do not accumulate. A system prompt rewrite is the request's
 system prompt (its system messages are dropped, as the ordinary request
 policy does).
 

@@ -33,7 +33,7 @@ continue, a context a compaction cut) takes its latest user message.
 
 from __future__ import annotations
 
-from collections.abc import Callable, MutableMapping
+from collections.abc import Callable, Mapping, MutableMapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
@@ -200,11 +200,10 @@ async def prepare_request(
     await hooks.each("prepareRequest", apply)
     if result is snapshot:
         return snapshot, ()
-    # The prompt text lives in the messages: the saved request keeps the
-    # durable seed's ``user_prompt``, so a later round starts from it.
-    final = snapshot_provider_request(
-        replace(result.request, user_prompt=request.user_prompt)
-    )
+    # The saved request is the one sent, its ``user_prompt`` included (a
+    # provider may read it); a later round's seed takes the run's own
+    # again (``generation.prepare``).
+    final = snapshot_provider_request(result.request)
     kept = set(final.advertised_tool_names)
     withheld = tuple(n for n in snapshot.advertised_tool_names if n not in kept)
     return final, withheld
@@ -291,15 +290,21 @@ async def compaction_headers(
     ``providerHeaders`` hooks, resolved only when an installed extension
     has one, so a compaction without them reads nothing more."""
     from .compaction_task import COMPACTION_NAME
-    from .generation_agent import phase_snapshot
 
     source = scheduler_source(runtime)
     if source is None:
         return None
-    installed = phase_snapshot(source, runtime).registry.installed()
+    # A filter only (no settings read, nothing validated): the phase's
+    # registry snapshot, as ``phase_snapshot`` takes it; ``phase_hooks``
+    # selects and checks the agent's extensions.
+    snapshot = runtime._invocation.snapshot
+    if snapshot is None:
+        snapshot = source.registry.snapshot()
     if not any(
-        hook.task == COMPACTION_NAME and "providerHeaders" in cast(Any, hook.handlers)
-        for extension in installed
+        hook.task == COMPACTION_NAME
+        and isinstance(hook.handlers, Mapping)
+        and "providerHeaders" in hook.handlers
+        for extension in snapshot.installed()
         for hook in extension.hooks
     ):
         return None

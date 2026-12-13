@@ -5353,8 +5353,10 @@ obligations are resolved (3 and 4 narrowed, below). Code:
   are shown the run's first input (its `pipy.run` entry, a retry run's
   through its link) as stored, with its provider text as `user_prompt`;
   a rewrite replaces it in that request only, in every request of the
-  run (steers and follow-ups included), and the stored history keeps the
-  accepted text, so the next round's seed starts from it. Narrowed: a run
+  run (steers and follow-ups included); the saved request keeps the
+  rewritten `user_prompt` (a provider may read it), the stored history
+  keeps the accepted text, and each request's seed takes the run's own
+  `user_prompt` again, so rewrites never accumulate. Narrowed: a run
   without its own input in the context (a continue, a context a
   compaction cut) takes the latest user message.
 - *Obligation 4, headers: resolved, narrowed.* The header hooks run once
@@ -5396,6 +5398,18 @@ obligations are resolved (3 and 4 narrowed, below). Code:
   call to a withheld tool gets the durable `tool_unavailable` text, not
   `Tool <name> not found` (DE25); (4) the accepted-message fallback of
   obligation 3.
+
+*Review.* Round 1 (GPT-6.2 Sol, high): 1 Critical, 1 Warning, both
+accepted. (1) The saved request restored the seed's `user_prompt` after
+the hooks rewrote it, so an extension provider reading the field got the
+original text where the ordinary loop sends the rewrite; the saved request
+now keeps it and the prepare takes the run's own `user_prompt` for each
+later round's request. (2) The compaction summary's pre-check read the
+agent settings and every installed extension's `pi.compaction` handlers,
+so an unselected extension with handlers that are no mapping faulted the
+summary; it now filters the phase's registry snapshot only and skips such
+handlers, and `phase_hooks` selects and checks as before. Both regression
+tests fail on the round-1 commit.
 
 *DE44h blockers after DE44ze:*
 

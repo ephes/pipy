@@ -383,6 +383,85 @@ def test_the_compaction_summary_request_runs_the_header_hooks(root, monkeypatch,
     assert "summar" in json.dumps(summary).lower()
 
 
+# -- review round 1 ------------------------------------------------------------------
+
+
+PORT = r"""
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+from pipy_harness.extensions import ExtensionProvider
+from pipy_harness.models import HarnessStatus
+from pipy_harness.native.models import ProviderResult, ProviderToolCall
+ROOT = Path(__ROOT__)
+class Port:
+    supports_tool_calls = True
+    def __init__(self, ctx):
+        self.name, self.model_id = ctx.provider_name, ctx.model_id
+    def complete(self, request, **kwargs):
+        answered = type(request.messages[-1]).__name__ == "AgentToolResultMessage"
+        with (ROOT / "prompts.log").open("a") as out:
+            out.write(json.dumps(request.user_prompt) + "\n")
+        now = datetime(2026, 12, 13, tzinfo=timezone.utc)
+        calls = () if answered else (ProviderToolCall("c1", "greet", '{"x": 1}'),)
+        return ProviderResult(status=HarnessStatus.SUCCEEDED,
+            provider_name=self.name, model_id=self.model_id, started_at=now,
+            ended_at=now, final_text="done" if answered else None,
+            tool_calls=calls)
+def activate(api):
+    api.register_provider(ExtensionProvider(name="ext", default_model="m",
+        models=("m",), factory=lambda ctx: Port(ctx)))
+"""
+
+
+def test_a_provider_receives_the_rewritten_user_prompt_in_every_request(
+    root, monkeypatch
+):
+    """The saved request is the one the ordinary loop sends, its
+    ``user_prompt`` included: an extension provider reading it gets the
+    rewrite in both requests of the round, never a rewrite of a rewrite."""
+    _extension(root, "req", REQ)
+    _extension(root, "port", PORT)
+    argv = ("-p", "--native-provider", "ext", "--native-model", "m", "--no-mcp")
+    log = root / "prompts.log"
+    code, streams = run(monkeypatch, root, *argv, "--no-session", "hello")
+    assert code == 0, streams.stderr
+    ordinary = [json.loads(line) for line in log.read_text().splitlines()]
+    log.unlink()
+    monkeypatch.setenv(ENV, "1")
+    code, streams = run(monkeypatch, root, *argv, "hello")
+    assert code == 0, streams.stderr
+    durable = [json.loads(line) for line in log.read_text().splitlines()]
+    assert durable == ordinary == ["Hooked: hello", "Hooked: hello"]
+    assert greeted(root) == [{"x": 1}, {"x": 1}]
+
+
+def test_a_malformed_unselected_compaction_hook_reads_nothing():
+    """The summary request's pre-check filters the phase's registry
+    snapshot only: an extension the agent does not select, whose
+    ``pi.compaction`` handlers are no mapping, neither faults it nor makes
+    it resolve the agent."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from pipy_harness.native.durable.generation_request import compaction_headers
+    from pipy_harness.native.durable.registry import Extension, Hook
+
+    disabled = Extension("off", hooks=(Hook("pi.compaction", None),))
+    registry = SimpleNamespace(
+        snapshot=lambda: SimpleNamespace(installed=lambda: (disabled,))
+    )
+    source = SimpleNamespace(
+        registry=registry,
+        settings=lambda: (_ for _ in ()).throw(AssertionError("settings read")),
+    )
+    runtime = SimpleNamespace(
+        _scheduler=SimpleNamespace(_agent=source),
+        _invocation=SimpleNamespace(snapshot=None),
+    )
+    assert asyncio.run(compaction_headers(runtime, None)) is None
+
+
 # -- refusals ----------------------------------------------------------------------
 
 

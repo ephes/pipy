@@ -927,6 +927,10 @@ class _Generation:
             history, anchors, cutoff, request, view, selected = agent_context
             # An agent without system messages sends no prompt of the seed's.
             fallback = replace(fallback, system_prompt="", system_messages=())
+            # A later round's seed is the saved request, whose ``user_prompt``
+            # the request hooks may have rewritten (DE44ze): each request
+            # starts from the run's own.
+            request = replace(request, user_prompt=initial_seed.request.user_prompt)
         snapshot = snapshot_provider_request(
             _with_system(
                 replace(request, session_id=session_id),
