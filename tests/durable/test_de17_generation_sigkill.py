@@ -184,12 +184,59 @@ def recover_two_deaths(root, phase, cut):
         assert remote.requests == 0 and remote.polls == (
             ["job-47"] if phase == "poll" else []
         )
+        assert remote.cancelled == []
         return {
             "original": original,
             "deadline": alarm.at,
             "wire_calls": len(wire.calls),
             "requests": remote.requests,
             "polls": list(remote.polls),
+            "cancelled": list(remote.cancelled),
+        }
+    finally:
+        session.close(timeout=5)
+
+
+def test_a_poll_cut_at_the_restart_limit_cancels_its_job_once(tmp_path, monkeypatch):
+    for name, value in two_deaths_env(tmp_path).items():
+        monkeypatch.setenv(name, value)
+    kill_twice(tmp_path, "poll", "before")
+    recover_two_deaths_at_limit(tmp_path, "poll", "before")
+
+
+def recover_two_deaths_at_limit(root, phase, cut):
+    """Both deaths left the poll phase pending; a recovery whose restart
+    limit equals the stored count ends ``restart_limit`` and cancels the
+    original handle once, with no poll and no request (DE45e2 also runs it
+    in a fresh process)."""
+    assert (phase, cut) == ("poll", "before")
+    wire, remote, clock = Wire(), Deferred(), Timers()
+    task = definition(root, wire, retry=GenerationRetry(True, 1, 100), deferred=remote)
+    session = Session(open_sqlite_storage(str(root / "cuts.sqlite"), mode="open"))
+    _, _, tid = json.loads((root / "ids").read_text())
+    try:
+        clock.advance_to(950)
+        scheduler = TaskScheduler(
+            session, [task], now=lambda: clock.now, set_timer=clock.set_timer
+        )
+        scheduler.open()
+        row = session.commit(lambda tx: tx.task(tid)).to_tree()
+        assert row["state"]["status"] == "pending" and row["restarts"] == 2
+        assert row["state"]["checkpoint"]["phase"] == "poll"
+        scheduler.set_restart_limit(row["restarts"])
+        done, _ = completion(session, tid)
+        scheduler.resume()
+        assert done.wait(5)
+        outcome = session.commit(lambda tx: tx.task(tid)).to_tree()["state"]["outcome"]
+        assert outcome["error"]["detail"]["reason"] == "restart_limit"
+        assert remote.cancelled == ["job-47"]
+        assert remote.polls == [] and remote.requests == 0 and not wire.calls
+        return {
+            "outcome": outcome,
+            "wire_calls": len(wire.calls),
+            "requests": remote.requests,
+            "polls": list(remote.polls),
+            "cancelled": list(remote.cancelled),
         }
     finally:
         session.close(timeout=5)

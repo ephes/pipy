@@ -952,7 +952,7 @@
           ]
         },
         {
-          "item": "partial/flush and deferred poll killed in a child, recovered in a fresh writer process (only the stored partial survives, one more request or one poll of the same handle) and reopened by a fresh reader process (DE45e2)",
+          "item": "partial/flush and deferred poll killed in a child, recovered in a fresh writer process (only the stored partial survives, one more request or one poll of the same handle, no cancel; at the restart limit one cancel of the original handle and no poll) and reopened by a fresh reader process (DE45e2)",
           "tests": [
             "test_de45e2_progress_cuts::test_fresh_writer_and_reader_after_the_cut"
           ]
@@ -2453,7 +2453,7 @@
           ]
         },
         {
-          "item": "writer killed around a fork's COMMIT with its first input (session and product), recovered in a fresh writer process (fork whole or absent, one request) and reopened by a fresh reader process (DE45e2)",
+          "item": "writer killed in a fresh-process protocol around a session fork's COMMIT with its first input (the fork and input whole or absent) and around a product fork's COMMIT (the fork whole or absent, the next prompt sends one request), each recovered in a fresh writer process and reopened by a fresh reader process (DE45e2)",
           "tests": [
             "test_de45e2_progress_cuts::test_fresh_writer_and_reader_after_the_cut"
           ]

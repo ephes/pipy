@@ -53,7 +53,17 @@ from task_migration_support import sqlite_rows
 
 assert "PIPY_DURABLE_DEFAULT" not in os.environ
 
+def digests(path):
+    # A read-only snapshot of every logical table, taken without the store.
+    return {
+        table: hashlib.sha256(repr(rows).encode()).hexdigest()
+        for table, rows in sqlite_rows(path).items()
+    }
+
 def projection(path):
+    # The baseline is read before this process opens the store, and the
+    # tables must be unchanged after it closed it again.
+    before = digests(path)
     store = open_sqlite_storage(str(path), mode="open")
     try:
         found = conversations(store)
@@ -67,10 +77,7 @@ def projection(path):
         }
     finally:
         store.close()
-    view["rows"] = {
-        table: hashlib.sha256(repr(rows).encode()).hexdigest()
-        for table, rows in sqlite_rows(path).items()
-    }
+    view["rows"], view["rows_after_open"] = before, digests(path)
     return json.loads(json.dumps(view, default=repr))
 """
 
@@ -189,8 +196,18 @@ def _claim_two_deaths(phase: str) -> Callable[[str, dict[str, Any]], None]:
         assert observed["wire_calls"] == (1 if phase == "request" else 0)
         assert observed["requests"] == 0
         assert observed["polls"] == (["job-47"] if phase == "poll" else [])
+        assert observed["cancelled"] == []
 
     return claim
+
+
+def _claim_cancel(variant: str, observed: dict[str, Any]) -> None:
+    # At the restart limit the original handle is cancelled once, without
+    # another poll or request.
+    assert observed["outcome"]["error"]["detail"]["reason"] == "restart_limit"
+    assert observed["cancelled"] == ["job-47"]
+    assert observed["polls"] == [] and observed["requests"] == 0
+    assert observed["wire_calls"] == 0
 
 
 def _kill_mark(root: Path, variant: str) -> dict[str, Any]:
@@ -301,6 +318,14 @@ POINTS: dict[str, Point] = {
         _two_deaths_env,
         _claim_two_deaths("poll"),
     ),
+    "poll/cancel (restart limit)": Point(
+        "test_de17_generation_sigkill",
+        "recover_two_deaths_at_limit",
+        _kill_twice("poll"),
+        "cuts.sqlite",
+        _two_deaths_env,
+        _claim_cancel,
+    ),
     "abort mark": Point(
         "test_owned_abort_cascade",
         "recover_mark_cut",
@@ -354,6 +379,7 @@ CASES = [
     ("retry deadline", "after"),
     ("poll/cancel", "before"),
     ("poll/cancel", "after"),
+    ("poll/cancel (restart limit)", "before"),
     ("abort mark", "before"),
     ("abort mark", "after"),
     ("owner/child end (foreground)", "provider-safe"),
@@ -401,7 +427,10 @@ def check(name: str, variant: str, found: dict[str, Any]) -> None:
     # Three distinct processes: the cut (gone), the writer and the reader.
     assert recovered["pid"] != second["pid"]
     POINTS[name].claim(variant, recovered["observed"])
-    # The fresh reader's reopen sees exactly the writer's recovered state.
+    # The writer's recovered tables, read before any projection reopen, are
+    # what the fresh reader sees before and after its own reopen.
+    for found_by in (recovered, second):
+        assert found_by["final"]["rows_after_open"] == recovered["final"]["rows"]
     assert second["final"] == recovered["final"]
 
 
@@ -441,6 +470,9 @@ MUTATIONS: dict[str, Callable[[dict[str, Any]], None]] = {
     ).append({"id": 99}),
     "stale task head": lambda f: _first_task(f)["state"].update(status="pending"),
     "row digest": lambda f: f["second"]["final"]["rows"].update(tasks="0" * 64),
+    "change during the writer's projection open": lambda f: f["recovered"]["final"][
+        "rows_after_open"
+    ].update(entries="0" * 64),
 }
 
 

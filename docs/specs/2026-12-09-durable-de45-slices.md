@@ -1204,29 +1204,34 @@ so no cut depends on timing. A fresh writer process (`sys.executable -I`,
 `PIPY_DURABLE_DEFAULT` absent, private HOME and config directories) opens
 the store and runs the point's recovery: the same function the in-process
 test calls, extracted unchanged, with every assertion of the row's claim.
-It reports the external effects it counted and, after closing, a
-projection of every task, conversation and entry plus a SHA-256 digest of
-every logical SQLite table. A fresh reader process opens the store again
-and must report the same projection. The parent then checks each point's
-exactly-once counts. Five negative controls (a second request, a lost
+It reports the external effects it counted (requests, polls, cancels, tool
+runs, abort dispatches) and, after closing, a projection of every task,
+conversation and entry plus a SHA-256 digest of every logical SQLite table,
+read-only before it opens the store for the projection and again after it
+closed it. A fresh reader process does the same and must report the same
+projection; both post-open digests must equal the writer's pre-open
+baseline, so a change made by either projection open is seen. The parent then checks each point's
+exactly-once counts. Six negative controls (a second request, a lost
 partial, a write after the recovery, a stale task head, a changed table
-digest) fail the comparison.
+digest, a change during the writer's projection open) fail the
+comparison.
 
 | Point (DE45c cell) | Cut child (existing) | Fresh writer observes | Verdict |
 | --- | --- | --- | --- |
 | partial/flush (P17, P27) | `test_deferred_progress` held or stored partial | only the stored partial is converted to an aborted entry; the retry resumes at its deadline and sends one request | holds |
 | deferred window (P27) | `test_session_deferred_commits` held, before and after the deadline COMMIT | exactly the stored window, nothing held | holds |
 | retry deadline (P18) | `test_de17_generation_sigkill` request, killed in transport and then before or after the charge COMMIT | the committed deadline (1100) is kept, a rolled-back charge is rescheduled once (1050); one more request; the partial converts once | holds |
-| poll/cancel (P17) | the same, deferred poll | the same handle is polled once more, no new request | holds |
+| poll/cancel (P17) | the same, deferred poll | the same handle is polled once more, no new request, no cancel; recovered at the restart limit (equal to the stored count of 2), the task ends `restart_limit` and cancels the original handle once, with no poll or request | holds |
 | abort mark (P10) | `test_owned_abort_cascade` before and after the mark COMMIT | the mark only after its COMMIT; nothing runs at open; one resume drains leaf, child and parent once each, no work phase | holds |
 | owner/child end (P32) | `test_subagent_tool` in the child's request, in a safe and an unsafe tool; `test_subagent_background` in the child's answer and in the report | the child's request is retried once, a safe tool reruns once and an unsafe one never, the parent answers once; one report | holds |
-| boundary/fork (P31) | `test_fork_context` and `test_product_forks` before and after the fork COMMIT | the fork and its first input are both stored or both absent; the next generation sends one request | holds |
+| boundary/fork (P31) | `test_fork_context` (a fork with its first input) and `test_product_forks` (a product fork) before and after the fork COMMIT | the session fork and its first input are both stored or both absent; the product fork is whole or absent and the next prompt sends one request | holds |
 
 Commands (studio, macOS, Python 3.15.3, `PIPY_TEST_WORKERS=2`):
 `uv run pytest -q -p no:cacheprovider -n 4 tests/durable/test_de45e2_progress_cuts.py`:
-22 passed (20 cuts, the coverage check and the negative controls), five
+23 passed (21 cuts, the coverage check and the negative controls), five
 consecutive runs; the eight in-process kill tests whose recovery moved
-into functions still pass (20 cases).
+into functions still pass (20 cases), and the restart-limit cancel also
+runs in process.
 
 Decisions:
 

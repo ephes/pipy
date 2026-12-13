@@ -15,9 +15,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   deferred-window kills on SQLite in a child, recovers in a fresh writer
   process and reopens in a fresh reader process, all without
   `PIPY_DURABLE_DEFAULT`. The writer runs the same recovery function as the
-  in-process test (one more request, one poll of the same handle, one abort
-  drain, one report, a safe tool rerun once and an unsafe one never) and
-  the reader sees the same tasks, entries and table digests. The six cells
+  in-process test (one more request, one poll of the same handle and no
+  cancel, or at the restart limit one cancel of it, one abort drain, one
+  report, a safe tool rerun once and an unsafe one never) and the reader
+  sees the same tasks, entries and table digests, read before and after
+  each process's own reopen. The six cells
   of the DE45c receipt are complete.
 - DE45e audit of P41 and P42 on the released default: the new
   `tests/durable/test_default_entry_point_audit.py` drives every ordinary
