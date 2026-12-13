@@ -631,7 +631,8 @@ before its own run.
 coercion (`safe_custom_entry_data`: values JSON cannot write become text), a
 store cannot keep exactly (`OwnedJson`: a number with no exact binary64
 value such as 2^53 + 1, two keys alike in UTF-16, a string subclass the
-ordinary `send_message` keeps) is dropped when the route takes it, with
+ordinary `send_message` keeps, an unpaired surrogate no writer encodes) is
+dropped when the route takes it, with
 `…: N next-turn message(s) dropped (a durable store cannot keep them
 exactly)`; the ordinary payload keeps it. A message whose own values raise
 (its `deliverAs`, its details; anything but `KeyboardInterrupt` and

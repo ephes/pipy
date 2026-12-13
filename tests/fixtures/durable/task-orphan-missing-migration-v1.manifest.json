@@ -3,10 +3,10 @@
   "phase": "task-orphan-missing-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_failed_migration": "dec38374ad0eee93456cc39399ba623c4ad5e2f31e63ef6f5b938c9dcbe4d7ee"
+    "orphan_failed_migration": "d6bd81bbe11cb0f8c47e0cb53e52928a032474e279b879fab1ac7ac274f195b5"
   },
   "closure": {
-    "CHANGELOG.md": "fa5eb2179a368d0adebe5df9a969f3afd4ac2172857733d52950111627e483b4",
+    "CHANGELOG.md": "7be02dfa52beaa0f27c59f0612be286fbccfd1c527f71819416d715f14116d65",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -317,7 +317,7 @@
     "src/pipy_harness/native/extensions/command_context.py": "4556844fa8ae8351d70393f207bb63ca3ae6f4412affc84f387bd3aaa45b74c1",
     "src/pipy_harness/native/extensions/contracts.py": "16398c76b1e1af5055ea76952875c9258201944d394e058a9670d3c97534f9f6",
     "src/pipy_harness/native/extensions/contribution_names.py": "a8f1da6b031e703b5a33b87bd395c5e22d48b2963b8e02eaaefa66aaa54ec335",
-    "src/pipy_harness/native/extensions/custom_payloads.py": "b674358be286935a0221d8fb3b182c20726239a927bb12bc3ac7d88ce4f22cd2",
+    "src/pipy_harness/native/extensions/custom_payloads.py": "d38b59904bde7da4aa6fe5bc54b17e86982dd9875ceffc8b4ecfa2a59b71f12d",
     "src/pipy_harness/native/extensions/dispatch.py": "26ab390af3b4d7e1a619cc15dc2063eb1c49f7a4c1628c927fada18c510c6533",
     "src/pipy_harness/native/extensions/flag_tokens.py": "11b39136ab6886247f68c359a1f5e6c472eb2364ed87e4f445faca0a79a5ceab",
     "src/pipy_harness/native/extensions/live_tools.py": "895e102f19576cb626666ce199f9619cf7cb3d63d87e7926df2cb8ed7bf78fae",
@@ -755,7 +755,7 @@
     "tests/fixtures/durable/task-orphan-missing-definition-v1.input.json": "caaac05e0f31c50ed8bfd498f8d4a3d60b3965164810234071688a425e0862c7",
     "tests/fixtures/durable/task-orphan-missing-migration-v1.input.json": "aad0c25438486fb7cbc6aba42a5eb95da5dfac55a9a9865d6dfa28e0119e29a7",
     "tests/fixtures/durable/task-orphan-task-too-old-v1.input.json": "7c6797d8f8cefb4f560c8d680a67d5202b3f6886f61ad36cbcf4d5d9aa34b4e3",
-    "tests/fixtures/durable/tool-details-abi-inventory.json": "62b287c8d2fe0a9f5f2bc2556167b7c461bb03a3f56b90c7b82a75a0ff529dad",
+    "tests/fixtures/durable/tool-details-abi-inventory.json": "da4f0b5a66ec32075f891718f70aa31c6b07d35f85dd8ef5a4d8a7a90c18fe14",
     "tests/fixtures/durable/tool-details-legacy-deep-v1.json": "6ee23533f78d0f58cad27cc318c07ea00b13a8a1843900d6bc112436de22b5e0",
     "tests/fixtures/durable/tool-details-legacy-strings-v1.json": "8a66bfed257e2574c8962ec91a54331c3e8f81fafaeecec4dc68755d989a2501",
     "tests/fixtures/durable/tool-details-legacy-v1.json": "41073915b0d2416a177ac755246490e81d714e1382cbd4a0ea3e1a8224a6060e",
@@ -982,7 +982,7 @@
     "src/pipy_harness/native/durable/generation_context.py": "aa4fd039b8c19cca318fb247ac8bec6f4aaea9f7d1deb4ce78b3793b288a8538",
     "src/pipy_harness/native/durable/extension_provider.py": "05f5f31fced4d5d6b6bd018965baf3e4cfa5f9e70e02c8a9fb79fb88a25d123b",
     "src/pipy_harness/native/durable/custom_messages.py": "e2e85592a092b5bfbaef1d84cb44fda9584bad13f26c03b5b5560fd53e6a7c49",
-    "src/pipy_harness/ordinary_messages.py": "f6093ba454abd027c2920aec9d3686ce887d813a5a4948d644136be419cb0b2a"
+    "src/pipy_harness/ordinary_messages.py": "b236ec41f3819e4bb6bf58129ca9f14d41d3f6c3feb67fe79cdd7717359da04b"
   },
   "reference_sources": {
     "packages/durable/src/errors.ts": "69e92283781e2cccbb0d5f567b3b2213c862a429a1ca2e9a3c991344a492b52b",

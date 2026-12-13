@@ -29,6 +29,7 @@ where the extensions' code ran (after a command, the ``input`` hooks, the
 from __future__ import annotations
 
 import bisect
+import json
 import threading
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any, cast
@@ -145,10 +146,7 @@ class NextTurnMessages:
 
         if not (held.display and self.notice):
             return
-        try:
-            lines = rendered_lines(self._runtime.message_renderers, held)
-        except Exception:  # noqa: BLE001 - a renderer failing shows the content
-            lines = tuple(held.content.splitlines() or [""])
+        lines = rendered_lines(self._runtime.message_renderers, held)
         text = "\n".join(
             (f"{held.custom_type}:", *lines) if lines else (held.custom_type,)
         )
@@ -178,9 +176,9 @@ class NextTurnMessages:
 
 
 def durable(held: CustomMessageRecord) -> bool:
-    """Whether a store accepts ``held``'s record as it is: plain strings, and
-    ``OwnedJson`` of its entry (every number a finite binary64 value, no two
-    keys alike in UTF-16)."""
+    """Whether a store accepts ``held``'s record as it is and every writer
+    can write it: plain strings, ``OwnedJson`` of its entry (every number a
+    finite binary64 value, no two keys alike in UTF-16), UTF-8 text."""
     from pipy_harness.native.durable.codec import OwnedJson
     from pipy_harness.native.durable.custom_messages import custom_message_entry
 
@@ -189,6 +187,8 @@ def durable(held: CustomMessageRecord) -> bool:
         return False
     try:
         OwnedJson(custom_message_entry(held))
+        # Every writer encodes it as UTF-8 (no unpaired surrogate).
+        json.dumps(held.payload(), ensure_ascii=False).encode("utf-8")
     except ValueError:
         return False
     return True

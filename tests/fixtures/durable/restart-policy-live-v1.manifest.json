@@ -3,10 +3,10 @@
   "phase": "restart-policy-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "migration": "9bbd1c8822d05f6f24d776599265a097c811c3707032cdba1bc78b5b9979b699"
+    "migration": "f567a433daf0db600f81c31cb29b9b7eabdf2064f501acd66a3bd6d0baa862b3"
   },
   "closure": {
-    "CHANGELOG.md": "fa5eb2179a368d0adebe5df9a969f3afd4ac2172857733d52950111627e483b4",
+    "CHANGELOG.md": "7be02dfa52beaa0f27c59f0612be286fbccfd1c527f71819416d715f14116d65",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -279,7 +279,7 @@
     "src/pipy_harness/native/extensions/command_context.py": "4556844fa8ae8351d70393f207bb63ca3ae6f4412affc84f387bd3aaa45b74c1",
     "src/pipy_harness/native/extensions/contracts.py": "16398c76b1e1af5055ea76952875c9258201944d394e058a9670d3c97534f9f6",
     "src/pipy_harness/native/extensions/contribution_names.py": "a8f1da6b031e703b5a33b87bd395c5e22d48b2963b8e02eaaefa66aaa54ec335",
-    "src/pipy_harness/native/extensions/custom_payloads.py": "b674358be286935a0221d8fb3b182c20726239a927bb12bc3ac7d88ce4f22cd2",
+    "src/pipy_harness/native/extensions/custom_payloads.py": "d38b59904bde7da4aa6fe5bc54b17e86982dd9875ceffc8b4ecfa2a59b71f12d",
     "src/pipy_harness/native/extensions/dispatch.py": "26ab390af3b4d7e1a619cc15dc2063eb1c49f7a4c1628c927fada18c510c6533",
     "src/pipy_harness/native/extensions/flag_tokens.py": "11b39136ab6886247f68c359a1f5e6c472eb2364ed87e4f445faca0a79a5ceab",
     "src/pipy_harness/native/extensions/live_tools.py": "895e102f19576cb626666ce199f9619cf7cb3d63d87e7926df2cb8ed7bf78fae",
@@ -684,7 +684,7 @@
     "tests/fixtures/durable/storage-sqlite-v1.input.json": "03aad7d636e276b3a6dd67f105c22cb81d0f51919202b53c43f0f93bce4803bf",
     "tests/fixtures/durable/storage-sqlite-workload-v1.input.json": "79d43012e682e94f15ad6ff6adef292a5bf63835d6522db7391c19842ace6111",
     "tests/fixtures/durable/task-migration-cold-v1.input.json": "3916276eb05c8355a23136480ec39ee90f286bf81e42f513645b1b831ba1e805",
-    "tests/fixtures/durable/tool-details-abi-inventory.json": "62b287c8d2fe0a9f5f2bc2556167b7c461bb03a3f56b90c7b82a75a0ff529dad",
+    "tests/fixtures/durable/tool-details-abi-inventory.json": "da4f0b5a66ec32075f891718f70aa31c6b07d35f85dd8ef5a4d8a7a90c18fe14",
     "tests/fixtures/durable/tool-details-legacy-deep-v1.json": "6ee23533f78d0f58cad27cc318c07ea00b13a8a1843900d6bc112436de22b5e0",
     "tests/fixtures/durable/tool-details-legacy-strings-v1.json": "8a66bfed257e2574c8962ec91a54331c3e8f81fafaeecec4dc68755d989a2501",
     "tests/fixtures/durable/tool-details-legacy-v1.json": "41073915b0d2416a177ac755246490e81d714e1382cbd4a0ea3e1a8224a6060e",
@@ -920,7 +920,7 @@
     "src/pipy_harness/native/durable/generation_context.py": "aa4fd039b8c19cca318fb247ac8bec6f4aaea9f7d1deb4ce78b3793b288a8538",
     "src/pipy_harness/native/durable/extension_provider.py": "05f5f31fced4d5d6b6bd018965baf3e4cfa5f9e70e02c8a9fb79fb88a25d123b",
     "src/pipy_harness/native/durable/custom_messages.py": "e2e85592a092b5bfbaef1d84cb44fda9584bad13f26c03b5b5560fd53e6a7c49",
-    "src/pipy_harness/ordinary_messages.py": "f6093ba454abd027c2920aec9d3686ce887d813a5a4948d644136be419cb0b2a"
+    "src/pipy_harness/ordinary_messages.py": "b236ec41f3819e4bb6bf58129ca9f14d41d3f6c3feb67fe79cdd7717359da04b"
   },
   "reference_sources": {
     "packages/durable/src/harness/scheduler.ts": "2742e3a645aed8064d8073b5a1921c4b8c39bad7b41271bf2ffb3471bfe66678",

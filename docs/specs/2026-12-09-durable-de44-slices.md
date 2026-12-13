@@ -5374,8 +5374,9 @@ sent; a message whose values raise (also `CancelledError`,
 `GeneratorExit`) drops only itself; a transition while a message is still
 being taken neither holds it nor keeps the next session's messages back;
 content that is no plain string is refused by its type before its record is
-built; a renderer whose setup fails shows the content and the notices after
-it. All twenty-two fail on the base commit. Worker decisions
+built; an unpaired surrogate is refused; a renderer whose signature raises
+(also `CancelledError`, `GeneratorExit`) renders its error line and the
+notices after it are shown. All twenty-four fail on the base commit. Worker decisions
 (DE44zf):
 
 - *The record is an entry whose model is the user message.* Kind
@@ -5424,7 +5425,8 @@ it. All twenty-two fail on the base commit. Worker decisions
   `safe_custom_entry_data`, which turns what JSON cannot write into text)
   but a store does not (`OwnedJson` of its entry: a number with no exact
   binary64 value such as 2^53 + 1, two keys alike in UTF-16, a string
-  subclass the ordinary `send_message` keeps) drops its message when the
+  subclass the ordinary `send_message` keeps, an unpaired surrogate the
+  UTF-8 writers of RPC and JSON cannot encode) drops its message when the
   route takes it, with its own notice: placing it would roll back every
   admission (`unavailable`) and keep it waiting.
 - *Crash rule.* Held messages live in memory, as the ordinary queue's
@@ -5479,9 +5481,9 @@ it. All twenty-two fail on the base commit. Worker decisions
      the child, `CHILD_KIND`): the child sends the same requests but draws
      it as a user message; a reverse export (DE41) of a store with a record
      refuses `unrepresentable` (nothing written).
-  4. Pre-existing, not specific to the record: an unpaired surrogate in a
-     stored user message (a prompt or a record) stops the durable RPC
-     writer (`UnicodeEncodeError`); owner: a later RPC slice.
+  4. Pre-existing, not specific to the record (which refuses one): an
+     unpaired surrogate in a stored prompt stops the durable RPC writer
+     (`UnicodeEncodeError`); owner: a later RPC slice.
 
 *Review (DE44zf).* Round 1 (`gpt-6.2-sol`, high, baseline the FETCH_HEAD
 commit): ISSUES, 4 Critical, 1 Warning, all accepted and repaired with
@@ -5515,7 +5517,16 @@ now checked as plain strings first, so building the record runs no
 extension code). Not repaired here, pre-existing: an unpaired surrogate in
 a stored message breaks the durable RPC writer; a plain prompt with one
 already stops the RPC events after `turn_start` on the base commit, so it
-is no custom-message defect (a later RPC slice).
+is no custom-message defect (a later RPC slice). Round 7: ISSUES, 3
+Critical, and the loop's escalation (the count did not fall: 1, 3, 3);
+answered by simplifying, all accepted with regression tests: the
+signature check of a message renderer ran outside
+`render_extension_message`'s fail-soft guard (the notice, the editor's
+draw on a reopen and the ordinary terminal alike); it now runs inside it,
+so a failing signature renders the error line as a failing call does, and
+the notice's own fallback of round 6 is gone. An unpaired surrogate in a
+record's details broke `get_entries` and `get_tree`; the storage check now
+also requires UTF-8 text.
 
 *DE44h blockers after DE44zf:*
 

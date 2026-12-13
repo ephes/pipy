@@ -276,8 +276,10 @@ def render_extension_message(
     if registered is None:
         return _plain_message_render(data)
     detached = _copy_custom_entry_data(data)
-    wants_context = _renderer_wants_context(registered.renderer)
     try:
+        # The signature is the extension's too: a failing one renders the
+        # error line as a failing call does.
+        wants_context = _renderer_wants_context(registered.renderer)
         rendered = _invoke_message_renderer(
             registered,
             detached,

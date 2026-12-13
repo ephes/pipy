@@ -545,19 +545,24 @@ class _Text(str):
 
 
 def test_a_message_no_store_accepts_is_dropped_by_name_when_taken() -> None:
-    """A message whose record no store accepts (a number with no exact
-    binary64 value, content that is no plain string) is dropped before any
-    admission, which would otherwise fail every time."""
+    """A message whose record no store accepts or no writer writes (a number
+    with no exact binary64 value, content that is no plain string, an
+    unpaired surrogate) is dropped before any admission, which would
+    otherwise fail every time."""
     from pipy_harness.ordinary_messages import NextTurnMessages, route_queued
 
     held, notices = _route(
-        _note("big", {"n": 2**53 + 1}), _note(_Text("text")), _note("fine", {"n": 1})
+        _note("big", {"n": 2**53 + 1}),
+        _note(_Text("text")),
+        _note("half \ud800"),
+        _note("detail", {"s": "\udfff"}),
+        _note("fine", {"n": 1}),
     )
     assert isinstance(held, NextTurnMessages)
     route_queued(held._runtime, notices.append, "input hooks", held)
     assert [record.content for record in held.peek()] == ["fine"]
     assert notices == [
-        "input hooks: 2 next-turn message(s) dropped (a durable store cannot "
+        "input hooks: 4 next-turn message(s) dropped (a durable store cannot "
         "keep them exactly)"
     ]
 
@@ -707,20 +712,30 @@ def test_content_that_is_no_plain_string_is_refused_before_it_is_built() -> None
 class _Renderer:
     """A renderer whose setup (its signature) fails before it runs."""
 
+    error: type[BaseException] = RuntimeError
+
     def __call__(self, data: object) -> str:
         return "never"
 
     @property
     def __signature__(self) -> object:
-        raise RuntimeError("renderer setup")
+        raise self.error("renderer setup")
 
 
-def test_a_renderer_failing_shows_the_content_and_the_rest() -> None:
+@pytest.mark.parametrize("error", [RuntimeError, asyncio.CancelledError, GeneratorExit])
+def test_a_renderer_failing_in_its_setup_renders_its_error_line(
+    monkeypatch, error
+) -> None:
+    """The notice and the editor draw through ``render_extension_message``:
+    a renderer whose signature raises renders the error line, as one whose
+    call raises does, and the notices after it are shown."""
     from pipy_harness.ordinary_messages import NextTurnMessages, route_queued
 
+    monkeypatch.setattr(_Renderer, "error", error)
     held, notices = _route(_note("first", display=True), _note("second", display=True))
     assert isinstance(held, NextTurnMessages)
     renderers: dict[str, object] = {"note": SimpleNamespace(renderer=_Renderer())}
     held._runtime.message_renderers = renderers  # type: ignore[misc,assignment]
     route_queued(held._runtime, notices.append, "command", held)
-    assert notices == ["note:\nfirst", "note:\nsecond"]
+    assert len(notices) == 2
+    assert all(notice.startswith("note:\nrender error") for notice in notices)
