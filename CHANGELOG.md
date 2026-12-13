@@ -313,7 +313,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   line mode as in the ordinary session: steers, then follow-ups, then
   prompts, each in the order sent; a steer or follow-up through the
   product's steer and follow-up admission (idle, it starts a run), a prompt
-  as a run of its own once the conversation is idle. A custom message is
+  as a run of its own once the conversation is idle (a follow-up waits
+  while a steer is queued; a prompt meets the `input` hooks and its
+  `@path` references as a typed one does). A custom message is
   stored as a `pipy.custom-message` record that is its run's input (JSON
   and RPC events show it as the run's user message, RPC `get_entries` as a
   `custom_message` entry); each input commits on its own, so one committed

@@ -572,7 +572,8 @@ class DurableRpcServer:
         elif self._extension_command(cid, command, message):
             return
         elif (admitted := self._expanded(cid, command, message)) is None:
-            return
+            # What an ``input`` hook that handled it queued (DE44zg).
+            self._call(self._admit_held)
         else:
             self._dispatch_input(cid, command, fields, admitted, images)
 
@@ -638,18 +639,26 @@ class DurableRpcServer:
             return
         try:
             await self._view()
-            async with gate:
-                if self._events.refused:
-                    return
-                active = self._active
-                running = active is not None and not active.done()
-                admitted = await product.admit_held_inputs()
+        except DurableProductError:
+            return
+        async with gate:
+            if self._events.refused:
+                return
+            active = self._active
+            running = active is not None and not active.done()
+            admitted = await self._held_admitted(product)
+        if admitted and (not running or not self._product_resuming):
+            self._drive_after_compactions()
+
+    async def _held_admitted(self, product: DurableProductSession) -> bool:
+        """Whether ``admit_held_inputs`` admitted any; a refusal is one
+        notice."""
+        try:
+            return bool(await product.admit_held_inputs())
         except DurableProductError as error:
             if not self._closing:
                 self._notice(f"queued extension input refused ({error.code})")
-            return
-        if admitted and (not running or not self._product_resuming):
-            self._drive_after_compactions()
+            return False
 
     def _images(
         self, cid: Any, command: str, value: object
@@ -957,6 +966,9 @@ class DurableRpcServer:
                     if not running or error.code != "idle":
                         raise
                 else:
+                    # What its hooks queued joins its run from the start
+                    # (DE44zg: a hook's steer reaches its first boundary).
+                    await self._held_admitted(product)
                     disposition = (
                         "queued" if receipt.generation_task_id is None else "started"
                     )

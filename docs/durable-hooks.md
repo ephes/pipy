@@ -685,7 +685,8 @@ executes, and every `send_user_message` prompt. Code:
 | Part | Durable route | Kept by |
 | --- | --- | --- |
 | the message | waits on the route as an input from where the route takes the outboxes (as DE44zf), in the order the ordinary queue takes it: steers, then follow-ups, then prompts, each in the order sent (the ordinary drain delivers the prompts before the custom messages) | memory, as the ordinary queue's extension inputs |
-| admission | after the code that sent it (a command, a prompt's `input` and `before_agent_start` hooks) and after each run: a steer or follow-up through the product's steer and follow-up admission (idle, it starts a run, as the ordinary `take_next` takes one; busy, it waits in the inbox for the run's boundary), a prompt as a run of its own once the conversation is idle | the admission's commit, one per input |
+| admission | after the code that sent it (a command, a prompt's `input` and `before_agent_start` hooks, also hooks that handled their prompt; a prompt's own hook inputs with the prompt, before its run starts) and after each run: a steer or follow-up through the product's steer and follow-up admission (idle, it starts a run, as the ordinary `take_next` takes one; busy, it waits in the inbox for the run's boundary; a follow-up waits while a steer is queued), a prompt as a run of its own once the conversation is idle | the admission's commit, one per input |
+| prompt text | a `send_user_message` prompt meets the route's `input` hooks and then its `@path` and `@image:` references once, when it is admitted, as the ordinary loop treats a taken extension prompt (a hook may change it or handle it: nothing is sent, what the hook queued runs); a custom message meets no hook, as Pi's | — |
 | request | a custom message is placed as a `pipy.custom-message` record that is its run's input (`data.input`: `steer`, `followUp`, `prompt`), whose model is the ordinary `convertToLlm` user message; a prompt as `pi.user`; next-turn messages follow a run's starting input, as DE44zf | the store |
 | display | a displayed custom message is shown when the route takes it, as DE44zf shows one (also in the editor, on its notice line) | the record's data |
 | events | the record is its run's user message: JSON and RPC events, the completed view and the editor show it as the user message the ordinary loop accepts for the steering, follow-up or prompt | — |
@@ -711,9 +712,9 @@ outgoing session holds (the ordinary `clear_extension_inputs`).
   it); Pi steers it into a streaming run and otherwise appends it to the
   agent's context. Neither is a run's input here, the two disagree, and a
   durable append beside an open tool round is not proven safe.
-- A message no store keeps exactly, as DE44zf (`…: N custom message(s)` or
-  `N queued prompt(s) dropped (a durable store cannot keep them
-  exactly)`).
+- A custom message no store keeps exactly, as DE44zf (`…: N custom
+  message(s) dropped (a durable store cannot keep them exactly)`). A prompt
+  is stored as a typed one (an unpaired surrogate included).
 
 **Differences, documented.**
 
@@ -724,6 +725,9 @@ outgoing session holds (the ordinary `clear_extension_inputs`).
 - A follow-up or a steer that joins a run at its final boundary starts the
   successor run Pi's durable boundary starts; the ordinary loop continues
   the same run (the requests are the same).
+- A steer or follow-up custom message that starts a run while the
+  conversation is idle meets no `input` hook (Pi's custom messages never
+  do); the ordinary loop runs its hooks on any input it takes while idle.
 - The editor draws a custom input as its run's user message (its content)
   and shows a displayed one on the notice line when it is taken; the
   ordinary terminal draws the message with its renderer.

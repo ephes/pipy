@@ -324,6 +324,9 @@ class HeldInput(Protocol):
     @property
     def mode(self) -> str: ...
 
+    @property
+    def provider_text(self) -> str | None: ...
+
 
 class HeldInputs(NextTurnSource, Protocol):
     """A route's ``NextTurnSource`` that also holds inputs (DE44zg):
@@ -334,6 +337,8 @@ class HeldInputs(NextTurnSource, Protocol):
     def inputs(self) -> tuple[HeldInput, ...]: ...
 
     def taken_input(self, item: HeldInput) -> None: ...
+
+    def prepared(self, item: HeldInput) -> HeldInput | None: ...
 
     def bind(self, executing: Callable[[], bool]) -> None: ...
 
@@ -2737,14 +2742,27 @@ class DurableProductSession:
             item = waiting[0]
             self._mutation_gate()
             prompt = item.mode == "prompt"
+            if (prompt and self._executing()) or (
+                # Steers go first: a follow-up waits while one is queued
+                # (a final boundary would take one of each).
+                item.mode == "followUp"
+                and any(mode == "steer" for _, mode, _ in await self.queued())
+            ):
+                break
+            # A prompt meets the route's ``input`` hooks and references once.
+            ready = held.prepared(item)
+            if ready is None:
+                held.taken_input(item)
+                continue
             try:
                 admission = await self._submit(
                     InputDraft(
                         "input",
                         request_key(item.key),
-                        item.message,
+                        ready.message,
                         item.entry,
                         when_busy="reject" if prompt else item.mode,
+                        provider_text=ready.provider_text,
                     )
                 )
             except DurableProductError as error:

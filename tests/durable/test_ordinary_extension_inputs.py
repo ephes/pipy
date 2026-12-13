@@ -48,6 +48,7 @@ from pipy_harness import sdk
 from pipy_harness.native.extension_types import QueuedCustomMessage, QueuedUserMessage
 
 QUEUE = r"""
+from pipy_harness.extensions import InputHandled, InputTransform
 def activate(api):
     def queue(ctx, args):
         api.send_user_message("Prompted: " + args)
@@ -79,6 +80,19 @@ def activate(api):
              "display": False},
             {"deliverAs": "steer"},
         )
+    def many(ctx, args):
+        for n in (1, 2, 3):
+            api.send_message(
+                {"customType": "note", "content": f"S{n}", "display": False},
+                {"deliverAs": "steer"},
+            )
+        api.send_message(
+            {"customType": "note", "content": "F1", "display": False},
+            {"deliverAs": "followUp"},
+        )
+    def hooked(ctx, args):
+        api.send_user_message("rewrite " + args)
+        api.send_user_message("swallow " + args)
     def on_input(event, ctx):
         if event.text.startswith("steer "):
             api.send_message(
@@ -86,7 +100,18 @@ def activate(api):
                  "display": False},
                 {"deliverAs": "steer"},
             )
+        if event.text.startswith("rewrite "):
+            return InputTransform(text="Rewritten: " + event.text[8:])
+        if event.text.startswith("swallow "):
+            api.send_message(
+                {"customType": "note", "content": "Instead: " + event.text[8:],
+                 "display": False},
+                {"deliverAs": "steer"},
+            )
+            return InputHandled()
     api.on("input", on_input)
+    api.register_command("many", "Queue three steers and a follow-up", many)
+    api.register_command("hooked", "Queue prompts the input hook meets", hooked)
     api.register_command("queue", "Queue inputs", queue)
     api.register_command("trigger", "Start a turn", trigger)
     api.register_command("loose", "Send a message without a routing", loose)
@@ -232,6 +257,31 @@ def test_a_commands_context_sends_a_message_as_the_api_does(root, monkeypatch, f
     assert [turns(body) for body in bodies(wire)] == [[("user", "Context steer: w")]]
 
 
+def test_the_steers_go_before_a_follow_up(root, monkeypatch):
+    """``take_next`` takes every steer before a follow-up: the follow-up
+    waits while a steer is queued (a final boundary would take one of
+    each; review round 1)."""
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "--no-mcp", "/many x")
+    assert code == 0, streams.stderr
+    users = [text for role, text in turns(bodies(wire)[-1]) if role == "user"]
+    assert users == ["S1", "S2", "S3", "F1"]
+
+
+@pipe_flags
+def test_a_queued_prompt_meets_the_input_hooks(root, monkeypatch, flags):
+    """As the ordinary loop takes an extension prompt (review round 1): a
+    hook's text is sent, a handled prompt sends nothing and what its hook
+    queued runs."""
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "--no-mcp", *flags, "/hooked y")
+    assert code == 0, streams.stderr
+    sent = [text for role, text in turns(bodies(wire)[-1]) if role == "user"]
+    assert sent == ["Rewritten: y", "Instead: y"]
+
+
 def test_a_message_without_a_routing_is_dropped_by_name(root, monkeypatch):
     monkeypatch.setenv(ENV, "1")
     wire = use_wire(root, monkeypatch, calls=())
@@ -356,6 +406,18 @@ def test_the_line_mode_runs_a_commands_inputs(root, monkeypatch, flags):
     ]
 
 
+def test_the_line_mode_runs_what_a_handling_input_hook_queued(root, monkeypatch):
+    """A typed prompt an ``input`` hook handles sends nothing; what the hook
+    queued runs at once (review round 1), not at an unrelated later
+    action."""
+    monkeypatch.setenv(ENV, "1")
+    _no_editor(monkeypatch)
+    wire = use_wire(root, monkeypatch, calls=())
+    code, shown = _lines(monkeypatch, root, "swallow w\n")
+    assert code == 0, shown
+    assert [turns(body) for body in bodies(wire)] == [[("user", "Instead: w")]]
+
+
 # -- RPC ---------------------------------------------------------------------------
 
 
@@ -400,6 +462,45 @@ def test_rpc_runs_a_commands_inputs_and_lists_custom_message_entries(root, monke
         ("user", "Prompted: x"),
         ("assistant", "done"),
     ]
+
+
+def test_rpc_admits_a_prompts_hook_inputs_with_the_prompt(root, monkeypatch):
+    """A prompt's hook steer is admitted with the prompt, before its run
+    starts (review round 1): the later admission point admits nothing
+    here."""
+    from test_ordinary_extension_events import _rpc
+    from test_ordinary_rpc import ask, ends
+
+    from pipy_harness.durable_rpc import DurableRpcServer
+
+    async def later(_self):
+        return None
+
+    monkeypatch.setattr(DurableRpcServer, "_admit_held", later)
+    rpc, wire = _rpc(root, monkeypatch)
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "steer me"})["success"]
+        rpc.until(ends(2))
+    finally:
+        assert rpc.close() == 0
+    assert [turns(body) for body in bodies(wire)] == [
+        [("user", "steer me")],
+        [("user", "steer me"), ("assistant", "done"), ("user", "Hooked: me")],
+    ]
+
+
+def test_rpc_runs_what_a_handling_input_hook_queued(root, monkeypatch):
+    from test_ordinary_extension_events import _rpc
+    from test_ordinary_rpc import ask, ends
+
+    rpc, wire = _rpc(root, monkeypatch)
+    try:
+        answer = ask(rpc, {"id": "p", "type": "prompt", "message": "swallow z"})
+        assert answer["success"], answer
+        rpc.until(ends(1))
+    finally:
+        assert rpc.close() == 0
+    assert [turns(body) for body in bodies(wire)] == [[("user", "Instead: z")]]
 
 
 def test_rpc_writes_an_unpaired_surrogate_and_keeps_serving(root, monkeypatch):
@@ -512,12 +613,74 @@ def test_an_input_is_forgotten_only_once_admitted() -> None:
     assert first.key != second.key and second.key == held.inputs()[0].key
 
 
-def test_a_prompt_with_text_no_store_keeps_is_dropped_by_name() -> None:
+def test_a_prompt_with_an_unpaired_surrogate_is_held_as_a_typed_one_is() -> None:
+    """A store keeps a typed prompt's lone surrogate and the JSON lines
+    write it (review round 1): a queued one is no different."""
     held, notices = _routed(QueuedUserMessage("half \ud800", {}))
-    assert held.inputs() == ()
-    assert notices == [
-        "command: 1 queued prompt(s) dropped (a durable store cannot keep them exactly)"
-    ]
+    assert [i.message.content.value for i in held.inputs()] == ["half \ud800"]
+    assert notices == []
+
+
+def test_a_prompt_is_prepared_once() -> None:
+    """The route's ``input`` hooks meet a queued prompt once, also when it
+    waits for the idle conversation and is admitted later."""
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import AgentUserMessage
+
+    held, _notices = _routed(QueuedUserMessage("p", {}))
+    calls: list[str] = []
+
+    def prepare(text: str):
+        calls.append(text)
+        return AgentUserMessage(ProductContent(text.upper())), "provider"
+
+    held.prepare = prepare
+    (item,) = held.inputs()
+    first, again = held.prepared(item), held.prepared(item)
+    assert first is again and calls == ["p"]
+    assert first is not None and first.message.content.value == "P"
+    assert (first.key, first.provider_text) == (item.key, "provider")
+
+
+def test_concurrent_drains_keep_the_order_the_prompts_were_queued_in() -> None:
+    """A drain that finds another taking leaves its messages to it, so a
+    prompt popped later is never numbered first (review round 1)."""
+    import threading
+
+    from pipy_harness.ordinary_messages import NextTurnMessages, route_queued
+
+    finished: list[bool] = []
+
+    class Outbox(list):
+        fired = False
+
+        def pop(self, *args):
+            item = super().pop(*args)
+            if not self.fired:
+                # Another command's drain runs between this pop and its
+                # number.
+                self.fired = True
+                other = threading.Thread(
+                    target=route_queued, args=(runtime, notices.append, "b", held)
+                )
+                other.start()
+                other.join(5)
+                finished.append(not other.is_alive())
+            return item
+
+    runtime = SimpleNamespace(
+        outbox=Outbox(
+            [QueuedUserMessage("first", {}), QueuedUserMessage("second", {})]
+        ),
+        custom_outbox=[],
+        message_renderers={},
+    )
+    notices: list[str] = []
+    held = NextTurnMessages(runtime, notices.append)  # type: ignore[arg-type]
+    route_queued(runtime, notices.append, "a", held)  # type: ignore[arg-type]
+    assert finished == [True]
+    assert [i.message.content.value for i in held.inputs()] == ["first", "second"]
+    assert notices == []
 
 
 def test_an_unpaired_surrogate_is_written_as_json_stringify_writes_it() -> None:

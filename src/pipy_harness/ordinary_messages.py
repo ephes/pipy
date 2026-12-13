@@ -69,13 +69,22 @@ _PRIORITY = {"steer": 0, "followUp": 1, "prompt": 2}
 class HeldInput:
     """One input a route holds until it is admitted (DE44zg): its request
     key, its user message, the entry it is placed under (``None``:
-    ``pi.user``), its mode and its custom message (``None`` for a prompt)."""
+    ``pi.user``), its mode, its custom message (``None`` for a prompt) and,
+    for a prompt its route prepared, the provider text of its ``@path``
+    references."""
 
     key: str
     message: AgentUserMessage
     entry: dict[str, Any] | None
     mode: str
     record: CustomMessageRecord | None = None
+    provider_text: str | None = None
+
+
+# What a route makes of a queued prompt's text, as the ordinary loop treats
+# a taken extension prompt: its ``input`` hooks and its references; ``None``
+# when a hook handled it.
+PreparePrompt = Callable[[str], tuple[AgentUserMessage, str | None] | None]
 
 
 def routing(message: object, executing: bool = False) -> str | None:
@@ -173,12 +182,21 @@ class NextTurnMessages:
         self._unsettled: set[int] = set()
         self._held: list[tuple[int, CustomMessageRecord]] = []
         self._inputs: list[tuple[int, HeldInput]] = []
+        # The prompts prepared once (their hooks ran), by request key.
+        self._prepared: dict[str, HeldInput | None] = {}
+        # One drain takes the outboxes at a time; a drain that finds one
+        # running leaves its messages to it (``take``).
+        self._draining = False
+        self._again = False
+        self._drain_flag = threading.Lock()
         # Whether a run executes (the ordinary ``in_agent_turn``), bound by
         # the product session (DE44zg); none before it opens.
         self._executing: Callable[[], bool] = _idle
         # Show a displayed message on the notice line when it is taken; the
         # editor draws its committed record instead.
         self.notice = True
+        # The route's preparation of a queued prompt; none: as it is.
+        self.prepare: PreparePrompt | None = None
 
     def bind(self, executing: Callable[[], bool]) -> None:
         """Read whether a run executes from ``executing`` from now on."""
@@ -193,15 +211,35 @@ class NextTurnMessages:
 
     def take(self, *outboxes: list[Any]) -> tuple[int, list[tuple[int, object]]]:
         """Everything waiting in ``outboxes``, one after the other, numbered
-        in order, and the epoch to settle it in."""
+        in order as it is popped, and the epoch to settle it in. A drain
+        that finds another taking takes nothing and leaves its messages to
+        that one, which takes once more: a finalizer the popping runs may
+        wait for that drain, and numbering outside the lock could put a
+        later prompt ahead of an earlier one."""
+        with self._drain_flag:
+            if self._draining:
+                self._again = True
+                return self._epoch, []
+            self._draining = True
         taken: list[tuple[int, object]] = []
-        with self._lock:
-            for outbox in outboxes:
-                while outbox:
-                    taken.append((self._next, outbox.pop(0)))
-                    self._unsettled.add(self._next)
-                    self._next += 1
-            return self._epoch, taken
+        try:
+            while True:
+                with self._lock:
+                    epoch = self._epoch
+                    for outbox in outboxes:
+                        while outbox:
+                            taken.append((self._next, outbox.pop(0)))
+                            self._unsettled.add(self._next)
+                            self._next += 1
+                with self._drain_flag:
+                    if not self._again:
+                        self._draining = False
+                        return epoch, taken
+                    self._again = False
+        except BaseException:
+            with self._drain_flag:
+                self._draining = self._again = False
+            raise
 
     def settle(
         self,
@@ -254,6 +292,27 @@ class NextTurnMessages:
         transition already cleared is no error."""
         with self._lock:
             self._inputs = [held for held in self._inputs if held[1] is not item]
+            self._prepared.pop(item.key, None)
+
+    def prepared(self, item: HeldInput) -> HeldInput | None:
+        """``item`` as the route prepares a prompt (``prepare``: its
+        ``input`` hooks, its references), once: a prompt that waits for the
+        idle conversation keeps what its hooks made of it. ``None``: a hook
+        handled it."""
+        prepare = self.prepare
+        if item.mode != "prompt" or prepare is None:
+            return item
+        with self._lock:
+            if item.key in self._prepared:
+                return self._prepared[item.key]
+        made = prepare(item.message.content.value)
+        ready = (
+            None
+            if made is None
+            else HeldInput(item.key, made[0], None, "prompt", None, made[1])
+        )
+        with self._lock:
+            return self._prepared.setdefault(item.key, ready)
 
     def clear(self) -> None:
         """Forget every held message and input: another session replaces
@@ -262,6 +321,7 @@ class NextTurnMessages:
         with self._lock:
             self._held.clear()
             self._inputs.clear()
+            self._prepared.clear()
             self._unsettled.clear()
             self._epoch += 1
 
@@ -301,20 +361,16 @@ def durable(held: CustomMessageRecord) -> bool:
 _UNSTORABLE = {
     "nextTurn": "next-turn message(s)",
     "custom": "custom message(s)",
-    "prompt": "queued prompt(s)",
 }
 
 
 def _prompt(message: QueuedUserMessage) -> HeldInput | str:
     """A ``send_user_message`` prompt's input (``enqueue_extension_prompt``),
-    else why it is dropped."""
+    else why it is dropped. Its text is stored as a typed prompt's (an
+    unpaired surrogate included)."""
     content = message.content
     if type(content) is not str or not content.strip():
         return "dropped"
-    try:
-        content.encode("utf-8")
-    except UnicodeEncodeError:
-        return "unstorable:prompt"
     from pipy_harness.native.agent.content import ProductContent
 
     return HeldInput(
@@ -414,18 +470,13 @@ def route_queued(
     and the outboxes are shared, so a message cannot be attributed. A
     message is released (its finalizer is extension code and may wait for
     another command's drop) and shown only after the lock."""
-    # The prompts are taken before the lock (their outbox may run extension
-    # code, which may wait for another drain), the custom messages under it
-    # with plain ``pop`` calls (DE44zf).
-    prompts = _popped(runtime.outbox)
     if held is None:
-        taken = len(prompts) + len(_popped(runtime.custom_outbox))
+        taken = len(_popped(runtime.outbox)) + len(_popped(runtime.custom_outbox))
         counts = {"dropped": taken} if taken else {}
     else:
-        shown, counts = _settle_all(held, prompts, runtime.custom_outbox)
+        shown, counts = _settle_all(held, runtime.outbox, runtime.custom_outbox)
         for converted in shown:
             held.show(converted, drawn=converted.input is None)
-    del prompts
     _notify_dropped(notify, after, counts)
 
 

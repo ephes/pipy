@@ -471,7 +471,8 @@ def test_the_terminal_runs_typed_commands_and_input_hooks(tmp_path):
     durable_tui._dispatch(session, "swap")
     assert hooks.ran == ["/hello there", "/broken", "input drop", "input swap"]
     assert session.notices == ["pipy: extension command /broken failed (RuntimeError)"]
-    assert [work() for work in session.sent] == ["held", "held", "swapped"]
+    # A handled line runs what its hook queued (DE44zg review round 1).
+    assert [work() for work in session.sent] == ["held", "held", "held", "swapped"]
 
 
 def test_a_resource_of_the_same_name_comes_before_an_extension_command():

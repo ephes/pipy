@@ -74,7 +74,10 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from pipy_harness.native.agent.loop_policy import AgentToolResultTransform
-    from pipy_harness.native.agent.messages import AgentToolResultMessage
+    from pipy_harness.native.agent.messages import (
+        AgentToolResultMessage,
+        AgentUserMessage,
+    )
     from pipy_harness.native.durable.hooks import ToolHookCall
     from pipy_harness.native.durable.registry import Extension
     from pipy_harness.native.extensions.contracts import _ExtensionRuntime
@@ -129,7 +132,32 @@ class OrdinaryHooks:
         from pipy_harness.ordinary_messages import NextTurnMessages
 
         self.messages = NextTurnMessages(self.runtime, self.context.notify)
+        self.messages.prepare = self._prepare_prompt
         self.events = OrdinaryEvents(self.runtime, self.context, self.messages)
+
+    def _prepare_prompt(self, text: str) -> tuple[AgentUserMessage, str | None] | None:
+        """A queued extension prompt as the ordinary loop takes one (DE44zg,
+        ``CodingAcceptedInputPreparer``): its ``input`` hooks, then the
+        ``@path`` and ``@image:`` references of their text (their lines on
+        the notice line). The message and the provider text of its
+        excerpts; ``None`` when a hook handled it or left no text."""
+        from pathlib import Path
+
+        from pipy_harness.native.agent.content import ProductContent
+        from pipy_harness.native.agent.messages import AgentUserMessage
+        from pipy_harness.product_durable import resolve_references
+
+        hooked = self.input(text)
+        if hooked is None:
+            return None
+        admitted = resolve_references(
+            hooked, Path(self.context.cwd), self.context.notify
+        )
+        try:
+            message = AgentUserMessage(ProductContent(admitted.text), admitted.images)
+        except (TypeError, ValueError):
+            return None
+        return message, admitted.provider_text
 
     # -- tool hooks (registry extension) ------------------------------------
 

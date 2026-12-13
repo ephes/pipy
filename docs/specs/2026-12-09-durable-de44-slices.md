@@ -5609,8 +5609,13 @@ keeps serving; the held inputs keep the ordinary order, a `triggerTurn`
 message during a run is dropped by name, a transition forgets the inputs,
 an input is forgotten only once admitted (each keeps one request key), a
 prompt a store cannot keep is dropped by name, and the JSON line writer
-escapes a surrogate. All fail on the base commit. Worker decisions
-(DE44zg):
+escapes a surrogate; review round 1 added: three steers go before a
+follow-up, a queued prompt meets the `input` hooks (changed, handled with
+a steer queued instead) on SQLite and Memory, line mode and RPC run what
+a handling hook queued, RPC admits a prompt's hook steer with the prompt,
+a prompt with a lone surrogate is held, a prompt is prepared once, and
+concurrent drains keep the prompts' order. All fail on the base commit
+(the round-1 tests on the round-0 commit). Worker decisions (DE44zg):
 
 - *A custom input is a run's input entry.* Pi's durable `InputEntry`
   (`appendInput` under an application kind) places it: the record of
@@ -5640,13 +5645,22 @@ escapes a surrogate. All fail on the base commit. Worker decisions
   each run the route drives. A steer or follow-up goes through the
   product's steer and follow-up admission (`when_busy`): busy, it waits in
   the inbox for the run's boundary; idle, it starts a run, as the ordinary
-  `take_next` makes one of it. A prompt (`send_user_message`, a
+  `take_next` makes one of it; a follow-up waits while a steer is queued
+  in the inbox (a final boundary takes one of each, `take_next` every
+  steer first). A prompt (`send_user_message`, a
   `triggerTurn` message) is admitted only while the conversation is idle
   (`when_busy="reject"`; busy, it and the inputs after it wait for the next
   point), as the ordinary loop runs an extension prompt after the active
   run. A `triggerTurn` message is a prompt only when no run executes when
   it is taken (the ordinary `in_agent_turn`; the product binds
   `_resume_executing` to the route's held messages).
+- *A prompt's text.* A `send_user_message` prompt meets the route's
+  `input` hooks and then its `@path` and `@image:` references
+  (`OrdinaryHooks._prepare_prompt`, `resolve_references`) once, when it is
+  first admitted (`NextTurnMessages.prepared` keeps the result while it
+  waits for the idle conversation), as the ordinary loop's
+  `CodingAcceptedInputPreparer` treats a taken extension prompt. A custom
+  message meets no hook (Pi's never does; its record is the request).
 - *Crash rule.* Each input commits on its own, under a request key it
   keeps until it is forgotten: a committed input is in the store, sent by
   a recovery and every reopen, never admitted again (a repeated admission
@@ -5692,6 +5706,22 @@ escapes a surrogate. All fail on the base commit. Worker decisions
   3. DE44zf limit 3 holds for the input records too: a fork or clone
      copies one as a user message row of the child, a reverse export
      refuses `unrepresentable`.
+
+*Review.* Round 1 (`gpt-6.2-sol`, high, baseline the integration commit):
+ISSUES, 5 Critical and 2 Warning findings, all accepted and fixed with
+tests: a follow-up overtook queued steers at a final boundary (it now
+waits while a steer is queued); a queued prompt skipped the `input` hooks
+and references (now prepared once by the route); RPC and the terminal did
+not run what an `input` hook that handled its prompt queued (now admitted
+there too); RPC admitted a prompt's hook steer in a separate loop call
+after the run could pass its first boundary (now with the prompt, under
+the same gate); concurrent RPC drains could number a later prompt first
+(a drain that finds another taking now leaves its messages to that one,
+which numbers them under the lock as it pops them); a prompt with a lone
+surrogate was dropped although a store keeps a typed one (now held).
+Also fixed on the way: an RPC transition right after a command's answer
+could refuse `busy` while the answered command thread ended (the busy
+check joins a thread whose command ran).
 
 *DE44h blockers after DE44zg:*
 

@@ -951,6 +951,8 @@ class DurableTerminalSession:
             # changed is resolved again (``_dispatch_resource_command``).
             hooked = hooks.input(text)
             if hooked is None:
+                # What the handling hook queued runs (DE44zg).
+                self._run(self._held_turn)
                 return
             if hooked != text:
                 found = None if resolve is None else resolve(hooked.strip())
@@ -985,6 +987,8 @@ class DurableTerminalSession:
             # sent; one that handles it sends nothing.
             handled = hooks.input(text)
             if handled is None:
+                # What the handling hook queued runs (DE44zg).
+                self._run(self._held_turn)
                 return
             text = handled
         # A resource's expansion is sent as it is (the ordinary resource
