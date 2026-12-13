@@ -1252,6 +1252,18 @@ The DE45c receipt marks the six cells complete and names the new test; the
 P10, P17, P18, P27, P31 and P32 rows name the module as evidence, and the
 DE45d P27 deferred item is now a check.
 
+Review (`gpt-6.2-sol` high, Codex). Round 1 (from `91bf25ca`): 2 Warnings
+and 1 Suggestion, all accepted. The writer took its baseline only after its
+own write-capable projection open, so a change made by that open passed
+the comparison; both projections now read the table digests before and
+after their open. The poll cut did not count cancels; every recovery now
+asserts none, and the new restart-limit case shows the one cancel of the
+original handle in a fresh process. The P31 check credits fork-with-input
+atomicity to the session case only. Round 2 (repair delta): 1 Warning,
+accepted and repaired without another round (test evidence, no product
+behaviour): the killed owners now log any cancel, and the restart-limit
+recovery checks their exact effects first. No product code changed.
+
 ## DE45f — measure group commit and decide D1
 
 Use the pinned conc probe design in

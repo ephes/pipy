@@ -50,6 +50,8 @@ class Remote:
     async def poll(self, provider, request, handle, context):
         effect("poll", handle)
         die()
+    async def cancel(self, provider, handle, context):
+        effect("cancel", handle)
 
 class Stream:
     supports_tool_calls = True
@@ -210,6 +212,11 @@ def recover_two_deaths_at_limit(root, phase, cut):
     original handle once, with no poll and no request (DE45e2 also runs it
     in a fresh process)."""
     assert (phase, cut) == ("poll", "before")
+    # The killed owners started and polled the job once and cancelled nothing.
+    original = [
+        json.loads(line) for line in (root / "effects").read_text().splitlines()
+    ]
+    assert original == [["start"], ["poll", "job-47"]]
     wire, remote, clock = Wire(), Deferred(), Timers()
     task = definition(root, wire, retry=GenerationRetry(True, 1, 100), deferred=remote)
     session = Session(open_sqlite_storage(str(root / "cuts.sqlite"), mode="open"))
@@ -232,6 +239,7 @@ def recover_two_deaths_at_limit(root, phase, cut):
         assert remote.cancelled == ["job-47"]
         assert remote.polls == [] and remote.requests == 0 and not wire.calls
         return {
+            "original": original,
             "outcome": outcome,
             "wire_calls": len(wire.calls),
             "requests": remote.requests,

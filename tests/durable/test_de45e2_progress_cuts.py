@@ -204,6 +204,7 @@ def _claim_two_deaths(phase: str) -> Callable[[str, dict[str, Any]], None]:
 def _claim_cancel(variant: str, observed: dict[str, Any]) -> None:
     # At the restart limit the original handle is cancelled once, without
     # another poll or request.
+    assert observed["original"] == [["start"], ["poll", "job-47"]]
     assert observed["outcome"]["error"]["detail"]["reason"] == "restart_limit"
     assert observed["cancelled"] == ["job-47"]
     assert observed["polls"] == [] and observed["requests"] == 0
