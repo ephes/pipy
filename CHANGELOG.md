@@ -196,7 +196,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   branch first), a migrated store's tree as its reverse migration would
   write it; record times, compaction summaries, model and level changes
   and labels are not recorded by a durable store and not exported, and a
-  migrated store's JSONL export is refused by the export's own guard.
+  migrated store's JSONL export is refused (the migration's own rule:
+  no native file with its identity while the store holds it).
   `/share` uploads that page as a secret gist. `/reload` re-reads the
   settings, the editor's `keybindings.json` (now also read at the start),
   the resources and context files and the model list and sign-ins, and

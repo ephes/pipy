@@ -469,9 +469,9 @@ PIPY_DURABLE_DEFAULT=1 pipy
   thinking-level changes and labels; a `bash` record of RPC `bash` has no
   native form and is left out. The store's own files (the session file
   and its SQLite sidecars) are refused as a destination. A migrated
-  store's JSONL export is refused
-  by the export's own guard (a native file with the migrated session's ID
-  is not written while the store holds it); its HTML export works.
+  store's JSONL export is refused with the migration's line (no native
+  file with the migrated session's ID is written while the store holds
+  it); its HTML export works.
 - `/share` uploads that HTML page as a secret gist (`GITHUB_TOKEN` or
   `gh auth login`; Escape cancels in the editor) and prints the URLs.
 - `/import` shows why it is not available: an imported JSONL is a native

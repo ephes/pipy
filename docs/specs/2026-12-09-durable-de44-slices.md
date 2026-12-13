@@ -6982,8 +6982,10 @@ keeps the extensions and MCP servers by name.*
      autocomplete and image settings are not refreshed (it does not take
      them at the start either).
   7. Besides the session file, `/export` refuses the store's SQLite and
-     ownership sidecars (`-wal`, `-shm`, `-journal`, `.lock`, `-wal-shm`;
-     by name in any case and by file identity) with the ordinary line.
+     ownership sidecars (`-wal`, `-shm`, `-journal`, `.lock`, `-wal-shm`:
+     a name of one in the store's directory, normalized and case-folded,
+     existing or not, or an existing file that is one) with the ordinary
+     line.
 - *Limits (documented, not handled).*
   1. `/import` (above).
   2. A reload does not reload extensions and MCP servers (above,
@@ -6996,7 +6998,7 @@ keeps the extensions and MCP servers by name.*
   prompt (Memory: the ordinary refusal); nothing yet, a reopened store and
   the store's own path refused; a migrated store's page equal to the
   ordinary page of its reversed tree but for the new records' times, its
-  JSONL refused by the fence; a refused reverse export falling back to
+  JSONL refused on the store with the DE41 fence's line; a refused reverse export falling back to
   the projection; `/share` without a token and with one (the export's
   page, the ordinary file name and lines; Memory refused); `/import`
   named, nothing written; `/reload` on Memory and SQLite (a changed
@@ -7032,6 +7034,15 @@ keeps the extensions and MCP servers by name.*
   redaction can change (now refused on the store before the export, with
   the fence's line). Warning: the page kept the start that waited for the
   seed after the import was seeded (now only while unseeded).
+  Round 3: two findings, both accepted. Critical: a sidecar that does not
+  exist yet, named under another Unicode spelling of the store's
+  directory, passed the check and an HTML export could create the
+  store's `-journal` (now, simpler: the destination's directory compared
+  by file identity with the store's and its name normalized and
+  case-folded against the store's names, plus file identity for an
+  existing one; test fails without it). Warning: the release note, the
+  user doc and this test summary still credited the export's guard for
+  the migrated JSONL refusal (reworded).
 
 *DE44h blockers after DE44zN:*
 

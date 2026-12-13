@@ -3,10 +3,10 @@
   "phase": "task-definition-publication-idle-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "restart_policy_live": "d4c1c9c8de70255381a0608b214058670e4536de511533ac3af90a511e78339b"
+    "restart_policy_live": "78d1ac5fc4612073240b2dccc0648ab5b448aa3efd7b8e5e32e0e3227f6046b4"
   },
   "closure": {
-    "CHANGELOG.md": "412cf9c87105792cf498cbc4b16287c52181b1a8a364736702108fd5287ced9a",
+    "CHANGELOG.md": "cc6143852ce65b020999b54bcd5f779a4774bf34910821d0a4b34e57563ac619",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -931,7 +931,7 @@
     "src/pipy_harness/native/durable/generation_request.py": "3157fd59fc629a32ef65cbb8fcda7cec0cd9ae3a7d41b11fb66a992042e878eb",
     "src/pipy_harness/ordinary_loadout.py": "2dd3ef77bc2feaa06774754fa64a674c76dcea384814bb9facd3242ece0725cc",
     "src/pipy_harness/durable_tui_models.py": "57496a9dae9823d4267f5da7b9cfd714d791d4c224cc48efba4c87a2a05e6a4f",
-    "src/pipy_harness/durable_tui_transfer.py": "efce1d8b07cbd4c3ed0efb457f978f3cf4d0da2cf0e88dc6dffecdcba9e599ca"
+    "src/pipy_harness/durable_tui_transfer.py": "359a0ff59290dbecb88c5d1fa7aaa2cd90f1b51ce7fadc768f54fc4c735452fd"
   },
   "reference_sources": {
     "packages/durable/src/harness/agent.ts": "0f725e7f1d6ea98edf7f7f2f891b46e46491d87f7cc98aa0e129c473830da014",

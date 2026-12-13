@@ -426,6 +426,31 @@ def test_export_refuses_the_stores_sidecars(tmp_path, workspace, monkeypatch, wi
             assert b"pipy-session" not in target.read_bytes()
 
 
+def test_export_refuses_an_absent_sidecar_under_another_spelling(
+    tmp_path, workspace, monkeypatch, wire
+):
+    """Review round 3: the store's directory spelled with another Unicode
+    normalization (one directory on a normalization-insensitive file
+    system) and a sidecar that does not exist yet: still refused, and the
+    sidecar is not created."""
+    composed = tmp_path / "s\u00e9ssions"
+    monkeypatch.setenv("PIPY_NATIVE_SESSIONS_ROOT", str(composed))
+    code, _out, err = run_lines(monkeypatch, workspace, "prompt A\n")
+    assert code == 0, err
+    (store,) = [p for p in composed.rglob("*.sqlite") if p.name != "effects.sqlite"]
+    decomposed = Path(str(store).replace("s\u00e9ssions", "se\u0301ssions"))
+    if not decomposed.parent.exists() or not decomposed.parent.samefile(store.parent):
+        pytest.skip("the file system tells the two spellings apart")
+    journal = Path(f"{store}-journal")
+    assert not journal.exists()
+    code, _out, err = run_lines(
+        monkeypatch, workspace, f"/export {decomposed}-journal\n", "-c"
+    )
+    assert code == 0, err
+    assert "pipy: Export destination identifies the backing session." in err
+    assert not journal.exists()
+
+
 # -- /share and /import ----------------------------------------------------------------
 
 

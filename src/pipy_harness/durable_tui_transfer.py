@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import contextlib
 import sys
+import unicodedata
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -210,9 +211,11 @@ class Transfer:
     def _backing(self, output: Path) -> bool:
         """Whether ``output`` is the store or one of its SQLite and
         ownership sidecars (the ordinary export refuses the backing session
-        file itself; a store has more files to protect): by name, also in
-        another case (a case-insensitive file system names the same file),
-        and by file identity."""
+        file itself; a store has more files to protect): a name of one of
+        them in the store's directory (the directory by file identity, the
+        name compared normalized and case-folded, as a case- and
+        normalization-insensitive file system compares it, existing or
+        not), or an existing file that is one of them."""
         from pipy_harness.native.durable.ownership import (
             GUARD_SUFFIX,
             LOCK_SUFFIX,
@@ -222,13 +225,14 @@ class Transfer:
         store = self._session._binding.store
         if store is None:
             return False
-        named = str(output.resolve()).casefold()
-        for suffix in ("", LOCK_SUFFIX, GUARD_SUFFIX, *SIDECARS):
-            candidate = Path(f"{store}{suffix}")
-            if str(candidate.resolve()).casefold() == named:
-                return True
+        suffixes = ("", LOCK_SUFFIX, GUARD_SUFFIX, *SIDECARS)
+        if _folded(output.name) in {_folded(f"{store.name}{s}") for s in suffixes}:
             with contextlib.suppress(OSError):
-                if output.samefile(candidate):
+                if output.parent.samefile(store.parent):
+                    return True
+        for suffix in suffixes:
+            with contextlib.suppress(OSError):
+                if output.samefile(Path(f"{store}{suffix}")):
                     return True
         return False
 
@@ -344,6 +348,12 @@ class Transfer:
                 )
         self._notice(RELOADED)
         self._notice(RELOAD_KEPT)
+
+
+def _folded(name: str) -> str:
+    """``name`` as a case- and normalization-insensitive file system
+    compares it."""
+    return unicodedata.normalize("NFD", name).casefold()
 
 
 class Exported(NamedTuple):
