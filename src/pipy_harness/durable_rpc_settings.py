@@ -93,21 +93,83 @@ class CatalogModels:
             # ``--api-key`` authenticates the starting provider's models, as
             # in the ordinary model list (DE44m).
             key = getattr(self._args, "api_key", None)
+            runtime = None if self._bound is None else self._bound.host._runtime
+            # On the ordinary route the activated extensions' providers
+            # stand in place of the built-in rows of their names, as in the
+            # ordinary catalog (DE44zh).
             self._catalog = ProviderCatalogState(
                 env=dict(os.environ),
                 runtime_api_key=key,
                 runtime_api_key_provider=self._key_owner if key else None,
+                extension_providers=() if runtime is None else runtime.providers,
+                extension_unregistered_providers=(
+                    () if runtime is None else runtime.unregistered_providers
+                ),
             )
         return self._catalog
+
+    def _selectable(self, row: NativeModelSpec) -> bool:
+        """Whether the ordinary RPC lists ``row`` of configured auth
+        (``_rpc_selectable_models``, DE44zh): the ordinary construction
+        (``ModelRuntime.construct``: the row ``resolve_spec`` finds, an
+        extension provider's port from its factory) builds a tool-capable
+        port. The port is built and dropped, as the ordinary session builds
+        a detached candidate per listed row. Only on the ordinary route;
+        the explicit host lists by auth alone (DE43c5) and never an
+        extension provider's model."""
+        from pipy_harness.cli import _construction_options_for
+        from pipy_harness.native.repl_state import ModelRuntime, NativeModelSelection
+
+        if self._bound is None:
+            return row.provider_name.lower() not in self._hidden
+        try:
+            port = ModelRuntime(self._state()).construct(
+                NativeModelSelection(row.provider_name, row.model_id),
+                thinking_level=None,
+                options=_construction_options_for(self._settings),
+            )
+            return bool(getattr(port, "supports_tool_calls"))
+        except Exception:  # noqa: BLE001 - provider capability boundary, as the ordinary
+            return False
+
+    def _row(self, provider: str, model: str) -> NativeModelSpec | None:
+        """The catalog row of exactly ``provider``/``model`` (the ordinary
+        ``set_model`` compares the selection with the listed ones)."""
+        return next(
+            (
+                row
+                for row in self._state().get_all()
+                if (row.provider_name, row.model_id) == (provider, model)
+            ),
+            None,
+        )
 
     def profile(self, provider: str, model: str) -> DurableProviderProfile | None:
         from pipy_harness import durable_cli
         from pipy_harness.native.automation.durable_args import DurableCLIError
 
-        if self._bound is None and provider.lower() in self._hidden:
-            return None
+        if provider.lower() in self._hidden:
+            # A model of an extension's provider: only a listed one, as the
+            # ordinary ``set_model`` (DE44zh).
+            state, row = self._state(), self._row(provider, model)
+            if (
+                row is None
+                or not state.provider_configured(row.provider_name)
+                or not self._selectable(row)
+            ):
+                return None
         if self._args is not None and self._settings is not None:
-            return self._ordinary(provider, model)
+            found = self._ordinary(provider, model)
+            if (
+                found is not None
+                and found._selection[0].lower() in self._hidden
+                and found._selection[:2] != (provider, model)
+            ):
+                # The settings' defaults filled an empty provider or model
+                # with an extension's: the ordinary ``set_model`` compares
+                # the selection it was given (DE44zd review round 5).
+                return None
+            return found
         try:
             return durable_cli.build_profile(
                 replace(self._command, provider=provider, model=model)
@@ -141,7 +203,7 @@ class CatalogModels:
                     self._command.workspace.resolve(),
                     self._settings,
                     self._bound,
-                    switch=True,
+                    switched=provider.lower() in self._hidden,
                 )
             return headless_durable.headless_profile(
                 chosen, self._command.workspace.resolve(), self._settings
@@ -149,22 +211,36 @@ class CatalogModels:
         except DurableOrdinaryUnsupported:
             return None
 
-    def available(self) -> list[tuple[str, str]]:
-        from pipy_harness.native.scoped_models import filter_scoped_references
-
+    def listed(self) -> list[tuple[str, str]]:
+        """The models the ordinary RPC lists, in catalog order: those of
+        configured auth and, on the ordinary route, an extension provider's
+        selectable ones (:meth:`_selectable`)."""
         state = self._state()
         # ``--api-key`` counts for its provider alone (``provider_configured``,
         # Pi ``setRuntimeApiKey``): another provider's models get no key.
         rows = [
             s
             for s in state.get_all()
-            if state.provider_configured(s.provider_name)
-            and s.provider_name.lower() not in self._hidden
+            if state.provider_configured(s.provider_name) and self._selectable(s)
         ]
-        found = [
+        return [
             (spec.provider_name, spec.model_id)
             for spec in state.filter_account_models(rows)
         ]
+
+    def models(self, current: tuple[str, str]) -> list[tuple[str, str]]:
+        """``get_available_models`` (DE44zh): :meth:`listed`, and the
+        current model when it is no catalog row (a custom model id), as the
+        ordinary ``_rpc_selectable_models``."""
+        found = self.listed()
+        if current not in found and self._row(*current) is None:
+            found.append(current)
+        return found
+
+    def available(self) -> list[tuple[str, str]]:
+        from pipy_harness.native.scoped_models import filter_scoped_references
+
+        found = self.listed()
         patterns = [] if self._settings is None else self._settings.get_enabled_models()
         kept = set(filter_scoped_references([f"{p}/{m}" for p, m in found], patterns))
         self.scoped = bool(patterns) and bool(kept)

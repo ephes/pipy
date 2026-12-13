@@ -669,7 +669,9 @@ def test_the_terminal_expands_typed_resource_commands(tmp_path, workspace):
                 "T", (), {"add_notice": lambda _s, text: self.notices.append(text)}
             )()
 
-        _MCP = False  # the editor (DE44za: only line mode runs /mcp)
+        def _mcp(self, _text):
+            return False  # no built-in MCP here
+
         _own_line = durable_tui.DurableTerminalSession._own_line
         _command = durable_tui.DurableTerminalSession._command
         command_line = durable_tui.DurableTerminalSession.command_line

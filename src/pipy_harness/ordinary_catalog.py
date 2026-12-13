@@ -285,6 +285,24 @@ class OrdinaryCatalog:
             registered, selection.model_id if row is None else row.model_id
         )
 
+    def switched_model(self, provider: str, model: str) -> NativeModelSpec:
+        """The extension row RPC ``set_model`` switches to (DE44zh), its
+        selection proven listed: the row the ordinary construction finds
+        for ``provider``/``model`` (``resolve_spec``), bound to its factory
+        as :meth:`extension_model` binds one."""
+        from pipy_harness.native.catalog_state import ProviderCatalogState
+
+        runtime = self.host._runtime
+        registered = self._shown_providers().get(provider.lower())
+        if runtime is None or registered is None:
+            raise self.unlisted(provider)
+        row = ProviderCatalogState(
+            env=dict(os.environ),
+            extension_providers=runtime.providers,
+            extension_unregistered_providers=runtime.unregistered_providers,
+        ).find(provider, model)
+        return self._bind(registered, model if row is None else row.model_id)
+
     def _bind(self, registered: RegisteredProvider, model: str) -> NativeModelSpec:
         from pipy_harness.native.durable import extension_provider
 
