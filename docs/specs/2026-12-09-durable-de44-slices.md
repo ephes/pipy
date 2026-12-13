@@ -124,6 +124,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44zc | `before_agent_start` and `mcp_servers_change` on the ordinary durable routes with the ordinary meaning (the run's prompt a per-run system record the admission keeps; the registration changes where the ordinary session fires them), refused by name beside the built-in MCP; extension messages stay dropped; `generation.py`'s request context moved to `generation_context.py` | za, zb. Lifts DE44z limit 1 and DE44za item 2 (part of DE44h blocker item 1); DE44za limit 2 stays |
 | DE44zd | Extension providers on the ordinary durable routes (a checkpoint family rebuilt per attempt from the factory the route's catalog binds), the provider request and header hooks and the remaining `/mcp` forms, each with the ordinary meaning or refused by name | za, zb. Lifts DE44za limits 1 and 4; keeps DE44za item 3 and limit 5 with the obligations named (part of DE44h blocker item 1) |
 | DE44zf | Extension messages as durable records on the ordinary durable routes: a custom message record kind with the ordinary request conversion (user context), next-turn delivery placed by the admission of the next run, the message renderers on every route; the other routings keep the drop notice | za, zc. Narrows DE44za limit 2 and DE44zc limit 1 (part of DE44h blocker item 1) |
+| DE44ze | `before_provider_request` and `before_provider_headers` on the ordinary durable routes: the ordinary dispatch in the generation's prepare, its result the saved request, withheld tools out of nested eligibility, a `user_prompt` rewrite in every request of the run, the header hooks per HTTP request (the compaction summary request included), never stored | zc, zd. Resolves DE44zd item 2's obligations 1–4 (3 and 4 narrowed) and lifts DE44za item 3 (part of DE44h blocker item 1) |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -5276,7 +5277,7 @@ named obligations:
 - *Limit (documented, not handled):* DE44z limit 2 stays: both events
   refuse `extension_hooks` before any store write. DE44h blocker; owner:
   the DE44 slice after DE44zc's split of `generation.py` (obligations
-  1–4).
+  1–4). Resolved by DE44ze (below).
 
 *(3) `/mcp` in the editor, RPC and the SDK and its changing forms:
 refusal kept (decision, 2026-12-12).* Not started: the brief orders the
@@ -5550,3 +5551,137 @@ alone); the refusal is described as the strict UTF-8 outputs' constraint.
 2. Next-turn custom messages and their message renderers (DE44zf) are no
    longer blockers, nor is anything the lists after DE44zc and DE44zd name
    in item 2.
+
+**DE44ze — `before_provider_request` and `before_provider_headers` on
+the ordinary durable routes (2026-12-13).** Delivered. Under
+`PIPY_DURABLE_DEFAULT=1` print, JSON, RPC, the SDK, the terminal and line
+mode run both events with the ordinary meaning; DE44zd item 2's four
+obligations are resolved (3 and 4 narrowed, below). Code:
+`native/durable/generation_request.py` (new), `ordinary_hooks.py` (the
+`pipy.hooks` extension's `prepareRequest` and `providerHeaders` hooks),
+`generation.py`, `generation_agent.py`, `tool_execution.py`,
+`tool_nested.py`, `codemode_tool.py`, `compaction_task.py`, `hooks.py`
+(two native adapted names, not Pi's). Guide:
+[provider request and header hooks](../durable-hooks.md#provider-request-and-header-hooks-de44ze).
+
+- *Obligation 1, the seam: resolved.* `prepare` runs the ordinary
+  dispatch (`agent_request.prepare_provider_request`, the hooks in order,
+  the monotonic tool ceiling, `NativeProviderRequestHookContext`) between
+  `_with_system` and `prepare_provider_settings`, and the prepared commit
+  saves its result as the request snapshot. Each result is checked (same
+  provider, model and cwd; tools only withheld, with equal declarations;
+  only the accepted message changed and still a user message). A retry,
+  a resend after SIGKILL and recovery send the saved request, so a
+  committed request never runs the hooks again; a kill before the
+  prepared commit runs them again (Pi durable's uncommitted boundary).
+  The withheld names are stored in the same commit as the generation's
+  `pipy.generation.withheld` document (task scope, keyed by the request
+  identity). Decision: a document, not `hidden_tool_names`, because the
+  durable snapshot also hides the authority's tools the agent does not
+  offer (code-mode-only, hidden declarations), which stay callable by
+  tools; no checkpoint or codec change.
+- *Obligation 2, nested calls: resolved.* A tool task reads the withheld
+  names of its model-issued ancestor's request (read-only, in its first
+  commit); `ctx.tools`, the calls it may make and code mode's discovery
+  record (`ALL_TOOLS`, `tools.*`) leave them out, and a nested call to one
+  settles as a tool its caller may not call, as `agent/loop.py` leaves the
+  request's hidden tools out of nested eligibility.
+- *Obligation 3, the accepted message: resolved, narrowed.* The hooks
+  are shown the run's first input (its `pipy.run` entry, a retry run's
+  through its link) as stored, with its provider text as `user_prompt`;
+  a rewrite replaces it in that request only, in every request of the
+  run (steers and follow-ups included); the saved request keeps the
+  rewritten `user_prompt` (a provider may read it), the stored history
+  keeps the accepted text, and each request's seed takes the run's own
+  `user_prompt` again, so rewrites never accumulate. Narrowed: a run
+  without its own input in the context (a continue, a context a
+  compaction cut) takes the latest user message.
+- *Obligation 4, headers: resolved, narrowed.* The header hooks run once
+  per HTTP request through the request's `provider_header_callback`, on
+  every generation request and on the compaction summary request (only
+  when an installed extension has a `pi.compaction` `providerHeaders`
+  hook, so other compactions read nothing more); the canonical codec
+  refuses to store a callback, so nothing is stored. Narrowed: their
+  context has no session tree (the durable route has none, as DE44v's
+  hook contexts).
+- *Refusal kept.* A host that binds no agent refuses `extension_hooks`
+  by name before any store write; the ordinary routes always bind one
+  over the built-in prompt sections when either event has a hook (also
+  with `--no-tools`), so none is such a host today.
+- *Compared.* The ordinary loop (`loop_step`, `agent/loop.py` nested
+  eligibility, `ActiveInput`) is the meaning; Pi durable 1.5.0 (f9a26365)
+  runs `beforeProviderRequest` per request, stores nothing and leaves a
+  withheld tool callable, so storing is the ordinary meaning, not Pi
+  durable's.
+- *Tests* (`tests/durable/test_ordinary_provider_request_hooks.py`, all
+  failing on the base with the `extension_hooks` refusal): the hooks shape
+  every request of a tool round (Memory, SQLite) and its reopen; the
+  requests equal the ordinary SDK's (system prompt, user text, tools;
+  with a withheld tool the call is an error in both); a nested
+  `ctx.execute_tool` and a code mode script leave a withheld tool out; the
+  header hooks run per HTTP request (Memory, SQLite, reopened SQLite) and
+  the store holds none of their values; the compaction summary request
+  runs them (with and without tools); a SIGKILL after the prepared commit
+  and inside the send recovers without running the committed request's
+  hooks again, and two SDK reopens run nothing. Updated:
+  `test_ordinary_extension_hooks.py` (both events bind, also with
+  `--no-tools`), `test_ordinary_extension_catalog.py`,
+  `test_durable_migrate_cli.py` (`mcp_servers_change` beside the built-in
+  MCP as the refused example), `test_tui_trust.py` (an unlisted
+  extension-provider model as the refusal after trust).
+- *Limits (documented, not handled):* (1) the hooks' context has no UI
+  and no model runtime, the header hooks' no session tree; (2) messages
+  the hooks queue drop with the DE44v notice (DE44za limit 2); (3) a model
+  call to a withheld tool gets the durable `tool_unavailable` text, not
+  `Tool <name> not found` (DE25); (4) the accepted-message fallback of
+  obligation 3.
+
+*Review.* Round 1 (GPT-6.2 Sol, high): 1 Critical, 1 Warning, both
+accepted. (1) The saved request restored the seed's `user_prompt` after
+the hooks rewrote it, so an extension provider reading the field got the
+original text where the ordinary loop sends the rewrite; the saved request
+now keeps it and the prepare takes the run's own `user_prompt` for each
+later round's request. (2) The compaction summary's pre-check read the
+agent settings and every installed extension's `pi.compaction` handlers,
+so an unselected extension with handlers that are no mapping faulted the
+summary; it now filters the phase's registry snapshot only and skips such
+handlers, and `phase_hooks` selects and checks as before. Both regression
+tests fail on the round-1 commit.
+Round 2 (from round 1's recorded baseline): 1 Warning, accepted: the
+pre-check still looked a key up in any installed `Mapping`, so an
+unselected extension whose mapping raises on lookup faulted the summary;
+it now scans only the containers `select_hooks` accepts (`dict`,
+`MappingProxyType`) for an exact string key, running no extension code.
+The extended regression test fails on the round-1 repair commit.
+Round 3 (from round 2's recorded baseline): 1 Warning, accepted: the
+container check (`type(handlers) in (dict, MappingProxyType)`) compares
+with `==`, which a handler type's metaclass may define; it now tests
+identity. A Warning in round 3, so no fourth round (the rule asks for one
+only after an accepted Critical); the regression test (a metaclass that
+raises on comparison after registration) fails on the round-2 repair
+commit. Final verdict: no open finding after the repair; reviewer GPT-6.2
+Sol (high), three rounds.
+
+*DE44h blockers after DE44ze:*
+
+1. The unbound extension parts (DE44l limit 4): messages (DE44za limit 2,
+   DE44zc limit 1), `/mcp` in the editor, RPC and the SDK and its
+   changing forms (DE44zd item 3), RPC `set_model` to an extension
+   provider's model (DE44zd limit 1), and a tool with `prepare_loadout`
+   beside `tool_search` with tools to load or beside durable code mode, or
+   an SDK caller's own (DE44zb limits 1–3).
+2. `before_provider_request` and `before_provider_headers` (DE44ze) are
+   no longer blockers, nor is anything the list after DE44zc and DE44zd
+   names in item 2.
+
+*DE44h blockers after DE44zf and DE44ze:*
+
+1. The unbound extension parts (DE44l limit 4): messages other than
+   next-turn custom messages (DE44zf limits 1–2), `/mcp` in the editor,
+   RPC and the SDK and its changing forms (DE44zd item 3), RPC
+   `set_model` to an extension provider's model (DE44zd limit 1), and a
+   tool with `prepare_loadout` beside `tool_search` with tools to load or
+   beside durable code mode, or an SDK caller's own (DE44zb limits 1–3).
+2. Next-turn custom messages (DE44zf) and `before_provider_request` and
+   `before_provider_headers` (DE44ze) are no longer blockers, nor is
+   anything the lists after DE44zc and DE44zd name in item 2.

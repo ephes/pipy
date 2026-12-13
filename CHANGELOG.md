@@ -186,6 +186,20 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- `before_provider_request` and `before_provider_headers` hooks on the
+  ordinary durable routes (DE44ze): under `PIPY_DURABLE_DEFAULT=1` print,
+  JSON, RPC, the SDK, the terminal and line mode run the request hooks
+  once per provider request, in order and narrowing tools only, as the
+  ordinary loop does, and save the request they leave with the run, so a
+  retry, a recovery after SIGKILL and a reopen send it again without
+  running them. A `user_prompt` rewrite replaces the run's prompt in every
+  request of the run and is never stored in the history. A tool they
+  withhold is not offered, a model call to it settles `tool_unavailable`,
+  and nested calls (`ctx.execute_tool`, code mode's `tools.*` and
+  `ALL_TOOLS`) leave it out as the ordinary loop does. The header hooks
+  run once per HTTP request, also on the compaction's summary request, and
+  nothing they set is stored. Both bind an agent also with `--no-tools`;
+  neither refuses `extension_hooks` on an ordinary route any longer.
 - `before_agent_start` and `mcp_servers_change` hooks on the ordinary
   durable routes (DE44zc): under `PIPY_DURABLE_DEFAULT=1` print, JSON,
   RPC, the SDK, the terminal and line mode run `before_agent_start` hooks

@@ -41,11 +41,12 @@ route has the same moment:
   bound only beside no built-in MCP (``ordinary_catalog``): then, as in the
   ordinary session, only the handler connects what extensions register.
 
-``before_provider_request`` and ``before_provider_headers`` still refuse
-(``ordinary_hooks.unbound_events``): a tool the transform withholds would
-have to stay unauthorized for the answer's calls, stored with the answer
-for recovery and for nested calls, and a compaction's summary request has
-no header seam (DE44z limit 2).
+``before_provider_request`` and ``before_provider_headers`` bind since
+DE44ze (``ordinary_hooks``): the request hooks run in the generation's
+prepare and their result is the saved request, the tools they withhold are
+stored with it for the answer's calls and nested calls, and the header
+hooks run per HTTP request, the compaction's summary request included
+(``native.durable.generation_request``).
 """
 
 from __future__ import annotations

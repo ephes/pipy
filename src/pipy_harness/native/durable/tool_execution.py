@@ -32,6 +32,7 @@ from .documents import Doc, define_doc
 from .env.types import ExecutionEnv, ShellOutputSkip, ShellOutputWindow
 from .execution_support import ExecutionSupport
 from .generation import message_entry
+from .generation_request import withheld_names
 from .generation_tasks import (
     TOOL_NAME,
     TOOL_VERSION,
@@ -629,9 +630,13 @@ class _Tool:
             )
             # DE44i: the ordinary binding's stored budget (none: Pi).
             captured.append(None if nested else await over_budget(tx, current))
+            # DE44ze: what the answered request's hooks withheld.
+            captured.append(
+                await withheld_names(tx._tx, current) if nested else frozenset()
+            )
 
         await runtime.commit(read)
-        model, budget = captured
+        model, budget, withheld = captured
         # One restart-limit decision per phase (ending and hook salvage).
         ending = runtime.restart_ending(record)
         hooks = await self._hooks(runtime, context)
@@ -654,9 +659,10 @@ class _Tool:
             return
         registration = resolve(self, hooks.agent, model.call.tool_name, nested=nested)
         _resolved(runtime, registration)
-        if isinstance(registration, Unavailable):
+        if isinstance(registration, Unavailable) or model.call.tool_name in withheld:
             # Not among the tools the agent lets this caller call (Pi 1.5
-            # ``resolveTool``, DE24e1).
+            # ``resolveTool``, DE24e1), or withheld by the answered
+            # request's hooks (the ordinary eligibility, DE44ze).
             await self._unavailable(runtime, previous, record, hooks, model.call)
             return
         if self._not_found(model, registration, nested):
@@ -1071,11 +1077,13 @@ class _Tool:
     ) -> None:
         final = previous["intent"]
         admitted: list[OwnedJson] = []
+        withheld: list[frozenset[str]] = []
         # The port returned a valid result, not an argument refusal (DE37a).
         completed = False
 
         async def attempt(tx: TaskTx, current: Tree) -> None:
             _same(current, previous)
+            withheld.append(await withheld_names(tx._tx, current))
             document = await tx.doc(PROGRESS_DOC)
             raw = document.snapshot().thaw()
             old = cast(Tree, progress(raw).thaw()) if raw else None
@@ -1106,6 +1114,7 @@ class _Tool:
             call,
             callable_infos(self, None if hooks is None else hooks.agent),
             abandon=final["definition"]["replay"] != "safe",
+            withheld=withheld[-1],
         )
         try:
             executor = CommittedExecutor(
@@ -1931,11 +1940,19 @@ def nested_calls(
     callable: tuple[ToolInfo, ...],
     *,
     abandon: bool,
+    withheld: frozenset[str] = frozenset(),
 ) -> Any:
     """The running call's ``ToolContext.nested_tools`` (DE24b) listing
-    ``callable`` (DE24e1); a caller that cannot rerun flags its calls
-    ``abandonOnRestart`` (DE25d)."""
-    return bound(runtime, call.provider_correlation_id, callable, abandon=abandon)
+    ``callable`` (DE24e1) without the request's ``withheld`` tools (DE44ze);
+    a caller that cannot rerun flags its calls ``abandonOnRestart``
+    (DE25d)."""
+    return bound(
+        runtime,
+        call.provider_correlation_id,
+        callable,
+        abandon=abandon,
+        withheld=withheld,
+    )
 
 
 def _capture_tool(

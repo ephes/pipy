@@ -706,15 +706,15 @@ def test_stage_binds_the_execution_profile(tmp_path, capsys, monkeypatch, no_too
 
 def test_stage_refuses_what_the_ordinary_binding_refuses(tmp_path, capsys):
     """An extension that registers hooks the ordinary binding does not run
-    refuses the stage by name before any store write (DE44l; DE44v and
-    DE44z and DE44zc bind every event except before_provider_request and
-    before_provider_headers)."""
+    refuses the stage by name before any store write (DE44l; DE44v, DE44z,
+    DE44zc and DE44ze bind every event, ``mcp_servers_change`` only beside
+    no built-in MCP)."""
     source, workspace = rich_in_bucket(tmp_path)
     extensions = Path(os.environ["PIPY_CONFIG_HOME"]) / "extensions"
     extensions.mkdir(parents=True)
     (extensions / "hooked.py").write_text(
         "def activate(api):\n"
-        "    api.on('before_provider_request', lambda event, ctx: None)\n",
+        "    api.on('mcp_servers_change', lambda event, ctx: None)\n",
         encoding="utf-8",
     )
     code, out, err = cli(

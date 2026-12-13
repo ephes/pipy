@@ -472,6 +472,12 @@ its prompt; every later request carries it, a committed one is never
 placed again, its message renderer draws it. Other routings and
 `send_user_message` still drop with a notice.
 [Extension messages](durable-hooks.md#extension-messages-de44zf)
+DE44ze: the ordinary durable routes run `before_provider_request` hooks
+in the generation's prepare and save the request they leave (a committed
+request never runs them again; withheld tools stay out of the answer's
+calls and its nested calls), and `before_provider_headers` hooks per HTTP
+request, the compaction's summary request included, never stored.
+[Provider request and header hooks](durable-hooks.md#provider-request-and-header-hooks-de44ze)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

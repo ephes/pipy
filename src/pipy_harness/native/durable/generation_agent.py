@@ -49,7 +49,7 @@ from .agent_settings import (
     resolve_settings,
 )
 from .generation_tasks import GENERATION_NAME, TOOL_NAME
-from .hooks import select_hooks
+from .hooks import SelectedHooks, select_hooks
 from .prompt import PromptInput, PromptSection, render_sections, replay_sections
 from .registry import Caller, Registry, RegistrySnapshot
 
@@ -105,6 +105,9 @@ class PreparedAgent:
     # keep the text the writing commit's context shows (Pi renderSections).
     order: tuple[str, ...] = ()
     failed: frozenset[str] = frozenset()
+    # The agent's checked ``pi.generation`` hooks: the prepare runs its
+    # ``prepareRequest`` ones (DE44ze, ``generation_request``).
+    hooks: tuple[SelectedHooks, ...] = ()
 
     def sections_on(self, messages: Sequence[AgentTranscriptMessage]) -> dict[str, str]:
         """The desired sections against ``messages``: rendered values as
@@ -264,8 +267,8 @@ async def prepare_agent(
     agent = resolve_agent(state, inputs.registry, inputs.settings, wrappers)
     # DE22: a selected hook of the generation or of the tool tasks it
     # creates that native does not run refuses the run before any request.
-    for task_name in (GENERATION_NAME, TOOL_NAME):
-        select_hooks(agent, task_name)
+    hooks = select_hooks(agent, GENERATION_NAME)
+    select_hooks(agent, TOOL_NAME)
     model = agent.model
     if model is not None and (model.provider, model.model_id) != (
         spec.provider_name,
@@ -300,6 +303,7 @@ async def prepare_agent(
         narrowed(seed.request, initial.request, offered),
         tuple(section.key for section in agent.sections),
         frozenset(failures),
+        hooks,
     )
 
 

@@ -1056,24 +1056,25 @@ class _NoCodemodeProbe:
 
 
 def _refuse_hooks(host: HostAgent, suffix: str) -> None:
-    """An activated extension with hooks for an event the durable routes do
-    not run (DE44v, DE44z, DE44zc: ``before_provider_request``,
-    ``before_provider_headers``): its hooks would silently not run. DE44zc
-    binds ``before_agent_start`` and ``mcp_servers_change`` where the
-    ordinary meaning holds and refuses them by name where it does not."""
-    from pipy_harness.ordinary_hooks import unbound_events
+    """An activated extension with hooks the durable route would not run
+    refuses by name before any store write. DE44zc binds
+    ``before_agent_start`` and ``mcp_servers_change`` where the ordinary
+    meaning holds; DE44ze binds ``before_provider_request`` and
+    ``before_provider_headers`` through the agent (``generation_request``),
+    so they refuse where no agent binds."""
+    from pipy_harness.ordinary_hooks import provider_events
 
     runtime = host._runtime
     if runtime is None:
         return
-    events = unbound_events(runtime)
-    if events:
+    events = provider_events(runtime)
+    if events and host.agent is None:
         raise _refuse(
             "extension_hooks",
             "pass -ne or disable the extensions that register "
             + ", ".join(events)
-            + " hooks (a durable session runs every hook except "
-            "before_provider_request and before_provider_headers)",
+            + " hooks (a durable session runs them only with tools or "
+            "prompt sections)",
             suffix,
         )
     if runtime.before_agent_start_hooks and host.lists_servers:

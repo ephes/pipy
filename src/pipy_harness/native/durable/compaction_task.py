@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 from types import MappingProxyType
@@ -66,6 +66,7 @@ from .compaction import (
 )
 from .compaction_placement import admit_summary
 from .generation import PROVIDER_DOC, GenerationError, _assistant, _safe
+from .generation_request import compaction_headers
 from .generation_transport import execute_provider, owned_call
 from .hooks import HookRunner, phase_hooks, scheduler_source
 from .inbox import DEFAULT_QUEUE_MODES, QueueModes
@@ -589,8 +590,13 @@ class _Compaction:
         )
         if context.signal.cancelled:
             return
+        # The header hooks run per HTTP request, never stored (DE44ze).
+        headers = await compaction_headers(runtime, context)
         outcome, buffered = await execute_provider(
-            provider, outgoing, context, settings=saved
+            provider,
+            replace(outgoing, provider_header_callback=headers),
+            context,
+            settings=saved,
         )
         # An abort mark or close: the abort invocation or the reopened task
         # handles the committed state.

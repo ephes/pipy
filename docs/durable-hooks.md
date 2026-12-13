@@ -44,9 +44,9 @@ or skipped silently, in a fresh run or in recovery.
 
 | Task | Adapted | Refused (not adapted yet) |
 | --- | --- | --- |
-| `pi.generation` | `beforeProviderRequest`, `onYield`, `afterRun` | `beforeRequest`, `afterResponse`, `afterTools` |
+| `pi.generation` | `beforeProviderRequest`, `onYield`, `afterRun`; pipy's own `prepareRequest` and `providerHeaders` ([DE44ze](#provider-request-and-header-hooks-de44ze)) | `beforeRequest`, `afterResponse`, `afterTools` |
 | `pi.tool` | `beforeTool`, `afterTool` | none |
-| `pi.compaction` | `beforeCompact` (DE29d, see [compaction](durable-compaction.md#hooks-retries-and-recovery-de29d)) | none |
+| `pi.compaction` | `beforeCompact` (DE29d, see [compaction](durable-compaction.md#hooks-retries-and-recovery-de29d)); pipy's own `providerHeaders` (DE44ze) | none |
 
 A generation with an agent source checks the `pi.generation` and `pi.tool`
 hooks in prepare, so the run faults before any provider request, and
@@ -57,7 +57,9 @@ a result the hooks already shaped (the receipt committed before it), so it
 neither runs nor checks hooks. A registry change before recovery therefore
 cannot slip an unadapted hook into a phase that runs hooks. A refused poll
 first cancels its remote job. A compaction checks its hooks at the start of `select`, the
-only phase that runs them, through the scheduler's agent source.
+phase that runs `beforeCompact`, through the scheduler's agent source, and
+again in `summarize` when an installed extension has a `providerHeaders`
+hook (DE44ze).
 
 A tool task reads its hooks from the agent source of the scheduler that
 runs it: `TaskScheduler(..., agent=source)`, one source per scheduler, as
@@ -342,13 +344,14 @@ RPC runs `input` hooks on
 its command reader: a slow hook delays the commands sent after it, an
 `abort` included.
 
-**Refused by name.** Since DE44z the other events run too (next
+**Every event binds.** Since DE44z the other events run too (next
 section), since DE44zc `before_agent_start` and `mcp_servers_change`
-([below](#before_agent_start-and-mcp_servers_change-de44zc)), except
-`before_provider_request` and `before_provider_headers`: a hook for either
-refuses `extension_hooks` before any store write; the message names the
-events. The explicit hosts (`pipy durable start`, `tui`, `rpc`)
-take only tools from extensions, as before.
+([below](#before_agent_start-and-mcp_servers_change-de44zc)), since
+DE44ze `before_provider_request` and `before_provider_headers`
+([below](#provider-request-and-header-hooks-de44ze)). What still refuses
+`extension_hooks` is named in those sections. The explicit hosts
+(`pipy durable start`, `tui`, `rpc`) take only tools from extensions, as
+before.
 
 ## The other events (DE44z)
 
@@ -397,15 +400,9 @@ commit (a crash before it asks again, Pi durable's rule).
   for nothing to compact (the ordinary RPC answers `compaction refused`),
   the terminal shows `Nothing to compact.` after the extension's notice.
 - The contexts have no UI and no session controls (DE44v limits 2 and 4).
-- Still refused (`extension_hooks`): `before_provider_request` may
-  withhold tools, and the ordinary loop then refuses the answer's calls
-  to them, nested codemode calls included; the durable answer, its tool
-  tasks and their recovery authorize by the saved request, so the
-  narrowing would have to be stored with the answer.
-  `before_provider_headers` also runs on the ordinary compaction's
-  summary request, which the durable compaction task builds from the
-  provider profile without an extension seam. `before_agent_start` and
-  `mcp_servers_change` run since DE44zc (next section).
+- `before_agent_start` and `mcp_servers_change` run since DE44zc (next
+  section), `before_provider_request` and `before_provider_headers`
+  since DE44ze ([below](#provider-request-and-header-hooks-de44ze)).
 
 ## `before_agent_start` and `mcp_servers_change` (DE44zc)
 
@@ -667,6 +664,73 @@ session (no run), and print and JSON take messages before the store opens.
 - A fork or clone copies it as a user message of the child (same
   requests); a reverse export of a store with one refuses
   `unrepresentable`.
+
+## Provider request and header hooks (DE44ze)
+
+[Work order](specs/2026-12-09-durable-de44-slices.md)
+
+The ordinary durable routes run an extension's `before_provider_request`
+and `before_provider_headers` hooks with the ordinary meaning. Code:
+`src/pipy_harness/native/durable/generation_request.py`, bound by
+`src/pipy_harness/ordinary_hooks.py` as the `pipy.hooks` extension's
+`prepareRequest` and `providerHeaders` hooks (pipy's own hook names, not
+Pi's).
+
+**`before_provider_request`.** The generation's `prepare` runs the
+ordinary dispatch (`agent_request.prepare_provider_request`: the hooks in
+registration order, each seeing the previous one's result, tools only
+narrowed) on the request it built (the agent's sections and tools), before
+the provider settings, and saves the result as the request snapshot in the
+prepared commit. The answer's tool tasks, their admission and their
+recovery authorize by that saved request, and a retry or a recovered
+request sends it again: a committed request never runs the hooks again. A
+crash before the prepared commit runs them again (the boundary had not
+committed, Pi durable's rule). The hooks are shown what the ordinary loop
+shows them: `user_prompt` is the provider text of the run's prompt (its
+file references expanded) and the messages hold the run's accepted message
+as stored. A `user_prompt` rewrite replaces that
+message in the request (`ActiveInput.transformed_request_messages`), in
+every request of the run, steers and follow-ups included, and the saved
+request keeps the rewritten `user_prompt` a provider may read; the stored
+history keeps the message as accepted and each request starts from the
+run's own prompt, so rewrites do not accumulate. A system prompt rewrite is the request's
+system prompt (its system messages are dropped, as the ordinary request
+policy does).
+
+**Withheld tools.** A tool the hooks withhold is not offered; the request
+stores the withheld names with the saved request (the generation's
+`pipy.generation.withheld` document, keyed by the request). A model call
+to one settles `tool_unavailable`; a nested call (`ctx.execute_tool`,
+code mode's `tools.*`) leaves it out of `ctx.tools`, code mode's
+`ALL_TOOLS` and what it may call, as the ordinary loop's nested
+eligibility (`agent/loop.py`: the callable snapshot minus the request's
+hidden tools); a nested call under a nested call uses its model-issued
+caller's request. A tool the agent only hides (code-mode-only, a hidden
+declaration) stays callable by tools.
+
+**`before_provider_headers`.** The hooks run once per HTTP request through
+the request's header callback, on every generation request and on the
+compaction's summary request, and nothing they return is stored (headers
+carry credentials). Each runs fail-soft, as the ordinary dispatch.
+
+**Agent.** Both events run on every request, so they bind an agent over
+the built-in extension also with `--no-tools`, as `session_before_compact`
+does. A host that binds no agent still refuses `extension_hooks` by name
+before any store write; no ordinary route is such a host today.
+
+**Differences, documented.**
+
+- Pi durable runs `beforeProviderRequest` per request and stores nothing;
+  pipy stores the result, as the ordinary meaning needs (a withheld tool
+  stays withheld for the answer's calls and their recovery).
+- The contexts have no UI and no model runtime (`has_ui` false); the
+  header hooks' context has no session tree. Messages the hooks queue are
+  dropped with the DE44v notice.
+- A model call to a withheld tool gets the durable `tool_unavailable`
+  result text, not the loop's `Tool <name> not found` (DE25).
+- A run without its own input in the request's context (a continue, a
+  context a compaction cut) takes the latest user message as the accepted
+  one.
 
 ## Trust
 
