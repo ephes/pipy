@@ -125,12 +125,12 @@ class Builtins:
     def _configuration(self) -> Configuration | None:
         return self._session._configuration
 
-    def _notice(self, text: str, *, raw: bool = False) -> None:
+    def _notice(self, text: str) -> None:
         """A notice in the editor; in line mode a line on stderr, sanitized
         as the ordinary line REPL's ``emit_diagnostic`` sanitizes it (stored
-        names and settings values never reach the terminal as control
-        sequences). ``raw``: printed as the ordinary one prints it."""
-        if not raw and self._session._editor() is None:
+        names, settings and keybinding values never reach the terminal as
+        control sequences)."""
+        if self._session._editor() is None:
             from pipy_harness.native.session_tree_commands import (
                 sanitize_label_text,
             )
@@ -151,7 +151,7 @@ class Builtins:
     def _hotkeys(self) -> None:
         from pipy_harness.native.keybindings import render_hotkeys
 
-        self._notice(render_hotkeys(self.keybindings()), raw=True)
+        self._notice(render_hotkeys(self.keybindings()))
 
     def _changelog(self) -> None:
         from pipy_harness.native.changelog import (
@@ -159,7 +159,7 @@ class Builtins:
             render_changelog,
         )
 
-        self._notice(render_changelog(read_changelog_entries()), raw=True)
+        self._notice(render_changelog(read_changelog_entries()))
 
     # -- the store's committed view -------------------------------------------
 
@@ -352,7 +352,10 @@ class Builtins:
         from pipy_harness.native.repl.selector_actions import (
             open_scoped_models_overlay,
         )
-        from pipy_harness.native.scoped_models import filter_scoped_references
+        from pipy_harness.native.scoped_models import (
+            filter_scoped_references,
+            next_reference,
+        )
 
         state = configuration._models.state
         settings = configuration._models.settings
@@ -376,7 +379,15 @@ class Builtins:
                 "  cycle set: " + (", ".join(scoped) if scoped else "(none available)")
             )
         elif argument in {"next", "prev"}:
-            configuration._cycle_model(forward=argument == "next")
+            # DE44zk's model cycle (Ctrl+P), its message sanitized here.
+            scoped = filter_scoped_references(available, patterns)
+            target = next_reference(
+                scoped, state.current_selection().reference, forward=argument == "next"
+            )
+            if target is None:
+                self._notice("pipy: no models available to cycle.")
+            else:
+                self._notice(configuration.switch(target, persist=True)[1])
         else:
             chosen = [] if argument == "clear" else argument.split()
             try:
@@ -421,9 +432,14 @@ async def session_text(
     if native is not None:
         entries = [*native.get_entries(), *own]
         name = name or native.name
-    else:
+    elif "parent_session" in header:
+        # A child's copied rows are its history (DE44a2).
         imported = await product.imported_history()
         entries = [*session_entries(imported, (), compactions=()), *own]
+    else:
+        # A born store, or a migrated one whose staged tree cannot be read:
+        # what the store committed (never the flattened model context).
+        entries = own
     tree = SimpleNamespace(
         name=name,
         path=identity.session_path,

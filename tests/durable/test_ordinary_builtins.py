@@ -510,3 +510,84 @@ def test_a_migrated_session_shows_its_native_file_s_session_info(tmp_path):
     assert count(after, "Total:") == count(before, "Total:") + 2
     assert count(after, "User:") == count(before, "User:") + 1
     assert count(after, "Assistant:") == count(before, "Assistant:") + 1
+
+
+# -- review round 2 ------------------------------------------------------------------
+
+
+def test_line_mode_sanitizes_hotkeys_and_the_model_cycle(
+    tmp_path, workspace, monkeypatch, wire, keyed
+):
+    """A ``keybindings.json`` value and the model cycle's message reach
+    line mode without control characters."""
+    config = tmp_path / "PIPY_CONFIG_HOME"
+    config.mkdir(parents=True, exist_ok=True)
+    (config / "keybindings.json").write_text(
+        json.dumps({"app.editor.external": "ctrl+\x1b[31m"})
+    )
+    from pipy_harness.durable_tui_models import Configuration
+
+    def switch(self, reference, *, persist):
+        return True, f"pipy: selected model {reference}\x1b[2J."
+
+    monkeypatch.setattr(Configuration, "switch", switch)
+    code, _out, err = run_lines(
+        monkeypatch,
+        workspace,
+        f"/hotkeys\n/scoped-models openai/{FIRST} openai/{REASONING}\n"
+        "/scoped-models next\n",
+        *NAMED,
+    )
+    assert code == 0, err
+    assert "Keyboard Shortcuts" in err
+    assert f"pipy: selected model openai/{REASONING} [2J." in err
+    assert "\x1b" not in err
+
+
+def test_an_unreadable_staged_tree_counts_only_the_store_s_messages(
+    tmp_path, monkeypatch
+):
+    """A migrated store whose staged tree cannot be read shows what the
+    store committed, never the flattened model context it was seeded
+    with."""
+    import asyncio
+
+    from generation_support import Wire
+    from test_legacy_seed import answer, migrate, profile, rich_tree
+
+    from pipy_harness.native import legacy_seed
+    from pipy_harness.sdk import open_durable_product_session
+
+    source, workspace = rich_tree(tmp_path)
+    path = migrate(tmp_path, source, workspace)
+    asyncio.run(asyncio.wait_for(answer(path, workspace, Wire(), "next"), 30))
+
+    def unreadable(_storage):
+        raise legacy_seed.SeedRefused("unreadable")
+
+    monkeypatch.setattr(legacy_seed, "_imported_tree", unreadable)
+
+    async def shown():
+        async with await open_durable_product_session(
+            path, workspace=workspace, profile=profile(tmp_path, Wire()), tools={}
+        ) as product:
+            assert await product.imported_history()  # the seeded context
+            watch = await product.observe_completed()
+
+            async def ignore(_snapshot):
+                return None
+
+            watch.start(ignore)
+            try:
+                snapshot = await watch.drain()
+                messages = [(m.entry_id, m.decode()) for m in snapshot.messages]
+                text = await durable_tui_builtins.session_text(
+                    product, messages, lambda *_: 0.0
+                )
+            finally:
+                watch.stop()
+            return text.splitlines()
+
+    lines = asyncio.run(asyncio.wait_for(shown(), 30))
+    start = lines.index("Messages")
+    assert lines[start + 1 : start + 4] == ["Total: 2", "User: 1", "Assistant: 1"]

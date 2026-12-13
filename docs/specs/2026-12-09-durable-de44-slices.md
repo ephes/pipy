@@ -6915,8 +6915,9 @@ line mode, where the ordinary editor and line REPL run them
   an argument is no built-in there either and is handled as any other
   unknown line (the notice). The text is the ordinary one in both
   surfaces (notices in the editor, stderr lines in line mode, sanitized
-  per line as the ordinary line REPL's `emit_diagnostic`, except
-  `/hotkeys` and `/changelog`, which it prints as they are).
+  per line as the ordinary line REPL's `emit_diagnostic`; `/hotkeys` and
+  `/changelog` too, which the ordinary one prints unsanitized: only
+  control characters differ).
 - *`/hotkeys`.* The ordinary `render_hotkeys` over the ordinary
   `KeybindingsManager.create()` (the user's `keybindings.json`). The
   editor is given the same manager (`TerminalUi.keybindings_manager`, as
@@ -6962,7 +6963,7 @@ line mode, where the ordinary editor and line REPL run them
   patterns and the cycle set in line mode), `clear` and new patterns
   write the ordinary settings' `enabledModels`, `next` and `prev` are
   DE44zk's model cycle (Ctrl+P and Shift+Ctrl+P: the durable model switch,
-  saved as the default).
+  saved as the default), its message sanitized in line mode.
 - *Differences from the ordinary terminal (recorded, not handled).*
   1. `/session` before the store exists (a first start without a model)
      answers `NOT_STARTED`, as DE44zk's store commands; the ordinary one
@@ -6992,6 +6993,8 @@ line mode, where the ordinary editor and line REPL run them
   3. A `!` line's record, once DE44zl stores one, is not a message in the
      committed projection unless that slice makes it one; `/session`
      counts what the projection lists.
+  4. DE44zk's own line-mode messages (`/model <ref>`, its settings view)
+     are printed as DE44zk prints them, not through this sanitizer.
 - *Tests* (`tests/durable/test_ordinary_builtins.py`, failing before the
   change: every command showed the notice): `/hotkeys` (a
   `keybindings.json` override shown) and `/changelog` print the ordinary
@@ -7024,7 +7027,15 @@ line mode, where the ordinary editor and line REPL run them
   `keybindings.json` override of them; the ordinary editor shares that
   `input_editor` dispatch and renders `/hotkeys` from the same manager,
   so the durable terminal is equal to it (the test now overrides a key
-  the editor reads, `app.editor.external`).
+  the editor reads, `app.editor.external`). Round 2 (against round 1's
+  baseline): three findings, all accepted and repaired, each with a test
+  that fails without it. Critical: `/scoped-models next`/`prev` printed
+  DE44zk's cycle message unsanitized (the cycle now runs here through
+  `Configuration.switch`, its message sanitized); Critical: `/hotkeys`
+  printed `keybindings.json` values unsanitized (now sanitized, also
+  `/changelog`); Warning: a migrated store whose staged tree cannot be
+  read fell back to the flattened model context (now only the store's
+  own messages; a child keeps its copied rows).
 
 *DE44h blockers after DE44zm:*
 
