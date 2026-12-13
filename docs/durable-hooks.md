@@ -332,7 +332,9 @@ reported as the command's failure; messages waiting in the extensions'
 outboxes (`send_user_message`/`send_message`) after a command or the
 `input` hooks are dropped with one notice (`…: N queued message(s)
 dropped`), whoever queued them (RPC runs commands concurrently, so a
-message is not attributed). `/mcp` is
+message is not attributed), except a custom message with `deliverAs:
+"nextTurn"`, which waits for the next run since DE44zf
+([Extension messages](#extension-messages-de44zf)). `/mcp` is
 not an activated extension's command; since DE44za print, JSON and line
 mode run it ([`/mcp`](#mcp-de44za)), the editor, RPC and the SDK still
 refuse `commands`.
@@ -422,7 +424,8 @@ hook sets replaces the prompt's section of that name where it stands or
 follows the last one, an empty text changes nothing, an invalid entry is
 left out with `pipy: ignored invalid system prompt section '<name>' set by
 a before_agent_start hook`, and the appended text follows on a line of its
-own. Messages the hooks queue drop with the DE44v notice.
+own. Messages the hooks queue drop with the DE44v notice, except a
+next-turn custom message ([Extension messages](#extension-messages-de44zf)).
 
 **Kept by the admission.** The run's prompt is its *system record*: the
 admission commit stores it in the run's document (`pipy.run`, field
@@ -446,7 +449,8 @@ also after a transition's) and before each prompt that starts a run (the
 ordinary turn start), again after that prompt's `before_agent_start` hooks
 (what they registered fires before the run's request). A registration made
 while an extension loads is no change, as in the ordinary session.
-Messages the handlers queue drop with the DE44v notice.
+Messages the handlers queue drop with the DE44v notice, except a
+next-turn custom message ([Extension messages](#extension-messages-de44zf)).
 
 **Refused by name** (`extension_hooks`, before any store write):
 `before_agent_start` while the route lists MCP servers in its
@@ -518,14 +522,12 @@ has only the extension's models of it), and RPC `set_model` to one answers
 `unknown provider/model`. A provider of another name changes nothing a
 durable route sends; one the extension unregisters again hides nothing.
 
-**Messages.** Not bound (DE44za limit): `send_user_message` and
-`send_message` still drop with one notice after a command or the `input`
-hooks (DE44v). The ordinary delivery appends a custom message entry to the
-session tree, which the next requests carry as user context (or queues the
-text as a prompt, steer or follow-up), and draws it with the extension's
-message renderer; a durable store has no record kind for a custom message
-and the generation no conversion of one, so the message renderers and
-entry renderers have nothing to draw either.
+**Messages.** Since DE44zf a custom message with `deliverAs: "nextTurn"`
+is a durable record that the next run carries and its message renderer
+draws ([Extension messages](#extension-messages-de44zf)); the other
+routings and `send_user_message` still drop with one notice (DE44v), and
+entry renderers have nothing to draw (`ctx.append_entry` stays
+unavailable).
 
 ### `/mcp` (DE44za)
 
@@ -593,6 +595,78 @@ extension's provider answers `unknown provider/model` and keeps the model
 available, of a tool-capable port, which the durable route does not
 prove); `cycle_model` and
 `get_available_models` do not list them.
+
+## Extension messages (DE44zf)
+
+[Work order](specs/2026-12-09-durable-de44-slices.md)
+
+A custom message an extension sends with `api.send_message(message,
+{"deliverAs": "nextTurn"})` runs on every ordinary durable route (print,
+JSON, RPC, the SDK, the terminal and line mode) with the ordinary meaning:
+it is context of the next run. Code: `src/pipy_harness/ordinary_messages.py`,
+`src/pipy_harness/native/durable/custom_messages.py`.
+
+| Part | Durable route | Kept by |
+| --- | --- | --- |
+| the message | waits on the route from where the route takes the extensions' outboxes (after a command, the `input`, `before_agent_start` and `mcp_servers_change` hooks), as Pi keeps it until its next run | memory, as the ordinary queue's next-turn context |
+| delivery | the admission of the next idle prompt that starts a run (after its `before_agent_start` hooks) places it after the prompt's entry, in the same commit, as a `pipy.custom-message` record | the admission's commit |
+| request | the record's model is the user message the ordinary `convertToLlm` makes of it: every request of that run and of every later run sends it after the prompt, a recovered request too | the store |
+| display | a displayed one is shown when the route takes it: `<customType>:` and its message renderer's lines (else its content) on the notice line, as the ordinary headless and line-mode session shows it; the editor draws the committed record with the renderer where it stands, also on a reopen | the record's data (`customType`, `display`, `details`) |
+| events | none: the ordinary next-turn context emits no agent event; the completed view lists it as a display | — |
+| RPC | `get_messages` lists it as a user message, `get_tree` and `get_entries` as Pi's `custom_message` entry; `get_fork_messages` leaves it out | — |
+
+**Recovery.** A message committed with its admission is never placed
+again: a recovery after SIGKILL and every reopen send it from the store. A
+message not committed when the process ends is dropped with it (it waits in
+memory, as in the ordinary session); a print process that only runs a
+command ends with what the command sent. A prompt that is queued on an
+active run, handled by an `input` hook, a known request or a continue starts
+no run and leaves the messages waiting. A session transition (new, switch,
+fork, clone) drops what the outgoing session holds, also what its
+`session_shutdown` handlers send. A compaction never cuts at the record:
+it stays with the prompt that placed it, so a prompt is never summarized
+before its own run.
+
+**Refused by name.** A message is dropped when the route takes it, with
+`…: N next-turn message(s) dropped (a durable store cannot keep them
+exactly)`, when its record, after the ordinary payload coercion
+(`safe_custom_entry_data`: values JSON cannot write become text), is not
+plain JSON the store keeps exactly (`OwnedJson`: a number with no exact
+binary64 value such as 2^53 + 1, two keys alike in UTF-16, a string
+subclass the ordinary `send_message` keeps) or not text the strict UTF-8
+outputs can write (RPC replies, JSON lines: any surrogate code point, also
+a pair kept as two code points); the ordinary payload keeps it. A message
+whose own values raise (its `deliverAs`, its details; anything but
+`KeyboardInterrupt` and `SystemExit`) is dropped with the DE44v notice, the
+others taken with it are not. Messages taken by commands
+running at once (RPC) are held in the order they were sent, without one
+command waiting for another's extension code: a prompt's admission takes
+only the messages before the first one still being taken. A shown message
+is sanitized as every diagnostic is.
+
+**Still dropped with the DE44v notice:** a custom message to steer, to
+follow up, with `triggerTurn` or without routing, and every
+`send_user_message`. A message that starts or joins a run would be the
+run's input, which the durable projections and the seed validation read as
+a user message; an unrouted one is persisted at once by the ordinary
+session (no run), and print and JSON take messages before the store opens.
+`ctx.send_message` and `ctx.append_entry` in a command still raise
+`ExtensionCapabilityError` (DE44v).
+
+**Differences, documented.**
+
+- A message the prompt's own `input` or `before_agent_start` hooks send
+  joins that prompt's run, as in Pi; the ordinary loop takes the outboxes
+  at its next intake, so there it joins the next prompt's run.
+- Every later request carries the record after its prompt (Pi's session,
+  and the ordinary session once resumed, where it precedes the prompt);
+  the ordinary loop's in-process overlay carries it only in its own run.
+- The notice is one line with the route's prefix (`pipy: note: [note]
+  …`); the ordinary headless session prints the block on stderr. The
+  editor draws it when the admission commits, after the prompt's row.
+- A fork or clone copies it as a user message of the child (same
+  requests); a reverse export of a store with one refuses
+  `unrepresentable`.
 
 ## Trust
 

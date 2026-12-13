@@ -280,6 +280,31 @@ entries oldest-first, and a version bump shows the new entries at startup.
   waiting message is dropped with one notice (`…: N queued message(s)
   dropped`). See
   `docs/durable-hooks.md#ordinary-extension-hooks-and-commands-de44v`.
+- Extension messages on the ordinary durable routes (DE44zf): under
+  `PIPY_DURABLE_DEFAULT=1` a custom message an extension sends with
+  `deliverAs: "nextTurn"` (from a command, an `input`,
+  `before_agent_start` or `mcp_servers_change` hook) waits for the next
+  prompt that starts a run on print, JSON, RPC, the SDK, the terminal and
+  line mode; that prompt's admission stores it after the prompt, in the
+  same commit, as a `pipy.custom-message` record whose model is the user
+  message the ordinary conversion makes of it, so every request of the run
+  and of later runs carries it, a recovery after SIGKILL and a reopen send
+  it from the store and no admission places it again. A displayed message
+  is shown with its extension's message renderer (the notice line; the
+  editor draws the stored record, also on a reopen); RPC `get_messages`
+  lists it as a user message, `get_tree`/`get_entries` as a
+  `custom_message` entry, `get_fork_messages` not at all. A message not
+  committed when the process ends is dropped with it; one a store cannot
+  keep exactly (a number with no exact binary64 value in its details) is
+  dropped with its own notice.
+  A compaction never cuts between a prompt and its record. An extension
+  message renderer whose payload copy fails or whose signature raises
+  (other than `TypeError`/`ValueError`, which still mean no signature: the
+  renderer gets the data alone) now renders its error line, as one whose
+  call raises (also in the ordinary session). Steer, follow-up,
+  `triggerTurn` and unrouted custom messages and `send_user_message` still
+  drop with the DE44v notice. See
+  `docs/durable-hooks.md#extension-messages-de44zf`.
 - Extension providers on the ordinary durable routes (DE44zd): under
   `PIPY_DURABLE_DEFAULT=1` a model of a provider an activated extension
   registers and lists now runs on the extension's provider on print,

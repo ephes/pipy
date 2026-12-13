@@ -465,6 +465,13 @@ refuse by name beside the built-in MCP. `generation_context.py` holds the
 request context derivation moved out of `generation.py`. Extension
 messages stay dropped.
 [`before_agent_start` and `mcp_servers_change`](durable-hooks.md#before_agent_start-and-mcp_servers_change-de44zc)
+DE44zf: a custom message an extension sends with `deliverAs: "nextTurn"`
+is a durable record (`pipy.custom-message`, its model the user message the
+ordinary conversion makes) that the admission of the next run places after
+its prompt; every later request carries it, a committed one is never
+placed again, its message renderer draws it. Other routings and
+`send_user_message` still drop with a notice.
+[Extension messages](durable-hooks.md#extension-messages-de44zf)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

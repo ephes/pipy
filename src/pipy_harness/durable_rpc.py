@@ -130,6 +130,10 @@ from pipy_harness.native.durable.completed_values import (
     CompletedDisplay,
     CompletedSnapshot,
 )
+from pipy_harness.native.durable.custom_messages import (
+    CustomMessageRecord,
+    shown_record,
+)
 from pipy_harness.native.durable.event_projection import CommittedEventProjection
 from pipy_harness.native.durable.inspection_values import InspectionPage
 from pipy_harness.native.durable.product_values import (
@@ -187,9 +191,14 @@ class _BashRun:
         self.abort_requested = False
 
 
-def bash_message(display: CompletedDisplay) -> dict[str, Any] | None:
-    """A committed ``bashExecution`` record as Pi's message, else ``None``."""
+def display_message(display: CompletedDisplay) -> dict[str, Any] | None:
+    """A committed ``bashExecution`` record as Pi's message, a custom
+    message (DE44zf) as the user message the ordinary ``get_messages``
+    lists for it (the tree's context), else ``None``."""
     data = None if display.data is None else display.data.thaw()
+    custom = shown_record(display.kind, data)
+    if custom is not None:
+        return serialize_message(AgentUserMessage(ProductContent(custom.content)))
     fields = bash_execution_fields(display.kind, data)
     return None if fields is None else {"role": BASH_EXECUTION_KIND, **fields}
 
@@ -1342,21 +1351,31 @@ def committed_messages(
 def listed_messages(snapshot: CompletedSnapshot) -> list[tuple[int, dict[str, Any]]]:
     """The committed part of ``get_messages`` with each record's entry ID
     (the tree of ``get_tree``, DE44q, lists the same records)."""
-    shown: list[tuple[int, dict[str, Any]]] = []
+    return [(key, record) for key, record, _ in listed_records(snapshot)]
+
+
+def listed_records(
+    snapshot: CompletedSnapshot,
+) -> list[tuple[int, dict[str, Any], CustomMessageRecord | None]]:
+    """:func:`listed_messages` with the custom message (DE44zf) each record
+    lists, ``None`` for another record."""
+    shown: list[tuple[int, dict[str, Any], CustomMessageRecord | None]] = []
     displays = list(snapshot.displays)
     for index, message in enumerate((*snapshot.messages, None)):
         while displays and displays[0].after == index:
             display = displays.pop(0)
-            record = bash_message(display)
+            record = display_message(display)
             if record is not None:
-                shown.append((display.entry_id, record))
+                data = None if display.data is None else display.data.thaw()
+                custom = shown_record(display.kind, data)
+                shown.append((display.entry_id, record, custom))
         if message is None:
             break
         value = message.decode()
         assert isinstance(
             value, (AgentUserMessage, AgentAssistantMessage, AgentToolResultMessage)
         )
-        shown.append((message.entry_id, serialize_message(value)))
+        shown.append((message.entry_id, serialize_message(value), None))
     return shown
 
 

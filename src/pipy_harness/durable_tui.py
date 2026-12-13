@@ -311,11 +311,21 @@ class DurableTerminalSession:
             tool_renderers=binding.renderers,
         )
         self._renderer = renderer
+        hooks = binding.hooks
+        messages = None
+        if hooks is not None:
+            # DE44zf: the editor draws a custom message's committed record
+            # with its renderer, not a notice when the message is sent.
+            hooks.messages.notice = False
+            messages = (
+                hooks.runtime.message_renderers,
+                components.screen.render_inputs,
+            )
         self._setup(
             binding,
             worker,
             components.transcript,
-            DurableTranscriptSink(renderer, components.transcript),
+            DurableTranscriptSink(renderer, components.transcript, messages),
         )
 
     def _setup(

@@ -16,7 +16,7 @@ import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, TypeVar, cast
+from typing import Any, Protocol, TypeVar, cast
 
 from pipy_harness.native.agent.content import ProductContent
 from pipy_harness.native.agent.messages import (
@@ -48,6 +48,10 @@ from .native.durable.completed_projection import (
 from .native.durable.completed_values import capture
 from .native.durable.conversation_reset import admit_reset
 from .native.durable.conversation_tree import ChildCursor, Children, ConversationTree
+from .native.durable.custom_messages import (
+    CustomMessageRecord,
+    custom_message_entry,
+)
 from .native.durable.documents import Doc, define_doc
 from .native.durable.generation import (
     PARTIAL_DOC,
@@ -289,6 +293,34 @@ def _user_message(content: str | AgentUserMessage) -> AgentUserMessage:
 
     assert type(decoded) is AgentUserMessage
     return decoded
+
+
+class NextTurnSource(Protocol):
+    """The custom messages an ordinary route holds for the next run (DE44zf):
+    ``peek`` the waiting ones in the order they were sent, ``taken`` once a
+    commit placed exactly those."""
+
+    def peek(self) -> tuple[CustomMessageRecord, ...]: ...
+
+    def taken(self, records: tuple[CustomMessageRecord, ...]) -> None: ...
+
+
+async def _place_custom(
+    tx: AsyncTx,
+    cid: int,
+    context: tuple[tuple[CustomMessageRecord, ...], list[bool]] | None,
+    admitted: DurableAdmission,
+) -> None:
+    """Place a new run's next-turn custom messages after its input entry, in
+    the admission's commit (Pi ``_startRun``: after the starting message);
+    an input queued behind kept items that starts no run places none."""
+    if context is None or admitted.generation_task_id is None:
+        return
+    records, placed = context
+    for record in records:
+        await tx.append_entry(cid, custom_message_entry(record))
+    if records:
+        placed.append(True)
 
 
 async def _referenced(
@@ -621,6 +653,8 @@ class DurableProductSession:
         self._imported_refusal: str | None = None
         # The ordinary route's ``before_agent_start`` hooks (DE44zc).
         self._before_run: Callable[[str, bool], str | None] | None = None
+        # The ordinary route's next-turn custom messages (DE44zf).
+        self._next_turn: NextTurnSource | None = None
 
     def _check(self, method: str, *, closing: bool = False) -> None:
         if asyncio.get_running_loop() is not self._loop:
@@ -967,30 +1001,45 @@ class DurableProductSession:
         if pause and self._scheduler is not None:
             await self._scheduler.apause()
         system = None
-        if (
+        held: tuple[CustomMessageRecord, ...] = ()
+        starts = (
             draft.kind == "input"
             and draft.when_idle != "reject"
             and not (busy_only or explicit)
-        ):
+        )
+        if starts:
             # Before the refusal mapping: a hook's refusal names its event.
             system = await self._before_run_system(draft)
-        try:
-            return await self._session.acommit(
-                lambda tx: self._admission(
-                    tx,
-                    draft.kind,
-                    draft.message,
-                    draft.key,
-                    draft.when_idle,
-                    when_busy=draft.when_busy,
-                    busy_only=busy_only,
-                    explicit=explicit,
-                    provider_text=draft.provider_text,
-                    system=system,
-                )
+            # Pi ``_startRun``: the next-turn messages waiting now, also
+            # those the hooks just sent, join the run (DE44zf).
+            if self._next_turn is not None:
+                held = self._next_turn.peek()
+        placed: list[bool] = []
+
+        async def admission(tx: AsyncTx) -> DurableAdmission:
+            placed.clear()
+            return await self._admission(
+                tx,
+                draft.kind,
+                draft.message,
+                draft.key,
+                draft.when_idle,
+                when_busy=draft.when_busy,
+                busy_only=busy_only,
+                explicit=explicit,
+                provider_text=draft.provider_text,
+                system=system,
+                context=(held, placed),
             )
+
+        try:
+            admitted: DurableAdmission = await self._session.acommit(admission)
         except Exception as error:  # noqa: BLE001 - public refusal codes only
             raise self._product_error(error) from None
+        if placed and self._next_turn is not None:
+            # Committed with the run: never held or delivered again.
+            self._next_turn.taken(held)
+        return admitted
 
     async def _before_run_system(self, draft: InputDraft) -> str | None:
         """The system record of the run an idle input starts (DE44zc): the
@@ -1096,6 +1145,7 @@ class DurableProductSession:
         explicit: bool = False,
         provider_text: str | None = None,
         system: str | None = None,
+        context: tuple[tuple[CustomMessageRecord, ...], list[bool]] | None = None,
     ) -> DurableAdmission:
         """The admission both entry points share (Pi ``admitSubmission``).
 
@@ -1104,7 +1154,9 @@ class DurableProductSession:
         resume still owns execution. A host transaction cannot wait for it
         while holding the Session line, so it refuses a fresh idle start.
         A new input's ``provider_text`` is checked after that and recorded
-        in the same commit (DE44t).
+        in the same commit (DE44t). ``context``: the next-turn custom
+        messages a new run's input carries (DE44zf), placed after its entry
+        in this commit, and a list that records whether they were placed.
         """
         value = self._header()
         cid = value["conversation"]
@@ -1149,17 +1201,14 @@ class DurableProductSession:
             # Items a failed run kept go first (DE19d), also behind a continue
             # that ran before any input set the initial binding. Idle, the
             # busy policy does not apply: the input follows them (Pi).
-            return await _referenced(
+            queued = await admit_product_queue(
                 tx,
-                await admit_product_queue(
-                    tx,
-                    cid,
-                    InputDraft(kind, key, message, system=system),
-                    idle_modes=queue_modes(self._queue_modes),
-                ),
-                message,
-                provider_text,
+                cid,
+                InputDraft(kind, key, message, system=system),
+                idle_modes=queue_modes(self._queue_modes),
             )
+            await _place_custom(tx, cid, context, queued)
+            return await _referenced(tx, queued, message, provider_text)
         await tx.conversation(cid)
         template = decode_canonical(value["template"])
         assert type(template) is AgentProviderRequestSnapshot
@@ -1200,7 +1249,9 @@ class DurableProductSession:
         if value["initial_generation"] is None:
             binding.update({"initial_entry": entry.id, "initial_generation": task_id})
         binding["latest_generation"] = task_id
-        return await _referenced(tx, _input_receipt(placed), message, provider_text)
+        admitted = _input_receipt(placed)
+        await _place_custom(tx, cid, context, admitted)
+        return await _referenced(tx, admitted, message, provider_text)
 
     def _admission_gates(
         self,
@@ -2802,6 +2853,7 @@ class DurableProductSession:
         system_prompt: str | None = None,
         tool_budget: int | None = None,
         before_run: Callable[[str, bool], str | None] | None = None,
+        next_turn: NextTurnSource | None = None,
         **unsupported: object,
     ) -> None:
         """Store configuration in one commit (DE43c5; Pi
@@ -2812,6 +2864,9 @@ class DurableProductSession:
         prompt and whether the model takes mid-conversation system messages
         before each idle input's admission and returning the run's own
         prompt (``None``: unchanged), which the admission keeps.
+        ``next_turn`` is not stored either: the ordinary route's custom
+        messages waiting for the next run (DE44zf), which the admission of
+        an idle input that starts a run places after its entry.
 
         ``system_prompt`` and ``tool_budget`` are an ordinary start's (DE44m,
         Pi's ``instructions`` and ``maxTurns``), committed with the other
@@ -2835,8 +2890,7 @@ class DurableProductSession:
             type(profile) is not DurableProviderProfile or profile._unbound
         ):
             raise DurableProductError("invalid_request")
-        if before_run is not None:
-            self._before_run = before_run
+        if self._bind_route(before_run, next_turn):
             if (
                 profile,
                 thinking,
@@ -2895,6 +2949,19 @@ class DurableProductSession:
                 await self._owned(lambda: self._restart(profile, fields, start))
 
         await asyncio.shield(self._spawn(apply))
+
+    def _bind_route(
+        self,
+        before_run: Callable[[str, bool], str | None] | None,
+        next_turn: NextTurnSource | None,
+    ) -> bool:
+        """Bind what an ordinary route gives and nothing stores; whether
+        it gave any."""
+        if before_run is not None:
+            self._before_run = before_run
+        if next_turn is not None:
+            self._next_turn = next_turn
+        return before_run is not None or next_turn is not None
 
     def _scheduler_runs(self) -> bool:
         """Whether the open scheduler runs or drains anything (on the line)."""

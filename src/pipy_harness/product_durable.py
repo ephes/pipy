@@ -996,13 +996,16 @@ class OrdinaryStart:
     def options(self) -> dict[str, Any]:
         """What every route configures before its first admission: the
         prompt and budget (stored) and, when an extension has
-        ``before_agent_start`` hooks, those hooks (DE44zc, not stored)."""
+        ``before_agent_start`` hooks, those hooks (DE44zc, not stored); with
+        extensions bound, their next-turn custom messages (DE44zf)."""
         options: dict[str, Any] = {
             "system_prompt": self.system_prompt,
             "tool_budget": self.tool_budget,
         }
-        if self.hooks is not None and self.hooks.runs_before_run():
-            options["before_run"] = self.hooks.before_run
+        if self.hooks is not None:
+            options["next_turn"] = self.hooks.messages
+            if self.hooks.runs_before_run():
+                options["before_run"] = self.hooks.before_run
         return options
 
     def apply(self, configure: Callable[..., object]) -> None:
@@ -1110,12 +1113,17 @@ def create_ephemeral(
     except BaseException:
         catalog.close()
         raise
-    hooked = start.options().get("before_run")
-    if hooked is not None:
+    hooked = {
+        name: value
+        for name, value in start.options().items()
+        if name in ("before_run", "next_turn")
+    }
+    if hooked:
         # The session was created with the start's prompt; only the
-        # ``before_agent_start`` hooks bind (DE44zc).
+        # ``before_agent_start`` hooks (DE44zc) and the next-turn messages
+        # (DE44zf) bind.
         try:
-            sync.configure(before_run=hooked)
+            sync.configure(**hooked)
         except BaseException:
             try:
                 sync.close()

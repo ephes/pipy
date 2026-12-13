@@ -178,7 +178,12 @@ disappears before the following run. Automatic compaction continues on durable
 history while the overlay is active; manual `/compact` remains available. The
 original bounded custom-message entry remains in the full-content native
 product session, while the metadata workflow archive remains allowlisted and
-content-free. In-session full-history redraw on `/resume`
+content-free. This delivery is the ordinary (non-durable) session's: on the
+durable routes (`PIPY_DURABLE_DEFAULT=1`) a `nextTurn` message is stored after
+the prompt of the run it joins and every later request carries it, while
+`triggerTurn`, `steer`, `followUp` and unrouted messages are dropped with a
+notice (see
+[Extension messages](durable-hooks.md#extension-messages-de44zf)). In-session full-history redraw on `/resume`
 switches and `CustomMessageEntry` rendering through registered renderers now
 ship. Extensions can also render their own tool call/result rows with themed
 color (`render_call`/`render_result`), and pin

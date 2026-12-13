@@ -275,9 +275,11 @@ def render_extension_message(
     registered = renderers.get(custom_type)
     if registered is None:
         return _plain_message_render(data)
-    detached = _copy_custom_entry_data(data)
-    wants_context = _renderer_wants_context(registered.renderer)
     try:
+        # Copying the payload and reading the signature belong to the render
+        # too: a failure renders the error line as a failing call does.
+        detached = _copy_custom_entry_data(data)
+        wants_context = _renderer_wants_context(registered.renderer)
         rendered = _invoke_message_renderer(
             registered,
             detached,

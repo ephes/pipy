@@ -79,6 +79,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.durable.registry import Extension
     from pipy_harness.native.extensions.contracts import _ExtensionRuntime
     from pipy_harness.ordinary_events import OrdinaryEvents
+    from pipy_harness.ordinary_messages import NextTurnMessages
 
 HOOKS_EXTENSION = "pipy.hooks"
 
@@ -120,11 +121,15 @@ class OrdinaryHooks:
     context: HookContext
     # The other events (DE44z): lifecycle, provider and session gates.
     events: OrdinaryEvents = field(init=False)
+    # The next-turn custom messages waiting for a run (DE44zf).
+    messages: NextTurnMessages = field(init=False)
 
     def __post_init__(self) -> None:
         from pipy_harness.ordinary_events import OrdinaryEvents
+        from pipy_harness.ordinary_messages import NextTurnMessages
 
-        self.events = OrdinaryEvents(self.runtime, self.context)
+        self.messages = NextTurnMessages(self.runtime, self.context.notify)
+        self.events = OrdinaryEvents(self.runtime, self.context, self.messages)
 
     # -- tool hooks (registry extension) ------------------------------------
 
@@ -264,7 +269,9 @@ class OrdinaryHooks:
         return CommandOutcome(dispatched.name, error, dispatched.error or error)
 
     def _drop_queued(self, after: str) -> None:
-        drop_queued(self.runtime, self.context, after)
+        from pipy_harness.ordinary_messages import route_queued
+
+        route_queued(self.runtime, self.context.notify, after, self.messages)
 
     def has_input_hooks(self) -> bool:
         return bool(self.runtime.input_hooks)
@@ -392,31 +399,6 @@ class OrdinaryHooks:
         return listed
 
 
-def drop_queued(runtime: _ExtensionRuntime, context: HookContext, after: str) -> None:
-    """Drop the messages waiting in the extensions' outboxes
-    (``send_user_message``, ``send_message``) with a notice: the durable
-    route has no queue for them, so they never wait unseen. Everything
-    waiting is dropped, not only what this command or hook queued: RPC runs
-    commands concurrently and the outboxes are shared, so a message cannot
-    be attributed; nothing else reads them on a durable route. Each message
-    is taken with one atomic ``pop`` and counted by the caller that took it,
-    without a lock: a message's finalizer is extension code and may wait
-    for another command's drop."""
-    count = 0
-    for queue in (runtime.outbox, runtime.custom_outbox):
-        while True:
-            try:
-                queue.pop(0)
-            except IndexError:
-                break
-            count += 1
-    if count:
-        context.notify(
-            f"{after}: {count} queued message(s) dropped (a durable "
-            "session does not deliver them)"
-        )
-
-
 @dataclass(frozen=True, slots=True)
 class CommandOutcome:
     """An extension command a prompt ran: its name and, when it failed,
@@ -442,7 +424,6 @@ class CommandOutcome:
 
 __all__ = [
     "HOOKS_EXTENSION",
-    "drop_queued",
     "CommandOutcome",
     "HookContext",
     "OrdinaryHooks",

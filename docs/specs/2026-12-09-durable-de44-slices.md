@@ -123,6 +123,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44zb | Tools that present the loadout and code mode `only` on the ordinary durable routes: an extension tool's `prepare_loadout` presented at the binding as the ordinary loop presents it (descriptions, hidden declarations callable by tools only), kept in the run's catalog for recovery and drift; `codemode.mode: "only"`, a `--tools` pattern that keeps `codemode`, an extension's code-mode tool the built-in `tool_search` could load | y, p, DE38c1. Lifts DE38c1 limits 1–2 and narrows DE44y limit 5 (beside `tool_search` with tools to load or durable code mode, an SDK caller's tool), part of DE44h blocker item 1 |
 | DE44zc | `before_agent_start` and `mcp_servers_change` on the ordinary durable routes with the ordinary meaning (the run's prompt a per-run system record the admission keeps; the registration changes where the ordinary session fires them), refused by name beside the built-in MCP; extension messages stay dropped; `generation.py`'s request context moved to `generation_context.py` | za, zb. Lifts DE44z limit 1 and DE44za item 2 (part of DE44h blocker item 1); DE44za limit 2 stays |
 | DE44zd | Extension providers on the ordinary durable routes (a checkpoint family rebuilt per attempt from the factory the route's catalog binds), the provider request and header hooks and the remaining `/mcp` forms, each with the ordinary meaning or refused by name | za, zb. Lifts DE44za limits 1 and 4; keeps DE44za item 3 and limit 5 with the obligations named (part of DE44h blocker item 1) |
+| DE44zf | Extension messages as durable records on the ordinary durable routes: a custom message record kind with the ordinary request conversion (user context), next-turn delivery placed by the admission of the next run, the message renderers on every route; the other routings keep the drop notice | za, zc. Narrows DE44za limit 2 and DE44zc limit 1 (part of DE44h blocker item 1) |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -4468,7 +4469,10 @@ eleven fail on the base commit. Worker decisions (DE44za):
   2. Messages an extension queues are dropped with a notice; message and
      entry renderers have nothing to draw. DE44h blocker; owner: a durable
      record of custom messages with its request conversion (DE37/DE38).
-     *Not lifted by DE44zc (reason there).*
+     *Not lifted by DE44zc (reason there). Narrowed by DE44zf: a custom
+     message with `deliverAs: "nextTurn"` is a durable record placed with
+     the next run and drawn by its message renderer; the other routings,
+     `send_user_message` and the entry renderers stay (DE44zf limits).*
   3. RPC `get_available_models` is still unsupported, so extension models
      are not listed there either.
   4. A model only an extension provider has (no built-in row of the
@@ -4948,6 +4952,8 @@ and `--no-mcp` before any file. All ten fail on the base commit;
   1. Extension messages are still dropped with a notice (DE44za limit 2,
      unchanged). DE44h blocker; owner: a later DE44 slice (a durable
      custom-message record with its request conversion and routing).
+     *Narrowed by DE44zf (next-turn custom messages; the rest are DE44zf
+     limits 1–3).*
   2. `before_agent_start` while the route lists MCP servers refuses
      `extension_hooks` naming it and `--no-mcp`.
   3. `mcp_servers_change` beside the built-in MCP refuses
@@ -5313,3 +5319,234 @@ in-lifetime catalog rebinding).
    only beside the built-in MCP) and extension providers (DE44za limits 1
    and 4, DE44zd) are no longer blockers, nor is anything the lists after
    DE44y, DE44z, DE44za and DE44zb name in item 2.
+
+**DE44zf — extension messages as durable records on the ordinary durable
+routes.** Lift the DE44h blocker "extension messages" (DE44za limit 2,
+DE44zc limit 1): a durable custom-message record kind, its request
+conversion (the ordinary `convertToLlm` maps it to user context), the
+`deliverAs` routing (next-turn context, steer, follow-up) and `triggerTurn`
+admissions in the order the extension queued them, and the message and
+entry renderers that draw it on every route. A message committed before a
+crash is never delivered twice; one not committed is delivered once after
+recovery or dropped by a named rule. What cannot be proven equal keeps the
+drop notice or refuses by name before any store write. Memory, SQLite and
+reopened SQLite; SIGKILL mid-run without duplicate effects. If too large,
+the record and next-turn delivery first, the rest as limits.
+
+*Status (2026-12-13): the record, next-turn delivery and the message
+renderers implemented; DE44za limit 2 and DE44zc limit 1 narrowed to the
+other routings (limits 1–3 below).*
+[Extension messages](../durable-hooks.md#extension-messages-de44zf)
+Code: `native/durable/custom_messages.py` (the record),
+`ordinary_messages.py` (the route's held messages and the drop notice for
+the rest), the admission in `durable_product_api.py` (`configure(next_turn=
+...)`, `_place_custom`), the completed projection (`completed_values`: a
+display, never an agent message), the editor's draw
+(`durable_transcript.DurableTranscriptSink`), RPC `get_messages`,
+`get_tree`/`get_entries` and `get_fork_messages`. `generation.py`,
+`generation_context.py`, `tool_nested.py` and `codemode_journal.py` are
+unchanged. Tests: `tests/durable/test_ordinary_extension_messages.py` (a
+global extension `notes` whose `input` hook sends a next-turn note, whose
+command `/note` sends a next-turn note, a steer and a prompt, with a message
+renderer `[note] …`): print on SQLite and Memory sends the prompt's note
+after the prompt in its run and shows it with the renderer on the notice
+line, a JSON reopen sends it once in the next run's history and projects no
+event for it; a print process that only runs `/note` ends with the held
+note (the next process sends none) and drops the steer and the prompt with
+the DE44v notice (`2 queued message(s)`); the SDK places a command's note
+with the next prompt, once, and its completed view shows one display after
+the prompt; a SIGKILL after the admission committed (no request yet),
+recovered by JSON in another process, sends the note once in the recovered
+request and once in the boundary's, two independent reopens place nothing
+and the next prompt sends it once; line mode on SQLite and Memory shows and
+sends a command's note; the editor reopening a line-mode store draws the
+stored note with the renderer after its prompt; RPC sends a command's note
+with the next prompt, lists it as a user message in `get_messages`, as a
+`custom_message` entry in `get_entries`, and not in `get_fork_messages`; a
+transition drops what the outgoing session holds (and what its
+`session_shutdown` handlers queue); an admission places only the messages
+it read, one sent meanwhile waits; a commit's placement is forgotten
+without error after a transition cleared the held list; a compaction never
+cuts at the record; a message with details no store keeps exactly is dropped
+by name; a shown message is sanitized; a drain whose extension code waits
+for another drain does not block it and the messages stay in the order
+sent; a message whose values raise (also `CancelledError`,
+`GeneratorExit`) drops only itself; a transition while a message is still
+being taken neither holds it nor keeps the next session's messages back;
+content that is no plain string is refused by its type before its record is
+built; an unpaired surrogate is refused; a renderer whose signature raises
+(also `CancelledError`, `GeneratorExit`) renders its error line and the
+notices after it are shown, as when copying its payload fails. All
+twenty-five fail on the base commit. Worker decisions
+(DE44zf):
+
+- *The record is an entry whose model is the user message.* Kind
+  `pipy.custom-message` (Pi durable reserves `pi.` for its own kinds; pipy's
+  own records use `pipy.`), `model` the one `AgentUserMessage` the ordinary
+  `convertToLlm` (pipy: `session_tree._project_context_entry`) makes of the
+  message's content, `data` what its renderer is given (`customType`,
+  `display`, `details` bounded as the ordinary renderer payload,
+  `safe_custom_entry_data`). The context derivation sends any entry's
+  `model`, so every request carries it without a conversion in
+  `generation.py` (Pi durable 1.5.0 has no custom messages; its
+  `InputEntry` places an input under an application kind the same way).
+- *A display, never an agent message.* The completed projection shows the
+  record as a display at its place (its payload), not as a message: the
+  ordinary next-turn context emits no agent event (its transient overlay,
+  `test_native_agent_active_input_integration`), so JSON and RPC events show
+  nothing for it and no run's input or turn changes. A malformed record
+  refuses the projection (`custom_message_record`).
+- *Next-turn delivery as Pi's `_startRun`.* Pi keeps a `nextTurn` message
+  in `_pendingNextTurnMessages` from the moment it is sent and appends it
+  after the starting message of the next run, after `before_agent_start`.
+  The route holds it from where it takes the outboxes (after a command, the
+  `input`, `before_agent_start` and `mcp_servers_change` hooks;
+  `NextTurnMessages`), and the admission of the next idle input that starts
+  a run (also behind kept items) reads what is held after its hooks ran and
+  places it after the input's entry in the same commit; only then is it
+  forgotten (`taken`: the messages read, those a transition already
+  cleared are no error, as the commit stands). An input that is queued,
+  handled by an `input` hook, a known request or a continue starts no run
+  and leaves it held. RPC drains in several threads: a drain takes the
+  outbox under a lock with plain `pop` calls and numbers each message, then
+  classifies and converts each one after the lock (that may run extension
+  code: a `deliverAs` value's comparison, details' conversion) and settles
+  its number; a message whose values raise (anything but
+  `KeyboardInterrupt` and `SystemExit`) drops only itself. A transition forgets the
+  numbers still unsettled with the held records (their epoch ends). The held
+  records stay in number order and `peek` returns only those before the
+  first number still unsettled, so a later message never joins a run ahead
+  of an earlier one and no drain waits for another's extension code. The
+  messages are released and shown after the lock (a finalizer is extension
+  code).
+- *Stays with its prompt.* `select_cut` never cuts at a
+  `pipy.custom-message` record: otherwise a blocking compaction of a run's
+  first request could summarize the prompt and keep only its note.
+- *Refused by name.* A record the ordinary payload keeps (after
+  `safe_custom_entry_data`, which turns what JSON cannot write into text)
+  but a store does not (`OwnedJson` of its entry: a number with no exact
+  binary64 value such as 2^53 + 1, two keys alike in UTF-16, a string
+  subclass the ordinary `send_message` keeps) or no text the strict UTF-8
+  outputs (RPC replies, JSON lines) can write (any surrogate code point;
+  SQLite and the store's JSONL keep them) drops its message when the
+  route takes it, with its own notice: placing it would roll back every
+  admission (`unavailable`) and keep it waiting.
+- *Crash rule.* Held messages live in memory, as the ordinary queue's
+  next-turn context does: one not committed when the process ends is
+  dropped with it (named rule; the test's print process). A committed one
+  is part of the store: a recovery and every reopen send it from the
+  store, and no admission places it again.
+- *Shown as the ordinary session shows it.* Print, JSON, RPC, the SDK and
+  line mode show a displayed message when the route takes it, as the
+  ordinary headless and line-mode session does (`<customType>:` and its
+  renderer's lines, else its content), on the route's notice line; the
+  editor draws the committed record where it stands with the extension's
+  message renderer (`add_custom_entry_styled`, or the content under its
+  label), also when a store is reopened.
+- *RPC.* `get_messages` lists the record as the user message the ordinary
+  tree's context lists for it; `get_tree` and `get_entries` show Pi's
+  `custom_message` entry (`customType`, `content`, `display`, `details`);
+  `get_fork_messages` leaves it out (Pi forks at user messages only).
+- *A transition.* The outgoing session's messages stay with it: what its
+  `session_shutdown` handlers queued is taken, then every held message is
+  forgotten, as the ordinary transition delivers the outbox to the
+  outgoing session and clears its queued next-turn context.
+- *Differences, documented.* The ordinary loop drains the outboxes at its
+  next intake, so a message the prompt's own `input` or
+  `before_agent_start` hooks send joins the next prompt's run there; the
+  durable route joins it to this prompt's run, as Pi does. The ordinary
+  loop's in-process overlay carries a next-turn message only in its run
+  and its tree appends it before the prompt (a resumed ordinary session
+  sends it before the prompt in every later request); the durable record
+  follows the prompt and every later request carries it, as Pi's session.
+  The notice is one line with the route's prefix (`pipy: note: [note] …`)
+  where the ordinary headless session prints the block raw on stderr; the
+  editor draws it when the admission commits, after the prompt's row.
+- *Limits (documented, not handled).*
+  1. A custom message with `deliverAs: "steer"` or `"followUp"`, with
+     `triggerTurn` and no routing, or with neither (appended without a
+     run), and every `send_user_message` still drop with the DE44v notice.
+     A message that starts a run would be the run's input entry, which the
+     completed and event projections and `bound_seed` read as the run's
+     user input (a display-only record has none); a steer or follow-up
+     would be a boundary's additional input of the run, likewise; an
+     unrouted message is appended at once in Pi and the ordinary loop
+     (persisted without a run), and print and JSON take messages before
+     the store opens; the ordinary order between prompts and custom
+     messages is its queue priority (`take_next`), which a durable
+     admission does not keep. DE44h blocker; owner: a later DE44 slice (a
+     custom-message input the projections and the seed validation read).
+  2. `ctx.send_message` and `ctx.append_entry` of a command context still
+     raise `ExtensionCapabilityError` (DE44v); only `api.send_message`
+     queues, so entry renderers have nothing to draw.
+  3. A fork or clone copies the record as context (a user message row of
+     the child, `CHILD_KIND`): the child sends the same requests but draws
+     it as a user message; a reverse export (DE41) of a store with a record
+     refuses `unrepresentable` (nothing written).
+  4. Pre-existing, not specific to the record (which refuses one): an
+     unpaired surrogate in a stored prompt stops the durable RPC writer
+     (`UnicodeEncodeError`); owner: a later RPC slice.
+
+*Review (DE44zf).* Round 1 (`gpt-6.2-sol`, high, baseline the FETCH_HEAD
+commit): ISSUES, 4 Critical, 1 Warning, all accepted and repaired with
+regression tests (a compaction cut at the record summarizing its prompt;
+details a store rejects failing every admission; two concurrent drains
+reversing the order; an unsanitized notice; `extension-api.md` describing
+only the ordinary delivery). Round 2 (baseline round 1's): ISSUES, 2
+Critical, 2 Warning, all accepted: the drain lock of round 1 held while a
+`deliverAs` value's comparison ran extension code (a drain waiting for
+another deadlocked), and a raising value lost the rest of the batch; the
+lock now covers only the `pop` calls and numbering, each message settles
+on its own (regression tests); the unstorable notice no longer names a
+number and the docs' examples follow the ordinary coercion. Round 3:
+ISSUES, 1 Critical, 1 Warning, both accepted with regression tests: an
+extension's `CancelledError` escaped the per-message handler and dropped
+the rest of the batch; a transition left the outgoing session's unsettled
+numbers as the cutoff of the next session's `peek`. Round 4: ISSUES, 2
+Critical, both accepted with regression tests and the simpler rule: every
+exception but `KeyboardInterrupt` and `SystemExit` drops only its message
+(`GeneratorExit` had lost the batch), and the storage check validates the
+whole entry instead of the details (string-subclass content had passed it
+and failed every admission). Round 5: ISSUES, 1 Critical, accepted with a
+regression test: the whole-entry check ran outside the per-message
+boundary (content raising from `__len__` lost the batch); one function now
+classifies, converts and checks each message inside it. Round 6: ISSUES,
+2 Critical, 1 Warning. Accepted with regression tests: a renderer whose
+setup (its signature) raises ended the notices and the RPC command (the
+notice now falls back to the content); a string subclass raising
+`ValueError` while its record was built was misnamed (content and type are
+now checked as plain strings first, so building the record runs no
+extension code). Not repaired here, pre-existing: an unpaired surrogate in
+a stored message breaks the durable RPC writer; a plain prompt with one
+already stops the RPC events after `turn_start` on the base commit, so it
+is no custom-message defect (a later RPC slice). Round 7: ISSUES, 3
+Critical, and the loop's escalation (the count did not fall: 1, 3, 3);
+answered by simplifying, all accepted with regression tests: the
+signature check of a message renderer ran outside
+`render_extension_message`'s fail-soft guard (the notice, the editor's
+draw on a reopen and the ordinary terminal alike); it now runs inside it,
+so a failing signature renders the error line as a failing call does, and
+the notice's own fallback of round 6 is gone. An unpaired surrogate in a
+record's details broke `get_entries` and `get_tree`; the storage check now
+also requires UTF-8 text. Round 8: ISSUES, 1 Critical, 2 Warning, and the
+escalation again (1, 3, 3, 3); the findings had become constructed edge
+cases, so the loop ends here at diminishing returns. Accepted: copying the
+payload for a renderer (deep details exhausting the recursion) ran outside
+the guard and now runs inside it (regression test). Documented: a
+signature that raises `TypeError` or `ValueError` keeps the ordinary
+compatibility rule (no signature: the renderer is called with the data
+alone); the refusal is described as the strict UTF-8 outputs' constraint.
+
+*DE44h blockers after DE44zf:*
+
+1. The unbound extension parts (DE44l limit 4): the
+   `before_provider_request` and `before_provider_headers` hooks (DE44zd
+   item 2), messages other than next-turn custom messages (DE44zf limits
+   1–2), `/mcp` in the editor, RPC and the SDK and its changing forms
+   (DE44zd item 3), RPC `set_model` to an extension provider's model
+   (DE44zd limit 1), and a tool with `prepare_loadout` beside
+   `tool_search` with tools to load or beside durable code mode, or an SDK
+   caller's own (DE44zb limits 1–3).
+2. Next-turn custom messages and their message renderers (DE44zf) are no
+   longer blockers, nor is anything the lists after DE44zc and DE44zd name
+   in item 2.

@@ -42,6 +42,7 @@ from pipy_harness.native.agent.messages import (
 from .agent_settings import Settings
 from .canonical_codec import encode_canonical
 from .context import ContextView, order_tool_results
+from .custom_messages import CUSTOM_MESSAGE_KIND
 from .records import safe_integer
 
 CompactionReason = Literal["manual", "threshold", "overflow"]
@@ -260,7 +261,8 @@ def select_cut(view: ContextView, keep_recent_tokens: float) -> int | None:
     at the first candidate at or after that entry: an entry whose
     contribution starts with a user or assistant message, never a tool
     result, and never a user entry that a result of the preceding
-    assistant's calls still follows.
+    assistant's calls still follows, nor an extension's next-turn message
+    (DE44zf: it stays with the prompt whose admission placed it).
     """
 
     contributions = view.contributions
@@ -269,6 +271,7 @@ def select_cut(view: ContextView, keep_recent_tokens: float) -> int | None:
         index
         for index in range(start, len(contributions))
         if _is_candidate(contributions, index)
+        and view.entries[index].to_tree()["kind"] != CUSTOM_MESSAGE_KIND
     ]
     kept = 0
     cut: int | None = None

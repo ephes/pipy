@@ -20,6 +20,7 @@ from .canonical_codec import decode_canonical
 from .checkpoint_codec import decode_checkpoint
 from .codec import OwnedJson
 from .context import SYSTEM_KIND
+from .custom_messages import CustomMessageRecord, custom_message_record
 from .documents import Token, check_scope, resolve
 from .generation import ROUND_DOC
 from .generation_tasks import (
@@ -472,6 +473,10 @@ def _message(
     storage: Storage, cid: int, entry: EntryRecord, previous_entry_id: int | None
 ) -> CompletedMessage | None:
     tree = cast(Tree, entry.to_tree())
+    if _custom_message(tree) is not None:
+        # An extension's custom message (DE44zf) is context, shown as a
+        # display at its place: it is no agent message of a run.
+        return None
     kinds = {
         "pi.user": AgentUserMessage,
         "pi.assistant": AgentAssistantMessage,
@@ -538,19 +543,28 @@ def _display(
 ) -> CompletedDisplay | None:
     """A display-only entry (no model message) at its committed place."""
     tree = cast(Tree, entry.to_tree())
-    if tree["kind"].startswith(("pi.", "pipy.")) or tree.get("model"):
+    custom = _custom_message(tree)
+    if custom is None and (
+        tree["kind"].startswith(("pi.", "pipy.")) or tree.get("model")
+    ):
         return None
     lookup = storage.entry(EntryId(entry.id), conversation_id=ConversationId(cid))
     if lookup is None or lookup.entry != entry:
         refuse()
     assert lookup is not None
-    return CompletedDisplay(
-        entry.id,
-        lookup.commit_seq,
-        tree["kind"],
-        OwnedJson(tree["data"]) if "data" in tree else None,
-        after,
-    )
+    if custom is not None:
+        data: OwnedJson | None = OwnedJson(custom.payload())
+    else:
+        data = OwnedJson(tree["data"]) if "data" in tree else None
+    return CompletedDisplay(entry.id, lookup.commit_seq, tree["kind"], data, after)
+
+
+def _custom_message(tree: Tree) -> CustomMessageRecord | None:
+    """The custom message an entry stores (DE44zf); a malformed one refuses."""
+    try:
+        return custom_message_record(tree)
+    except ValueError:
+        refuse()
 
 
 def _documents(storage: Storage, cid: int, kind: str) -> list[object]:
