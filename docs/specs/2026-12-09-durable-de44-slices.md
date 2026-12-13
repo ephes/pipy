@@ -124,7 +124,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44zc | `before_agent_start` and `mcp_servers_change` on the ordinary durable routes with the ordinary meaning (the run's prompt a per-run system record the admission keeps; the registration changes where the ordinary session fires them), refused by name beside the built-in MCP; extension messages stay dropped; `generation.py`'s request context moved to `generation_context.py` | za, zb. Lifts DE44z limit 1 and DE44za item 2 (part of DE44h blocker item 1); DE44za limit 2 stays |
 | DE44zd | Extension providers on the ordinary durable routes (a checkpoint family rebuilt per attempt from the factory the route's catalog binds), the provider request and header hooks and the remaining `/mcp` forms, each with the ordinary meaning or refused by name | za, zb. Lifts DE44za limits 1 and 4; keeps DE44za item 3 and limit 5 with the obligations named (part of DE44h blocker item 1) |
 | DE44zf | Extension messages as durable records on the ordinary durable routes: a custom message record kind with the ordinary request conversion (user context), next-turn delivery placed by the admission of the next run, the message renderers on every route; the other routings keep the drop notice | za, zc. Narrows DE44za limit 2 and DE44zc limit 1 (part of DE44h blocker item 1) |
-| DE44zg | The remaining extension message routings on the ordinary durable routes: steer and follow-up through the product's steer and follow-up admissions, `triggerTurn` and `send_user_message` as admissions that start a run, `ctx.send_message`, in the ordinary queue order; an unpaired surrogate in a prompt no longer stops the RPC output | zf. Lifts DE44zf limits 1 (except a message without a routing), 2 (`ctx.send_message`) and 4 (part of DE44h blocker item 1) |
+| DE44zg | The remaining extension message routings on the ordinary durable routes: steer through the product's steer admission, follow-up continuing the run it waited for, `triggerTurn` and `send_user_message` as admissions that start a run, `ctx.send_message`, in the ordinary queue order; an unpaired surrogate in a prompt no longer stops the RPC output | zf. Lifts DE44zf limits 1 (except a message without a routing), 2 (`ctx.send_message`) and 4 (part of DE44h blocker item 1) |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -5621,7 +5621,11 @@ follow-up taken while a run is admitted waits on the route, a
 round-N tests on the commit before round N); review round 3 replaced the
 round-2 follow-up test: a follow-up taken while a run is admitted joins it
 in the inbox, a `before_agent_start` hook's follow-up is sent once, and an
-input committed before its caller ended replays. Worker decisions (DE44zg):
+input committed before its caller ended replays; round 4's simplification
+replaced the follow-up tests: a follow-up taken while a run is admitted
+waits on the route and a steer taken later goes first, and a
+`before_agent_start` hook that queues a steer and a follow-up on every run
+runs once and sends one of each, with the hook's system prompt kept. Worker decisions (DE44zg):
 
 - *A custom input is a run's input entry.* Pi's durable `InputEntry`
   (`appendInput` under an application kind) places it: the record of
@@ -5648,17 +5652,22 @@ input committed before its caller ended replays. Worker decisions (DE44zg):
   (an extension command, a prompt's `input` and `before_agent_start`
   hooks: after the prompt's own admission, so a hook's steer joins that
   prompt's run as the ordinary seed-then-steering order does) and after
-  each run the route drives. A steer or follow-up goes through the
-  product's steer and follow-up admission (`when_busy`): busy, it waits in
-  the inbox for the run's boundary; idle, it starts a run, as the ordinary
-  `take_next` makes one of it. A follow-up waits on the route while a steer
-  is queued (a final boundary takes one of each, `take_next` every steer
-  first). Review round 2 held every follow-up until the conversation was
-  idle; round 3 reverted that: a run of its own runs `before_agent_start`
-  again, which the ordinary loop does not for a follow-up it continues a
-  run with (a hook queuing one per run would never end). An input whose
-  request key a commit already holds replays before any of these waits (a
-  caller that ended after the commit). A prompt (`send_user_message`, a
+  each run the route drives. A steer goes through the product's steer
+  admission (`when_busy="steer"`): busy, it waits in the inbox for the
+  run's boundary; idle, it starts a run, as the ordinary `take_next` makes
+  one of it. A follow-up never enters the inbox (Pi's durable final
+  boundary takes a steer and a follow-up together in commit order, the
+  ordinary loop every steer first): it waits on the route while a run is
+  admitted or executes, and then continues that run
+  (`InputDraft.continues`, `NextTurnMessages.waited`): the run it starts
+  runs no `before_agent_start` hook and keeps the latest run's system
+  record, as a boundary's successor does and as the ordinary loop
+  continues a run with it; idle from the start, it starts a run as
+  `take_next` does. (Rounds 1 to 3 tried the inbox with a wait behind
+  queued steers, then a plain run of its own; both broke the order or ran
+  the hooks again; round 4's not-converging step simplified to this.) An
+  input whose request key a commit already holds replays before any wait
+  (a caller that ended after the commit). A prompt (`send_user_message`, a
   `triggerTurn` message) is admitted only while the conversation is idle
   (`when_busy="reject"`; busy, it and the inputs after it wait for the next
   point), as the ordinary loop runs an extension prompt after the active
@@ -5718,14 +5727,10 @@ input committed before its caller ended replays. Worker decisions (DE44zg):
   3. DE44zf limit 3 holds for the input records too: a fork or clone
      copies one as a user message row of the child, a reverse export
      refuses `unrepresentable`.
-  4. The final boundary takes one steer and one follow-up at a time in
-     commit order (Pi durable `inbox.ts`, as for an RPC client's inputs):
-     a steer an extension queues after one of its follow-ups was committed
-     may be sent after it (the ordinary loop sends every steer first); a
-     follow-up that waited behind a steer until the run ended starts a run
-     of its own and so meets the `before_agent_start` hooks once more (the
-     ordinary loop continues its run). Changing the boundary would change
-     Pi's durable order for every route; owner: a later DE44 slice.
+  4. Under the steering mode `all` a final boundary takes every queued
+     steer into one request (Pi durable `inbox.ts`); the ordinary loop
+     takes an extension's steers one by one (`take_next`). The default
+     `one-at-a-time` sends the same requests.
 
 *Review.* Round 1 (`gpt-6.2-sol`, high, baseline the integration commit):
 ISSUES, 5 Critical and 2 Warning findings, all accepted and fixed with
@@ -5754,6 +5759,13 @@ and 1 Warning finding, all accepted: holding a follow-up until idle ran
 residual order is limit 4); an input committed before its caller ended
 was blocked by its own run on the retry (a known request key now replays
 first); the module text still described the round-1 follow-ups (updated).
+Round 4: ISSUES (exit 4, not converging: 3, 3, 3), 2 Critical and 1
+Warning finding, accepted: a follow-up waiting behind a steer still ran
+the hooks again, a follow-up committed to the inbox could still go ahead
+of a later steer, and the docs overstated the boundary's equality. The
+not-converging step replaced the mechanism instead of patching it:
+follow-ups never enter the inbox; one that waited continues the run
+(limit 4 narrowed to the steering mode `all`).
 
 *DE44h blockers after DE44zg:*
 
@@ -5765,9 +5777,7 @@ first); the module text still described the round-1 follow-ups (updated).
    provider's model (DE44zd limit 1), and a tool with `prepare_loadout`
    beside `tool_search` with tools to load or beside durable code mode, or
    an SDK caller's own (DE44zb limits 1–3).
-2. The boundary order of an extension's steers queued after its committed
-   follow-up (DE44zg limit 4).
-3. Steer, follow-up, `triggerTurn` and `send_user_message` messages,
+2. Steer, follow-up, `triggerTurn` and `send_user_message` messages,
    `ctx.send_message` (DE44zg) and the RPC surrogate stall (DE44zf limit
    4) are no longer blockers, nor is anything the list after DE44zf names
    in item 2.

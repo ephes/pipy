@@ -31,6 +31,7 @@ from types import SimpleNamespace
 import pytest
 from sqlite_child_support import Child
 from test_host_agent import workspace as host_workspace
+from test_ordinary_agent_start import system
 from test_ordinary_extension_catalog import (
     ENV,
     SUPPORT,
@@ -298,10 +299,11 @@ def test_a_queued_prompts_hooks_run_when_it_is_taken(root, monkeypatch):
     assert users == ["first x", "steer x", "Hooked: x"]
 
 
-def test_a_follow_up_taken_during_a_run_joins_it(root, monkeypatch):
-    """A follow-up taken while a run is admitted waits in the inbox for its
-    final boundary, as the ordinary loop continues the run with it (review
-    round 3: a run of its own would run ``before_agent_start`` again)."""
+def test_a_follow_up_waits_for_the_run_and_a_later_steer_goes_first(root, monkeypatch):
+    """A follow-up taken while a run is admitted waits on the route (never
+    in the inbox, whose final boundary would take it with a steer); a steer
+    taken later joins the run first, and the follow-up then continues it
+    (review rounds 2 to 4)."""
     from pipy_harness.ordinary_messages import route_queued
 
     monkeypatch.setenv(ENV, "1")
@@ -311,20 +313,39 @@ def test_a_follow_up_taken_during_a_run_joins_it(root, monkeypatch):
     ) as session:
         sync = session._sync
         product = sync._product
-        sync._call(lambda: product.submit("busy", when_busy="reject"))
+        busy = sync._call(lambda: product.submit("busy", when_busy="reject"))
         held = product._next_turn
-        late = SimpleNamespace(
-            outbox=[],
-            custom_outbox=[_custom("F", deliverAs="followUp")],
-            message_renderers={},
-        )
-        route_queued(late, print, "test", held)  # type: ignore[arg-type]
+
+        def queue(message: QueuedCustomMessage) -> None:
+            late = SimpleNamespace(
+                outbox=[], custom_outbox=[message], message_renderers={}
+            )
+            route_queued(late, print, "test", held)  # type: ignore[arg-type]
+
+        queue(_custom("F", deliverAs="followUp"))
+        assert sync._call(product.admit_held_inputs) == ()
+        (follow_up,) = held.inputs()
+        assert held.continues(follow_up)
+        queue(_custom("S", deliverAs="steer"))
         assert len(sync._call(product.admit_held_inputs)) == 1
-        assert held.inputs() == ()
-        assert [mode for _, mode, _ in sync._call(product.queued)] == ["followUp"]
+        assert [mode for _, mode, _ in sync._call(product.queued)] == ["steer"]
+        session._settled(busy.submission_id)
+        session.run_queued()
+    assert [turns(body) for body in bodies(wire)] == [
+        [("user", "busy")],
+        [("user", "busy"), ("assistant", "done"), ("user", "S")],
+        [
+            ("user", "busy"),
+            ("assistant", "done"),
+            ("user", "S"),
+            ("assistant", "done"),
+            ("user", "F"),
+        ],
+    ]
 
 
 FOLLOWS = r"""
+from pipy_harness.extensions import BeforeAgentStartResult
 SENT = []
 def activate(api):
     def on_start(event, ctx):
@@ -335,14 +356,21 @@ def activate(api):
                  "display": False},
                 {"deliverAs": "followUp"},
             )
+            api.send_message(
+                {"customType": "note", "content": f"S {len(SENT)}",
+                 "display": False},
+                {"deliverAs": "steer"},
+            )
+        return BeforeAgentStartResult(append_system_prompt=f"Hooked {len(SENT)}.")
     api.on("before_agent_start", on_start)
 """
 
 
 def test_a_hooks_follow_up_continues_the_run_without_the_hooks(root, monkeypatch):
-    """``before_agent_start`` runs once for a prompt and its follow-up, as
-    the ordinary loop continues the run (review round 3): a hook that
-    queues a follow-up on every run sends one."""
+    """``before_agent_start`` runs once for a prompt, its steer and its
+    follow-up, as the ordinary loop continues the run (review rounds 3 and
+    4): a hook that queues both on every run sends one of each, and the
+    continued run keeps the hook's system prompt."""
     (root / "PIPY_CONFIG_HOME" / "extensions" / "follows.py").write_text(
         FOLLOWS, encoding="utf-8"
     )
@@ -352,8 +380,17 @@ def test_a_hooks_follow_up_continues_the_run_without_the_hooks(root, monkeypatch
     assert code == 0, streams.stderr
     assert [turns(body) for body in bodies(wire)] == [
         [("user", "hello")],
-        [("user", "hello"), ("assistant", "done"), ("user", "Again 1")],
+        [("user", "hello"), ("assistant", "done"), ("user", "S 1")],
+        [
+            ("user", "hello"),
+            ("assistant", "done"),
+            ("user", "S 1"),
+            ("assistant", "done"),
+            ("user", "Again 1"),
+        ],
     ]
+    systems = [system(body) for body in bodies(wire)]
+    assert "Hooked 1." in systems[0] and set(systems) == {systems[0]}
 
 
 def test_a_committed_input_replays_when_its_caller_ended(root, monkeypatch):

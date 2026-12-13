@@ -26,10 +26,11 @@ where the extensions' code ran (after a command, the ``input`` hooks, the
   steers, then follow-ups, then prompts, each in the order sent; the
   ordinary drain delivers the prompts before the custom messages). The
   route admits them (``admit_held_inputs``) after the code that sent them
-  and after each run: a steer or follow-up through the product's steer and
-  follow-up admission (a follow-up waits while a steer is queued), a prompt
-  as a run of its own once the conversation is idle (its ``input`` hooks
-  and references then, ``prepared``). A custom message is placed as a ``pipy.custom-message`` record
+  and after each run: a steer through the product's steer admission, a
+  follow-up once the conversation is idle (one that waited for a run
+  continues it, ``waited``), a prompt as a run of its own once the
+  conversation is idle (its ``input`` hooks and references then,
+  ``prepared``). A custom message is placed as a ``pipy.custom-message`` record
   that is its run's input, a prompt as ``pi.user``. One not admitted when
   the process ends is dropped with it, as a held next-turn message.
 * A custom message without a routing (or a ``triggerTurn`` one taken while
@@ -185,6 +186,8 @@ class NextTurnMessages:
         self._inputs: list[tuple[int, HeldInput]] = []
         # The prompts prepared once (their hooks ran), by request key.
         self._prepared: dict[str, HeldInput | None] = {}
+        # The follow-ups that waited for a run to end, by request key.
+        self._waited: set[str] = set()
         # One drain takes the outboxes at a time; a drain that finds one
         # running leaves its messages to it (``take``).
         self._draining = False
@@ -294,6 +297,18 @@ class NextTurnMessages:
         with self._lock:
             self._inputs = [held for held in self._inputs if held[1] is not item]
             self._prepared.pop(item.key, None)
+            self._waited.discard(item.key)
+
+    def waited(self, item: HeldInput) -> None:
+        """``item``, a follow-up, waits for a run to end: it continues that
+        run (the ordinary loop takes it at the run's end)."""
+        with self._lock:
+            self._waited.add(item.key)
+
+    def continues(self, item: HeldInput) -> bool:
+        """Whether ``item`` waited for a run it continues."""
+        with self._lock:
+            return item.key in self._waited
 
     def prepared(self, item: HeldInput) -> HeldInput | None:
         """``item`` as the route prepares a ``send_user_message`` prompt (``prepare``: its
@@ -324,6 +339,7 @@ class NextTurnMessages:
             self._held.clear()
             self._inputs.clear()
             self._prepared.clear()
+            self._waited.clear()
             self._unsettled.clear()
             self._epoch += 1
 

@@ -685,7 +685,7 @@ executes, and every `send_user_message` prompt. Code:
 | Part | Durable route | Kept by |
 | --- | --- | --- |
 | the message | waits on the route as an input from where the route takes the outboxes (as DE44zf), in the order the ordinary queue takes it: steers, then follow-ups, then prompts, each in the order sent (the ordinary drain delivers the prompts before the custom messages) | memory, as the ordinary queue's extension inputs |
-| admission | after the code that sent it (a command, a prompt's `input` and `before_agent_start` hooks, also hooks that handled their prompt; a prompt's own hook inputs with the prompt, before its run starts) and after each run: a steer or follow-up through the product's steer and follow-up admission (idle, it starts a run, as the ordinary `take_next` takes one; busy, it waits in the inbox for the run's boundary; a follow-up waits while a steer is queued), a prompt as a run of its own once the conversation is idle | the admission's commit, one per input |
+| admission | after the code that sent it (a command, a prompt's `input` and `before_agent_start` hooks, also hooks that handled their prompt; a prompt's own hook inputs with the prompt, before its run starts) and after each run: a steer through the product's steer admission (idle, it starts a run, as the ordinary `take_next` takes one; busy, it waits in the inbox for the run's boundary); a follow-up once the conversation is idle (one that waited for a run continues it: no `before_agent_start` hook, that run's system prompt, as the ordinary loop continues a run with it; it never enters the inbox, so every steer goes first); a prompt as a run of its own once the conversation is idle | the admission's commit, one per input |
 | prompt text | a `send_user_message` prompt meets the route's `input` hooks and then its `@path` and `@image:` references once, when it is taken for the idle conversation, as the ordinary loop treats a taken extension prompt (a hook may change it or handle it: nothing is sent, what the hook queued runs); a custom message meets no hook, as Pi's | — |
 | request | a custom message is placed as a `pipy.custom-message` record that is its run's input (`data.input`: `steer`, `followUp`, `prompt`), whose model is the ordinary `convertToLlm` user message; a prompt as `pi.user`; next-turn messages follow a run's starting input, as DE44zf | the store |
 | display | a displayed custom message is shown when the route takes it, as DE44zf shows one (also in the editor, on its notice line) | the record's data |
@@ -722,16 +722,12 @@ outgoing session holds (the ordinary `clear_extension_inputs`).
   run; one sent while a run executes (by `mcp_servers_change` handlers)
   waits for the next of those points. The ordinary loop forwards it into
   the active run at once.
-- A follow-up or a steer that joins a run at its final boundary starts the
-  successor run Pi's durable boundary starts; the ordinary loop continues
-  the same run (the requests are the same).
-- A final boundary takes one steer and one follow-up at a time, in the
-  order they were committed (Pi's durable inbox, as for an RPC client's
-  `steer` and `follow_up`): a steer queued after a follow-up was already
-  committed may be sent after it; the ordinary loop sends every steer
-  first. A follow-up that waited behind a steer until the run ended starts
-  a run of its own, which runs the `before_agent_start` hooks; the
-  ordinary loop continues its run without them.
+- A steer that joins a run at its final boundary starts the successor run
+  Pi's durable boundary starts, and a follow-up that waited for a run
+  starts a run that continues it; the ordinary loop continues the same
+  run. Under the default steering mode (`one-at-a-time`) the requests are
+  the same; with `all` a boundary takes every queued steer into one
+  request, where the ordinary loop takes them one by one.
 - A steer or follow-up custom message that starts a run while the
   conversation is idle meets no `input` hook (Pi's custom messages never
   do); the ordinary loop runs its hooks on any input it takes while idle.
