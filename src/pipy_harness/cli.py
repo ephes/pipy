@@ -1425,7 +1425,7 @@ def _main(argv: list[str] | None) -> int:
                 repl_adapter.initial_messages = (str(args.prompt),)
             request = RunRequest(
                 agent=args.agent,
-                slug=args.slug or "native-repl",
+                slug="native-repl" if args.slug is None else args.slug,
                 command=[],
                 cwd=cwd,
                 goal=args.goal or "Native REPL",

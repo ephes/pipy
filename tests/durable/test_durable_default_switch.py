@@ -252,3 +252,12 @@ def test_an_explicit_default_slug_refuses_too(
     code, err = tui_run(monkeypatch, workspace, *BASE, "--slug", "native-repl")
     assert code == 2 and "workflow_record" in err and "--slug" in err
     assert driven == [] and stores(tmp_path) == []
+
+
+def test_an_empty_slug_still_fails_the_legacy_record(tmp_path, workspace, monkeypatch):
+    """Review round 3: only an omitted ``--slug`` takes the default label."""
+    monkeypatch.setenv(ENV, "0")
+    code, streams = run(
+        monkeypatch, workspace, "--slug", "", "--native-provider", "fake", "--no-tools"
+    )
+    assert code == 2 and "slug" in streams.stderr

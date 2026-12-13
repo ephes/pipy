@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_failed_migration": "eb1dbd35a4d25bf7b8f6046f8667203ad886548d1b3ef56eeee3da2a2796ed3d"
+    "orphan_failed_migration": "81a412c2b89d1b51a4061d8da9e58c1a9fca5526afff89a2bb0f51e5514903b9"
   },
   "closure": {
     "CHANGELOG.md": "d88a46f4a8fc8a34916e12fd587edee11e34b7604b78f6466929559161f31d69",
@@ -29,7 +29,7 @@
     "docs/evidence/de14b6-orphan-failed-migration.md": "a1c9310c9c718f7bca30e1cbaf089710b5873e9e63d46f4107b423de6ed472c6",
     "docs/evidence/de14b7-orphan-missing-migration.md": "2dda14d5c689bd9347b2d042c835fe2ea781ac0168f4a8e471a89cfa433e7ec4",
     "docs/harness-spec.md": "5e7754a5e86d8f98c2b281aea8fb16194f3ef15d6c07d6f1cb533961e3093bd6",
-    "docs/providers.md": "b5ece2151dad81a2e2d457aa77def94085c328fe305b787a9ba65a170bd16b8c",
+    "docs/providers.md": "ff75cb8e3bb6afef8e180a255f489bd56c6c0e3cd7aed21dd50781ed8a4a3512",
     "docs/sdk.md": "df76a72852b6e12d006a1521a869853c7be7c2c2b90429c900fe65c34fd98b5b",
     "docs/session-storage.md": "d121777a0904345b1d5fcf9676da214af834886d240718ff63bedd3fd43e9aef",
     "docs/specs/2026-10-19-durable-execution-evidence.md": "88b7cdf546e7554f2d75100dbe5df78b316c3fea422cc1b02bec9ebdfa777172",
@@ -137,7 +137,7 @@
     "src/pipy_harness/adapters/native.py": "19c565eef24d4dd4a10cca227d45e4929a7d9a44a9bb7261c755c69bc785c18d",
     "src/pipy_harness/adapters/subprocess.py": "37a2e204ea73067abb800fca9f44efc3c3fc67b3eee9df291e740838e9f779bb",
     "src/pipy_harness/capture.py": "b7dad7389afa4b791cb5114f08f8718e7865e0647c48be01ef831380a674dc78",
-    "src/pipy_harness/cli.py": "90a20fa8d0208c004f7dce95658435107d6a5fb9c7f5298582de677c5d7cfacb",
+    "src/pipy_harness/cli.py": "2d57d11196d8d2e601e6f1d28b8b245ed3334b8131081e92164a436e94ed545d",
     "src/pipy_harness/durable_cli.py": "66788c694821c5f3f007fbf8e1a04b45afefbc44b8b59c9ba98ff07db0676ec8",
     "src/pipy_harness/durable_product_api.py": "f1cbe0196674a44fa00844fe4a78316ad48bcad1ace17210d89a853a06dd9379",
     "src/pipy_harness/exit_signals.py": "608a9c7f2cbb0f3e7439d1c3de58ae6a0dbf7005f29d70e0575ec5fd566f89c8",

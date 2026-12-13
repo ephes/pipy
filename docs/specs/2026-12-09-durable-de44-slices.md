@@ -1627,6 +1627,12 @@ Worker decisions (DE44h):
   refusal is an edit the user asked the picker for, kept as in a legacy
   start whose later startup refusal follows the picker too; the refused
   start itself writes nothing.
+- *Review round 3 (repair delta): 2 Warnings, both accepted, no further
+  round (no Critical).* The round-2 `args.slug or "native-repl"` made an
+  explicit empty `--slug` take the default label under `0` (it failed
+  before); only an omitted one does now (regression test fails without
+  it). The provider guide states that the `provider` refusal precedes
+  prompt admission (print may already have read a piped prompt).
 - *Limits (documented, not handled).*
   1. Everything the tables above list ships as documented; DE44zj lifts
      the three `prepare_loadout` rows before integration.
