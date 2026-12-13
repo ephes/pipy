@@ -42,6 +42,7 @@ from test_adoption_rehearsal import (
     SENTINEL,
     Mode,
     assert_private,
+    branch_texts,
     bucket,
     calls,
     configure,
@@ -333,6 +334,13 @@ def test_switch_zero_creates_legacy_trees_and_still_opens_stores_durably(
     assert stores(root) == [store]
     assert sorted((root / "state").rglob("*.jsonl")) == [tree]
     assert requests(root) == ["A", "A+", "B", "B+", "L", "L+", "M", "M+"]
+    # The legacy tree keeps both turns on its branch.
+    assert [t for t in branch_texts(tree) if t.startswith(("prompt", "answer"))] == [
+        "prompt L",
+        "answer-for L",
+        "prompt M",
+        "answer-for M",
+    ]
     # The variable absent again: the JSONL latest asks for a choice before
     # anything is written or sent ...
     before = tree.read_bytes()
@@ -350,6 +358,45 @@ def test_switch_zero_creates_legacy_trees_and_still_opens_stores_durably(
     assert stores(root) == [store]
 
 
+@ABSENT
+def test_a_backup_of_a_closed_store_restores_its_history(
+    rehearsal,  # noqa: F811 - the imported fixture
+    tmp_path,
+):
+    """The documented backup: copy a closed store (the database plus any
+    ``-wal``); restoring the copy brings back exactly its history, and the
+    restored store continues."""
+    root, workspace = rehearsal
+    code, out, err = run(root, workspace, ["-p", "prompt A"])
+    assert (code, out) == (0, "answer-for A\n"), err
+    (store,) = stores(root)
+    sid = store.stem.split("_", 1)[1]
+    backup = tmp_path / "backup"
+    backup.mkdir()
+    copied = [
+        path for path in (store, store.with_name(store.name + "-wal")) if path.exists()
+    ]
+    for path in copied:
+        (backup / path.name).write_bytes(path.read_bytes())
+    code, out, err = run(root, workspace, ["-p", "-c", "prompt B"])
+    assert (code, out) == (0, "answer-for B\n"), err
+    # Restore: the closed store and its sidecars are replaced by the copy.
+    for suffix in ("", "-wal", "-shm"):
+        store.with_name(store.name + suffix).unlink(missing_ok=True)
+    for path in copied:
+        path.write_bytes((backup / path.name).read_bytes())
+    code, out, err = run(root, workspace, ["-p", "--session", sid, "prompt C"])
+    assert (code, out) == (0, "answer-for C\n"), err
+    _, messages, _ = final_rpc(root, workspace, sid, RPC_TOOLS)
+    assert rpc_texts(messages) == [
+        "prompt A",
+        "answer-for A",
+        "prompt C",
+        "answer-for C",
+    ]
+    assert stores(root) == [store]
+
+
 # -- output against the legacy route ----------------------------------------------
 
 
@@ -363,29 +410,18 @@ def fresh_root(root: Path) -> tuple[Path, Path]:
     return root, workspace
 
 
-def bodies(root: Path) -> list[list[tuple[str, str]]]:
-    """Each provider request's messages as (role, text), tool call IDs and
-    the tool results' text left out (``ls`` lists the private root)."""
+def bodies(root: Path) -> list[list[dict]]:
+    """Each provider request's messages whole (roles, system prompt, text,
+    tool calls with their IDs and arguments, tool results), the private
+    root's path (the system prompt's working directory) as ``<root>``. Both
+    roots hold an empty workspace, so the ``ls`` results are equal too."""
     import sqlite3
     from contextlib import closing
 
     with closing(sqlite3.connect(root / "effects.sqlite")) as db:
-        rows = [json.loads(b) for (b,) in db.execute("SELECT body FROM providers")]
-    shaped = []
-    for body in rows:
-        messages = []
-        for message in body["messages"]:
-            if message["role"] == "system":
-                continue
-            content = message.get("content") or ""
-            if isinstance(content, list):
-                content = "".join(p.get("text", "") for p in content)
-            if message["role"] == "tool":
-                content = ""
-            names = [c["function"]["name"] for c in message.get("tool_calls") or ()]
-            messages.append((message["role"], content + "".join(names)))
-        shaped.append(messages)
-    return shaped
+        rows = [b for (b,) in db.execute("SELECT body FROM providers")]
+    private = json.dumps(str(root))[1:-1]
+    return [json.loads(b.replace(private, "<root>"))["messages"] for b in rows]
 
 
 def event_shapes(out: str) -> list[str]:

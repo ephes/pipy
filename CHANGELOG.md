@@ -16,7 +16,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   in flight refuses a second writer (`busy`), resumes exactly once on the
   next writer (one resend, no second tool effect) and reopens by
   `--session` without a request; `--no-session` runs on Memory everywhere;
-  `0` creates JSONL trees while stores still open durably; `-p` and
+  `0` creates JSONL trees while stores still open durably; a backup of a
+  closed store restores exactly its history; `-p` and
   `--mode json` print the same output and send the same requests as the
   legacy route (the durable route's missing system message events stay a
   declared difference). Both rows hold; the fresh-process protocol of the

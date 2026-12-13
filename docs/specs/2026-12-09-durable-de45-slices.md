@@ -1133,8 +1133,9 @@ Commands (studio, macOS, Python 3.15.3, `PIPY_TEST_WORKERS=2`):
   fresh and migrated cases with the variable set and absent, the selector
   matrix under `0`, `1` and absent).
 - `uv run pytest -q -p no:cacheprovider -n 4 tests/durable/test_default_entry_point_audit.py`:
-  15 passed, five consecutive runs. With `RELEASED_DURABLE_DEFAULT` set
-  back to `False` all 15 fail (negative control).
+  16 passed, five consecutive runs. With `RELEASED_DURABLE_DEFAULT` set
+  back to `False` the first 15 failed (negative control; the backup case
+  came with review round 1).
 - `uv run python scripts/parity_checks/session_tree_conformance.py --json`:
   23 of 23 checks pass after the repair below.
 
@@ -1145,9 +1146,9 @@ Commands (studio, macOS, Python 3.15.3, `PIPY_TEST_WORKERS=2`):
 | Single writer | While each entry point holds its run, a second start (`-p -c`) refuses `busy` before any admission (status 1, nothing sent); the rehearsal also refuses a competing RPC writer, and the read-only viewer beside the writer sees the same messages, queue and durable keys and refuses a prompt (`read_only`) | holds |
 | Repeat open | `-c` (latest), `--session <id>` (RPC reopen), the SDK's exact path and the TUI's `-c` reopen the one store; keys are stable across processes (rehearsal) | holds |
 | `--no-session` | Every entry point answers once on Memory: no store, no JSONL file | holds |
-| Rollback (`0`) | A store the default created opens durably under `0` (`-c` picks it); a new session under `0` is a JSONL tree on the legacy executor and `-c` continues it there; with the variable absent again the JSONL latest refuses `legacy_choice_required` before any write or request; the store reopens exactly | holds |
-| Output against the legacy route | `-p` and `--mode json` over the same wire and catalog model under the default and under `0`: same exit status, same stdout (`-p`), the same `--mode json` event sequence (types, roles, tool names, header first, `agent_settled` last) and runs, and the same provider requests (roles, texts, tool calls); the durable side writes a store, the legacy side a JSONL tree. Declared: the legacy run's `role: "system"` `message_start`/`message_end` pair is absent on the durable route (DE44e limit 5: no system message events) | holds, declared differences |
-| Migration, reverse export, first seed, damaged route, deletion | Rehearsal migrated case (absent): `pipy durable migrate`, the SDK, RPC killed with B in flight, JSON recovery, print, the TUI painting the imported branch once, `migrate reverse`, the retained store refusing a writer; `test_session_selection` damaged-route cases under absent; deletion refuses a tree with a live writer (`test_legacy_writer_fence`); backup and deletion of a closed store are the documented procedure ([session storage](../session-storage.md)) | holds |
+| Rollback (`0`) | A store the default created opens durably under `0` (`-c` picks it); a new session under `0` is a JSONL tree on the legacy executor and `-c` continues it there (the tree's branch keeps both turns); with the variable absent again the JSONL latest refuses `legacy_choice_required` before any write or request; the store reopens exactly | holds |
+| Output against the legacy route | `-p` and `--mode json` over the same wire and catalog model under the default and under `0`: same exit status, same stdout (`-p`), the same `--mode json` event sequence (types, roles, tool names, header first, `agent_settled` last) and runs, and the same provider requests, each message whole (system prompt, texts, tool calls with IDs and arguments, tool results; the private root's path normalised); the durable side writes a store, the legacy side a JSONL tree. Declared: the legacy run's `role: "system"` `message_start`/`message_end` pair is absent on the durable route (DE44e limit 5: no system message events) | holds, declared differences |
+| Migration, reverse export, first seed, damaged route, deletion | Rehearsal migrated case (absent): `pipy durable migrate`, the SDK, RPC killed with B in flight, JSON recovery, print, the TUI painting the imported branch once, `migrate reverse`, the retained store refusing a writer; `test_session_selection` damaged-route cases under absent; deletion refuses a tree with a live writer (`test_legacy_writer_fence`); backup: `test_a_backup_of_a_closed_store_restores_its_history` copies a closed store as [session storage](../session-storage.md) documents, writes on, restores the copy and reopens exactly its history, which then continues | holds |
 
 Findings:
 
