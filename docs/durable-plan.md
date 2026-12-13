@@ -529,6 +529,12 @@ keybindings, resources and models read again, the composed start stored
 for the next run; extensions and MCP servers kept) act as in the ordinary
 editor on the durable terminal and line mode; `/import` refuses by name.
 [Export, share, import and reload](durable-tui.md#export-share-import-and-reload-de44zn)
+DE44zm: `/copy`, `/session`, `/hotkeys`, `/changelog`, `/thinking` and
+`/scoped-models` act as in the ordinary editor and line REPL on the durable
+terminal: the last answer and the session block are read from the store,
+a `/thinking` level is the durable switch (stored, from the next run on),
+`/scoped-models next`/`prev` the DE44zk model cycle.
+[Copy, session, hotkeys, changelog, thinking and scoped models](durable-tui.md#copy-session-hotkeys-changelog-thinking-and-scoped-models-de44zm)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

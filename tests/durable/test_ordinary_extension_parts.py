@@ -168,7 +168,9 @@ def test_the_terminal_draws_a_reopened_store_with_extension_tool_renderers(
         worker = _LoopOwner(name="test-durable-paint")
         try:
             session = durable_tui.DurableTerminalSession(
-                binding, SimpleNamespace(components=components), worker
+                binding,
+                SimpleNamespace(components=components, keybindings_manager=None),
+                worker,
             )
             worker.schedule(session._connect).result()
             worker.schedule(session._disconnect).result()
