@@ -68,6 +68,7 @@ from __future__ import annotations
 import functools
 import os
 import threading
+import weakref
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -182,7 +183,9 @@ class OrdinaryCatalog:
     # Whether each product session following the catalog is busy (a run or
     # compaction live or executing, review round 2): a changing ``/mcp``
     # form refuses then.
-    _busy: list[Callable[[], bool]] = field(default_factory=list)
+    # Weakly (review round 3): a closed session the editor switched away
+    # from is not kept.
+    _busy: list[weakref.WeakMethod[Callable[[], bool]]] = field(default_factory=list)
 
     @property
     def agent(self) -> AgentSource | None:
@@ -444,9 +447,13 @@ class OrdinaryCatalog:
         would reach no run of it, and a run its settlement seeds from the
         queue would keep the old catalog. ``settled``: the route checked
         the store instead (RPC, whose dialogs run on a thread)."""
-        if not any(busy() for busy in list(self._busy)):
-            return None
-        return busy_mcp(text)
+        for ref in list(self._busy):
+            busy = ref()
+            if busy is None:
+                self._busy.remove(ref)
+            elif busy():
+                return busy_mcp(text)
+        return None
 
     def _background(self, manager: McpManager) -> McpBackgroundActions:
         from pipy_harness.native.mcp.manager_flow import McpBackgroundActions
@@ -539,9 +546,10 @@ class _Follower:
         self._taken = 0
 
     def watch(self, busy: Callable[[], bool]) -> None:
+        # ``busy`` is a bound method of the product session (held weakly).
         """Let ``busy`` (the product session's) refuse a changing ``/mcp``
         form while it holds (review round 2)."""
-        self._catalog._busy.append(busy)
+        self._catalog._busy.append(weakref.WeakMethod(busy))
 
     def __call__(self) -> CatalogChange | None:
         catalog = self._catalog
@@ -566,6 +574,13 @@ BUSY_MCP = (
 
 def busy_mcp(text: str) -> str:
     return f"{BUSY_MCP} ({text.strip()})."
+
+
+def changes_mcp(text: str) -> bool:
+    """Whether the editor's ``text`` is a ``/mcp`` form that changes a
+    server: a changing action, or the bare ``/mcp`` (the manager view)."""
+    name, _, args = text.strip().partition(" ")
+    return name == "/mcp" and (not args.split() or mcp_changes_servers(args))
 
 
 def mcp_changes_servers(args: str) -> bool:

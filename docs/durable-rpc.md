@@ -124,8 +124,9 @@ handles it is answered `handled` (DE44v,
 changed server's tools are taken at the next idle admission. A form that
 changes a server refuses while a run or compaction is live or queued in
 the store (`A durable session changes MCP servers only when no run or
-compaction is live or queued; …`), and an input sent while such a form
-runs answers `An /mcp command that changes MCP servers is running; …`. A prompt whose
+compaction is live or queued; …`; a failed run's kept inputs count), and
+an input or a `compact` sent while such a form runs answers `An /mcp
+command that changes MCP servers is running; …`. A prompt whose
 string `id` is already committed is answered with its submission, as for
 any other input (a known resend runs no hook or
 command and reads no reference again). Other text is sent as the `input`

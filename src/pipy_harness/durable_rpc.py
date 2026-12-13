@@ -817,6 +817,11 @@ class DurableRpcServer:
         if instructions is not None and not isinstance(instructions, str):
             self._respond_error(cid, "compact", "customInstructions must be a string")
             return
+        if self._mcp_changing:
+            # Review round 3: no compaction admitted while a ``/mcp`` form
+            # changes the servers (its dialogs wait for this client).
+            self._respond_error(cid, "compact", MCP_RUNNING)
+            return
         self._call(lambda: self._start_compact(cid, instructions))
 
     # -- bash -----------------------------------------------------------------

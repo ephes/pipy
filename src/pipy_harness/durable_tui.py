@@ -685,6 +685,13 @@ class DurableTerminalSession:
             self._transcript.add_notice(self._read_only_reason)
             return
         if action is EditingAction.LOCAL_COMMAND:
+            from pipy_harness.ordinary_catalog import busy_mcp, changes_mcp
+
+            if self._binding.mcp is not None and changes_mcp(text):
+                # Review round 3: a change to the servers waits for no run
+                # (DE44zh); it is not deferred either.
+                self._transcript.add_notice(busy_mcp(text))
+                return
             # Commands act on the session between runs, as the ordinary
             # TUI runs them after interrupting its turn; never sent.
             self._later.append((text, False))

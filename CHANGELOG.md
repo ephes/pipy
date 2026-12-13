@@ -193,10 +193,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   URL) and answers `handled`, the SDK sends its notices to the diagnostic
   sink, and the line mode runs `login`, `logout` and `reconnect` too. A
   changed server's tools are bound again within the lifetime from the
-  same activated extensions and taken at the next idle admission (or an
-  idle `compact`); a changing form refuses by name while a run or
-  compaction is live or queued, an RPC input refuses while such a form
-  runs, and a SIGKILL after the new tool ran recovers without running it
+  same activated extensions and taken at the next idle admission; a
+  changing form refuses by name while a run or compaction is live or
+  queued (also typed in the editor during a run), an RPC input or
+  `compact` refuses while such a form runs, and a SIGKILL after the new tool ran recovers without running it
   again. Print and JSON still refuse the changing forms
   (`commands`), and a rebinding the open would refuse keeps the bound tools
   with a notice.

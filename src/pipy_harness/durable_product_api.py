@@ -2518,10 +2518,6 @@ class DurableProductSession:
         return await self._compaction_result(task_id)
 
     async def _compact_idle(self, instructions: str | None) -> DurableCompaction:
-        # The summary may start the run of kept items: it takes a catalog
-        # the route bound again first, as an idle admission (DE44zh review
-        # round 2).
-        await self._take_catalog()
         task_id = await self._admit_compaction(instructions, busy=False)
         return await self._drive_compaction(task_id)
 
@@ -3020,7 +3016,9 @@ class DurableProductSession:
     async def _catalog_settled(self) -> bool:
         """Whether no run or compaction is live or queued in the store (the
         RPC route's check before a changing ``/mcp`` form, review round 2:
-        a run's settlement may still finish after its end is written)."""
+        a run's settlement may still finish after its end is written). A
+        failed run's kept inputs count: a compaction's summary that drains
+        them takes no catalog (review round 3)."""
         if self._pending_compactions():
             return False
         return not await self._read(self._live_tasks) and not await self.queued()

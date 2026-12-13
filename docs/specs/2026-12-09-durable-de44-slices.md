@@ -5724,10 +5724,12 @@ on a SQLite store print created offers what the ordinary SDK's next
 request offers (names, declarations, system prompt), nothing admitted for
 `/mcp`; RPC on SQLite and Memory answers `/mcp` with the ordinary
 `notify` and `select` dialogs, an input while the dialog waits refuses by
-name and the next run offers `fresh`; a changing form while a run is held
-refuses by name (a follow-up queued then keeps the run's catalog) and
-runs once the run settled; an idle `compact` takes the catalog first; a
-replayed request ID writes no catalog; `steer` and `follow_up` refuse
+name, as does a `compact`, and the next run offers `fresh`; a changing
+form while a run is held refuses by name (a follow-up queued then keeps
+the run's catalog) and runs once the run settled; an idle `compact` takes
+no catalog; the editor refuses a changing form typed during a run (not
+deferred); a closed session's busy check is not kept; a replayed request
+ID writes no catalog; `steer` and `follow_up` refuse
 queuing `/mcp`; an unknown extension flag starts no server; a SIGKILL right after the rebound tool's terminal commit,
 recovered by JSON in another process, runs `fresh` once and two reopens
 request nothing. `tests/durable/test_ordinary_extension_providers.py`
@@ -5819,10 +5821,15 @@ sessions (`_mcp` in place of `_MCP`). Worker decisions:
      slice's base; print and JSON reopen it, and a real RPC is a process
      per lifetime).
   7. A changing form refuses by name while a run or compaction of the
-     session is live, executing or queued (RPC: in the store, so it runs
-     once the run's settlement is committed; the editor, line mode and
-     SDK: while the session's scheduler still runs), and on RPC an input
+     session is live, executing or queued (RPC: in the store, a failed
+     run's kept inputs included, so it runs once the run's settlement is
+     committed; the editor, line mode and SDK: while the session's
+     scheduler still runs; the editor refuses it typed during a run
+     instead of deferring it), and on RPC an input or a `compact`
      refuses while such a form runs (its dialogs wait for the client).
+     A compaction takes no catalog: on the editor, line mode and SDK a
+     summary that drains kept inputs a change did not wait for runs them
+     with the catalog bound before (the next idle admission takes it).
      The ordinary session changes the servers at once and its next turn,
      also of the running loop, offers the change. A run that was admitted
      but never executed (an SDK `submit` without `resume`) is not counted
@@ -5854,6 +5861,15 @@ new profile's own startup level does not replace it. (5) An unknown
 extension flag started the MCP servers before refusing; the flags are
 checked before they start, as before the split. Each repair has a test
 that fails on the commit before it.
+Round 3 (repair delta): 1 Critical, 4 Warnings, all accepted. An RPC
+`compact` was admitted while a changing form's dialog waited; it refuses
+now as an input does. The idle compaction's catalog take (round 2) could
+store a changed start prompt before refusing `no_input`, and a `compact`
+whose run's resume still finished skipped it; the take is removed (a
+change already waits for kept inputs on RPC; limit 7). The editor
+deferred a changing form typed during a run and ran it after the run; it
+refuses now. The catalog held each product session's busy check for its
+lifetime; it holds them weakly.
 
 *DE44h blockers after DE44zh:*
 

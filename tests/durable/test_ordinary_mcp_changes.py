@@ -23,6 +23,7 @@ import sqlite3
 import time
 from contextlib import closing
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from sqlite_child_support import Child
@@ -243,7 +244,6 @@ def test_the_editor_manager_view_reconnects_for_the_next_run(root, monkeypatch, 
     the view; the session is the line mode's (the same
     ``DurableTerminalSession``), so no PTY is needed."""
     import time
-    from types import SimpleNamespace
 
     from pipy_harness import durable_line, durable_tui
     from pipy_harness.native.mcp.manager_menus import ACTION_RECONNECT
@@ -492,9 +492,10 @@ def test_rpc_runs_mcp_with_the_ordinary_dialogs(root, monkeypatch, flags):
     """``/mcp`` answers as the ordinary RPC answers it: the status as a
     ``notify`` request before the ``handled`` response; ``/mcp reconnect``
     with two servers asks the client to choose (``select``), the choice is
-    reconnected. An input sent while the dialog waits refuses by name
-    (review round 2: no run starts with the catalog the form changes); the
-    next run offers the restarted server's new tool."""
+    reconnected. An input or a ``compact`` sent while the dialog waits
+    refuses by name (review rounds 2 and 3: no run or compaction starts
+    with the catalog the form changes); the next run offers the restarted
+    server's new tool."""
     from test_ordinary_rpc import Ordinary, ask, ends
     from test_ordinary_rpc import use_wire as use_rpc_wire
 
@@ -522,6 +523,9 @@ def test_rpc_runs_mcp_with_the_ordinary_dialogs(root, monkeypatch, flags):
         asked = rpc.until(lambda r: _ui(r, "select"))[-1]
         assert (asked["title"], asked["options"]) == ("MCP server", ["srv", "two"])
         refused = ask(rpc, {"id": "x", "type": "prompt", "message": "meanwhile"})
+        assert refused == {**refused, "success": False, "error": MCP_RUNNING}
+        # Review round 3: nor is a compaction admitted meanwhile.
+        refused = ask(rpc, {"id": "c", "type": "compact"})
         assert refused == {**refused, "success": False, "error": MCP_RUNNING}
         rpc.send({"type": "extension_ui_response", "id": asked["id"], "value": "srv"})
         records = rpc.until(lambda r: r.get("id") == "r")
@@ -639,10 +643,11 @@ def test_a_replayed_prompt_takes_no_catalog(root, monkeypatch):
     assert len(requests(root)) == 1
 
 
-def test_a_compaction_takes_the_catalog_first(root, monkeypatch):
-    """An idle ``compact`` after ``/mcp reconnect srv`` takes the catalog
-    the route bound again before its summary may start the run of kept
-    items (review round 2): the header holds the new start prompt."""
+def test_a_compaction_takes_no_catalog(root, monkeypatch):
+    """An idle ``compact`` after a run, ``/mcp reconnect srv`` and a changed
+    prompt file takes no catalog (review rounds 2 and 3: a change waits
+    while kept inputs could be drained, so a summary starts no run with the
+    previous catalog; the next prompt takes it)."""
     from test_ordinary_rpc import Ordinary, ask, ends
     from test_ordinary_rpc import use_wire as use_rpc_wire
 
@@ -655,7 +660,7 @@ def test_a_compaction_takes_the_catalog_first(root, monkeypatch):
     extra.write_text("Appended.\n")
     rpc = Ordinary(root, *argv, "--append-system-prompt", str(extra))
     try:
-        assert ask(rpc, {"id": "p", "type": "prompt", "message": "first"})["success"]
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "a"})["success"]
         rpc.until(ends(1))
         add_tool(root)
         extra.write_text("MARKER-ZH\n")
@@ -666,8 +671,62 @@ def test_a_compaction_takes_the_catalog_first(root, monkeypatch):
     finally:
         assert rpc.close() == 0
     (store,) = stores(root)
-    value = header(store, root)
-    assert "MARKER-ZH" in repr(decode_canonical(value["template"]))
+    taken = repr(decode_canonical(header(store, root)["template"]))
+    assert "MARKER-ZH" not in taken and "mcp__srv__fresh" not in taken
+
+
+def test_the_editor_refuses_a_changing_form_typed_during_a_run():
+    """A changing ``/mcp`` form (or the manager view) typed while a run
+    executes is refused with the notice, not deferred to run after the run
+    (review round 3); another command is deferred as before."""
+    from pipy_harness import durable_tui
+    from pipy_harness.native.ui.components.input_editor import EditingAction
+    from pipy_harness.ordinary_catalog import busy_mcp
+
+    notices: list[str] = []
+
+    class Session:
+        _binding = SimpleNamespace(mcp=lambda *_args, **_kwargs: True)
+        _transcript = SimpleNamespace(add_notice=notices.append)
+        busy_input = durable_tui.DurableTerminalSession.busy_input
+
+        def __init__(self) -> None:
+            self._later: list = []
+
+        def _view_refused(self) -> bool:
+            return False
+
+        def notice(self, text: str) -> None:
+            notices.append(text)
+
+    session = Session()
+    for text in ("/mcp reconnect srv", "/mcp", "/mcp srv", "/model"):
+        session.busy_input(EditingAction.LOCAL_COMMAND, text)
+    assert notices[:2] == [busy_mcp("/mcp reconnect srv"), busy_mcp("/mcp")]
+    assert session._later == [("/mcp srv", False), ("/model", False)]
+
+
+def test_a_closed_session_leaves_no_busy_check():
+    """The catalog holds a product session's busy check weakly (review
+    round 3): one the editor switched away from and dropped is not kept
+    and refuses nothing."""
+    import gc
+
+    from pipy_harness.ordinary_catalog import OrdinaryCatalog, _Follower
+
+    class Product:
+        def busy(self) -> bool:
+            return True
+
+    catalog = SimpleNamespace(_busy=[])
+    product = Product()
+    _Follower(catalog, str).watch(product.busy)  # type: ignore[arg-type]
+    refusal = OrdinaryCatalog._busy_refusal
+    assert refusal(catalog, "/mcp reconnect") is not None  # type: ignore[arg-type]
+    del product
+    gc.collect()
+    assert refusal(catalog, "/mcp reconnect") is None  # type: ignore[arg-type]
+    assert catalog._busy == []
 
 
 def test_rpc_refuses_queuing_mcp(root, monkeypatch):
