@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal, cast
 
@@ -13,7 +14,14 @@ from .codec import OwnedJson
 from .generation_tasks import is_nested, tool_row
 from .records import safe_integer
 from .tool_progress_values import initial_progress, progress
-from .tool_values import _model_declaration, checkpoint, match_result, receipt, refuse
+from .tool_values import (
+    checkpoint,
+    declares_alike,
+    match_result,
+    receipt,
+    refuse,
+    same_mode,
+)
 
 Tree = dict[str, Any]
 
@@ -40,6 +48,7 @@ def classify(
     current: Tree,
     raw_receipt: object,
     raw_progress: object,
+    saved: Tree | None = None,
 ) -> Recovery:
     """Graph ownership is proved by the caller on its existing Session line.
 
@@ -84,6 +93,7 @@ def classify(
         ),
         None,
     )
+    registration = current["tools"].get(call.tool_name)
     if (
         offered is None
         or not snapshot.authorizes(call.tool_name)
@@ -91,7 +101,11 @@ def classify(
         or final["workspace"] != str(snapshot.request.cwd)
         or current["family"] != "model_tool"
         or current["workspace"] != final["workspace"]
-        or final["definition"]["schema_mode"] != offered.schema_mode
+        # The run's ``saved`` support row (its requests were presented) or
+        # the live one (DE44zj); replay is decided by the live one alone.
+        or not same_mode(
+            final["definition"]["schema_mode"], offered, saved, registration
+        )
         or OwnedJson(final["definition"]["schema"])
         != OwnedJson(
             _schema_lists(decode_canonical(encode_canonical(offered.input_schema)))
@@ -108,21 +122,25 @@ def classify(
         refuse()
     if value["attempts"] is not None:
         counter(value["attempts"])
-    registration = current["tools"].get(call.tool_name)
     replay = (
         registration is not None
         and registration["supported"]
         and current["workspace"] == final["workspace"]
         and OwnedJson(registration["descriptor"]) == OwnedJson(final["definition"])
-        and _model_declaration(decode_canonical(registration["advertised"]))
-        == _model_declaration(offered)
+        and declares_alike(offered, registration)
         and final["definition"]["replay"] == "safe"
     )
     return Recovery("replay" if replay else "interrupted", None, retained, restarts)
 
 
-def committed(storage: Any, row: Tree, current: Tree) -> Recovery:
-    """Read-only counterpart of TaskTx.model_tool_call; no document seeding."""
+def committed(
+    storage: Any,
+    row: Tree,
+    current: Tree,
+    saved_row: Callable[[str], Tree | None] | None = None,
+) -> Recovery:
+    """Read-only counterpart of TaskTx.model_tool_call; no document seeding.
+    ``saved_row``: the run's saved support row of a tool, by name (DE44zj)."""
     from .inspection_read import (
         conversations,
         peek_document,
@@ -189,6 +207,7 @@ def committed(storage: Any, row: Tree, current: Tree) -> Recovery:
         current,
         raw_saved,
         {} if retained is None else retained["value"],
+        None if saved_row is None else saved_row(selected.tool_name),
     )
 
 

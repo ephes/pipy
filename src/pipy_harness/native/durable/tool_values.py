@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import copy
 from datetime import datetime
 from typing import Any, NoReturn, cast
 
@@ -36,6 +37,84 @@ def _model_declaration(value: object) -> OwnedJson:
         refuse()
     # Encode first: unsupported metadata/hooks must not disappear in projection.
     return OwnedJson(encode_canonical(decode_canonical(encode_canonical(value))))
+
+
+def described(
+    definition: ToolDefinition, description: str, schema_mode: str | None = None
+) -> ToolDefinition:
+    """``definition`` with another description (and, given, schema mode),
+    its schemas as they are: a decoded declaration holds them in the
+    codec's form, which a validating copy would refuse."""
+    shown = copy(definition)
+    object.__setattr__(shown, "description", description)
+    if schema_mode is not None:
+        object.__setattr__(shown, "schema_mode", schema_mode)
+    return shown
+
+
+def oversized(offered: ToolDefinition) -> bool:
+    """``offered`` is the foreign copy the ordinary loadout declares a
+    description over the strict cap as (``tool_capabilities._redescribed``):
+    its calls are checked in the registered mode (DE44zb)."""
+    return (
+        offered.schema_mode == "foreign"
+        and len(offered.description) > ToolDefinition.DESCRIPTION_MAX_LENGTH
+    )
+
+
+def _presented(*rows: Tree | None) -> bool:
+    """Whether a support row among ``rows`` was bound ``presented``: the
+    run's saved row (its requests were presented) or the live one (the
+    generation presents the run's next requests, DE44zj)."""
+    return any(row is not None and row.get("presented") is True for row in rows)
+
+
+def same_mode(intended: object, offered: ToolDefinition, *rows: Tree | None) -> bool:
+    """Whether a call's intent (its registered schema mode ``intended``)
+    matches the ``offered`` declaration: the same mode, or the foreign copy
+    of a description presented past the cap when one of ``rows`` was bound
+    ``presented`` (DE44zj)."""
+    return intended == offered.schema_mode or (oversized(offered) and _presented(*rows))
+
+
+def unpresented(offered: ToolDefinition, own: object) -> ToolDefinition:
+    """``offered`` with ``own``'s description when the two may differ only by
+    the description the ordinary loadout presents in a round (DE44zj): the
+    same schema mode, or the foreign copy an oversized description is
+    declared as; else ``offered`` (also when ``own`` is no definition)."""
+    if not isinstance(own, ToolDefinition) or (
+        offered.description,
+        offered.schema_mode,
+    ) == (
+        own.description,
+        own.schema_mode,
+    ):
+        return offered
+    if offered.schema_mode != own.schema_mode and not oversized(offered):
+        return offered
+    return described(offered, own.description, own.schema_mode)
+
+
+def declares_alike(
+    offered: ToolDefinition, row: Tree, live: Tree | None = None
+) -> bool:
+    """``offered`` declares the tool a support ``row`` advertises, a round's
+    presented description aside when ``row`` or the ``live`` row of the
+    same tool was bound ``presented`` (DE44zj, :func:`unpresented`)."""
+    advertised = decode_canonical(row["advertised"])
+    if _presented(row, live):
+        offered = unpresented(offered, advertised)
+    return _model_declaration(offered) == _model_declaration(advertised)
+
+
+def same_tool(offered: ToolDefinition, row: Tree) -> bool:
+    """``offered`` declares the tool a support ``row`` advertises but for a
+    presented description (and its oversized foreign copy): the same name,
+    schemas and annotations (DE44zj)."""
+    advertised = decode_canonical(row["advertised"])
+    return _model_declaration(unpresented(offered, advertised)) == _model_declaration(
+        advertised
+    )
 
 
 def declaration(value: object) -> Tree:

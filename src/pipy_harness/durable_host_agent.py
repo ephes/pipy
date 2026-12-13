@@ -112,6 +112,14 @@ class Presented:
     descriptions: Mapping[str, str] = field(default_factory=dict)
     hidden: frozenset[str] = frozenset()
     scripted: frozenset[str] = frozenset()
+    # DE44zj: the presentation once the ``codemode`` unit is installed (the
+    # ordinary merge with the built-in ``codemode``'s, without its
+    # ``Codemode:`` lines), when a declared tool presents the loadout.
+    codemode: Presented | None = None
+    # DE44zj: beside ``tool_search`` with tools to load, the presentation of
+    # each round's offered tools (``AgentSource.present``): every tool is
+    # then bound callable by the model and each request hides its own.
+    rounds: Callable[[tuple[str, ...]], Any] | None = None
 
 
 # What :meth:`HostAgent.rebound` binds again (DE44zh).
@@ -168,6 +176,11 @@ class HostAgent:
     # The declared tools the ordinary loadout hides from requests (DE44zb),
     # which the ordinary system prompt does not list.
     hidden: frozenset[str] = frozenset()
+    # DE44zj: the descriptions the bound tools carry (the final presentation,
+    # merged with code mode's when it is installed) and whether each round
+    # presents them again (the product catalog's built-ins agree).
+    presented: Mapping[str, str] = field(default_factory=dict)
+    per_round: bool = False
     # Whether the agent lists the ordinary ``mcp_servers`` section (DE44zc).
     lists_servers: bool = False
     # DE44zh: the MCP tools the manager publishes now (its ``publish_tools``
@@ -322,6 +335,21 @@ def open_host_agent(
     return host
 
 
+def _presentation(
+    presented: Presented, *, coded: bool
+) -> tuple[Presented, Callable[[tuple[str, ...]], Any] | None, frozenset[str]]:
+    """The presentation bound, its per-round presenter and the tools bound
+    callable by tools only (DE44zj): beside durable code mode the merged
+    presentation is presented once (the route refuses it beside tools to
+    load); presented per round, a hidden tool stays callable by the model,
+    the requests that hide it leave it out."""
+    if coded and presented.codemode is not None:
+        presented = presented.codemode
+    rounds = None if coded else presented.rounds
+    hidden = presented.hidden | (presented.scripted if coded else frozenset())
+    return presented, rounds, frozenset() if rounds is not None else hidden
+
+
 def _bind_tools(
     host: HostAgent,
     *,
@@ -398,11 +426,17 @@ def _bind_tools(
             stream,
         )
         host.codemode = unit is not None
+    presented, rounds, bound_hidden = _presentation(presented, coded=unit is not None)
     host.hidden = presented.hidden | (
         presented.scripted if unit is not None else frozenset()
     )
-    groups = [(name, _present(tools, presented, host.hidden)) for name, tools in groups]
-    mcp_tools = _present(mcp_tools, presented, host.hidden)
+    host.presented, host.per_round = presented.descriptions, rounds is not None
+
+    def present(tools: tuple[DurableTool, ...]) -> tuple[DurableTool, ...]:
+        return _present(tools, presented, bound_hidden, rounds is not None)
+
+    groups = [(name, present(tools)) for name, tools in groups]
+    mcp_tools = present(mcp_tools)
     if chosen or sections:
         # First, as the ordinary session lists them: with an agent the
         # model is offered the registry's tools only.
@@ -411,12 +445,10 @@ def _bind_tools(
         registry.install(
             Extension(
                 BUILTIN_EXTENSION,
-                tools=_present(
+                tools=present(
                     tuple(
                         executable_tool(r, callers=_callers(r)) for r in chosen.values()
-                    ),
-                    presented,
-                    host.hidden,
+                    )
                 ),
                 sections=sections,
             )
@@ -429,7 +461,7 @@ def _bind_tools(
         listed,
         mcp_extension,
         unit,
-        lambda tools: _present(tools, presented, host.hidden),
+        present,
     )
     # DE44v: the ordinary routes (``select``) run the extensions' hooks.
     installed = _bind_hooks(
@@ -444,7 +476,7 @@ def _bind_tools(
     if installed or (host.hidden and (chosen or sections)):
         # A hidden built-in is callable by tools only, which only the
         # agent enforces (DE44zb).
-        host.agent = AgentSource(registry)
+        host.agent = AgentSource(registry, present=rounds)
     elif chosen or sections:
         # Only the built-in extension: no agent, unless the store's
         # history needs one (DE44p).
@@ -818,18 +850,28 @@ def _callers(registration: ToolRegistration) -> tuple[Caller, ...] | None:
 
 
 def _present(
-    tools: tuple[DurableTool, ...], presented: Presented, hidden: frozenset[str]
+    tools: tuple[DurableTool, ...],
+    presented: Presented,
+    hidden: frozenset[str],
+    rounds: bool = False,
 ) -> tuple[DurableTool, ...]:
     """``tools`` as the ordinary loadout presents them (DE44zb): with the
     description it gives, and a ``hidden`` one callable by tools only (one
     the model alone may call is then unreachable, as in the ordinary
-    session, and not bound)."""
+    session, and not bound). Presented per round (``rounds``, DE44zj), each
+    is bound with its own declaration, so a request may declare it with its
+    round's description (the generation presents each round) and a run
+    bound before the presenter keeps its tools."""
     from pipy_harness.native.durable.tool_adapters import presented_tool
 
     found = []
     for tool in tools:
         description = presented.descriptions.get(tool.name)
-        if description is not None and description != tool.definition.description:
+        if rounds and tool.registration is not None:
+            source = getattr(tool.registration.port, "source_definition", None)
+            own = (tool.definition if source is None else source).description
+            tool = presented_tool(tool, own, presentable=True)
+        elif description is not None and description != tool.definition.description:
             tool = presented_tool(tool, description)
         if tool.name in hidden:
             # A tool only the model may call is unreachable once hidden.

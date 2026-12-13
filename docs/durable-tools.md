@@ -350,7 +350,8 @@ now its `callers` and `deferred`. A tool that reaches other tools
 on the ordinary routes, which run an extension tool that declares
 `reaches_tools` or `prepare_loadout` (`extension_tool(..., reaching=True)`
 leaves both out of the registry declaration; DE44y, DE44zb: the binding
-applies the ordinary loadout, `presented_registration`). `mcp_resource_tool(port)` maps an MCP
+applies the ordinary loadout, `presented_registration`) and an SDK
+caller's tool that declares `prepare_loadout` (DE44zj). `mcp_resource_tool(port)` maps an MCP
 resource tool (implementation `mcp-resources.<tool>`; the ordinary routes
 only).
 
@@ -858,9 +859,31 @@ scripts, as Pi durable's `modelTools` narrows the offer; a hidden
 of the system prompt's tool list and rules. An SDK caller's `model-only`
 tool is callable by the model only (not by other tools or scripts). A
 failing `prepare_loadout`
-changes nothing and shows the ordinary warning once. The presented
-declarations are the store's catalog: a reopen and a recovered run send
-them, and a presented description that changes between opens is taken
+changes nothing and shows the ordinary warning once. Beside
+`tool_search` with tools to load each round is presented again, as the
+ordinary loop presents it when a load changes the declared tools (DE44zj,
+`ordinary_loadout.RoundPresentation`): the generation's prepare runs the
+ordinary loadout over the declared tools and those the run loaded, a
+hidden tool is left out of that round's request (bound callable by the
+model, each request deciding), and the saved request is the record a
+recovered round sends again. The store's catalog then holds each tool's
+own declaration, marked `presented` in the tool task's support row; for
+such a row the inspection and the recovery compare a declaration without
+its presented description (`tool_values.declares_alike`), and the grant
+compares only the callable part. A per-round presentation removed while
+a presented call is uncertain holds the run, as a changed declaration
+does; a description presented by a catalog neither the run's nor the live
+one presents with is left out of the recovery seed, and the run's next
+requests declare the tool as both catalogs do. Beside durable code mode the
+presentation is merged with the built-in `codemode`'s as the ordinary
+loadout merges them, without its `Codemode:` lines (durable code mode
+lists the scriptable tools in its section, DE38c1); a presenter beside
+code mode and `tool_search` with tools to load together, or one that
+redescribes or hides `codemode`, refuses `reaching_tools`. An SDK
+caller's own tool runs its `prepare_loadout` in the selection, as the
+ordinary SDK does (DE44zj); one with `reaches_tools` still refuses.
+Presented once per open (not per round), the presented declarations are
+the store's catalog: a reopen and a recovered run send them, and a presented description that changes between opens is taken
 at the next run boundary (a recovered run does not offer a tool whose
 presented description changed until then, as for any changed
 declaration; a changed hidden set applies at once, as an exposure
@@ -958,13 +981,15 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   `mcp_servers_change` beside the built-in MCP; every other event runs
   since DE44v, DE44z, DE44zc and DE44ze, see [ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v), [DE44zc](durable-hooks.md#before_agent_start-and-mcp_servers_change-de44zc), [DE44ze](durable-hooks.md#provider-request-and-header-hooks-de44ze)), an extension
   named `pipy.builtin`, `pipy.mcp` or `tool-search` (also without tools),
-  an extension tool that presents other tools beside `tool_search` with
-  tools to load or beside durable code mode (`reaching_tools`: the
-  ordinary loop presents again after a load, and merges the built-in
-  `codemode`'s presentation, which durable code mode does not make;
-  presented since DE44zb otherwise), an unknown extension flag (status
-  2, as the ordinary command), and in the SDK `tool_search=True` and
-  `codemode` (`settings` is bound since DE44m).
+  a tool that presents other tools beside durable code mode and
+  `tool_search` with tools to load together, or that redescribes or hides
+  `codemode` (`reaching_tools`; presented since DE44zb, each round again
+  beside `tool_search` and merged with code mode's presentation since
+  DE44zj), an SDK caller's tool that declares `reaches_tools`
+  (`reaching_tools`), an unknown extension flag (status 2, as the
+  ordinary command), and in the SDK `tool_search=True` (`settings` is
+  bound since DE44m; the SDK's `codemode` option installs durable code
+  mode).
 - **Limits.** Extension commands run since DE44v (`/mcp` and its
   changing forms since DE44za and DE44zh, print and JSON still refuse the
   changing forms; skill and prompt-template commands expand since DE44m);
@@ -976,13 +1001,15 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   servers that connected when the session was opened; a resource tool
   call asks the servers as they are at the call, but the resource tools
   are bound only when a server with resources connected at the open),
-  an SDK caller's own tool that reaches or presents other tools refuses
-  `reaching_tools` when the selection declares it, and an extension tool's
+  an SDK caller's own tool that reaches other tools refuses
+  `reaching_tools` when the selection declares it (one that presents
+  them runs since DE44zj), and an extension tool's
   `ctx.get_all_tools()` is empty and `ctx.set_active_tools()` is not
   available; an extension tool that calls `ctx.execute_tool` without
   declaring `reaches_tools` reaches only what the binding binds anyway
   (DE44y limits 1–4). The loadout is presented once per open (the
-  declared tools do not change within one), and a migrated branch whose
+  declared tools do not change within one; beside `tool_search` with
+  tools to load each round is presented again since DE44zj), and a migrated branch whose
   transcript declares a tool the presentation hides refuses
   `imported_tools` (DE44zb limits 4–5). A session bound with extension or MCP tools forks and clones
   with its prompt-section rows since DE44q; a startup `--fork` of a branch

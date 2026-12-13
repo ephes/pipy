@@ -79,8 +79,12 @@ def _tool(tree: Tree) -> None:
     if type(tree["workspace"]) is not str or type(tree["tools"]) is not dict:
         raise ValueError("Execution support is incompatible")
     for value in tree["tools"].values():
-        shape(value, {"descriptor", "advertised", "supported"})
-        if type(value["supported"]) is not bool or any(
-            type(value[k]) is not dict for k in ("descriptor", "advertised")
+        # ``presented``: a request may declare it with a round's presented
+        # description (DE44zj).
+        shape(value, {"descriptor", "advertised", "supported"}, {"presented"})
+        if (
+            type(value["supported"]) is not bool
+            or any(type(value[k]) is not dict for k in ("descriptor", "advertised"))
+            or value.get("presented", True) is not True
         ):
             raise ValueError("Execution support is incompatible")

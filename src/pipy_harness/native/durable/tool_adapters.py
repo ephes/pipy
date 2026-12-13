@@ -184,29 +184,44 @@ def mcp_resource_tool(
 
 
 def presented_registration(
-    registration: ToolRegistration, description: str
+    registration: ToolRegistration, description: str, presentable: bool = False
 ) -> ToolRegistration:
     """``registration`` declared with the ``description`` the ordinary
     loadout gives it (DE44zb, Pi ``prepareLoadout``): the same
     implementation, revision and port, its own declaration still what
-    ``ctx.tools`` lists."""
+    ``ctx.tools`` lists. The declaration leaves out ``prepare_loadout``
+    (an SDK caller's presenter is presented at the binding, DE44zj).
+    ``presentable``: a request may declare it with another description
+    (presented per round, DE44zj)."""
     port = registration.port
+    base = port.definition
     if type(port) is _RegistryPort:
         inner, source = port.port, port.source_definition
+        presentable = presentable or port.presentable
+        if source is not None:
+            # Presented again (code mode's merge, DE44zj): from the tool's
+            # own description and schema mode, so a short description is
+            # declared strict again after an oversized one.
+            base = replace(
+                base, description=source.description, schema_mode=source.schema_mode
+            )
     else:
         inner, source = port, port.definition
     # The ordinary declared copy: over the strict 4 KiB cap a foreign
     # schema (``tool_capabilities._redescribed``).
     from pipy_harness.native.tool_capabilities import _redescribed
 
-    shown = _RegistryPort(inner, _redescribed(port.definition, description), source)
+    declared = replace(_redescribed(base, description), prepare_loadout=None)
+    shown = _RegistryPort(inner, declared, source, presentable)
     return replace(registration, port=shown)
 
 
-def presented_tool(tool: DurableTool, description: str) -> DurableTool:
+def presented_tool(
+    tool: DurableTool, description: str, *, presentable: bool = False
+) -> DurableTool:
     """The registry ``tool`` with :func:`presented_registration`."""
     return executable_tool(
-        presented_registration(tool.registration, description),
+        presented_registration(tool.registration, description, presentable),
         callers=tool.callers,
         deferred=tool.deferred,
     )

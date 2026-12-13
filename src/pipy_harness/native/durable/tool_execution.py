@@ -103,6 +103,7 @@ from .tool_values import (
     read_native_tool_output,
     receipt,
     refuse,
+    unpresented,
 )
 from .usage_ledger import USAGE_DOC, add_usage, usage_tree
 from .verified_failure import REFERENCE
@@ -250,6 +251,9 @@ class _RegistryPort:
     # The port's own declaration (its exposure, namespace, annotations,
     # output schema and reach), which ``ctx.tools`` lists (DE44y).
     source_definition: ToolDefinition | None = None
+    # A request may declare it with another description: the ordinary
+    # loadout presented per round (DE44zj).
+    presentable: bool = False
 
     def invoke(self, request: Any, context: ToolContext) -> Any:
         return self.port.invoke(request, context)
@@ -316,6 +320,8 @@ class _Registration:
     # exposure, namespace, annotations, output schema and reach), which
     # ``ctx.tools`` lists for a registry tool (DE44y).
     shown: ToolDefinition | None = None
+    # A request may declare it with its round's description (DE44zj).
+    presentable: bool = False
 
 
 def _capture(name: str, raw: ToolRegistration) -> _Registration:
@@ -366,6 +372,7 @@ def _capture(name: str, raw: ToolRegistration) -> _Registration:
         None if limits is None else limits.tree(),
         raw.on_receipt,
         _own_declaration(raw.port),
+        type(raw.port) is _RegistryPort and raw.port.presentable is True,
     )
 
 
@@ -583,6 +590,9 @@ def support_tree(workspace: Path, registrations: Mapping[str, _Registration]) ->
                 "descriptor": value.descriptor.thaw(),
                 "advertised": encode_canonical(value.port.definition),
                 "supported": value.supported,
+                # Only when set, so a catalog without per-round presenters
+                # is the one stored before (DE44zj).
+                **({"presented": True} if value.presentable else {}),
             }
             for name, value in registrations.items()
         },
@@ -713,11 +723,15 @@ class _Tool:
             ),
             None,
         )
+        own = registration.port.definition
+        if offered is not None and registration.presentable:
+            # Declared with its round's presentation (DE44zj): only the
+            # description (and its oversized foreign copy) may differ.
+            offered = unpresented(offered, own)
         return not (
             offered is None
-            or _model_declaration(offered)
-            != _model_declaration(registration.port.definition)
-            or offered.schema_mode != registration.port.definition.schema_mode
+            or _model_declaration(offered) != _model_declaration(own)
+            or offered.schema_mode != own.schema_mode
         )
 
     async def _unavailable(
@@ -908,6 +922,9 @@ class _Tool:
                     support,
                     raw_saved,
                     retained,
+                    None
+                    if self.catalog is None or nested
+                    else self.catalog.row(model.call.tool_name),
                 )
             except (ValueError, TypeError, KeyError, IndexError):
                 # Invalid receipt/progress is a hold, never permission to

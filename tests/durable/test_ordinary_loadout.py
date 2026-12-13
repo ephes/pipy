@@ -245,19 +245,19 @@ def test_a_failing_presenter_changes_nothing_and_says_so(root, monkeypatch):
     assert streams.stderr.count('prepare_loadout of tool "present" failed') == 1
 
 
-def test_a_presenter_beside_tool_search_refuses_by_name(root, monkeypatch):
-    """The ordinary loop presents again when ``tool_search`` loads a tool
-    (the declared tools change mid-run); the durable binding presents once
-    per run, so that refuses by name before anything is stored."""
+def test_a_presenter_beside_tool_search_binds(root, monkeypatch):
+    """A presenter beside ``tool_search`` with tools to load binds (it was
+    refused by name until DE44zj): the binding presents each round again,
+    as the ordinary loop does when a load changes the declared tools
+    (``test_ordinary_loadout_corners`` runs the loads)."""
     _module(root, "presenter", PRESENT)
     _rewrite_server(root, entry={"exposure": "deferred"})
     monkeypatch.setenv(ENV, "1")
-    wire = use_wire(root, monkeypatch, ())
+    use_wire(root, monkeypatch, ())
     code, streams = run(monkeypatch, root, "-p", "hi")
-    assert code == 2, streams.stderr
-    assert "reaching_tools is not supported" in streams.stderr
-    assert "present" in streams.stderr and "tool_search" in streams.stderr
-    assert session_files(root) == [] and wire.calls == []
+    assert code == 0, streams.stderr
+    first = described(root)[0]
+    assert "tool_search" in first and "greet" not in first
 
 
 # -- SIGKILL mid-run -------------------------------------------------------------------
@@ -548,22 +548,19 @@ def test_tool_search_loads_an_extension_code_mode_tool(root, monkeypatch, flags)
         assert "extension.hid.hid" in stored_tools(store, root)
 
 
-def test_a_presenter_beside_durable_code_mode_refuses_by_name(
-    coded, monkeypatch, services
-):
-    """The ordinary loadout merges the built-in ``codemode``'s presentation
-    with a presenter's; durable code mode (Pi durable's) makes none, so a
-    presenter beside it refuses by name before anything is stored."""
+def test_a_presenter_beside_durable_code_mode_binds(coded, monkeypatch, services):
+    """A presenter beside durable code mode binds (it was refused by name
+    until DE44zj): the presentation is merged with the built-in
+    ``codemode``'s as the ordinary loadout merges them
+    (``test_ordinary_loadout_corners`` compares the declarations)."""
     _module(coded, "presenter", PRESENT)
     monkeypatch.setenv(ENV, "1")
     wire = scripted(coded, monkeypatch, "text(1)")
     code, streams = run(
         monkeypatch, coded, "-p", "--no-mcp", "--tools", "read,present,codemode", "hi"
     )
-    assert code == 2, streams.stderr
-    assert "reaching_tools is not supported" in streams.stderr
-    assert "present" in streams.stderr and "code mode" in streams.stderr
-    assert bodies(coded) == [] and stores(coded) == []
+    assert code == 0, streams.stderr
+    assert bodies(coded) and stores(coded)
     assert wire is not None
 
 
@@ -597,17 +594,18 @@ def test_an_oversized_presented_description_is_declared(root, monkeypatch):
     assert described(root)[0]["read"] == "R" * 5000
 
 
-def test_a_deferred_presenter_tool_search_could_load_refuses(root, monkeypatch):
-    """A presenter ``tool_search`` could load would present once loaded,
-    mid-run: refused by name like one declared beside loadable tools."""
+def test_a_deferred_presenter_tool_search_could_load_binds(root, monkeypatch):
+    """A presenter ``tool_search`` could load presents once loaded, as in
+    the ordinary loop; before the load it presents nothing (it was refused
+    by name until DE44zj)."""
     _presenter(root, "hidden_declarations=frozenset({'read'})", ", exposure='deferred'")
     monkeypatch.setenv(ENV, "1")
-    wire = use_wire(root, monkeypatch, ())
+    use_wire(root, monkeypatch, ())
     selection = ("--tools", "+tool_search", "--exclude-tools", "mcp__srv__coded")
     code, streams = run(monkeypatch, root, "-p", *selection, "hi")
-    assert code == 2 and "reaching_tools is not supported" in streams.stderr
-    assert "present" in streams.stderr
-    assert session_files(root) == [] and wire.calls == []
+    assert code == 0, streams.stderr
+    first = described(root)[0]
+    assert "read" in first and "present" not in first
 
 
 def test_a_presenter_redescribes_the_built_in_tool_search(root, monkeypatch):
@@ -639,9 +637,10 @@ def test_a_presenter_that_hides_itself_still_hides_the_rest(root, monkeypatch):
     assert described(root)[0] == {}
 
 
-def test_a_callers_presenter_is_refused_before_it_runs(root, monkeypatch):
-    """An SDK caller's tool with ``prepare_loadout`` refuses by name before
-    its function runs (it ran inside the selection)."""
+def test_a_callers_presenter_runs_in_the_selection(root, monkeypatch):
+    """An SDK caller's tool with ``prepare_loadout`` runs it in the
+    selection, as the ordinary SDK does (it was refused by name until
+    DE44zj); a presenter returning ``None`` changes nothing."""
     from dataclasses import replace
 
     from test_tool_execution import KeyedTool
@@ -662,14 +661,13 @@ def test_a_callers_presenter_is_refused_before_it_runs(root, monkeypatch):
         runtime_api_key="fixture-key",
         http_client=wire,
     )
-    with pytest.raises(sdk.DurableOrdinaryUnsupported) as refused:
-        sdk.create_product_session(
-            workspace=root / "work",
-            provider=profile,
-            tools={"mine": ToolRegistration(port, "fixture.mine", "1", "safe")},
-        )
-    assert refused.value.capability == "reaching_tools"
-    assert ran == [] and wire.calls == [] and session_files(root) == []
+    with sdk.create_product_session(
+        workspace=root / "work",
+        provider=profile,
+        tools={"mine": ToolRegistration(port, "fixture.mine", "1", "safe")},
+    ) as session:
+        session.submit("go")
+    assert ran and described(root)[0]["mine"] == port.definition.description
 
 
 def test_codemode_only_refuses_a_tool_durable_scripts_cannot_call(
@@ -727,9 +725,10 @@ def test_an_oversized_presentation_keeps_the_registered_argument_check(
     assert "extra" in json.dumps(sent)
 
 
-def test_a_falsy_caller_presenter_never_runs(root, monkeypatch):
-    """A caller's ``prepare_loadout`` that is falsy but callable is still
-    left out of the selection (review round 2)."""
+def test_a_falsy_caller_presenter_runs_as_in_the_ordinary_sdk(root, monkeypatch):
+    """A caller's ``prepare_loadout`` that is falsy but callable is a
+    presenter (the ordinary snapshot tests ``is not None``), so it runs
+    (until DE44zj it was refused before running)."""
     from dataclasses import replace
 
     from test_tool_execution import KeyedTool
@@ -756,13 +755,13 @@ def test_a_falsy_caller_presenter_never_runs(root, monkeypatch):
         runtime_api_key="fixture-key",
         http_client=wire,
     )
-    with pytest.raises(sdk.DurableOrdinaryUnsupported):
-        sdk.create_product_session(
-            workspace=root / "work",
-            provider=profile,
-            tools={"mine": ToolRegistration(port, "fixture.mine", "1", "safe")},
-        )
-    assert ran == []
+    with sdk.create_product_session(
+        workspace=root / "work",
+        provider=profile,
+        tools={"mine": ToolRegistration(port, "fixture.mine", "1", "safe")},
+    ) as session:
+        session.submit("go")
+    assert ran
 
 
 def test_a_hidden_model_only_caller_tool_stays_out_of_reach(root, monkeypatch):
