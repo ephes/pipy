@@ -6308,6 +6308,14 @@ change is within the grant, a schema change is not). Worker decisions:
      run (`durable run is held`): the inspection reads the live catalog,
      where the presented declaration is a changed one, as for any changed
      declaration (DE44p).
+  8. Switching a store between a presentation once per open and per
+     round (a tool to load added or removed beside a presenter) while a
+     run is unfinished is a catalog change: a tool whose bound declaration
+     changed by the switch is not offered for the rest of that run, and
+     the next run takes it (DE44p, DE44zb limit 7). Likewise a request
+     that declares a description neither the run's nor the live catalog
+     presents (a presenter added and removed across two kills) leaves
+     that tool out of the rest of the run instead of refusing it.
 
 *Review.* Round 1 (GPT-6.2 Sol, high, from the slice's base): 4
 Critical, 1 Warning, all accepted. (1) The product catalog built its
@@ -6346,6 +6354,17 @@ enough. Doing so showed that per-round bindings baked the start
 presentation into the catalog, so a run bound before the presenter lost
 a redescribed tool; per-round bindings now bind each tool's own
 declaration. Regression tests fail on the round-3 commit.
+Round 4 (repair delta, simplify): 2 Critical, 1 Warning. (1) Disputed,
+kept as limit 8: a switch from a presentation once per open to per round
+while a run is unfinished drops a tool whose bound declaration changed
+from that run, the documented DE44p rule for any catalog change (DE44zb
+limit 7); no further mechanism. (2) Accepted: a request presenting a
+description neither catalog presents (a presenter added, then removed
+across two kills) made the session unavailable; the recovery seed now
+refuses only a different callable part (`tool_values.same_tool`) and
+leaves such a tool out of the rest of the run. (3) The Warning (the
+catalog passage of `durable-tools.md`) is fixed. The regression test
+fails on the round-4 commit.
 
 *DE44h blockers after DE44zj:*
 

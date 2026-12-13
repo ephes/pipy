@@ -854,3 +854,86 @@ def test_a_mode_mismatch_needs_a_presented_row():
     assert _kept(row, row) and _kept(row, presented) and _kept(presented, presented)
     assert not _kept(presented, row)
     assert not _kept(row, {**presented, "supported": False})
+
+
+# -- review round 4 --------------------------------------------------------------------
+
+
+KILL_AFTER = r"""
+import os,signal
+from pathlib import Path
+sys.path.insert(0,sys.argv[2])
+root=Path(sys.argv[1])
+for name in ('HOME','PIPY_AUTH_DIR','PIPY_CONFIG_HOME','XDG_STATE_HOME'):
+    os.environ[name]=str(root/name)
+os.environ['PIPY_NATIVE_WRITER_LOCK_DIR']=str(root/'locks')
+os.environ['PIPY_DURABLE_DEFAULT']='1'
+from contextlib import redirect_stdout
+from generation_support import SPEC
+from test_ordinary_loadout import Rounds
+from pipy_harness import cli,headless_durable,sdk
+from pipy_harness.native.durable import sqlite
+threshold=int(sys.argv[3])
+wire=Rounds(root,json.loads(sys.argv[4]))
+profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
+headless_durable.headless_profile=lambda *a,**k:profile
+def committed(db):
+    rows=[sqlite._decode(r[0]) for r in db.execute('SELECT record FROM tasks')]
+    ended=[r for r in rows if r['kind']=='pi.tool' and r['state']['status']=='terminal']
+    if len(ended)>=threshold:
+        os.kill(os.getpid(),signal.SIGKILL)
+sqlite._after_commit=committed
+with (root/'killed-print-output.txt').open('w') as output,redirect_stdout(output):
+    cli.main(['--cwd',str(root/'work'),'--no-mcp',*json.loads(sys.argv[5])])
+raise AssertionError('required kill barrier absent')
+"""
+
+
+def test_a_presentation_gone_after_a_second_kill_leaves_the_tool_out(root, monkeypatch):
+    """Killed after ``read``; ``present`` gains ``prepare_loadout`` (it
+    redescribes ``ls``), the recovery commits a request presenting ``ls``
+    and is killed after ``ls``; the presenter is gone again at the next
+    reopen: neither catalog presents, so ``ls``'s presented declaration is
+    a changed one, not offered for the rest of that run, which ends
+    (review round 4: the saved request was refused and the session was
+    unavailable)."""
+    (root / "work" / "note.txt").write_text(NOTE)
+    (root / "PIPY_CONFIG_HOME" / "settings.json").write_text(
+        json.dumps({"defaultTools": DEFAULT_TOOLS})
+    )
+    shown = LOADING.replace(
+        "descriptions = {'present': 'Saw ' + ','.join(names)}",
+        "descriptions = {'present': 'Saw ' + ','.join(names), 'ls': 'Ls, shown'}",
+    )
+    plain = shown.replace(", prepare_loadout=present))", "))")
+    assert plain != shown != LOADING
+    rounds = [["read", {"path": "note.txt"}], ["ls", {}]]
+
+    def killed(threshold: int, *args: str) -> None:
+        with Child(
+            KILL_AFTER,
+            str(root),
+            SUPPORT,
+            str(threshold),
+            json.dumps(rounds),
+            json.dumps(args),
+            home=root,
+        ) as child:
+            assert child.wait() == -signal.SIGKILL
+            child.wait_stdout_eof()
+
+    _module(root, "presenter", plain)
+    killed(1, "-p", "input")
+    _module(root, "presenter", shown)
+    killed(2, "--mode", "json", "-c", "after")
+    assert described(root)[1]["ls"] == "Ls, shown"
+    (store,) = stores(root)
+    _module(root, "presenter", plain)
+    monkeypatch.setenv(ENV, "1")
+    use_rounds(root, monkeypatch, [tuple(r) for r in rounds])
+    code, streams = run(monkeypatch, root, "--mode", "json", "-c", "--no-mcp", "last")
+    assert code == 0, streams.stderr
+    # The requests after the reopen never declare the gone presentation.
+    later = described(root)[2:]
+    assert later and all(d["ls"] != "Ls, shown" for d in later if "ls" in d)
+    assert stores(root) == [store]

@@ -12,7 +12,13 @@ from .canonical_codec import decode_canonical
 from .codec import OwnedJson
 from .documents import Doc, define_doc
 from .execution_support import ExecutionSupport
-from .tool_values import _model_declaration, declaration, declares_alike, refuse
+from .tool_values import (
+    _model_declaration,
+    declaration,
+    declares_alike,
+    refuse,
+    same_tool,
+)
 
 Tree = dict[str, Any]
 HEADER: Doc[Tree] = define_doc(
@@ -153,18 +159,24 @@ class RecoveryCatalog:
             if (
                 offered.name in seen
                 or original is None
-                or not declares_alike(
-                    offered, original, current["tools"].get(offered.name)
-                )
+                or not same_tool(offered, original)
             ):
                 refuse()
             seen.add(offered.name)
             live = current["tools"].get(offered.name)
-            if live is not None and live["supported"] and _kept(original, live):
+            # A description presented by a catalog neither the run's nor
+            # the live one presents with is a changed declaration: not
+            # offered for the rest of the run (DE44p, DE44zj).
+            if (
+                live is not None
+                and live["supported"]
+                and _kept(original, live)
+                and declares_alike(offered, original, live)
+            ):
                 chosen.append(offered)
         # The normal path keeps the actual saved snapshot and members. This
         # comparison form never becomes a replacement persisted declaration.
-        if self.covers:
+        if self.covers and len(chosen) == len(seen):
             return snapshot
         names = tuple(tool.name for tool in chosen)
         hidden = tuple(

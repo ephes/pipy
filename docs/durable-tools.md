@@ -866,18 +866,23 @@ ordinary loop presents it when a load changes the declared tools (DE44zj,
 ordinary loadout over the declared tools and those the run loaded, a
 hidden tool is left out of that round's request (bound callable by the
 model, each request deciding), and the saved request is the record a
-recovered round sends again; the grant, the inspection and the recovery
-compare a declaration without its presented description
-(`tool_values.declares_alike`). Beside durable code mode the
+recovered round sends again. The store's catalog then holds each tool's
+own declaration, marked `presented` in the tool task's support row; for
+such a row the inspection and the recovery compare a declaration without
+its presented description (`tool_values.declares_alike`), and the grant
+compares only the callable part. A per-round presentation removed while
+a presented call is uncertain holds the run, as a changed declaration
+does; a description presented by a catalog neither the run's nor the live
+one presents with leaves that tool out of the rest of the run. Beside durable code mode the
 presentation is merged with the built-in `codemode`'s as the ordinary
 loadout merges them, without its `Codemode:` lines (durable code mode
 lists the scriptable tools in its section, DE38c1); a presenter beside
 code mode and `tool_search` with tools to load together, or one that
 redescribes or hides `codemode`, refuses `reaching_tools`. An SDK
 caller's own tool runs its `prepare_loadout` in the selection, as the
-ordinary SDK does (DE44zj); one with `reaches_tools` still refuses. The
-presented declarations are the store's catalog: a reopen and a recovered run send
-them, and a presented description that changes between opens is taken
+ordinary SDK does (DE44zj); one with `reaches_tools` still refuses.
+Presented once per open (not per round), the presented declarations are
+the store's catalog: a reopen and a recovered run send them, and a presented description that changes between opens is taken
 at the next run boundary (a recovered run does not offer a tool whose
 presented description changed until then, as for any changed
 declaration; a changed hidden set applies at once, as an exposure

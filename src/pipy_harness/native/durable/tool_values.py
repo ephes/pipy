@@ -107,6 +107,16 @@ def declares_alike(
     return _model_declaration(offered) == _model_declaration(advertised)
 
 
+def same_tool(offered: ToolDefinition, row: Tree) -> bool:
+    """``offered`` declares the tool a support ``row`` advertises but for a
+    presented description (and its oversized foreign copy): the same name,
+    schemas and annotations (DE44zj)."""
+    advertised = decode_canonical(row["advertised"])
+    return _model_declaration(unpresented(offered, advertised)) == _model_declaration(
+        advertised
+    )
+
+
 def declaration(value: object) -> Tree:
     try:
         result = shape(
