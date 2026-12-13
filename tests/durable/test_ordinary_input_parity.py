@@ -1,0 +1,365 @@
+"""DE44zi: extension steers, follow-ups and prompts send the ordinary requests.
+
+The ordinary loop takes every input an extension queued as an accepted input
+of its own once the active run ended (``CodingInputQueue.take_next``,
+``CodingAcceptedInputPreparer``): its ``input`` hooks and ``@path``
+references (the history keeps the text sent, the run's requests carry the
+hooks' text), its run's ``before_agent_start`` hooks and the next-turn
+context waiting; the agent loop's end retains the next steer or follow-up
+(``take_next_for_agent_loop``) before the next drain takes what the run's
+hooks sent. The durable route admits each held input the same way, so both
+routes send the same requests, compared here request by request (messages
+and system prompt) on the SDK, and as the wire bodies on print over Memory,
+SQLite and a reopened store. SQLite evidence also comes from a fresh process
+SIGKILLed after the second run's admission committed and before its request.
+
+The workspace is ``test_ordinary_extension_inputs``'s (its ``queue``
+extension) with the extensions each test adds.
+"""
+
+from __future__ import annotations
+
+import signal
+
+import pytest
+from sqlite_child_support import Child
+from test_ordinary_agent_start import system
+from test_ordinary_extension_catalog import (
+    ENV,
+    SUPPORT,
+    profile,
+    run,
+    session_files,
+    stores,
+    use_wire,
+)
+from test_ordinary_extension_inputs import FOLLOWS, PRINT_PROGRAM, root  # noqa: F401
+from test_ordinary_extension_messages import bodies, turns
+from test_ordinary_sdk import Recording, record_requests
+from tool_support import CountedWire
+
+from pipy_harness import sdk
+
+INPUTS = r"""
+def activate(api):
+    def hooked_inputs(ctx, args):
+        api.send_message(
+            {"customType": "note", "content": "rewrite a", "display": False},
+            {"deliverAs": "steer"},
+        )
+        api.send_message(
+            {"customType": "note", "content": "steer b", "display": False},
+            {"deliverAs": "followUp"},
+        )
+    def hooked_trigger(ctx, args):
+        api.send_message(
+            {"customType": "note", "content": "rewrite c", "display": False},
+            {"triggerTurn": True},
+        )
+    def referenced(ctx, args):
+        api.send_message(
+            {"customType": "note", "content": "see @notes.txt", "display": False},
+            {"deliverAs": "steer"},
+        )
+        api.send_user_message("read @notes.txt")
+    api.register_command("hk", "Inputs the input hooks change", hooked_inputs)
+    api.register_command("tr", "A triggerTurn message the hooks change", hooked_trigger)
+    api.register_command("ref", "Inputs with references", referenced)
+"""
+
+# What the ordinary loop sends for ``hello`` with ``FOLLOWS`` (its
+# ``before_agent_start`` hook queues a follow-up and a steer on its first two
+# runs): every input a run of its own, the hook run for each, the follow-up
+# the first run's end retained ahead of the second run's steer.
+FIVE = [
+    [("user", "hello")],
+    [("user", "hello"), ("assistant", "done"), ("user", "S 1")],
+    [
+        ("user", "hello"),
+        ("assistant", "done"),
+        ("user", "S 1"),
+        ("assistant", "done"),
+        ("user", "Again 1"),
+    ],
+    [
+        ("user", "hello"),
+        ("assistant", "done"),
+        ("user", "S 1"),
+        ("assistant", "done"),
+        ("user", "Again 1"),
+        ("assistant", "done"),
+        ("user", "S 2"),
+    ],
+    [
+        ("user", "hello"),
+        ("assistant", "done"),
+        ("user", "S 1"),
+        ("assistant", "done"),
+        ("user", "Again 1"),
+        ("assistant", "done"),
+        ("user", "S 2"),
+        ("assistant", "done"),
+        ("user", "Again 2"),
+    ],
+]
+
+
+@pytest.fixture
+def parity(root, monkeypatch):  # noqa: F811
+    for name, source in (("follows", FOLLOWS), ("inputs", INPUTS)):
+        (root / "PIPY_CONFIG_HOME" / "extensions" / f"{name}.py").write_text(
+            source, encoding="utf-8"
+        )
+    (root / "work" / "notes.txt").write_text("the notes\n", encoding="utf-8")
+    return root
+
+
+def _shape(request) -> tuple[list[tuple[str, str, int]], str]:
+    """A provider request as both routes build it: each message's type,
+    text and image count, and the system prompt."""
+    messages = []
+    for message in request.messages:
+        content = getattr(message, "content", None)
+        messages.append(
+            (
+                type(message).__name__,
+                getattr(content, "value", str(content)),
+                len(getattr(message, "images", ()) or ()),
+            )
+        )
+    return messages, request.system_prompt
+
+
+def _ordinary(base, monkeypatch, prompts, provider=None):
+    """The ordinary SDK (the legacy policy) answers ``prompts``."""
+    monkeypatch.setenv(ENV, "0")
+    provider = provider or Recording()
+    with sdk.create_product_session(
+        workspace=base / "work", provider=provider
+    ) as session:
+        for prompt in prompts:
+            session.submit(prompt)
+    return [_shape(request) for request in provider.requests]
+
+
+def _durable(base, prompts, wire=None):
+    """The ordinary SDK under the durable policy answers ``prompts``."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv(ENV, "1")
+        seen = record_requests(patch)
+        with sdk.create_product_session(
+            workspace=base / "work",
+            provider=profile(base, wire or CountedWire(base, ())),
+        ) as session:
+            for prompt in prompts:
+                session.submit(prompt)
+    return [_shape(request) for request in seen]
+
+
+@pytest.mark.parametrize(
+    "prompts",
+    [
+        ("hello",),
+        ("/queue x",),
+        ("/many x",),
+        ("/two x",),
+        ("steer me",),
+        ("/hooked y", "more"),
+        ("/hk",),
+        ("/tr",),
+        ("/ref",),
+    ],
+    ids=[
+        "agent-start-hook-queues",
+        "steer-follow-up-prompt",
+        "three-steers",
+        "two-prompts",
+        "input-hook-steer",
+        "hooked-prompt-history",
+        "hooked-custom-inputs",
+        "hooked-trigger",
+        "references",
+    ],
+)
+def test_both_routes_send_the_same_requests(parity, monkeypatch, prompts):
+    ordinary = _ordinary(parity, monkeypatch, prompts)
+    durable = _durable(parity, prompts)
+    assert len(durable) == len(ordinary)
+    for number, (sent, expected) in enumerate(zip(durable, ordinary, strict=True)):
+        assert sent == expected, f"request {number}"
+
+
+ONCE = r"""
+SENT = []
+def activate(api):
+    def on_start(event, ctx):
+        if not SENT:
+            SENT.append(1)
+            api.send_message(
+                {"customType": "note", "content": "Again", "display": False},
+                {"deliverAs": "followUp"},
+            )
+    api.on("before_agent_start", on_start)
+"""
+
+
+def test_a_follow_up_queued_for_a_failed_run_runs_after_it(parity, monkeypatch):
+    """The ordinary loop runs a follow-up the failed run's hook queued once
+    that run ended (its extension lanes outlive a failure); DE44zg kept it
+    under ``afterFailedRun`` instead."""
+    from datetime import UTC, datetime
+
+    from generation_support import JsonResponse
+
+    from pipy_harness.models import HarnessStatus
+    from pipy_harness.native.models import ProviderResult
+
+    extensions = parity / "PIPY_CONFIG_HOME" / "extensions"
+    (extensions / "follows.py").unlink()
+    (extensions / "once.py").write_text(ONCE, encoding="utf-8")
+
+    class Failing(Recording):
+        def complete(self, request, **kwargs):
+            if self.requests:
+                return super().complete(request, **kwargs)
+            self.requests.append(request)
+            now = datetime.now(UTC)
+            return ProviderResult(
+                status=HarnessStatus.FAILED,
+                provider_name=self.name,
+                model_id=self.model_id,
+                started_at=now,
+                ended_at=now,
+                error_type="ProviderError",
+                error_message="Invalid request",
+            )
+
+    class Refused(CountedWire):
+        def post_json(self, url, **kwargs):
+            answer = super().post_json(url, **kwargs)
+            if len(self.calls) > 1:
+                return answer
+            return JsonResponse(400, {"error": {"message": "Invalid request"}})
+
+    ordinary = _ordinary(parity, monkeypatch, ("hello",), Failing())
+    durable = _durable(parity, ("hello",), Refused(parity, ()))
+    assert [[text for _, text, _ in shape[0]] for shape in ordinary] == [
+        ["hello"],
+        ["hello", "Again"],
+    ]
+    assert [shape[0] for shape in durable] == [shape[0] for shape in ordinary]
+
+
+@pytest.mark.parametrize("flags", [(), ("--no-session",)], ids=["sqlite", "memory"])
+def test_print_sends_the_ordinary_requests_and_a_reopen_sends_them_once(
+    parity, monkeypatch, flags
+):
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(parity, monkeypatch, calls=())
+    code, streams = run(monkeypatch, parity, "-p", "--no-mcp", *flags, "hello")
+    assert (code, streams.stdout) == (0, "done\n"), streams.stderr
+    assert [turns(body) for body in bodies(wire)] == FIVE
+    systems = [system(body) for body in bodies(wire)]
+    assert "Hooked 1." in systems[0]
+    assert all("Hooked 2." in text for text in systems[1:])
+    if flags:
+        assert session_files(parity) == []
+        return
+    code, streams = run(monkeypatch, parity, "--mode", "json", "--no-mcp", "-c", "more")
+    assert code == 0, streams.stderr
+    assert turns(bodies(wire)[5]) == [*FIVE[4], ("assistant", "done"), ("user", "more")]
+
+
+def test_a_hooked_custom_input_keeps_its_text_and_sends_the_hooks_text(
+    parity, monkeypatch
+):
+    """The stored record keeps the text sent; its own run's request carries
+    the ``input`` hooks' text (the ordinary accepted input's provider text),
+    and a reopen sends the stored text."""
+    (parity / "PIPY_CONFIG_HOME" / "extensions" / "follows.py").unlink()
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(parity, monkeypatch, calls=())
+    code, streams = run(monkeypatch, parity, "-p", "--no-mcp", "/hk")
+    assert code == 0, streams.stderr
+    assert [turns(body) for body in bodies(wire)] == [
+        [("user", "Rewritten: a")],
+        [("user", "rewrite a"), ("assistant", "done"), ("user", "steer b")],
+        [
+            ("user", "rewrite a"),
+            ("assistant", "done"),
+            ("user", "steer b"),
+            ("assistant", "done"),
+            ("user", "Hooked: b"),
+        ],
+    ]
+    code, streams = run(monkeypatch, parity, "-p", "--no-mcp", "-c", "more")
+    assert code == 0, streams.stderr
+    assert turns(bodies(wire)[-1])[0] == ("user", "rewrite a")
+
+
+# -- SIGKILL after the second run's admission committed ------------------------------
+
+
+SECOND_PROGRAM = PRINT_PROGRAM.replace(
+    "if any(r['kind']=='pi.generation' for r in rows): barrier(cut)",
+    "if sum(r['kind']=='pi.generation' for r in rows)>=2: barrier(cut)",
+).replace("'/queue x'", "'hello'")
+
+
+def test_a_kill_after_the_second_admission_sends_its_run_once(parity, monkeypatch):
+    """The steer's run (the second, its system record stored with it) is
+    sent once by the recovery and never placed again; the follow-ups and
+    the second steer were still in the process's memory and end with it."""
+    assert SECOND_PROGRAM.count(">=2: barrier(cut)") == 1
+    with Child(SECOND_PROGRAM, str(parity), SUPPORT, "admitted", home=parity) as child:
+        before = child.expect("admitted")
+        child.kill_child_only()
+        assert child.wait() == -signal.SIGKILL
+        child.wait_stdout_eof()
+    assert before["counts"]["providers"] == 1
+    (store,) = stores(parity)
+    # The hook would queue its inputs again in a new process.
+    (parity / "PIPY_CONFIG_HOME" / "extensions" / "follows.py").unlink()
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(parity, monkeypatch, calls=())
+    code, streams = run(
+        monkeypatch, parity, "--mode", "json", "--no-mcp", "-c", "after"
+    )
+    assert code == 0, streams.stderr
+    recovered, *later = bodies(wire)
+    assert turns(recovered) == FIVE[1]
+    assert "Hooked 2." in system(recovered)
+    sent = [text for _, text in turns(later[0])]
+    assert sent[:4] == ["hello", "done", "S 1", "done"]
+    for _ in range(2):
+        with sdk.open_durable_sync_session(store, workspace=parity / "work") as session:
+            texts = [m.decode().content.value for m in session.completed().messages]
+            assert texts.count("S 1") == 1 and "Again 1" not in texts
+    assert stores(parity) == [store]
+
+
+# -- the retained handoff ------------------------------------------------------------
+
+
+def test_a_run_retains_the_first_steer_or_follow_up_held_before_it() -> None:
+    """``retain`` takes the first steer or follow-up (steers first) held
+    before the taken input's preparation, never a prompt or one held
+    later; the retained one goes before everything else."""
+    from test_ordinary_extension_inputs import _custom, _routed
+
+    from pipy_harness.native.extension_types import QueuedUserMessage
+    from pipy_harness.ordinary_messages import route_queued
+
+    held, _notices = _routed(
+        _custom("s1", deliverAs="steer"),
+        _custom("f1", deliverAs="followUp"),
+        QueuedUserMessage("p1", {}),
+    )
+    first = held.inputs()[0]
+    assert held.prepared(first) is first
+    runtime = held._runtime
+    runtime.custom_outbox.append(_custom("s2", deliverAs="steer"))
+    route_queued(runtime, print, "hook", held)
+    held.retain(first)
+    held.taken_input(first)
+    assert [i.message.content.value for i in held.inputs()] == ["f1", "s2", "p1"]

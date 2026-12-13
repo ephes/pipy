@@ -22,17 +22,22 @@ where the extensions' code ran (after a command, the ``input`` hooks, the
 * A steer, a follow-up, a ``triggerTurn`` message taken while no run
   executes (the ordinary ``in_agent_turn``) and every ``send_user_message``
   prompt wait on the route as inputs (DE44zg, :class:`HeldInput`), in the
-  order the ordinary queue takes them (``CodingInputQueue.take_next``:
-  steers, then follow-ups, then prompts, each in the order sent; the
-  ordinary drain delivers the prompts before the custom messages). The
-  route admits them (``admit_held_inputs``) after the code that sent them
-  and after each run: a steer through the product's steer admission, a
-  follow-up once the conversation is idle (one that waited for a run
-  continues it, ``waited``), a prompt as a run of its own once the
-  conversation is idle (its ``input`` hooks and references then,
-  ``prepared``). A custom message is placed as a ``pipy.custom-message`` record
-  that is its run's input, a prompt as ``pi.user``. One not admitted when
-  the process ends is dropped with it, as a held next-turn message.
+  order the ordinary queue takes them (``CodingInputQueue.take_next``: the
+  retained handoffs, then steers, then follow-ups, then prompts, each in the
+  order sent; the ordinary drain delivers the prompts before the custom
+  messages). The route admits them (``admit_held_inputs``) after the code
+  that sent them and after each run, each as a run of its own once the
+  conversation is idle, as the ordinary loop takes each one as an accepted
+  input of its own (DE44zi): its ``input`` hooks and references once
+  (``prepared``; the stored text stays the one sent, the hooks' text and
+  excerpts are its run's provider text), the ``before_agent_start`` hooks
+  of its run, the next-turn messages waiting. When such a run starts, the
+  first steer or follow-up held before its preparation is retained
+  (``retained``), as the ordinary agent loop's end takes one into the
+  retained handoffs before the next drain. A custom message is placed as a
+  ``pipy.custom-message`` record that is its run's input, a prompt as
+  ``pi.user``. One not admitted when the process ends is dropped with it, as
+  a held next-turn message.
 * A custom message without a routing (or a ``triggerTurn`` one taken while
   a run executes) is dropped with its own notice: the ordinary session
   appends it to the history outside any run, which a durable route does
@@ -72,8 +77,8 @@ class HeldInput:
     """One input a route holds until it is admitted (DE44zg): its request
     key, its user message, the entry it is placed under (``None``:
     ``pi.user``), its mode, its custom message (``None`` for a prompt) and,
-    for a prompt its route prepared, the provider text of its ``@path``
-    references."""
+    once its route prepared it, the provider text of its run (the ``input``
+    hooks' text with its ``@path`` excerpts; ``None``: the text itself)."""
 
     key: str
     message: AgentUserMessage
@@ -83,9 +88,9 @@ class HeldInput:
     provider_text: str | None = None
 
 
-# What a route makes of a queued prompt's text, as the ordinary loop treats
-# a taken extension prompt: its ``input`` hooks and its references; ``None``
-# when a hook handled it.
+# What a route makes of a queued input's text, as the ordinary loop treats a
+# taken extension input (``CodingAcceptedInputPreparer``): its ``input`` hooks
+# and its references; ``None`` when a hook handled it.
 PreparePrompt = Callable[[str], tuple[AgentUserMessage, str | None] | None]
 
 
@@ -184,10 +189,12 @@ class NextTurnMessages:
         self._unsettled: set[int] = set()
         self._held: list[tuple[int, CustomMessageRecord]] = []
         self._inputs: list[tuple[int, HeldInput]] = []
-        # The prompts prepared once (their hooks ran), by request key.
-        self._prepared: dict[str, HeldInput | None] = {}
-        # The follow-ups that waited for a run to end, by request key.
-        self._waited: set[str] = set()
+        # The inputs prepared once (their hooks ran), by request key, with
+        # the drain number reached when their preparation began.
+        self._prepared: dict[str, tuple[HeldInput | None, int]] = {}
+        # The retained handoffs (``retain``), by request key, in order.
+        self._retained: dict[str, int] = {}
+        self._retains = 0
         # One drain takes the outboxes at a time; a drain that finds one
         # running leaves its messages to it (``take``).
         self._draining = False
@@ -199,7 +206,7 @@ class NextTurnMessages:
         # Show a displayed message on the notice line when it is taken; the
         # editor draws its committed record instead.
         self.notice = True
-        # The route's preparation of a queued prompt; none: as it is.
+        # The route's preparation of a queued input; none: as it is.
         self.prepare: PreparePrompt | None = None
 
     def bind(self, executing: Callable[[], bool]) -> None:
@@ -284,11 +291,20 @@ class NextTurnMessages:
 
     def inputs(self) -> tuple[HeldInput, ...]:
         """The held inputs before the first message still being settled, in
-        the order the ordinary queue takes them (DE44zg)."""
+        the order the ordinary queue takes them (DE44zg): the retained
+        handoffs first (DE44zi)."""
         with self._lock:
             limit = min(self._unsettled, default=self._next)
             waiting = [item for item in self._inputs if item[0] < limit]
-        waiting.sort(key=lambda item: (_PRIORITY[item[1].mode], item[0]))
+            retained = dict(self._retained)
+
+        def order(item: tuple[int, HeldInput]) -> tuple[int, int, int]:
+            number, held = item
+            if held.key in retained:
+                return (0, retained[held.key], 0)
+            return (1, _PRIORITY[held.mode], number)
+
+        waiting.sort(key=order)
         return tuple(held for _number, held in waiting)
 
     def taken_input(self, item: HeldInput) -> None:
@@ -297,47 +313,81 @@ class NextTurnMessages:
         with self._lock:
             self._inputs = [held for held in self._inputs if held[1] is not item]
             self._prepared.pop(item.key, None)
-            self._waited.discard(item.key)
+            self._retained.pop(item.key, None)
 
-    def waited(self, item: HeldInput) -> None:
-        """``item``, a follow-up, waits for a run to end: it continues that
-        run (the ordinary loop takes it at the run's end)."""
+    def retain(self, item: HeldInput) -> None:
+        """The run ``item`` starts was admitted: retain the first steer or
+        follow-up held before ``item``'s preparation began, as the ordinary
+        agent loop's end takes one (``take_next_for_agent_loop``) into the
+        retained handoffs before the next drain takes what the run's hooks
+        and tools sent (DE44zi). Prompts and handoffs already retained are
+        not taken."""
         with self._lock:
-            self._waited.add(item.key)
-
-    def continues(self, item: HeldInput) -> bool:
-        """Whether ``item`` waited for a run it continues."""
-        with self._lock:
-            return item.key in self._waited
-
-    def withdraw_waited(self) -> None:
-        """Drop the follow-ups waiting for a run: an abort withdraws the
-        run's queued inputs (Pi durable), and a failed run's ``withdraw``
-        policy does, these with them."""
-        with self._lock:
-            waited, self._waited = self._waited, set()
-            self._inputs = [held for held in self._inputs if held[1].key not in waited]
+            found = self._prepared.get(item.key)
+            mark = self._next if found is None else found[1]
+            candidates = [
+                (number, held)
+                for number, held in self._inputs
+                if number < mark
+                and held is not item
+                and held.key != item.key
+                and held.mode in ("steer", "followUp")
+                and held.key not in self._retained
+            ]
+            if not candidates:
+                return
+            _number, chosen = min(
+                candidates, key=lambda c: (_PRIORITY[c[1].mode], c[0])
+            )
+            self._retained[chosen.key] = self._retains
+            self._retains += 1
 
     def prepared(self, item: HeldInput) -> HeldInput | None:
-        """``item`` as the route prepares a ``send_user_message`` prompt (``prepare``: its
-        ``input`` hooks, its references), once: a prompt that waits for the
-        idle conversation keeps what its hooks made of it. ``None``: a hook
-        handled it."""
+        """``item`` as the ordinary loop prepares a taken extension input
+        (``prepare``: its ``input`` hooks, its references), once: an input
+        that waits for the idle conversation keeps what its hooks made of
+        it. The stored message keeps the text sent (the ordinary history
+        keeps the selected content); the hooks' text with its excerpts is
+        the run's provider text. ``None``: a hook handled it, or the hooks'
+        text of a custom message references images, which a custom record
+        cannot carry (dropped by name)."""
         prepare = self.prepare
-        if item.mode != "prompt" or item.record is not None or prepare is None:
-            # A custom message (also a ``triggerTurn`` one) is sent as it is.
-            return item
         with self._lock:
             if item.key in self._prepared:
-                return self._prepared[item.key]
-        made = prepare(item.message.content.value)
-        ready = (
-            None
-            if made is None
-            else HeldInput(item.key, made[0], None, "prompt", None, made[1])
-        )
+                return self._prepared[item.key][0]
+            mark = self._next
+        if prepare is None:
+            ready: HeldInput | None = item
+        else:
+            ready = self._prepare(item, prepare)
         with self._lock:
-            return self._prepared.setdefault(item.key, ready)
+            return self._prepared.setdefault(item.key, (ready, mark))[0]
+
+    def _prepare(self, item: HeldInput, prepare: PreparePrompt) -> HeldInput | None:
+        from pipy_harness.native.agent.content import ProductContent
+
+        sent = item.message.content.value
+        made = prepare(sent)
+        if made is None:
+            return None
+        hooked, excerpts = made
+        provider_text = excerpts
+        if provider_text is None and hooked.content.value != sent:
+            provider_text = hooked.content.value
+        if item.record is None:
+            message = AgentUserMessage(ProductContent(sent), hooked.images)
+        else:
+            if hooked.images:
+                self._notify(
+                    "input hooks: 1 custom message(s) dropped (their text "
+                    "references images, which a durable custom message cannot "
+                    "carry)"
+                )
+                return None
+            message = item.message
+        return HeldInput(
+            item.key, message, item.entry, item.mode, item.record, provider_text
+        )
 
     def clear(self) -> None:
         """Forget every held message and input: another session replaces
@@ -347,7 +397,7 @@ class NextTurnMessages:
             self._held.clear()
             self._inputs.clear()
             self._prepared.clear()
-            self._waited.clear()
+            self._retained.clear()
             self._unsettled.clear()
             self._epoch += 1
 
@@ -470,13 +520,6 @@ def _settle_all(
                 dropped[outcome] = dropped.get(outcome, 0) + 1
                 continue
             held.settle(epoch, number, outcome)
-            if (
-                isinstance(outcome, HeldInput)
-                and outcome.mode == "followUp"
-                and executing
-            ):
-                # Taken during a live run: it continues that run.
-                held.waited(outcome)
             if isinstance(outcome, CustomMessageRecord):
                 shown.append(outcome)
             elif outcome.record is not None:

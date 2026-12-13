@@ -148,7 +148,8 @@ class OrdinaryHooks:
         self.events = OrdinaryEvents(self.runtime, self.context, self.messages)
 
     def _prepare_prompt(self, text: str) -> tuple[AgentUserMessage, str | None] | None:
-        """A queued extension prompt as the ordinary loop takes one (DE44zg,
+        """A queued extension input's text as the ordinary loop takes one
+        (DE44zg, DE44zi: prompts and custom messages alike,
         ``CodingAcceptedInputPreparer``): its ``input`` hooks, then the
         ``@path`` and ``@image:`` references of their text (their lines on
         the notice line). The message and the provider text of its

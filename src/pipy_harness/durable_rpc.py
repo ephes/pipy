@@ -966,9 +966,8 @@ class DurableRpcServer:
                     if not running or error.code != "idle":
                         raise
                 else:
-                    # What its hooks queued joins its run from the start
-                    # (DE44zg: a hook's steer reaches its first boundary).
-                    await self._held_admitted(product)
+                    # What its hooks queued waits for its run's end (DE44zi:
+                    # each a run of its own, as the ordinary loop takes it).
                     disposition = (
                         "queued" if receipt.generation_task_id is None else "started"
                     )
@@ -1070,7 +1069,7 @@ class DurableRpcServer:
             await watch.drain()
         except ProjectionClosed:
             return
-        # A queued extension prompt waits for the idle conversation (DE44zg).
+        # A queued extension input waits for the idle conversation (DE44zi).
         await self._admit_held()
 
     async def _start_compact(self, cid: Any, instructions: str | None) -> None:

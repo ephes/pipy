@@ -487,6 +487,13 @@ of extension steers and follow-ups with the ordinary session is not
 proven (DE44zg limit 4). An unpaired
 surrogate no longer stops the RPC output.
 [Extension inputs](durable-hooks.md#extension-inputs-de44zg)
+DE44zi: the extension inputs send the ordinary session's requests: each
+is a run of its own once the conversation is idle, meets the `input`
+hooks and references (its run sends the hooks' text, the history keeps
+the text sent) and its run's `before_agent_start` hooks, and the ordinary
+agent loop's retained handoff keeps its order; a test compares both
+routes request by request.
+[Extension inputs](durable-hooks.md#extension-inputs-de44zg)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

@@ -95,10 +95,6 @@ class InputDraft:
     # DE44zc: the system prompt the ordinary routes' ``before_agent_start``
     # hooks left for the run this input starts (``None``: unchanged).
     system: str | None = None
-    # DE44zg: an extension follow-up the ordinary loop continues the latest
-    # run with: the run it starts runs no ``before_agent_start`` hook and
-    # keeps the latest run's system record, as a boundary's successor does.
-    continues: bool = False
 
 
 def input_draft(draft: dict[str, Any]) -> InputDraft:

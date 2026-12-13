@@ -339,6 +339,19 @@ entries oldest-first, and a version bump shows the new entries at startup.
   the process. A custom message without a routing (or with `triggerTurn`
   during a run) is dropped with its own notice. See
   `docs/durable-hooks.md#extension-inputs-de44zg`.
+- Extension input request parity (DE44zi): under `PIPY_DURABLE_DEFAULT=1`
+  the steers, follow-ups and prompts extensions queue now send the same
+  requests as the ordinary session. Each starts a run of its own once the
+  conversation is idle (no longer a steer joining the active run at its
+  boundary or a follow-up continuing it): its run runs the
+  `before_agent_start` hooks, and a custom message, like a
+  `send_user_message` prompt, meets the `input` hooks and `@path`
+  references (its run sends the hooks' text, later requests the text
+  sent). The ordinary agent loop's retained steer or follow-up keeps its
+  place, an abort leaves the waiting inputs and they run after a failed
+  run, as in the ordinary session. A custom message whose hooks' text
+  references images is dropped by name. See
+  `docs/durable-hooks.md#extension-inputs-de44zg`.
 - Extension providers on the ordinary durable routes (DE44zd): under
   `PIPY_DURABLE_DEFAULT=1` a model of a provider an activated extension
   registers and lists now runs on the extension's provider on print,

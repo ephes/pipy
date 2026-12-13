@@ -4,11 +4,10 @@ An extension's custom message with ``deliverAs: "steer"`` or
 ``"followUp"``, one with ``triggerTurn`` sent while no run executes, and
 every ``send_user_message`` prompt reach the session with the ordinary
 meaning (``_route_legacy_custom_message_input``, ``CodingInputQueue``):
-steers first, then follow-ups, then prompts, each in the order sent. A
-steer or follow-up is admitted through the product's steer and follow-up
-admission (idle, it starts a run, as the ordinary ``take_next`` takes
-it); a prompt starts a run of its own once the conversation is idle. A
-custom message is placed as a ``pipy.custom-message`` record that is its
+steers first, then follow-ups, then prompts, each in the order sent. Each
+starts a run of its own once the conversation is idle, as the ordinary
+``take_next`` takes it (DE44zi; ``test_ordinary_input_parity`` compares the
+requests with the ordinary loop's). A custom message is placed as a ``pipy.custom-message`` record that is its
 run's input: every request carries it as user context, the projections
 read it as the run's user message, and RPC lists it as Pi's
 ``custom_message`` entry. A message without a routing (or a
@@ -31,7 +30,6 @@ from types import SimpleNamespace
 import pytest
 from sqlite_child_support import Child
 from test_host_agent import workspace as host_workspace
-from test_ordinary_agent_start import system
 from test_ordinary_extension_catalog import (
     ENV,
     SUPPORT,
@@ -277,14 +275,16 @@ def test_the_steers_go_before_a_follow_up(root, monkeypatch):
 @pipe_flags
 def test_a_queued_prompt_meets_the_input_hooks(root, monkeypatch, flags):
     """As the ordinary loop takes an extension prompt (review round 1): a
-    hook's text is sent, a handled prompt sends nothing and what its hook
-    queued runs."""
+    hook's text is sent in its run, the history keeps the text sent
+    (DE44zi), a handled prompt sends nothing and what its hook queued
+    runs."""
     monkeypatch.setenv(ENV, "1")
     wire = use_wire(root, monkeypatch, calls=())
     code, streams = run(monkeypatch, root, "-p", "--no-mcp", *flags, "/hooked y")
     assert code == 0, streams.stderr
+    assert turns(bodies(wire)[0]) == [("user", "Rewritten: y")]
     sent = [text for role, text in turns(bodies(wire)[-1]) if role == "user"]
-    assert sent == ["Rewritten: y", "Instead: y"]
+    assert sent == ["rewrite y", "Instead: y"]
 
 
 def test_a_queued_prompts_hooks_run_when_it_is_taken(root, monkeypatch):
@@ -299,11 +299,11 @@ def test_a_queued_prompts_hooks_run_when_it_is_taken(root, monkeypatch):
     assert users == ["first x", "steer x", "Hooked: x"]
 
 
-def test_a_follow_up_waits_for_the_run_and_a_later_steer_goes_first(root, monkeypatch):
-    """A follow-up taken while a run is admitted waits on the route (never
-    in the inbox, whose final boundary would take it with a steer); a steer
-    taken later joins the run first, and the follow-up then continues it
-    (review rounds 2 to 4)."""
+def test_inputs_taken_while_a_run_is_admitted_wait_for_its_end(root, monkeypatch):
+    """A steer or follow-up taken while a run is admitted waits on the
+    route (never in the inbox, whose boundaries the ordinary loop does not
+    have) and starts a run of its own once the run ended, steers first
+    (DE44zi; review rounds 2 to 4 of DE44zg)."""
     from pipy_harness.ordinary_messages import route_queued
 
     monkeypatch.setenv(ENV, "1")
@@ -323,12 +323,10 @@ def test_a_follow_up_waits_for_the_run_and_a_later_steer_goes_first(root, monkey
             route_queued(late, print, "test", held)  # type: ignore[arg-type]
 
         queue(_custom("F", deliverAs="followUp"))
-        assert sync._call(product.admit_held_inputs) == ()
-        (follow_up,) = held.inputs()
-        assert held.continues(follow_up)
         queue(_custom("S", deliverAs="steer"))
-        assert len(sync._call(product.admit_held_inputs)) == 1
-        assert [mode for _, mode, _ in sync._call(product.queued)] == ["steer"]
+        assert sync._call(product.admit_held_inputs) == ()
+        assert [i.message.content.value for i in held.inputs()] == ["S", "F"]
+        assert sync._call(product.queued) == ()
         session._settled(busy.submission_id)
         session.run_queued()
     assert [turns(body) for body in bodies(wire)] == [
@@ -366,36 +364,11 @@ def activate(api):
 """
 
 
-def test_a_hooks_follow_up_continues_the_run_without_the_hooks(root, monkeypatch):
-    """``before_agent_start`` runs once for a prompt, its steer and its
-    follow-up, as the ordinary loop continues the run (review rounds 3 and
-    4): a hook that queues both on every run sends one of each, and the
-    continued run keeps the hook's system prompt."""
-    (root / "PIPY_CONFIG_HOME" / "extensions" / "follows.py").write_text(
-        FOLLOWS, encoding="utf-8"
-    )
-    monkeypatch.setenv(ENV, "1")
-    wire = use_wire(root, monkeypatch, calls=())
-    code, streams = run(monkeypatch, root, "-p", "--no-mcp", "hello")
-    assert code == 0, streams.stderr
-    assert [turns(body) for body in bodies(wire)] == [
-        [("user", "hello")],
-        [("user", "hello"), ("assistant", "done"), ("user", "S 1")],
-        [
-            ("user", "hello"),
-            ("assistant", "done"),
-            ("user", "S 1"),
-            ("assistant", "done"),
-            ("user", "Again 1"),
-        ],
-    ]
-    systems = [system(body) for body in bodies(wire)]
-    assert "Hooked 1." in systems[0] and set(systems) == {systems[0]}
-
-
-def test_an_abort_withdraws_the_follow_ups_waiting_for_its_run(root, monkeypatch):
-    """An abort withdraws the run's queued inputs; a follow-up waiting on
-    the route for that run goes with them (review round 5)."""
+def test_an_abort_leaves_the_inputs_waiting_for_its_run(root, monkeypatch):
+    """An abort withdraws the run's queued inputs; the extension inputs
+    waiting on the route are not among them: the ordinary abort clears only
+    the RPC client's lanes, and the extension lanes run after the cancelled
+    run (DE44zi; DE44zg round 5 withdrew a waiting follow-up)."""
     from pipy_harness.ordinary_messages import route_queued
 
     monkeypatch.setenv(ENV, "1")
@@ -416,59 +389,7 @@ def test_an_abort_withdraws_the_follow_ups_waiting_for_its_run(root, monkeypatch
         assert sync._call(product.admit_held_inputs) == ()
         assert len(held.inputs()) == 1
         sync._call(product.abort)
-        assert held.inputs() == ()
-
-
-ONCE = r"""
-SENT = []
-def activate(api):
-    def on_start(event, ctx):
-        if not SENT:
-            SENT.append(1)
-            api.send_message(
-                {"customType": "note", "content": "Again", "display": False},
-                {"deliverAs": "followUp"},
-            )
-    api.on("before_agent_start", on_start)
-"""
-
-
-def test_a_follow_up_of_a_failed_run_is_kept_as_a_queued_input(root, monkeypatch):
-    """``afterFailedRun: keep`` (the default) keeps a failed run's queued
-    inputs for the next run; a follow-up waiting on the route for it is
-    not sent at once (review round 5)."""
-    from generation_support import JsonResponse
-
-    (root / "PIPY_CONFIG_HOME" / "extensions" / "once.py").write_text(
-        ONCE, encoding="utf-8"
-    )
-
-    class Refused(CountedWire):
-        def post_json(self, url, **kwargs):
-            super().post_json(url, **kwargs)
-            return JsonResponse(400, {"error": {"message": "Invalid request"}})
-
-    monkeypatch.setenv(ENV, "1")
-    wire = Refused(root, ())
-    from pipy_harness import headless_durable
-
-    monkeypatch.setattr(
-        headless_durable, "headless_profile", lambda *_a, **_k: profile(root, wire)
-    )
-    code, streams = run(monkeypatch, root, "-p", "--no-mcp", "hello")
-    assert code != 0, streams.stderr
-    assert [turns(body) for body in bodies(wire)] == [[("user", "hello")]]
-
-
-def test_a_follow_up_taken_during_a_run_continues_it() -> None:
-    """Marked when the route takes it while a run executes, also when no
-    admission sees that run (review round 5)."""
-    held, _notices = _routed(_custom("f", deliverAs="followUp"), busy=True)
-    (item,) = held.inputs()
-    assert held.continues(item)
-    idle, _notices = _routed(_custom("f", deliverAs="followUp"))
-    (item,) = idle.inputs()
-    assert not idle.continues(item)
+        assert len(held.inputs()) == 1
 
 
 def test_a_committed_input_replays_when_its_caller_ended(root, monkeypatch):
@@ -691,19 +612,13 @@ def test_rpc_runs_a_commands_inputs_and_lists_custom_message_entries(root, monke
     ]
 
 
-def test_rpc_admits_a_prompts_hook_inputs_with_the_prompt(root, monkeypatch):
-    """A prompt's hook steer is admitted with the prompt, before its run
-    starts (review round 1): the later admission point admits nothing
-    here."""
+def test_rpc_runs_a_prompts_hook_steer_after_its_run(root, monkeypatch):
+    """A prompt's hook steer starts a run of its own once the prompt's run
+    ended, as the ordinary loop takes it (DE44zi; DE44zg round 1 admitted it
+    into the prompt's run)."""
     from test_ordinary_extension_events import _rpc
     from test_ordinary_rpc import ask, ends
 
-    from pipy_harness.durable_rpc import DurableRpcServer
-
-    async def later(_self):
-        return None
-
-    monkeypatch.setattr(DurableRpcServer, "_admit_held", later)
     rpc, wire = _rpc(root, monkeypatch)
     try:
         assert ask(rpc, {"id": "p", "type": "prompt", "message": "steer me"})["success"]
@@ -848,13 +763,31 @@ def test_a_prompt_with_an_unpaired_surrogate_is_held_as_a_typed_one_is() -> None
     assert notices == []
 
 
-def test_a_trigger_turn_message_is_sent_as_it_is() -> None:
-    """Only a ``send_user_message`` prompt meets the route's hooks; a
-    ``triggerTurn`` custom message keeps its content (review round 2)."""
-    held, _notices = _routed(_custom("swallow t", triggerTurn=True))
-    held.prepare = lambda text: pytest.fail("a custom message was prepared")
-    (item,) = held.inputs()
-    assert held.prepared(item) is item
+def test_a_custom_input_meets_the_hooks_and_keeps_its_record() -> None:
+    """A ``triggerTurn``, steer or follow-up custom message meets the
+    route's ``input`` hooks as the ordinary loop's taken input does
+    (DE44zi; DE44zg round 2 sent it as it is): the record keeps the text
+    sent, the hooks' text is its run's provider text, a handled one is
+    forgotten."""
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import AgentUserMessage
+
+    held, _notices = _routed(
+        _custom("rewrite t", triggerTurn=True), _custom("swallow s", deliverAs="steer")
+    )
+
+    def prepare(text: str):
+        if text.startswith("swallow"):
+            return None
+        return AgentUserMessage(ProductContent("Rewritten")), None
+
+    held.prepare = prepare
+    swallowed, rewritten = held.inputs()
+    assert held.prepared(swallowed) is None
+    ready = held.prepared(rewritten)
+    assert ready is not None and ready.record is rewritten.record
+    assert ready.message is rewritten.message and ready.entry is rewritten.entry
+    assert ready.provider_text == "Rewritten"
 
 
 def test_a_prompt_is_prepared_once() -> None:
@@ -874,7 +807,8 @@ def test_a_prompt_is_prepared_once() -> None:
     (item,) = held.inputs()
     first, again = held.prepared(item), held.prepared(item)
     assert first is again and calls == ["p"]
-    assert first is not None and first.message.content.value == "P"
+    # The history keeps the text sent (DE44zi), the run sends the hooks'.
+    assert first is not None and first.message.content.value == "p"
     assert (first.key, first.provider_text) == (item.key, "provider")
 
 
