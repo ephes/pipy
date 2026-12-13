@@ -5370,8 +5370,10 @@ without error after a transition cleared the held list; a compaction never
 cuts at the record; a message with details no store keeps exactly is dropped
 by name; a shown message is sanitized; a drain whose extension code waits
 for another drain does not block it and the messages stay in the order
-sent; a message whose values raise drops only itself. All seventeen fail on
-the base commit. Worker decisions
+sent; a message whose values raise (also `CancelledError`) drops only
+itself; a transition while a message is still being taken neither holds it
+nor keeps the next session's messages back. All nineteen fail on the base
+commit. Worker decisions
 (DE44zf):
 
 - *The record is an entry whose model is the user message.* Kind
@@ -5405,7 +5407,9 @@ the base commit. Worker decisions
   outbox under a lock with plain `pop` calls and numbers each message, then
   classifies and converts each one after the lock (that may run extension
   code: a `deliverAs` value's comparison, details' conversion) and settles
-  its number; a message whose values raise drops only itself. The held
+  its number; a message whose values raise (an `Exception` or
+  `asyncio.CancelledError`) drops only itself. A transition forgets the
+  numbers still unsettled with the held records (their epoch ends). The held
   records stay in number order and `peek` returns only those before the
   first number still unsettled, so a later message never joins a run ahead
   of an earlier one and no drain waits for another's extension code. The
@@ -5484,7 +5488,11 @@ Critical, 2 Warning, all accepted: the drain lock of round 1 held while a
 another deadlocked), and a raising value lost the rest of the batch; the
 lock now covers only the `pop` calls and numbering, each message settles
 on its own (regression tests); the unstorable notice no longer names a
-number and the docs' examples follow the ordinary coercion.
+number and the docs' examples follow the ordinary coercion. Round 3:
+ISSUES, 1 Critical, 1 Warning, both accepted with regression tests: an
+extension's `CancelledError` escaped the per-message handler and dropped
+the rest of the batch; a transition left the outgoing session's unsettled
+numbers as the cutoff of the next session's `peek`.
 
 *DE44h blockers after DE44zf:*
 

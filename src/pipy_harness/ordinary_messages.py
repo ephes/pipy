@@ -28,6 +28,7 @@ where the extensions' code ran (after a command, the ``input`` hooks, the
 
 from __future__ import annotations
 
+import asyncio
 import bisect
 import threading
 from collections.abc import Callable, Mapping
@@ -162,6 +163,7 @@ class NextTurnMessages:
         (the ordinary transition clears its queued next-turn context)."""
         with self._lock:
             self._held.clear()
+            self._unsettled.clear()
             self._epoch += 1
 
     def taken(self, records: tuple[CustomMessageRecord, ...]) -> None:
@@ -207,7 +209,7 @@ def _settle_all(
         for number, message in taken:
             try:
                 converted = _convert(message)
-            except Exception:  # noqa: BLE001 - an extension's value drops its own message only
+            except (Exception, asyncio.CancelledError):  # noqa: BLE001 - an extension's value drops its own message only
                 converted = None
             if converted is None:
                 dropped += 1

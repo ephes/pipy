@@ -611,12 +611,13 @@ def test_concurrent_drains_hold_the_messages_in_the_order_sent(monkeypatch) -> N
     assert [record.content for record in held.peek()] == ["first", "second"]
 
 
-def test_a_message_whose_values_raise_drops_only_itself(monkeypatch) -> None:
+@pytest.mark.parametrize("error", [RuntimeError, asyncio.CancelledError])
+def test_a_message_whose_values_raise_drops_only_itself(monkeypatch, error) -> None:
     from pipy_harness.native.extension_types import QueuedCustomMessage
     from pipy_harness.ordinary_messages import NextTurnMessages, route_queued
 
     def fail() -> None:
-        raise RuntimeError("extension value")
+        raise error("extension value")
 
     monkeypatch.setattr(_Routing, "action", staticmethod(fail))
     raising = QueuedCustomMessage(
@@ -629,3 +630,41 @@ def test_a_message_whose_values_raise_drops_only_itself(monkeypatch) -> None:
     assert notices == [
         "command: 1 queued message(s) dropped (a durable session does not deliver them)"
     ]
+
+
+def test_a_transition_during_a_drain_does_not_hold_back_the_next_session(
+    monkeypatch,
+) -> None:
+    """A message of the outgoing session still being taken neither joins
+    the next session nor keeps its messages from the next prompt."""
+    import threading
+
+    from pipy_harness.ordinary_messages import NextTurnMessages, route_queued
+
+    comparing, release = threading.Event(), threading.Event()
+
+    def wait() -> None:
+        comparing.set()
+        release.wait(5)
+
+    monkeypatch.setattr(_Routing, "action", staticmethod(wait))
+    outgoing = QueuedCustomMessage(
+        "note", "outgoing", False, None, {"deliverAs": _Routing("nextTurn")}
+    )
+    held, notices = _route(outgoing)
+    assert isinstance(held, NextTurnMessages)
+    runtime = held._runtime
+
+    def drain() -> None:
+        route_queued(runtime, notices.append, "command", held)
+
+    paused = threading.Thread(target=drain)
+    paused.start()
+    assert comparing.wait(5)
+    held.clear()
+    runtime.custom_outbox.append(_note("next"))
+    drain()
+    assert [record.content for record in held.peek()] == ["next"]
+    release.set()
+    paused.join(5)
+    assert [record.content for record in held.peek()] == ["next"]
