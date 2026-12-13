@@ -311,10 +311,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   no run executes, every `send_user_message` prompt and a command's
   `ctx.send_message` now run on print, JSON, RPC, the SDK, the terminal and
   line mode as in the ordinary session: steers, then follow-ups, then
-  prompts, each in the order sent; a steer through the product's steer
-  admission (idle, it starts a run), a follow-up or a prompt as a run of
-  its own once the conversation is idle (a prompt meets the `input` hooks
-  and its `@path` references as a typed one does). A custom message is
+  prompts, each in the order sent; a steer or follow-up through the
+  product's steer and follow-up admission (idle, it starts a run; a
+  follow-up waits while a steer is queued), a prompt as a run of its own
+  once the conversation is idle (it meets the `input` hooks and its
+  `@path` references as a typed one does). A custom message is
   stored as a `pipy.custom-message` record that is its run's input (JSON
   and RPC events show it as the run's user message, RPC `get_entries` as a
   `custom_message` entry); each input commits on its own, so one committed

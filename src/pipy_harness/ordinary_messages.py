@@ -27,8 +27,9 @@ where the extensions' code ran (after a command, the ``input`` hooks, the
   ordinary drain delivers the prompts before the custom messages). The
   route admits them (``admit_held_inputs``) after the code that sent them
   and after each run: a steer or follow-up through the product's steer and
-  follow-up admission, a prompt as a run of its own once the conversation
-  is idle. A custom message is placed as a ``pipy.custom-message`` record
+  follow-up admission (a follow-up waits while a steer is queued), a prompt
+  as a run of its own once the conversation is idle (its ``input`` hooks
+  and references then, ``prepared``). A custom message is placed as a ``pipy.custom-message`` record
   that is its run's input, a prompt as ``pi.user``. One not admitted when
   the process ends is dropped with it, as a held next-turn message.
 * A custom message without a routing (or a ``triggerTurn`` one taken while

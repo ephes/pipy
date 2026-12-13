@@ -298,10 +298,10 @@ def test_a_queued_prompts_hooks_run_when_it_is_taken(root, monkeypatch):
     assert users == ["first x", "steer x", "Hooked: x"]
 
 
-def test_a_follow_up_waits_for_the_idle_conversation(root, monkeypatch):
-    """A follow-up taken while a run is admitted (or executes) waits on the
-    route: committed to the inbox, it would go ahead of a steer queued
-    later at the final boundary (review round 2)."""
+def test_a_follow_up_taken_during_a_run_joins_it(root, monkeypatch):
+    """A follow-up taken while a run is admitted waits in the inbox for its
+    final boundary, as the ordinary loop continues the run with it (review
+    round 3: a run of its own would run ``before_agent_start`` again)."""
     from pipy_harness.ordinary_messages import route_queued
 
     monkeypatch.setenv(ENV, "1")
@@ -319,9 +319,79 @@ def test_a_follow_up_waits_for_the_idle_conversation(root, monkeypatch):
             message_renderers={},
         )
         route_queued(late, print, "test", held)  # type: ignore[arg-type]
-        assert sync._call(product.admit_held_inputs) == ()
-        assert [i.mode for i in held.inputs()] == ["followUp"]
-        assert sync._call(product.queued) == ()
+        assert len(sync._call(product.admit_held_inputs)) == 1
+        assert held.inputs() == ()
+        assert [mode for _, mode, _ in sync._call(product.queued)] == ["followUp"]
+
+
+FOLLOWS = r"""
+SENT = []
+def activate(api):
+    def on_start(event, ctx):
+        if len(SENT) < 2:
+            SENT.append(1)
+            api.send_message(
+                {"customType": "note", "content": f"Again {len(SENT)}",
+                 "display": False},
+                {"deliverAs": "followUp"},
+            )
+    api.on("before_agent_start", on_start)
+"""
+
+
+def test_a_hooks_follow_up_continues_the_run_without_the_hooks(root, monkeypatch):
+    """``before_agent_start`` runs once for a prompt and its follow-up, as
+    the ordinary loop continues the run (review round 3): a hook that
+    queues a follow-up on every run sends one."""
+    (root / "PIPY_CONFIG_HOME" / "extensions" / "follows.py").write_text(
+        FOLLOWS, encoding="utf-8"
+    )
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "--no-mcp", "hello")
+    assert code == 0, streams.stderr
+    assert [turns(body) for body in bodies(wire)] == [
+        [("user", "hello")],
+        [("user", "hello"), ("assistant", "done"), ("user", "Again 1")],
+    ]
+
+
+def test_a_committed_input_replays_when_its_caller_ended(root, monkeypatch):
+    """An input committed before its caller ended (it was not forgotten yet)
+    replays its admission on the next call, though its own run now makes
+    the conversation busy (review round 3)."""
+    from pipy_harness.ordinary_messages import route_queued
+
+    monkeypatch.setenv(ENV, "1")
+    wire = CountedWire(root, ())
+    with sdk.create_product_session(
+        workspace=root / "work", provider=profile(root, wire)
+    ) as session:
+        sync = session._sync
+        product = sync._product
+        held = product._next_turn
+        late = SimpleNamespace(
+            outbox=[QueuedUserMessage("p", {})], custom_outbox=[], message_renderers={}
+        )
+        route_queued(late, print, "test", held)  # type: ignore[arg-type]
+        forget = held.taken_input
+        ended: list[object] = []
+
+        def end_once(item):
+            if not ended:
+                ended.append(item)
+                raise RuntimeError("the caller ended")
+            forget(item)
+
+        monkeypatch.setattr(held, "taken_input", end_once)
+        with pytest.raises(Exception, match="the caller ended"):
+            sync._call(product.admit_held_inputs)
+        (replayed,) = sync._call(product.admit_held_inputs)
+        assert held.inputs() == ()
+        assert replayed.generation_task_id is not None
+        session.run_queued()
+        texts = [m.decode().content.value for m in sync.completed().messages]
+    assert texts.count("p") == 1
 
 
 def test_a_message_without_a_routing_is_dropped_by_name(root, monkeypatch):

@@ -2724,11 +2724,12 @@ class DurableProductSession:
     async def admit_held_inputs(self) -> tuple[DurableAdmission, ...]:
         """Admit the inputs the ordinary route's extensions queued (DE44zg),
         one commit each, in the order the ordinary queue takes them: a steer
-        through the steer admission (idle, it starts a run, as the ordinary
-        ``take_next`` takes one; busy, it waits in the inbox for the run's
-        boundary), a follow-up or prompt only while the conversation is idle
-        (a run of its own; while one is active it waits, and so do the
-        inputs after it). An input is
+        or follow-up through the steer and follow-up admission (idle, it
+        starts a run, as the ordinary ``take_next`` takes one; busy, it
+        waits in the inbox for the run's boundary; a follow-up waits while a
+        steer is queued), a prompt only while the conversation is idle (a
+        run of its own; while one is active it waits, and so do the inputs
+        after it). An input is
         forgotten once its commit stands; each keeps one request key, so an
         admission repeated after a failure replays. The runs still need
         ``resume()``. Returns the admissions made."""
@@ -2738,44 +2739,56 @@ class DurableProductSession:
         if source is None or take is None:
             return ()
         held = cast(HeldInputs, source)
-        storage = self._session._owner.storage
         admitted: list[DurableAdmission] = []
         while waiting := take():
             item = waiting[0]
             self._mutation_gate()
-            # A follow-up or prompt waits on the route for the idle
-            # conversation, so every steer goes first (a final boundary takes
-            # one of each) and a prompt's hooks run only when it is taken.
-            idle_only = item.mode != "steer"
-            if idle_only and (
-                self._executing()
-                or await self._read(lambda: latest_active(storage, self._header()))
-            ):
+            key = request_key(item.key)
+            assert key is not None
+            # A committed input replays (its caller may have ended before it
+            # was forgotten), whatever the conversation does now.
+            if await self._lookup("input", key) is None and await self._waits(item):
                 break
             # A prompt meets the route's ``input`` hooks and references once.
             ready = held.prepared(item)
             if ready is None:
                 held.taken_input(item)
                 continue
+            prompt = item.mode == "prompt"
             try:
                 admission = await self._submit(
                     InputDraft(
                         "input",
-                        request_key(item.key),
+                        key,
                         ready.message,
                         item.entry,
-                        when_busy="reject" if idle_only else "steer",
+                        when_busy="reject" if prompt else item.mode,
                         provider_text=ready.provider_text,
                     )
                 )
             except DurableProductError as error:
-                if idle_only and error.code == "busy":
+                if prompt and error.code == "busy":
                     break
                 held.taken_input(item)
                 raise
             held.taken_input(item)
             admitted.append(admission)
         return tuple(admitted)
+
+    async def _waits(self, item: HeldInput) -> bool:
+        """Whether a held input waits for a later admission point (DE44zg):
+        a prompt until the conversation is idle (its hooks run only when it
+        is taken, as the ordinary loop takes it after the active run), a
+        follow-up while a steer is queued (a final boundary takes one of
+        each, ``take_next`` every steer first)."""
+        if item.mode == "prompt":
+            storage = self._session._owner.storage
+            return self._executing() or await self._read(
+                lambda: latest_active(storage, self._header())
+            )
+        if item.mode == "followUp":
+            return any(mode == "steer" for _, mode, _ in await self.queued())
+        return False
 
     async def queued(self) -> tuple[tuple[int, str, str], ...]:
         """The bound conversation's queued busy input (DE44s), in queue

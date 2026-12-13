@@ -5618,7 +5618,10 @@ concurrent drains keep the prompts' order; review round 2 added: a queued
 prompt's hooks run when it is taken (its steer joins its own run), a
 follow-up taken while a run is admitted waits on the route, a
 `triggerTurn` message is not prepared. All fail on the base commit (the
-round-N tests on the commit before round N). Worker decisions (DE44zg):
+round-N tests on the commit before round N); review round 3 replaced the
+round-2 follow-up test: a follow-up taken while a run is admitted joins it
+in the inbox, a `before_agent_start` hook's follow-up is sent once, and an
+input committed before its caller ended replays. Worker decisions (DE44zg):
 
 - *A custom input is a run's input entry.* Pi's durable `InputEntry`
   (`appendInput` under an application kind) places it: the record of
@@ -5645,13 +5648,17 @@ round-N tests on the commit before round N). Worker decisions (DE44zg):
   (an extension command, a prompt's `input` and `before_agent_start`
   hooks: after the prompt's own admission, so a hook's steer joins that
   prompt's run as the ordinary seed-then-steering order does) and after
-  each run the route drives. A steer goes through the product's steer
-  admission (`when_busy="steer"`): busy, it waits in the inbox for the
-  run's boundary; idle, it starts a run, as the ordinary `take_next` makes
-  one of it. A follow-up waits on the route for the idle conversation and
-  starts a run of its own (review round 2: committed to the inbox it would
-  go ahead of a steer queued later, as a final boundary takes one of each;
-  `take_next` takes every steer first). A prompt (`send_user_message`, a
+  each run the route drives. A steer or follow-up goes through the
+  product's steer and follow-up admission (`when_busy`): busy, it waits in
+  the inbox for the run's boundary; idle, it starts a run, as the ordinary
+  `take_next` makes one of it. A follow-up waits on the route while a steer
+  is queued (a final boundary takes one of each, `take_next` every steer
+  first). Review round 2 held every follow-up until the conversation was
+  idle; round 3 reverted that: a run of its own runs `before_agent_start`
+  again, which the ordinary loop does not for a follow-up it continues a
+  run with (a hook queuing one per run would never end). An input whose
+  request key a commit already holds replays before any of these waits (a
+  caller that ended after the commit). A prompt (`send_user_message`, a
   `triggerTurn` message) is admitted only while the conversation is idle
   (`when_busy="reject"`; busy, it and the inputs after it wait for the next
   point), as the ordinary loop runs an extension prompt after the active
@@ -5711,6 +5718,14 @@ round-N tests on the commit before round N). Worker decisions (DE44zg):
   3. DE44zf limit 3 holds for the input records too: a fork or clone
      copies one as a user message row of the child, a reverse export
      refuses `unrepresentable`.
+  4. The final boundary takes one steer and one follow-up at a time in
+     commit order (Pi durable `inbox.ts`, as for an RPC client's inputs):
+     a steer an extension queues after one of its follow-ups was committed
+     may be sent after it (the ordinary loop sends every steer first); a
+     follow-up that waited behind a steer until the run ended starts a run
+     of its own and so meets the `before_agent_start` hooks once more (the
+     ordinary loop continues its run). Changing the boundary would change
+     Pi's durable order for every route; owner: a later DE44 slice.
 
 *Review.* Round 1 (`gpt-6.2-sol`, high, baseline the integration commit):
 ISSUES, 5 Critical and 2 Warning findings, all accepted and fixed with
@@ -5733,7 +5748,12 @@ tests: a `triggerTurn` custom message met the prompt hooks (now only a
 admitted run had not yet started executing (the idle check now reads the
 store's latest run too); a follow-up committed to the inbox during a run
 went ahead of steers queued later (a follow-up now waits on the route for
-the idle conversation, as a prompt does).
+the idle conversation, as a prompt does). Round 3: ISSUES, 2 Critical
+and 1 Warning finding, all accepted: holding a follow-up until idle ran
+`before_agent_start` again for it (reverted to the inbox admission, the
+residual order is limit 4); an input committed before its caller ended
+was blocked by its own run on the retry (a known request key now replays
+first); the module text still described the round-1 follow-ups (updated).
 
 *DE44h blockers after DE44zg:*
 
@@ -5745,7 +5765,9 @@ the idle conversation, as a prompt does).
    provider's model (DE44zd limit 1), and a tool with `prepare_loadout`
    beside `tool_search` with tools to load or beside durable code mode, or
    an SDK caller's own (DE44zb limits 1–3).
-2. Steer, follow-up, `triggerTurn` and `send_user_message` messages,
+2. The boundary order of an extension's steers queued after its committed
+   follow-up (DE44zg limit 4).
+3. Steer, follow-up, `triggerTurn` and `send_user_message` messages,
    `ctx.send_message` (DE44zg) and the RPC surrogate stall (DE44zf limit
    4) are no longer blockers, nor is anything the list after DE44zf names
    in item 2.
