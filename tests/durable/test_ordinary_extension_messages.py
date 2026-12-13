@@ -680,3 +680,22 @@ def test_a_transition_during_a_drain_does_not_hold_back_the_next_session(
     release.set()
     paused.join(5)
     assert [record.content for record in held.peek()] == ["next"]
+
+
+class _RaisingText(_Text):
+    __slots__ = ()
+
+    def __len__(self) -> int:
+        raise RuntimeError("extension value")
+
+
+def test_content_that_raises_while_stored_drops_only_its_message() -> None:
+    from pipy_harness.ordinary_messages import NextTurnMessages, route_queued
+
+    held, notices = _route(_note(_RaisingText("raising")), _note("valid"))
+    assert isinstance(held, NextTurnMessages)
+    route_queued(held._runtime, notices.append, "command", held)
+    assert [record.content for record in held.peek()] == ["valid"]
+    assert notices == [
+        "command: 1 queued message(s) dropped (a durable session does not deliver them)"
+    ]

@@ -703,7 +703,7 @@
     "src/pipy_harness/native/durable/generation_context.py": "aa4fd039b8c19cca318fb247ac8bec6f4aaea9f7d1deb4ce78b3793b288a8538",
     "src/pipy_harness/native/durable/extension_provider.py": "05f5f31fced4d5d6b6bd018965baf3e4cfa5f9e70e02c8a9fb79fb88a25d123b",
     "src/pipy_harness/native/durable/custom_messages.py": "e2e85592a092b5bfbaef1d84cb44fda9584bad13f26c03b5b5560fd53e6a7c49",
-    "src/pipy_harness/ordinary_messages.py": "9e7f5f0748d91f97f09fd29d9100e21ce33f811990f0f08da35b7c876dd7ae48"
+    "src/pipy_harness/ordinary_messages.py": "b97dd88d254601053ccd50dd30124e54763ca3127025456bfe84c6a4c8784e06"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

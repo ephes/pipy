@@ -188,42 +188,44 @@ def durable(held: CustomMessageRecord) -> bool:
     return True
 
 
-def _convert(message: object) -> CustomMessageRecord | None:
-    """``message``'s record if it is next-turn context; raises what its
-    extension's values raise."""
-    if not next_turn(message):
-        return None
-    return record(cast("QueuedCustomMessage", message))
+def _outcome(message: object) -> CustomMessageRecord | str:
+    """``message``'s record to hold, else why it is dropped: ``"unstorable"``
+    (no store keeps it exactly) or ``"dropped"`` (no next-turn context, or
+    its extension's values raise anything but an interrupt or an exit)."""
+    try:
+        if not next_turn(message):
+            return "dropped"
+        converted = record(cast("QueuedCustomMessage", message))
+        return converted if durable(converted) else "unstorable"
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException:  # noqa: BLE001 - an extension's value drops its own message only
+        return "dropped"
 
 
 def _settle_all(
     held: NextTurnMessages, outbox: list[Any]
 ) -> tuple[list[CustomMessageRecord], int, int]:
     """Take ``outbox`` and settle each message on its own: the records held,
-    how many no store accepts, how many else are dropped (not next-turn
-    context, or its values raise). Returns no message, so each is released
-    with this frame."""
+    how many no store accepts, how many else are dropped. Returns no
+    message, so each is released with this frame."""
     epoch, taken = held.take(outbox)
     kept: list[CustomMessageRecord] = []
     unstorable = dropped = 0
     try:
         for number, message in taken:
-            try:
-                converted = _convert(message)
-            except (KeyboardInterrupt, SystemExit):
-                raise
-            except BaseException:  # noqa: BLE001 - an extension's value drops its own message only
-                converted = None
-            if converted is None:
-                dropped += 1
-            elif not durable(converted):
+            outcome = _outcome(message)
+            if isinstance(outcome, CustomMessageRecord):
+                held.settle(epoch, number, outcome)
+                kept.append(outcome)
+                continue
+            held.settle(epoch, number, None)
+            if outcome == "unstorable":
                 unstorable += 1
-                converted = None
-            held.settle(epoch, number, converted)
-            if converted is not None:
-                kept.append(converted)
+            else:
+                dropped += 1
     finally:
-        # Whatever ended this drain early drops the rest, never blocks it.
+        # An interrupt ending this drain early drops the rest, never blocks it.
         for number, _message in taken:
             held.settle(epoch, number, None)
     return kept, unstorable, dropped

@@ -5372,8 +5372,9 @@ by name; a shown message is sanitized; a drain whose extension code waits
 for another drain does not block it and the messages stay in the order
 sent; a message whose values raise (also `CancelledError`,
 `GeneratorExit`) drops only itself; a transition while a message is still
-being taken neither holds it nor keeps the next session's messages back.
-All twenty fail on the base commit. Worker decisions
+being taken neither holds it nor keeps the next session's messages back;
+content that raises while its record is built drops only its message. All
+twenty-one fail on the base commit. Worker decisions
 (DE44zf):
 
 - *The record is an entry whose model is the user message.* Kind
@@ -5498,7 +5499,10 @@ Critical, both accepted with regression tests and the simpler rule: every
 exception but `KeyboardInterrupt` and `SystemExit` drops only its message
 (`GeneratorExit` had lost the batch), and the storage check validates the
 whole entry instead of the details (string-subclass content had passed it
-and failed every admission).
+and failed every admission). Round 5: ISSUES, 1 Critical, accepted with a
+regression test: the whole-entry check ran outside the per-message
+boundary (content raising from `__len__` lost the batch); one function now
+classifies, converts and checks each message inside it.
 
 *DE44h blockers after DE44zf:*
 
