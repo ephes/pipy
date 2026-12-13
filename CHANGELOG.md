@@ -294,8 +294,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   editor draws the stored record, also on a reopen); RPC `get_messages`
   lists it as a user message, `get_tree`/`get_entries` as a
   `custom_message` entry, `get_fork_messages` not at all. A message not
-  committed when the process ends is dropped with it; one whose details
-  hold a number a store cannot keep exactly is dropped with its own notice.
+  committed when the process ends is dropped with it; one whose details a
+  store cannot keep exactly (a number with no exact binary64 value) is
+  dropped with its own notice.
   A compaction never cuts between a prompt and its record. Steer, follow-up,
   `triggerTurn` and unrouted custom messages and `send_user_message` still
   drop with the DE44v notice. See

@@ -23,6 +23,7 @@ import asyncio
 import io
 import json
 import signal
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -42,6 +43,7 @@ from test_ordinary_extension_catalog import (
 from tool_support import CountedWire
 
 from pipy_harness import sdk
+from pipy_harness.native.extension_types import QueuedCustomMessage
 
 NOTES = r"""
 def activate(api):
@@ -425,28 +427,27 @@ def test_a_transition_forgets_the_outgoing_sessions_messages() -> None:
 def test_a_committed_placement_survives_a_transition_that_cleared_it() -> None:
     """``taken`` after a commit never fails: a transition may have cleared
     the held list, and messages held since the peek stay held."""
-    from pipy_harness.native.extension_types import QueuedCustomMessage
-    from pipy_harness.ordinary_messages import NextTurnMessages, record
+    from pipy_harness.ordinary_messages import NextTurnMessages, route_queued
 
-    runtime = SimpleNamespace(message_renderers={})
-    held = NextTurnMessages(runtime, lambda _text: None)  # type: ignore[arg-type]
+    held, notices = _route()
+    assert isinstance(held, NextTurnMessages)
+    runtime = held._runtime
 
-    def note(content: str) -> QueuedCustomMessage:
-        return QueuedCustomMessage(
-            "note", content, False, None, {"deliverAs": "nextTurn"}
-        )
+    def send(*contents: str) -> None:
+        runtime.custom_outbox.extend(_note(content) for content in contents)
+        route_queued(runtime, notices.append, "command", held)
 
-    held.hold(record(note("a")))
-    held.hold(record(note("b")))
+    send("a", "b")
     peeked = held.peek()
     held.clear()
-    held.hold(record(note("c")))
+    send("c")
     held.taken(peeked)
     assert [record.content for record in held.peek()] == ["c"]
     peeked = held.peek()
-    held.hold(record(note("d")))
+    send("d")
     held.taken(peeked)
     assert [record.content for record in held.peek()] == ["d"]
+    assert notices == []
 
 
 def test_admission_places_only_what_it_peeked(tmp_path):
@@ -525,8 +526,9 @@ def _route(*messages: object) -> tuple[object, list[str]]:
     return NextTurnMessages(runtime, notices.append), notices  # type: ignore[arg-type]
 
 
-def _note(content: str, details: object = None, display: bool = False) -> object:
-    from pipy_harness.native.extension_types import QueuedCustomMessage
+def _note(
+    content: str, details: object = None, display: bool = False
+) -> QueuedCustomMessage:
 
     return QueuedCustomMessage(
         "note", content, display, details, {"deliverAs": "nextTurn"}
@@ -543,8 +545,8 @@ def test_a_message_no_store_accepts_is_dropped_by_name_when_taken() -> None:
     route_queued(held._runtime, notices.append, "input hooks", held)
     assert [record.content for record in held.peek()] == ["fine"]
     assert notices == [
-        "input hooks: 1 next-turn message(s) dropped (details with a number "
-        "a durable store cannot keep exactly)"
+        "input hooks: 1 next-turn message(s) dropped (details a durable "
+        "store cannot keep exactly)"
     ]
 
 
@@ -557,40 +559,73 @@ def test_a_shown_message_is_sanitized_as_a_diagnostic() -> None:
     assert notices == ["note:\n [31mred "]
 
 
-def test_concurrent_drains_hold_the_messages_in_the_order_sent() -> None:
-    """A drain paused after taking the first message keeps a second drain
-    from holding a later message ahead of it."""
+class _Routing(str):
+    """A ``deliverAs`` value whose comparison runs extension code."""
+
+    __slots__ = ()
+    action: Callable[[], None] = staticmethod(lambda: None)
+
+    def __eq__(self, other: object) -> bool:
+        type(self).action()
+        return str.__eq__(self, other)
+
+    __hash__ = str.__hash__
+
+
+def test_concurrent_drains_hold_the_messages_in_the_order_sent(monkeypatch) -> None:
+    """A drain whose extension code waits for another drain does not block
+    it, and an admission meanwhile takes no later message ahead of the
+    earlier one."""
     import threading
 
+    from pipy_harness.native.extension_types import QueuedCustomMessage
     from pipy_harness.ordinary_messages import NextTurnMessages, route_queued
 
-    first, second = _note("first"), _note("second")
-    taken, resume = threading.Event(), threading.Event()
+    comparing, other_done = threading.Event(), threading.Event()
 
-    class Outbox(list):  # type: ignore[type-arg]
-        def pop(self, index=-1):  # type: ignore[no-untyped-def]
-            message = super().pop(index)
-            if message is first:
-                taken.set()
-                resume.wait(10)
-            return message
+    def wait_for_other() -> None:
+        comparing.set()
+        other_done.wait(5)
 
-    held, notices = _route()
+    monkeypatch.setattr(_Routing, "action", staticmethod(wait_for_other))
+    first = QueuedCustomMessage(
+        "note", "first", False, None, {"deliverAs": _Routing("nextTurn")}
+    )
+    held, notices = _route(first)
     assert isinstance(held, NextTurnMessages)
     runtime = held._runtime
-    runtime.custom_outbox = Outbox([first])  # type: ignore[misc]
 
     def drain() -> None:
         route_queued(runtime, notices.append, "command", held)
 
     paused = threading.Thread(target=drain)
     paused.start()
-    assert taken.wait(10)
-    runtime.custom_outbox.append(second)  # type: ignore[attr-defined]
-    other = threading.Thread(target=drain)
-    other.start()
-    other.join(0.3)
-    resume.set()
-    paused.join(10)
-    other.join(10)
+    assert comparing.wait(5)
+    runtime.custom_outbox.append(_note("second"))
+    drain()
+    # The first message is still being settled: the second waits behind it.
+    assert paused.is_alive() and held.peek() == ()
+    other_done.set()
+    paused.join(5)
+    assert not paused.is_alive()
     assert [record.content for record in held.peek()] == ["first", "second"]
+
+
+def test_a_message_whose_values_raise_drops_only_itself(monkeypatch) -> None:
+    from pipy_harness.native.extension_types import QueuedCustomMessage
+    from pipy_harness.ordinary_messages import NextTurnMessages, route_queued
+
+    def fail() -> None:
+        raise RuntimeError("extension value")
+
+    monkeypatch.setattr(_Routing, "action", staticmethod(fail))
+    raising = QueuedCustomMessage(
+        "note", "raising", False, None, {"deliverAs": _Routing("nextTurn")}
+    )
+    held, notices = _route(raising, _note("valid"))
+    assert isinstance(held, NextTurnMessages)
+    route_queued(held._runtime, notices.append, "command", held)
+    assert [record.content for record in held.peek()] == ["valid"]
+    assert notices == [
+        "command: 1 queued message(s) dropped (a durable session does not deliver them)"
+    ]

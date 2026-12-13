@@ -5368,8 +5368,10 @@ transition drops what the outgoing session holds (and what its
 it read, one sent meanwhile waits; a commit's placement is forgotten
 without error after a transition cleared the held list; a compaction never
 cuts at the record; a message with details no store keeps exactly is dropped
-by name; a shown message is sanitized; two drains at once hold the messages
-in the order sent. All sixteen fail on the base commit. Worker decisions
+by name; a shown message is sanitized; a drain whose extension code waits
+for another drain does not block it and the messages stay in the order
+sent; a message whose values raise drops only itself. All seventeen fail on
+the base commit. Worker decisions
 (DE44zf):
 
 - *The record is an entry whose model is the user message.* Kind
@@ -5399,16 +5401,25 @@ in the order sent. All sixteen fail on the base commit. Worker decisions
   forgotten (`taken`: the messages read, those a transition already
   cleared are no error, as the commit stands). An input that is queued,
   handled by an `input` hook, a known request or a continue starts no run
-  and leaves it held. Taking a message from the outbox and holding it is
-  one step under a lock (RPC drains in several threads); the messages taken
-  are released and shown after it (a finalizer is extension code).
+  and leaves it held. RPC drains in several threads: a drain takes the
+  outbox under a lock with plain `pop` calls and numbers each message, then
+  classifies and converts each one after the lock (that may run extension
+  code: a `deliverAs` value's comparison, details' conversion) and settles
+  its number; a message whose values raise drops only itself. The held
+  records stay in number order and `peek` returns only those before the
+  first number still unsettled, so a later message never joins a run ahead
+  of an earlier one and no drain waits for another's extension code. The
+  messages are released and shown after the lock (a finalizer is extension
+  code).
 - *Stays with its prompt.* `select_cut` never cuts at a
   `pipy.custom-message` record: otherwise a blocking compaction of a run's
   first request could summarize the prompt and keep only its note.
-- *Refused by name.* Details the ordinary payload keeps but a store does
-  not (`OwnedJson`: an integer beyond 2^53, NaN, an infinity) drop their
-  message when the route takes it, with its own notice: placing it would
-  roll back every admission (`unavailable`) and keep it waiting.
+- *Refused by name.* Details the ordinary payload keeps (after
+  `safe_custom_entry_data`, which turns what JSON cannot write into text)
+  but a store does not (`OwnedJson`: a number with no exact binary64 value
+  such as 2^53 + 1, two keys alike in UTF-16) drop their message when the
+  route takes it, with its own notice: placing it would roll back every
+  admission (`unavailable`) and keep it waiting.
 - *Crash rule.* Held messages live in memory, as the ordinary queue's
   next-turn context does: one not committed when the process ends is
   dropped with it (named rule; the test's print process). A committed one
@@ -5467,7 +5478,13 @@ commit): ISSUES, 4 Critical, 1 Warning, all accepted and repaired with
 regression tests (a compaction cut at the record summarizing its prompt;
 details a store rejects failing every admission; two concurrent drains
 reversing the order; an unsanitized notice; `extension-api.md` describing
-only the ordinary delivery).
+only the ordinary delivery). Round 2 (baseline round 1's): ISSUES, 2
+Critical, 2 Warning, all accepted: the drain lock of round 1 held while a
+`deliverAs` value's comparison ran extension code (a drain waiting for
+another deadlocked), and a raising value lost the rest of the batch; the
+lock now covers only the `pop` calls and numbering, each message settles
+on its own (regression tests); the unstorable notice no longer names a
+number and the docs' examples follow the ordinary coercion.
 
 *DE44h blockers after DE44zf:*
 

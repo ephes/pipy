@@ -28,10 +28,10 @@ where the extensions' code ran (after a command, the ``input`` hooks, the
 
 from __future__ import annotations
 
-import contextlib
+import bisect
 import threading
 from collections.abc import Callable, Mapping
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from pipy_harness.native.durable.custom_messages import CustomMessageRecord
 
@@ -94,7 +94,15 @@ def rendered_lines(
 class NextTurnMessages:
     """The next-turn custom messages a route holds, in the order they were
     sent; shared by the threads that run extension code (RPC runs commands
-    concurrently) and the admission that places them."""
+    concurrently) and the admission that places them.
+
+    A drain takes the outbox under the lock with plain ``pop`` calls and
+    numbers what it took; it classifies and converts each message after
+    releasing it (that may run extension code) and settles each number. The
+    held records stay in number order, and an admission reads only those
+    before the first number still unsettled, so a later message never joins
+    a run ahead of an earlier one and no thread waits for another's
+    extension code."""
 
     def __init__(
         self, runtime: _ExtensionRuntime, notify: Callable[[str], None]
@@ -102,17 +110,33 @@ class NextTurnMessages:
         self._runtime = runtime
         self._notify = notify
         self._lock = threading.Lock()
-        # Taking a message from the outbox and holding it is one step, so two
-        # threads draining at once keep the order the extension sent.
-        self.draining = threading.Lock()
-        self._held: list[CustomMessageRecord] = []
+        self._next = 0
+        self._epoch = 0
+        self._unsettled: set[int] = set()
+        self._held: list[tuple[int, CustomMessageRecord]] = []
         # Show a displayed message on the notice line when it is taken; the
         # editor draws its committed record instead.
         self.notice = True
 
-    def hold(self, held: CustomMessageRecord) -> None:
+    def take(self, outbox: list[Any]) -> tuple[int, list[tuple[int, object]]]:
+        """Everything waiting in ``outbox``, numbered in order, and the epoch
+        to settle it in."""
+        taken: list[tuple[int, object]] = []
         with self._lock:
-            self._held.append(held)
+            while outbox:
+                taken.append((self._next, outbox.pop(0)))
+                self._unsettled.add(self._next)
+                self._next += 1
+            return self._epoch, taken
+
+    def settle(self, epoch: int, number: int, held: CustomMessageRecord | None) -> None:
+        """End message ``number``: hold ``held`` at its place, unless a
+        transition cleared the epoch it was taken in."""
+        with self._lock:
+            self._unsettled.discard(number)
+            if held is None or epoch != self._epoch:
+                return
+            bisect.insort(self._held, (number, held), key=lambda item: item[0])
 
     def show(self, held: CustomMessageRecord) -> None:
         """The ordinary headless notice of a displayed ``held`` (sanitized
@@ -128,30 +152,30 @@ class NextTurnMessages:
         self._notify("\n".join(sanitize_label_text(line) for line in text.splitlines()))
 
     def peek(self) -> tuple[CustomMessageRecord, ...]:
+        """The held records before the first message still being settled."""
         with self._lock:
-            return tuple(self._held)
+            limit = min(self._unsettled, default=self._next)
+            return tuple(held for number, held in self._held if number < limit)
 
     def clear(self) -> None:
         """Forget every held message: another session replaces this one
         (the ordinary transition clears its queued next-turn context)."""
         with self._lock:
             self._held.clear()
+            self._epoch += 1
 
     def taken(self, records: tuple[CustomMessageRecord, ...]) -> None:
         """Forget ``records``, the held ones a commit placed (more may have
         been held, or the list cleared by a transition, since); the commit
         stands, so a record already gone is no error."""
         with self._lock:
-            for record in records:
-                for index, held in enumerate(self._held):
-                    if held is record:
-                        del self._held[index]
-                        break
+            placed = {id(record) for record in records}
+            self._held = [item for item in self._held if id(item[1]) not in placed]
 
 
 def durable(held: CustomMessageRecord) -> bool:
-    """Whether a store accepts ``held``'s details (finite binary64 numbers;
-    the ordinary payload keeps any JSON integer)."""
+    """Whether a store accepts ``held``'s details exactly (``OwnedJson``:
+    every number a finite binary64 value, no two keys alike in UTF-16)."""
     from pipy_harness.native.durable.codec import JsonValueError, OwnedJson
 
     try:
@@ -161,30 +185,43 @@ def durable(held: CustomMessageRecord) -> bool:
     return True
 
 
-def _drain(
-    runtime: _ExtensionRuntime, held: NextTurnMessages | None
-) -> tuple[list[object], list[CustomMessageRecord], int]:
-    """Take the custom outbox in order: hold each next-turn message a store
-    accepts; return everything taken (released by the caller), what was
-    held and how many no store accepts."""
-    taken: list[object] = []
-    while True:
-        try:
-            taken.append(runtime.custom_outbox.pop(0))
-        except IndexError:
-            break
+def _convert(message: object) -> CustomMessageRecord | None:
+    """``message``'s record if it is next-turn context; raises what its
+    extension's values raise."""
+    if not next_turn(message):
+        return None
+    return record(cast("QueuedCustomMessage", message))
+
+
+def _settle_all(
+    held: NextTurnMessages, outbox: list[Any]
+) -> tuple[list[CustomMessageRecord], int, int]:
+    """Take ``outbox`` and settle each message on its own: the records held,
+    how many no store accepts, how many else are dropped (not next-turn
+    context, or its values raise). Returns no message, so each is released
+    with this frame."""
+    epoch, taken = held.take(outbox)
     kept: list[CustomMessageRecord] = []
-    unstorable = 0
-    for message in taken:
-        if held is None or not next_turn(message):
-            continue
-        converted = record(cast("QueuedCustomMessage", message))
-        if durable(converted):
-            held.hold(converted)
-            kept.append(converted)
-        else:
-            unstorable += 1
-    return taken, kept, unstorable
+    unstorable = dropped = 0
+    try:
+        for number, message in taken:
+            try:
+                converted = _convert(message)
+            except Exception:  # noqa: BLE001 - an extension's value drops its own message only
+                converted = None
+            if converted is None:
+                dropped += 1
+            elif not durable(converted):
+                unstorable += 1
+                converted = None
+            held.settle(epoch, number, converted)
+            if converted is not None:
+                kept.append(converted)
+    finally:
+        # Whatever ended this drain early drops the rest, never blocks it.
+        for number, _message in taken:
+            held.settle(epoch, number, None)
+    return kept, unstorable, dropped
 
 
 def route_queued(
@@ -196,13 +233,12 @@ def route_queued(
     """Take every message waiting in the extensions' outboxes: next-turn
     custom messages wait in ``held``; the rest is dropped with one notice
     (``after`` names the code that ran), a next-turn message whose details
-    no store accepts with its own. Everything waiting is taken, not only
-    what this command or hook queued: RPC runs commands concurrently and the
-    outboxes are shared, so a message cannot be attributed. The prompts are
-    taken with one atomic ``pop`` each, without a lock; the custom messages
-    under ``held.draining``, and every message taken is released (its
-    finalizer is extension code and may wait for another command's drop) and
-    shown only after it."""
+    no store accepts with its own, one whose values raise as any other.
+    Everything waiting is taken, not only what this command or hook queued:
+    RPC runs commands concurrently and the outboxes are shared, so a message
+    cannot be attributed. A message is released (its finalizer is extension
+    code and may wait for another command's drop) and shown only after the
+    lock."""
     dropped = 0
     while True:
         try:
@@ -210,18 +246,23 @@ def route_queued(
         except IndexError:
             break
         dropped += 1
-    with held.draining if held is not None else contextlib.nullcontext():
-        taken, kept, unstorable = _drain(runtime, held)
-    dropped += len(taken) - len(kept) - unstorable
-    del taken
-    if held is not None:
+    if held is None:
+        while True:
+            try:
+                runtime.custom_outbox.pop(0)
+            except IndexError:
+                break
+            dropped += 1
+    else:
+        kept, unstorable, failed = _settle_all(held, runtime.custom_outbox)
+        dropped += failed
         for converted in kept:
             held.show(converted)
-    if unstorable:
-        notify(
-            f"{after}: {unstorable} next-turn message(s) dropped (details "
-            "with a number a durable store cannot keep exactly)"
-        )
+        if unstorable:
+            notify(
+                f"{after}: {unstorable} next-turn message(s) dropped (details "
+                "a durable store cannot keep exactly)"
+            )
     if dropped:
         notify(
             f"{after}: {dropped} queued message(s) dropped (a durable "
