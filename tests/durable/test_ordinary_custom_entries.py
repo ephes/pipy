@@ -347,3 +347,47 @@ def test_a_migrated_store_before_its_first_prompt_drops_the_entry_by_name(
         "extension command: 1 custom entry dropped (a migrated session places "
         "its imported history with its first prompt)"
     ]
+
+
+def test_an_entry_held_during_an_entry_commit_goes_before_the_inputs(
+    entries, monkeypatch
+):
+    """An RPC command running while the route commits a held entry appends
+    an entry and queues a prompt: its entry commits before its prompt, as
+    the ordinary tree appends it when the command runs."""
+    from test_ordinary_extension_catalog import profile
+    from tool_support import CountedWire
+
+    from pipy_harness.native.durable.custom_messages import CustomEntryRecord
+    from pipy_harness.native.extension_types import QueuedUserMessage
+    from pipy_harness.ordinary_messages import route_queued
+
+    monkeypatch.setenv(ENV, "1")
+    wire = CountedWire(entries, ())
+    with sdk.create_product_session(
+        workspace=entries / "work", provider=profile(entries, wire)
+    ) as session:
+        sync = session._sync
+        product = sync._product
+        held = product._next_turn
+        append = product._append
+
+        async def beside(entry):
+            appended = await append(entry)
+            if entry.data == {"n": "1"}:
+                held.hold_entry(CustomEntryRecord("mark", {"n": "2"}))
+                held._runtime.outbox.append(QueuedUserMessage("late", {}))
+                route_queued(held._runtime, print, "command", held)
+            return appended
+
+        monkeypatch.setattr(product, "_append", beside)
+        held.hold_entry(CustomEntryRecord("mark", {"n": "1"}))
+        (admission,) = sync._call(product.admit_held_inputs)
+        assert held.entries() == ()
+        session._settled(admission.submission_id)
+        completed = sync.completed()
+    assert [(d.data.thaw()["data"], d.after) for d in completed.displays] == [
+        ({"n": "1"}, 0),
+        ({"n": "2"}, 0),
+    ]
+    assert [m.decode().content.value for m in completed.messages][0] == "late"

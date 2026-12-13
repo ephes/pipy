@@ -349,9 +349,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
   references (its run sends the hooks' text, later requests the text
   sent). The ordinary agent loop's retained steer or follow-up keeps its
   place, an abort leaves the waiting inputs and they run after a failed
-  run, as in the ordinary session. A custom message whose hooks' text
-  references images is dropped by name. See
-  `docs/durable-hooks.md#extension-inputs-de44zg`.
+  run, as in the ordinary session; a typed prompt's run retains one as
+  well, and what `session_start` and `agent_end` hooks queued runs once
+  the run ended (the SDK runs each run's event hooks before the next
+  input). A custom message whose hooks' text references images is dropped
+  by name. A next-turn message an extension input's own `input` hook
+  queues joins that input's run (the ordinary loop sends it with the
+  following input). See `docs/durable-hooks.md#extension-inputs-de44zg`.
 - Extension custom entries on the ordinary durable routes (DE44zi): under
   `PIPY_DURABLE_DEFAULT=1` a command's `ctx.append_entry(custom_type,
   data)` no longer raises `ExtensionCapabilityError`: the entry is stored

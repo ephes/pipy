@@ -347,6 +347,12 @@ class HeldInputs(NextTurnSource, Protocol):
 
     def retain(self, item: HeldInput) -> None: ...
 
+    def retain_before(self, mark: int, item: HeldInput | None = None) -> None: ...
+
+    def typed_mark(self) -> int: ...
+
+    def take_outboxes(self) -> None: ...
+
     def entries(self) -> tuple[CustomEntryRecord, ...]: ...
 
     def taken_entry(self, entry: CustomEntryRecord) -> None: ...
@@ -858,12 +864,16 @@ class DurableProductSession:
         is what every request of the run the input is placed in sends
         instead of its text; it is stored privately with the submission and
         no view shows it. A known request keeps what it was admitted with.
+        On an ordinary route, the run it starts retains the extension steer
+        or follow-up queued first before it (DE44zi, ``retain_before``).
         """
         _options(unsupported)
         self._check("durable_submit")
         self._mutation_gate()
         _input_policy(when_idle, when_busy)
-        return await self._submit(
+        held = self._held_inputs()
+        mark = None if held is None else held.typed_mark()
+        admission = await self._submit(
             InputDraft(
                 "input",
                 request_key(request_id),
@@ -873,6 +883,17 @@ class DurableProductSession:
                 provider_text=provider_text,
             )
         )
+        if mark is not None and admission.generation_task_id is not None:
+            assert held is not None
+            held.retain_before(mark)
+        return admission
+
+    def _held_inputs(self) -> HeldInputs | None:
+        """The ordinary route's held inputs (DE44zg), ``None`` without."""
+        source = self._next_turn
+        if source is None or getattr(source, "inputs", None) is None:
+            return None
+        return cast(HeldInputs, source)
 
     async def submit_continue(
         self, *, request_id: str | None = None, **unsupported: object
@@ -2745,18 +2766,19 @@ class DurableProductSession:
         While a run is admitted or executes they wait on the route. A run
         that starts retains the next steer or follow-up (``retain``). An
         input is forgotten once its commit stands; each keeps one request
-        key, so an admission repeated after a failure replays. The runs
-        still need ``resume()``. Returns the admissions made."""
+        key, so an admission repeated after a failure replays. The outboxes
+        are taken first (``take_outboxes``), as the ordinary loop's intake
+        does, and the held entries commit before each input. The runs still
+        need ``resume()``. Returns the admissions made."""
         self._check("durable_submit")
-        source = self._next_turn
-        take = getattr(source, "inputs", None)
-        if source is None or take is None:
+        held = self._held_inputs()
+        if held is None:
             return ()
-        held = cast(HeldInputs, source)
-        if not await self._append_held_entries(held):
-            return ()
+        held.take_outboxes()
         admitted: list[DurableAdmission] = []
-        while waiting := take():
+        # An entry a command appends while this admits (RPC runs commands
+        # beside it) commits before the inputs taken after it.
+        while await self._append_held_entries(held) and (waiting := held.inputs()):
             item = waiting[0]
             self._mutation_gate()
             key = request_key(item.key)
@@ -2769,6 +2791,8 @@ class DurableProductSession:
             ready = held.prepared(item)
             if ready is None:
                 held.taken_input(item)
+                continue
+            if held.entries():
                 continue
             try:
                 admission = await self._submit(
@@ -2798,15 +2822,14 @@ class DurableProductSession:
         inputs (the ordinary session appends one when the command runs,
         before the runs of what it queued); ``False`` while a run is
         admitted or executes (they wait, and so do the inputs). Each is
-        forgotten before its commit, so none is stored twice; on a migrated
-        store before its first admission (the imported history is placed by
-        that admission) it is dropped by name."""
-        entries = getattr(held, "entries", None)
-        if entries is None or not (waiting := entries()):
-            return True
-        if await self._busy_now():
-            return False
-        for entry in waiting:
+        forgotten before its commit, so none is stored twice; one held while
+        these commit commits after them. On a migrated store before its
+        first admission (the imported history is placed by that admission)
+        it is dropped by name."""
+        while waiting := held.entries():
+            if await self._busy_now():
+                return False
+            entry = waiting[0]
             self._mutation_gate()
             held.taken_entry(entry)
             if _unseeded(await self._read(self._header)):

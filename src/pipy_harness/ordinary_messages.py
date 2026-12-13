@@ -201,6 +201,9 @@ class NextTurnMessages:
         # The retained handoffs (``retain``), by request key, in order.
         self._retained: dict[str, int] = {}
         self._retains = 0
+        # The drain number reached when a typed prompt's ``input`` hooks
+        # began (``begin_typed``), for the run it starts (``typed_mark``).
+        self._typed: int | None = None
         # One drain takes the outboxes at a time; a drain that finds one
         # running leaves its messages to it (``take``).
         self._draining = False
@@ -321,22 +324,54 @@ class NextTurnMessages:
             self._prepared.pop(item.key, None)
             self._retained.pop(item.key, None)
 
+    def take_outboxes(self) -> None:
+        """Take what waits in the outboxes, as the ordinary loop drains
+        them before it takes the next input (``select_next_step``): what
+        the agent and session event hooks (``session_start``,
+        ``agent_end``) queued, which no other drain point took yet."""
+        route_queued(self._runtime, self._notify, "extension event hooks", self)
+
+    def begin_typed(self) -> None:
+        """A typed prompt meets its ``input`` hooks: take the outboxes and
+        mark where its preparation began, so what its hooks queue is not
+        retained by its run (``typed_mark``)."""
+        self.take_outboxes()
+        with self._lock:
+            self._typed = self._next
+
+    def typed_mark(self) -> int:
+        """The drain number reached when the typed prompt about to be
+        admitted began its preparation (``begin_typed``; without its hooks
+        the outboxes are taken now), for ``retain_before``."""
+        with self._lock:
+            mark, self._typed = self._typed, None
+        if mark is not None:
+            return mark
+        self.take_outboxes()
+        with self._lock:
+            return self._next
+
     def retain(self, item: HeldInput) -> None:
-        """The run ``item`` starts was admitted: retain the first steer or
-        follow-up held before ``item``'s preparation began, as the ordinary
+        """The run ``item`` starts was admitted: retain as ``retain_before``
+        from where ``item``'s preparation began."""
+        with self._lock:
+            found = self._prepared.get(item.key)
+            mark = self._next if found is None else found[1]
+        self.retain_before(mark, item)
+
+    def retain_before(self, mark: int, item: HeldInput | None = None) -> None:
+        """A run was admitted (``item``'s, else a typed prompt's): retain
+        the first steer or follow-up held before ``mark``, as the ordinary
         agent loop's end takes one (``take_next_for_agent_loop``) into the
         retained handoffs before the next drain takes what the run's hooks
         and tools sent (DE44zi). Prompts and handoffs already retained are
         not taken."""
         with self._lock:
-            found = self._prepared.get(item.key)
-            mark = self._next if found is None else found[1]
             candidates = [
                 (number, held)
                 for number, held in self._inputs
                 if number < mark
-                and held is not item
-                and held.key != item.key
+                and (item is None or (held is not item and held.key != item.key))
                 and held.mode in ("steer", "followUp")
                 and held.key not in self._retained
             ]
@@ -426,6 +461,7 @@ class NextTurnMessages:
             self._entries.clear()
             self._prepared.clear()
             self._retained.clear()
+            self._typed = None
             self._unsettled.clear()
             self._epoch += 1
 

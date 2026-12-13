@@ -363,3 +363,162 @@ def test_a_run_retains_the_first_steer_or_follow_up_held_before_it() -> None:
     held.retain(first)
     held.taken_input(first)
     assert [i.message.content.value for i in held.inputs()] == ["f1", "s2", "p1"]
+
+
+# -- inputs the agent and session events queue (review round 1) ----------------------
+
+
+ENDS = r"""
+SENT = []
+def activate(api):
+    def on_end(event, ctx):
+        if not SENT:
+            SENT.append(1)
+            api.send_message(
+                {"customType": "note", "content": "F end", "display": False},
+                {"deliverAs": "followUp"},
+            )
+            api.send_user_message("P end")
+    api.on("agent_end", on_end)
+"""
+
+STARTS = r"""
+SENT = []
+def activate(api):
+    def on_session(event, ctx):
+        api.send_message(
+            {"customType": "note", "content": "F session", "display": False},
+            {"deliverAs": "followUp"},
+        )
+    def on_start(event, ctx):
+        if not SENT:
+            SENT.append(1)
+            api.send_message(
+                {"customType": "note", "content": "S start", "display": False},
+                {"deliverAs": "steer"},
+            )
+    api.on("session_start", on_session)
+    api.on("before_agent_start", on_start)
+"""
+
+
+def _only(base, name, source):
+    """The workspace with extension ``name`` in place of ``follows``."""
+    extensions = base / "PIPY_CONFIG_HOME" / "extensions"
+    (extensions / "follows.py").unlink()
+    (extensions / f"{name}.py").write_text(source, encoding="utf-8")
+
+
+def _texts(shapes):
+    return [[text for _, text, _ in shape[0]] for shape in shapes]
+
+
+def test_inputs_an_agent_end_hook_queues_run_after_the_run(parity, monkeypatch):
+    """The ordinary loop drains the outboxes before it takes the next
+    input, so what an ``agent_end`` hook queued runs once the run ended;
+    the durable route takes the outboxes when it admits the held inputs."""
+    _only(parity, "ends", ENDS)
+    ordinary = _ordinary(parity, monkeypatch, ("hello",))
+    durable = _durable(parity, ("hello",))
+    assert _texts(ordinary) == [
+        ["hello"],
+        ["hello", "done", "F end"],
+        ["hello", "done", "F end", "done", "P end"],
+    ]
+    assert durable == ordinary
+
+
+def test_print_runs_what_an_agent_end_hook_queued(parity, monkeypatch):
+    _only(parity, "ends", ENDS)
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(parity, monkeypatch, calls=())
+    code, streams = run(monkeypatch, parity, "-p", "--no-mcp", "hello")
+    assert code == 0, streams.stderr
+    assert [[text for _, text in turns(body)] for body in bodies(wire)] == [
+        ["hello"],
+        ["hello", "done", "F end"],
+        ["hello", "done", "F end", "done", "P end"],
+    ]
+
+
+def test_a_typed_prompts_run_retains_a_follow_up_queued_before_it(parity, monkeypatch):
+    """The run a typed prompt starts retains the first extension steer or
+    follow-up queued before the prompt (a ``session_start`` follow-up)
+    ahead of a steer its ``before_agent_start`` hook queued, as the
+    ordinary agent loop's end does."""
+    _only(parity, "starts", STARTS)
+    ordinary = _ordinary(parity, monkeypatch, ("hello",))
+    durable = _durable(parity, ("hello",))
+    assert _texts(ordinary) == [
+        ["hello"],
+        ["hello", "done", "F session"],
+        ["hello", "done", "F session", "done", "S start"],
+    ]
+    assert durable == ordinary
+
+
+NEXT = r"""
+def activate(api):
+    def on_input(event, ctx):
+        if event.text == "with context":
+            api.send_message(
+                {"customType": "note", "content": "Context", "display": False},
+                {"deliverAs": "nextTurn"},
+            )
+    def steered(ctx, args):
+        api.send_message(
+            {"customType": "note", "content": "with context", "display": False},
+            {"deliverAs": "steer"},
+        )
+        api.send_user_message("later")
+    api.on("input", on_input)
+    api.register_command("nx", "A steer whose input hook queues context", steered)
+"""
+
+
+def test_a_steers_input_hook_context_joins_the_steers_run(parity, monkeypatch):
+    """The documented DE44zf difference on an extension steer: the ordinary
+    loop drains what the steer's ``input`` hook queued at its next intake,
+    so the next-turn context joins the following input's run; the durable
+    route joins it to the steer's run, as Pi does (and keeps it in every
+    later request, DE44zf)."""
+    _only(parity, "next", NEXT)
+    ordinary = _ordinary(parity, monkeypatch, ("/nx",))
+    durable = _durable(parity, ("/nx",))
+    assert _texts(ordinary) == [
+        ["with context"],
+        ["with context", "done", "later", "Context"],
+    ]
+    assert _texts(durable) == [
+        ["with context", "Context"],
+        ["with context", "Context", "done", "later"],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "source", "texts"),
+    [
+        ("ends", ENDS, ["F end", "P end"]),
+        ("starts", STARTS, ["F session", "S start"]),
+    ],
+    ids=["agent-end", "session-start"],
+)
+def test_rpc_runs_the_event_hooks_inputs_as_the_ordinary_loop(
+    parity, monkeypatch, name, source, texts
+):
+    from test_ordinary_extension_events import _rpc
+    from test_ordinary_rpc import ask, ends
+
+    _only(parity, name, source)
+    rpc, wire = _rpc(parity, monkeypatch)
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "hello"})["success"]
+        rpc.until(ends(3))
+    finally:
+        assert rpc.close() == 0
+    first, second = texts
+    assert [[text for _, text in turns(body)] for body in bodies(wire)] == [
+        ["hello"],
+        ["hello", "done", first],
+        ["hello", "done", first, "done", second],
+    ]

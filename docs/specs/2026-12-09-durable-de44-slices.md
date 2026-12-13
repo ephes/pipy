@@ -5999,8 +5999,12 @@ on both routes; a fresh print process SIGKILLed after the second run's
 admission committed (no request yet) is recovered by JSON in another
 process, which sends that run once with its stored system prompt, and two
 independent reopens see it once; a run retains the first steer or
-follow-up held before its preparation. All fail on the base commit
-(`55fcc226`). `test_ordinary_extension_inputs.py` follows the ordinary
+follow-up held before its preparation; review round 1: what an
+`agent_end` hook queued runs after the run (SDK, print, RPC), a typed
+prompt's run retains a `session_start` follow-up ahead of its
+`before_agent_start` steer (SDK, RPC), and the documented next-turn
+timing of a steer's `input` hook. All but the last fail on the base
+commit (`55fcc226`) or the commit before the fix. `test_ordinary_extension_inputs.py` follows the ordinary
 loop where DE44zg followed the inbox (a steer taken while a run is
 admitted waits for its end, an abort leaves the held inputs, a custom
 input meets the hooks, the history keeps a hooked prompt's text, RPC runs
@@ -6021,7 +6025,9 @@ run's rows; RPC `get_entries` lists Pi's `custom` entry and
 `get_messages` leaves it out; a fresh print process SIGKILLed after the
 entry's commit (no request yet) keeps it once in every reopen and sends
 nothing for it; an entry taken while a run is admitted commits after that
-run; a migrated store before its first prompt drops it by name. All fail
+run; an entry a concurrent command appends while one commits goes before
+that command's prompt; a migrated store before its first prompt drops it
+by name. All fail
 on the commit before it. Worker decisions (DE44zi):
 
 - *The exact difference.* The ordinary loop (`CodingSessionController.
@@ -6054,7 +6060,23 @@ on the commit before it. Worker decisions (DE44zi):
   input's preparation began (a drain number recorded with the preparation)
   is retained and goes before every other input, so what the input's own
   hooks, its run's hooks and tools sent stays behind it, as at the
-  ordinary agent loop's end.
+  ordinary agent loop's end. A typed prompt's run retains the same way
+  (`DurableProductSession.submit`, `typed_mark`): from where its `input`
+  hooks began (`begin_typed`), else from its admission, so a
+  `session_start` hook's follow-up goes before a steer its
+  `before_agent_start` hook queued (review round 1).
+- *The event hooks' inputs.* The ordinary loop drains the outboxes before
+  it takes the next input, so what the `session_start`, `agent_end` and
+  other event hooks queued runs as soon as the run ended. The route takes
+  the outboxes (`NextTurnMessages.take_outboxes`) whenever it admits the held
+  inputs and when a typed prompt begins, and the SDK projects each run's
+  events once its submission settled, before the next input is taken
+  (DE44zg's SDK projected them after every queued run and left an
+  `agent_end` hook's inputs in the outbox; review round 1).
+- *Entries before the inputs taken after them.* The held entries commit
+  before each held input, also those a concurrent RPC command appended
+  while an entry committed (review round 1: DE44zi's first version read
+  them once, so such an entry could follow that command's prompt).
 - *An input's text.* Every held input meets the route's `input` hooks and
   references once (`NextTurnMessages.prepared`), custom messages too (the
   ordinary loop is the reference, though Pi's custom messages meet no
@@ -6100,14 +6122,19 @@ on the commit before it. Worker decisions (DE44zi):
   `get_messages` leaves it out, as the ordinary RPC.
 - *Limits (documented, not handled).*
   1. A user's own prompt (RPC, the editor's) that arrives while extension
-     inputs wait is admitted as the route admits it; the ordinary agent
-     end would also retain an extension steer or follow-up behind an RPC
-     client's prompt, which the route does not model (it retains only for
-     the runs of held inputs). Owner: a later DE44 slice if an RPC client
-     and an extension queue at once in practice.
-  2. DE44zf's next-turn difference stays: the ordinary in-process overlay
-     carries a next-turn message only in its own run, the durable record
-     in every later request (as Pi and a resumed ordinary session).
+     inputs wait is admitted as the route admits it (its run retains as a
+     typed prompt's); the ordinary loop's queue priorities between an RPC
+     client's lanes and the extension lanes are not modelled. Owner: a
+     later DE44 slice if an RPC client and an extension queue at once in
+     practice.
+  2. DE44zf's next-turn differences stay, now on extension inputs too: the
+     ordinary in-process overlay carries a next-turn message only in its
+     own run, the durable record in every later request (as Pi and a
+     resumed ordinary session); and a next-turn message an extension
+     steer's (or follow-up's, prompt's) own `input` hook queues joins that
+     input's run on the durable route (as Pi), where the ordinary loop
+     drains it at its next intake and sends it with the following input
+     (`test_a_steers_input_hook_context_joins_the_steers_run` states both).
   3. `ctx.append_entry` returns no entry ID (the ordinary session returns
      its tree entry's); one appended while a run is admitted or executes
      commits after the run (the ordinary tree appends it between the run's

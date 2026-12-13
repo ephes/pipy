@@ -755,8 +755,8 @@ request).
 | Part | Durable route | Kept by |
 | --- | --- | --- |
 | the message | waits on the route as an input from where the route takes the outboxes (as DE44zf), in the order the ordinary queue takes it: the retained handoffs, then steers, then follow-ups, then prompts, each in the order sent (the ordinary drain delivers the prompts before the custom messages) | memory, as the ordinary queue's extension inputs |
-| admission | after the code that sent it (a command, a prompt's `input` and `before_agent_start` hooks, also hooks that handled their prompt) and after each run, each input as a run of its own once the conversation is idle (DE44zi): the ordinary loop takes every extension steer, follow-up and prompt as an accepted input of its own after the active run ended (`take_next`; its agent loop has no boundary that takes one into a run). Its run runs the `before_agent_start` hooks and takes the next-turn messages waiting, as any run. While a run is admitted or executes, every input waits on the route; none enters the inbox | the admission's commit, one per input |
-| retained handoff | when the run an input starts is admitted, the first steer or follow-up (steers first) held before that input's preparation is retained and goes before every other input, as the ordinary agent loop's end takes one (`take_next_for_agent_loop`) into the retained handoffs before the next drain takes what the run's hooks and tools sent (DE44zi) | memory |
+| admission | after the code that sent it (a command, a prompt's `input` and `before_agent_start` hooks, also hooks that handled their prompt) and after each run (what the `session_start`, `agent_end` and other event hooks queued is taken then, as the ordinary loop drains the outboxes before it takes the next input), each input as a run of its own once the conversation is idle (DE44zi): the ordinary loop takes every extension steer, follow-up and prompt as an accepted input of its own after the active run ended (`take_next`; its agent loop has no boundary that takes one into a run). Its run runs the `before_agent_start` hooks and takes the next-turn messages waiting, as any run. While a run is admitted or executes, every input waits on the route; none enters the inbox | the admission's commit, one per input |
+| retained handoff | when the run an input starts is admitted, the first steer or follow-up (steers first) held before that input's preparation is retained and goes before every other input, as the ordinary agent loop's end takes one (`take_next_for_agent_loop`) into the retained handoffs before the next drain takes what the run's hooks and tools sent (DE44zi); a typed prompt's run retains the same way, from where its `input` hooks began | memory |
 | input text | every input, custom messages included, meets the route's `input` hooks and then its `@path` and `@image:` references once, when it is taken for the idle conversation, as the ordinary loop's `CodingAcceptedInputPreparer` treats a taken extension input (DE44zi): the stored message keeps the text sent (the ordinary history keeps the selected content), the hooks' text with its excerpts is its run's provider text (DE44t), a hook may handle it (nothing is sent, what the hook queued runs) | the provider text with the admission |
 | request | a custom message is placed as a `pipy.custom-message` record that is its run's input (`data.input`: `steer`, `followUp`, `prompt`), whose model is the ordinary `convertToLlm` user message; a prompt as `pi.user`; next-turn messages follow a run's starting input, as DE44zf | the store |
 | display | a displayed custom message is shown when the route takes it, as DE44zf shows one (also in the editor, on its notice line) | the record's data |
@@ -765,6 +765,11 @@ request).
 
 `ctx.send_message` of a command queues as `api.send_message` does (it
 returns no entry ID: the record commits with its admission).
+
+**Next-turn context from an input's hooks.** A next-turn message an
+extension input's own `input` hook queues joins that input's run, as a
+typed prompt's does (DE44zf, as Pi); the ordinary loop drains it at its
+next intake and sends it with the following input.
 
 **Abort and failed runs.** The inputs waiting on the route are not the
 run's queued inputs (none enters the inbox): an abort leaves them, as the
@@ -836,7 +841,7 @@ draws with the extension's entry renderer and RPC lists. Code:
 | Part | Durable route | Kept by |
 | --- | --- | --- |
 | the call | the type checked as the ordinary context checks it, the data made JSON-safe and bounded as the ordinary session makes it (`safe_custom_entry_data`); held on the route until the conversation is idle; returns no entry ID (the record commits after the command) | memory |
-| record | one display-only entry of kind `pipy.custom-entry` (`data`: `customType` and `data` when given; no model message), committed on its own once the conversation is idle, before the inputs the command queued (the ordinary session appends it when the command runs, before the runs of what it queued) | the entry's commit |
+| record | one display-only entry of kind `pipy.custom-entry` (`data`: `customType` and `data` when given; no model message), committed on its own once the conversation is idle, before the inputs the command queued and before each later input (also one a concurrent RPC command appends while another commits; the ordinary session appends it when the command runs, before the runs of what it queued) | the entry's commit |
 | requests | never carried, as the ordinary tree's `custom` entry (`tests/durable/test_ordinary_custom_entries.py` compares the requests with the ordinary SDK's) | — |
 | display | the completed view lists it under `displays`; the editor draws it where it stands with the extension's entry renderer (Pi's `custom` entry as payload: its entry ID, no parent, the epoch timestamp), also when a store is reopened, and nothing without a renderer; print, JSON and line mode show nothing, as the ordinary headless session | the record |
 | RPC | `get_tree` and `get_entries` list Pi's `custom` entry (`customType`, `data` when given) at its place; `get_messages` leaves it out | — |

@@ -776,8 +776,6 @@ class DurableBackedProductSession(ProductSession):
                 completed = self._drive(admitted)
                 if completed is None:
                     return None
-                if self._projection is not None:
-                    self._project(self._projection, completed)
                 self._last = self._snapshot_of(completed)
                 return self._last
             except BaseException:
@@ -795,9 +793,11 @@ class DurableBackedProductSession(ProductSession):
 
     def _drive(self, admitted: OrdinaryInput | None) -> CompletedSnapshot | None:
         """Admit ``admitted`` and then the queued inputs (DE44zg), and drive
-        each submission until it settles; the inputs queued meanwhile are
-        admitted once the conversation is idle again. The last settled
-        view, ``None`` when nothing was admitted."""
+        each submission until it settles, projecting its run's events then
+        (their ``agent_end`` hooks run before the next input is taken, as in
+        the ordinary loop, DE44zi); the inputs queued meanwhile are admitted
+        once the conversation is idle again. The last settled view, ``None``
+        when nothing was admitted."""
         self._failure = None
         with self._cancel_lock:
             self._phase, self._cancelled = "admitting", False
@@ -818,6 +818,8 @@ class DurableBackedProductSession(ProductSession):
             completed = None
             while pending:
                 completed = self._settled(pending.pop(0))
+                if self._projection is not None:
+                    self._project(self._projection, completed)
                 if not pending:
                     pending.extend(self._held())
             return completed

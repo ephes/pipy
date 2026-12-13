@@ -160,7 +160,7 @@ class OrdinaryHooks:
         from pipy_harness.native.agent.messages import AgentUserMessage
         from pipy_harness.product_durable import resolve_references
 
-        hooked = self.input(text)
+        hooked = self.input(text, typed=False)
         if hooked is None:
             return None
         admitted = resolve_references(
@@ -438,13 +438,17 @@ class OrdinaryHooks:
     def has_input_hooks(self) -> bool:
         return bool(self.runtime.input_hooks)
 
-    def input(self, text: str) -> str | None:
+    def input(self, text: str, *, typed: bool = True) -> str | None:
         """The text the ``input`` hooks leave, ``None`` when one handled it
-        (Pi ``emitInput``)."""
+        (Pi ``emitInput``). ``typed``: a typed prompt's, whose run retains
+        only what was queued before its hooks ran (DE44zi, ``begin_typed``);
+        a queued extension input's preparation marks its own."""
         from pipy_harness.native.extension_hooks import dispatch_input_hooks
 
         if not self.runtime.input_hooks:
             return text
+        if typed:
+            self.messages.begin_typed()
         context = self.context
         hooked = dispatch_input_hooks(
             self.runtime.input_hooks,
