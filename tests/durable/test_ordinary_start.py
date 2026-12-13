@@ -673,6 +673,7 @@ def test_the_terminal_expands_typed_resource_commands(tmp_path, workspace):
         _own_line = durable_tui.DurableTerminalSession._own_line
         _command = durable_tui.DurableTerminalSession._command
         command_line = durable_tui.DurableTerminalSession.command_line
+        _intake = durable_tui.DurableTerminalSession._intake
 
         _extension_command = durable_tui.DurableTerminalSession._extension_command
 

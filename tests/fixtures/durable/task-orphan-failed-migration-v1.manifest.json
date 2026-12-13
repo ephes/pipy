@@ -3,7 +3,7 @@
   "phase": "task-orphan-failed-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_task_too_old": "0a847e8aec484b0e0a0313ac4f39894d9187d74586c2a3482b05702bf4c18ec6"
+    "orphan_task_too_old": "9ad66e89c011d4234bc65f2240b78e4f95fe44246112dffc616ff8771d23c928"
   },
   "closure": {
     "CHANGELOG.md": "3a1ad23733cd71d7b31e2c7b8bf309936c550586db5a3d507b16ee655ff23dfe",
@@ -812,7 +812,7 @@
     "src/pipy_harness/native/session_migration.py": "67f1054ac2c6901c05741b92b957f7fb50849af0692d01a6dc58633f95b8ea80",
     "src/pipy_harness/native/session_routes.py": "7fbe05ac09229ce8ec8afffaeda144efff1370ccd4f17521d9ea19c67392becb",
     "src/pipy_harness/native/ui/durable_transcript.py": "7a72c25897f84bd75962d8c10f0f010b1c22c4ca83aa0bfe44b7d67bddbff526",
-    "src/pipy_harness/durable_tui.py": "d674329198b911ca7fd87dede2623d5e88336af1041e9c86d02ef2bb6526d37c",
+    "src/pipy_harness/durable_tui.py": "6380b5948129b5f04eb58c7a4cd18f76479ea470bb55539199464e52545978f6",
     "src/pipy_harness/durable_tui_input.py": "8f65bde4f9f064415fc6517b7f373bbff23c80a574574809cae3416f561a0aa8",
     "src/pipy_harness/native/durable/scheduler_registry.py": "b8345cbb39ffc02d5f338ac1e01d7e60949bd596d529b2ea9c0bcb0e2e206007",
     "src/pipy_harness/durable_sync_api.py": "9a42960086ceaf1372d6149849715daf4e041311c94b241ac36de42901407d58",
@@ -969,7 +969,7 @@
     "src/pipy_harness/native/durable/generation_context.py": "aa4fd039b8c19cca318fb247ac8bec6f4aaea9f7d1deb4ce78b3793b288a8538",
     "src/pipy_harness/native/durable/extension_provider.py": "05f5f31fced4d5d6b6bd018965baf3e4cfa5f9e70e02c8a9fb79fb88a25d123b",
     "src/pipy_harness/native/durable/custom_messages.py": "17431446b59d2ccb5d1ad4532e67dd95a7fca44932b19b05095f87ce1b60fbed",
-    "src/pipy_harness/ordinary_messages.py": "bdbb0db87b00dfdc5d7861468b46cfcfbb853c15025fad7178dcb769ec2204d6",
+    "src/pipy_harness/ordinary_messages.py": "988bdda940cda739b67a6d7c8dd404168e3fbf416fdb60284a4a844998b1f916",
     "src/pipy_harness/native/durable/generation_request.py": "3157fd59fc629a32ef65cbb8fcda7cec0cd9ae3a7d41b11fb66a992042e878eb"
   },
   "reference_sources": {

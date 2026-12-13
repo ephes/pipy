@@ -718,11 +718,12 @@ def test_two_submits_of_one_request_retain_once(parity, monkeypatch):
         session._settled(first.submission_id)
 
 
-def test_a_busy_line_that_becomes_a_prompt_keeps_where_it_was_taken():
-    """A line typed during a run meets the ``input`` hooks; when the run
-    already ended it runs as the next prompt, carrying where the route took
-    it before its hooks (review round 3: the prompt took a new mark after
-    them)."""
+@pytest.mark.parametrize("inputs", [True, False], ids=["input-hooks", "no-input-hook"])
+def test_a_busy_line_that_becomes_a_prompt_keeps_where_it_was_taken(inputs):
+    """A line typed during a run (meeting the ``input`` hooks, if any); when
+    the run already ended it runs as the next prompt, carrying where the
+    route took it (review round 3: the prompt took a new mark after the
+    hooks; round 4: also without an ``input`` hook)."""
     from concurrent.futures import Future
 
     from pipy_harness import durable_tui
@@ -732,7 +733,7 @@ def test_a_busy_line_that_becomes_a_prompt_keeps_where_it_was_taken():
         marks = iter((7, 9))
 
         def has_input_hooks(self):
-            return True
+            return inputs
 
         def intake(self):
             return next(self.marks)
@@ -772,4 +773,31 @@ def test_a_busy_line_that_becomes_a_prompt_keeps_where_it_was_taken():
     session.busy_input(EditingAction.FOLLOW_UP, "late")
     ui = type("U", (), {"read_line": lambda _u, _p: ""})()
     durable_tui._prompts(ui, session)
-    assert prompts == [("late", {"hooked": True, "mark": 7})]
+    expected = {"hooked": True, "mark": 7} if inputs else {"mark": 7}
+    assert prompts == [("late", expected)]
+
+
+def test_a_replay_during_a_run_leaves_the_outboxes(parity, monkeypatch):
+    """A replayed request while a run executes takes nothing from the
+    outboxes: a ``triggerTurn`` message sent before is routed once no run
+    executes and starts its run then (review round 4: the replay's intake
+    took it during the run, which dropped it)."""
+    from test_ordinary_extension_inputs import _custom
+
+    (parity / "PIPY_CONFIG_HOME" / "extensions" / "follows.py").unlink()
+    monkeypatch.setenv(ENV, "1")
+    with sdk.create_product_session(
+        workspace=parity / "work", provider=profile(parity, CountedWire(parity, ()))
+    ) as session:
+        sync = session._sync
+        held = sync._product._next_turn
+        first = sync.submit("a", request_id="k")
+        session._settled(first.submission_id)
+        outbox = held._runtime.custom_outbox
+        outbox.append(_custom("T", triggerTurn=True))
+        with monkeypatch.context() as running:
+            running.setattr(held, "_executing", lambda: True)
+            assert sync.submit("a", request_id="k") == first
+            assert len(outbox) == 1
+        held.take_outboxes()
+        assert [i.message.content.value for i in held.inputs()] == ["T"]

@@ -329,8 +329,13 @@ class NextTurnMessages:
         """Take what waits in the outboxes, as the ordinary loop drains
         them before it takes the next input (``select_next_step``): what
         the agent and session event hooks (``session_start``,
-        ``agent_end``) queued, which no other drain point took yet."""
-        route_queued(self._runtime, self._notify, "extension event hooks", self)
+        ``agent_end``) queued, which no other drain point took yet. Only
+        while no run executes: a message is routed by whether a run
+        executes when it is taken (a ``triggerTurn`` one sent before the
+        run ended starts a run after it), and an input taken during a run
+        starts none."""
+        if not self.executing():
+            route_queued(self._runtime, self._notify, "extension event hooks", self)
 
     def intake(self) -> int:
         """A typed prompt is taken: take the outboxes, as the ordinary loop
