@@ -354,10 +354,12 @@ class DurableTerminalSession:
         self._read_only_reason = VIEW_STOPPED
         self._live: tuple[int, ...] = ()
         # Typed lines that run once the current run ends (DE44s).
-        self._later: list[tuple[str, bool]] = []
+        self._later: list[tuple[str, bool, int | None]] = []
         # Whether the line ``take_later`` returned met the ``input`` hooks
-        # when it was typed (DE44v): it is a prompt, sent without them.
+        # when it was typed (DE44v): it is a prompt, sent without them, and
+        # where the route took it (DE44zi).
         self._later_hooked = False
+        self._later_mark: int | None = None
         self._withdrawn: list[tuple[QueuedInputKind, str]] = []
         # Busy admission and Escape's abort, one at a time (DE44s).
         self._admission = asyncio.Lock()
@@ -706,9 +708,9 @@ class DurableTerminalSession:
     def take_later(self) -> str | None:
         """The next line typed during a run that runs after it (DE44s)."""
         if not self._later:
-            self._later_hooked = False
+            self._later_hooked, self._later_mark = False, None
             return None
-        text, self._later_hooked = self._later.pop(0)
+        text, self._later_hooked, self._later_mark = self._later.pop(0)
         return text
 
     def busy_input(self, action: EditingAction, text: str) -> None:
@@ -722,10 +724,10 @@ class DurableTerminalSession:
         if action is EditingAction.LOCAL_COMMAND:
             # Commands act on the session between runs, as the ordinary
             # TUI runs them after interrupting its turn; never sent.
-            self._later.append((text, False))
+            self._later.append((text, False, None))
             self.notice(LATER_COMMAND.format(text.split(maxsplit=1)[0]))
             return
-        hooked, queued_text = self._queued_input(text)
+        hooked, queued_text, mark = self._queued_input(text)
         if queued_text is None:
             return
         text = queued_text
@@ -742,22 +744,25 @@ class DurableTerminalSession:
             self._stopped_view(closed)
             return
         if queued == "later":
-            self._later.append((text, hooked))
+            # It runs as the next prompt, from where it was taken (DE44zi).
+            self._later.append((text, hooked, mark))
         elif queued == "refused":
             self._view_refused()
             self._transcript.add_notice(self._read_only_reason)
 
-    def _queued_input(self, text: str) -> tuple[bool, str | None]:
+    def _queued_input(self, text: str) -> tuple[bool, str | None, int | None]:
         """DE44v: text typed during a run meets the ``input`` hooks as a
         typed prompt does (Pi ``prompt`` runs them before it queues):
-        whether they ran, and their text (``None``: blank, or one handled
-        it)."""
+        whether they ran, their text (``None``: blank, or one handled it)
+        and where the route took it before them (DE44zi, for the prompt it
+        becomes when the run already ended)."""
         if not text.strip():
-            return False, None
+            return False, None, None
         hooks = self._binding.hooks
         if hooks is None or not hooks.has_input_hooks():
-            return False, text
-        return True, hooks.input(text)
+            return False, text, None
+        mark = hooks.intake()
+        return True, hooks.input(text), mark
 
     def _restore(self, withdrawing: concurrent.futures.Future[None]) -> None:
         """Put the withdrawn queued inputs into the editor, steering first
@@ -1241,7 +1246,7 @@ def _prompts(ui: TerminalUi, session: DurableTerminalSession) -> None:
         if text is not None and session._later_hooked:
             # Typed during a run as a prompt and changed by the ``input``
             # hooks (DE44v): still a prompt, never read as a command.
-            session.prompt(text, hooked=True)
+            session.prompt(text, hooked=True, mark=session._later_mark)
             continue
         if text is None:
             line = ui.read_line("")

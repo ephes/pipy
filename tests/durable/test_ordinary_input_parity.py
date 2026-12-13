@@ -651,3 +651,125 @@ def test_a_replayed_held_input_retains_nothing(parity, monkeypatch):
         session._settled(started.submission_id)
         texts = [m.decode().content.value for m in sync.completed().messages]
     assert texts[-2] == "Hooked: a"
+
+
+# -- the admission decides the retained handoff (review round 3) ----------------------
+
+
+def _both(sync, first, second):
+    """``first`` and ``second`` called together on the product's loop."""
+    import asyncio
+
+    async def both():
+        return await asyncio.gather(first(), second(), return_exceptions=True)
+
+    return sync._call(both)
+
+
+def test_a_keyed_submit_keeps_its_call_order(parity, monkeypatch):
+    """A keyed prompt and an unkeyed one called together are admitted in
+    call order: the first starts the run, the second is refused ``busy``
+    (review round 3: the replay lookup before the admission let the later
+    call start first)."""
+    from pipy_harness.sdk import DurableProductError
+
+    (parity / "PIPY_CONFIG_HOME" / "extensions" / "follows.py").unlink()
+    monkeypatch.setenv(ENV, "1")
+    with sdk.create_product_session(
+        workspace=parity / "work", provider=profile(parity, CountedWire(parity, ()))
+    ) as session:
+        sync = session._sync
+        product = sync._product
+        first, second = _both(
+            sync,
+            lambda: product.submit("a", request_id="k", when_busy="reject"),
+            lambda: product.submit("b", when_busy="reject"),
+        )
+        assert first.generation_task_id is not None, first
+        assert isinstance(second, DurableProductError) and second.code == "busy"
+        session._settled(first.submission_id)
+
+
+def test_two_submits_of_one_request_retain_once(parity, monkeypatch):
+    """Two calls with the same request key start one run: only the commit
+    that started it retains a handoff (review round 3: both retained)."""
+    from test_ordinary_extension_inputs import _custom
+
+    (parity / "PIPY_CONFIG_HOME" / "extensions" / "follows.py").unlink()
+    monkeypatch.setenv(ENV, "1")
+    with sdk.create_product_session(
+        workspace=parity / "work", provider=profile(parity, CountedWire(parity, ()))
+    ) as session:
+        sync = session._sync
+        product = sync._product
+        held = product._next_turn
+        held._runtime.custom_outbox.extend(
+            [_custom("F1", deliverAs="followUp"), _custom("F2", deliverAs="followUp")]
+        )
+        first, second = _both(
+            sync,
+            lambda: product.submit("a", request_id="k"),
+            lambda: product.submit("a", request_id="k"),
+        )
+        assert first == second
+        held._runtime.custom_outbox.append(_custom("S", deliverAs="steer"))
+        held.take_outboxes()
+        assert [i.message.content.value for i in held.inputs()] == ["F1", "S", "F2"]
+        session._settled(first.submission_id)
+
+
+def test_a_busy_line_that_becomes_a_prompt_keeps_where_it_was_taken():
+    """A line typed during a run meets the ``input`` hooks; when the run
+    already ended it runs as the next prompt, carrying where the route took
+    it before its hooks (review round 3: the prompt took a new mark after
+    them)."""
+    from concurrent.futures import Future
+
+    from pipy_harness import durable_tui
+    from pipy_harness.native.ui.components.input_editor import EditingAction
+
+    class Hooks:
+        marks = iter((7, 9))
+
+        def has_input_hooks(self):
+            return True
+
+        def intake(self):
+            return next(self.marks)
+
+        def input(self, text):
+            return text
+
+    def done(value):
+        future: Future = Future()
+        future.set_result(value)
+        return future
+
+    prompts = []
+
+    class Session:
+        _binding = type("B", (), {"hooks": Hooks()})()
+        _resolve = None
+
+        def __init__(self):
+            self._later: list = []
+            self._worker = type("W", (), {"schedule": lambda _w, work: done(work())})()
+
+        busy_input = durable_tui.DurableTerminalSession.busy_input
+        _queued_input = durable_tui.DurableTerminalSession._queued_input
+        take_later = durable_tui.DurableTerminalSession.take_later
+
+        def _view_refused(self):
+            return False
+
+        def _queue(self, admitted, mode):
+            return "later"
+
+        def prompt(self, text, **options):
+            prompts.append((text, options))
+
+    session = Session()
+    session.busy_input(EditingAction.FOLLOW_UP, "late")
+    ui = type("U", (), {"read_line": lambda _u, _p: ""})()
+    durable_tui._prompts(ui, session)
+    assert prompts == [("late", {"hooked": True, "mark": 7})]

@@ -6007,7 +6007,9 @@ timing of a steer's `input` hook; review round 2: a prompt keeps where it
 was taken past a later handled input, a replayed prompt or held input
 retains nothing, line mode runs what a recovered run's `agent_end` hook
 queued, and an entry held while an input is prepared keeps that input
-first. All but the last fail on the base
+first; review round 3: a keyed submit keeps its call order, two submits of
+one request retain once, and a busy line that becomes a prompt keeps its
+mark. All but the last fail on the base
 commit (`55fcc226`) or the commit before the fix. `test_ordinary_extension_inputs.py` follows the ordinary
 loop where DE44zg followed the inbox (a steer taken while a run is
 admitted waits for its end, an abort leaves the held inputs, a custom
@@ -6070,9 +6072,13 @@ on the commit before it. Worker decisions (DE44zi):
   prompt carries it in `OrdinaryInput.mark`, so another input meeting the
   hooks before the admission does not move it), else from its admission,
   so a `session_start` hook's follow-up goes before a steer its
-  `before_agent_start` hook queued (review rounds 1 and 2). A known
-  request replays its receipt and retains nothing, a typed one or a held
-  one (review round 2). A taken input that waits for its admission keeps
+  `before_agent_start` hook queued (review rounds 1 and 2); a line typed
+  during a run that becomes the next prompt carries where it was taken
+  too (round 3). Only the commit that starts the run retains
+  (`InputDraft.started`, called once it stands): a replayed request, a
+  typed one or a held one, retains nothing, two calls with one key retain
+  once, and a keyed call keeps its place in the admission order (review
+  rounds 2 and 3). A taken input that waits for its admission keeps
   its place ahead of what its hooks queued (`inputs`), and an entry
   appended meanwhile commits before it without another selection.
 - *The event hooks' inputs.* The ordinary loop drains the outboxes before

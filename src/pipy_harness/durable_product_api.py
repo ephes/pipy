@@ -362,6 +362,12 @@ class HeldInputs(NextTurnSource, Protocol):
     def bind(self, executing: Callable[[], bool]) -> None: ...
 
 
+def _started(started: list[bool] | None, admitted: DurableAdmission) -> None:
+    """Record that an idle admission's commit started a run (DE44zi)."""
+    if started is not None and admitted.generation_task_id is not None:
+        started.append(True)
+
+
 async def _place_custom(
     tx: AsyncTx,
     cid: int,
@@ -868,34 +874,29 @@ class DurableProductSession:
         On an ordinary route, the run a new input starts retains the
         extension steer or follow-up held first before ``held_mark`` (where
         the route took the prompt, ``NextTurnMessages.intake``; else now),
-        DE44zi ``retain_before``; a known request retains nothing.
+        DE44zi ``retain_before``, once the commit that started it stands; a
+        replay or a queued input retains nothing.
         """
         _options(unsupported)
         self._check("durable_submit")
         self._mutation_gate()
         _input_policy(when_idle, when_busy)
-        key = request_key(request_id)
         held = self._held_inputs()
-        if held is not None and key is not None:
-            if await self._lookup("input", key) is not None:
-                held = None
-        mark = held_mark
-        if held is not None and mark is None:
-            mark = held.intake()
-        admission = await self._submit(
+        started = None
+        if held is not None:
+            mark = held.intake() if held_mark is None else held_mark
+            started = partial(held.retain_before, mark)
+        return await self._submit(
             InputDraft(
                 "input",
-                key,
+                request_key(request_id),
                 _user_message(content),
                 when_idle=when_idle,
                 when_busy=when_busy,
                 provider_text=provider_text,
+                started=started,
             )
         )
-        if held is not None and admission.generation_task_id is not None:
-            assert mark is not None
-            held.retain_before(mark)
-        return admission
 
     def _held_inputs(self) -> HeldInputs | None:
         """The ordinary route's held inputs (DE44zg), ``None`` without."""
@@ -1096,9 +1097,11 @@ class DurableProductSession:
             if self._next_turn is not None:
                 held = self._next_turn.peek()
         placed: list[bool] = []
+        started: list[bool] = []
 
         async def admission(tx: AsyncTx) -> DurableAdmission:
             placed.clear()
+            started.clear()
             return await self._admission(
                 tx,
                 draft.kind,
@@ -1112,6 +1115,7 @@ class DurableProductSession:
                 system=system,
                 context=(held, placed),
                 entry=draft.entry,
+                started=started,
             )
 
         try:
@@ -1121,6 +1125,9 @@ class DurableProductSession:
         if placed and self._next_turn is not None:
             # Committed with the run: never held or delivered again.
             self._next_turn.taken(held)
+        if started and draft.started is not None:
+            # This commit started the run (DE44zi: its retained handoff).
+            draft.started()
         return admitted
 
     async def _before_run_system(self, draft: InputDraft) -> str | None:
@@ -1229,6 +1236,7 @@ class DurableProductSession:
         system: str | None = None,
         context: tuple[tuple[CustomMessageRecord, ...], list[bool]] | None = None,
         entry: dict[str, Any] | None = None,
+        started: list[bool] | None = None,
     ) -> DurableAdmission:
         """The admission both entry points share (Pi ``admitSubmission``).
 
@@ -1242,7 +1250,8 @@ class DurableProductSession:
         in this commit, and a list that records whether they were placed.
         ``entry``: the application kind and data an input is placed under
         (Pi ``InputEntry``; DE44zg: an extension's custom message), else
-        ``pi.user``.
+        ``pi.user``. ``started`` records that this commit started a run
+        (DE44zi).
         """
         value = self._header()
         cid = value["conversation"]
@@ -1295,6 +1304,7 @@ class DurableProductSession:
                 InputDraft(kind, key, message, entry, system=system),
                 idle_modes=queue_modes(self._queue_modes),
             )
+            _started(started, queued)
             await _place_custom(tx, cid, context, queued)
             return await _referenced(tx, queued, message, provider_text)
         await tx.conversation(cid)
@@ -1343,6 +1353,7 @@ class DurableProductSession:
             )
         binding["latest_generation"] = task_id
         admitted = _input_receipt(placed)
+        _started(started, admitted)
         await _place_custom(tx, cid, context, admitted)
         return await _referenced(tx, admitted, message, provider_text)
 
@@ -2793,10 +2804,9 @@ class DurableProductSession:
             key = request_key(item.key)
             assert key is not None
             # A committed input replays (its caller may have ended before it
-            # was forgotten), whatever the conversation does now, and its run
-            # retains nothing again.
-            known = await self._lookup("input", key) is not None
-            if not known and await self._busy_now():
+            # was forgotten), whatever the conversation does now; only the
+            # commit that starts a run retains (``started``).
+            if await self._lookup("input", key) is None and await self._busy_now():
                 break
             # Its ``input`` hooks and references meet it once.
             ready = held.prepared(item)
@@ -2816,6 +2826,7 @@ class DurableProductSession:
                         item.entry,
                         when_busy="reject",
                         provider_text=ready.provider_text,
+                        started=partial(held.retain, item),
                     )
                 )
             except DurableProductError as error:
@@ -2823,8 +2834,6 @@ class DurableProductSession:
                     break
                 held.taken_input(item)
                 raise
-            if not known and admission.generation_task_id is not None:
-                held.retain(item)
             held.taken_input(item)
             admitted.append(admission)
         return tuple(admitted)

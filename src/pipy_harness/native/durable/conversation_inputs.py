@@ -38,6 +38,8 @@ from .records import OMITTED
 from .telemetry import Admission
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from .inbox import QueueModes
     from .product_values import DurableAdmission
     from .scheduler import TaskScheduler
@@ -95,6 +97,10 @@ class InputDraft:
     # DE44zc: the system prompt the ordinary routes' ``before_agent_start``
     # hooks left for the run this input starts (``None``: unchanged).
     system: str | None = None
+    # DE44zi: called once the commit that started this input's run stands
+    # (not for a replay or a queued input); the ordinary routes retain the
+    # run's handoff there.
+    started: Callable[[], None] | None = None
 
 
 def input_draft(draft: dict[str, Any]) -> InputDraft:
