@@ -968,7 +968,8 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   `codemode` (`settings` is bound since DE44m).
 - **Limits.** Extension commands run since DE44v (`/mcp` still refuses
   `commands`; skill and prompt-template commands expand since DE44m);
-  extension providers, renderers and messages are not bound. A reaching
+  extension messages are not bound (renderers since DE44za, providers
+  since DE44zd). A reaching
   tool's result carries no ordinary `nestedCalls` details (its calls are
   stored as their own keyed calls, as Pi durable stores them), no call
   waits for a server still connecting (the bound tools are those of the

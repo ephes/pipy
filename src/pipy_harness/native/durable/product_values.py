@@ -14,6 +14,7 @@ from pipy_harness.native.client_identity import ClientIdentity
 from pipy_harness.native.http import JsonHTTPClient
 from pipy_harness.native.provider_construction import ConstructionOptions
 
+from . import extension_provider
 from .agent_settings import SettingsSource
 from .completed_values import CompletedSnapshot
 from .generation import _capture_generation, _Generation, _generation_definition
@@ -228,6 +229,10 @@ class DurableProviderProfile:
                 not spec.provider_name
                 or not spec.model_id
                 or spec.api not in FAMILIES
+                and spec.api != extension_provider.API
+                # An extension's factory takes no key, client or auth.
+                or spec.api == extension_provider.API
+                and any(v is not None for v in (runtime_api_key, http_client, config))
                 or type(auth_path) is not type(Path())
                 or not auth_path.is_absolute()
                 or runtime_api_key is not None
@@ -259,6 +264,17 @@ class DurableProviderProfile:
         object.__setattr__(self, "_definition", _generation_definition(driver))
         object.__setattr__(
             self, "_selection", (spec.provider_name, spec.model_id, spec.api)
+        )
+
+    @property
+    def _unbound(self) -> bool:
+        """An extension provider's model no catalog binds (DE44zd): the
+        ordinary routes bind it to an activated extension's provider; any
+        other use refuses before a write."""
+        spec = self._driver.spec
+        return (
+            spec.api == extension_provider.API
+            and extension_provider.bound(spec) is None
         )
 
     def _bound_definition(

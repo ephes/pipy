@@ -432,7 +432,6 @@ def _binding(
     notices = _Notices()
     try:
         _apply_theme(settings)
-        profile = headless_durable.headless_profile(args, workspace, settings)
         # DE44i, DE44l: the ordinary catalog under stored stops, bound
         # before the terminal paints so its refusals are status 2;
         # ``run_if_durable`` closes its extensions and MCP servers after the
@@ -443,6 +442,9 @@ def _binding(
     finally:
         headless_durable.release(pending)
     try:
+        # DE44zd: the profile over the bound catalog (an extension
+        # provider's model runs on its extension's provider).
+        profile = headless_durable.route_profile(args, workspace, settings, catalog)
         # DE44m: the start's prompt, budget and resources.
         start = headless_durable.start_composer(args, workspace, settings)(
             catalog, profile

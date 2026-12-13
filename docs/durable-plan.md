@@ -433,6 +433,12 @@ registers refuses `extension_providers` by name; `/mcp`'s status and
 usage run in print, JSON and line mode; the four remaining hook events
 still refuse.
 [Extension renderers, providers and messages](durable-hooks.md#extension-renderers-providers-and-messages-de44za)
+DE44zd: a model of a provider an extension registers runs on the
+extension's provider on every ordinary durable route (a checkpoint family
+rebuilt per attempt from the factory the catalog binds; a committed answer
+is never requested again); the provider request and header hooks and
+`/mcp` in the editor, RPC and the SDK and its changing forms still refuse.
+[Extension providers](durable-hooks.md#extension-providers-de44zd)
 DE44x: a startup `--fork` whose child binds an agent adopts a branch's
 system messages as a migrated store's seed does, and a migrated branch
 written before system messages reverses after extension or MCP use (no

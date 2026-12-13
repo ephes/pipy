@@ -66,6 +66,7 @@ the selection binds none, so its next run plans the transition.
 from __future__ import annotations
 
 import functools
+import os
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -87,8 +88,10 @@ from pipy_harness.native.durable.tool_execution import (
 
 if TYPE_CHECKING:
     from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
+    from pipy_harness.native.catalog import NativeModelSpec
     from pipy_harness.native.durable.generation_agent import AgentSource, DurableTool
     from pipy_harness.native.durable.product_values import DurableProviderProfile
+    from pipy_harness.native.extension_types import RegisteredProvider
     from pipy_harness.native.extensions.contracts import ExtensionActivationBatch
     from pipy_harness.native.mcp.options import McpOptions
     from pipy_harness.native.resource_loading import RuntimeResourceOptions
@@ -123,6 +126,8 @@ class OrdinaryCatalog:
     settings: SettingsManager | None = None
     # The refusals' next action (``bind_catalog``'s ``suffix``).
     suffix: str = ""
+    # The extension providers' rows bound to their factories (DE44zd).
+    _bound_providers: list[NativeModelSpec] = field(default_factory=list)
 
     @property
     def agent(self) -> AgentSource | None:
@@ -175,36 +180,120 @@ class OrdinaryCatalog:
             resolvers=runtime.tool_renderers,
         )
 
-    def hidden_providers(self) -> frozenset[str]:
-        """The providers (lower case) an activated extension registers: the
-        ordinary catalog shows the extension's models in place of the
-        built-in rows of the same name (``ProviderCatalogState``), and a
-        durable generation cannot run an extension's provider (DE44za)."""
+    def _shown_providers(self) -> Mapping[str, RegisteredProvider]:
         from pipy_harness.native.catalog_state import (
             _derive_extension_provider_overlay_maps,
         )
 
         runtime = self.host._runtime
         if runtime is None:
-            return frozenset()
+            return {}
         shown, _ = _derive_extension_provider_overlay_maps(
             runtime.providers, runtime.unregistered_providers
         )
-        return frozenset(shown)
+        return shown
 
-    def refuse_provider(self, provider: str) -> None:
-        """Refuse a route whose model is of a provider an extension
-        registers (DE44za): the ordinary session would send its requests to
-        the extension's provider, the durable one to the built-in wire."""
-        if provider.lower() in self.hidden_providers():
-            raise _refuse(
-                "extension_providers",
-                "pass -ne or disable the extension that registers the "
-                f"provider {provider!r}, or choose a model of another provider "
-                "(the ordinary session sends this model's requests to the "
-                "extension's provider, which a durable session cannot run)",
-                self.suffix,
-            )
+    def hidden_providers(self) -> frozenset[str]:
+        """The providers (lower case) an activated extension registers: the
+        ordinary catalog shows the extension's models in place of the
+        built-in rows of the same name (``ProviderCatalogState``)."""
+        return frozenset(self._shown_providers())
+
+    def extension_model(
+        self, provider: str | None, model: str | None
+    ) -> NativeModelSpec | None:
+        """The extension row the ordinary startup resolves a route's
+        selection to (``resolve_cli_selection`` over the ordinary catalog's
+        rows, an activated extension's provider in place of the built-in
+        rows of its name), bound to the extension's factory until
+        :meth:`close` (DE44zd); ``None`` when it resolves to another row or
+        to none. Refuses the custom model id the ordinary resolver accepts
+        for an extension's provider: the extension does not list it."""
+        from pipy_harness.native.catalog_state import ProviderCatalogState
+        from pipy_harness.native.repl_state import resolve_cli_selection
+
+        shown = self._shown_providers()
+        runtime = self.host._runtime
+        if not shown or runtime is None or (provider is None and model is None):
+            return None
+        state = ProviderCatalogState(
+            env=dict(os.environ),
+            extension_providers=runtime.providers,
+            extension_unregistered_providers=runtime.unregistered_providers,
+        )
+        selection, _ = resolve_cli_selection(provider, model, state.get_all())
+        if selection is None:
+            return None
+        registered = shown.get(selection.provider_name.lower())
+        if registered is None:
+            return None
+        # The ordinary session builds the port from the row it finds for
+        # the selection (``resolve_spec``: ``find``, case-insensitive).
+        row = state.find(selection.provider_name, selection.model_id)
+        return self._bind(
+            registered, selection.model_id if row is None else row.model_id
+        )
+
+    def _bind(self, registered: RegisteredProvider, model: str) -> NativeModelSpec:
+        from pipy_harness.native.durable import extension_provider
+
+        if model not in registered.provider.models:
+            raise self.unlisted(registered.provider.name)
+        spec = extension_provider.bind(registered, model)
+        self._bound_providers.append(spec)
+        return spec
+
+    def unlisted(self, provider: str) -> Exception:
+        """The refusal of a model of ``provider`` the bound catalog cannot
+        run (:meth:`provider_profile`)."""
+        return _refuse(
+            "extension_providers",
+            "choose a model the extension that registers the provider "
+            f"{provider!r} lists, or pass -ne or disable that extension "
+            "(the ordinary catalog lists only the extension's models of "
+            "that provider)",
+            self.suffix,
+        )
+
+    def provider_profile(
+        self, profile: DurableProviderProfile
+    ) -> DurableProviderProfile:
+        """``profile`` with an extension provider's model bound to the
+        activated extension's provider (DE44zd: an SDK caller's
+        ``extension-provider`` row), else ``profile``. Refuses a model of a
+        provider an extension registers that the bound catalog cannot run:
+        a built-in row the extension hides (the ordinary catalog lists the
+        extension's models in its place), a model the extension does not
+        list (the row's exact id), an extension provider no activated
+        extension registers."""
+        from pipy_harness.native.durable import extension_provider
+        from pipy_harness.native.durable.product_values import (
+            DurableProviderProfile,
+        )
+
+        provider, model, api = profile._selection
+        registered = self._shown_providers().get(provider.lower())
+        if api == extension_provider.API and not profile._unbound:
+            if extension_provider.bound(profile._driver.spec) is registered:
+                return profile
+        elif api != extension_provider.API and registered is None:
+            return profile
+        if api != extension_provider.API or registered is None:
+            raise self.unlisted(provider)
+        spec = self._bind(registered, model)
+        driver = profile._driver
+        return DurableProviderProfile(
+            spec,
+            auth_path=driver.auth_path,
+            env=driver.env,
+            thinking=driver.thinking,
+            options=driver.options,
+            pricing=driver.pricing,
+            identity=driver.identity,
+            retry=driver.retry_policy,
+            deferred=driver.deferred,
+            block_images=driver.block_images,
+        )
 
     def refuse_agent_start(self, profile: DurableProviderProfile) -> None:
         """A start whose model takes mid-conversation system messages
@@ -260,7 +349,13 @@ class OrdinaryCatalog:
         )
 
     def close(self) -> None:
-        self.host.close()
+        from pipy_harness.native.durable import extension_provider
+
+        try:
+            self.host.close()
+        finally:
+            while self._bound_providers:
+                extension_provider.unbind(self._bound_providers.pop())
 
 
 def mcp_changes_servers(args: str) -> bool:

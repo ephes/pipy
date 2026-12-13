@@ -314,6 +314,53 @@ def headless_profile(
     )
 
 
+def route_profile(
+    args: Any,
+    workspace: Path,
+    settings: SettingsManager,
+    catalog: OrdinaryCatalog,
+    *,
+    switch: bool = False,
+) -> DurableProviderProfile:
+    """The profile of an ordinary route over its bound ``catalog``: a model
+    the ordinary startup resolves to an activated extension's row runs on
+    the extension's provider (DE44zd: ``OrdinaryCatalog.extension_model``);
+    every other model is :func:`headless_profile`'s, refused by name when
+    the extension hides its built-in row (``OrdinaryCatalog.provider_profile``).
+    ``switch`` (RPC ``set_model``) refuses every model of a provider an
+    activated extension registers: the ordinary session switches only to a
+    selectable row (``_rpc_available_models``: listed, available, a
+    tool-capable port), which no durable check proves (DE44zd limit)."""
+    from pipy_harness.cli import (
+        _construction_options_for,
+        _settings_str,
+        _startup_thinking_level,
+        _validated_thinking_level,
+    )
+    from pipy_harness.native.auth_store import default_auth_store_path
+    from pipy_harness.native.thinking import clamp_thinking_level
+
+    file_settings = settings.merged_file_settings()
+    provider = args.native_provider or _settings_str(file_settings, "defaultProvider")
+    model = args.native_model or _settings_str(file_settings, "defaultModel")
+    if switch and (provider or "").lower() in catalog.hidden_providers():
+        raise catalog.unlisted(provider or "")
+    spec = None if switch else catalog.extension_model(provider, model)
+    if spec is None:
+        return catalog.provider_profile(headless_profile(args, workspace, settings))
+    level = _startup_thinking_level(_validated_thinking_level(args.thinking), settings)
+    # The factory reads its own environment; no key, no models.json auth.
+    return DurableProviderProfile(
+        spec,
+        auth_path=default_auth_store_path().absolute(),
+        env=dict(os.environ),
+        thinking=clamp_thinking_level(spec, level),
+        options=_construction_options_for(settings),
+        retry=_generation_retry(settings),
+        block_images=settings.get_block_images,
+    )
+
+
 def _generation_retry(settings: SettingsManager) -> GenerationRetry:
     """The ordinary run's resolved retry policy (``retry_policy_from_settings``:
     ``retry.enabled``, ``retry.provider.maxRetries`` over
@@ -365,7 +412,6 @@ def start_composer(
 def _open(
     args: Any,
     selection: Selection,
-    profile: DurableProviderProfile,
     trusted: tuple[SettingsManager, ExtensionActivationBatch | None],
     observer: Any,
     prompt: str,
@@ -384,7 +430,9 @@ def _open(
     settings, pending = trusted
     catalog = cli_catalog(args, settings, workspace, _NEXT, preloaded=pending)
     try:
-        # DE44za: the start refuses an extension provider's model first.
+        # DE44zd: the profile over the bound catalog (an extension
+        # provider's model runs on its extension's provider).
+        profile = route_profile(args, workspace, settings, catalog)
         start = start_composer(args, workspace, settings)(catalog, profile)
         # DE44z: ``session_start`` before the prompt's command and hooks.
         catalog.start()
@@ -530,7 +578,6 @@ def _run(args: Any, app_mode: str, selection: Selection, prompt: str) -> int:
     workspace = selection.workspace.resolve()
     settings, pending = _settings(args, workspace, app_mode)
     try:
-        profile = headless_profile(args, workspace, settings)
         writer = None
         events: _JsonEvents | None = None
         if app_mode == "json":
@@ -538,9 +585,7 @@ def _run(args: Any, app_mode: str, selection: Selection, prompt: str) -> int:
 
             writer = JsonlWriter(sys.stdout.buffer)
             events = _JsonEvents(writer)
-        session, admitted = _open(
-            args, selection, profile, (settings, pending), events, prompt
-        )
+        session, admitted = _open(args, selection, (settings, pending), events, prompt)
     except HistoryNotProjectable:
         raise _refuse(
             "json_events",

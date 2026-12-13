@@ -1024,9 +1024,15 @@ def ordinary_start(
 ) -> OrdinaryStart:
     """Compose an ordinary start over the bound ``catalog``: the ordinary
     system prompt under ``settings`` and ``resources`` and the resources
-    and commands its prompts resolve against. A model of a provider an
-    extension registers refuses ``extension_providers`` (DE44za)."""
-    catalog.refuse_provider(profile._selection[0])
+    and commands its prompts resolve against. ``profile`` is the route's,
+    an extension provider's model bound to the catalog's extension
+    (``OrdinaryCatalog.provider_profile``, DE44zd); one the catalog cannot
+    run refuses ``extension_providers`` (DE44za)."""
+    if catalog.provider_profile(profile) is not profile:
+        raise DurableOrdinaryUnsupported(
+            "extension_providers",
+            "bind the profile to the route's catalog first",
+        )
     catalog.refuse_agent_start(profile)
     prompt = ordinary_system_prompt(
         workspace,
@@ -1083,6 +1089,8 @@ def create_ephemeral(
     )
     profile = settings_images(profile, catalog)
     try:
+        # DE44zd: an extension provider's model runs on its extension.
+        profile = catalog.provider_profile(profile)
         start = ordinary_start(
             workspace,
             profile,
@@ -1200,6 +1208,8 @@ def open_store(
         )
     profile = settings_images(profile, catalog)
     try:
+        # DE44zd: an extension provider's model runs on its extension.
+        profile = catalog.provider_profile(profile)
         composed = (
             start(catalog, profile)
             if start is not None

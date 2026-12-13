@@ -312,7 +312,8 @@ beside the built-in MCP; every other event runs since DE44v, DE44z and
 DE44zc: [ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v),
 [other events](durable-hooks.md#the-other-events-de44z), [DE44zc](durable-hooks.md#before_agent_start-and-mcp_servers_change-de44zc)),
 `extension_providers` (an activated extension registers the model's
-provider, [DE44za](durable-hooks.md#extension-renderers-providers-and-messages-de44za)),
+provider but does not list the model; a model it lists runs on the
+extension's provider since DE44zd, [extension providers](durable-hooks.md#extension-providers-de44zd)),
 or `provider` (no catalog model, or the fake provider); an activated
 extension's command runs since DE44v, and a prompt that names `/mcp` runs
 as the ordinary prompt mode runs it since DE44za (the status and the

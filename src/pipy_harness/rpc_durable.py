@@ -270,7 +270,7 @@ def _serve(
     # DE44m: the ordinary startup resolution (settings defaults, thinking,
     # retry, ``--api-key``) under the settings the catalog was bound under,
     # and the start's prompt, budget and resources.
-    profile = headless_durable.headless_profile(args, workspace, settings)
+    profile = headless_durable.route_profile(args, workspace, settings, catalog)
     start = headless_durable.start_composer(args, workspace, settings)(catalog, profile)
     suffix = _OPEN if selection.action == "open" else _CREATE
 
@@ -349,6 +349,7 @@ def _serve(
             settings,
             profile._selection[0],
             hidden=catalog.hidden_providers(),
+            catalog=catalog,
         ),
         session_id=selection.session_id,
         expand=_expander(start, suffix, notice),
