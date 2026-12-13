@@ -328,7 +328,9 @@ def test_the_editor_draws_a_stored_message_with_its_renderer(root, monkeypatch):
         worker = _LoopOwner(name="test-durable-notes")
         try:
             session = durable_tui.DurableTerminalSession(
-                binding, SimpleNamespace(components=components), worker
+                binding,
+                SimpleNamespace(components=components, keybindings_manager=None),
+                worker,
             )
             worker.schedule(session._connect).result()
             worker.schedule(session._disconnect).result()

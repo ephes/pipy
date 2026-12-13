@@ -78,6 +78,7 @@ from typing import TYPE_CHECKING, Protocol, TypeVar
 
 if TYPE_CHECKING:
     from .native.agent.events import AgentEvent
+    from .native.keybindings import KeybindingsManager
     from .native.settings import SettingsManager
     from .native.tool_renderer_lookup import ToolRendererLookup
     from .ordinary_catalog import McpUiPorts
@@ -91,6 +92,7 @@ from pipy_harness.durable_product_api import (
     open_reporting_product_session,
 )
 from pipy_harness.durable_sync_api import _LoopOwner
+from pipy_harness.durable_tui_builtins import Builtins
 from pipy_harness.durable_tui_input import watch_busy_input
 from pipy_harness.durable_tui_models import (
     NO_MODEL,
@@ -149,12 +151,13 @@ COMMANDS_UNAVAILABLE = (
     "available in the durable TUI yet; /quit or Ctrl+D disconnects."
 )
 TRUST_COMMAND = "/trust"
-# The ordinary route's own commands (DE44f, DE44a2, DE44u, DE44zk).
+# The ordinary route's own commands (DE44f, DE44a2, DE44u, DE44zk, DE44zm).
 ORDINARY_COMMANDS_UNAVAILABLE = (
     "/reload, /export, shell lines (!) and the commands other than /compact, "
     "/tree, /fork, /clone, /new, /name, /resume, /trust, /model, /login, "
-    "/logout and /settings are not available in the durable TUI yet; /quit "
-    "or Ctrl+D disconnects."
+    "/logout, /settings, /copy, /session, /hotkeys, /changelog, /thinking and "
+    "/scoped-models are not available in the durable TUI yet; /quit or Ctrl+D "
+    "disconnects."
 )
 # The ordinary TUI's warning (Pi ``renderProjectTrustWarningIfNeeded``).
 UNTRUSTED = (
@@ -360,6 +363,11 @@ class DurableTerminalSession:
         if self._configuration is not None:
             # The ordinary editor's saved folds and prompt recall (DE44zk).
             self._configuration.started(ui)
+            keys = ui.keybindings_manager
+            if keys is not None:
+                # The keybindings the editor reads are the ones ``/hotkeys``
+                # shows (DE44zm).
+                self._builtins.adopt(keys)
 
     def _setup(
         self,
@@ -374,6 +382,9 @@ class DurableTerminalSession:
         self._configuration = (
             None if binding.models is None else Configuration(self, binding.models)
         )
+        # ``/copy``, ``/session``, ``/hotkeys``, ``/changelog``, ``/thinking``
+        # and ``/scoped-models`` beside it (DE44zm).
+        self._builtins = Builtins(self)
         self._resolve = binding.resolve
         self._outer_sessions = binding.outer_sessions
         self._workspace = binding.workspace
@@ -1038,12 +1049,16 @@ class DurableTerminalSession:
 
     def _own_line(self, text: str) -> bool:
         """``/trust`` on an ordinary start (DE44u), ``/model``, ``/login``,
-        ``/logout`` and ``/settings`` (DE44zk); whether ``text`` was one."""
+        ``/logout`` and ``/settings`` (DE44zk), ``/copy``, ``/session``,
+        ``/hotkeys``, ``/changelog``, ``/thinking`` and ``/scoped-models``
+        (DE44zm); whether ``text`` was one."""
         if text == TRUST_COMMAND and self._binding.settings is not None:
             self._trust()
             return True
         configuration = self._configuration
-        return configuration is not None and configuration.line(text)
+        return configuration is not None and (
+            configuration.line(text) or self._builtins.line(text)
+        )
 
     def _command(self, text: str) -> bool:
         """After the resources (a template or custom command of the name
@@ -1575,7 +1590,11 @@ def run_terminal(
         sys.stderr.write(failure.format("terminal_required"))
         return 2
     ui = TerminalUi(
-        input_stream=sys.stdin, terminal_stream=sys.stderr, cwd=binding.workspace
+        input_stream=sys.stdin,
+        terminal_stream=sys.stderr,
+        cwd=binding.workspace,
+        # The ordinary editor's keybindings on the ordinary route (DE44zm).
+        keybindings_manager=None if binding.models is None else _keybindings(),
     )
     worker = _LoopOwner(name=LOOP_THREAD_NAME)
     session = DurableTerminalSession(binding, ui, worker)
@@ -1609,6 +1628,13 @@ __all__ = [
     "run_durable_tui",
     "run_terminal",
 ]
+
+
+def _keybindings() -> KeybindingsManager:
+    """The ordinary ``KeybindingsManager.create()`` (``repl/wiring``)."""
+    from pipy_harness.native.keybindings import KeybindingsManager
+
+    return KeybindingsManager.create()
 
 
 async def _settle_view(feed: DurableTranscriptFeed) -> CompletedSnapshot:

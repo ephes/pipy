@@ -130,6 +130,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44zi | Request parity of extension steers, follow-ups and prompts with the ordinary session (each a run of its own, prepared as the ordinary loop prepares a taken input, the ordinary retained handoff), compared request by request; a custom message without a routing keeps its named drop (decided); `ctx.append_entry` | zg. Resolves DE44zg limits 2 and 4 (DE44h blocker item 2 after DE44ze and DE44zg, part of item 1); decides DE44zg limit 1 (the drop stays) |
 | DE44zj | `prepare_loadout` beside `tool_search` with tools to load (each round presented again from the tools the run loaded, in the generation prepare, the saved request its record), beside durable code mode (the ordinary merge with the built-in `codemode`, without its `Codemode:` lines) and in an SDK caller's own tool, each with the ordinary meaning or refused by name | zb, zh, DE34d, DE38c1. Resolves DE44zb limits 1–3 (2 and 3 narrowed) and narrows limit 4 (part of DE44h blocker item 1) |
 | DE44zk | The editor's `/model`, `/login`, `/logout`, `/settings` and model and thinking hotkeys on the ordinary durable terminal and line mode, each model or thinking change the durable model switch of RPC `set_model` (stored, effective at the next run); a first start without a configured provider starts without a store, which its first prompt creates once `/login` and `/model` chose a model; a reopen runs on the stored model; `/reload`, `/export` and `!` lines keep their named notice | f, w, zh (`CatalogModels`). Lifts DE44f limit 3 and DE44w difference 3 except `/reload`, `/export` and `!` lines, and the DE44d `provider` refusal of a new interactive session (part of the DE44h hold) |
+| DE44zm | `/copy`, `/session`, `/hotkeys`, `/changelog`, `/thinking` and `/scoped-models` on the ordinary durable terminal and line mode with the ordinary meaning: the ordinary text and keybindings, the last answer and the session block read from the store's committed projection, a level change the DE44zk durable switch, the scope the ordinary settings' `enabledModels` | zk. Lifts the DE44zk limit 1 entries `/thinking` and `/scoped-models` and the list after DE44zj and DE44zk item 3, second entry (part of the DE44h hold) |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -6892,4 +6893,128 @@ their named notice.* [Models, sign-in and settings](../durable-tui.md#models-sig
      owner: DE44zl.
    - `/copy`, `/session`, `/hotkeys`, `/changelog`, `/thinking` and
      `/scoped-models`; owner: DE44zm.
+   - `/reload`, `/export`, `/import` and `/share`; owner: DE44zn.
+
+**DE44zm — `/copy`, `/session`, `/hotkeys`, `/changelog`, `/thinking` and
+`/scoped-models` on the ordinary durable terminal.** Lift the second entry
+of item 3 of the list after DE44zj and DE44zk: these built-ins showed
+`ORDINARY_COMMANDS_UNAVAILABLE` on the ordinary durable terminal and its
+line mode, where the ordinary editor and line REPL run them
+(`ProviderConfigurationCommandEffects`, the session commands' `/session`).
+
+*Status (2026-12-13): implemented.*
+[Copy, session, hotkeys, changelog, thinking and scoped models](../durable-tui.md#copy-session-hotkeys-changelog-thinking-and-scoped-models-de44zm)
+
+- *Decision: one module beside DE44zk's.* `durable_tui_builtins.Builtins`
+  runs the six commands after DE44zk's `Configuration` in the terminal's
+  own-line dispatch (built-ins before resources, as the ordinary
+  dispatch), on the ordinary route only (where the DE44zk provider state
+  exists); `pipy durable tui` keeps `COMMANDS_UNAVAILABLE`. The commands
+  without an argument (`/copy`, `/session`, `/hotkeys`, `/changelog`,
+  the ordinary `NONE` contract) match only the exact literal; a line with
+  an argument is no built-in there either and is handled as any other
+  unknown line (the notice). The text is the ordinary one in both surfaces (notices in the
+  editor, stderr lines in line mode).
+- *`/hotkeys`.* The ordinary `render_hotkeys` over the ordinary
+  `KeybindingsManager.create()` (the user's `keybindings.json`). The
+  editor is given the same manager (`TerminalUi.keybindings_manager`, as
+  `repl/wiring` passes it), so the user-bindable keys it reads (external
+  editor, the selectors' save keys, the MCP view's copy key) are the ones
+  shown; before, the durable editor read only the defaults.
+- *`/changelog`.* The ordinary `render_changelog(read_changelog_entries())`.
+- *`/copy`.* The ordinary `copy_last_answer` (its messages, its clipboard
+  path `copy_to_clipboard`) over the last non-empty assistant answer of
+  the settled committed projection, after a migrated store's imported
+  branch. Before the store exists there is no answer (the ordinary
+  "nothing to copy yet").
+- *`/session`.* The ordinary `format_session_info` over the store: the
+  header's name, the session file (`In-memory` on Memory) and the ordinary
+  route's session ID (`ordinary_session_transition.target`), the imported
+  branch and the committed messages as the ordinary tree's message entries
+  (a custom message a run took as its input is the ordinary tree's custom
+  message entry and is not counted), each stored answer's usage (the
+  ordinary `getSessionStats` sums assistant usage, so the `pi.usage`
+  ledger, which also holds compaction summaries' and retried attempts'
+  spend, is not what it shows), the cost by `provider/model`, and the
+  re-billed cache with a context reset at each `pi.compaction` entry,
+  placed before the first message committed after it
+  (`session_entries`); the selected model is the store's configured one,
+  the cache-read rate the DE44zk provider state's price.
+- *`/thinking`.* As the ordinary editor: `<level>` (case-insensitive, of
+  the model's levels) sets it for the session (`Thinking level: <level>`),
+  an unknown one is an `Error:` line naming the levels, a bare one opens
+  the ordinary selector (its save key also saves `defaultThinkingLevel`:
+  `Default thinking level: <level>`) or prints the level in line mode.
+  The change is the RPC `set_thinking_level` switch behind DE44zk's gate:
+  a store opened read-only or an unseedable migration refuses before any
+  write (`thinking level unchanged (<reason>)`), a level the model's
+  clamp does not keep is `unsupported thinking level`, the current level
+  writes nothing, otherwise one `configure(thinking=...)` commit,
+  effective from the next run and stored; before the store exists it is
+  the level its first prompt opens with.
+- *`/scoped-models`.* As the ordinary one over the DE44zk provider state:
+  a bare one opens the ordinary scope overlay in the editor (prints the
+  patterns and the cycle set in line mode), `clear` and new patterns
+  write the ordinary settings' `enabledModels`, `next` and `prev` are
+  DE44zk's model cycle (Ctrl+P and Shift+Ctrl+P: the durable model switch,
+  saved as the default).
+- *Differences from the ordinary terminal (recorded, not handled).*
+  1. `/session` before the store exists (a first start without a model)
+     answers `NOT_STARTED`, as DE44zk's store commands; the ordinary one
+     shows an empty session's block.
+  2. A Memory store (`--no-session`) has no ordinary session ID; `/session`
+     shows its conversation ID, as RPC `get_state` and `get_session_stats`
+     do.
+  3. A migrated store counts its imported branch; the ordinary file's
+     other branches are not part of a durable store and are not counted.
+     A migrated store whose history cannot be seeded has no imported
+     branch to read (`imported_history` is empty), so `/copy` and
+     `/session` leave it out.
+  4. A compaction's reset of the re-billed cache is placed by entry order
+     (the projection does not list compactions).
+  5. A store whose committed history the view cannot show (`VIEW_REFUSED`)
+     answers `/copy` and `/session` with that notice: rows it cannot show
+     are rows these commands cannot read.
+  6. While a run executes a typed command runs after it (DE44s), so
+     `/copy` and `/session` read the store once the run ended.
+- *Limits (documented, not handled).*
+  1. `pipy durable tui --store` keeps `COMMANDS_UNAVAILABLE` for these
+     commands (it has no ordinary provider state or settings).
+  2. `!` lines (DE44zl) and `/reload`, `/export`, `/import` and `/share`
+     (DE44zn) keep the notice; `ORDINARY_COMMANDS_UNAVAILABLE` names the
+     DE44zm commands as available, and the coordinator merges the text
+     with theirs.
+  3. A `!` line's record, once DE44zl stores one, is not a message in the
+     committed projection unless that slice makes it one; `/session`
+     counts what the projection lists.
+- *Tests* (`tests/durable/test_ordinary_builtins.py`, failing before the
+  change: every command showed the notice): `/hotkeys` (a
+  `keybindings.json` override shown) and `/changelog` print the ordinary
+  text; `/hotkeys x` and `/session x` keep the notice; `/copy` before an
+  answer, after two prompts and after a reopen, on Memory and SQLite, and
+  before a model; `/session` on Memory and SQLite (file, ID, counts,
+  tokens), after a reopen with `/name`, and before a model; the re-billed
+  cache reset at a compaction (`session_entries`); `/thinking HIGH`,
+  `bogus` and bare on Memory and SQLite, kept by a reopen; `/thinking`
+  before a model after `/login` and `/model` (the first store opens with
+  it); a read-only store refusing the level before any write;
+  `/scoped-models` set, listed, `next`, `clear`, a reopen on the switched
+  model; in a real PTY `/scoped-models next` and `/thinking low` before
+  prompt A, SIGKILL with A's request in flight, `-c` under `0` in a fresh
+  PTY resuming A once, B answered and `/session` counting both exchanges
+  once: three requests, all on the switched model and level.
+
+*DE44h blockers after DE44zm:*
+
+1. No extension part and no tool part is a blocker any more (the list
+   after DE44zi and DE44zj, item 1; DE44zj limits 1–3 refuse by name).
+2. The editor's `/model`, `/settings`, `/login` and `/logout`, the model
+   and thinking hotkeys and a first start without a configured provider
+   are no longer blockers (DE44zk).
+3. `/copy`, `/session`, `/hotkeys`, `/changelog`, `/thinking` and
+   `/scoped-models` are no longer blockers (DE44zm; its differences 1–6
+   are recorded, each named, none silent).
+4. The built-ins the durable terminal and line mode still answer with
+   the notice block the switch (coordinator decision 2026-12-13):
+   - `!` and `!!` lines, also a positional one; owner: DE44zl.
    - `/reload`, `/export`, `/import` and `/share`; owner: DE44zn.

@@ -390,8 +390,10 @@ ordinary line-mode notice. Unlike it, answers appear when they commit
 is no startup header and no footer row (working directory, context
 usage, model), `/export`, `/reload`, the other built-ins the line REPL
 has besides `/model`, `/login`, `/logout` and `/settings`
-([DE44zk](#models-sign-in-and-settings-de44zk)) and `!` lines show the
-durable session's notice, and `/compact` on a
+([DE44zk](#models-sign-in-and-settings-de44zk)) and `/copy`, `/session`,
+`/hotkeys`, `/changelog`, `/thinking` and `/scoped-models`
+([DE44zm](#copy-session-hotkeys-changelog-thinking-and-scoped-models-de44zm))
+and `!` lines show the durable session's notice, and `/compact` on a
 store without input is refused (`no_input`). The comparison is recorded in
 the [DE44w work order](specs/2026-12-09-durable-de44-slices.md).
 
@@ -442,6 +444,39 @@ line's output would need a stored record the model's next request
 carries. The reasons and the remaining differences are in the
 [DE44zk work order](specs/2026-12-09-durable-de44-slices.md).
 
+### Copy, session, hotkeys, changelog, thinking and scoped models (DE44zm)
+
+On plain `pipy` these built-ins act as in the ordinary editor, and the
+line mode runs them as the ordinary line REPL does:
+
+- `/hotkeys` shows the ordinary keyboard shortcuts, your
+  `keybindings.json` overrides included (the editor reads the same
+  bindings), and `/changelog` the shipped changelog.
+- `/copy` copies the last assistant answer stored in the session (also
+  after a reopen, before any new prompt) through the ordinary clipboard
+  path.
+- `/session` shows the ordinary `Session Info` block: the session's name,
+  its file (`In-memory` for `--no-session`), its ID, the message counts,
+  the tokens and cost of its stored answers by model and the re-billed
+  cache. A `--no-session` session shows its conversation number as the
+  ID, and a migrated store counts its imported branch (not the native
+  file's other branches).
+- `/thinking <level>` sets the thinking level, a bare `/thinking` opens
+  the ordinary selector (its save key also saves `defaultThinkingLevel`;
+  line mode prints the level). Like Shift+Tab it is stored with the
+  session and takes effect from the next run on; a reopen and a run
+  resumed after a crash use it.
+- `/scoped-models` opens the ordinary scope selector (line mode lists the
+  patterns and the cycle set); `/scoped-models <patterns>` and `clear`
+  save the `enabledModels` setting, and `next` and `prev` switch the
+  session's model like Ctrl+P and Shift+Ctrl+P.
+
+Before the first prompt of a session started without a model, `/copy`
+has nothing to copy, `/session` answers that nothing is stored yet, and a
+`/thinking` level is the one the first prompt's store opens with. The
+remaining differences are in the
+[DE44zm work order](specs/2026-12-09-durable-de44-slices.md).
+
 ## Not yet
 
 Each item names the durable capability it waits for; the
@@ -461,7 +496,9 @@ ones whose capability exists into slices.
   its outcome shown as one notice or error line; the summary is not
   painted), `/fork`, `/clone` and `/tree` (above), `/trust` on plain
   `pipy` (DE44u), `/model`, `/login`, `/logout`, `/settings` on plain
-  `pipy` (DE44zk), and `!` shell lines (DE42u3). Any other line starting with `/` or `!` (other than `/quit` and `/exit`)
+  `pipy` (DE44zk), `/copy`, `/session`, `/hotkeys`, `/changelog`,
+  `/thinking` and `/scoped-models` on plain `pipy` (DE44zm), and `!` shell
+  lines (DE42u3). Any other line starting with `/` or `!` (other than `/quit` and `/exit`)
   shows a notice and is never sent to the model. In `pipy durable tui` only
   Ctrl+O (expand tool output) of the editor hotkeys works; model and thinking
   hotkeys show a notice there, since the store keeps the profile it was

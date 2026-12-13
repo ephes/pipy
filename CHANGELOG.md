@@ -186,6 +186,19 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- `/copy`, `/session`, `/hotkeys`, `/changelog`, `/thinking` and
+  `/scoped-models` on the ordinary durable terminal (DE44zm): under
+  `PIPY_DURABLE_DEFAULT=1` the editor and the line mode run them as the
+  ordinary editor and line REPL instead of showing a notice. `/hotkeys`
+  shows the ordinary shortcuts with `keybindings.json` overrides, which the
+  durable editor now also reads; `/copy` copies the session's last stored
+  answer; `/session` shows the ordinary session block (file, ID, name,
+  counts, tokens, cost and re-billed cache of the stored answers);
+  `/thinking` sets or selects the level and `/scoped-models next`/`prev`
+  switch the model, each stored with the session and effective from the
+  next run, kept by a reopen and by a SIGKILL mid-run; the scope patterns
+  are the `enabledModels` setting. See
+  `docs/durable-tui.md#copy-session-hotkeys-changelog-thinking-and-scoped-models-de44zm`.
 - `prepare_loadout` beside `tool_search`, durable code mode and SDK tools
   on the ordinary durable routes (DE44zj): under `PIPY_DURABLE_DEFAULT=1`
   an extension tool that presents the loadout beside `tool_search` with
