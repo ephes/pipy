@@ -787,10 +787,10 @@ def test_the_editor_refuses_a_changing_form_typed_during_a_run(bound):
         session.busy_input(EditingAction.LOCAL_COMMAND, text)
     if bound == "mcp":
         assert notices[:2] == [busy_mcp("/mcp reconnect srv"), busy_mcp("/mcp")]
-        assert session._later == [("/mcp srv", False), ("/model", False)]
+        assert session._later == [("/mcp srv", False, None), ("/model", False, None)]
     else:
         assert not [n for n in notices if "MCP servers" in n]
-        assert session._later == [(text, False) for text in texts]
+        assert session._later == [(text, False, None) for text in texts]
 
 
 def test_a_closed_session_leaves_no_busy_check():
