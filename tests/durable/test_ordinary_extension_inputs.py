@@ -393,6 +393,84 @@ def test_a_hooks_follow_up_continues_the_run_without_the_hooks(root, monkeypatch
     assert "Hooked 1." in systems[0] and set(systems) == {systems[0]}
 
 
+def test_an_abort_withdraws_the_follow_ups_waiting_for_its_run(root, monkeypatch):
+    """An abort withdraws the run's queued inputs; a follow-up waiting on
+    the route for that run goes with them (review round 5)."""
+    from pipy_harness.ordinary_messages import route_queued
+
+    monkeypatch.setenv(ENV, "1")
+    wire = CountedWire(root, ())
+    with sdk.create_product_session(
+        workspace=root / "work", provider=profile(root, wire)
+    ) as session:
+        sync = session._sync
+        product = sync._product
+        sync._call(lambda: product.submit("busy", when_busy="reject"))
+        held = product._next_turn
+        late = SimpleNamespace(
+            outbox=[],
+            custom_outbox=[_custom("F", deliverAs="followUp")],
+            message_renderers={},
+        )
+        route_queued(late, print, "test", held)  # type: ignore[arg-type]
+        assert sync._call(product.admit_held_inputs) == ()
+        assert len(held.inputs()) == 1
+        sync._call(product.abort)
+        assert held.inputs() == ()
+
+
+ONCE = r"""
+SENT = []
+def activate(api):
+    def on_start(event, ctx):
+        if not SENT:
+            SENT.append(1)
+            api.send_message(
+                {"customType": "note", "content": "Again", "display": False},
+                {"deliverAs": "followUp"},
+            )
+    api.on("before_agent_start", on_start)
+"""
+
+
+def test_a_follow_up_of_a_failed_run_is_kept_as_a_queued_input(root, monkeypatch):
+    """``afterFailedRun: keep`` (the default) keeps a failed run's queued
+    inputs for the next run; a follow-up waiting on the route for it is
+    not sent at once (review round 5)."""
+    from generation_support import JsonResponse
+
+    (root / "PIPY_CONFIG_HOME" / "extensions" / "once.py").write_text(
+        ONCE, encoding="utf-8"
+    )
+
+    class Refused(CountedWire):
+        def post_json(self, url, **kwargs):
+            super().post_json(url, **kwargs)
+            return JsonResponse(400, {"error": {"message": "Invalid request"}})
+
+    monkeypatch.setenv(ENV, "1")
+    wire = Refused(root, ())
+    from pipy_harness import headless_durable
+
+    monkeypatch.setattr(
+        headless_durable, "headless_profile", lambda *_a, **_k: profile(root, wire)
+    )
+    code, streams = run(monkeypatch, root, "-p", "--no-mcp", "hello")
+    assert code != 0, streams.stderr
+    assert [turns(body) for body in bodies(wire)] == [[("user", "hello")]]
+
+
+def test_a_follow_up_taken_during_a_run_continues_it() -> None:
+    """Marked when the route takes it while a run executes, also when no
+    admission sees that run (review round 5)."""
+    held, _notices = _routed(_custom("f", deliverAs="followUp"), busy=True)
+    (item,) = held.inputs()
+    assert held.continues(item)
+    idle, _notices = _routed(_custom("f", deliverAs="followUp"))
+    (item,) = idle.inputs()
+    assert not idle.continues(item)
+
+
 def test_a_committed_input_replays_when_its_caller_ended(root, monkeypatch):
     """An input committed before its caller ended (it was not forgotten yet)
     replays its admission on the next call, though its own run now makes

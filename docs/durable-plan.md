@@ -476,7 +476,9 @@ DE44zg: steers, follow-ups, `triggerTurn` messages, `send_user_message`
 prompts and a command's `ctx.send_message` run in the ordinary queue order,
 steers through the product's steer admission, follow-ups continuing the
 run they waited for, prompts as runs of their own; a custom input is a `pipy.custom-message` record that is its run's
-input. A message without a routing still drops by name. An unpaired
+input. A message without a routing still drops by name; request parity
+of extension steers and follow-ups with the ordinary session is not
+proven (DE44zg limit 4). An unpaired
 surrogate no longer stops the RPC output.
 [Extension inputs](durable-hooks.md#extension-inputs-de44zg)
 The DE22 fixture exercises pure result transforms across SQLite reopen.

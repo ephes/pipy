@@ -310,6 +310,14 @@ class NextTurnMessages:
         with self._lock:
             return item.key in self._waited
 
+    def withdraw_waited(self) -> None:
+        """Drop the follow-ups waiting for a run: an abort withdraws the
+        run's queued inputs (Pi durable), and a failed run's ``withdraw``
+        policy does, these with them."""
+        with self._lock:
+            waited, self._waited = self._waited, set()
+            self._inputs = [held for held in self._inputs if held[1].key not in waited]
+
     def prepared(self, item: HeldInput) -> HeldInput | None:
         """``item`` as the route prepares a ``send_user_message`` prompt (``prepare``: its
         ``input`` hooks, its references), once: a prompt that waits for the
@@ -462,6 +470,13 @@ def _settle_all(
                 dropped[outcome] = dropped.get(outcome, 0) + 1
                 continue
             held.settle(epoch, number, outcome)
+            if (
+                isinstance(outcome, HeldInput)
+                and outcome.mode == "followUp"
+                and executing
+            ):
+                # Taken during a live run: it continues that run.
+                held.waited(outcome)
             if isinstance(outcome, CustomMessageRecord):
                 shown.append(outcome)
             elif outcome.record is not None:

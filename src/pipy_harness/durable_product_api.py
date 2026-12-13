@@ -2773,11 +2773,13 @@ class DurableProductSession:
             steer = item.mode == "steer"
             # A committed input replays (its caller may have ended before it
             # was forgotten), whatever the conversation does now.
-            known = await self._lookup("input", key) is not None
-            if not (known or steer) and await self._busy_now():
-                if item.mode == "followUp":
-                    held.waited(item)
-                break
+            if await self._lookup("input", key) is None:
+                wait = await self._held_wait(held, item)
+                if wait == "withdraw":
+                    held.taken_input(item)
+                    continue
+                if wait:
+                    break
             # A prompt meets the route's ``input`` hooks and references once.
             ready = held.prepared(item)
             if ready is None:
@@ -2805,6 +2807,35 @@ class DurableProductSession:
             held.taken_input(item)
             admitted.append(admission)
         return tuple(admitted)
+
+    async def _held_wait(self, held: HeldInputs, item: HeldInput) -> str | None:
+        """Why a held input not yet committed waits (``None``: it does not):
+        a follow-up or prompt while a run is admitted or executes (a
+        follow-up then continues that run); a follow-up that continues a
+        failed run as ``afterFailedRun`` treats a queued input (``keep``:
+        it waits for the next run, ``"withdraw"``: it is dropped)."""
+        if item.mode == "steer":
+            return None
+        if await self._busy_now():
+            if item.mode == "followUp":
+                held.waited(item)
+            return "busy"
+        if held.continues(item) and await self._run_failed():
+            policy = self._policy_in_use or self._after_failed_run
+            if policy in ("keep", "withdraw"):
+                return policy
+        return None
+
+    async def _run_failed(self) -> bool:
+        """Whether the latest run ended without an answer (``runFailure``)."""
+        storage = self._session._owner.storage
+        cid = self._conversation_id
+
+        def failed() -> bool:
+            saved = peek_document(storage, LIVE, cid)
+            return saved is not None and "runFailure" in saved["value"]
+
+        return await self._read(failed)
 
     async def _busy_now(self) -> bool:
         """Whether a run is admitted or executes: a follow-up or prompt the
@@ -2918,6 +2949,11 @@ class DurableProductSession:
             raise DurableProductError("incompatible") from None
         except Exception as error:  # noqa: BLE001 - payload-free refusals
             raise self._product_error(error) from None
+        # The follow-ups an ordinary route holds for the run (DE44zg) are its
+        # queued inputs too: withdrawn with the inbox.
+        withdraw = getattr(self._next_turn, "withdraw_waited", None)
+        if withdraw is not None:
+            withdraw()
         # A resume or a compaction drive executing now retires the marked
         # work; a compaction call parked until the next resume drives none.
         while reached and self._executing():

@@ -314,7 +314,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   prompts, each in the order sent; a steer through the product's steer
   admission (idle, it starts a run), a follow-up once the conversation is
   idle (continuing the run it waited for, without running the
-  `before_agent_start` hooks again), a prompt as a run of its own once the
+  `before_agent_start` hooks again; an abort withdraws it, a failed run
+  keeps it as `afterFailedRun` keeps queued inputs), a prompt as a run of its own once the
   conversation is idle (it meets the `input` hooks and its `@path`
   references as a typed one does). A custom message is
   stored as a `pipy.custom-message` record that is its run's input (JSON

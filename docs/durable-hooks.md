@@ -695,6 +695,12 @@ executes, and every `send_user_message` prompt. Code:
 `ctx.send_message` of a command queues as `api.send_message` does (it
 returns no entry ID: the record commits with its admission).
 
+**Abort and failed runs.** An abort withdraws the follow-ups waiting on
+the route for the aborted run, as it withdraws the inbox. A follow-up
+waiting for a run that failed is a queued input to `afterFailedRun`:
+`keep` (the default) keeps it for after the next run, `withdraw` drops
+it, `continue` sends it.
+
 **Recovery.** Each input commits on its own with its own request key: a
 committed one is never admitted or placed again (a recovery after SIGKILL
 and every reopen send it from the store; an admission repeated after a
@@ -724,10 +730,12 @@ outgoing session holds (the ordinary `clear_extension_inputs`).
   the active run at once.
 - A steer that joins a run at its final boundary starts the successor run
   Pi's durable boundary starts, and a follow-up that waited for a run
-  starts a run that continues it; the ordinary loop continues the same
-  run. Under the default steering mode (`one-at-a-time`) the requests are
-  the same; with `all` a boundary takes every queued steer into one
-  request, where the ordinary loop takes them one by one.
+  starts a run that continues it (no `before_agent_start` hook, that run's
+  system prompt). The requests are not proven equal to the ordinary
+  session's: the ordinary loop may run `before_agent_start` again for a
+  steer it takes once its run ended (a changed system prompt) and split
+  inputs into other requests; with the steering mode `all` a boundary
+  takes every queued steer into one request.
 - A steer or follow-up custom message that starts a run while the
   conversation is idle meets no `input` hook (Pi's custom messages never
   do); the ordinary loop runs its hooks on any input it takes while idle.

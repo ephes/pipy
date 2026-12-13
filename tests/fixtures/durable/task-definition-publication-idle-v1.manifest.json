@@ -3,10 +3,10 @@
   "phase": "task-definition-publication-idle-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "restart_policy_live": "f99a179f52133fa1fceecbfa97ec2b530651bb4a933db701d65424aae77dd774"
+    "restart_policy_live": "91255979fca6eb125bfc1219b9d3246e5fb26b71ce1784921bd339bc5426a5d8"
   },
   "closure": {
-    "CHANGELOG.md": "0e26bbb8b775a2ac0d0c004b1c7da7807e6bba092b8b95578320328fec0c7518",
+    "CHANGELOG.md": "96e73c846a0219c3d8bd3b03c7e1cfe7f3a8221e1182826e2cacf03e65836f39",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -111,7 +111,7 @@
     "src/pipy_harness/capture.py": "b7dad7389afa4b791cb5114f08f8718e7865e0647c48be01ef831380a674dc78",
     "src/pipy_harness/cli.py": "7a530c79597b47c5d4dd1bafcfed84ea647e03205938dcc4ab38d2528844990f",
     "src/pipy_harness/durable_cli.py": "66788c694821c5f3f007fbf8e1a04b45afefbc44b8b59c9ba98ff07db0676ec8",
-    "src/pipy_harness/durable_product_api.py": "fb805f767578825301cdf97a52fdf1bf996c3b6645b394eb2fd195833cc77d2f",
+    "src/pipy_harness/durable_product_api.py": "237c038b54f788e8b3b625b5abca0ee128e534fa5fc1690bcc51478958350f54",
     "src/pipy_harness/exit_signals.py": "608a9c7f2cbb0f3e7439d1c3de58ae6a0dbf7005f29d70e0575ec5fd566f89c8",
     "src/pipy_harness/extensions.py": "24695c5d4c50704330badf3111616134f707a9c93cdcd036fdd7215d1d3594c3",
     "src/pipy_harness/models.py": "bf55b18a0f105b871eeada3a14fc9b84d7b059a3a014dd395434315989156ef3",
@@ -927,7 +927,7 @@
     "src/pipy_harness/native/durable/generation_context.py": "aa4fd039b8c19cca318fb247ac8bec6f4aaea9f7d1deb4ce78b3793b288a8538",
     "src/pipy_harness/native/durable/extension_provider.py": "05f5f31fced4d5d6b6bd018965baf3e4cfa5f9e70e02c8a9fb79fb88a25d123b",
     "src/pipy_harness/native/durable/custom_messages.py": "0825ea0cf04e7659fd36aa22732e4450e624932f875ecb016d7bcc7cf47a36c1",
-    "src/pipy_harness/ordinary_messages.py": "77bdf91091613001ec00d24f42490a79c6d097813de157c80d7db3a5d7254920"
+    "src/pipy_harness/ordinary_messages.py": "14a9f56a7c1a1b5955ad96444b07fa3db20a8bc29d7d8380ff5394c5c7665157"
   },
   "reference_sources": {
     "packages/durable/src/harness/agent.ts": "0f725e7f1d6ea98edf7f7f2f891b46e46491d87f7cc98aa0e129c473830da014",

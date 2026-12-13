@@ -5571,7 +5571,8 @@ durable RPC output). Memory, SQLite and reopened SQLite; SIGKILL mid-run
 without duplicate effects.
 
 *Status (2026-12-13): implemented except a message without a routing
-(limit 1).*
+(limit 1); request parity of extension steers and follow-ups with the
+ordinary session not proven (limit 4).*
 [Extension inputs](../durable-hooks.md#extension-inputs-de44zg)
 Code: `ordinary_messages.py` (`HeldInput`, the routing of
 `_route_legacy_custom_message_input`, the inputs held in the ordinary
@@ -5625,7 +5626,10 @@ input committed before its caller ended replays; round 4's simplification
 replaced the follow-up tests: a follow-up taken while a run is admitted
 waits on the route and a steer taken later goes first, and a
 `before_agent_start` hook that queues a steer and a follow-up on every run
-runs once and sends one of each, with the hook's system prompt kept. Worker decisions (DE44zg):
+runs once and sends one of each, with the hook's system prompt kept;
+round 5 added: an abort withdraws a waiting follow-up, a follow-up of a
+failed run is kept (`afterFailedRun: keep`), and a follow-up taken during
+a run is marked as its continuation. Worker decisions (DE44zg):
 
 - *A custom input is a run's input entry.* Pi's durable `InputEntry`
   (`appendInput` under an application kind) places it: the record of
@@ -5727,10 +5731,16 @@ runs once and sends one of each, with the hook's system prompt kept. Worker deci
   3. DE44zf limit 3 holds for the input records too: a fork or clone
      copies one as a user message row of the child, a reverse export
      refuses `unrepresentable`.
-  4. Under the steering mode `all` a final boundary takes every queued
-     steer into one request (Pi durable `inbox.ts`); the ordinary loop
-     takes an extension's steers one by one (`take_next`). The default
-     `one-at-a-time` sends the same requests.
+  4. The requests are not proven equal to the ordinary session's: a steer
+     joining at a final boundary or a follow-up continuing a run starts a
+     run of its own (successor), where the ordinary loop continues its run
+     and may run `before_agent_start` again for a steer it takes after the
+     run ended (a changed system prompt) or split the inputs into other
+     requests (review round 5 compared the ordinary SDK: five requests
+     where the durable route sends three); under the steering mode `all`
+     a boundary takes every queued steer into one request. DE44h blocker;
+     owner: a later DE44 slice (request parity of extension steers and
+     follow-ups).
 
 *Review.* Round 1 (`gpt-6.2-sol`, high, baseline the integration commit):
 ISSUES, 5 Critical and 2 Warning findings, all accepted and fixed with
@@ -5766,6 +5776,18 @@ of a later steer, and the docs overstated the boundary's equality. The
 not-converging step replaced the mechanism instead of patching it:
 follow-ups never enter the inbox; one that waited continues the run
 (limit 4 narrowed to the steering mode `all`).
+Round 5 (the last): ISSUES (exit 4), 3 Critical and 1 Warning finding;
+the Criticals fixed with regression tests and not re-reviewed (the
+brief's round limit): an abort did not withdraw a follow-up waiting on the
+route (now withdrawn with the inbox); a follow-up waiting for a failed run
+was sent at once against `afterFailedRun: keep` (now `keep` keeps it,
+`withdraw` drops it); a follow-up taken during a live run was marked as
+its continuation only when an admission saw the run (now marked when the
+route takes it). The Warning (the docs claimed request parity with the
+ordinary loop) is fixed in the docs: limit 4 now states that parity is
+not proven. Final verdict: ISSUES after round 5, no open Critical known
+to the worker; the extension steer/follow-up request parity stays a
+DE44h blocker (limit 4).
 
 *DE44h blockers after DE44zg:*
 
@@ -5777,7 +5799,9 @@ follow-ups never enter the inbox; one that waited continues the run
    provider's model (DE44zd limit 1), and a tool with `prepare_loadout`
    beside `tool_search` with tools to load or beside durable code mode, or
    an SDK caller's own (DE44zb limits 1–3).
-2. Steer, follow-up, `triggerTurn` and `send_user_message` messages,
+2. The request parity of extension steers and follow-ups with the
+   ordinary session (DE44zg limit 4).
+3. Steer, follow-up, `triggerTurn` and `send_user_message` messages,
    `ctx.send_message` (DE44zg) and the RPC surrogate stall (DE44zf limit
    4) are no longer blockers, nor is anything the list after DE44zf names
    in item 2.
