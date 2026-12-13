@@ -6643,6 +6643,7 @@ their named notice.* [Models, sign-in and settings](../durable-tui.md#models-sig
   the startup selection, so a saved default of the key's provider fell
   back to a provider of the environment and that provider's profile got
   the key (now scoped only once the start chose its provider).
+  Round 5 (against round 4's baseline): clean, no findings.
 
 *DE44h blockers after DE44zk:*
 
