@@ -746,6 +746,9 @@ class _Generation:
     # at prepare and when a failed attempt is charged; ``None``: the host's.
     thinking_source: Callable[[], str | None] | None = None
     retry_source: Callable[[], bool | None] | None = None
+    # DE44zh: whether the ordinary route bound its catalog again since this
+    # run started; its boundary then waits for the product, which takes it.
+    catalog_pending: Callable[[], bool] | None = None
 
     async def _images_blocked(
         self,
@@ -842,8 +845,13 @@ class _Generation:
         A recovery resume under a narrowed catalog must not seed a successor
         with the saved tools; its run leaves the inbox for a later boundary.
         A generation without a product catalog keeps none: it consumes the
-        inbox of a run it controls, a child run (DE31c).
+        inbox of a run it controls, a child run (DE31c). Nor while the
+        ordinary route holds a catalog it bound again within the lifetime
+        (DE44zh): the product's boundary takes it for the next run.
         """
+        if self.catalog is not None and self.catalog_pending is not None:
+            if self.catalog_pending():
+                return False
         return self.catalog is None or self.catalog.unchanged
 
     def _source(self, runtime: TaskRuntime) -> AgentSource | None:

@@ -192,6 +192,18 @@ def test_the_line_mode_runs_the_sign_in_forms_as_the_ordinary_one(
     assert offered(first) == offered(second)
 
 
+def test_an_unknown_extension_flag_starts_no_server(root, monkeypatch):
+    """An unknown extension flag refuses (status 2) before the MCP server
+    starts, as the ordinary startup refuses it (review round 1: the
+    rebinding's split must keep that order)."""
+    monkeypatch.setenv(ENV, "1")
+    use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "--no-session", "--nope", "x")
+    assert code == 2 and "nope" in streams.stderr
+    assert not (root / "srv-record.jsonl").exists()
+    assert requests(root) == []
+
+
 # -- the editor: the manager view ---------------------------------------------------
 
 
@@ -523,6 +535,81 @@ def test_rpc_runs_mcp_with_the_ordinary_dialogs(root, monkeypatch, flags):
     assert all(FRESH not in offered(body) for body in bodies[:2])
     assert offered(bodies[2]) == sorted([*offered(bodies[0]), FRESH])
     assert [name for name, _ in server_calls(root)] == ["echo"]
+
+
+@pytest.mark.parametrize("flags", [(), ("--no-session",)], ids=["sqlite", "memory"])
+def test_a_follow_up_queued_meanwhile_takes_the_reconnected_server(
+    root, monkeypatch, flags
+):
+    """A ``follow_up`` queued while a run is held, after ``/mcp reconnect
+    srv`` changed the server, runs at that run's boundary with the
+    restarted server's tools (review round 1: the boundary leaves the queue
+    to the product, which takes the catalog first)."""
+    from test_ordinary_rpc import Ordinary, ask, ends
+    from test_ordinary_rpc import use_wire as use_rpc_wire
+
+    monkeypatch.setenv(ENV, "1")
+    wire = Gated(root)
+    use_rpc_wire(wire, root)
+    argv = ("--mode", "rpc", "--native-provider", "openai", "--native-model", "gpt")
+    rpc = Ordinary(root, *argv, *flags)
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "first"})["success"]
+        assert wire.entered.wait(30)
+        add_tool(root)
+        rpc.send({"id": "r", "type": "prompt", "message": "/mcp reconnect srv"})
+        records = rpc.until(lambda r: r.get("id") == "r")
+        assert records[-1]["data"] == {"disposition": "handled"}
+        queued = ask(rpc, {"id": "f", "type": "follow_up", "message": "later"})
+        assert queued["success"], queued
+        wire.gate.set()
+        rpc.until(ends(2))
+    finally:
+        wire.gate.set()
+        assert rpc.close() == 0
+    bodies = requests(root)
+    # The held run's two requests, then the follow-up's run's one.
+    assert len(bodies) == 3
+    assert all(FRESH not in offered(body) for body in bodies[:2])
+    assert offered(bodies[2]) == sorted([*offered(bodies[0]), FRESH])
+    assert [name for name, _ in server_calls(root)] == ["echo"]
+
+
+def test_a_replayed_prompt_takes_no_catalog(root, monkeypatch):
+    """A resent prompt whose request ID is already admitted replays its
+    admission after ``/mcp reconnect srv`` and a changed prompt file, and
+    writes nothing: the store's header (its start prompt and catalog) stays
+    as the first run left it (review round 1)."""
+    from test_ordinary_rpc import Ordinary, ask, ends
+    from test_ordinary_rpc import use_wire as use_rpc_wire
+
+    monkeypatch.setenv(ENV, "1")
+    use_rpc_wire(CountedWire(root, ()), root)
+    argv = ("--mode", "rpc", "--native-provider", "openai", "--native-model", "gpt")
+    extra = root / "extra.md"
+    extra.write_text("Appended.\n")
+    rpc = Ordinary(root, *argv, "--append-system-prompt", str(extra))
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "first"})["success"]
+        rpc.until(ends(1))
+        add_tool(root)
+        # The prompt file the next start prompt reads.
+        extra.write_text("MARKER-ZH\n")
+        rpc.send({"id": "r", "type": "prompt", "message": "/mcp reconnect srv"})
+        assert rpc.until(lambda r: r.get("id") == "r")[-1]["success"]
+        again = ask(rpc, {"id": "p", "type": "prompt", "message": "first"})
+        assert again["success"], again
+    finally:
+        assert rpc.close() == 0
+    (store,) = stores(root)
+    value = header(store, root)
+    from pipy_harness.native.durable.canonical_codec import decode_canonical
+
+    assert "fresh" not in json.dumps(value)
+    assert "MARKER-ZH" not in repr(decode_canonical(value["template"]))
+    # No template replaced after the first run.
+    assert not value.get("bindings")
+    assert len(requests(root)) == 1
 
 
 def test_rpc_refuses_queuing_mcp(root, monkeypatch):

@@ -980,6 +980,20 @@ class DurableProductSession:
         of a later ``resume()``."""
         return self._resuming() or self._compaction_drives > 0
 
+    async def _replays(self, draft: InputDraft) -> bool:
+        """Whether ``draft``'s request ID is already admitted (of any kind:
+        the admission answers it, or refuses the conflict)."""
+        key = draft.key
+        if key is None:
+            return False
+
+        def known() -> bool:
+            cid = self._header()["conversation"]
+            storage = self._session._owner.storage
+            return storage.submission_by_request(ConversationId(cid), key) is not None
+
+        return await self._read(known)
+
     async def _lookup(self, kind: str, key: str) -> SubmissionRecord | None:
         def lookup() -> SubmissionRecord | None:
             cid = self._header()["conversation"]
@@ -1009,9 +1023,10 @@ class DurableProductSession:
             and draft.when_idle != "reject"
             and not (busy_only or explicit)
         )
-        if pause and not (busy_only or explicit):
+        if pause and not (busy_only or explicit) and not await self._replays(draft):
             # An idle input or continue: the run it starts takes a catalog
-            # the route bound again (DE44zh).
+            # the route bound again (DE44zh); a known request replays its
+            # admission and writes nothing (review round 1).
             await self._take_catalog()
         if starts:
             # Before the refusal mapping: a hook's refusal names its event.
@@ -1459,6 +1474,7 @@ class DurableProductSession:
                 agent=self._agent is not None,
                 thinking_source=lambda: self._configured.get("thinkingLevel"),
                 retry_source=lambda: self._configured.get("autoRetry"),
+                catalog_pending=self._catalog_pending,
             ),
             _captured_tool_definition(replace(self._tool_driver, catalog=catalog)),
             profile._compaction_definition(
@@ -1699,11 +1715,12 @@ class DurableProductSession:
     ) -> DurableRunResult:
         if self._scheduler is not None:
             await self._scheduler.apause()
-        # A run started at the boundary after the last one (queued items)
-        # takes a catalog the route bound again (DE44zh).
-        await self._take_catalog()
         await self._refresh_catalog()
         if boundary and selection is None and await self._read(self._deferred_boundary):
+            # A run started at the boundary after the last one (queued
+            # items) takes a catalog the route bound again (DE44zh); a
+            # resume that starts no run writes nothing.
+            await self._take_catalog()
             await self._commit_deferred_boundary()
         value, root = await self._read(lambda: self._selected(selection))
         # DE29h: a live conversation compaction (also one a reopen finds)
@@ -1853,6 +1870,10 @@ class DurableProductSession:
                         drained = drained | chain
                     else:
                         successor = None
+                if successor is None and drained is None:
+                    # The run left its queue for a catalog the route bound
+                    # again (DE44zh): this boundary takes it.
+                    successor = await self._pending_boundary(root)
                 if successor is not None:
                     # A boundary started the next run in the commit that
                     # ended this one; the same explicit resume executes it.
@@ -1986,6 +2007,25 @@ class DurableProductSession:
             self._rebinds
             or RecoveryCatalog.capture(value, _tool_tree(self._tool)).unchanged
         )
+
+    async def _pending_boundary(self, root: Tree) -> Tree | None:
+        """After a run whose boundary waited for a catalog the route bound
+        again (DE44zh): with the scheduler paused, take it and start the
+        next run from the queue as the boundary would have; that run, or
+        ``None`` when there is none."""
+        scheduler = self._scheduler
+        if scheduler is None or not self._catalog_pending():
+            return None
+        if not await self._read(self._deferred_boundary):
+            return None
+        await scheduler.apause()
+        try:
+            await self._take_catalog()
+            await self._refresh_catalog()
+            await self._commit_deferred_boundary()
+        finally:
+            scheduler.resume()
+        return await self._read(lambda: self._successor(root))
 
     def _successor(self, root: Tree) -> Tree | None:
         latest = self._header().get("latest_generation")
@@ -2984,6 +3024,13 @@ class DurableProductSession:
             # which rebinds at run boundaries (DE44p), also on Memory.
             self._catalog_source, self._rebinds = catalog, True
         return before_run is not None or next_turn is not None or catalog is not None
+
+    def _catalog_pending(self) -> bool:
+        """Whether the ordinary route holds a catalog this session has not
+        taken (DE44zh): a run's boundary then leaves its queue to the
+        product (``Generation.catalog_pending``)."""
+        pending = getattr(self._catalog_source, "pending", None)
+        return bool(pending is not None and pending())
 
     async def _take_catalog(self) -> None:
         """At an idle run boundary, under the control with the scheduler

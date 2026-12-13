@@ -475,21 +475,20 @@ class OrdinaryCatalog:
         catalog, as an open would refuse it."""
 
         def source() -> Callable[[], CatalogChange | None]:
-            taken = [0]
-
-            def take() -> CatalogChange | None:
-                with self._lock:
-                    self._refresh()
-                    if self._version == taken[0]:
-                        return None
-                    taken[0] = self._version
-                    return CatalogChange(
-                        self.tools, self.agent, self.history_agent, compose()
-                    )
-
-            return take
+            return _Follower(self, compose)
 
         return source
+
+    def _pending(self, taken: int) -> bool:
+        """Under the lock: whether a follower that took ``taken`` would
+        get a change or a binding attempt."""
+        return self._version != taken or (
+            self._rebinding is not None
+            and (
+                self._changed
+                or (self._following and self.host.publications != self._bound_at)
+            )
+        )
 
     def _refresh(self) -> None:
         """Under the lock: after a ``/mcp`` form changed a server, the
@@ -521,6 +520,39 @@ class OrdinaryCatalog:
         finally:
             while self._bound_providers:
                 extension_provider.unbind(self._bound_providers.pop())
+
+
+class _Follower:
+    """One product session's source (:meth:`OrdinaryCatalog.follower`):
+    called, the change since it last took one; :meth:`pending`, cheaply,
+    whether there is one to take (a run's boundary then waits for it)."""
+
+    def __init__(self, catalog: OrdinaryCatalog, compose: Callable[[], str]) -> None:
+        self._catalog = catalog
+        self._compose = compose
+        self._taken = 0
+
+    def __call__(self) -> CatalogChange | None:
+        catalog = self._catalog
+        with catalog._lock:
+            catalog._refresh()
+            if catalog._version == self._taken:
+                return None
+            self._taken = catalog._version
+            return CatalogChange(
+                catalog.tools, catalog.agent, catalog.history_agent, self._compose()
+            )
+
+    def pending(self) -> bool:
+        catalog = self._catalog
+        # Asked on the store's line: a binding in progress (the lock held)
+        # counts as pending rather than holding the line up.
+        if not catalog._lock.acquire(blocking=False):
+            return True
+        try:
+            return catalog._pending(self._taken)
+        finally:
+            catalog._lock.release()
 
 
 def mcp_changes_servers(args: str) -> bool:

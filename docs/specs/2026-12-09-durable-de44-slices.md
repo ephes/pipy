@@ -5815,6 +5815,32 @@ sessions (`_mcp` in place of `_MCP`). Worker decisions:
      an extension provider's store hangs at its first run (also on the
      slice's base; print and JSON reopen it, and a real RPC is a process
      per lifetime).
+  7. A run a compaction's drain starts from the queue while a change
+     waits keeps the catalog bound before it (the compaction does not ask
+     the route); the change is taken at the boundary after that run.
+  8. RPC `set_thinking_level` on a model without reasoning stores the
+     level where the ordinary RPC answers `unsupported thinking level`
+     (DE43c5, unchanged); a later model switch clamps it.
+
+*Review.* Round 1 (GPT-6.2 Sol, high, cumulative from the slice's base):
+1 Critical, 4 Warnings, all accepted. (1) A `follow_up` queued during a
+run whose `/mcp reconnect` finished meanwhile started its run with the
+old catalog: the generation's settlement seeded it at once. The
+generation now leaves the queue to the product while the route holds a
+catalog the session has not taken (`Generation.catalog_pending`, read
+on the line without waiting for a binding in progress), and the
+product's follow loop takes the catalog and commits that boundary
+(`_pending_boundary`). (2) A replayed request ID took the catalog and
+stored a changed start prompt without a run; the admission now takes it
+only for a request not yet admitted, and a resume only at a boundary
+that starts a run. (3) A listed case variant (`ext/NEWER` beside
+`ext/newer`) was refused on the switch; it now switches to the row the
+ordinary construction finds, as the ordinary RPC. (4) A switch kept the
+stored thinking level; it is clamped to the new model in the same
+commit, as Pi `setModel`. (5) An unknown extension flag started the MCP
+servers before refusing; the flags are checked before they start, as
+before the split. Each repair has a test that fails on the round-1
+commit.
 
 *DE44h blockers after DE44zh:*
 

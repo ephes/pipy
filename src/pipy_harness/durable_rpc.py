@@ -95,6 +95,7 @@ from pipy_harness.durable_rpc_settings import (
     next_level,
     next_model,
     setting,
+    switched,
 )
 from pipy_harness.durable_sync_api import _LoopOwner
 from pipy_harness.native.agent.content import ImageContent, ProductContent
@@ -1213,7 +1214,7 @@ class DurableRpcServer:
                         self._respond_error(cid, ctype, refusal)
                     return
                 assert found is not None
-                await product.configure(profile=found)
+                await product.configure(**switched(found, before.thinking))
                 after = await product.configuration()
                 data = model(after.provider, after.model)
                 if ctype == "cycle_model":

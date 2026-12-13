@@ -162,8 +162,8 @@ class CatalogModels:
             found = self._ordinary(provider, model)
             if (
                 found is not None
+                and not (provider and model)
                 and found._selection[0].lower() in self._hidden
-                and found._selection[:2] != (provider, model)
             ):
                 # The settings' defaults filled an empty provider or model
                 # with an extension's: the ordinary ``set_model`` compares
@@ -294,6 +294,18 @@ def next_level(spec: NativeModelSpec | None, current: str) -> str | None:
     if spec is None or not spec.reasoning:
         return None
     return next_thinking_level(available_thinking_levels(spec), current)
+
+
+def switched(profile: DurableProviderProfile, thinking: str) -> dict[str, Any]:
+    """The ``configure`` options of a model switch: the profile and, as Pi
+    ``setModel`` re-applies it, the carried ``thinking`` level clamped to
+    the new model when that changes it (DE44zh review round 1)."""
+    from pipy_harness.native.thinking import clamp_thinking_level
+
+    level = clamp_thinking_level(profile._driver.spec, thinking)
+    if level == thinking:
+        return {"profile": profile}
+    return {"profile": profile, "thinking": level}
 
 
 def next_model(

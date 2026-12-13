@@ -3319,6 +3319,9 @@ def test_r3b_call_inventory_is_complete_and_installed_across_package() -> None:
         # (DE44u). Keep the scan exhaustive.
         ("release", "tui_durable.py", ("function:_binding",)),
         ("release", "rpc_durable.py", ("function:_catalog",)),
+        # Unrelated to reload: a durable product's catalog follower releases
+        # the lock it took without waiting (DE44zh). Keep the scan exhaustive.
+        ("release", "ordinary_catalog.py", ("class:_Follower", "function:pending")),
         ("drain", hooks, sequencer),
         # Unrelated to reload: durable recovery validates its immutable catalog
         # before constructing the next saved request. Keep the scan exhaustive.

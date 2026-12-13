@@ -443,7 +443,13 @@ SWITCHES = (
 
 
 def _commands() -> list[dict]:
-    commands: list[dict] = [{"id": "a", "type": "get_available_models"}]
+    commands: list[dict] = [
+        {"id": "a", "type": "get_available_models"},
+        # A carried level the switches clamp (review round 1); the ordinary
+        # refuses it on the non-reasoning ``ext/m``, the durable route
+        # stores it (DE43c5), so only what follows is compared.
+        {"id": "t", "type": "set_thinking_level", "level": "high"},
+    ]
     for index, (provider, model) in enumerate(SWITCHES):
         commands.append(
             {
@@ -467,7 +473,11 @@ def _answers(records: list[dict]) -> dict[str, object]:
         key = record["id"]
         if key == "g":
             model = record["data"]["model"]
-            found[key] = (model["provider"], model["id"])
+            found[key] = (
+                model["provider"],
+                model["id"],
+                record["data"]["thinkingLevel"],
+            )
         else:
             found[key] = (
                 record.get("data") if record["success"] else ("error", record["error"])
@@ -509,11 +519,15 @@ def test_rpc_switches_to_extension_models_as_the_ordinary_rpc(root, monkeypatch,
     finds its row and its factory builds a tool-capable port; a port without
     tools, a capability that faults and a factory that fails are left out
     and ``set_model`` to them answers ``unknown provider/model``, as does a
-    spelling no listed selection has. The switched model answers the next
+    spelling no listed selection has; a listed case variant switches to the
+    row the ordinary construction finds; the carried thinking level is
+    clamped to the new model. The switched model answers the next
     prompt."""
     from test_ordinary_rpc import ask, ends
 
-    _models(root, models=("m", "newer", "ext/new"))
+    # ``NEWER`` is a case variant the ordinary switch resolves to ``newer``
+    # (review round 1).
+    _models(root, models=("m", "newer", "NEWER", "ext/new"))
     (root / "PIPY_CONFIG_HOME" / "extensions" / "limited.py").write_text(LIMITED)
     settings = root / "PIPY_CONFIG_HOME" / "settings.json"
     stored = json.loads(settings.read_text()) if settings.exists() else {}
@@ -531,7 +545,9 @@ def test_rpc_switches_to_extension_models_as_the_ordinary_rpc(root, monkeypatch,
         records = []
         for command in _commands():
             records.append(ask(rpc, command))
-        assert _answers(records) == expected
+        answers = _answers(records)
+        del answers["t"], expected["t"]
+        assert answers == expected
         assert ask(
             rpc, {"id": "s", "type": "set_model", "provider": "ext", "modelId": "newer"}
         )["success"]

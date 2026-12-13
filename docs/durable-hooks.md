@@ -549,8 +549,11 @@ publishes now, with the selection and refusals of the open
 (`OrdinaryCatalog.rebind`); the product session takes it at the next idle
 run boundary, as an open with that catalog would (DE44p: the tools, the
 agent, the start's system prompt, the header's catalog rebound by the
-admission). A run in progress keeps the catalog it started with. After a
-changing form the route also follows every later publication of the
+admission). A run in progress keeps the catalog it started with; a
+follow-up or steer queued behind it starts its run with the new one (the
+run's boundary leaves the queue to the product, which takes the catalog
+first). A resent request ID that replays its admission writes nothing.
+After a changing form the route also follows every later publication of the
 manager's tools (a reconnect the manager view left running ends after the
 view closed). A rebinding the open's refusals refuse (say a reconnected
 server now lists a tool whose name another tool owns) keeps the bound

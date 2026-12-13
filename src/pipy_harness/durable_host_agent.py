@@ -297,6 +297,9 @@ def open_host_agent(
     try:
         runtime = _activate(workspace, settings, stream, resources, reserved, preloaded)
         host._runtime = runtime
+        # An unknown extension flag refuses before any server starts, as
+        # the ordinary startup refuses it (review round 1).
+        _flags(runtime, resources)
         host._mcp_on = _mcp_enabled(settings, resources, mcp)
         if host._mcp_on:
             host._manager = _mcp(

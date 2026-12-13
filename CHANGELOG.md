@@ -204,7 +204,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   it (its provider available, the ordinary construction building a
   tool-capable port from the extension's factory). On that route a row
   whose port is not tool-capable, such as the `fake` bootstrap model, is
-  no longer cycled to.
+  no longer cycled to. A model switch clamps the carried thinking level
+  to the new model, as the ordinary RPC does.
 - `before_provider_request` and `before_provider_headers` hooks on the
   ordinary durable routes (DE44ze): under `PIPY_DURABLE_DEFAULT=1` print,
   JSON, RPC, the SDK, the terminal and line mode run the request hooks
