@@ -649,12 +649,18 @@ raise AssertionError('required kill barrier absent')
 """
 
 
-def test_a_kill_inside_an_oversized_presented_strict_tool_recovers(root, monkeypatch):
+@pytest.mark.parametrize("after", ["kept", "nothing_to_load"])
+def test_a_kill_inside_an_oversized_presented_strict_tool_recovers(
+    root, monkeypatch, after
+):
     """Presented per round, the built-in ``read`` (strict) redescribed past
     the cap after a load is declared as a foreign copy while its intent
     keeps ``strict``: killed after the intent, before a receipt, JSON
     recovers the call (review round 1: the receiptless recovery refused
-    the pair)."""
+    the pair). With nothing left to load the live catalog no longer
+    presents per round: the presented call is a changed declaration, which
+    holds the run as any such change does (DE44zj limit; review round 3:
+    the session was unavailable)."""
     searching(root)
     (root / "PIPY_CONFIG_HOME" / "extensions" / "presenter.py").write_text(
         (root / "PIPY_CONFIG_HOME" / "extensions" / "presenter.py")
@@ -666,9 +672,18 @@ def test_a_kill_inside_an_oversized_presented_strict_tool_recovers(root, monkeyp
         child.wait_stdout_eof()
     (store,) = stores(root)
     assert len(bodies(root)) == 2 and described(root)[1]["read"] == "R" * 5000
+    if after == "nothing_to_load":
+        module = root / "PIPY_CONFIG_HOME" / "extensions" / "presenter.py"
+        module.write_text(
+            module.read_text().replace("exposure='deferred'", "exposure='hidden'")
+        )
     monkeypatch.setenv(ENV, "1")
     use_rounds(root, monkeypatch, ())
     code, streams = run(monkeypatch, root, "--mode", "json", "-c", "--no-mcp", "after")
+    if after == "nothing_to_load":
+        assert code == 1 and "durable run is held" in streams.stderr
+        assert len(bodies(root)) == 2 and stores(root) == [store]
+        return
     assert code == 0, streams.stderr
     # ``read`` is not replay-safe: its uncertain call ends interrupted.
     sent = [m for m in bodies(root)[2]["messages"] if m["role"] == "tool"]
@@ -768,15 +783,29 @@ raise AssertionError('required kill barrier absent')
 """
 
 
+@pytest.mark.parametrize("presenter", ["new", "gained"])
 def test_a_run_killed_before_a_presenter_was_installed_keeps_its_tools(
-    root, monkeypatch
+    root, monkeypatch, presenter
 ):
     """Killed after ``read`` in a run without a presenter; a per-round
     presenter (and a tool to load) installed before the recovery widens
-    the catalog: the recovered run is still offered its unchanged tools as
-    saved and its ``ls`` runs (review round 2: the ``presented`` rows
-    counted as changed and every tool left the next request)."""
+    the catalog. ``new``: the presenter is not in the run's catalog, so it
+    does not present the run, which is offered its unchanged tools as saved
+    and whose ``ls`` runs (review round 2: the ``presented`` rows counted as
+    changed and every tool left the next request). ``gained``: the run's
+    own ``present`` gains ``prepare_loadout`` (the same declaration) and
+    redescribes ``ls``: the recovered request declares that and the round
+    closes (review round 3: the saved exact row refused it)."""
     (root / "work" / "note.txt").write_text(NOTE)
+    shown = LOADING.replace(
+        "descriptions = {'present': 'Saw ' + ','.join(names)}",
+        "descriptions = {'present': 'Saw ' + ','.join(names), 'ls': 'Ls, shown'}",
+    )
+    assert "'Ls, shown'" in shown
+    if presenter == "gained":
+        plain = shown.replace(", prepare_loadout=present))", "))")
+        assert plain != shown
+        _module(root, "presenter", plain)
     (root / "PIPY_CONFIG_HOME" / "settings.json").write_text(
         json.dumps({"defaultTools": DEFAULT_TOOLS})
     )
@@ -785,13 +814,21 @@ def test_a_run_killed_before_a_presenter_was_installed_keeps_its_tools(
         child.wait_stdout_eof()
     (store,) = stores(root)
     before = described(root)
-    assert len(before) == 1 and "read" in before[0] and "present" not in before[0]
-    _module(root, "presenter", LOADING)
+    assert len(before) == 1 and "read" in before[0]
+    assert ("present" in before[0]) is (presenter == "gained")
+    _module(root, "presenter", shown)
     monkeypatch.setenv(ENV, "1")
     use_rounds(root, monkeypatch, (("read", {"path": "note.txt"}), ("ls", {})))
     code, streams = run(monkeypatch, root, "--mode", "json", "-c", "--no-mcp", "after")
     assert code == 0, streams.stderr
     recovered = described(root)[1]
+    if presenter == "gained":
+        assert recovered.pop("ls") == "Ls, shown"
+        assert recovered.pop("present").startswith("Saw ")
+        # Before the load the presenter hides ``greet``, as it does in the
+        # ordinary loop.
+        assert "greet" not in recovered
+        before[0].pop("ls"), before[0].pop("present"), before[0].pop("greet")
     assert recovered == before[0]
     sent = [m for m in bodies(root)[2]["messages"] if m["role"] == "tool"]
     assert len(sent) == 2 and "note.txt" in sent[1]["content"]

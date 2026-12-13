@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal, cast
 
@@ -47,6 +48,7 @@ def classify(
     current: Tree,
     raw_receipt: object,
     raw_progress: object,
+    saved: Tree | None = None,
 ) -> Recovery:
     """Graph ownership is proved by the caller on its existing Session line.
 
@@ -99,7 +101,11 @@ def classify(
         or final["workspace"] != str(snapshot.request.cwd)
         or current["family"] != "model_tool"
         or current["workspace"] != final["workspace"]
-        or not same_mode(final["definition"]["schema_mode"], offered, registration)
+        # The run's ``saved`` support row (its requests were presented) or
+        # the live one (DE44zj); replay is decided by the live one alone.
+        or not same_mode(
+            final["definition"]["schema_mode"], offered, saved, registration
+        )
         or OwnedJson(final["definition"]["schema"])
         != OwnedJson(
             _schema_lists(decode_canonical(encode_canonical(offered.input_schema)))
@@ -127,8 +133,14 @@ def classify(
     return Recovery("replay" if replay else "interrupted", None, retained, restarts)
 
 
-def committed(storage: Any, row: Tree, current: Tree) -> Recovery:
-    """Read-only counterpart of TaskTx.model_tool_call; no document seeding."""
+def committed(
+    storage: Any,
+    row: Tree,
+    current: Tree,
+    saved_row: Callable[[str], Tree | None] | None = None,
+) -> Recovery:
+    """Read-only counterpart of TaskTx.model_tool_call; no document seeding.
+    ``saved_row``: the run's saved support row of a tool, by name (DE44zj)."""
     from .inspection_read import (
         conversations,
         peek_document,
@@ -195,6 +207,7 @@ def committed(storage: Any, row: Tree, current: Tree) -> Recovery:
         current,
         raw_saved,
         {} if retained is None else retained["value"],
+        None if saved_row is None else saved_row(selected.tool_name),
     )
 
 

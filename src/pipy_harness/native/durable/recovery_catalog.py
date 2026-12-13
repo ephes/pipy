@@ -123,6 +123,11 @@ class RecoveryCatalog:
             refuse()
         return cast(Tree, self.identity.thaw())
 
+    def row(self, name: str) -> Tree | None:
+        """The saved catalog's support row of the tool ``name``."""
+        saved = cast(Tree, self.identity.thaw())["tools"]["tools"]
+        return cast(Tree | None, saved.get(name))
+
     def validate_intent(self, final: Tree, name: str) -> None:
         saved = cast(Tree, self.identity.thaw())["tools"]
         registered = saved["tools"].get(name)
@@ -148,7 +153,9 @@ class RecoveryCatalog:
             if (
                 offered.name in seen
                 or original is None
-                or not declares_alike(offered, original)
+                or not declares_alike(
+                    offered, original, current["tools"].get(offered.name)
+                )
             ):
                 refuse()
             seen.add(offered.name)

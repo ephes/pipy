@@ -1033,8 +1033,12 @@ class _Selector:
             if name not in self.declared:
                 continue
             own = registration.port.definition
-            description = (self._descriptions if presented is None else presented).get(
-                name
+            # Presented per round, each is bound with its own declaration
+            # (the generation presents each round, DE44zj).
+            description = (
+                None
+                if per_round
+                else (self._descriptions if presented is None else presented).get(name)
             )
             if (
                 per_round

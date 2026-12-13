@@ -62,14 +62,19 @@ def oversized(offered: ToolDefinition) -> bool:
     )
 
 
-def same_mode(intended: object, offered: ToolDefinition, row: Tree | None) -> bool:
+def _presented(*rows: Tree | None) -> bool:
+    """Whether a support row among ``rows`` was bound ``presented``: the
+    run's saved row (its requests were presented) or the live one (the
+    generation presents the run's next requests, DE44zj)."""
+    return any(row is not None and row.get("presented") is True for row in rows)
+
+
+def same_mode(intended: object, offered: ToolDefinition, *rows: Tree | None) -> bool:
     """Whether a call's intent (its registered schema mode ``intended``)
     matches the ``offered`` declaration: the same mode, or the foreign copy
-    of a description presented past the cap when the current support
-    ``row`` was bound ``presented`` (DE44zj)."""
-    return intended == offered.schema_mode or (
-        oversized(offered) and row is not None and row.get("presented") is True
-    )
+    of a description presented past the cap when one of ``rows`` was bound
+    ``presented`` (DE44zj)."""
+    return intended == offered.schema_mode or (oversized(offered) and _presented(*rows))
 
 
 def unpresented(offered: ToolDefinition, own: object) -> ToolDefinition:
@@ -90,12 +95,14 @@ def unpresented(offered: ToolDefinition, own: object) -> ToolDefinition:
     return described(offered, own.description, own.schema_mode)
 
 
-def declares_alike(offered: ToolDefinition, row: Tree) -> bool:
+def declares_alike(
+    offered: ToolDefinition, row: Tree, live: Tree | None = None
+) -> bool:
     """``offered`` declares the tool a support ``row`` advertises, a round's
-    presented description aside when the row was bound ``presented``
-    (DE44zj, :func:`unpresented`)."""
+    presented description aside when ``row`` or the ``live`` row of the
+    same tool was bound ``presented`` (DE44zj, :func:`unpresented`)."""
     advertised = decode_canonical(row["advertised"])
-    if row.get("presented") is True:
+    if _presented(row, live):
         offered = unpresented(offered, advertised)
     return _model_declaration(offered) == _model_declaration(advertised)
 

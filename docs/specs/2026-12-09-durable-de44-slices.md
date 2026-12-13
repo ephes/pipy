@@ -6248,8 +6248,11 @@ change is within the grant, a schema change is not). Worker decisions:
   of the request, a changed description declared. The request is saved
   before it is sent, so a recovered round sends the saved one and a tool
   call's intent, receipt and replay decision stay those of DE24; nothing
-  else is stored. A tool the start hides is bound callable by the model
-  in this mode (each round's request decides what is offered).
+  else is stored. In this mode every tool is bound with its own
+  declaration, callable by the model (each round's request decides what
+  is offered and how it is described), so the catalog does not change
+  with a presentation and a run bound before a presenter was installed
+  keeps its tools.
 - *A presented description is the same tool.* A registration bound
   presentable (`_RegistryPort.presentable`, every tool of a per-round
   binding, built-ins in the product catalog included) is recorded in the
@@ -6259,10 +6262,13 @@ change is within the grant, a schema change is not). Worker decisions:
   decision (`tool_values.declares_alike`) and the tool task's own gate
   compare the declaration without its description (and accept an
   oversized description's foreign copy, `tool_values.oversized`, also in
-  the receiptless recovery's mode check, `same_mode`); every other row
-  keeps the exact declaration. A run bound before a per-round presenter
-  was installed keeps its unchanged tools (a row that only widens to
-  `presented`, `recovery_catalog._kept`). The grant (`scheduler_tool_admission._within`) compares
+  the receiptless recovery's mode check, `same_mode`, which reads the
+  run's saved row as well); every other row keeps the exact declaration.
+  The run's saved row or the live one being `presented` is enough (the
+  generation presents a recovered run's next requests with the live
+  presenters its catalog offers). A run bound before a per-round
+  presenter was installed keeps its unchanged tools (a row that only
+  widens to `presented`, `recovery_catalog._kept`). The grant (`scheduler_tool_admission._within`) compares
   the callable part (name, schemas, schema mode) for every tool: the
   description grants nothing.
 - *Code mode: the ordinary merge without the `Codemode:` lines.*
@@ -6297,6 +6303,11 @@ change is within the grant, a schema change is not). Worker decisions:
      listed there, as before).
   6. The durable SDK still refuses `tool_search=True` (DE44l); (1) is
      tested on print and JSON (one binding serves every ordinary route).
+  7. A per-round presentation removed between a kill and its recovery
+     while a presented call is uncertain (intent, no receipt) holds the
+     run (`durable run is held`): the inspection reads the live catalog,
+     where the presented declaration is a changed one, as for any changed
+     declaration (DE44p).
 
 *Review.* Round 1 (GPT-6.2 Sol, high, from the slice's base): 4
 Critical, 1 Warning, all accepted. (1) The product catalog built its
@@ -6324,6 +6335,17 @@ recovered run lost its unchanged tools; a row that only widens to
 a narrowing is a change. (3) The receiptless recovery accepted the
 oversized foreign copy without the row's `presented`; it now requires it
 (`tool_values.same_mode`). Regression tests fail on the round-2 commit.
+Round 3 (repair delta): 2 Critical, accepted. (1) The recovery's mode
+check read only the live row, so removing the presenter made the session
+unavailable; it reads the run's saved row too (`RecoveryCatalog.row`,
+the execution and the product preflight), and replay is decided by the
+live row; the inspection still holds such a run (limit 7). (2) A tool of
+an older run that gained `prepare_loadout` presents that run's next
+requests, which the saved exact row refused; a presented live row is
+enough. Doing so showed that per-round bindings baked the start
+presentation into the catalog, so a run bound before the presenter lost
+a redescribed tool; per-round bindings now bind each tool's own
+declaration. Regression tests fail on the round-3 commit.
 
 *DE44h blockers after DE44zj:*
 

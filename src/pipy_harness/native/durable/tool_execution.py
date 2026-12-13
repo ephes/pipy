@@ -922,6 +922,9 @@ class _Tool:
                     support,
                     raw_saved,
                     retained,
+                    None
+                    if self.catalog is None or nested
+                    else self.catalog.row(model.call.tool_name),
                 )
             except (ValueError, TypeError, KeyError, IndexError):
                 # Invalid receipt/progress is a hold, never permission to

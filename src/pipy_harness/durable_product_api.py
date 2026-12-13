@@ -1671,7 +1671,7 @@ class DurableProductSession:
                 self._rebinds and frame["phase"] == "call"
             )
             if not (limited and frame["phase"] == "call"):
-                decision = committed(storage, row, _tool_tree(self._tool))
+                decision = committed(storage, row, _tool_tree(self._tool), catalog.row)
                 if decision.disposition == "replay" and not limited:
                     raise DurableProductError("incompatible")
             if frame["phase"] == "execute":

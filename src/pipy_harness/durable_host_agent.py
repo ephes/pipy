@@ -859,16 +859,20 @@ def _present(
     description it gives, and a ``hidden`` one callable by tools only (one
     the model alone may call is then unreachable, as in the ordinary
     session, and not bound). Presented per round (``rounds``, DE44zj), each
-    is bound so a request may declare it with its round's description."""
+    is bound with its own declaration, so a request may declare it with its
+    round's description (the generation presents each round) and a run
+    bound before the presenter keeps its tools."""
     from pipy_harness.native.durable.tool_adapters import presented_tool
 
     found = []
     for tool in tools:
         description = presented.descriptions.get(tool.name)
-        if description is not None and description != tool.definition.description:
-            tool = presented_tool(tool, description, presentable=rounds)
-        elif rounds and tool.registration is not None:
-            tool = presented_tool(tool, tool.definition.description, presentable=True)
+        if rounds and tool.registration is not None:
+            source = getattr(tool.registration.port, "source_definition", None)
+            own = (tool.definition if source is None else source).description
+            tool = presented_tool(tool, own, presentable=True)
+        elif description is not None and description != tool.definition.description:
+            tool = presented_tool(tool, description)
         if tool.name in hidden:
             # A tool only the model may call is unreachable once hidden.
             if tool.callers is not None and "tools" not in tool.callers:
