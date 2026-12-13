@@ -234,7 +234,7 @@
   {"id": "P38", "slice": "DE45d", "evidence": []},
   {"id": "P39", "slice": "DE45d", "evidence": ["test_codemode_model_calls", "test_codemode_models_comparison", "test_de38b5_model_children", "test_de38b6_model_recovery", "test_durable_codemode_models"]},
   {"id": "P40", "slice": "DE45d", "evidence": ["test_reporting_comparison"]},
-  {"id": "P41", "slice": "DE45e", "evidence": ["test_cross_mode_process"]},
+  {"id": "P41", "slice": "DE45e", "evidence": ["test_adoption_rehearsal", "test_cross_mode_process", "test_default_entry_point_audit"]},
   {"id": "P42", "slice": "DE45e", "evidence": ["test_durable_viewer_modes", "test_legacy_activation", "test_legacy_reverse_export"]},
   {"id": "P43", "slice": "DE45g", "evidence": ["test_pi_comparison_coverage"]}
  ],
