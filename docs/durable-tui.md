@@ -391,9 +391,10 @@ ordinary line-mode notice. Unlike it, answers appear when they commit
 is no startup header and no footer row (working directory, context
 usage, model), `/export`, `/reload`, the other built-ins the line REPL
 has besides `/model`, `/login`, `/logout` and `/settings`
-([DE44zk](#models-sign-in-and-settings-de44zk)) and `!` lines
-([DE44zl](#shell-lines-de44zl)) show the durable session's notice, and `/compact` on a
-store without input is refused (`no_input`). The comparison is recorded in
+([DE44zk](#models-sign-in-and-settings-de44zk)) show the durable
+session's notice, `!` and `!!` lines run and are recorded
+([DE44zl](#shell-lines-de44zl)), and `/compact` on a store without input
+is refused (`no_input`). The comparison is recorded in
 the [DE44w work order](specs/2026-12-09-durable-de44-slices.md).
 
 ### Models, sign-in and settings (DE44zk)
@@ -478,8 +479,11 @@ pipy "!ls"           # a positional ! line runs as the first typed line
   command may have had its effects); once stored it is shown and sent
   exactly once.
 - Before a session without a model has its store (DE44zk) a shell line
-  answers that nothing is stored yet and does not run. `pipy durable
-  tui` keeps its notice for shell lines.
+  answers that nothing is stored yet and does not run; on a migrated
+  store whose imported history cannot be seeded it shows the read-only
+  notice and does not run. A command that could not start shows the
+  ordinary error and stores nothing. `pipy durable tui` keeps its notice
+  for shell lines.
 
 The decisions, differences and limits are in the
 [DE44zl work order](specs/2026-12-09-durable-de44-slices.md).

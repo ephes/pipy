@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import contextvars
+import copy
 import functools
 import inspect
 import os
@@ -954,7 +955,8 @@ class DurableProductSession:
         is the user message every later request carries) or a ``!!`` line's
         display-only ``bashExecution`` draft (``local_shell_record``). As
         Pi's ``recordBashResult`` outside streaming it is appended between
-        runs: ``busy`` while a run or other work is live, nothing written.
+        runs: ``busy`` while a run, a resume or a compaction is live (also
+        one not driven yet), nothing written.
         A migrated store's first write is its seed (DE41), so an unseeded
         one is seeded in the same commit."""
         self._check("durable_commit")
@@ -967,8 +969,10 @@ class DurableProductSession:
             storage = self._session._owner.storage
             latest = value.get("latest_generation")
             if (
-                latest is not None and run_membership(storage, cid, latest)["active"]
-            ) or other_live_work(storage, cid):
+                (latest is not None and run_membership(storage, cid, latest)["active"])
+                or other_live_work(storage, cid)
+                or live_compactions(storage, cid)
+            ):
                 raise DurableProductError("busy")
             await tx.conversation(cid)
             if _unseeded(value):
@@ -981,6 +985,9 @@ class DurableProductSession:
                 raise DurableProductError("busy")
             return await self._paused_commit(append)
 
+        # At the call too: a resume holds the control for its whole run.
+        if self._executing():
+            raise DurableProductError("busy")
         return await self._owned(commit)
 
     async def _seed_import(self, tx: AsyncTx, storage: Storage, value: Tree) -> None:
@@ -4438,7 +4445,9 @@ def _shell_draft(entry: Tree) -> Tree:
     )
 
     try:
-        draft: Tree = dict(entry)
+        # The caller's nested values stay theirs: the checked snapshot is
+        # the one committed.
+        draft: Tree = copy.deepcopy(dict(entry))
         if draft.get("kind") == BASH_EXECUTION_KIND:
             shown = bash_execution_fields(BASH_EXECUTION_KIND, draft.get("data"))
             if set(draft) != {"kind", "data"} or shown is None:

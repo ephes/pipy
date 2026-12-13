@@ -6941,8 +6941,9 @@ derivation, `generation*.py` and the compaction are unchanged.
   `excludeFromContext`; here the kind says it), now with the optional
   `fullOutputPath`.
 - *Placement: between runs, committed before shown.* `record_shell` is
-  idle only (`busy` while a run, a resume or a compaction is live, nothing
-  written), as Pi's `recordBashResult` appends outside streaming and
+  idle only (`busy` while a run, a resume or a compaction is live, also a
+  conversation compaction not driven yet, nothing written; checked at the
+  call and in the commit), as Pi's `recordBashResult` appends outside streaming and
   defers the record until the run ends. A line typed while a run executes
   already runs after it (DE44s), so the command, too, runs then. The
   record may precede the first input (the first-input structure check
@@ -6993,7 +6994,12 @@ derivation, `generation*.py` and the compaction are unchanged.
   file). In the editor Escape or Ctrl+C kills the process group (no
   deadline); in line mode Ctrl+C does, under the ordinary no-terminal
   deadline (600 s, recorded as cancelled). A command that did not start
-  shows the ordinary error rows and records nothing. A positional `!` line
+  (also one whose process creation raised, such as a hook's command with a
+  NUL) shows the ordinary error rows and records nothing; only a real
+  cancellation records `(cancelled)`. On a migrated store whose imported
+  history cannot be seeded (known at the open) the line shows the
+  read-only notice and runs nothing. The record committed is the draft as
+  checked (a copy). A positional `!` line
   runs as the first typed line (it refused `commands` before any write).
 - *SIGKILL (decided).* The record commits in one transaction, so a reopen
   shows and sends it either once or not at all. Killed while the command
@@ -7062,7 +7068,15 @@ derivation, `generation*.py` and the compaction are unchanged.
   `test_ordinary_line.py::test_line_commands`,
   `test_ordinary_tui.py::test_unbound_options_refuse_by_name_before_any_file`
   (no positional `!` refusal).
-- *Review record.* (below)
+- *Review record.* Round 1 (Codex `gpt-6.2-sol` high, baseline the
+  slice's base): 3 Critical, 4 Warning, all accepted and fixed with
+  regression tests (`test_ordinary_shell_lines.py`, review round 1): the
+  draft committed as checked (a deep copy); no command on a store whose
+  imported history cannot be seeded; a worker error is a command that did
+  not start, not a cancellation; `busy` at the call during a resume and
+  in the commit during an undriven compaction; `get_session_stats` counts
+  a `!` record as a user message; the line-mode overview and the RPC
+  `get_messages` row.
 
 *DE44h blockers after DE44zL:*
 

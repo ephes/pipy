@@ -68,6 +68,13 @@ def run_shell_line(session: DurableTerminalSession, text: str) -> None:
     if session._view_refused():
         session.notice(session._read_only_reason)
         return
+    product = session._product
+    if product is not None and product.imported_refusal is not None:
+        from pipy_harness.durable_tui import MIGRATED_READ_ONLY
+
+        # Known at the open: the record could not commit, so nothing runs.
+        session.notice(MIGRATED_READ_ONLY.format(reason=product.imported_refusal))
+        return
     line = text.strip()
     exclude = line.startswith("!!")
     command = (line[2:] if exclude else line[1:]).strip()
@@ -156,6 +163,7 @@ def _execute(
     the cancel key (``repl/local_shell._execute_local_shell``)."""
     cancel, done = threading.Event(), threading.Event()
     holder: list[LocalShellResult] = []
+    failed: list[BaseException] = []
 
     def worker() -> None:
         try:
@@ -168,6 +176,8 @@ def _execute(
                     timeout=surface.deadline,
                 )
             )
+        except Exception as error:  # noqa: BLE001 - shown as not started
+            failed.append(error)
         finally:
             done.set()
 
@@ -180,6 +190,16 @@ def _execute(
     thread.join(timeout=CANCEL_JOIN_TIMEOUT_SECONDS)
     if holder:
         return holder[0]
+    if failed:
+        # Not a cancellation: no record (its effects are unknown).
+        return LocalShellResult(
+            output=f"bash: the command failed ({type(failed[0]).__name__})",
+            exit_code=None,
+            truncated=False,
+            timed_out=False,
+            cancelled=False,
+            started=False,
+        )
     return LocalShellResult(
         output="",
         exit_code=None,

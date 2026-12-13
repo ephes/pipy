@@ -1518,6 +1518,9 @@ def session_stats(
             tool_calls += len(value.tool_calls)
         elif isinstance(value, AgentToolResultMessage):
             tool_results += 1
+    # A terminal ``!`` line (DE44zl) is the user message ``get_messages``
+    # lists; a ``!!`` line or an RPC ``bash`` is no message of the model's.
+    user += sum(display.kind == SHELL_LINE_KIND for display in snapshot.displays)
     tokens = {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}
     cost = 0.0
     ledger = None if snapshot.usage is None else snapshot.usage.thaw()

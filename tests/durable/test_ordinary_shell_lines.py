@@ -513,3 +513,136 @@ def test_a_compaction_may_cut_at_a_shell_line(
         for message in part
     )
     assert select_cut(view, kept) == shell
+
+
+# -- review round 1 -------------------------------------------------------------------
+
+
+def test_the_record_is_the_draft_as_checked(tmp_path, wire):
+    """The caller's draft changed while the commit waits for the product
+    control: the checked snapshot is committed, never the change."""
+    from test_ordinary_headless import profile
+
+    path = tmp_path / "s.sqlite"
+
+    async def exercise():
+        async with await sdk.create_durable_product_session(
+            path, workspace=tmp_path, profile=profile(tmp_path, wire), tools={}
+        ) as product:
+            draft = shell_line_entry(_record())
+            async with product._control:
+                waiting = asyncio.create_task(product.record_shell(draft))
+                await asyncio.sleep(0.05)
+                draft["data"]["output"] = "changed"
+            await waiting
+
+    asyncio.run(asyncio.wait_for(exercise(), 20))
+    (shown,) = displays(path, tmp_path)
+    assert shown.data.thaw()["output"] == "x"
+
+
+def test_an_unseedable_migration_runs_no_shell_line(tmp_path):
+    """The product knows at the open that the store takes no input: the
+    line shows the read-only notice and the command does not run."""
+    from types import SimpleNamespace
+
+    from pipy_harness.durable_tui_shell import run_shell_line
+
+    notices: list[str] = []
+
+    class Session:
+        _product = SimpleNamespace(imported_refusal="no seed")
+        _binding = SimpleNamespace(hooks=None)
+        _workspace = tmp_path
+
+        def _not_started(self):
+            return False
+
+        def _view_refused(self):
+            return False
+
+        def notice(self, text):
+            notices.append(text)
+
+        def _editor(self):
+            return False
+
+    run_shell_line(Session(), "!touch ran.txt")  # type: ignore[arg-type]
+    assert not (tmp_path / "ran.txt").exists()
+    assert notices == [durable_tui.MIGRATED_READ_ONLY.format(reason="no seed")]
+
+
+def test_a_command_that_cannot_start_is_not_a_cancellation(tmp_path):
+    """Process creation raising (a ``user_bash`` hook's command with a NUL;
+    a typed NUL is an editor hotkey) is a command that did not start: the
+    ordinary error rows and no record, never a cancelled one."""
+    from pipy_harness.durable_tui_shell import _execute
+
+    class Surface:
+        cwd = tmp_path
+        deadline = None
+
+        def wait(self, done, cancel):
+            done.wait(10)
+
+    result = _execute("echo a\x00b", lambda _chunk: None, Surface())  # type: ignore[arg-type]
+    assert not result.started and not result.cancelled
+    assert result.output.startswith("bash: ")
+
+
+def test_record_shell_is_busy_during_a_resume_and_a_live_compaction(tmp_path):
+    """``busy`` at the call while a resume executes (it does not wait for
+    the run), and inside the commit while a conversation compaction is
+    live but not driven; nothing written either time."""
+    from test_compaction_product import SETTINGS, admit, both, create, turns
+    from test_inbox_boundaries import Script
+
+    path = tmp_path / "session.sqlite"
+
+    async def exercise():
+        run = Script(hold_at=3)
+        wire = both(run)
+        async with await create(path, wire) as p:
+            await turns(p, "1", "2", "3")
+            run.gate.clear()
+            await p.submit("busy")
+            running = asyncio.create_task(p.resume())
+            try:
+                assert await asyncio.to_thread(run.reached.wait, 10)
+                with pytest.raises(sdk.DurableProductError, match="busy"):
+                    await asyncio.wait_for(
+                        p.record_shell(shell_line_entry(_record())), 5
+                    )
+            finally:
+                run.gate.set()
+            assert (await running).inspection.outcome == "completed"
+            await asyncio.to_thread(
+                admit,
+                p._session,
+                p._profile._compaction_definition(SETTINGS),
+                p._conversation_id,
+            )
+            with pytest.raises(sdk.DurableProductError, match="busy"):
+                await p.record_shell(shell_line_entry(_record()))
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+    assert displays(path, tmp_path) == []
+
+
+def test_rpc_stats_count_a_shell_line_as_a_user_message(
+    tmp_path, workspace, monkeypatch, wire, keyed
+):
+    """``get_session_stats`` counts what ``get_messages`` lists: a ``!``
+    record is a user message, a ``!!`` record none."""
+    from pipy_harness.durable_rpc import session_stats
+
+    code, _out, err = run_lines(
+        monkeypatch, workspace, "!echo one\n!!echo two\nprompt A\n", *NAMED
+    )
+    assert code == 0, err
+    (store,) = stores(tmp_path)
+    with sdk.open_durable_sync_session(store, workspace=workspace) as session:
+        stats = session_stats(session.completed(), store)
+    assert stats["userMessages"] == 2
+    assert stats["assistantMessages"] == 1
+    assert stats["totalMessages"] == 4
