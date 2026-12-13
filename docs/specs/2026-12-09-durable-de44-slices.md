@@ -6941,9 +6941,9 @@ derivation, `generation*.py` and the compaction are unchanged.
   `excludeFromContext`; here the kind says it), now with the optional
   `fullOutputPath`.
 - *Placement: between runs, committed before shown.* `record_shell` is
-  idle only (`busy` while a run, a resume or a compaction is live, also a
-  conversation compaction not driven yet, nothing written; checked at the
-  call and in the commit), as Pi's `recordBashResult` appends outside streaming and
+  idle only (`busy` while a run, a resume or a compaction is live, from a
+  `compact()` call to its result and also a conversation compaction not
+  driven yet, nothing written; checked at the call and in the commit), as Pi's `recordBashResult` appends outside streaming and
   defers the record until the run ends. A line typed while a run executes
   already runs after it (DE44s), so the command, too, runs then. The
   record may precede the first input (the first-input structure check
@@ -7080,9 +7080,14 @@ derivation, `generation*.py` and the compaction are unchanged.
   Warning, both accepted and fixed with regression tests (review round
   2): a record's model is compared as JSON text (Python equality took a
   codec version `1.0` or `True` for `1`, which the decoder refuses at the
-  next run), and a compaction drive counts as executing from its catalog
-  rebind on, so `record_shell` answers `busy` instead of writing after
-  the summary.
+  next run), and `record_shell` answers `busy` during a compaction's
+  catalog rebind instead of writing after the summary. Round 3: 2
+  Warning, both accepted and fixed with regression tests (review round
+  3): `busy` at the call from a compaction's call to its result (the
+  product's `_compaction_work`, which also covers round 2's rebind, so
+  the drive counter is unchanged again), and a stored model nested past
+  the recursion limit is a malformed record (`ValueError`, not
+  `RecursionError` on Python 3.11).
 
 *DE44h blockers after DE44zL:*
 

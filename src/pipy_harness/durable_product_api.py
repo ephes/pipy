@@ -985,8 +985,9 @@ class DurableProductSession:
                 raise DurableProductError("busy")
             return await self._paused_commit(append)
 
-        # At the call too: a resume holds the control for its whole run.
-        if self._executing():
+        # At the call too: a resume, and a compaction from its call to its
+        # result, hold the control for their whole work.
+        if self._executing() or self._compaction_work:
             raise DurableProductError("busy")
         return await self._owned(commit)
 
@@ -2711,11 +2712,9 @@ class DurableProductSession:
         control). No deferred boundary is committed first: a summary that
         drains kept items starts their run itself (DE29c), so on the ordinary
         binding the catalog is rebound first (DE44p)."""
-        # Executing from the rebind on: the compaction is committed and
-        # holds the control (a call meanwhile answers ``busy``).
+        await self._rebind_before_compaction()
         self._compaction_drives += 1
         try:
-            await self._rebind_before_compaction()
             await self._run_to_rest(None, (task_id,), boundary=False)
         finally:
             self._compaction_drives -= 1

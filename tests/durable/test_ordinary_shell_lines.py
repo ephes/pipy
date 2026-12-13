@@ -706,3 +706,55 @@ def test_record_shell_is_busy_while_a_compaction_rebinds(tmp_path):
 
     asyncio.run(asyncio.wait_for(exercise(), 60))
     assert displays(path, tmp_path) == []
+
+
+# -- review round 3 -------------------------------------------------------------------
+
+
+def test_record_shell_is_busy_from_a_compactions_admission_on(tmp_path):
+    """Between the compaction's admission commit and its drive the record
+    is ``busy`` at the call; it does not queue and write after the
+    summary."""
+    from test_compaction_product import both, create, turns
+
+    path = tmp_path / "session.sqlite"
+
+    async def exercise():
+        async with await create(path, both()) as p:
+            await turns(p, "1", "2", "3")
+            entered, release = asyncio.Event(), asyncio.Event()
+            original = p._admit_compaction
+
+            async def paused(*args, **kwargs):
+                task = await original(*args, **kwargs)
+                entered.set()
+                await release.wait()
+                return task
+
+            p._admit_compaction = paused
+            compacting = asyncio.create_task(p.compact())
+            try:
+                await asyncio.wait_for(entered.wait(), 10)
+                with pytest.raises(sdk.DurableProductError, match="busy"):
+                    await asyncio.wait_for(
+                        p.record_shell(shell_line_entry(_record())), 5
+                    )
+            finally:
+                release.set()
+            assert (await compacting).status == "completed"
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+    assert displays(path, tmp_path) == []
+
+
+def test_a_deeply_nested_stored_model_is_malformed():
+    """A reader refuses a stored model nested past the recursion limit as
+    any malformed record (``ValueError``), never ``RecursionError``."""
+    from pipy_harness.native.local_shell_record import shell_line_record
+
+    nested: list = []
+    for _ in range(sys.getrecursionlimit() * 2):
+        nested = [nested]
+    tree = {**shell_line_entry(_record()), "model": nested}
+    with pytest.raises(ValueError, match="malformed"):
+        shell_line_record(tree)

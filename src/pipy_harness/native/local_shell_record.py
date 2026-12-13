@@ -215,7 +215,8 @@ def shell_line_record(tree: object) -> LocalShellRecord | None:
 def _json(value: object) -> str:
     try:
         return json.dumps(value, sort_keys=True, allow_nan=False)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
+        # RecursionError: a stored model nested too deep (Python < 3.14).
         raise ValueError("shell line entry is malformed") from None
 
 
