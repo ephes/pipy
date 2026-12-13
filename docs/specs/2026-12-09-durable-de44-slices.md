@@ -6172,3 +6172,18 @@ it). Regression tests fail on the round-5 commit.
    `set_model` to an extension provider's model (DE44zh) are no longer
    blockers, nor is anything the lists after DE44zf and DE44ze name in
    item 2.
+
+*DE44h blockers after DE44zg and DE44zh:*
+
+1. The unbound extension parts (DE44l limit 4): custom messages without
+   a routing and `ctx.append_entry` (DE44zg limits 1–2), and a tool with
+   `prepare_loadout` beside `tool_search` with tools to load or beside
+   durable code mode, or an SDK caller's own (DE44zb limits 1–3, kept by
+   DE44zh).
+2. The request parity of extension steers and follow-ups with the
+   ordinary session (DE44zg limit 4).
+3. `/mcp` in the editor, RPC and the SDK and its changing forms, RPC
+   `set_model` to an extension provider's model (DE44zh), steer,
+   follow-up, `triggerTurn` and `send_user_message` messages and
+   `ctx.send_message` (DE44zg) are no longer blockers, nor is anything the
+   lists after DE44ze and DE44zg name in item 3.
