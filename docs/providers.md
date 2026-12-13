@@ -70,7 +70,8 @@ A legacy session (`PIPY_DURABLE_DEFAULT=0`) defaults to the deterministic fake
 provider so a checkout can smoke-test without network access. A durable session,
 the default since DE44h, binds catalog models only: it needs a provider and a
 model from the flags or the `defaultProvider`/`defaultModel` settings and
-otherwise refuses `provider` before anything is written
+otherwise refuses `provider` before any session file or input (a trust choice
+answered at startup is kept, as in a legacy start)
 ([durable sessions by default](sessions.md#durable-sessions-by-default)).
 Choose a real provider at startup with:
 

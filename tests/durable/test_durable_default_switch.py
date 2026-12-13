@@ -239,3 +239,16 @@ def test_verbose_says_the_terminal_draws_no_startup_chrome(
     assert code == 0, err
     assert "--verbose" in err and f"{ENV}=0" in err
     assert len(driven) == 1
+
+
+def test_an_explicit_default_slug_refuses_too(
+    tmp_path,
+    workspace,
+    monkeypatch,
+    driven,  # noqa: F811 - the imported fixture
+    wire,
+):
+    """Review round 2: ``--slug native-repl`` names the record as well."""
+    code, err = tui_run(monkeypatch, workspace, *BASE, "--slug", "native-repl")
+    assert code == 2 and "workflow_record" in err and "--slug" in err
+    assert driven == [] and stores(tmp_path) == []

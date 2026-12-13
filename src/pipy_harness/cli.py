@@ -271,7 +271,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     repl_parser.add_argument(
         "--slug",
-        default="native-repl",
+        # ``None`` when omitted, so a durable start can tell a given one
+        # (DE44h); the record's label defaults to native-repl.
+        default=None,
         help="Short run label for the session filename. Defaults to native-repl.",
     )
     repl_parser.add_argument(
@@ -1423,7 +1425,7 @@ def _main(argv: list[str] | None) -> int:
                 repl_adapter.initial_messages = (str(args.prompt),)
             request = RunRequest(
                 agent=args.agent,
-                slug=args.slug,
+                slug=args.slug or "native-repl",
                 command=[],
                 cwd=cwd,
                 goal=args.goal or "Native REPL",

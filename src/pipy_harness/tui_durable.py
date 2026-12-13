@@ -73,8 +73,6 @@ if TYPE_CHECKING:
     from pipy_harness.ordinary_catalog import OrdinaryCatalog
 
 _NEXT = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
-# The ordinary parser's ``--slug`` default (``cli.build_parser``).
-_DEFAULT_SLUG = "native-repl"
 FAILURE = "pipy: durable session unavailable: {}\n"
 
 # Selector refusals the ordinary resolver reports itself under ``0``.
@@ -143,11 +141,13 @@ def _check_workflow_record(args: Any) -> None:
     any write instead of being dropped (DE44h)."""
     given = [
         flag
-        for flag, value in (("--goal", args.goal), ("--root", args.root))
+        for flag, value in (
+            ("--goal", args.goal),
+            ("--slug", getattr(args, "slug", None)),
+            ("--root", args.root),
+        )
         if value is not None
     ]
-    if getattr(args, "slug", _DEFAULT_SLUG) != _DEFAULT_SLUG:
-        given.append("--slug")
     if given:
         raise _refuse(
             "workflow_record",

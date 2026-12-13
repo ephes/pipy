@@ -15,8 +15,9 @@ Since DE44h a new ordinary session (`pipy`, `pipy -p`, `--mode json`,
 SQLite store in the same workspace bucket a JSONL tree would use, or an
 in-memory session with `--no-session` (no session file; the provider's auth
 store keeps its private request material, `<auth file>.request-material`, as
-for every durable session). The SDK's `create_product_session` creates an
-in-memory durable session, and `open_product_session` opens a store and runs
+for every durable session). The SDK's `create_product_session` without an injected
+`tree` creates an in-memory durable session (`tree=` keeps the legacy writer
+under every value), and `open_product_session` opens a store and runs
 an interrupted run at its next `submit`. An interactive durable session writes
 no `pipy-session` workflow record; `--goal`, `--slug` and `--root` refuse
 `workflow_record`. The variable

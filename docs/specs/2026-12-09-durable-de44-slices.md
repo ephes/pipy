@@ -1609,6 +1609,24 @@ Worker decisions (DE44h):
   terminal does not draw (DE44f limit 5): it runs and says so on stderr
   (refusing a display flag would block a start for nothing). Print, JSON
   and RPC write no workflow record on either route.
+- *Review round 1 (`gpt-6.2-sol` high, from `cad842cd`): 9 Warnings, all
+  accepted.* Behaviour: `--goal`, `--slug` and `--root` were dropped on the
+  durable terminal (now `workflow_record`), `--verbose` was ignored
+  silently (now announced), and the standalone parity conformance scripts
+  refused `provider` (now `0` unless set); each repair has a test failing
+  without it (the scripts were run standalone). Docs: the SDK lifecycle,
+  `--no-session`'s request material, shell-safe placeholders, refusals at a
+  store's open (`json_events`), legacy-only editor commands in the
+  quickstart and the fake default in the provider guide and `--help`.
+- *Review round 2 (repair delta): 4 Warnings.* Accepted: an explicit
+  `--slug native-repl` passed the check (the parser default is now `None`,
+  the record label still `native-repl`; regression test), the provider
+  guide's no-write promise (a trust choice answered at startup is kept, as
+  in a legacy start) and the SDK sentence (without an injected `tree`).
+  Disputed: the `-r` picker's rename or delete before a `workflow_record`
+  refusal is an edit the user asked the picker for, kept as in a legacy
+  start whose later startup refusal follows the picker too; the refused
+  start itself writes nothing.
 - *Limits (documented, not handled).*
   1. Everything the tables above list ships as documented; DE44zj lifts
      the three `prepare_loadout` rows before integration.
