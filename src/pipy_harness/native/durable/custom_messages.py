@@ -18,6 +18,12 @@ message, a ``triggerTurn`` one) also keeps how it entered (``data.input``:
 ``"steer"``, ``"followUp"`` or ``"prompt"``): it is placed as the run's
 input entry (Pi ``appendInput`` under the application kind), so the
 projections read it as the run's user message.
+
+A command's ``ctx.append_entry`` (DE44zi) is an entry of kind
+``pipy.custom-entry``: Pi's ``custom`` entry (``customType`` and optional
+``data``), display-only (no model message), so no request carries it, as
+the ordinary tree's ``custom`` entry; the completed view lists it as a
+display and the terminal draws it with the extension's entry renderer.
 """
 
 from __future__ import annotations
@@ -32,6 +38,7 @@ from pipy_harness.native.agent.messages import AgentUserMessage
 from .canonical_codec import CanonicalCodecError, decode_canonical, encode_canonical
 
 CUSTOM_MESSAGE_KIND = "pipy.custom-message"
+CUSTOM_ENTRY_KIND = "pipy.custom-entry"
 # How a record that is a run's input entered it (DE44zg).
 INPUT_MODES = frozenset({"steer", "followUp", "prompt"})
 
@@ -130,10 +137,64 @@ def shown_record(kind: str, data: object) -> CustomMessageRecord | None:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class CustomEntryRecord:
+    """One stored ``ctx.append_entry`` (DE44zi): Pi's ``custom`` entry."""
+
+    custom_type: str
+    data: object | None = None
+
+    def payload(self) -> dict[str, Any]:
+        """The display data the entry stores (``data`` only when given)."""
+        value: dict[str, Any] = {"customType": self.custom_type}
+        if self.data is not None:
+            value["data"] = self.data
+        return value
+
+
+def custom_entry_draft(record: CustomEntryRecord) -> dict[str, Any]:
+    """The display-only entry draft of ``record`` (no model message)."""
+    return {"kind": CUSTOM_ENTRY_KIND, "data": record.payload()}
+
+
+def custom_entry_record(kind: object, data: object) -> CustomEntryRecord | None:
+    """The record a display of ``kind`` with ``data`` stores, ``None`` for
+    another kind; a malformed one raises ``ValueError``."""
+    if kind != CUSTOM_ENTRY_KIND:
+        return None
+    if (
+        type(data) is not dict
+        or type(data.get("customType")) is not str
+        or not data.keys() <= {"customType", "data"}
+        or ("data" in data and data["data"] is None)
+    ):
+        raise ValueError("custom entry is malformed")
+    return CustomEntryRecord(data["customType"], data.get("data"))
+
+
+def custom_entry_row(tree: Mapping[str, Any]) -> bool:
+    """Whether an entry tree is a well-formed ``pipy.custom-entry``: its
+    kind and data, nothing else (no model message, head or task owner)."""
+    if tree.get("kind") != CUSTOM_ENTRY_KIND or "data" not in tree:
+        return False
+    if not set(tree) <= {"id", "conversationId", "kind", "data"}:
+        return False
+    try:
+        custom_entry_record(CUSTOM_ENTRY_KIND, tree["data"])
+    except ValueError:
+        return False
+    return True
+
+
 __all__ = [
+    "CUSTOM_ENTRY_KIND",
     "CUSTOM_MESSAGE_KIND",
+    "CustomEntryRecord",
     "INPUT_MODES",
     "CustomMessageRecord",
+    "custom_entry_draft",
+    "custom_entry_record",
+    "custom_entry_row",
     "custom_message_entry",
     "custom_message_record",
     "custom_user_message",

@@ -65,11 +65,16 @@ from pipy_harness.native.durable.completed_values import (
     CompletedSnapshot,
 )
 from pipy_harness.native.durable.custom_messages import (
+    CustomEntryRecord,
     CustomMessageRecord,
+    custom_entry_record,
     shown_record,
 )
 from pipy_harness.native.durable.event_projection import CommittedEventProjection
-from pipy_harness.native.extensions.contracts import RegisteredMessageRenderer
+from pipy_harness.native.extensions.contracts import (
+    RegisteredEntryRenderer,
+    RegisteredMessageRenderer,
+)
 from pipy_harness.native.local_shell_record import (
     bash_execution_record,
     shell_result_lines,
@@ -175,9 +180,12 @@ class DurableTranscriptSink:
         transcript: TranscriptComponent,
         messages: tuple[Mapping[str, RegisteredMessageRenderer], ScreenRenderInputs]
         | None = None,
+        entries: Mapping[str, RegisteredEntryRenderer] | None = None,
     ) -> None:
         # The extensions' message renderers and the screen's width (DE44zf).
         self._messages = messages
+        # Their entry renderers, for ``ctx.append_entry`` records (DE44zi).
+        self._entries = entries
         self._renderer = renderer.detached(transcript)
         self._adapter = RenderingAgentEventAdapter(_CommittedReplay(self._renderer))
         self._transcript = transcript
@@ -231,6 +239,10 @@ class DurableTranscriptSink:
         if custom is not None:
             self._custom_message(custom)
             return
+        entry = custom_entry_record(display.kind, data)
+        if entry is not None:
+            self._custom_entry(display.entry_id, entry)
+            return
         record = bash_execution_record(display.kind, data)
         if record is None:
             return
@@ -246,6 +258,47 @@ class DurableTranscriptSink:
             raise
         if self._live:
             self._renderer.show_working()
+
+    def _custom_entry(self, entry_id: int, entry: CustomEntryRecord) -> None:
+        """As the ordinary terminal draws its tree's ``custom`` entry
+        (``add_rendered_custom_entry_to_terminal``, DE44zi): the extension's
+        entry renderer's component, nothing without one or when it draws
+        nothing."""
+        from pipy_harness.native.extensions.custom_payloads import (
+            render_extension_entry,
+        )
+
+        if self._entries is None or self._messages is None:
+            return
+        renderers, inputs = self._entries, self._messages[1]
+        payload: dict[str, object] = {
+            "type": "custom",
+            "id": str(entry_id),
+            "parentId": None,
+            "timestamp": "1970-01-01T00:00:00.000Z",
+            "customType": entry.custom_type,
+            "data": entry.data,
+        }
+        try:
+            rendered = render_extension_entry(
+                renderers,
+                payload,
+                width=inputs.width(),
+                expanded=inputs.expanded(),
+                theme=inputs.theme(),
+            )
+            if rendered is None:
+                return
+            self._committed()
+            self._transcript.add_entry_renderer_component(
+                rendered.lines,
+                custom_type=entry.custom_type,
+                entry=payload,
+                renderers=renderers,
+            )
+        except BaseException:
+            self.render_failed = True
+            raise
 
     def _custom_message(self, custom: CustomMessageRecord) -> None:
         """As the ordinary terminal draws a custom message entry

@@ -135,7 +135,9 @@ from pipy_harness.native.durable.completed_values import (
     CompletedSnapshot,
 )
 from pipy_harness.native.durable.custom_messages import (
+    CustomEntryRecord,
     CustomMessageRecord,
+    custom_entry_record,
     shown_record,
 )
 from pipy_harness.native.durable.event_projection import CommittedEventProjection
@@ -654,6 +656,7 @@ class DurableRpcServer:
                     content,
                     fields.get("streamingBehavior") == "steer",
                     provider_text,
+                    admitted.mark,
                 )
             )
         else:
@@ -1061,6 +1064,7 @@ class DurableRpcServer:
         message: str | AgentUserMessage,
         steer: bool,
         provider_text: str | None = None,
+        mark: int | None = None,
     ) -> None:
         product, gate = self._product, self._gate
         assert product is not None and gate is not None
@@ -1081,14 +1085,14 @@ class DurableRpcServer:
                         when_idle="reject" if running else None,
                         when_busy="steer" if steer else "followUp",
                         provider_text=provider_text,
+                        held_mark=mark,
                     )
                 except DurableProductError as error:
                     if not running or error.code != "idle":
                         raise
                 else:
-                    # What its hooks queued joins its run from the start
-                    # (DE44zg: a hook's steer reaches its first boundary).
-                    await self._held_admitted(product)
+                    # What its hooks queued waits for its run's end (DE44zi:
+                    # each a run of its own, as the ordinary loop takes it).
                     disposition = (
                         "queued" if receipt.generation_task_id is None else "started"
                     )
@@ -1190,7 +1194,7 @@ class DurableRpcServer:
             await watch.drain()
         except ProjectionClosed:
             return
-        # A queued extension prompt waits for the idle conversation (DE44zg).
+        # A queued extension input waits for the idle conversation (DE44zi).
         await self._admit_held()
 
     async def _start_compact(self, cid: Any, instructions: str | None) -> None:
@@ -1545,16 +1549,33 @@ def listed_messages(snapshot: CompletedSnapshot) -> list[tuple[int, dict[str, An
     return [(key, record) for key, record, _ in listed_records(snapshot)]
 
 
-def listed_records(
+def listed_entries(
     snapshot: CompletedSnapshot,
-) -> list[tuple[int, dict[str, Any], CustomMessageRecord | None]]:
+) -> list[tuple[int, dict[str, Any] | CustomEntryRecord, CustomMessageRecord | None]]:
+    """:func:`listed_records` with each ``ctx.append_entry`` record (DE44zi)
+    at its place: the entries of ``get_tree`` and ``get_entries`` (Pi's
+    ``custom`` entry), which ``get_messages`` leaves out."""
+    return listed_records(snapshot, entries=True)
+
+
+def listed_records(
+    snapshot: CompletedSnapshot, *, entries: bool = False
+) -> list[tuple[int, Any, CustomMessageRecord | None]]:
     """:func:`listed_messages` with the custom message (DE44zf) each record
-    lists, ``None`` for another record."""
-    shown: list[tuple[int, dict[str, Any], CustomMessageRecord | None]] = []
+    lists, ``None`` for another record; ``entries``: also each
+    ``ctx.append_entry`` record (its :class:`CustomEntryRecord` in the
+    record's place)."""
+    shown: list[tuple[int, Any, CustomMessageRecord | None]] = []
     displays = list(snapshot.displays)
     for index, message in enumerate((*snapshot.messages, None)):
         while displays and displays[0].after == index:
             display = displays.pop(0)
+            if entries:
+                data = None if display.data is None else display.data.thaw()
+                entry = custom_entry_record(display.kind, data)
+                if entry is not None:
+                    shown.append((display.entry_id, entry, None))
+                    continue
             record = display_message(display)
             if record is not None:
                 data = None if display.data is None else display.data.thaw()

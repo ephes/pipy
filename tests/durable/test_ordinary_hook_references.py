@@ -242,6 +242,9 @@ class _Hooks:
     def has_input_hooks(self) -> bool:
         return True
 
+    def intake(self, mark: int | None = None) -> int:
+        return 0 if mark is None else mark
+
     def input(self, text: str) -> str | None:
         self.ran.append(text)
         return "read @notes.txt " + text[6:] if text.startswith("notes ") else text

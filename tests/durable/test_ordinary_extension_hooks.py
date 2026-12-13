@@ -401,6 +401,9 @@ class _Hooks:
     def has_input_hooks(self) -> bool:
         return True
 
+    def intake(self, mark: int | None = None) -> int:
+        return 0 if mark is None else mark
+
     def input(self, text: str) -> str | None:
         self.ran.append(f"input {text}")
         return {"swap": "swapped", "drop": None}.get(text, text)
@@ -432,6 +435,7 @@ def test_the_terminal_runs_typed_commands_and_input_hooks(tmp_path):
         _own_line = durable_tui.DurableTerminalSession._own_line
         _command = durable_tui.DurableTerminalSession._command
         command_line = durable_tui.DurableTerminalSession.command_line
+        _intake = durable_tui.DurableTerminalSession._intake
         _extension_command = durable_tui.DurableTerminalSession._extension_command
         prompt = durable_tui.DurableTerminalSession.prompt
 
@@ -491,9 +495,10 @@ def test_a_resource_of_the_same_name_comes_before_an_extension_command():
         _own_line = durable_tui.DurableTerminalSession._own_line
         _command = durable_tui.DurableTerminalSession._command
         command_line = durable_tui.DurableTerminalSession.command_line
+        _intake = durable_tui.DurableTerminalSession._intake
         _extension_command = durable_tui.DurableTerminalSession._extension_command
 
-        def prompt(self, text, *, expanded=False, hooked=False):
+        def prompt(self, text, *, expanded=False, hooked=False, mark=None):
             sent.append((text, expanded))
 
         def _view_refused(self):
@@ -545,6 +550,7 @@ def test_text_typed_during_a_run_meets_the_input_hooks_once():
         _queued_input = durable_tui.DurableTerminalSession._queued_input
         take_later = durable_tui.DurableTerminalSession.take_later
         prompt = durable_tui.DurableTerminalSession.prompt
+        _intake = durable_tui.DurableTerminalSession._intake
 
         def _view_refused(self):
             return False

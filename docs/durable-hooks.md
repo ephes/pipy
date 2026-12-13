@@ -328,10 +328,11 @@ route's notice line (stderr, the terminal's transcript). A blocked call's
 result reads `Tool call blocked: <reason>` (Pi durable's text) where the
 ordinary loop writes `blocked by extension: <reason>`, and a `ToolBlock`
 with `terminate=True` does not end the run. A command's session controls
-(`ctx.append_entry`, `set_session_name`, `complete`,
+(`set_session_name`, `complete`,
 `set_model`, `set_active_tools`, ...) raise `ExtensionCapabilityError`,
 reported as the command's failure; `ctx.send_message` queues as
-`api.send_message` does since DE44zg. The messages waiting in the
+`api.send_message` does since DE44zg, and `ctx.append_entry` appends a
+display-only entry since DE44zi ([Custom entries](#custom-entries-de44zi)). The messages waiting in the
 extensions' outboxes (`send_user_message`/`send_message`) after a command
 or the `input` hooks are taken whoever queued them (RPC runs commands
 concurrently, so a message is not attributed): a custom message with
@@ -377,18 +378,24 @@ it binds an agent over the built-in extension also with `--no-tools` (the
 request is the same: the agent's section renders the stored system
 prompt, DE44l).
 
-**Recovery.** The observers and gates change nothing that is sent or
-stored, so a recovery has nothing of theirs to keep or rerun: a run
+**Recovery.** The observers and gates write nothing themselves: a run
 recovered after SIGKILL runs its observers in the recovering lifetime,
 and a tool whose result committed before the kill does not run again
-(the store's recovery rules, unchanged). A compaction decline is kept by the compaction task's
+(the store's recovery rules, unchanged). What an observer queues
+(`send_message`, `send_user_message`; DE44zg, DE44zi) is held in memory
+until the route admits it as an input of its own after the run, also
+after a startup resume of an unfinished run; an admission that committed
+is part of the store and runs once, one still held when the process ends
+is dropped with it (the [extension inputs](#extension-inputs-de44zg)'
+recovery rule). A compaction decline is kept by the compaction task's
 commit (a crash before it asks again, Pi durable's rule).
 
 **Differences, documented.**
 
 - In print, JSON and the SDK the route projects a run's committed events
   when the run settles, so `agent_start` to `agent_settled` run then
-  (after the run's tool hooks), where the ordinary loop runs them live.
+  (after the run's tool hooks; each run's before the next input is taken,
+  DE44zi), where the ordinary loop runs them live.
   RPC and the terminal project as facts commit; their observers run on
   the route's event thread, so a slow observer delays the events after it.
 - Restored history fires no observer on reopen, as the ordinary reopen.
@@ -527,8 +534,9 @@ is a durable record that the next run carries and its message renderer
 draws ([Extension messages](#extension-messages-de44zf)); since DE44zg
 steers, follow-ups, `triggerTurn` messages and `send_user_message` prompts
 run with the ordinary meaning ([Extension inputs](#extension-inputs-de44zg));
-a message without a routing still drops by name, and entry renderers have
-nothing to draw (`ctx.append_entry` stays unavailable).
+a message without a routing still drops by name; since DE44zi a command's
+`ctx.append_entry` is a display-only record its entry renderer draws
+([Custom entries](#custom-entries-de44zi)).
 
 ### `/mcp` (DE44za)
 
@@ -679,8 +687,8 @@ is sanitized as every diagnostic is.
 
 **The other routings** run since DE44zg ([Extension
 inputs](#extension-inputs-de44zg)); a custom message without a routing is
-dropped by name. `ctx.append_entry` in a command still raises
-`ExtensionCapabilityError` (DE44v).
+dropped by name. `ctx.append_entry` in a command appends a display-only
+entry since DE44zi ([Custom entries](#custom-entries-de44zi)).
 
 **Differences, documented.**
 
@@ -772,17 +780,28 @@ The rest of the extension messages run on every ordinary durable route
 (print, JSON, RPC, the SDK, the terminal and line mode) with the ordinary
 meaning (`_route_legacy_custom_message_input`, `CodingInputQueue`): a
 custom message with `deliverAs: "steer"` or `"followUp"` (also
-`deliver_as`, `"follow_up"`), one with `triggerTurn` sent while no run
-executes, and every `send_user_message` prompt. Code:
+`deliver_as`, `"follow_up"`), one with `triggerTurn` the route takes
+while no run executes, and every `send_user_message` prompt. The route
+routes a message when it takes it from the outboxes, not when it is sent
+(DE44zi): what an event hook (`turn_end`, `agent_end`) sends during a run
+is taken once no run executes, so a `triggerTurn` message it sent starts
+a run after the run; one a hook or command running during a run hands
+over at a drain point inside the run (the `input`, `before_provider_request`
+hooks, a command) is taken then and dropped as below. Code:
 `src/pipy_harness/ordinary_messages.py` (`HeldInput`),
 `DurableProductSession.admit_held_inputs`, the routes' drives
-(`product_durable.py`, `durable_tui.py`, `durable_rpc.py`).
+(`product_durable.py`, `durable_tui.py`, `durable_rpc.py`). Since DE44zi
+every such input is a run of its own, prepared as the ordinary loop
+prepares a taken input, and both routes send the same requests
+(`tests/durable/test_ordinary_input_parity.py` compares them request by
+request).
 
 | Part | Durable route | Kept by |
 | --- | --- | --- |
-| the message | waits on the route as an input from where the route takes the outboxes (as DE44zf), in the order the ordinary queue takes it: steers, then follow-ups, then prompts, each in the order sent (the ordinary drain delivers the prompts before the custom messages) | memory, as the ordinary queue's extension inputs |
-| admission | after the code that sent it (a command, a prompt's `input` and `before_agent_start` hooks, also hooks that handled their prompt; a prompt's own hook inputs with the prompt, before its run starts) and after each run: a steer through the product's steer admission (idle, it starts a run, as the ordinary `take_next` takes one; busy, it waits in the inbox for the run's boundary); a follow-up once the conversation is idle (one that waited for a run continues it: no `before_agent_start` hook, that run's system prompt, as the ordinary loop continues a run with it; it never enters the inbox, so every steer goes first); a prompt as a run of its own once the conversation is idle | the admission's commit, one per input |
-| prompt text | a `send_user_message` prompt meets the route's `input` hooks and then its `@path` and `@image:` references once, when it is taken for the idle conversation, as the ordinary loop treats a taken extension prompt (a hook may change it or handle it: nothing is sent, what the hook queued runs); a custom message meets no hook, as Pi's | — |
+| the message | waits on the route as an input from where the route takes the outboxes (as DE44zf), in the order the ordinary queue takes it: the retained handoffs, then steers, then follow-ups, then prompts, each in the order sent (the ordinary drain delivers the prompts before the custom messages) | memory, as the ordinary queue's extension inputs |
+| admission | after the code that sent it (a command, a prompt's `input` and `before_agent_start` hooks, also hooks that handled their prompt) and after each run (what the `session_start`, `agent_end` and other event hooks queued is taken then, as the ordinary loop drains the outboxes before it takes the next input), each input as a run of its own once the conversation is idle (DE44zi): the ordinary loop takes every extension steer, follow-up and prompt as an accepted input of its own after the active run ended (`take_next`; its agent loop has no boundary that takes one into a run). Its run runs the `before_agent_start` hooks and takes the next-turn messages waiting, as any run. While a run is admitted or executes, every input waits on the route; none enters the inbox | the admission's commit, one per input |
+| retained handoff | when the run an input starts is admitted, the first steer or follow-up (steers first) held before that input's preparation is retained and goes before every other input, as the ordinary agent loop's end takes one (`take_next_for_agent_loop`) into the retained handoffs before the next drain takes what the run's hooks and tools sent (DE44zi); a typed prompt's run retains the same way, from where the route took the prompt (before its `input` hooks; the prompt carries that place); only the commit that starts a run retains, so a replayed request retains nothing | memory |
+| input text | every input, custom messages included, meets the route's `input` hooks and then its `@path` and `@image:` references once, when it is taken for the idle conversation, as the ordinary loop's `CodingAcceptedInputPreparer` treats a taken extension input (DE44zi): the stored message keeps the text sent (the ordinary history keeps the selected content), the hooks' text with its excerpts is its run's provider text (DE44t), a hook may handle it (nothing is sent, what the hook queued runs) | the provider text with the admission |
 | request | a custom message is placed as a `pipy.custom-message` record that is its run's input (`data.input`: `steer`, `followUp`, `prompt`), whose model is the ordinary `convertToLlm` user message; a prompt as `pi.user`; next-turn messages follow a run's starting input, as DE44zf | the store |
 | display | a displayed custom message is shown when the route takes it, as DE44zf shows one (also in the editor, on its notice line) | the record's data |
 | events | the record is its run's user message: JSON and RPC events, the completed view and the editor show it as the user message the ordinary loop accepts for the steering, follow-up or prompt | — |
@@ -791,11 +810,17 @@ executes, and every `send_user_message` prompt. Code:
 `ctx.send_message` of a command queues as `api.send_message` does (it
 returns no entry ID: the record commits with its admission).
 
-**Abort and failed runs.** An abort withdraws the follow-ups waiting on
-the route for the aborted run, as it withdraws the inbox. A follow-up
-waiting for a run that failed is a queued input to `afterFailedRun`:
-`keep` (the default) keeps it for after the next run, `withdraw` drops
-it, `continue` sends it.
+**Next-turn context from an input's hooks.** A next-turn message an
+extension input's own `input` hook queues joins that input's run, as a
+typed prompt's does (DE44zf, as Pi); the ordinary loop drains it at its
+next intake and sends it with the following input.
+
+**Abort and failed runs.** The inputs waiting on the route are not the
+run's queued inputs (none enters the inbox): an abort leaves them, as the
+ordinary abort clears only an RPC client's lanes, and they run after a
+failed run, as the ordinary extension lanes outlive a failure (DE44zi;
+DE44zg withdrew a waiting follow-up on abort and kept it under
+`afterFailedRun`).
 
 **Recovery.** Each input commits on its own with its own request key: a
 committed one is never admitted or placed again (a recovery after SIGKILL
@@ -806,17 +831,23 @@ outgoing session holds (the ordinary `clear_extension_inputs`).
 
 **Refused by name.**
 
-- A custom message without a routing, or with `triggerTurn` while a run
-  executes (the ordinary `in_agent_turn`): `…: N custom message(s) without
+- A custom message without a routing, or with `triggerTurn` taken while a
+  run executes (the ordinary `in_agent_turn`): `…: N custom message(s) without
   a routing dropped (the ordinary session appends them outside any run; a
   durable session does not)`. The ordinary session persists it in its tree
   without a run (its live requests leave it out, a resumed session sends
   it); Pi steers it into a streaming run and otherwise appends it to the
-  agent's context. Neither is a run's input here, the two disagree, and a
-  durable append beside an open tool round is not proven safe.
+  agent's context. Decided by DE44zi: the drop stays, since a durable
+  record has one meaning in every request and every reopen, so it would
+  differ from the ordinary session on one of its two paths.
 - A custom message no store keeps exactly, as DE44zf (`…: N custom
   message(s) dropped (a durable store cannot keep them exactly)`). A prompt
   is stored as a typed one (an unpaired surrogate included).
+- A custom message whose `input` hooks' text references images (DE44zi:
+  `input hooks: N custom message(s) dropped (their text references
+  images, which a durable custom message cannot carry)`): the ordinary loop
+  attaches them to the run's request, a `pipy.custom-message` record has no
+  images.
 
 **Differences, documented.**
 
@@ -824,20 +855,67 @@ outgoing session holds (the ordinary `clear_extension_inputs`).
   run; one sent while a run executes (by `mcp_servers_change` handlers)
   waits for the next of those points. The ordinary loop forwards it into
   the active run at once.
-- A steer that joins a run at its final boundary starts the successor run
-  Pi's durable boundary starts, and a follow-up that waited for a run
-  starts a run that continues it (no `before_agent_start` hook, that run's
-  system prompt). The requests are not proven equal to the ordinary
-  session's: the ordinary loop may run `before_agent_start` again for a
-  steer it takes once its run ended (a changed system prompt) and split
-  inputs into other requests; with the steering mode `all` a boundary
-  takes every queued steer into one request.
-- A steer or follow-up custom message that starts a run while the
-  conversation is idle meets no `input` hook (Pi's custom messages never
-  do); the ordinary loop runs its hooks on any input it takes while idle.
+- Pi durable acts on each message at once (a steer joins the streaming
+  run at its next boundary, a custom message meets no `input` hook); the
+  ordinary loop is the reference here (DE44zi), so the requests follow it.
+- A user's own prompt (RPC, the editor) that arrives while extension
+  inputs wait is admitted as the route admits it; the ordinary loop's
+  agent end would also retain an extension steer for after an RPC
+  client's prompt (DE44zi limit 1).
 - The editor draws a custom input as its run's user message (its content)
   and shows a displayed one on the notice line when it is taken; the
   ordinary terminal draws the message with its renderer.
+
+## Custom entries (DE44zi)
+
+[Work order](specs/2026-12-09-durable-de44-slices.md)
+
+A command's `ctx.append_entry(custom_type, data)` keeps the ordinary
+meaning on every ordinary durable route (print, JSON, RPC, the SDK, the
+terminal and line mode): the ordinary session appends Pi's `custom` entry
+to its tree (Pi `appendEntry`), which no request carries, the terminal
+draws with the extension's entry renderer and RPC lists. Code:
+`ordinary_hooks.py` (`_append_entry`), `ordinary_messages.py`
+(`NextTurnMessages.hold_entry`, `storable_entry`),
+`DurableProductSession._append_held_entries`, the record in
+`native/durable/custom_messages.py` (`pipy.custom-entry`), its display in
+`completed_values.py` and `product_binding.display_only`, the editor's
+`durable_transcript.py` and RPC's `durable_rpc_tree.py`.
+
+| Part | Durable route | Kept by |
+| --- | --- | --- |
+| the call | the type checked as the ordinary context checks it, the data made JSON-safe and bounded as the ordinary session makes it (`safe_custom_entry_data`); held on the route until the conversation is idle; returns no entry ID (the record commits after the command) | memory |
+| record | one display-only entry of kind `pipy.custom-entry` (`data`: `customType` and `data` when given; no model message), committed on its own once the conversation is idle, before the inputs the command queued and before each later input (also one a concurrent RPC command appends while another commits; the ordinary session appends it when the command runs, before the runs of what it queued) | the entry's commit |
+| requests | never carried, as the ordinary tree's `custom` entry (`tests/durable/test_ordinary_custom_entries.py` compares the requests with the ordinary SDK's) | — |
+| display | the completed view lists it under `displays`; the editor draws it where it stands with the extension's entry renderer (Pi's `custom` entry as payload: its entry ID, no parent, the epoch timestamp), also when a store is reopened, and nothing without a renderer; print, JSON and line mode show nothing, as the ordinary headless session | the record |
+| RPC | `get_tree` and `get_entries` list Pi's `custom` entry (`customType`, `data` when given) at its place; `get_messages` leaves it out | — |
+
+**Recovery.** A record is forgotten before its commit, so none is stored
+twice; a committed one is in every reopen, and one not committed when the
+process ends is dropped with it, as the held inputs.
+
+**Refused by name.**
+
+- Data a store cannot keep exactly or no UTF-8 writer encodes (an unpaired
+  surrogate): `ctx.append_entry` raises `ExtensionCapabilityError` (`custom
+  entry data a durable store cannot keep exactly`) before any write,
+  reported as the command's failure. Values the ordinary JSON-safe copy
+  cannot encode (a `NaN`, an object) are stored as its text, as there.
+- A migrated store before its first prompt (its imported history is placed
+  by that admission): `extension command: 1 custom entry dropped (a
+  migrated session places its imported history with its first prompt)`.
+
+**Differences, documented.**
+
+- `ctx.append_entry` returns no entry ID (the ordinary session returns
+  the tree entry's ID), as `ctx.send_message` returns none.
+- One appended while a run is admitted or executes (an RPC command beside a
+  run) commits after that run; the ordinary tree appends it at once,
+  between the run's messages.
+- A fork or clone child does not carry it (it copies the model context),
+  and a reverse export (DE41) of a store with one refuses `unrepresentable`
+  (nothing written), as for a DE44zf record; the ordinary branch copy
+  carries the tree entry.
 
 ## Trust
 

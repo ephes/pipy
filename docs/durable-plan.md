@@ -496,6 +496,18 @@ queued). RPC `get_available_models`, `cycle_model` and
 RPC lists. A tool with `prepare_loadout` beside `tool_search` with tools to
 load, beside durable code mode or as an SDK caller's own still refuses.
 [`/mcp`](durable-hooks.md#mcp-de44za)
+DE44zi: the extension inputs send the ordinary session's requests: each
+is a run of its own once the conversation is idle, meets the `input`
+hooks and references (its run sends the hooks' text, the history keeps
+the text sent) and its run's `before_agent_start` hooks, and the ordinary
+agent loop's retained handoff keeps its order; a test compares both
+routes request by request. A command's `ctx.append_entry` is a
+display-only `pipy.custom-entry` record that no request carries, its entry
+renderer draws and RPC lists as Pi's `custom` entry. A custom message
+without a routing keeps its named drop (the ordinary session sends it only
+after a resume).
+[Extension inputs](durable-hooks.md#extension-inputs-de44zg)
+· [Custom entries](durable-hooks.md#custom-entries-de44zi)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

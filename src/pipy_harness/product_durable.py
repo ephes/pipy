@@ -257,11 +257,14 @@ class OrdinaryInput:
     session stores, the ``@image:`` images stored after it (DE44n/o) and,
     when an ``@path`` reference loaded, ``provider_text``: the text with its
     bounded excerpts, which every request of the input's run sends instead
-    (stored privately with the submission, never shown)."""
+    (stored privately with the submission, never shown). ``mark``: where an
+    extension route took it (``NextTurnMessages.intake``, DE44zi), for its
+    run's retained handoff."""
 
     text: str
     images: tuple[ImageContent, ...] = ()
     provider_text: str | None = None
+    mark: int | None = None
 
     @property
     def content(self) -> str | AgentUserMessage:
@@ -367,7 +370,9 @@ def expand_prompt(
         content, commands, suffix, diagnostic, hooks, mcp
     ):
         return None
+    mark = None
     if hooks is not None:
+        mark = hooks.intake()
         hooked = hooks.input(content)
         if hooked is None:
             return None
@@ -378,8 +383,9 @@ def expand_prompt(
             if resource.message and diagnostic is not None:
                 diagnostic(resource.message)
             if resource.is_run:
-                return OrdinaryInput(resource.provider_text or "")
-    return resolve_references(content, workspace, diagnostic)
+                return OrdinaryInput(resource.provider_text or "", mark=mark)
+    admitted = resolve_references(content, workspace, diagnostic)
+    return dataclasses.replace(admitted, mark=mark)
 
 
 def _command(
@@ -776,8 +782,6 @@ class DurableBackedProductSession(ProductSession):
                 completed = self._drive(admitted)
                 if completed is None:
                     return None
-                if self._projection is not None:
-                    self._project(self._projection, completed)
                 self._last = self._snapshot_of(completed)
                 return self._last
             except BaseException:
@@ -795,9 +799,11 @@ class DurableBackedProductSession(ProductSession):
 
     def _drive(self, admitted: OrdinaryInput | None) -> CompletedSnapshot | None:
         """Admit ``admitted`` and then the queued inputs (DE44zg), and drive
-        each submission until it settles; the inputs queued meanwhile are
-        admitted once the conversation is idle again. The last settled
-        view, ``None`` when nothing was admitted."""
+        each submission until it settles, projecting its run's events then
+        (their ``agent_end`` hooks run before the next input is taken, as in
+        the ordinary loop, DE44zi); the inputs queued meanwhile are admitted
+        once the conversation is idle again. The last settled view, ``None``
+        when nothing was admitted."""
         self._failure = None
         with self._cancel_lock:
             self._phase, self._cancelled = "admitting", False
@@ -808,6 +814,7 @@ class DurableBackedProductSession(ProductSession):
                     admitted.content,
                     request_id=uuid.uuid4().hex,
                     provider_text=admitted.provider_text,
+                    held_mark=admitted.mark,
                 )
                 pending.append(admission.submission_id)
             pending.extend(self._held())
@@ -818,6 +825,8 @@ class DurableBackedProductSession(ProductSession):
             completed = None
             while pending:
                 completed = self._settled(pending.pop(0))
+                if self._projection is not None:
+                    self._project(self._projection, completed)
                 if not pending:
                     pending.extend(self._held())
             return completed

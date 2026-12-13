@@ -193,6 +193,7 @@ class DurableSyncSession:
         when_idle: str | None = None,
         when_busy: str | None = None,
         provider_text: str | None = None,
+        held_mark: int | None = None,
         **unsupported: object,
     ) -> DurableAdmission:
         """Admit one input in its own commit (async ``submit``)."""
@@ -203,6 +204,7 @@ class DurableSyncSession:
                 when_idle=when_idle,
                 when_busy=when_busy,
                 provider_text=provider_text,
+                held_mark=held_mark,
                 **unsupported,
             )
         )

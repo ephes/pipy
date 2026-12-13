@@ -148,7 +148,8 @@ class OrdinaryHooks:
         self.events = OrdinaryEvents(self.runtime, self.context, self.messages)
 
     def _prepare_prompt(self, text: str) -> tuple[AgentUserMessage, str | None] | None:
-        """A queued extension prompt as the ordinary loop takes one (DE44zg,
+        """A queued extension input's text as the ordinary loop takes one
+        (DE44zg, DE44zi: prompts and custom messages alike,
         ``CodingAcceptedInputPreparer``): its ``input`` hooks, then the
         ``@path`` and ``@image:`` references of their text (their lines on
         the notice line). The message and the provider text of its
@@ -369,7 +370,9 @@ class OrdinaryHooks:
             # DE44zg: ``ctx.send_message`` queues as ``api.send_message``
             # does; the drain after the command routes it.
             coding_session=ExtensionCodingSessionControl(
-                send_message_fn=self._queue_message
+                send_message_fn=self._queue_message,
+                # DE44zi: held until the route commits it.
+                append_entry_fn=self._append_entry,
             ),
             notify_sink=context.sink,
             flags=context.flags,
@@ -404,6 +407,29 @@ class OrdinaryHooks:
             QueuedCustomMessage(custom_type, content, display, details, options)
         )
 
+    def _append_entry(self, custom_type: str, data: object | None = None) -> None:
+        """A command's ``ctx.append_entry`` (DE44zi; the type checked by the
+        context): its data made JSON-safe and bounded as the ordinary
+        session makes it, held until the route commits it as a display-only
+        record once the conversation is idle. Returns no entry ID: the record
+        commits after the command. Data a store cannot keep exactly refuses
+        by name before any write."""
+        from pipy_harness.native.durable.custom_messages import CustomEntryRecord
+        from pipy_harness.native.extensions.command_context import (
+            ExtensionCapabilityError,
+        )
+        from pipy_harness.native.extensions.custom_payloads import (
+            safe_custom_entry_data,
+        )
+        from pipy_harness.ordinary_messages import storable_entry
+
+        entry = CustomEntryRecord(custom_type, safe_custom_entry_data(data))
+        if not storable_entry(entry):
+            raise ExtensionCapabilityError(
+                "custom entry data a durable store cannot keep exactly"
+            )
+        self.messages.hold_entry(entry)
+
     def _drop_queued(self, after: str) -> None:
         from pipy_harness.ordinary_messages import route_queued
 
@@ -411,6 +437,12 @@ class OrdinaryHooks:
 
     def has_input_hooks(self) -> bool:
         return bool(self.runtime.input_hooks)
+
+    def intake(self, mark: int | None = None) -> int:
+        """Where the route takes a typed prompt (DE44zi,
+        ``NextTurnMessages.intake``); the prompt carries it to its
+        admission."""
+        return self.messages.intake(mark)
 
     def input(self, text: str) -> str | None:
         """The text the ``input`` hooks leave, ``None`` when one handled it

@@ -20,7 +20,12 @@ from .canonical_codec import decode_canonical
 from .checkpoint_codec import decode_checkpoint
 from .codec import OwnedJson
 from .context import SYSTEM_KIND
-from .custom_messages import CustomMessageRecord, custom_message_record
+from .custom_messages import (
+    CUSTOM_ENTRY_KIND,
+    CustomMessageRecord,
+    custom_entry_row,
+    custom_message_record,
+)
 from .documents import Token, check_scope, resolve
 from .generation import ROUND_DOC
 from .generation_tasks import (
@@ -549,7 +554,11 @@ def _display(
     """A display-only entry (no model message) at its committed place."""
     tree = cast(Tree, entry.to_tree())
     custom = _custom_message(tree)
-    if custom is None and (
+    if tree["kind"] == CUSTOM_ENTRY_KIND:
+        # A command's ``ctx.append_entry`` (DE44zi); a malformed one refuses.
+        if not custom_entry_row(tree):
+            refuse()
+    elif custom is None and (
         tree["kind"].startswith(("pi.", "pipy.")) or tree.get("model")
     ):
         return None

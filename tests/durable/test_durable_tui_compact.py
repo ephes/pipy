@@ -76,7 +76,7 @@ class _Session:
     def compact(self, instructions: str | None) -> None:
         self.calls.append(("compact", instructions))
 
-    def prompt(self, text: str) -> None:
+    def prompt(self, text: str, mark: int | None = None) -> None:
         self.calls.append(("prompt", text))
 
     def notice(self, text: str) -> None:
@@ -85,7 +85,7 @@ class _Session:
     def hotkey(self, marker: str) -> None:
         self.calls.append(("hotkey", marker))
 
-    def command_line(self, text: str) -> None:
+    def command_line(self, text: str, mark: int | None = None) -> None:
         # DE44m: other ``/`` and ``!`` lines go to the session, which runs a
         # skill or template and otherwise shows COMMANDS_UNAVAILABLE.
         self.calls.append(("command_line", text))
@@ -131,4 +131,6 @@ def test_turn_refuses_beside_an_active_run(monkeypatch: pytest.MonkeyPatch) -> N
     session._feed = object()  # type: ignore[assignment]
     with pytest.raises(DurableProductError, match="busy"):
         asyncio.run(session._turn(OrdinaryInput("hello")))
-    assert calls == [("hello", {"when_busy": "reject", "provider_text": None})]
+    assert calls == [
+        ("hello", {"when_busy": "reject", "provider_text": None, "held_mark": None})
+    ]

@@ -315,6 +315,7 @@ class DurableTerminalSession:
         self._renderer = renderer
         hooks = binding.hooks
         messages = None
+        entries = None
         if hooks is not None:
             # DE44zf: the editor draws a custom message's committed record
             # with its renderer, not a notice when the message is sent.
@@ -323,11 +324,13 @@ class DurableTerminalSession:
                 hooks.runtime.message_renderers,
                 components.screen.render_inputs,
             )
+            # DE44zi: a ``ctx.append_entry`` record with its entry renderer.
+            entries = hooks.runtime.entry_renderers
         self._setup(
             binding,
             worker,
             components.transcript,
-            DurableTranscriptSink(renderer, components.transcript, messages),
+            DurableTranscriptSink(renderer, components.transcript, messages, entries),
         )
 
     def _setup(
@@ -353,10 +356,12 @@ class DurableTerminalSession:
         self._read_only_reason = VIEW_STOPPED
         self._live: tuple[int, ...] = ()
         # Typed lines that run once the current run ends (DE44s).
-        self._later: list[tuple[str, bool]] = []
+        self._later: list[tuple[str, bool, int | None]] = []
         # Whether the line ``take_later`` returned met the ``input`` hooks
-        # when it was typed (DE44v): it is a prompt, sent without them.
+        # when it was typed (DE44v): it is a prompt, sent without them, and
+        # where the route took it (DE44zi).
         self._later_hooked = False
+        self._later_mark: int | None = None
         self._withdrawn: list[tuple[QueuedInputKind, str]] = []
         # Busy admission and Escape's abort, one at a time (DE44s).
         self._admission = asyncio.Lock()
@@ -488,6 +493,7 @@ class DurableTerminalSession:
             admitted.content,
             when_busy="reject",
             provider_text=admitted.provider_text,
+            held_mark=admitted.mark,
         )
         await product.admit_held_inputs()
         result = await self._resume()
@@ -505,6 +511,11 @@ class DurableTerminalSession:
             result = await self._resume()
         assert result is not None
         return result
+
+    async def _resumed(self) -> DurableRunResult:
+        """The startup resume of an unfinished run, then the runs of what
+        its event hooks (``agent_end``) queued (DE44zi)."""
+        return await self._queued_runs(await self._resume())
 
     async def _held_turn(self) -> DurableRunResult | None:
         """The runs of what an extension command queued (DE44zg), ``None``
@@ -694,14 +705,14 @@ class DurableTerminalSession:
         if live is not None:
             self._live = live
             self._transcript.add_notice("Resuming the unfinished run.")
-            self._run(self._resume, startup=True)
+            self._run(self._resumed, startup=True)
 
     def take_later(self) -> str | None:
         """The next line typed during a run that runs after it (DE44s)."""
         if not self._later:
-            self._later_hooked = False
+            self._later_hooked, self._later_mark = False, None
             return None
-        text, self._later_hooked = self._later.pop(0)
+        text, self._later_hooked, self._later_mark = self._later.pop(0)
         return text
 
     def busy_input(self, action: EditingAction, text: str) -> None:
@@ -722,10 +733,10 @@ class DurableTerminalSession:
                 return
             # Commands act on the session between runs, as the ordinary
             # TUI runs them after interrupting its turn; never sent.
-            self._later.append((text, False))
+            self._later.append((text, False, None))
             self.notice(LATER_COMMAND.format(text.split(maxsplit=1)[0]))
             return
-        hooked, queued_text = self._queued_input(text)
+        hooked, queued_text, mark = self._queued_input(text)
         if queued_text is None:
             return
         text = queued_text
@@ -742,7 +753,8 @@ class DurableTerminalSession:
             self._stopped_view(closed)
             return
         if queued == "later":
-            self._later.append((text, hooked))
+            # It runs as the next prompt, from where it was taken (DE44zi).
+            self._later.append((text, hooked, mark))
         elif queued == "refused":
             self._view_refused()
             self._transcript.add_notice(self._read_only_reason)
@@ -760,17 +772,21 @@ class DurableTerminalSession:
         resolve = self._binding.resource
         return resolve is None or resolve(text) is None
 
-    def _queued_input(self, text: str) -> tuple[bool, str | None]:
+    def _queued_input(self, text: str) -> tuple[bool, str | None, int | None]:
         """DE44v: text typed during a run meets the ``input`` hooks as a
         typed prompt does (Pi ``prompt`` runs them before it queues):
-        whether they ran, and their text (``None``: blank, or one handled
-        it)."""
+        whether they ran, their text (``None``: blank, or one handled it)
+        and where the route took it before them (DE44zi, for the prompt it
+        becomes when the run already ended)."""
         if not text.strip():
-            return False, None
+            return False, None, None
         hooks = self._binding.hooks
-        if hooks is None or not hooks.has_input_hooks():
-            return False, text
-        return True, hooks.input(text)
+        if hooks is None:
+            return False, text, None
+        mark = hooks.intake()
+        if not hooks.has_input_hooks():
+            return False, text, mark
+        return True, hooks.input(text), mark
 
     def _restore(self, withdrawing: concurrent.futures.Future[None]) -> None:
         """Put the withdrawn queued inputs into the editor, steering first
@@ -964,7 +980,14 @@ class DurableTerminalSession:
             open_url=open_browser,
         )
 
-    def command_line(self, text: str) -> None:
+    def _intake(self, mark: int | None) -> int | None:
+        """Where the route takes a typed line (DE44zi,
+        ``NextTurnMessages.intake``: ``mark`` if it carries one of this
+        session; ``None`` without extensions)."""
+        hooks = self._binding.hooks
+        return None if hooks is None else hooks.intake(mark)
+
+    def command_line(self, text: str, mark: int | None = None) -> None:
         """A typed ``/`` or ``!`` line the terminal's own commands did not
         take: a skill, template or custom command runs as the ordinary TUI
         runs it after its built-ins (DE44m: the expansion is the prompt);
@@ -984,6 +1007,7 @@ class DurableTerminalSession:
         if found is None and self._command(text):
             return
         hooks = self._binding.hooks
+        mark = self._intake(mark)
         if found is not None and hooks is not None and hooks.has_input_hooks():
             # A resource line meets the ``input`` hooks first; a line they
             # changed is resolved again (``_dispatch_resource_command``).
@@ -995,7 +1019,7 @@ class DurableTerminalSession:
             if hooked != text:
                 found = None if resolve is None else resolve(hooked.strip())
                 if found is None:
-                    self.prompt(hooked, hooked=True)
+                    self.prompt(hooked, hooked=True, mark=mark)
                     return
         if found is None:
             self._transcript.add_notice(
@@ -1010,16 +1034,25 @@ class DurableTerminalSession:
         if send is not None:
             # A passed-through line is an ordinary turn (its file references
             # are checked); an expansion is sent as it is.
-            self.prompt(send, expanded=expanded, hooked=True)
+            self.prompt(send, expanded=expanded, hooked=True, mark=mark)
 
     def prompt(
-        self, text: str, *, expanded: bool = False, hooked: bool = False
+        self,
+        text: str,
+        *,
+        expanded: bool = False,
+        hooked: bool = False,
+        mark: int | None = None,
     ) -> None:
+        """Send a typed prompt; ``mark``: where the route took it before
+        its ``input`` hooks ran (``NextTurnMessages.intake``, DE44zi), else
+        now."""
         self._view_refused()
         if self.read_only:
             self._transcript.add_notice(self._read_only_reason)
             return
         hooks = self._binding.hooks
+        mark = self._intake(mark)
         if hooks is not None and not hooked:
             # DE44v: a typed prompt meets the ``input`` hooks before it is
             # sent; one that handles it sends nothing.
@@ -1032,10 +1065,13 @@ class DurableTerminalSession:
         # A resource's expansion is sent as it is (the ordinary resource
         # turn reads no file reference in it); a typed prompt's references
         # resolve as the ordinary TUI resolves them (DE44t).
-        admitted = (
-            OrdinaryInput(text)
-            if self._resolve is None or expanded
-            else self._resolve(text)
+        admitted = replace(
+            (
+                OrdinaryInput(text)
+                if self._resolve is None or expanded
+                else self._resolve(text)
+            ),
+            mark=mark,
         )
         self._run(lambda: self._turn(admitted))
 
@@ -1253,10 +1289,12 @@ def _prompts(ui: TerminalUi, session: DurableTerminalSession) -> None:
 
     while True:
         text = session.take_later()
+        # A line typed during a run keeps where the route took it (DE44zi).
+        mark = None if text is None else session._later_mark
         if text is not None and session._later_hooked:
             # Typed during a run as a prompt and changed by the ``input``
             # hooks (DE44v): still a prompt, never read as a command.
-            session.prompt(text, hooked=True)
+            session.prompt(text, hooked=True, mark=mark)
             continue
         if text is None:
             line = ui.read_line("")
@@ -1265,10 +1303,12 @@ def _prompts(ui: TerminalUi, session: DurableTerminalSession) -> None:
             text = line.rstrip("\n")
         if text.strip() in QUIT_COMMANDS:
             return
-        _dispatch(session, text)
+        _dispatch(session, text, mark)
 
 
-def _dispatch(session: DurableTerminalSession, text: str) -> None:
+def _dispatch(
+    session: DurableTerminalSession, text: str, mark: int | None = None
+) -> None:
     instructions = compact_instructions(text)
     fork = fork_request(text)
     if HOTKEY_MARKER in text:
@@ -1291,9 +1331,9 @@ def _dispatch(session: DurableTerminalSession, text: str) -> None:
         command, _, argument = text.strip().partition(" ")
         session.session_command(command, argument.strip())
     elif text.lstrip().startswith(("/", "!")):
-        session.command_line(text)
+        session.command_line(text, mark)
     elif text.strip():
-        session.prompt(text)
+        session.prompt(text, mark=mark)
 
 
 def compact_instructions(text: str) -> str | None:
