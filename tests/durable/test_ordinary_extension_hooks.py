@@ -439,6 +439,7 @@ def test_the_terminal_runs_typed_commands_and_input_hooks(tmp_path):
         command_line = durable_tui.DurableTerminalSession.command_line
         _intake = durable_tui.DurableTerminalSession._intake
         _extension_command = durable_tui.DurableTerminalSession._extension_command
+        _run_held = durable_tui.DurableTerminalSession._run_held
         prompt = durable_tui.DurableTerminalSession.prompt
 
         def _view_refused(self):
@@ -501,8 +502,9 @@ def test_a_resource_of_the_same_name_comes_before_an_extension_command():
         command_line = durable_tui.DurableTerminalSession.command_line
         _intake = durable_tui.DurableTerminalSession._intake
         _extension_command = durable_tui.DurableTerminalSession._extension_command
+        _run_held = durable_tui.DurableTerminalSession._run_held
 
-        def prompt(self, text, *, expanded=False, hooked=False, mark=None):
+        def prompt(self, text, *, expanded=False, hooked=False, mark=None, typed=None):
             sent.append((text, expanded))
 
         def _view_refused(self):

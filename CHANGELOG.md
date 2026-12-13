@@ -198,7 +198,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   SIGKILL mid-run. A first start without a configured provider no longer
   refuses `provider`: the session starts without a store, says so, and
   `/login` and `/model` configure a model; its first prompt creates the
-  store. The startup model follows the ordinary start (the CLI, the
+  store; with `--api-key` but no model it still refuses `provider` (the
+  key belongs to the starting model). The startup model follows the ordinary start (the CLI, the
   settings' defaults, the saved `/model` default, an available provider),
   and a reopened store without a CLI model runs on the model stored with
   it. `/reload`, `/export` and `!` lines keep a notice naming them. See

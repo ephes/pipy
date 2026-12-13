@@ -6546,9 +6546,15 @@ their named notice.* [Models, sign-in and settings](../durable-tui.md#models-sig
      of another provider without a stored login or environment key is
      refused (`<provider> has no credentials here; selection
      unchanged.`).
-  7. A store the terminal opened read-only (an unseedable migration,
-     DE44f) refuses every model and level change with its read-only
-     reason before any write.
+  7. A store the terminal opened read-only, or a migrated one whose
+     imported history the product found unseedable at the open (DE41,
+     `imported_refusal`), refuses every model and level change with its
+     read-only reason before any write: an unseeded store's first write
+     must be its seed.
+  8. A line typed during a run that the `input` hooks changed and that
+     runs as the next prompt is not recalled (its typed form is not kept
+     with it); every other prompt is recalled as typed, and no expansion
+     is, as the ordinary `prompt_for_recall`.
 - *Limits (documented, not handled).*
   1. `/reload`, `/export` and `!` lines (above); `/thinking`,
      `/scoped-models` and the other built-ins keep the notice.
@@ -6575,7 +6581,14 @@ their named notice.* [Models, sign-in and settings](../durable-tui.md#models-sig
   still refuses `provider`; the settings' `defaultProvider` is the
   start's provider; a model of a provider without credentials changes
   nothing; an `input` hook handling a prompt before a model keeps the
-  session; a read-only store takes no model or level change.
+  session; a read-only store takes no model or level change. Review
+  round 2 added six: an unseedable migration takes no change before its
+  first prompt; an extension command before a model runs nothing (no busy
+  input meets a queue without a store); after `/resume` the selectors and
+  the dialog show the resumed store's level, which its next run takes;
+  the recall keeps the typed line, not an `input` hook's rewrite; in a
+  real PTY Ctrl+P passes over a scoped model of a provider without
+  credentials.
 - *Review record.* Round 1 (GPT-6.2 Sol, high, against `main`): nine
   findings, all accepted and repaired. Critical: `--api-key` without a
   model handed the key to whichever model was chosen later (now refused
@@ -6589,6 +6602,22 @@ their named notice.* [Models, sign-in and settings](../durable-tui.md#models-sig
   with a stored one (synced at the open); `hideThinkingBlock` and the
   prompt history were not applied (now loaded at start, each prompt
   recorded); a failed default save was dropped (its lines are shown).
+  Round 2 (against round 1's recorded baseline): seven findings. Six
+  accepted and repaired. Critical: a migrated store whose history cannot
+  be seeded took a model or level change before its first prompt (the
+  product now names the refusal at the open, `imported_refusal`, and the
+  gate refuses on it). Warning: an extension command or a handling
+  `input` hook before a model left the editor reading busy input for a
+  store that does not exist (nothing runs now); the Ctrl+P cycle and the
+  selector offered models of a provider the switch refuses (filtered by
+  the same credential check); `/resume` kept the previous store's level
+  in the selectors and the dialog (synced at the replacement); the recall
+  stored an `input` hook's rewrite (now the typed line, no expansion);
+  the release note did not name the `--api-key` refusal. Rejected: the
+  shared prompt history file written back over another session's clear
+  or append; the ordinary editor holds the same session-long
+  `PromptHistoryStore` (`repl/wiring`), so the durable terminal is equal
+  to it.
 
 *DE44h blockers after DE44zk:*
 

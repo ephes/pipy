@@ -2493,6 +2493,13 @@ class DurableProductSession:
         result: T = await self._session.acommit(change)
         return result
 
+    @property
+    def imported_refusal(self) -> str | None:
+        """Why a migrated store's imported history cannot be seeded (DE41),
+        else ``None``: such a store takes no input, and a configuration
+        written before its seed would leave it irreversible (DE44zk)."""
+        return self._imported_refusal
+
     async def imported_history(self) -> tuple[AgentTranscriptMessage, ...]:
         """The imported native branch a migrated store's bound conversation
         starts with (DE41), for display (DE44f): the messages of its seed

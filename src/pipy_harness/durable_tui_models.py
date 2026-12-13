@@ -427,12 +427,26 @@ class Configuration:
         return True, message
 
     def _read_only(self) -> str | None:
-        """Why the session takes no change (a store the terminal turned
-        read-only: an unseedable migration, a history the view refuses)."""
+        """Why the session takes no change: a store the terminal turned
+        read-only (a history the view refuses), or a migrated one whose
+        imported history cannot be seeded, known at the open before any
+        prompt (its first write must be its seed)."""
+        from pipy_harness.durable_tui import MIGRATED_READ_ONLY
+
         session = self._session
-        if session._product is not None and session._view_refused():
+        product = session._product
+        if product is None:
+            return None
+        if session._view_refused():
             return f"pipy: {session._read_only_reason}"
+        if product.imported_refusal is not None:
+            return "pipy: " + MIGRATED_READ_ONLY.format(reason=product.imported_refusal)
         return None
+
+    def _usable(self, provider: str) -> bool:
+        """Whether a switch to ``provider`` finds credentials: ``--api-key``
+        serves only the starting provider (``switch``)."""
+        return self._models.source._state().provider_configured(provider)
 
     def _cycle_thinking(self) -> RpcConfigurationResult | None:
         """Pi ``cycleThinkingLevel``: ``None`` for a model without reasoning."""
@@ -504,7 +518,12 @@ class Configuration:
             else:
                 self._settings_lines()
             return
-        available = usable_model_specs(state)
+        # Only the models a switch accepts (``switch``'s credential check).
+        available = [
+            spec
+            for spec in usable_model_specs(state)
+            if self._usable(spec.provider_name)
+        ]
         scoped = scoped_model_specs(
             self._models.settings.get_enabled_models(), available
         )
@@ -558,7 +577,7 @@ class Configuration:
         references = [
             option.selection.reference
             for option in state.model_options()
-            if option.available
+            if option.available and self._usable(option.selection.provider_name)
         ]
         scoped = filter_scoped_references(
             references, self._models.settings.get_enabled_models()

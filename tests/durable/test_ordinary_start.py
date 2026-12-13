@@ -680,7 +680,7 @@ def test_the_terminal_expands_typed_resource_commands(tmp_path, workspace):
 
         _extension_command = durable_tui.DurableTerminalSession._extension_command
 
-        def prompt(self, text, *, expanded=False, hooked=False, mark=None):
+        def prompt(self, text, *, expanded=False, hooked=False, mark=None, typed=None):
             self.sent.append((text, expanded))
 
         def notice(self, text):

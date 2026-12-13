@@ -39,6 +39,7 @@ from pipy_harness.native.thinking import clamp_thinking_level
 PLAIN = ["--input-runtime", "plain"]
 FIRST, SECOND = "gpt-5.5", "gpt-4o"
 DEFAULT_ANTHROPIC = "claude-opus-4-8"
+REASONING = "gpt-5.4"
 
 
 @pytest.fixture(autouse=True)
@@ -353,7 +354,9 @@ def test_a_read_only_store_takes_no_model_or_level_change(tmp_path):
     configured = []
 
     class Session:
-        _product = SimpleNamespace(configure=lambda **o: configured.append(o))
+        _product = SimpleNamespace(
+            configure=lambda **o: configured.append(o), imported_refusal=None
+        )
         _read_only_reason = "read only here"
 
         def _view_refused(self):
@@ -373,6 +376,139 @@ def test_a_read_only_store_takes_no_model_or_level_change(tmp_path):
     assert result.diagnostic == "read only here" and configured == []
 
 
+# -- review round 2 ------------------------------------------------------------------
+
+
+def test_an_unseedable_migration_takes_no_change_before_its_first_prompt():
+    """The product knows at the open that a migrated store's imported
+    history cannot be seeded; the switch refuses then, before any prompt
+    turned the terminal read-only (a write would end its reversibility)."""
+    from types import SimpleNamespace
+
+    from pipy_harness.durable_tui_models import Configuration
+
+    configured = []
+
+    class Session:
+        _product = SimpleNamespace(
+            configure=lambda **o: configured.append(o), imported_refusal="no seed"
+        )
+
+        def _view_refused(self):
+            return False
+
+    models = SimpleNamespace(
+        state=None,
+        settings=SimpleNamespace(get_prompt_history_enabled=lambda: False),
+    )
+    configuration = Configuration(Session(), models)
+    expected = "pipy: " + durable_tui.MIGRATED_READ_ONLY.format(reason="no seed")
+    assert configuration.switch(f"openai/{FIRST}", persist=False) == (False, expected)
+    assert configured == []
+
+
+def test_an_extension_command_before_a_model_takes_no_busy_input():
+    """What an extension command queues before the store exists waits for
+    the first prompt's run: nothing runs now, so the editor does not hand
+    a typed line to a queue with no store."""
+    from types import SimpleNamespace
+
+    ran = []
+
+    class Session:
+        _product = None
+        _transcript = SimpleNamespace(add_notice=lambda _text: None)
+        _binding = SimpleNamespace(
+            hooks=SimpleNamespace(
+                command=lambda _name: object(),
+                run_command=lambda _name: SimpleNamespace(notice=lambda: None),
+            )
+        )
+        _run_held = durable_tui.DurableTerminalSession._run_held
+
+        def _view_refused(self):
+            return False
+
+        def _run(self, work, **_options):
+            ran.append(work)
+
+    assert durable_tui.DurableTerminalSession._extension_command(Session(), "/ext")
+    assert ran == []
+
+
+def test_a_resumed_store_s_level_is_the_configuration_s(
+    tmp_path, workspace, monkeypatch, wire
+):
+    """``/resume`` binds another store: the selectors and the settings
+    dialog show its level, as the ordinary resume restores it, not the
+    level of the store left behind."""
+    from pipy_harness.durable_tui_models import Configuration
+
+    monkeypatch.setenv("OPENAI_API_KEY", "fixture-key")
+    named = ["--native-provider", "openai", "--native-model", REASONING]
+    code, _out, err = run_lines(
+        monkeypatch, workspace, f"/model openai/{REASONING}:high\nprompt A\n", *named
+    )
+    assert code == 0, err
+    assert wire.calls[-1][1]["body"]["reasoning_effort"] == "high"
+    (first,) = session_files(tmp_path)
+    shown = []
+    opened = Configuration.opened
+
+    async def spied(self):
+        await opened(self)
+        state = self._models.state
+        shown.append((state.current_selection().model_id, state.thinking_level))
+
+    monkeypatch.setattr(Configuration, "opened", spied)
+    code, _out, err = run_lines(
+        monkeypatch,
+        workspace,
+        f"/resume {tmp_path / first}\nprompt B\n",
+        *named,
+        "--thinking",
+        "low",
+    )
+    assert code == 0, err
+    assert shown == [(REASONING, "low"), (REASONING, "high")]
+    assert wire.calls[-1][1]["body"]["reasoning_effort"] == "high"
+
+
+REWRITE = (
+    "from pipy_harness.extensions import InputTransform\n"
+    "def on_input(event, ctx):\n"
+    "    return InputTransform(event.text + ' rewritten')\n"
+    "def activate(api):\n"
+    "    api.on('input', on_input)\n"
+)
+
+
+def test_the_prompt_recall_keeps_the_typed_line(tmp_path, workspace, monkeypatch, wire):
+    """The ordinary recall stores the prompt as typed, not what an
+    ``input`` hook made of it (``prompt_for_recall``)."""
+    history = tmp_path / "history.json"
+    monkeypatch.setenv("PIPY_PROMPT_HISTORY_PATH", str(history))
+    config = tmp_path / "PIPY_CONFIG_HOME"
+    (config / "extensions").mkdir(parents=True)
+    (config / "extensions" / "rewrite.py").write_text(REWRITE)
+    (config / "settings.json").write_text(
+        json.dumps({"promptHistory": {"enabled": True}})
+    )
+    code, _out, err = run_lines(
+        monkeypatch,
+        workspace,
+        "prompt A\n",
+        "--native-provider",
+        "openai",
+        "--native-model",
+        FIRST,
+        base=["--no-tools"],
+    )
+    assert code == 0, err
+    assert users(wire.calls[0][1]["body"])[-1] == "prompt A rewritten"
+    assert json.loads(history.read_text())["entries"] == ["prompt A"]
+
+
 # -- the editor (PTY): hotkeys, then a kill -----------------------------------------
 
 ROUTED = r"""
@@ -390,7 +526,6 @@ headless_durable.headless_profile = _routed
 PROGRAM = PRELUDE + LAUNCH.replace(
     "headless_durable.headless_profile = lambda *a, **k: profile\n", ROUTED
 )
-REASONING = "gpt-5.4"
 
 
 def bodies(root):
@@ -407,14 +542,15 @@ def pty_root(tmp_path):
     return tmp_path, path
 
 
-def editor(root, workspace, *argv, policy="1", **extra):
+def editor(root, workspace, *argv, policy="1", key="fixture-key", **extra):
+    keys = {} if key is None else {"OPENAI_API_KEY": key}
     return TuiChild(
         PROGRAM,
         root,
         PIPY_TEST_ARGV=json.dumps([*argv, *BASE]),
         PIPY_TEST_WORKSPACE=str(workspace),
         PIPY_DURABLE_DEFAULT=policy,
-        OPENAI_API_KEY="fixture-key",
+        **keys,
         **extra,
     )
 
@@ -465,3 +601,35 @@ def test_editor_hotkeys_switch_the_model_and_level_then_a_kill_resumes_once(
     assert len(sent) == 3
     assert {body["model"] for body in sent} == {REASONING}
     assert {body.get("reasoning_effort") for body in sent} == {"low"}
+
+
+def test_the_model_cycle_skips_a_provider_the_switch_would_refuse(pty_root):
+    """``--api-key`` serves the starting provider only: Ctrl+P passes over
+    a scoped model of a provider without credentials (the switch would
+    refuse it) to the next one it can run."""
+    root, workspace = pty_root
+    scoped = [
+        "--models",
+        f"openai/{FIRST},anthropic/{DEFAULT_ANTHROPIC},openai/{REASONING}",
+    ]
+    named = ["--native-provider", "openai", "--native-model", FIRST]
+    child = editor(root, workspace, *named, *scoped, "--api-key", "k-1", key=None)
+    try:
+        assert child.event()["event"] == "launch"
+        shown = child.ready_after(b"(new store)")
+        child.type("\x10")  # Ctrl+P
+        shown = child.ready_after(
+            f"selected model openai/{REASONING}".encode(), after=shown
+        )
+        # Past the last openai model the cycle wraps over the anthropic one.
+        child.type("\x10")
+        shown = child.ready_after(
+            f"selected model openai/{FIRST}".encode(), after=shown
+        )
+        child.type("prompt A\r")
+        child.ready_after(b"answer-for A", after=shown)
+        child.type("\x04")
+        assert child.exited() == 0
+    finally:
+        child.close()
+    assert [body["model"] for body in bodies(root)] == [FIRST]

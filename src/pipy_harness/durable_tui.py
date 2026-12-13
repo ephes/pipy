@@ -594,13 +594,18 @@ class DurableTerminalSession:
         its event hooks (``agent_end``) queued (DE44zi)."""
         return await self._queued_runs(await self._resume())
 
+    def _run_held(self) -> None:
+        """Run what an extension command or a handling ``input`` hook
+        queued. Before the store exists (DE44zk) it waits for the first
+        prompt's run, and no busy input is taken meanwhile."""
+        if self._product is not None:
+            self._run(self._held_turn)
+
     async def _held_turn(self) -> DurableRunResult | None:
         """The runs of what an extension command queued (DE44zg), ``None``
-        when it queued none. Before the store exists (DE44zk) it waits for
-        the first prompt's run."""
+        when it queued none."""
         product, feed = self._product, self._feed
-        if product is None or feed is None:
-            return None
+        assert product is not None and feed is not None
         await _settle_view(feed)
         if not await product.admit_held_inputs():
             return None
@@ -654,6 +659,10 @@ class DurableTerminalSession:
         if new is not source:
             self._product = new
             self._binding = replace(self._binding, store=result.active.session_path)
+            if self._configuration is not None:
+                # The selectors and the dialog show the replacement's model
+                # and level, as the ordinary resume restores them (DE44zk).
+                await self._configuration.opened()
             # The terminal is on the replacement and draws it; a failed
             # release of the source is one notice after the redraw.
             self._close_failed = not await release_source(source)
@@ -1015,7 +1024,7 @@ class DurableTerminalSession:
             self._transcript.add_notice(failed)
         if not self._view_refused():
             # What the command queued runs as the ordinary loop runs it.
-            self._run(self._held_turn)
+            self._run_held()
         return True
 
     def _own_line(self, text: str) -> bool:
@@ -1099,12 +1108,12 @@ class DurableTerminalSession:
             hooked = hooks.input(text)
             if hooked is None:
                 # What the handling hook queued runs (DE44zg).
-                self._run(self._held_turn)
+                self._run_held()
                 return
             if hooked != text:
                 found = None if resolve is None else resolve(hooked.strip())
                 if found is None:
-                    self.prompt(hooked, hooked=True, mark=mark)
+                    self.prompt(hooked, hooked=True, mark=mark, typed=text)
                     return
         if found is None:
             self._transcript.add_notice(
@@ -1119,7 +1128,7 @@ class DurableTerminalSession:
         if send is not None:
             # A passed-through line is an ordinary turn (its file references
             # are checked); an expansion is sent as it is.
-            self.prompt(send, expanded=expanded, hooked=True, mark=mark)
+            self.prompt(send, expanded=expanded, hooked=True, mark=mark, typed=text)
 
     def prompt(
         self,
@@ -1128,10 +1137,15 @@ class DurableTerminalSession:
         expanded: bool = False,
         hooked: bool = False,
         mark: int | None = None,
+        typed: str | None = None,
     ) -> None:
         """Send a typed prompt; ``mark``: where the route took it before
         its ``input`` hooks ran (``NextTurnMessages.intake``, DE44zi), else
-        now."""
+        now; ``typed``: the line before hooks that already ran, for the
+        prompt recall (DE44zk)."""
+        # The ordinary recall keeps the typed line, not what the hooks made
+        # of it, and no expansion (``prompt_for_recall``).
+        recall = None if expanded else (typed if hooked else text)
         self._view_refused()
         if self.read_only:
             self._transcript.add_notice(self._read_only_reason)
@@ -1144,14 +1158,14 @@ class DurableTerminalSession:
             handled = hooks.input(text)
             if handled is None:
                 # What the handling hook queued runs (DE44zg).
-                self._run(self._held_turn)
+                self._run_held()
                 return
             text = handled
         if self._product is None and not self._ready():
             return
-        if self._configuration is not None:
+        if self._configuration is not None and recall is not None:
             # The ordinary prompt recall (``record_prompt_recall``, DE44zk).
-            self._configuration.history.record(text)
+            self._configuration.history.record(recall)
         # A resource's expansion is sent as it is (the ordinary resource
         # turn reads no file reference in it); a typed prompt's references
         # resolve as the ordinary TUI resolves them (DE44t).
