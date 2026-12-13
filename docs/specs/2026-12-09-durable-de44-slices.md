@@ -5614,8 +5614,11 @@ follow-up, a queued prompt meets the `input` hooks (changed, handled with
 a steer queued instead) on SQLite and Memory, line mode and RPC run what
 a handling hook queued, RPC admits a prompt's hook steer with the prompt,
 a prompt with a lone surrogate is held, a prompt is prepared once, and
-concurrent drains keep the prompts' order. All fail on the base commit
-(the round-1 tests on the round-0 commit). Worker decisions (DE44zg):
+concurrent drains keep the prompts' order; review round 2 added: a queued
+prompt's hooks run when it is taken (its steer joins its own run), a
+follow-up taken while a run is admitted waits on the route, a
+`triggerTurn` message is not prepared. All fail on the base commit (the
+round-N tests on the commit before round N). Worker decisions (DE44zg):
 
 - *A custom input is a run's input entry.* Pi's durable `InputEntry`
   (`appendInput` under an application kind) places it: the record of
@@ -5642,12 +5645,13 @@ concurrent drains keep the prompts' order. All fail on the base commit
   (an extension command, a prompt's `input` and `before_agent_start`
   hooks: after the prompt's own admission, so a hook's steer joins that
   prompt's run as the ordinary seed-then-steering order does) and after
-  each run the route drives. A steer or follow-up goes through the
-  product's steer and follow-up admission (`when_busy`): busy, it waits in
-  the inbox for the run's boundary; idle, it starts a run, as the ordinary
-  `take_next` makes one of it; a follow-up waits while a steer is queued
-  in the inbox (a final boundary takes one of each, `take_next` every
-  steer first). A prompt (`send_user_message`, a
+  each run the route drives. A steer goes through the product's steer
+  admission (`when_busy="steer"`): busy, it waits in the inbox for the
+  run's boundary; idle, it starts a run, as the ordinary `take_next` makes
+  one of it. A follow-up waits on the route for the idle conversation and
+  starts a run of its own (review round 2: committed to the inbox it would
+  go ahead of a steer queued later, as a final boundary takes one of each;
+  `take_next` takes every steer first). A prompt (`send_user_message`, a
   `triggerTurn` message) is admitted only while the conversation is idle
   (`when_busy="reject"`; busy, it and the inputs after it wait for the next
   point), as the ordinary loop runs an extension prompt after the active
@@ -5657,10 +5661,11 @@ concurrent drains keep the prompts' order. All fail on the base commit
 - *A prompt's text.* A `send_user_message` prompt meets the route's
   `input` hooks and then its `@path` and `@image:` references
   (`OrdinaryHooks._prepare_prompt`, `resolve_references`) once, when it is
-  first admitted (`NextTurnMessages.prepared` keeps the result while it
-  waits for the idle conversation), as the ordinary loop's
+  taken for the idle conversation (`NextTurnMessages.prepared` keeps the
+  result should the admission still find a run), as the ordinary loop's
   `CodingAcceptedInputPreparer` treats a taken extension prompt. A custom
-  message meets no hook (Pi's never does; its record is the request).
+  message meets no hook (Pi's never does; its record is the request), a
+  `triggerTurn` one included.
 - *Crash rule.* Each input commits on its own, under a request key it
   keeps until it is forgotten: a committed input is in the store, sent by
   a recovery and every reopen, never admitted again (a repeated admission
@@ -5721,7 +5726,14 @@ which numbers them under the lock as it pops them); a prompt with a lone
 surrogate was dropped although a store keeps a typed one (now held).
 Also fixed on the way: an RPC transition right after a command's answer
 could refuse `busy` while the answered command thread ended (the busy
-check joins a thread whose command ran).
+check joins a thread whose command ran). Round 2 (re-review of the
+round-1 delta): ISSUES, 3 Critical findings, all accepted and fixed with
+tests: a `triggerTurn` custom message met the prompt hooks (now only a
+`send_user_message` prompt does); a queued prompt's hooks ran while an
+admitted run had not yet started executing (the idle check now reads the
+store's latest run too); a follow-up committed to the inbox during a run
+went ahead of steers queued later (a follow-up now waits on the route for
+the idle conversation, as a prompt does).
 
 *DE44h blockers after DE44zg:*
 

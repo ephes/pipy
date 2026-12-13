@@ -2724,10 +2724,11 @@ class DurableProductSession:
     async def admit_held_inputs(self) -> tuple[DurableAdmission, ...]:
         """Admit the inputs the ordinary route's extensions queued (DE44zg),
         one commit each, in the order the ordinary queue takes them: a steer
-        or follow-up through the steer and follow-up admission (idle, it
-        starts a run, as the ordinary ``take_next`` takes one), a prompt
-        only while the conversation is idle (a run of its own; while one is
-        active it waits, and so do the inputs after it). An input is
+        through the steer admission (idle, it starts a run, as the ordinary
+        ``take_next`` takes one; busy, it waits in the inbox for the run's
+        boundary), a follow-up or prompt only while the conversation is idle
+        (a run of its own; while one is active it waits, and so do the
+        inputs after it). An input is
         forgotten once its commit stands; each keeps one request key, so an
         admission repeated after a failure replays. The runs still need
         ``resume()``. Returns the admissions made."""
@@ -2737,16 +2738,18 @@ class DurableProductSession:
         if source is None or take is None:
             return ()
         held = cast(HeldInputs, source)
+        storage = self._session._owner.storage
         admitted: list[DurableAdmission] = []
         while waiting := take():
             item = waiting[0]
             self._mutation_gate()
-            prompt = item.mode == "prompt"
-            if (prompt and self._executing()) or (
-                # Steers go first: a follow-up waits while one is queued
-                # (a final boundary would take one of each).
-                item.mode == "followUp"
-                and any(mode == "steer" for _, mode, _ in await self.queued())
+            # A follow-up or prompt waits on the route for the idle
+            # conversation, so every steer goes first (a final boundary takes
+            # one of each) and a prompt's hooks run only when it is taken.
+            idle_only = item.mode != "steer"
+            if idle_only and (
+                self._executing()
+                or await self._read(lambda: latest_active(storage, self._header()))
             ):
                 break
             # A prompt meets the route's ``input`` hooks and references once.
@@ -2761,12 +2764,12 @@ class DurableProductSession:
                         request_key(item.key),
                         ready.message,
                         item.entry,
-                        when_busy="reject" if prompt else item.mode,
+                        when_busy="reject" if idle_only else "steer",
                         provider_text=ready.provider_text,
                     )
                 )
             except DurableProductError as error:
-                if prompt and error.code == "busy":
+                if idle_only and error.code == "busy":
                     break
                 held.taken_input(item)
                 raise

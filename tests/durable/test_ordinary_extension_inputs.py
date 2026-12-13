@@ -93,6 +93,9 @@ def activate(api):
     def hooked(ctx, args):
         api.send_user_message("rewrite " + args)
         api.send_user_message("swallow " + args)
+    def two(ctx, args):
+        api.send_user_message("first " + args)
+        api.send_user_message("steer " + args)
     def on_input(event, ctx):
         if event.text.startswith("steer "):
             api.send_message(
@@ -112,6 +115,7 @@ def activate(api):
     api.on("input", on_input)
     api.register_command("many", "Queue three steers and a follow-up", many)
     api.register_command("hooked", "Queue prompts the input hook meets", hooked)
+    api.register_command("two", "Queue two prompts", two)
     api.register_command("queue", "Queue inputs", queue)
     api.register_command("trigger", "Start a turn", trigger)
     api.register_command("loose", "Send a message without a routing", loose)
@@ -280,6 +284,44 @@ def test_a_queued_prompt_meets_the_input_hooks(root, monkeypatch, flags):
     assert code == 0, streams.stderr
     sent = [text for role, text in turns(bodies(wire)[-1]) if role == "user"]
     assert sent == ["Rewritten: y", "Instead: y"]
+
+
+def test_a_queued_prompts_hooks_run_when_it_is_taken(root, monkeypatch):
+    """The second prompt's ``input`` hook runs once the first prompt's run
+    ended, as the ordinary loop takes it: its steer joins its own run, not
+    the first one (review round 2)."""
+    monkeypatch.setenv(ENV, "1")
+    wire = use_wire(root, monkeypatch, calls=())
+    code, streams = run(monkeypatch, root, "-p", "--no-mcp", "/two x")
+    assert code == 0, streams.stderr
+    users = [text for role, text in turns(bodies(wire)[-1]) if role == "user"]
+    assert users == ["first x", "steer x", "Hooked: x"]
+
+
+def test_a_follow_up_waits_for_the_idle_conversation(root, monkeypatch):
+    """A follow-up taken while a run is admitted (or executes) waits on the
+    route: committed to the inbox, it would go ahead of a steer queued
+    later at the final boundary (review round 2)."""
+    from pipy_harness.ordinary_messages import route_queued
+
+    monkeypatch.setenv(ENV, "1")
+    wire = CountedWire(root, ())
+    with sdk.create_product_session(
+        workspace=root / "work", provider=profile(root, wire)
+    ) as session:
+        sync = session._sync
+        product = sync._product
+        sync._call(lambda: product.submit("busy", when_busy="reject"))
+        held = product._next_turn
+        late = SimpleNamespace(
+            outbox=[],
+            custom_outbox=[_custom("F", deliverAs="followUp")],
+            message_renderers={},
+        )
+        route_queued(late, print, "test", held)  # type: ignore[arg-type]
+        assert sync._call(product.admit_held_inputs) == ()
+        assert [i.mode for i in held.inputs()] == ["followUp"]
+        assert sync._call(product.queued) == ()
 
 
 def test_a_message_without_a_routing_is_dropped_by_name(root, monkeypatch):
@@ -619,6 +661,15 @@ def test_a_prompt_with_an_unpaired_surrogate_is_held_as_a_typed_one_is() -> None
     held, notices = _routed(QueuedUserMessage("half \ud800", {}))
     assert [i.message.content.value for i in held.inputs()] == ["half \ud800"]
     assert notices == []
+
+
+def test_a_trigger_turn_message_is_sent_as_it_is() -> None:
+    """Only a ``send_user_message`` prompt meets the route's hooks; a
+    ``triggerTurn`` custom message keeps its content (review round 2)."""
+    held, _notices = _routed(_custom("swallow t", triggerTurn=True))
+    held.prepare = lambda text: pytest.fail("a custom message was prepared")
+    (item,) = held.inputs()
+    assert held.prepared(item) is item
 
 
 def test_a_prompt_is_prepared_once() -> None:

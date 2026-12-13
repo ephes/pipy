@@ -295,12 +295,13 @@ class NextTurnMessages:
             self._prepared.pop(item.key, None)
 
     def prepared(self, item: HeldInput) -> HeldInput | None:
-        """``item`` as the route prepares a prompt (``prepare``: its
+        """``item`` as the route prepares a ``send_user_message`` prompt (``prepare``: its
         ``input`` hooks, its references), once: a prompt that waits for the
         idle conversation keeps what its hooks made of it. ``None``: a hook
         handled it."""
         prepare = self.prepare
-        if item.mode != "prompt" or prepare is None:
+        if item.mode != "prompt" or item.record is not None or prepare is None:
+            # A custom message (also a ``triggerTurn`` one) is sent as it is.
             return item
         with self._lock:
             if item.key in self._prepared:
