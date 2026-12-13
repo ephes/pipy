@@ -33,8 +33,9 @@ continue, a context a compaction cut) takes its latest user message.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, MutableMapping
+from collections.abc import Callable, MutableMapping
 from dataclasses import replace
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, cast
 
 from pipy_harness.native.agent.active_input import AgentActiveInput
@@ -283,6 +284,14 @@ async def header_callback(hooks: HookRunner) -> HeaderCallback | None:
     return headers
 
 
+def _names(handlers: object, name: str) -> bool:
+    """Whether ``handlers`` (a container ``select_hooks`` accepts) has the
+    exact key ``name``: no lookup, so no code of an extension runs."""
+    if type(handlers) not in (dict, MappingProxyType):
+        return False
+    return any(type(key) is str and key == name for key in cast(Any, handlers))
+
+
 async def compaction_headers(
     runtime: TaskRuntime, context: TaskContext
 ) -> HeaderCallback | None:
@@ -301,9 +310,7 @@ async def compaction_headers(
     if snapshot is None:
         snapshot = source.registry.snapshot()
     if not any(
-        hook.task == COMPACTION_NAME
-        and isinstance(hook.handlers, Mapping)
-        and "providerHeaders" in hook.handlers
+        hook.task == COMPACTION_NAME and _names(hook.handlers, "providerHeaders")
         for extension in snapshot.installed()
         for hook in extension.hooks
     ):

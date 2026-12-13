@@ -5410,6 +5410,12 @@ so an unselected extension with handlers that are no mapping faulted the
 summary; it now filters the phase's registry snapshot only and skips such
 handlers, and `phase_hooks` selects and checks as before. Both regression
 tests fail on the round-1 commit.
+Round 2 (from round 1's recorded baseline): 1 Warning, accepted: the
+pre-check still looked a key up in any installed `Mapping`, so an
+unselected extension whose mapping raises on lookup faulted the summary;
+it now scans only the containers `select_hooks` accepts (`dict`,
+`MappingProxyType`) for an exact string key, running no extension code.
+The extended regression test fails on the round-1 repair commit.
 
 *DE44h blockers after DE44ze:*
 

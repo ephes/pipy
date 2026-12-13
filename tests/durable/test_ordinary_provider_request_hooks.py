@@ -439,17 +439,34 @@ def test_a_provider_receives_the_rewritten_user_prompt_in_every_request(
 def test_a_malformed_unselected_compaction_hook_reads_nothing():
     """The summary request's pre-check filters the phase's registry
     snapshot only: an extension the agent does not select, whose
-    ``pi.compaction`` handlers are no mapping, neither faults it nor makes
-    it resolve the agent."""
+    ``pi.compaction`` handlers are no mapping or a mapping that raises on
+    lookup, neither faults it nor makes it resolve the agent."""
     import asyncio
+    from collections.abc import Mapping
     from types import SimpleNamespace
 
     from pipy_harness.native.durable.generation_request import compaction_headers
     from pipy_harness.native.durable.registry import Extension, Hook
 
-    disabled = Extension("off", hooks=(Hook("pi.compaction", None),))
+    class Raising(Mapping):
+        def __getitem__(self, key):
+            raise AssertionError("looked up")
+
+        def __contains__(self, key):
+            raise AssertionError("looked up")
+
+        def __iter__(self):
+            raise AssertionError("iterated")
+
+        def __len__(self):
+            return 1
+
+    disabled = (
+        Extension("off", hooks=(Hook("pi.compaction", None),)),
+        Extension("odd", hooks=(Hook("pi.compaction", Raising()),)),
+    )
     registry = SimpleNamespace(
-        snapshot=lambda: SimpleNamespace(installed=lambda: (disabled,))
+        snapshot=lambda: SimpleNamespace(installed=lambda: disabled)
     )
     source = SimpleNamespace(
         registry=registry,
