@@ -549,11 +549,13 @@ publishes now, with the selection and refusals of the open
 (`OrdinaryCatalog.rebind`); the product session takes it at the next idle
 run boundary, as an open with that catalog would (DE44p: the tools, the
 agent, the start's system prompt, the header's catalog rebound by the
-admission; a compaction takes none). A changing form refuses by name
+admission; an idle compaction only when its summary starts the run of a
+failed run's kept inputs). A changing form refuses by name
 while a run or compaction of the session is live, executing or queued
 (`A durable session changes MCP servers only when no run or compaction is
 live or queued; …`; the editor refuses it typed during a run instead of
-running it after the run), where the ordinary session changes the
+running it after the run, where the idle dispatch would run the built-in
+`/mcp`), where the ordinary session changes the
 servers at once; on RPC an input or a `compact` sent while such a form
 runs refuses too.
 A resent request ID that replays its admission writes nothing.

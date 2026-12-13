@@ -2518,6 +2518,12 @@ class DurableProductSession:
         return await self._compaction_result(task_id)
 
     async def _compact_idle(self, instructions: str | None) -> DurableCompaction:
+        if await self.queued():
+            # The summary starts the run of a failed run's kept inputs: it
+            # takes a catalog the route bound again first, as an idle
+            # admission would (DE44zh review round 4; the editor, line mode
+            # and SDK let a change pass while they wait).
+            await self._take_catalog()
         task_id = await self._admit_compaction(instructions, busy=False)
         return await self._drive_compaction(task_id)
 

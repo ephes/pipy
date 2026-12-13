@@ -16,6 +16,7 @@ restarts ``srv``, which then lists a tool ``fresh`` the scenario gained.
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import signal
@@ -675,20 +676,63 @@ def test_a_compaction_takes_no_catalog(root, monkeypatch):
     assert "MARKER-ZH" not in taken and "mcp__srv__fresh" not in taken
 
 
-def test_the_editor_refuses_a_changing_form_typed_during_a_run():
+@pytest.mark.parametrize("kept", [False, True], ids=["empty", "kept"])
+def test_a_compaction_draining_kept_inputs_takes_the_catalog(kept):
+    """The editor, line mode and SDK let a server change while a failed
+    run's kept inputs wait (their busy check sees no queue): an idle
+    ``compact``, whose summary starts the run of those inputs, takes the
+    rebound catalog first (review round 4); with nothing queued it takes
+    none (round 3: no start prompt stored for a refused compaction)."""
+    from pipy_harness.durable_product_api import DurableProductSession
+
+    taken: list[str] = []
+
+    class Session:
+        async def queued(self):
+            return ((1, "followUp", "kept"),) if kept else ()
+
+        async def _take_catalog(self):
+            taken.append("taken")
+
+        async def _admit_compaction(self, instructions, *, busy):
+            taken.append("admitted")
+            return 7
+
+        async def _drive_compaction(self, task_id):
+            return task_id
+
+    result = asyncio.run(DurableProductSession._compact_idle(Session(), None))  # type: ignore[arg-type]
+    assert result == 7
+    assert taken == (["taken", "admitted"] if kept else ["admitted"])
+
+
+@pytest.mark.parametrize("bound", ["mcp", "no-mcp", "resource"])
+def test_the_editor_refuses_a_changing_form_typed_during_a_run(bound):
     """A changing ``/mcp`` form (or the manager view) typed while a run
     executes is refused with the notice, not deferred to run after the run
-    (review round 3); another command is deferred as before."""
+    (review round 3); another command is deferred as before. Only where the
+    idle dispatch would run the built-in ``/mcp`` (review round 4): with
+    ``--no-mcp``, or a skill, template or custom command named ``mcp``
+    first, it is deferred as any command."""
     from pipy_harness import durable_tui
     from pipy_harness.native.ui.components.input_editor import EditingAction
     from pipy_harness.ordinary_catalog import busy_mcp
 
     notices: list[str] = []
 
+    def runs(text: str) -> bool:
+        return bound != "no-mcp" and text.partition(" ")[0] == "/mcp"
+
+    def resource(text: str):
+        return ("expanded", None, False) if bound == "resource" else None
+
     class Session:
-        _binding = SimpleNamespace(mcp=lambda *_args, **_kwargs: True)
+        _binding = SimpleNamespace(
+            mcp=lambda *_a, **_k: True, mcp_runs=runs, resource=resource
+        )
         _transcript = SimpleNamespace(add_notice=notices.append)
         busy_input = durable_tui.DurableTerminalSession.busy_input
+        _changes_mcp = durable_tui.DurableTerminalSession._changes_mcp
 
         def __init__(self) -> None:
             self._later: list = []
@@ -700,10 +744,15 @@ def test_the_editor_refuses_a_changing_form_typed_during_a_run():
             notices.append(text)
 
     session = Session()
-    for text in ("/mcp reconnect srv", "/mcp", "/mcp srv", "/model"):
+    texts = ("/mcp reconnect srv", "/mcp", "/mcp srv", "/model")
+    for text in texts:
         session.busy_input(EditingAction.LOCAL_COMMAND, text)
-    assert notices[:2] == [busy_mcp("/mcp reconnect srv"), busy_mcp("/mcp")]
-    assert session._later == [("/mcp srv", False), ("/model", False)]
+    if bound == "mcp":
+        assert notices[:2] == [busy_mcp("/mcp reconnect srv"), busy_mcp("/mcp")]
+        assert session._later == [("/mcp srv", False), ("/model", False)]
+    else:
+        assert not [n for n in notices if "MCP servers" in n]
+        assert session._later == [(text, False) for text in texts]
 
 
 def test_a_closed_session_leaves_no_busy_check():

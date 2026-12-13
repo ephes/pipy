@@ -530,6 +530,7 @@ def _binding(
         hooks=start.hooks,
         renderers=catalog.tool_renderers(),
         mcp=catalog.run_mcp,
+        mcp_runs=catalog.runs_mcp,
     ), catalog
 
 

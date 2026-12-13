@@ -5727,8 +5727,9 @@ request offers (names, declarations, system prompt), nothing admitted for
 name, as does a `compact`, and the next run offers `fresh`; a changing
 form while a run is held refuses by name (a follow-up queued then keeps
 the run's catalog) and runs once the run settled; an idle `compact` takes
-no catalog; the editor refuses a changing form typed during a run (not
-deferred); a closed session's busy check is not kept; a replayed request
+no catalog, and with kept inputs takes it first; the editor refuses a
+changing form typed during a run (not deferred) where the built-in `/mcp`
+would run; a closed session's busy check is not kept; a replayed request
 ID writes no catalog; `steer` and `follow_up` refuse
 queuing `/mcp`; an unknown extension flag starts no server; a SIGKILL right after the rebound tool's terminal commit,
 recovered by JSON in another process, runs `fresh` once and two reopens
@@ -5824,12 +5825,13 @@ sessions (`_mcp` in place of `_MCP`). Worker decisions:
      session is live, executing or queued (RPC: in the store, a failed
      run's kept inputs included, so it runs once the run's settlement is
      committed; the editor, line mode and SDK: while the session's
-     scheduler still runs; the editor refuses it typed during a run
-     instead of deferring it), and on RPC an input or a `compact`
-     refuses while such a form runs (its dialogs wait for the client).
-     A compaction takes no catalog: on the editor, line mode and SDK a
-     summary that drains kept inputs a change did not wait for runs them
-     with the catalog bound before (the next idle admission takes it).
+     scheduler still runs, so a change passes while a failed run's kept
+     inputs wait; the editor refuses it typed during a run instead of
+     deferring it, where the idle dispatch would run the built-in
+     `/mcp`), and on RPC an input or a `compact` refuses while such a
+     form runs (its dialogs wait for the client). An idle compaction
+     takes the catalog only when kept inputs wait (its summary starts
+     their run).
      The ordinary session changes the servers at once and its next turn,
      also of the running loop, offers the change. A run that was admitted
      but never executed (an SDK `submit` without `resume`) is not counted
@@ -5869,7 +5871,14 @@ whose run's resume still finished skipped it; the take is removed (a
 change already waits for kept inputs on RPC; limit 7). The editor
 deferred a changing form typed during a run and ran it after the run; it
 refuses now. The catalog held each product session's busy check for its
-lifetime; it holds them weakly.
+lifetime; it holds them weakly. Round 4 (repair delta, simplify): 1
+Critical, 1 Warning, accepted. The editor, line mode and SDK let a
+change pass while kept inputs wait, and the compaction without its take
+then started their run with the old catalog: an idle compaction takes
+it again, only when inputs are queued (so a refused `no_input` stores
+nothing). The editor refused a busy `/mcp` with `--no-mcp` or with a
+resource named `mcp` first; it refuses only where the idle dispatch
+would run the built-in form.
 
 *DE44h blockers after DE44zh:*
 

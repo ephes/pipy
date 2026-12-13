@@ -224,8 +224,11 @@ class TerminalBinding:
     renderers: ToolRendererLookup | None = None
     # ``/mcp`` (``OrdinaryCatalog.run_mcp``): the line mode runs it without
     # a UI (DE44za), the editor with the manager view (DE44zh); a form that
-    # changes a server takes effect at the next run boundary.
+    # changes a server takes effect at the next idle admission.
     mcp: Callable[..., bool] | None = None
+    # Whether ``mcp`` runs a text (``OrdinaryCatalog.runs_mcp``: the
+    # built-in MCP is on; review round 4).
+    mcp_runs: Callable[[str], bool] | None = None
 
 
 def command_binding(command: DurableCommand) -> TerminalBinding:
@@ -685,9 +688,9 @@ class DurableTerminalSession:
             self._transcript.add_notice(self._read_only_reason)
             return
         if action is EditingAction.LOCAL_COMMAND:
-            from pipy_harness.ordinary_catalog import busy_mcp, changes_mcp
+            from pipy_harness.ordinary_catalog import busy_mcp
 
-            if self._binding.mcp is not None and changes_mcp(text):
+            if self._changes_mcp(text):
                 # Review round 3: a change to the servers waits for no run
                 # (DE44zh); it is not deferred either.
                 self._transcript.add_notice(busy_mcp(text))
@@ -718,6 +721,19 @@ class DurableTerminalSession:
         elif queued == "refused":
             self._view_refused()
             self._transcript.add_notice(self._read_only_reason)
+
+    def _changes_mcp(self, text: str) -> bool:
+        """Whether the idle dispatch would run ``text`` as the built-in
+        ``/mcp`` in a form that changes a server: no skill, template or
+        custom command of the name comes first, and the built-in MCP is on
+        (review round 4)."""
+        from pipy_harness.ordinary_catalog import changes_mcp
+
+        runs = self._binding.mcp_runs
+        if runs is None or not changes_mcp(text) or not runs(text.strip()):
+            return False
+        resolve = self._binding.resource
+        return resolve is None or resolve(text) is None
 
     def _queued_input(self, text: str) -> tuple[bool, str | None]:
         """DE44v: text typed during a run meets the ``input`` hooks as a
