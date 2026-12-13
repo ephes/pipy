@@ -6488,7 +6488,9 @@ their named notice.* [Models, sign-in and settings](../durable-tui.md#models-sig
   answers `NOT_STARTED`, and what an extension command queues waits for
   the first prompt's run; nothing is written. A startup `--fork` and an
   existing store still need a model (`provider` before write): the fork
-  writes its file at the start.
+  writes its file at the start. So does `--api-key` without a model:
+  the key is the starting model's, and a start without one gives it to
+  no provider.
 - *The commands.* `/model` in the editor: an exact reference switches for
   the session (`Model: <id>`), else the ordinary selector opens (its save
   key also saves the default: `Default model: <provider>/<id>`), a
@@ -6539,6 +6541,14 @@ their named notice.* [Models, sign-in and settings](../durable-tui.md#models-sig
      only Enter, Alt+Enter, Alt+Up and commands, DE44s).
   5. `/name`, `/new` and `/resume` before the first prompt of a session
      without a model answer `NOT_STARTED`.
+  6. The ordinary availability counts `--api-key` for every provider; the
+     durable profile gives it to the starting provider only, so a model
+     of another provider without a stored login or environment key is
+     refused (`<provider> has no credentials here; selection
+     unchanged.`).
+  7. A store the terminal opened read-only (an unseedable migration,
+     DE44f) refuses every model and level change with its read-only
+     reason before any write.
 - *Limits (documented, not handled).*
   1. `/reload`, `/export` and `!` lines (above); `/thinking`,
      `/scoped-models` and the other built-ins keep the notice.
@@ -6560,7 +6570,25 @@ their named notice.* [Models, sign-in and settings](../durable-tui.md#models-sig
   in line mode; `/reload`, `/export` and `!ls` named; in a real PTY
   Ctrl+P and Shift+Tab before prompt A, SIGKILL with A's request in
   flight, `-c` under `0` in a fresh PTY resuming A once and answering B:
-  three requests, all on the switched model and level.
+  three requests, all on the switched model and level. Review round 1
+  added five that fail without its repairs: `--api-key` without a model
+  still refuses `provider`; the settings' `defaultProvider` is the
+  start's provider; a model of a provider without credentials changes
+  nothing; an `input` hook handling a prompt before a model keeps the
+  session; a read-only store takes no model or level change.
+- *Review record.* Round 1 (GPT-6.2 Sol, high, against `main`): nine
+  findings, all accepted and repaired. Critical: `--api-key` without a
+  model handed the key to whichever model was chosen later (now refused
+  `provider`); the settings' `defaultProvider`/`defaultModel` were
+  skipped when no CLI model was named (now the ordinary order); a model
+  or level change could commit to a store opened read-only (now
+  refused, difference 7); an `input` hook handling a prompt before a
+  model disconnected the session (now nothing is held). Warning: a
+  provider without credentials passed the ordinary availability check
+  (difference 6); the dialog showed the startup level after a reopen
+  with a stored one (synced at the open); `hideThinkingBlock` and the
+  prompt history were not applied (now loaded at start, each prompt
+  recorded); a failed default save was dropped (its lines are shown).
 
 *DE44h blockers after DE44zk:*
 

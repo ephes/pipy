@@ -356,6 +356,9 @@ class DurableTerminalSession:
             components.transcript,
             DurableTranscriptSink(renderer, components.transcript, messages, entries),
         )
+        if self._configuration is not None:
+            # The ordinary editor's saved folds and prompt recall (DE44zk).
+            self._configuration.started(ui)
 
     def _setup(
         self,
@@ -410,6 +413,9 @@ class DurableTerminalSession:
     async def _open(self) -> None:
         self._product, self._host = await self._binding.open(self.notice)
         await self._attach()
+        if self._configuration is not None:
+            # The editor shows the model and level the store keeps (DE44zk).
+            await self._configuration.opened()
 
     def _unopened(self) -> bool:
         """A session without a model yet (DE44zk): its store is created by
@@ -590,9 +596,11 @@ class DurableTerminalSession:
 
     async def _held_turn(self) -> DurableRunResult | None:
         """The runs of what an extension command queued (DE44zg), ``None``
-        when it queued none."""
+        when it queued none. Before the store exists (DE44zk) it waits for
+        the first prompt's run."""
         product, feed = self._product, self._feed
-        assert product is not None and feed is not None
+        if product is None or feed is None:
+            return None
         await _settle_view(feed)
         if not await product.admit_held_inputs():
             return None
@@ -1005,9 +1013,7 @@ class DurableTerminalSession:
         failed = hooks.run_command(text.strip()).notice()
         if failed is not None:
             self._transcript.add_notice(failed)
-        # Before the store exists what the command queued waits for the
-        # first prompt's run (DE44zk).
-        if self._product is not None and not self._view_refused():
+        if not self._view_refused():
             # What the command queued runs as the ordinary loop runs it.
             self._run(self._held_turn)
         return True
@@ -1143,6 +1149,9 @@ class DurableTerminalSession:
             text = handled
         if self._product is None and not self._ready():
             return
+        if self._configuration is not None:
+            # The ordinary prompt recall (``record_prompt_recall``, DE44zk).
+            self._configuration.history.record(text)
         # A resource's expansion is sent as it is (the ordinary resource
         # turn reads no file reference in it); a typed prompt's references
         # resolve as the ordinary TUI resolves them (DE44t).

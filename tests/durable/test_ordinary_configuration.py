@@ -38,6 +38,7 @@ from pipy_harness.native.thinking import clamp_thinking_level
 
 PLAIN = ["--input-runtime", "plain"]
 FIRST, SECOND = "gpt-5.5", "gpt-4o"
+DEFAULT_ANTHROPIC = "claude-opus-4-8"
 
 
 @pytest.fixture(autouse=True)
@@ -122,12 +123,12 @@ class Typed(io.StringIO):
         return True
 
 
-def run_lines(monkeypatch, workspace, lines, *argv):
+def run_lines(monkeypatch, workspace, lines, *argv, base=BASE):
     out, err = io.StringIO(), io.StringIO()
     monkeypatch.setattr("sys.stdout", out)
     monkeypatch.setattr("sys.stderr", err)
     monkeypatch.setattr("sys.stdin", Typed(lines))
-    code = cli.main([*PLAIN, *BASE, *argv, "--cwd", str(workspace)])
+    code = cli.main([*PLAIN, *base, *argv, "--cwd", str(workspace)])
     return code, out.getvalue(), err.getvalue()
 
 
@@ -263,6 +264,113 @@ def test_the_commands_still_refused_are_named(tmp_path, workspace, monkeypatch, 
     for name in ("/reload", "/export", "shell lines"):
         assert name in durable_tui.ORDINARY_COMMANDS_UNAVAILABLE
     assert wire.calls == []
+
+
+# -- review round 1 ------------------------------------------------------------------
+
+
+def test_an_api_key_without_a_model_still_names_the_model(
+    tmp_path, workspace, monkeypatch, wire
+):
+    """``--api-key`` is the starting model's key: a start without a model
+    gives it to no provider, so it keeps the ``provider`` refusal."""
+    code, _out, err = run_lines(monkeypatch, workspace, "", "--api-key", "k-1")
+    assert code == 2 and "provider" in err
+    assert session_files(tmp_path) == []
+
+
+def test_the_settings_default_provider_is_the_start_s_provider(
+    tmp_path, workspace, monkeypatch, wire
+):
+    """Only ``defaultProvider`` set: the start runs that provider's
+    default model, as the ordinary start resolves it, not another one the
+    environment makes available."""
+    from pipy_harness.native.repl_state import DEFAULT_NATIVE_MODELS
+
+    monkeypatch.setenv("OPENAI_API_KEY", "fixture-key")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fixture-key")
+    config = tmp_path / "PIPY_CONFIG_HOME"
+    config.mkdir(parents=True, exist_ok=True)
+    (config / "settings.json").write_text(json.dumps({"defaultProvider": "anthropic"}))
+    code, out, err = run_lines(monkeypatch, workspace, "prompt A\n")
+    assert code == 0, err
+    assert models(wire) == [DEFAULT_NATIVE_MODELS["anthropic"]]
+
+
+def test_a_model_of_a_provider_without_credentials_changes_nothing(
+    tmp_path, workspace, monkeypatch, wire
+):
+    """``--api-key`` belongs to the starting provider: another provider
+    without credentials is refused, not switched to."""
+    named = ["--native-provider", "openai", "--native-model", FIRST]
+    code, _out, err = run_lines(
+        monkeypatch,
+        workspace,
+        f"/model anthropic/{DEFAULT_ANTHROPIC}\nprompt A\n",
+        *named,
+        "--api-key",
+        "k-1",
+    )
+    assert code == 0, err
+    assert "anthropic has no credentials here; selection unchanged." in err
+    assert models(wire) == [FIRST]
+
+
+DROP = (
+    "from pipy_harness.extensions import InputHandled\n"
+    "def on_input(event, ctx):\n"
+    "    if event.text == 'drop':\n"
+    "        return InputHandled()\n"
+    "def activate(api):\n"
+    "    api.on('input', on_input)\n"
+)
+
+
+def test_an_input_hook_handling_a_line_before_a_model_keeps_the_session(
+    tmp_path, workspace, monkeypatch, wire
+):
+    """An ``input`` hook that handles a prompt before any model is chosen
+    runs nothing (there is no store yet) and the session goes on."""
+    extensions = tmp_path / "PIPY_CONFIG_HOME" / "extensions"
+    extensions.mkdir(parents=True)
+    (extensions / "drop.py").write_text(DROP)
+    code, _out, err = run_lines(
+        monkeypatch, workspace, "drop\n/settings\nprompt A\n", base=["--no-tools"]
+    )
+    assert code == 0, err
+    assert "pipy native REPL settings:" in err
+    assert err.count(durable_tui.NO_MODEL_PROMPT) == 1
+    assert wire.calls == [] and session_files(tmp_path) == []
+
+
+def test_a_read_only_store_takes_no_model_or_level_change(tmp_path):
+    """A store the terminal turned read-only (an unseedable migration)
+    refuses the switch and the level cycle before any write."""
+    from types import SimpleNamespace
+
+    from pipy_harness.durable_tui_models import Configuration
+
+    configured = []
+
+    class Session:
+        _product = SimpleNamespace(configure=lambda **o: configured.append(o))
+        _read_only_reason = "read only here"
+
+        def _view_refused(self):
+            return True
+
+    models = SimpleNamespace(
+        state=None,  # never reached: the gate comes first
+        settings=SimpleNamespace(get_prompt_history_enabled=lambda: False),
+    )
+    configuration = Configuration(Session(), models)
+    assert configuration.switch(f"openai/{FIRST}", persist=True) == (
+        False,
+        "pipy: read only here",
+    )
+    result = configuration._cycle_thinking()
+    assert result is not None and not result.success
+    assert result.diagnostic == "read only here" and configured == []
 
 
 # -- the editor (PTY): hotkeys, then a kill -----------------------------------------

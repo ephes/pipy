@@ -51,6 +51,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.catalog import NativeModelSpec
     from pipy_harness.native.session_selection import Selection
     from pipy_harness.native.settings import SettingsManager
+    from pipy_harness.native.tui import TerminalUi
     from pipy_harness.ordinary_catalog import OrdinaryCatalog
     from pipy_harness.product_durable import OrdinaryStart
 
@@ -137,7 +138,12 @@ def startup_models(
             if found is None:
                 raise
             if found.provider_name == "fake":
-                if selection.action not in ("new", "ephemeral"):
+                # ``--api-key`` is the starting model's key (Pi
+                # ``setRuntimeApiKey``): without one it belongs to no
+                # provider, so the start still names the model.
+                if selection.action not in ("new", "ephemeral") or getattr(
+                    args, "api_key", None
+                ):
                     raise
                 profile = None
             else:
@@ -193,7 +199,7 @@ def _ordinary_selection(
     model (``_tool_repl_adapter_for``): the saved ``/model`` default, else
     an available provider's default model, else ``fake`` (no model);
     ``None`` when the ordinary start would refuse the CLI's model."""
-    from pipy_harness.cli import _fallback_default_selection
+    from pipy_harness.cli import _fallback_default_selection, _settings_str
     from pipy_harness.native.repl_state import (
         NativeDefaultsStore,
         default_native_defaults_path,
@@ -205,11 +211,16 @@ def _ordinary_selection(
         cast(Any, SimpleNamespace()), args, settings, catalog=catalog
     )
     state = _provider_state(args, settings, source)
-    named = args.native_provider is not None or args.native_model is not None
+    # The CLI's model over the settings' defaults, as the ordinary start
+    # resolves them together (``eff_native_provider``/``eff_native_model``).
+    file_settings = settings.merged_file_settings()
+    provider = args.native_provider or _settings_str(file_settings, "defaultProvider")
+    model = args.native_model or _settings_str(file_settings, "defaultModel")
+    named = provider is not None or model is not None
     try:
         found = default_selection_for(
-            native_provider=args.native_provider,
-            native_model=args.native_model,
+            native_provider=provider,
+            native_model=model,
             defaults_store=(
                 None if named else NativeDefaultsStore(default_native_defaults_path())
             ),
@@ -259,8 +270,37 @@ class Configuration:
     thread."""
 
     def __init__(self, session: DurableTerminalSession, models: TerminalModels):
+        from pipy_harness.native.prompt_history import PromptHistoryStore
+
         self._session = session
         self._models = models
+        # The ordinary prompt recall store; the settings' toggle wins, as in
+        # the ordinary composition (``repl/wiring``).
+        self.history = PromptHistoryStore()
+        if models.settings.get_prompt_history_enabled() and not self.history.enabled:
+            self.history.set_enabled(True)
+
+    def started(self, ui: TerminalUi) -> None:
+        """The editor's saved thinking fold and prompt recall, as the
+        ordinary editor starts with them."""
+        components = ui.components
+        components.transcript.set_thinking_hidden(
+            self._models.settings.get_hide_thinking_block()
+        )
+        if self.history.enabled:
+            components.input_editor.load_history(self.history.entries())
+
+    async def opened(self) -> None:
+        """The model and level the opened store keeps, shown by the
+        selectors and the settings dialog (a reopened store's saved level)."""
+        product = self._session._product
+        assert product is not None
+        configured = await product.configuration()
+        state = self._models.state
+        state.replace_selection(
+            NativeModelSelection(configured.provider, configured.model)
+        )
+        state.assign_thinking_level(configured.thinking)
 
     # -- dispatch -------------------------------------------------------------
 
@@ -348,9 +388,19 @@ class Configuration:
         durable session's; ``persist`` also saves the ``/model`` default."""
         models = self._models
         state = models.state
+        refused = self._read_only()
+        if refused is not None:
+            return False, refused
         selection, level, message = state._resolve_model_reference(reference)
         if selection is None:
             return False, message
+        if not models.source._state().provider_configured(selection.provider_name):
+            # The ordinary availability counts ``--api-key`` for every
+            # provider; the durable profile gives it to the starting one.
+            return False, (
+                f"pipy: {selection.provider_name} has no credentials here; "
+                "selection unchanged."
+            )
         profile = models.source.profile(selection.provider_name, selection.model_id)
         if profile is None:
             return False, (
@@ -376,8 +426,21 @@ class Configuration:
                 message = f"{message}\n{failed}"
         return True, message
 
+    def _read_only(self) -> str | None:
+        """Why the session takes no change (a store the terminal turned
+        read-only: an unseedable migration, a history the view refuses)."""
+        session = self._session
+        if session._product is not None and session._view_refused():
+            return f"pipy: {session._read_only_reason}"
+        return None
+
     def _cycle_thinking(self) -> RpcConfigurationResult | None:
         """Pi ``cycleThinkingLevel``: ``None`` for a model without reasoning."""
+        refused = self._read_only()
+        if refused is not None:
+            return RpcConfigurationResult(
+                False, diagnostic=refused.removeprefix("pipy: ")
+            )
         try:
             level = self._call(self._next_level)
         except DurableProductError as error:
@@ -478,6 +541,9 @@ class Configuration:
         self._notice(
             f"Default model: {provider}/{model}" if persist else f"Model: {model}"
         )
+        for failed in message.splitlines()[1:]:
+            # The default could not be saved (``flush_pending_default``).
+            self._notice(failed)
 
     def _cycle_model(self, *, forward: bool) -> None:
         """Ctrl+P and Shift+Ctrl+P: the ordinary ``/scoped-models next`` and
@@ -559,7 +625,6 @@ class Configuration:
         """The ordinary ``/settings``: the dialog in the editor, whose model,
         sign-in and thinking actions are this session's; the settings view
         in line mode."""
-        from pipy_harness.native.prompt_history import PromptHistoryStore
         from pipy_harness.native.repl.settings_actions import drive_settings_dialog
 
         ui = self._session._editor()
@@ -568,7 +633,7 @@ class Configuration:
             return
         drive_settings_dialog(
             ui,
-            PromptHistoryStore(),
+            self.history,
             provider=cast(Any, None),
             provider_state=self._models.state,
             apply_model_selection=lambda reference: self.switch(

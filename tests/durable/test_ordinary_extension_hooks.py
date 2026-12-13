@@ -551,6 +551,7 @@ def test_text_typed_during_a_run_meets_the_input_hooks_once():
             self._worker = type("W", (), {"schedule": lambda _w, work: done(work())})()
 
         _product = object()  # an opened store (DE44zk)
+        _configuration = None  # no model commands here (DE44zk)
         busy_input = durable_tui.DurableTerminalSession.busy_input
         _queued_input = durable_tui.DurableTerminalSession._queued_input
         take_later = durable_tui.DurableTerminalSession.take_later

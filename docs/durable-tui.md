@@ -414,7 +414,9 @@ pipy -c                       # continues on the model stored with the session
   then creates the store and runs. Before that a prompt is not sent, and
   `/compact`, `/tree`, `/fork`, `/clone`, `/new`, `/name` and `/resume`
   answer that nothing is stored yet. (The ordinary terminal answers with
-  its offline fake model instead; a durable session has none.)
+  its offline fake model instead; a durable session has none.) An
+  `--api-key` without a model is refused at the start: the key belongs to
+  the starting model.
 - `/model <ref>` switches (in the editor for the session, an inexact one
   opens the selector, whose save key also saves the default; in line mode
   it saves the default too), Ctrl+L opens the selector, Ctrl+P and
@@ -423,7 +425,9 @@ pipy -c                       # continues on the model stored with the session
   Ctrl+O tool output. Each model or thinking change is stored with the
   session, as RPC `set_model` stores it, and takes effect from the next
   run on; a reopen and a run resumed after a crash use it. A command typed
-  while a run executes runs after it.
+  while a run executes runs after it. A model of a provider with no
+  login or environment key here is refused (`--api-key` serves only the
+  starting provider), and a store opened read-only takes no change.
 - `/login` and `/logout` run the ordinary sign-in on the terminal. A
   logout keeps the session's model (its next run fails at the provider
   until you sign in again or choose another model).
