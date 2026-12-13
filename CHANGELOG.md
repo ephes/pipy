@@ -186,6 +186,25 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- `/mcp` and its changing forms on the ordinary durable routes (DE44zh):
+  under `PIPY_DURABLE_DEFAULT=1` the editor opens the ordinary MCP manager
+  view, RPC runs `/mcp` with the ordinary `extension_ui_request` dialogs
+  (`notify`, a `select` among servers, an `input` for a sign-in's redirect
+  URL) and answers `handled`, the SDK sends its notices to the diagnostic
+  sink, and the line mode runs `login`, `logout` and `reconnect` too. A
+  changed server's tools are bound again within the lifetime from the
+  same activated extensions and taken at the next run boundary; a run in
+  progress keeps its tools, and a SIGKILL after the new tool ran recovers
+  without running it again. Print and JSON still refuse the changing forms
+  (`commands`), and a rebinding the open would refuse keeps the bound tools
+  with a notice.
+- RPC `get_available_models` on the ordinary durable route, and
+  `set_model` and `cycle_model` to a model of an extension's provider
+  (DE44zh): a model is listed and selectable when the ordinary RPC lists
+  it (its provider available, the ordinary construction building a
+  tool-capable port from the extension's factory). On that route a row
+  whose port is not tool-capable, such as the `fake` bootstrap model, is
+  no longer cycled to.
 - `before_provider_request` and `before_provider_headers` hooks on the
   ordinary durable routes (DE44ze): under `PIPY_DURABLE_DEFAULT=1` print,
   JSON, RPC, the SDK, the terminal and line mode run the request hooks

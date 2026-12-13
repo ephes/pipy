@@ -125,6 +125,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44zd | Extension providers on the ordinary durable routes (a checkpoint family rebuilt per attempt from the factory the route's catalog binds), the provider request and header hooks and the remaining `/mcp` forms, each with the ordinary meaning or refused by name | za, zb. Lifts DE44za limits 1 and 4; keeps DE44za item 3 and limit 5 with the obligations named (part of DE44h blocker item 1) |
 | DE44zf | Extension messages as durable records on the ordinary durable routes: a custom message record kind with the ordinary request conversion (user context), next-turn delivery placed by the admission of the next run, the message renderers on every route; the other routings keep the drop notice | za, zc. Narrows DE44za limit 2 and DE44zc limit 1 (part of DE44h blocker item 1) |
 | DE44ze | `before_provider_request` and `before_provider_headers` on the ordinary durable routes: the ordinary dispatch in the generation's prepare, its result the saved request, withheld tools out of nested eligibility, a `user_prompt` rewrite in every request of the run, the header hooks per HTTP request (the compaction summary request included), never stored | zc, zd. Resolves DE44zd item 2's obligations 1–4 (3 and 4 narrowed) and lifts DE44za item 3 (part of DE44h blocker item 1) |
+| DE44zh | `/mcp` and its changing forms in the editor (the manager view), RPC (the `extension_ui_request` dialogs), the SDK and line mode, a changed server's tools bound again within the lifetime and taken at the next run boundary; RPC `get_available_models`, `cycle_model` and `set_model` with an extension provider's models after the ordinary selectability checks; `prepare_loadout` beside `tool_search` with tools to load, beside durable code mode and in an SDK caller's tool kept refused by name | zd, ze, zf, p. Lifts DE44zd item 3 (DE44za limit 5, narrowed: print and JSON) and DE44zd limit 1 (DE44za limit 3); keeps DE44zb limits 1–3 (part of DE44h blocker item 1) |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -4475,7 +4476,8 @@ eleven fail on the base commit. Worker decisions (DE44za):
      the next run and drawn by its message renderer; the other routings,
      `send_user_message` and the entry renderers stay (DE44zf limits).*
   3. RPC `get_available_models` is still unsupported, so extension models
-     are not listed there either.
+     are not listed there either. *Resolved by DE44zh (`get_available_models`
+     on the ordinary route lists them as the ordinary RPC does).*
   4. A model only an extension provider has (no built-in row of the
      name) refuses `provider`, not `extension_providers`: the profile is
      resolved before the catalog binds. It still refuses by name before
@@ -4591,7 +4593,8 @@ covers the editor's initial `/mcp`. Worker decisions:
   5. The editor's, RPC's and the SDK's `/mcp`, and `login`, `logout` and
      `reconnect` on every route, still refuse. DE44h blocker;
      owner: a later DE44 slice (live catalog changes and the RPC UI
-     channel).
+     channel). *Resolved by DE44zh, narrowed: print and JSON keep refusing
+     the changing forms (no run boundary follows them in the lifetime).*
   6. The line mode does not echo a typed command line on a non-terminal
      stdin, so the status starts on the input prompt's line (DE44w).
 
@@ -4752,10 +4755,13 @@ probe for `*`). Worker decisions (DE44zb):
   3. An SDK caller's own tool with `prepare_loadout` or `reaches_tools`
      still refuses `reaching_tools` when the selection declares it (DE44y
      limit 5): the caller's registration runs unchanged.
+     *Limits 1–3 kept by DE44zh (reasons there).*
   4. Within one open the presentation does not change: the declared
      tools change only at the next open (no `ctx.set_active_tools()`,
      DE44y limit 3; a server's new tools at the next open, DE44y limit
-     2), where the ordinary loop presents again.
+     2), where the ordinary loop presents again. *Narrowed by DE44zh: a
+     `/mcp` form that changes a server binds the catalog again, which
+     presents the loadout again at the next run boundary.*
   5. A migrated branch whose transcript declares a tool the presentation
      hides: the ordinary transcript records hidden declarations as
      declared, the binding offers the tool to tools only, so `migrate
@@ -5148,7 +5154,8 @@ Worker decisions (DE44zd):
      models (DE44za limit 3, unchanged), and `set_model` to one answers
      `unknown provider/model` (review round 4): the ordinary selectability
      checks (availability, a tool-capable port, a factory that builds)
-     have no durable equivalent before the switch.
+     have no durable equivalent before the switch. *Resolved by DE44zh
+     (the ordinary construction checks before the switch).*
   2. The explicit `pipy durable` commands (`run`, `rpc`, `tui`, `migrate
      stage`) bind no extensions and keep refusing an extension provider's
      model (`incompatible`).
@@ -5291,7 +5298,7 @@ change the live manager's tools within the lifetime, while the bound
 catalog takes a changed server only at the next open (DE44p), so "at the
 next run boundary" needs a catalog rebinding inside one lifetime. DE44za
 limit 5 stays; owner: a later DE44 slice (the RPC UI channel and an
-in-lifetime catalog rebinding).
+in-lifetime catalog rebinding). *Lifted by DE44zh.*
 
 *DE44h blockers after DE44zd:*
 
@@ -5685,3 +5692,138 @@ Sol (high), three rounds.
 2. Next-turn custom messages (DE44zf) and `before_provider_request` and
    `before_provider_headers` (DE44ze) are no longer blockers, nor is
    anything the lists after DE44zc and DE44zd name in item 2.
+
+**DE44zh — `/mcp` forms, `set_model` to extension models and the
+`prepare_loadout` corners on the ordinary durable routes.** Lift the
+DE44h blockers after DE44zf and DE44ze in order: (1) `/mcp` in the editor
+(the manager view), RPC (the `extension_ui_request` select and input
+channel) and the SDK and its changing forms `login`, `logout` and
+`reconnect` (DE44zd item 3, DE44za limit 5), a changing form taking effect
+at the next run boundary through a catalog rebinding inside one lifetime;
+(2) RPC `set_model` to an extension provider's model, `cycle_model` and
+`get_available_models` listing extension models (DE44zd limit 1, DE44za
+limit 3) after the ordinary selectability checks; (3) a tool with
+`prepare_loadout` beside `tool_search` with tools to load, beside durable
+code mode or as an SDK caller's own (DE44zb limits 1–3). What cannot be
+proven equal keeps refusing by name before any store write. Memory, SQLite
+and reopened SQLite; SIGKILL mid-run without duplicate effects.
+
+*Status (2026-12-13): (1) and (2) implemented; DE44zd item 3 and DE44za
+limit 5 resolved (narrowed: print and JSON), DE44zd limit 1 and DE44za
+limit 3 resolved. (3) refusals kept (decision below).*
+[`/mcp`](../durable-hooks.md#mcp-de44za),
+[Extension providers](../durable-hooks.md#extension-providers-de44zd).
+Tests: `tests/durable/test_ordinary_mcp_changes.py` (the workspace of
+`test_ordinary_extension_hooks`; a reconnect restarts `srv`, which then
+lists a tool `fresh`): line mode on SQLite and Memory takes the
+reconnected server at the next run and a reopened store offers the same
+without another binding; `logout` and `login` answer the ordinary notice;
+the editor's manager view (its `_mcp_ui` over scripted modals) reconnects
+in the background and the next run offers `fresh`; the SDK on Memory and
+on a SQLite store print created offers what the ordinary SDK's next
+request offers (names, declarations, system prompt), nothing admitted for
+`/mcp`; RPC on SQLite and Memory answers `/mcp` with the ordinary
+`notify` and `select` dialogs while a run is held, the held run keeps its
+catalog and the next run offers `fresh`; `steer` and `follow_up` refuse
+queuing `/mcp`; a SIGKILL right after the rebound tool's terminal commit,
+recovered by JSON in another process, runs `fresh` once and two reopens
+request nothing. `tests/durable/test_ordinary_extension_providers.py`
+`test_rpc_switches_to_extension_models_as_the_ordinary_rpc` (an extension
+`lim` whose `plain` port has no tools, whose `odd` capability raises and
+whose `broken` factory fails, beside `ext`): `get_available_models`, ten
+`set_model` selections and four `cycle_model` answer exactly as the
+ordinary `--mode rpc` process answers them, on SQLite and Memory, the
+switched model answers the next prompt, and print reopens the store on
+it. All of them fail on the slice's base. Updated:
+`test_ordinary_extension_parts.py` (line mode `reconnect` now runs; the
+RPC refusal test removed), `test_ordinary_extension_hooks.py` (the
+editor's initial `/mcp reconnect` refusal removed), the extension
+providers' RPC refusal test (replaced by the comparison) and two fake
+sessions (`_mcp` in place of `_MCP`). Worker decisions:
+
+- *The catalog is bound again by the route, taken by the product.* The
+  host keeps what binds its tools (`HostAgent.rebound`: the selection
+  over the activated extensions and the tools the manager publishes now,
+  the same hooks, no second activation); `OrdinaryCatalog.rebind` runs
+  the open's refusals over it. A changing form marks the catalog; each
+  product session asks its route's source at an idle run boundary
+  (`DurableProductSession._take_catalog`: no live task, the scheduler not
+  running) and takes a change as an open would (the tools, the agent, the
+  start's system prompt stored, the header's catalog rebound by the
+  admission, DE44p). An open scheduler gets the new agent source in place
+  (`definition_publication.replace_agent`, on the line, refused while
+  anything runs). A run in progress keeps its catalog, as the ordinary
+  turn keeps the tools it started with.
+- *Publications are followed after a change.* The manager view's
+  reconnect and enable actions run in the background and may end after
+  the view closed; once a form changed a server the route binds again at
+  every later publication of the manager's tools. One background-action
+  owner per lifetime, as the ordinary `servers.actions`.
+- *RPC dialogs.* `RpcUi` writes the `extension_ui_request` records the
+  ordinary RPC writes; `/mcp` runs on a thread, as the ordinary RPC runs
+  it, so the read loop takes the `extension_ui_response`.
+- *Print and JSON keep refusing a changing form.* They run `/mcp` before
+  the store validates and no run boundary follows in their lifetime
+  (DE44za's reason stands).
+- *Selectable extension models.* `CatalogModels` lists a row of
+  configured auth when the ordinary construction
+  (`repl_state.ModelRuntime.construct`) builds a tool-capable port for
+  it, an extension's provider in place of the built-in rows of its name,
+  as `_rpc_selectable_models`; the port is built and dropped. `set_model`
+  to an extension provider's model takes only that exact listed
+  selection and binds the row the ordinary construction finds
+  (`OrdinaryCatalog.switched_model`). Every row passes the construction
+  check on the ordinary route, so the `fake` bootstrap row (no tools) is
+  no longer cycled to, as in the ordinary list.
+- *(3) `prepare_loadout` corners: refusals kept.* (a) Beside `tool_search`
+  with tools to load, the ordinary loop presents the loadout again inside
+  a run when a load changes the declared tools; the durable generation
+  plans a round from the catalog its run bound and has no per-round
+  presentation, so a load would leave the presentation of the run's
+  start. (b) Beside durable code mode, the ordinary loadout merges the
+  built-in `codemode`'s presentation (each scriptable tool's `Codemode:`
+  line), which durable code mode (Pi durable's) does not make. (c) An SDK
+  caller's own tool with `prepare_loadout` or `reaches_tools`: the
+  durable route runs presentation and reach for extension tools it
+  binds, a caller's registration runs unchanged, so its reached calls
+  would be blocked. Pi durable 1.5.0 (f9a26365) has no `prepareLoadout`
+  to compare. Each keeps refusing `reaching_tools` naming the tools
+  before any file.
+- *Compared.* The ordinary loop (`repl/wiring._mcp_command`,
+  `McpCommand`, `provider_selection._rpc_selectable_models`) is the
+  meaning; Pi durable 1.5.0 has no `/mcp` command and resolves its model
+  from the host's registry per request.
+- *Limits (documented, not handled).*
+  1. Print and JSON refuse `login`, `logout` and `reconnect`
+     (`commands`, above).
+  2. A rebinding the open's refusals refuse (a reconnected server now
+     lists a tool whose name another tool owns, say) keeps the bound
+     catalog and says so on stderr; the ordinary session would offer the
+     changed tools.
+  3. The steps of a `/mcp` form run inline: the ordinary terminal lets
+     Ctrl+C stop waiting for a server's startup (`interruptible_steps`),
+     the durable one waits for the step to end.
+  4. `get_available_models` exists on the ordinary route only; the
+     explicit `pipy durable rpc` answers `unsupported`. `set_model` to a
+     built-in model still builds its profile as before (DE43c5), without
+     the listing check the ordinary RPC makes.
+  5. The prepare_loadout corners (decision (3) above): DE44zb limits 1–3
+     stay. DE44h blocker; owner: a later DE44 slice (a per-round
+     presentation in the generation, durable code mode's presentation
+     merge, caller tools on the reach path).
+  6. Observed, not caused here: a second RPC lifetime in one process on
+     an extension provider's store hangs at its first run (also on the
+     slice's base; print and JSON reopen it, and a real RPC is a process
+     per lifetime).
+
+*DE44h blockers after DE44zh:*
+
+1. The unbound extension parts (DE44l limit 4): messages other than
+   next-turn custom messages (DE44zf limits 1–2) and a tool with
+   `prepare_loadout` beside `tool_search` with tools to load or beside
+   durable code mode, or an SDK caller's own (DE44zb limits 1–3, kept by
+   DE44zh).
+2. `/mcp` in the editor, RPC and the SDK and its changing forms and RPC
+   `set_model` to an extension provider's model (DE44zh) are no longer
+   blockers, nor is anything the lists after DE44zf and DE44ze name in
+   item 2.

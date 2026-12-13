@@ -3,10 +3,10 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "179e7528b71e527953d03036ddd86260ce3b51813b03e8be72557fecab475dd3"
+    "definition_publication": "8244117016a2dcf2d140c216255b1f36901e59d6b8c4477b7ad2c5799e80dba8"
   },
   "closure": {
-    "CHANGELOG.md": "8357950a76fb048bfc51984b9746858d956379421e2409d0c2807668f9bb639d",
+    "CHANGELOG.md": "38713ef3f820ae3552eabb98b8b1e360c7553242fdaa6a046aeed42a5fb69b2a",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -21,13 +21,13 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "51fa86fe7e74878e62e5d5c43c60907d58608d458ae07c6a6d458beaa2967629",
-    "docs/durable-tools.md": "2cbec28217f79c046bd7b9b612829acab55c69ddc0623958fa525bcfaa6a62e1",
+    "docs/durable-tools.md": "d60104b734432b5146942ea014afc722f343cb28918e4a11e07aa83d50943aed",
     "docs/evidence/2026-10-28-de14b2-live-restart-policy.md": "bf52efd58771c920f0517a5b6bc609417b56bee56a78e735212bcd127baa7baa",
     "docs/evidence/de14b3-definition-publication.md": "8728c98e034a584f0cc6f55983e1c82ce13632af04b7f2b27687905e2fe641d3",
     "docs/evidence/de14b4-orphan-missing-definition.md": "7aeb37069f8e707ea1a4ee70969216a8d5568aa836b5ce4ac21738b13f4fc127",
     "docs/harness-spec.md": "5e7754a5e86d8f98c2b281aea8fb16194f3ef15d6c07d6f1cb533961e3093bd6",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
-    "docs/sdk.md": "116e9bd78d3f9a53e3ee8b6727b154539f0ff0d082a68445e1470361df4c2b03",
+    "docs/sdk.md": "6f66dcef07fc9254c598f8bba8ea6a2ba30c0027a7223e5fad2fbca8e79ce2e1",
     "docs/session-storage.md": "084afb08855ad68f7653fd3acb90b72bb21a6bfe1f6526d581b7c1381cf96cc5",
     "docs/specs/2026-10-19-durable-execution-evidence.md": "88b7cdf546e7554f2d75100dbe5df78b316c3fea422cc1b02bec9ebdfa777172",
     "docs/specs/2026-10-19-durable-execution-plan.md": "4ff357bd7afc8dea35517273fc605302b618b45a850cff886ee3b3a5f61d9d76",

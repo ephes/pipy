@@ -74,7 +74,7 @@ write, with the supported next action:
 | `tools` | a store created by `pipy durable` with tools (no ordinary stops) refuses `Durable command unavailable: tools`; another catalog on an ordinary store is taken at the next run boundary (DE44p) |
 | `reaching_tools` | an extension tool that presents other tools (`prepare_loadout`) beside `tool_search` with tools to load or beside durable code mode (presented as in the ordinary session otherwise, DE44zb); one with `reaches_tools` runs since DE44y; code mode, `codemode.mode: "only"` included, is installed where the ordinary session registers it (DE38c1, DE44zb) |
 | `extension_hooks` | an activated extension registers `before_agent_start` hooks beside listed MCP servers or with a model that takes mid-conversation system messages (`set_model` and `cycle_model` to such a model answer this refusal as their error and change nothing), or `mcp_servers_change` hooks beside the built-in MCP (every other event runs: [DE44v](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v), [DE44z](durable-hooks.md#the-other-events-de44z), [DE44zc](durable-hooks.md#before_agent_start-and-mcp_servers_change-de44zc), [DE44ze](durable-hooks.md#provider-request-and-header-hooks-de44ze)) |
-| `extension_providers` | an activated extension registers the provider of the startup model but does not list the model (the ordinary catalog has only the extension's models of that provider, DE44za); `set_model` to such a model answers `unknown provider/model` and `cycle_model` skips the provider. A model the extension lists runs on its provider at startup; `set_model` to a model of an extension's provider answers `unknown provider/model` (DE44zd, [extension providers](durable-hooks.md#extension-providers-de44zd)) |
+| `extension_providers` | an activated extension registers the provider of the startup model but does not list the model (the ordinary catalog has only the extension's models of that provider, DE44za); `set_model` to such a model answers `unknown provider/model` and `cycle_model` skips the provider. A model the extension lists runs on its provider at startup; `set_model` to a model of an extension's provider switches when the ordinary RPC lists it (DE44zh: available, a tool-capable port from its factory), else answers `unknown provider/model` ([extension providers](durable-hooks.md#extension-providers-de44zd)) |
 | `provider` | neither `--native-provider`/`--native-model` nor the `defaultProvider`/`defaultModel` settings name a catalog model, or they name the fake provider |
 | `thinking` | an invalid `--thinking` level |
 
@@ -115,9 +115,15 @@ extension's command runs it at once and answers `{"disposition":
 cannot be queued. …`; `input` hooks see each text first and one that
 handles it is answered `handled` (DE44v,
 [ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v)).
-`/mcp` answers `unsupported: commands` before anything is admitted, unless its
-string `id` is already committed: that resend is answered with its
-submission, as for any other input (a known resend runs no hook or
+`/mcp` runs as the ordinary RPC runs it (DE44zh,
+[`/mcp`](durable-hooks.md#mcp-de44za)): on a thread, its notices as
+`notify` `extension_ui_request` records, a choice among servers as a
+`select` and a sign-in's redirect URL as an `input` the client answers with
+`extension_ui_response`, then `{"disposition": "handled"}`; `steer` and
+`follow_up` answer `Extension command "/mcp" cannot be queued. …`. A
+changed server's tools are taken at the next run boundary. A prompt whose
+string `id` is already committed is answered with its submission, as for
+any other input (a known resend runs no hook or
 command and reads no reference again). Other text is sent as the `input`
 hooks leave it, its `@path` and `@image:` references resolved from that
 text as in the ordinary RPC, a
@@ -180,6 +186,7 @@ dying); the next mode opens the same path.
 | `get_last_assistant_text` | The last committed assistant text; without one, the last assistant text of a migrated store's imported branch (DE44j); else `null`. |
 | `get_session_stats` | Message counts from the committed entries (`totalMessages` includes recorded bash executions); tokens and cost from the committed usage settlements. |
 | `get_commands` | An activated extension's commands as `--mode rpc` lists them (`source: "extension"`, DE44v) on an ordinary route; prompt templates and skills are not listed yet, and the explicit `pipy durable rpc` lists none. |
+| `get_available_models` | Ordinary route only (DE44zh; `pipy durable rpc` answers `unsupported`). `{"models": [{"provider", "id"}, …]}` in catalog order, as the ordinary RPC lists them: rows of configured auth whose ordinary construction builds a tool-capable port, an activated extension's provider in place of the built-in rows of its name, and the current model when it is no catalog row. |
 | `get_tree`, `get_entries` | Ordinary route only (DE44q; `pipy durable rpc` answers `unsupported`). Pi's `{tree, leafId}` and `{entries, leafId}`: the records `get_messages` lists as one linear branch of `message` entries (`id`, `parentId`, `timestamp`, `message`), each node `{entry, children}`. An entry's `id` is the durable entry ID that holds the record (the ID `fork` takes; a later record of the same entry is `<id>:<n>`); a migrated store's imported branch is numbered `imported-<n>`. Durable entries record no wall-clock time, so `timestamp` is the Unix epoch. `get_entries` with `since` lists the entries committed after it, or answers `Entry not found: <since>`; `get_entries`' `leafId` is the newest committed entry (a tool result can commit after a shell record listed after it), `get_tree`'s the end of the listed branch. No labels. |
 | `compact` | DE29h: the product's `compact(customInstructions)`, answered once the compaction is terminal with Pi's `CompactionResult` (`{"submissionId": …}`, or `{}` when there was nothing to compact); a compaction that did not complete answers the error `compaction <status> (<reason>)`, a product refusal its code. Other commands are served meanwhile; EOF waits for it as for a run. The server opens the store without `settings`, so the policy is Pi's with `enabled: false`. |
 | `steer`, `follow_up` | Queue a nonempty text `message` for the active run. The acknowledgement carries the submission ID. See busy controls below. |
@@ -256,8 +263,8 @@ document, so a reopened RPC, SDK or TUI process keeps it.
 | `cycle_thinking_level` | Pi's cycle over the model's available levels; `data: null` for a model without reasoning, else `{"level": …}`. |
 | `set_auto_compaction` | At the next prepare's threshold check, over a per-model `modelOverrides` `enabled` too (the server's own default stays Pi's policy with `enabled: false`). |
 | `set_auto_retry` | At the next failed provider attempt. |
-| `set_model` | Builds the profile for `provider`/`modelId` from the catalog as the command line does and answers `{"provider", "id"}`; on the ordinary route a model of a provider an activated extension registers answers `unknown provider/model` and keeps the model (DE44zd limit 1), also when an empty field would take the settings' default. Only while nothing is live: while a run or any task is live it answers `busy` and changes nothing. One commit rebinds the store's header selection; the runs before it keep theirs. |
-| `cycle_model` | The next of the catalog's models with configured auth (catalog order); `{"model", "thinkingLevel", "isScoped": false}`, `data: null` with fewer than two. `busy` as `set_model`. |
+| `set_model` | Builds the profile for `provider`/`modelId` from the catalog as the command line does and answers `{"provider", "id"}`; on the ordinary route a model of a provider an activated extension registers switches only when `get_available_models` lists that exact selection (DE44zh), else answers `unknown provider/model` and keeps the model, also when an empty field would take the settings' default. Only while nothing is live: while a run or any task is live it answers `busy` and changes nothing. One commit rebinds the store's header selection; the runs before it keep theirs. |
+| `cycle_model` | The next of the catalog's models with configured auth (catalog order; on the ordinary route the models `get_available_models` lists, DE44zh); `{"model", "thinkingLevel", "isScoped": false}`, `data: null` with fewer than two. `busy` as `set_model`. |
 
 After a model change the store opens only with a profile for the new
 model: start the next `pipy durable rpc`, `tui` or SDK session with that

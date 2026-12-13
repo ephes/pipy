@@ -338,8 +338,8 @@ message is not attributed), except a custom message with `deliverAs:
 "nextTurn"`, which waits for the next run since DE44zf
 ([Extension messages](#extension-messages-de44zf)). `/mcp` is
 not an activated extension's command; since DE44za print, JSON and line
-mode run it ([`/mcp`](#mcp-de44za)), the editor, RPC and the SDK still
-refuse `commands`.
+mode run it ([`/mcp`](#mcp-de44za)), since DE44zh also the editor, RPC and
+the SDK, with its changing forms.
 RPC runs `input` hooks on
 its command reader: a slow hook delays the commands sent after it, an
 `abort` included.
@@ -534,11 +534,27 @@ route can match what follows:
 
 | Route | `/mcp` | Why |
 | --- | --- | --- |
-| print, JSON | the status and the usage, notices dropped, no run; `login`, `logout` and `reconnect` refuse `commands` before any store write | the ordinary prompt mode has no UI (its notices are dropped); a changing form would sign out or reconnect before the store opens and validates, so a later refusal of the same command could leave the server changed where the ordinary session would not have run it |
-| line mode | the status and the usage, as local notices on stderr (also an initial positional `/mcp`), after a prompt template or command of the name | the ordinary line mode shows them the same way; `login`, `logout` and `reconnect` change a server's tools in the running lifetime, which the bound catalog takes only at the next open (DE44p), so they refuse with the terminal's notice |
-| editor | refused (`commands`, the notice) | the ordinary `/mcp` opens the manager view, whose actions change servers |
-| RPC | refused (`commands`) | the ordinary notices are `extension_ui_request` records; the durable RPC writes extension notices to stderr (DE44v) |
-| SDK | refused (`commands`) when MCP is on | the product session has no notice sink for them |
+| print, JSON | the status and the usage, notices dropped, no run; `login`, `logout` and `reconnect` refuse `commands` before any store write | the ordinary prompt mode has no UI (its notices are dropped); a changing form would sign out or reconnect before the store opens and validates, so a later refusal of the same command could leave the server changed where the ordinary session would not have run it, and no run boundary follows it in the lifetime |
+| line mode | every form, as local notices on stderr (also an initial positional `/mcp`), after a prompt template or command of the name; nothing to choose from (a form that needs a choice among servers says so, as the ordinary line mode) | the ordinary line mode runs them the same way (DE44zh) |
+| editor | every form; a bare `/mcp` opens the ordinary manager view (`terminal_manager_view` over the editor's modals), a choice among servers is the editor's selector, a sign-in opens the browser (DE44zh) | the ordinary editor's `/mcp` |
+| RPC | `prompt` runs every form and answers `{"disposition": "handled"}`; the notices are `notify` `extension_ui_request` records, a choice among servers a `select` and a sign-in's redirect URL an `input` request the client answers with `extension_ui_response`; `steer` and `follow_up` answer `Extension command "/mcp" cannot be queued. …` (DE44zh) | the ordinary RPC's `transport_ui` dialogs |
+| SDK | every form, its notices to the diagnostic sink, nothing admitted (DE44zh) | the ordinary SDK sends them to its diagnostic sink |
+
+*Changes within the lifetime (DE44zh).* `login`, `logout`, `reconnect`
+and the manager view change a server's tools within the running lifetime,
+as in the ordinary session, whose next turn offers the changed tools. The
+durable route binds the catalog again from the same activated extensions
+(no second activation, the same hooks) and the tools the MCP manager
+publishes now, with the selection and refusals of the open
+(`OrdinaryCatalog.rebind`); the product session takes it at the next idle
+run boundary, as an open with that catalog would (DE44p: the tools, the
+agent, the start's system prompt, the header's catalog rebound by the
+admission). A run in progress keeps the catalog it started with. After a
+changing form the route also follows every later publication of the
+manager's tools (a reconnect the manager view left running ends after the
+view closed). A rebinding the open's refusals refuse (say a reconnected
+server now lists a tool whose name another tool owns) keeps the bound
+catalog and says so on stderr.
 
 The line mode does not echo a typed command line on a non-terminal stdin
 (DE44w): the status starts on the input prompt's line. The terminal's
@@ -586,12 +602,18 @@ ordinary result validation accepts. The SDK names the row with
 "extension-provider"), auth_path=..., env=...)` (no key, client or
 `models.json` auth; a `deferred` provider is kept); the explicit durable
 entry points (no ordinary catalog) refuse such a profile `incompatible`.
-RPC started on an extension model runs it; `set_model` to a model of an
-extension's provider answers `unknown provider/model` and keeps the model
-(the ordinary session switches only to a selectable row: listed,
-available, of a tool-capable port, which the durable route does not
-prove); `cycle_model` and
-`get_available_models` do not list them.
+RPC started on an extension model runs it. Since DE44zh
+`get_available_models`, `cycle_model` and `set_model` list and accept a
+model of an extension's provider as the ordinary RPC does
+(`_rpc_selectable_models`): its provider is available, and the ordinary
+construction (`ModelRuntime.construct`: the row `resolve_spec` finds, the
+extension's factory) builds a tool-capable port, built and dropped before
+anything changes. A port without tools, a capability that raises and a
+factory that fails leave the model out, and `set_model` to it, or to a
+spelling no listed selection has, answers `unknown provider/model` and
+keeps the model. Every listed row passes that construction check, so a
+built-in row whose port is not tool-capable (the `fake` bootstrap) is left
+out as in the ordinary list.
 
 ## Extension messages (DE44zf)
 

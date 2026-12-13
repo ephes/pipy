@@ -965,8 +965,9 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   presented since DE44zb otherwise), an unknown extension flag (status
   2, as the ordinary command), and in the SDK `tool_search=True` and
   `codemode` (`settings` is bound since DE44m).
-- **Limits.** Extension commands run since DE44v (`/mcp` still refuses
-  `commands`; skill and prompt-template commands expand since DE44m);
+- **Limits.** Extension commands run since DE44v (`/mcp` and its
+  changing forms since DE44za and DE44zh, print and JSON still refuse the
+  changing forms; skill and prompt-template commands expand since DE44m);
   extension messages are not bound (renderers since DE44za, providers
   since DE44zd). A reaching
   tool's result carries no ordinary `nestedCalls` details (its calls are
