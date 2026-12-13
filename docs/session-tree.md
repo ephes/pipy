@@ -2,7 +2,11 @@
 
 Status: **shipped** (2026-06-02). The native product session tree described
 below is implemented and is the product session source of truth for
-pipy-native. The deterministic conformance gate
+pipy-native's legacy executor. Since DE44h (2026-12-13) new ordinary sessions
+are durable SQLite stores by default; this tree is what `PIPY_DURABLE_DEFAULT=0`
+creates, and existing trees keep opening with the legacy executor
+([durable sessions by default](sessions.md#durable-sessions-by-default),
+[migration](durable-legacy-migration.md)). The deterministic conformance gate
 `scripts/parity_checks/session_tree_conformance.py --json` proves the full
 workflow end to end through the product runtime; see the Verification Plan at
 the end. This document remains the behavioral specification.
@@ -505,6 +509,10 @@ Recommended root:
 ```text
 ~/.local/state/pipy/native-sessions/--<encoded-cwd>--/<timestamp>_<uuid>.jsonl
 ```
+
+Durable stores (the default since DE44h) share this bucket as
+`<timestamp>_<id>.sqlite`; the ordinary selection lists both kinds
+([selection](durable-session-selection.md)).
 
 The native session JSONL is a private product transcript, like Pi's session
 files. It intentionally contains raw user prompts, assistant messages, tool

@@ -255,6 +255,20 @@ nonexact binary64 integers before result commit rather than rounding them.
 
 ## Synchronous product session API
 
+Since DE44h both factories create and open durable sessions by default
+(`PIPY_DURABLE_DEFAULT` unset): `provider` is then a `DurableProviderProfile`
+and a live `ProviderPort` refuses `provider` before anything is written
+([durable policy](#ordinary-sdk-under-the-durable-policy-de44c)). The live
+`ProviderPort` lifetime this section describes is the legacy executor's, which
+`PIPY_DURABLE_DEFAULT=0` selects for new sessions (the rollback; the offline
+examples set it):
+
+```python
+import os
+
+os.environ["PIPY_DURABLE_DEFAULT"] = "0"  # read once per factory call
+```
+
 `create_product_session(...)` starts one synchronous native coding lifetime with
 an explicitly supplied tool-capable `ProviderPort`. `submit()` accepts nonempty
 text, preserves multiline content, and returns a `CodingSessionResultSnapshot`
@@ -310,7 +324,7 @@ All factory arguments are keyword-only:
 | `tools` | Optional name-to-model-tool dictionary; defaults to the production registry. A [durable session](#ordinary-sdk-under-the-durable-policy-de44c) takes `{}` only. |
 | `settings: SettingsManager` | Optional existing settings/trust owner; omitted settings fail closed for project sources. |
 | `resources: RuntimeResourceOptions` | Optional native resource loading options, including explicit extensions. |
-| `tree: NativeSessionTree` | Optional private product tree (legacy writer); otherwise ephemeral (on Memory under `PIPY_DURABLE_DEFAULT=1`). |
+| `tree: NativeSessionTree` | Optional private product tree (legacy writer); otherwise ephemeral (on Memory under the durable policy, the default). |
 | `observer: AgentEventSink` | Optional fixed canonical sink implementing `emit(event)`; receives full-content `AgentEvent` values. |
 | `diagnostic_sink: Callable[[str], None]` | Optional synchronous diagnostic destination. |
 | `load_context_files: bool = True` | Discover workspace instructions normally; `False` matches `--no-context-files`. |
@@ -351,7 +365,8 @@ with open_product_session(
 
 Both factories read `PIPY_DURABLE_DEFAULT` once and select their session
 with the [ordinary selector](durable-session-selection.md); a value other
-than `0` or `1` refuses before any file is opened. With `1`,
+than `0` or `1` refuses before any file is opened. Under the durable policy
+(`1`, or the variable unset since DE44h),
 `create_product_session` without `tree` runs an ephemeral durable product
 on Memory: no session file, state for the life of the process. Pass a
 `DurableProviderProfile` as `provider` (a live `ProviderPort` cannot be
@@ -380,19 +395,32 @@ the tree's history (DE44j); usage and the counters count the durable rows
 only. [Imported history](durable-legacy-migration.md#imported-history-on-every-view)
 
 ```python
-import os
 from pathlib import Path
 
-from pipy_harness.sdk import DurableProviderProfile, create_product_session
+from pipy_harness.sdk import (
+    DurableProviderProfile,
+    create_product_session,
+    open_product_session,
+)
 
-os.environ["PIPY_DURABLE_DEFAULT"] = "1"  # read once per factory call
 
-
-def work(profile: DurableProviderProfile) -> None:
+def work(profile: DurableProviderProfile, store: Path) -> None:
+    # The default (PIPY_DURABLE_DEFAULT unset): an ephemeral durable session.
     with create_product_session(workspace=Path.cwd(), provider=profile) as session:
         first = session.submit("Read the project and explain it")
         print(first.messages[-1])
+    # Reopen a store an ordinary start created (pipy -p, the editor, RPC).
+    with open_product_session(
+        workspace=Path.cwd(), session_path=store, provider=profile
+    ) as session:
+        session.submit("Continue where we stopped")
 ```
+
+Roll back with `PIPY_DURABLE_DEFAULT=0`: new sessions use the live
+`ProviderPort` lifetime above, and an existing store still opens durably.
+A live `ProviderPort` under the default refuses
+`DurableOrdinaryUnsupported` with `capability == "provider"` and names that
+value as the next action.
 
 The session keeps the ordinary contract: `submit` returns a
 `CodingSessionResultSnapshot` after the submission settles, snapshots are

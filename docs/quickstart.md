@@ -52,17 +52,20 @@ conversation is stored.
 ### Offline smoke test: no model contacted
 
 This uses the deterministic fake provider, disables startup network operations,
-and avoids writing a product session:
+and avoids writing a product session. The fake runs on the legacy executor, so
+the command selects it with `PIPY_DURABLE_DEFAULT=0` (new sessions are durable
+by default and bind real providers only):
 
 ```bash
-pipy --offline --native-provider fake --no-session -p "Hello"
+PIPY_DURABLE_DEFAULT=0 pipy --offline --native-provider fake --no-session -p "Hello"
 ```
 
 Expect `SEEN:Hello`, not a model answer. This checks the local product path; it
 cannot summarize a repository or demonstrate provider quality. `--offline`
 disables startup network operations, while `--native-provider fake` explicitly
-selects the local fake. Without a configured real provider, pipy also defaults
-to that fake.
+selects the local fake. Without a configured real provider, a durable start
+refuses `provider` and names the flags and settings to set; the legacy executor
+defaults to the fake.
 
 For useful model work, continue with authentication and select a real
 provider/model below. This path contacts your selected model provider.
@@ -92,7 +95,8 @@ pipy --native-provider openai-codex --native-model gpt-6.1-sol
 ```
 
 Inside the TUI, `/login openai-codex` can authenticate and `/model` can switch
-models. Provider transports, capabilities, and dated live evidence are described
+models; in a durable session (the default) a model change takes effect from the
+next run and is stored with the session. Provider transports, capabilities, and dated live evidence are described
 in the [capability matrix](provider-capabilities.md); these setup instructions do
 not claim a new live-provider test.
 
@@ -157,8 +161,8 @@ see [Terminal Setup](terminal-setup.md) for caveats.
 
 ### Run shell commands
 
-In interactive mode, start a line with `!` to run a local shell command and send
-its output to the model:
+In an interactive session, start a line with `!` to run a local shell command
+and send its output to the model:
 
 ```text
 !just test
@@ -170,13 +174,16 @@ tools are enabled.
 
 ### Switch models and thinking level
 
-Use `/model` to select a provider/model. `Ctrl+L` opens the same selector in the
-TUI. Use `Shift+Tab` to cycle thinking level and `Ctrl+P` /
-`Shift+Ctrl+P` to cycle through scoped models.
+Use `/model` to select a provider/model. `Ctrl+L` opens the
+same selector in the TUI. Use `Shift+Tab` to cycle thinking level and `Ctrl+P` /
+`Shift+Ctrl+P` to cycle through scoped models. In a durable session, the
+default, each change takes effect from the next run and is stored with the
+session.
 
 ### Continue later
 
-Native product sessions are saved automatically by default:
+Product sessions are saved automatically as durable SQLite stores by default; a
+killed or crashed run resumes once on the next open:
 
 ```bash
 pipy -c                  # Continue the most recent session
@@ -188,6 +195,12 @@ pipy --no-session        # Ephemeral mode; do not save
 
 Inside pipy, use `/resume`, `/new`, `/tree`, `/fork`, `/clone`, and `/compact`
 to manage session history.
+
+To roll new sessions back to the legacy JSONL executor, set
+`PIPY_DURABLE_DEFAULT=0`; existing stores keep opening durably and existing
+trees with the legacy executor. See
+[durable sessions by default](sessions.md#durable-sessions-by-default) for
+reopen and migration examples and what a durable session does not run yet.
 
 ### Non-interactive mode
 
@@ -215,7 +228,7 @@ pipy mcp add filesystem --exposure direct -- npx -y @modelcontextprotocol/server
 pipy mcp list
 ```
 
-Restart pipy, or run `/reload` in an existing session; `/mcp` manages connected
+Restart pipy (`/reload` keeps a durable session's MCP servers); `/mcp` manages connected
 servers. The `direct` exposure works without the optional codemode runtime.
 To let the model call tools from Python scripts, install and enable
 [Python codemode](codemode.md). Image resizing/conversion is available with the
@@ -225,9 +238,11 @@ optional `images` extra.
 
 Pipy keeps two stores with different purposes:
 
-- the **native product session tree** stores full product transcripts under
-  `~/.local/state/pipy/native-sessions/--<encoded-cwd>--/` and powers `/tree`,
-  `/resume`, `/fork`, `/clone`, `/compact`, and startup session flags;
+- the **product sessions** store full product transcripts under
+  `~/.local/state/pipy/native-sessions/--<encoded-cwd>--/`, as durable SQLite
+  stores by default or native JSONL session trees (the legacy executor), and
+  power `/tree`, `/resume`, `/fork`, `/clone`, `/compact`, and startup session
+  flags;
 - the separate **`pipy-session` catalog** under `~/.local/state/pipy/sessions/`
   stores summary-safe learning/capture metadata and is not the product session
   source of truth.

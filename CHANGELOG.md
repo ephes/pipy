@@ -3218,6 +3218,36 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Changed
 
+- New sessions are durable by default (DE44h). With `PIPY_DURABLE_DEFAULT`
+  unset, `pipy`, `pipy -p`, `--mode json` and `--mode rpc` create a durable
+  session: a private SQLite store `<timestamp>_<id>.sqlite` in the
+  workspace's session bucket (in memory with `--no-session`, no session file)
+  that resumes a killed or crashed run once on the next open; the SDK's
+  `create_product_session` creates an in-memory durable session and
+  `open_product_session(session_path=...)` runs an interrupted run at its
+  next `submit`. Reopen with `pipy -c`, `pipy --session <id>` or `pipy -r`;
+  an existing session follows its
+  own binding under every value (a store opens durably, a JSONL tree with the
+  legacy executor). Roll back with `PIPY_DURABLE_DEFAULT=0`: new sessions use
+  the legacy JSONL executor again, nothing is converted. Under the default
+  `pipy -c` stops with a choice when the latest session is a JSONL tree (open
+  it with `--session`, migrate it with `pipy durable migrate`, or use `0`).
+  What a durable session does not run yet refuses by name before any input
+  is admitted (a start before any session file) and names
+  `PIPY_DURABLE_DEFAULT=0`: no configured provider outside the interactive
+  terminal (which starts without a store until `/login` and `/model` chose
+  one; there is no offline fake model), an SDK caller's live `ProviderPort`
+  (pass a `DurableProviderProfile`), the `prepare_loadout` cases DE44zj
+  still refuses, `before_agent_start` beside listed MCP servers and
+  `mcp_servers_change` beside the built-in MCP; the editor's `/import` shows
+  a notice, and `/reload` keeps the bound extensions and MCP servers. An
+  interactive durable session writes no `pipy-session` workflow record, so
+  `--goal`, `--slug` and `--root` refuse `workflow_record`, and `--verbose`
+  says it draws no startup chrome. The
+  offline smoke test, the SDK examples, the parity score and the parity
+  conformance scripts select `PIPY_DURABLE_DEFAULT=0` for the fake provider, and the test suite runs under `0` unless a test sets the
+  switch. [Durable sessions by default](docs/sessions.md#durable-sessions-by-default)
+  · [DE44h refusal table](docs/specs/2026-12-09-durable-de44-slices.md#de44h-refusal-table)
 - Durable system-state edges (DE44x): under `PIPY_DURABLE_DEFAULT=1` a
   startup `--fork` whose child binds extension or MCP tools (or
   `tool_search`, `codemode`) no longer refuses `not_supported` when the

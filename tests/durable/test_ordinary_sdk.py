@@ -46,7 +46,8 @@ ENV = "PIPY_DURABLE_DEFAULT"
 def isolated(tmp_path, monkeypatch):
     for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME"):
         monkeypatch.setenv(name, str(tmp_path / name))
-    monkeypatch.delenv(ENV, raising=False)
+    # DE44h: the legacy reference unless a test sets 1 (absent is durable).
+    monkeypatch.setenv(ENV, "0")
 
 
 @pytest.fixture
@@ -168,12 +169,9 @@ def test_invalid_switch_refuses_both_factories_before_any_file(
     assert wire.calls == [] and session_files(tmp_path) == []
 
 
-@pytest.mark.parametrize("value", [None, "0"])
-def test_legacy_policy_keeps_the_ordinary_lifetime(
-    tmp_path, workspace, monkeypatch, value
-):
-    if value is not None:
-        monkeypatch.setenv(ENV, value)
+def test_legacy_policy_keeps_the_ordinary_lifetime(tmp_path, workspace, monkeypatch):
+    # DE44h: only 0 keeps it; the variable absent is durable.
+    monkeypatch.setenv(ENV, "0")
     provider = Recording()
     with sdk.create_product_session(workspace=workspace, provider=provider) as session:
         assert type(session) is sdk.ProductSession
@@ -429,7 +427,9 @@ def _store(tmp_path, workspace, wire, *texts_in):
 def test_an_existing_store_opens_durably_under_every_policy(
     tmp_path, workspace, monkeypatch, value
 ):
-    if value is not None:
+    if value is None:
+        monkeypatch.delenv(ENV)
+    else:
         monkeypatch.setenv(ENV, value)
     wire = Wire()
     path = _store(tmp_path, workspace, wire, "first")

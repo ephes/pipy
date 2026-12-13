@@ -12,8 +12,9 @@ and the interactive `pipy` since DE44f
 ([plain `pipy`](durable-tui.md#plain-pipy-under-the-durable-policy-de44f)).
 Interactive and headless starts with `-r` on a terminal show both kinds
 (discovery candidates, a chosen row selected as an exact path with its
-displayed identity) under either policy. The released default stays the legacy policy until DE44h. Explicit
-`pipy durable …` commands are unchanged.
+displayed identity) under either policy. Since DE44h the released default
+is the durable policy ([durable sessions by default](sessions.md#durable-sessions-by-default)).
+Explicit `pipy durable …` commands are unchanged.
 [DE44 work orders](specs/2026-12-09-durable-de44-slices.md)
 
 ## The switch
@@ -22,7 +23,9 @@ displayed identity) under either policy. The released default stays the legacy p
 when an ordinary entry point builds its selection. `1` creates new ordinary
 sessions durably (a SQLite store on disk, Memory when ephemeral); `0` creates
 them with the legacy executor (a JSONL tree, or none with `--no-session`).
-Absent, the released default (`0`) applies. Any other value, including an
+Absent, the released default applies: the durable policy since DE44h
+(`session_policy.RELEASED_DURABLE_DEFAULT`), so `0` is the operator
+rollback; nothing converts an existing session when the value changes. Any other value, including an
 empty one, is refused before a file is opened. Existing sessions follow
 their own binding under either value.
 
@@ -37,7 +40,7 @@ flags and refuses Pi's conflicts as the ordinary CLI does (`--fork` and
 `--session-id` each conflict with `--session`, `-c`, `-r` and
 `--no-session`; `--fork --session-id` names the child).
 
-| Request | Legacy policy (`0`) | Durable policy (`1`) |
+| Request | Legacy policy (`0`) | Durable policy (`1` or unset) |
 | --- | --- | --- |
 | plain start | new JSONL tree | new SQLite store |
 | `--no-session` | no tree | Memory |

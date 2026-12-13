@@ -59,7 +59,8 @@ def root(tmp_path, monkeypatch):
     # ordinary session activates it (DE38c1, test_durable_codemode_host.py).
     _auto_codemode(tmp_path, False)
     monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", str(tmp_path / "locks"))
-    monkeypatch.delenv(ENV, raising=False)
+    # DE44h: the legacy reference unless a test sets 1 (absent is durable).
+    monkeypatch.setenv(ENV, "0")
     monkeypatch.delenv("PI_SESSION_DIR", raising=False)
     (tmp_path / "work").mkdir()
     return tmp_path

@@ -109,3 +109,20 @@ def _isolated_native_writer_locks(tmp_path_factory):  # type: ignore[no-untyped-
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", str(root))
         yield
+
+
+@pytest.fixture(autouse=True)
+def _legacy_session_policy(monkeypatch):  # type: ignore[no-untyped-def]
+    """Run every test under ``PIPY_DURABLE_DEFAULT=0`` unless it sets the switch.
+
+    Since DE44h new ordinary sessions are durable when the variable is absent.
+    The suite's ordinary-route tests (live ``ProviderPort`` injection, JSONL
+    trees, the fake provider) exercise the legacy executor, which stays the
+    operator rollback, so they keep it explicitly; tests of the durable policy
+    set ``1`` or delete the variable themselves (``tests/durable``). This also
+    keeps a developer's exported value out of the suite. Subprocesses that
+    inherit the environment inherit the pin; a child given a fresh environment
+    runs under the released default.
+    """
+
+    monkeypatch.setenv("PIPY_DURABLE_DEFAULT", "0")

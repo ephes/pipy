@@ -38,10 +38,12 @@ until one exists, use the checkout update above. See
 ## First session
 
 Start with an explicit local smoke test; it contacts no model and does not save
-a product session:
+a product session. The deterministic fake runs on the legacy executor, so the
+smoke test selects it (new sessions are durable by default, which bind real
+providers only):
 
 ```sh
-pipy --offline --native-provider fake --no-session -p "Hello"
+PIPY_DURABLE_DEFAULT=0 pipy --offline --native-provider fake --no-session -p "Hello"
 ```
 
 Expect `SEEN:Hello`. The fake checks the local product path; it cannot do useful
@@ -65,9 +67,11 @@ pipy --list-models openai-codex
 pipy --native-provider openai-codex --native-model <model-id>
 ```
 
-Replace `<model-id>` with a model from the corresponding list. Without a
-configured real provider, pipy defaults to a deterministic fake for offline
-smoke tests. See [providers](docs/providers.md) for other providers and auth.
+Replace `<model-id>` with a model from the corresponding list, or set
+`defaultProvider` and `defaultModel` in the settings. Without a configured real
+provider a durable start refuses `provider` and names these options (the
+legacy executor, `PIPY_DURABLE_DEFAULT=0`, defaults to the deterministic
+fake). See [providers](docs/providers.md) for other providers and auth.
 Provider transports use no third-party provider SDKs; the OpenAI
 Codex WebSocket transport uses the declared `websockets` dependency.
 
@@ -93,9 +97,15 @@ Useful interactive controls:
 | Manage MCP servers | `/mcp` |
 | Settings and keybindings | `/settings`, `/hotkeys` |
 
-Sessions save automatically. Use `pipy -c` to continue the latest session,
-`pipy -r` to browse previous sessions, or `pipy --no-session` for an ephemeral
-run. See [sessions](docs/sessions.md) and [terminal setup](docs/terminal-setup.md).
+Sessions save automatically as durable SQLite stores: a killed or crashed run
+resumes where it stopped. Use `pipy -c` to continue the latest session,
+`pipy --session <id>` to reopen one, `pipy -r` to browse previous sessions, or
+`pipy --no-session` for an ephemeral run. `PIPY_DURABLE_DEFAULT=0` rolls new
+sessions back to the legacy JSONL executor; existing sessions of both kinds keep
+opening. What a durable session still refuses or does differently (for
+example `/import`) is listed in
+[durable sessions by default](docs/sessions.md#durable-sessions-by-default).
+See [sessions](docs/sessions.md) and [terminal setup](docs/terminal-setup.md).
 
 ## MCP and Python codemode
 
@@ -143,8 +153,10 @@ These modes use the same product session and tools. JSON and RPC carry full
 conversation and tool content. See [JSON mode](docs/json.md),
 [RPC mode](docs/rpc.md), and the [transport contract](docs/automation-rpc.md).
 
-The persistent [Python SDK](docs/sdk.md) accepts an explicitly injected provider
-and retains conversation history across submissions. Runnable offline examples:
+The persistent [Python SDK](docs/sdk.md) retains conversation history across
+submissions. Its default durable session takes a `DurableProviderProfile`; an
+explicitly injected live provider runs on the legacy executor
+(`PIPY_DURABLE_DEFAULT=0`), as the runnable offline examples do:
 
 ```sh
 uv run python docs/examples/product_session_embedding.py
@@ -158,9 +170,12 @@ sources; PyPI/npm package sources remain deferred.
 
 ## Local state
 
-The **native product session tree** stores private full-content conversations
-under `~/.local/state/pipy/native-sessions/--<encoded-cwd>--/`. It powers resume,
-branching, compaction, and export; see [Session Tree](docs/session-tree.md).
+Private full-content conversations live under
+`~/.local/state/pipy/native-sessions/--<encoded-cwd>--/`: durable SQLite stores
+(`<timestamp>_<id>.sqlite`, the default) and native JSONL session trees (the
+legacy executor's). Both power resume, branching and compaction; see
+[sessions](docs/sessions.md#durable-sessions-by-default) and
+[Session Tree](docs/session-tree.md).
 
 The separate optional **`pipy-session` workflow archive** under
 `~/.local/state/pipy/sessions/` stores summary-safe metadata for learning and

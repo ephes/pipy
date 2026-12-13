@@ -12,11 +12,16 @@ Use RPC mode when a controller needs process isolation plus mid-session control:
 prompting, aborting, queueing follow-up input, inspecting state, running bash,
 or naming the current session without driving the terminal UI.
 
-`pipy durable rpc` serves the same framing over a durable SQLite store
-(opt-in); see [durable JSON/RPC](durable-rpc.md). With
-`PIPY_DURABLE_DEFAULT=1`, or for a session that is already a durable
-store, `--mode rpc` itself serves that framing over the store (DE44e); see
-[ordinary `--mode rpc` under the durable policy](durable-rpc.md#ordinary-mode-rpc-under-the-durable-policy-de44e).
+Since DE44h `--mode rpc` serves its framing over a durable SQLite store by
+default (`PIPY_DURABLE_DEFAULT` unset or `1`, and for a session that is
+already a durable store under every value; DE44e): a new session is a store,
+`--no-session` runs in memory, and `-c` or `--session <id>` reopens and
+resumes a killed run once. See
+[ordinary `--mode rpc` under the durable policy](durable-rpc.md#ordinary-mode-rpc-under-the-durable-policy-de44e)
+for the differences. `PIPY_DURABLE_DEFAULT=0 pipy --mode rpc` starts new
+sessions on the legacy server this page describes (the rollback); `pipy
+durable rpc` serves the same framing over a store at an explicit path
+([durable JSON/RPC](durable-rpc.md)).
 
 ## Framing
 

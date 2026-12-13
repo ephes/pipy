@@ -10,6 +10,11 @@ set -u
 
 cd "$(dirname "$0")/.."
 
+# The rows score the ordinary executor's Pi parity with the deterministic fake
+# provider, which a durable session does not bind; since DE44h made durable
+# sessions the default, keep the legacy executor unless the caller chose.
+export PIPY_DURABLE_DEFAULT="${PIPY_DURABLE_DEFAULT:-0}"
+
 # Test callers already own an installed environment. Never ask uv to resolve or
 # synchronize that shared environment under their temporary HOME.
 parity_run() {

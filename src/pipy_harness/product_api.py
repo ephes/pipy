@@ -412,7 +412,8 @@ def create_product_session(
     The session has no ``codemode``, no ``tool_search`` and no MCP servers
     unless ``codemode``, ``tool_search`` or ``mcp`` asks for it.
 
-    ``PIPY_DURABLE_DEFAULT`` is read once (DE44c): with ``1`` and no tree the
+    ``PIPY_DURABLE_DEFAULT`` is read once (DE44c): under the durable policy
+    (``1``, or the variable absent since DE44h) and with no tree the
     session is an ephemeral durable product on Memory, ``provider`` must be
     a ``DurableProviderProfile`` and ``tools`` must be ``{}``; an injected
     tree keeps the legacy writer under either value.

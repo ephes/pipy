@@ -65,7 +65,8 @@ def activate(api):
 def isolated(tmp_path, monkeypatch):
     for name, value in isolation(tmp_path).items():
         monkeypatch.setenv(name, value)
-    monkeypatch.delenv(ENV, raising=False)
+    # DE44h: the legacy reference unless a test sets 1 (absent is durable).
+    monkeypatch.setenv(ENV, "0")
     monkeypatch.delenv("PI_SESSION_DIR", raising=False)
     # ``use_vision`` replaces the profile builders; restore them after each test.
     monkeypatch.setattr(durable_cli, "build_profile", durable_cli.build_profile)

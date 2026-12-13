@@ -229,16 +229,17 @@ runs unchanged:
 
 | Selection | Terminal |
 | --- | --- |
-| A new session under `1` (plain start, `-c`/`-r` with no session yet, a new `--session-id`) | A born-durable SQLite store `<timestamp>_<id>.sqlite` in the workspace's session bucket |
-| `--no-session` under `1` | Memory: no session file |
+| A new session under `1` or with the variable unset (the default since DE44h; plain start, `-c`/`-r` with no session yet, a new `--session-id`) | A born-durable SQLite store `<timestamp>_<id>.sqlite` in the workspace's session bucket |
+| `--no-session` under `1` or unset | Memory: no session file |
 | An existing durable store or a migrated session (`-c`, `-r`, ID, prefix or path), under either value | That store, opened with its selected binding |
-| A JSONL tree, a new session under `0` or unset, `--no-session` under `0` | The ordinary TUI |
+| A JSONL tree, a new session under `0`, `--no-session` under `0` | The ordinary TUI |
 
 ```bash
-PIPY_DURABLE_DEFAULT=1 pipy \
-  --native-provider openai-codex --native-model gpt-6.1-sol
-# later, under either value: continue the same store
+pipy --native-provider openai-codex --native-model gpt-6.1-sol
+# later, under every value: continue the same store
 pipy -c --native-provider openai-codex --native-model gpt-6.1-sol
+# rollback: new sessions in the ordinary (legacy) TUI
+PIPY_DURABLE_DEFAULT=0 pipy --native-provider openai-codex --native-model gpt-6.1-sol
 ```
 
 Everything above applies (committed rows, the resumed unfinished run,
@@ -364,9 +365,9 @@ runtime without a terminal, `prompt-toolkit` not installed) refuses with
 the ordinary startup message before any session write.
 
 ```bash
-PIPY_DURABLE_DEFAULT=1 pipy --input-runtime plain \
+pipy --input-runtime plain \
   --native-provider openai-codex --native-model gpt-6.1-sol
-printf 'first\nsecond\n' | PIPY_DURABLE_DEFAULT=1 pipy -c
+printf 'first\nsecond\n' | pipy -c
 ```
 
 Each line is read by the ordinary input adapter the flag names, after the

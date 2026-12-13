@@ -4,8 +4,9 @@ An interactive start reads ``PIPY_DURABLE_DEFAULT`` once and asks the DE44a
 selector (``select_session``) which session it binds, before any host,
 executor or session file exists:
 
-* a SQLite selection (a new session under ``1``, or an existing durable
-  store under either value) and Memory (``--no-session`` under ``1``) are
+* a SQLite selection (a new session under the durable policy: ``1`` or,
+  since DE44h, the variable absent; or an existing durable store under
+  either value) and Memory (``--no-session`` under that policy) are
   driven by the DE42 durable terminal session (``durable_tui``) on DE44c's
   binding (the ordinary tool catalog under the ordinary tool stops: the
   built-in, extension and MCP tools of the ordinary selection, DE44i and
@@ -112,6 +113,15 @@ def run_if_durable(
     # the selected session's workspace, before any session write.
     headless_durable._check_input_runtime(args, workspace)
     headless_durable._check_tool_budget(args)
+    _check_workflow_record(args)
+    if getattr(args, "verbose_startup", False):
+        # DE44h: the durable terminal draws its session line, not the
+        # ordinary startup chrome the flag forces.
+        print(
+            "pipy: --verbose has no effect in a durable session (no startup "
+            f"chrome); {_NEXT}",
+            file=sys.stderr,
+        )
     initial = None if args.prompt is None else str(args.prompt)
     # The ordinary rule (``CodingSession._build_terminal_ui``): the editor
     # for ``auto`` on a terminal, else the line-mode REPL.
@@ -128,6 +138,28 @@ def run_if_durable(
         )
     finally:
         catalog.close()
+
+
+def _check_workflow_record(args: Any) -> None:
+    """The ordinary interactive start writes a ``pipy-session`` workflow
+    record that ``--goal``, ``--slug`` and ``--root`` name; a durable
+    session writes none (DE39, DE45d), so given ones refuse by name before
+    any write instead of being dropped (DE44h)."""
+    given = [
+        flag
+        for flag, value in (
+            ("--goal", args.goal),
+            ("--slug", getattr(args, "slug", None)),
+            ("--root", args.root),
+        )
+        if value is not None
+    ]
+    if given:
+        raise _refuse(
+            "workflow_record",
+            f"omit {', '.join(given)} (a durable session writes no "
+            "pipy-session workflow record)",
+        )
 
 
 def _refuse_initial(

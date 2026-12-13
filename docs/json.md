@@ -9,8 +9,10 @@ stdout instead of terminal UI text.
 uv run pipy repl --mode json "Summarize this repository"
 ```
 
-Under `PIPY_DURABLE_DEFAULT=1`, and for an existing durable store under
-either value, `--mode json` runs on the durable product (DE44d): the same
+By default since DE44h (`PIPY_DURABLE_DEFAULT` unset or `1`), and for an
+existing durable store under every value, `--mode json` runs on the durable
+product (DE44d); `PIPY_DURABLE_DEFAULT=0` keeps the legacy executor for new
+sessions (the rollback). The durable route writes the same
 header line, the committed events once the submission settles (no streamed
 `message_update` deltas) and one `agent_settled`. See
 [ordinary print and JSON on the durable product](durable-headless.md#ordinary-print-and-json-under-the-durable-policy-de44d).
