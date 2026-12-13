@@ -13,7 +13,7 @@ from .codec import OwnedJson
 from .generation_tasks import is_nested, tool_row
 from .records import safe_integer
 from .tool_progress_values import initial_progress, progress
-from .tool_values import _model_declaration, checkpoint, match_result, receipt, refuse
+from .tool_values import checkpoint, declares_alike, match_result, receipt, refuse
 
 Tree = dict[str, Any]
 
@@ -114,8 +114,7 @@ def classify(
         and registration["supported"]
         and current["workspace"] == final["workspace"]
         and OwnedJson(registration["descriptor"]) == OwnedJson(final["definition"])
-        and _model_declaration(decode_canonical(registration["advertised"]))
-        == _model_declaration(offered)
+        and declares_alike(offered, decode_canonical(registration["advertised"]))
         and final["definition"]["replay"] == "safe"
     )
     return Recovery("replay" if replay else "interrupted", None, retained, restarts)

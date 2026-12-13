@@ -12,6 +12,11 @@ the agent offers but the seed does not authorize is left out, so a
 configuration change can narrow a request but never widen it beyond the
 construction-time authority.
 
+A source with ``present`` (the ordinary routes beside ``tool_search`` with
+tools to load, DE44zj) presents the offered tools as the ordinary loadout
+presents that round's declared tools: the descriptions it gives and
+without the declarations it hides.
+
 Once prepared, the request is fixed: its checkpoint holds the request
 snapshot with its tools and cutoff, so a later ``configure`` changes only the
 next prepare. A call to a tool the request did not offer settles
@@ -25,7 +30,7 @@ thinking level, ``cwd`` and ``maxTurns`` are stored but not yet applied.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, cast
@@ -55,6 +60,9 @@ from .registry import Caller, Registry, RegistrySnapshot
 
 if TYPE_CHECKING:
     from .scheduler import TaskRuntime, TaskScheduler, TaskTx
+
+# A round's presentation (DE44zj): descriptions by name, hidden names.
+Presentation = tuple[Mapping[str, str], frozenset[str]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +95,9 @@ class AgentSource:
 
     registry: Registry[DurableTool]
     settings: SettingsSource = None
+    # DE44zj: a round's presentation of its offered tools by name (each
+    # declared tool's description, the declarations requests leave out).
+    present: Callable[[tuple[str, ...]], Presentation] | None = None
 
     def __post_init__(self) -> None:
         if type(self.registry) is not Registry:
@@ -189,6 +200,30 @@ def _offered(
     return tuple(offered)
 
 
+def _presented(
+    offered: tuple[ToolDefinition, ...],
+    present: Callable[[tuple[str, ...]], Presentation],
+) -> tuple[ToolDefinition, ...]:
+    """``offered`` as this round's loadout presents it (DE44zj): with the
+    descriptions it gives (an oversized one as the ordinary foreign copy,
+    ``tool_capabilities._redescribed``) and without the declarations it
+    hides."""
+    from .tool_values import described
+
+    descriptions, hidden = present(tuple(tool.name for tool in offered))
+    shown = []
+    for tool in offered:
+        if tool.name in hidden:
+            continue
+        description = descriptions.get(tool.name)
+        if description:
+            oversized = len(description) > ToolDefinition.DESCRIPTION_MAX_LENGTH
+            if description != tool.description:
+                tool = described(tool, description, "foreign" if oversized else None)
+        shown.append(tool)
+    return tuple(shown)
+
+
 def narrowed(
     request: ProviderRequest,
     authority: ProviderRequest,
@@ -276,6 +311,8 @@ async def prepare_agent(
     ):
         fail()
     offered = _offered(agent, initial.request)
+    if source.present is not None:
+        offered = _presented(offered, source.present)
 
     failures: set[str] = set()
 

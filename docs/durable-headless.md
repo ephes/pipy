@@ -297,9 +297,11 @@ What the binding cannot keep refuses by name with status 2 before any
 session write or provider call (`… is not supported by a durable ordinary
 session yet; …`): `tools` (a store `pipy durable start` created with tools, which has no
 ordinary tool stops), `reaching_tools` (an extension tool that presents
-other tools, `prepare_loadout`, beside `tool_search` with tools to load
-or beside durable code mode; it is presented as in the ordinary session
-otherwise since DE44zb, and MCP resource tools, an extension tool with
+other tools, `prepare_loadout`, beside durable code mode and `tool_search`
+with tools to load together, or one that changes `codemode`'s
+declaration; it is presented as in the ordinary session otherwise since
+DE44zb, each round again beside `tool_search` and merged with code mode's
+presentation since DE44zj, and MCP resource tools, an extension tool with
 `reaches_tools` and a deferred tool the selection names are bound since
 DE44y; durable code mode, `codemode.mode: "only"` included, is installed
 where the ordinary session registers code mode, see

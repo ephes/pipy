@@ -25,7 +25,7 @@ from .tool_graph import (
     child_result_id,
     result_value,
 )
-from .tool_values import _model_declaration, blocked_record, checkpoint
+from .tool_values import blocked_record, checkpoint, declares_alike
 
 Tree = dict[str, Any]
 LIVE = ("pending", "running", "waiting", "sleeping", "completing")
@@ -169,8 +169,9 @@ def _registration(
         or not registration["supported"]
         or offered is None
         or current["workspace"] != str(snapshot.request.cwd)
-        or _model_declaration(decode_canonical(registration["advertised"]))
-        != _model_declaration(offered)
+        # A round's presented description runs the same tool (DE44zj); the
+        # tool task's own check decides whether it may (``presentable``).
+        or not declares_alike(offered, decode_canonical(registration["advertised"]))
     ):
         _refuse()
     previous = checkpoint(task["state"]["checkpoint"]).get("intent")

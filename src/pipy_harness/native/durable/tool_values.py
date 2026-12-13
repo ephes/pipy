@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import copy
 from datetime import datetime
 from typing import Any, NoReturn, cast
 
@@ -36,6 +37,49 @@ def _model_declaration(value: object) -> OwnedJson:
         refuse()
     # Encode first: unsupported metadata/hooks must not disappear in projection.
     return OwnedJson(encode_canonical(decode_canonical(encode_canonical(value))))
+
+
+def described(
+    definition: ToolDefinition, description: str, schema_mode: str | None = None
+) -> ToolDefinition:
+    """``definition`` with another description (and, given, schema mode),
+    its schemas as they are: a decoded declaration holds them in the
+    codec's form, which a validating copy would refuse."""
+    shown = copy(definition)
+    object.__setattr__(shown, "description", description)
+    if schema_mode is not None:
+        object.__setattr__(shown, "schema_mode", schema_mode)
+    return shown
+
+
+def unpresented(offered: ToolDefinition, own: object) -> ToolDefinition:
+    """``offered`` with ``own``'s description when the two may differ only by
+    the description the ordinary loadout presents in a round (DE44zj): the
+    same schema mode, or the foreign copy an oversized description is
+    declared as; else ``offered`` (also when ``own`` is no definition)."""
+    if not isinstance(own, ToolDefinition) or (
+        offered.description,
+        offered.schema_mode,
+    ) == (
+        own.description,
+        own.schema_mode,
+    ):
+        return offered
+    oversized = (
+        offered.schema_mode == "foreign"
+        and len(offered.description) > ToolDefinition.DESCRIPTION_MAX_LENGTH
+    )
+    if offered.schema_mode != own.schema_mode and not oversized:
+        return offered
+    return described(offered, own.description, own.schema_mode)
+
+
+def declares_alike(offered: ToolDefinition, advertised: object) -> bool:
+    """``offered`` declares the tool ``advertised`` was recorded as, a
+    round's presented description aside (DE44zj, :func:`unpresented`)."""
+    return _model_declaration(unpresented(offered, advertised)) == _model_declaration(
+        advertised
+    )
 
 
 def declaration(value: object) -> Tree:

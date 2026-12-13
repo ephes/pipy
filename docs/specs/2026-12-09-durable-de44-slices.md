@@ -127,6 +127,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44ze | `before_provider_request` and `before_provider_headers` on the ordinary durable routes: the ordinary dispatch in the generation's prepare, its result the saved request, withheld tools out of nested eligibility, a `user_prompt` rewrite in every request of the run, the header hooks per HTTP request (the compaction summary request included), never stored | zc, zd. Resolves DE44zd item 2's obligations 1–4 (3 and 4 narrowed) and lifts DE44za item 3 (part of DE44h blocker item 1) |
 | DE44zg | The remaining extension message routings on the ordinary durable routes: steer through the product's steer admission, follow-up continuing the run it waited for, `triggerTurn` and `send_user_message` as admissions that start a run, `ctx.send_message`, in the ordinary queue order; an unpaired surrogate in a prompt no longer stops the RPC output | zf. Lifts DE44zf limits 1 (except a message without a routing), 2 (`ctx.send_message`) and 4 (part of DE44h blocker item 1) |
 | DE44zh | `/mcp` and its changing forms in the editor (the manager view), RPC (the `extension_ui_request` dialogs), the SDK and line mode, a changed server's tools bound again within the lifetime and taken at the next run boundary; RPC `get_available_models`, `cycle_model` and `set_model` with an extension provider's models after the ordinary selectability checks; `prepare_loadout` beside `tool_search` with tools to load, beside durable code mode and in an SDK caller's tool kept refused by name | zd, ze, zf, p. Lifts DE44zd item 3 (DE44za limit 5, narrowed: print and JSON) and DE44zd limit 1 (DE44za limit 3); keeps DE44zb limits 1–3 (part of DE44h blocker item 1) |
+| DE44zj | `prepare_loadout` beside `tool_search` with tools to load (each round presented again from the tools the run loaded, in the generation prepare, the saved request its record), beside durable code mode (the ordinary merge with the built-in `codemode`, without its `Codemode:` lines) and in an SDK caller's own tool, each with the ordinary meaning or refused by name | zb, zh, DE34d, DE38c1. Resolves DE44zb limits 1–3 (2 and 3 narrowed) and narrows limit 4 (part of DE44h blocker item 1) |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -4756,13 +4757,20 @@ probe for `*`). Worker decisions (DE44zb):
   3. An SDK caller's own tool with `prepare_loadout` or `reaches_tools`
      still refuses `reaching_tools` when the selection declares it (DE44y
      limit 5): the caller's registration runs unchanged.
-     *Limits 1–3 kept by DE44zh (reasons there).*
+     *Limits 1–3 kept by DE44zh (reasons there). Resolved by DE44zj:
+     limit 1 (each round presented again); limit 2 narrowed (a presenter
+     beside durable code mode and `tool_search` with tools to load
+     together, or one that changes `codemode`'s declaration, still
+     refuses); limit 3 narrowed (a caller's `reaches_tools` still
+     refuses).*
   4. Within one open the presentation does not change: the declared
      tools change only at the next open (no `ctx.set_active_tools()`,
      DE44y limit 3; a server's new tools at the next open, DE44y limit
      2), where the ordinary loop presents again. *Narrowed by DE44zh: a
      `/mcp` form that changes a server binds the catalog again, which
-     presents the loadout again at the next run boundary.*
+     presents the loadout again at the next run boundary. Narrowed by
+     DE44zj: beside `tool_search` with tools to load each round is
+     presented again from the tools the run loaded.*
   5. A migrated branch whose transcript declares a tool the presentation
      hides: the ordinary transcript records hidden declarations as
      declared, the binding offers the tool to tools only, so `migrate
@@ -6187,3 +6195,107 @@ it). Regression tests fail on the round-5 commit.
    follow-up, `triggerTurn` and `send_user_message` messages and
    `ctx.send_message` (DE44zg) are no longer blockers, nor is anything the
    lists after DE44ze and DE44zg name in item 3.
+
+**DE44zj — `prepare_loadout` beside `tool_search`, durable code mode and
+SDK tools.** Lift the last tool part of the DE44h blocker item 1 after
+DE44zg and DE44zh (DE44zb limits 1–3, kept by DE44zh): a tool with
+`prepare_loadout` (1) beside `tool_search` with tools to load, (2) beside
+durable code mode, (3) as an SDK caller's own tool, each with the ordinary
+meaning (the ordinary loop's loadout preparation, `tool_search`'s deferred
+loading, code mode's tool exposure; Pi durable 1.5.0 f9a26365 has no
+`prepareLoadout` to compare) and what a recovery needs stored, so a
+committed step is never prepared or executed twice. What cannot be proven
+equal keeps refusing by name before any store write. Memory, SQLite and
+reopened SQLite; SIGKILL mid-run without duplicate effects.
+
+*Status (2026-12-13): implemented; DE44zb limit 1 resolved, limits 2 and 3
+resolved narrowed, limit 4 narrowed.*
+[The ordinary tool catalog](../durable-tools.md#the-ordinary-tool-catalog-de44l).
+Tests: `tests/durable/test_ordinary_loadout_corners.py`. (1) An extension
+`present` whose presentation depends on the declared tools (before the
+load it hides `greet`; once `late`, a deferred tool, is loaded it hides
+`bash`, shows `greet` and redescribes `late`): print on SQLite and Memory
+declares in each of the three requests (search, call `late`, call `greet`)
+exactly what the ordinary SDK with `tool_search` declares in the same
+round, `late` and `greet` run once, and a reopened store offers the same;
+a SIGKILL right after `late`'s terminal commit, recovered by JSON in
+another process, runs `late` once and two reopens request nothing.
+(2) A presenter beside durable code mode declares what the ordinary SDK
+with code mode declares, the `Codemode:` lines aside; print with the real
+guest on SQLite and Memory declares it, a script calls the hidden `greet`
+once and a reopen offers the same; a presenter that redescribes or hides
+`codemode` refuses by name before any file. (3) An SDK caller's tool with
+`prepare_loadout` declares what the ordinary SDK declares (its own
+description presented, an extension tool hidden), its call runs; on a
+SQLite store print created the SDK's next requests and a reopen declare
+the same; a caller's tool with `reaches_tools` still refuses. All but the
+refusals fail on the slice's base. Updated: the five refusal tests of
+`test_ordinary_loadout.py` (now binding: beside a deferred MCP server,
+beside code mode, a deferred presenter, a caller's presenter and a falsy
+one, which runs as the ordinary snapshot runs any presenter that is not
+`None`) and `test_agent_generation`'s grant test (a description-only
+change is within the grant, a schema change is not). Worker decisions:
+
+- *Each round presented in the generation prepare.* The selection binds a
+  `RoundPresentation` (`ordinary_loadout.py`) beside `tool_search` with
+  tools to load: per round it runs the ordinary loadout
+  (`NativeToolCapabilitySnapshot`, the same presenters, order and cache)
+  over the declared tools and those the run's `tool_search` has loaded
+  (the `pi.agent` document's `modelTools`), as the ordinary loop runs it
+  again when a load changes the declared tools. `prepare_agent` applies it
+  to the offered tools (`AgentSource.present`): a hidden tool is left out
+  of the request, a changed description declared. The request is saved
+  before it is sent, so a recovered round sends the saved one and a tool
+  call's intent, receipt and replay decision stay those of DE24; nothing
+  else is stored. A tool the start hides is bound callable by the model
+  in this mode (each round's request decides what is offered).
+- *A presented description is the same tool.* The grant
+  (`scheduler_tool_admission._within`), the inspection, the recovery
+  catalog's next seed and the replay decision compare the callable part
+  of a declaration (name, schemas, schema mode, an oversized description's
+  foreign copy) and no longer the description (`tool_values.declares_alike`,
+  `unpresented`); the tool task's own gate allows a differing description
+  only for a registration bound presentable (`_RegistryPort.presentable`).
+- *Code mode: the ordinary merge without the `Codemode:` lines.*
+  `codemode_presentation` runs the ordinary loadout with the built-in
+  `CodemodeLoadout` beside the presenters (mode `on` or `only`), with its
+  descriptions mapped back to the tools' own: durable code mode lists the
+  scriptable tools in its section (the DE38c1 description difference),
+  `only`'s hidden set stays. Beside durable code mode the presentation is
+  made once per open (as DE44zb).
+- *SDK caller's tools.* A caller's `prepare_loadout` runs in the
+  selection as the ordinary SDK runs it (also a falsy callable); its
+  registration is bound with the presented description and no
+  `prepare_loadout` (`presented_registration`).
+- *Compared.* The ordinary loop (`tool_capabilities`,
+  `_compute_loadout_changes`, `tool_search.load_tools`,
+  `CodemodeLoadout`) is the meaning; Pi durable 1.5.0 has no
+  `prepareLoadout`, its `modelTools` only narrows the offer.
+- *Limits (documented, not handled).*
+  1. A presenter beside durable code mode and `tool_search` with tools to
+     load together refuses `reaching_tools` naming it (code mode's merge
+     is made once per open, not per round).
+  2. A presenter that redescribes or hides `codemode` refuses
+     `reaching_tools`: durable code mode's description and section are Pi
+     durable's.
+  3. An SDK caller's tool with `reaches_tools` still refuses (DE44y limit
+     5): its reached calls would be blocked.
+  4. Beside code mode the scriptable tools' descriptions carry no
+     `Codemode:` line (DE38c1); durable code mode's section is built from
+     the bound registry, so it shows the presented descriptions.
+  5. Presented per round, the system prompt's tool list and rules follow
+     the open's presentation, not a round's (a tool loaded mid-run is not
+     listed there, as before).
+  6. The durable SDK still refuses `tool_search=True` (DE44l); (1) is
+     tested on print and JSON (one binding serves every ordinary route).
+
+*DE44h blockers after DE44zj:*
+
+1. The unbound extension parts (DE44l limit 4): custom messages without
+   a routing and `ctx.append_entry` (DE44zg limits 1–2).
+2. The request parity of extension steers and follow-ups with the
+   ordinary session (DE44zg limit 4).
+3. A tool with `prepare_loadout` beside `tool_search` with tools to load,
+   beside durable code mode or as an SDK caller's own (DE44zj) is no
+   longer a blocker, nor is anything the list after DE44zg and DE44zh
+   names in item 3; DE44zj limits 1–3 refuse by name.

@@ -186,6 +186,20 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- `prepare_loadout` beside `tool_search`, durable code mode and SDK tools
+  on the ordinary durable routes (DE44zj): under `PIPY_DURABLE_DEFAULT=1`
+  an extension tool that presents the loadout beside `tool_search` with
+  tools to load presents each round again from the tools the run loaded,
+  as the ordinary loop does, and the saved request records it, so a
+  recovered round resends it and a committed tool never runs twice.
+  Beside durable code mode the presentation is merged with code mode's as
+  the ordinary loadout merges them, without the `Codemode:` lines (durable
+  code mode lists scriptable tools in its section). An SDK caller's own
+  tool with `prepare_loadout` runs it as the ordinary SDK does. Still
+  refused by name before any write (`reaching_tools`): a presenter beside
+  both durable code mode and `tool_search` with tools to load, one that
+  redescribes or hides `codemode`, and an SDK caller's tool with
+  `reaches_tools`.
 - `/mcp` and its changing forms on the ordinary durable routes (DE44zh):
   under `PIPY_DURABLE_DEFAULT=1` the editor opens the ordinary MCP manager
   view, RPC runs `/mcp` with the ordinary `extension_ui_request` dialogs

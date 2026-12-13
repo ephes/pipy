@@ -329,7 +329,14 @@ def test_tool_admission_refuses_a_saved_request_beyond_the_seed():
     tool_inputs(*_admission((read, bash), (read,), ("read",)))
     with pytest.raises(UnsupportedTaskExecution, match="grant"):
         tool_inputs(*_admission((read,), (read, bash), ("bash",)))
-    changed = replace(bash, description="other")
+    # A round's presented description stays within the grant (DE44zj): the
+    # ordinary loadout presents each round's descriptions; what is callable
+    # (name, schema, schema mode) is the grant.
+    presented = replace(bash, description="other")
+    tool_inputs(*_admission((read, bash), (read, presented), ("bash",)))
+    changed = replace(
+        bash, input_schema={"type": "object", "properties": {"y": {"type": "string"}}}
+    )
     with pytest.raises(UnsupportedTaskExecution, match="grant"):
         tool_inputs(*_admission((read, bash), (read, changed), ("bash",)))
 

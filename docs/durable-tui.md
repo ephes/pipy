@@ -275,10 +275,10 @@ above the committed rows (DE44j, `DurableViewer.imported_history()`).
 What the binding cannot keep refuses by name before any session write
 (`pipy: <capability> is not supported by a durable ordinary session yet;
 <next action>`, exit code 2): a store `pipy durable` created with tools
-(`tools`), an extension tool that presents other tools beside
-`tool_search` with tools to load or beside durable code mode
-(`reaching_tools`, `prepare_loadout`; presented as in the ordinary
-session otherwise since DE44zb, and MCP resource tools, an extension
+(`tools`), an extension tool that presents other tools beside durable
+code mode and `tool_search` with tools to load together, or that changes
+`codemode`'s declaration (`reaching_tools`, `prepare_loadout`; presented
+as in the ordinary session otherwise since DE44zb and DE44zj, and MCP resource tools, an extension
 tool with `reaches_tools` and a deferred tool the selection names are
 bound since DE44y), an extension that registers `before_agent_start` hooks beside listed MCP servers or with a model that takes mid-conversation system messages, or `mcp_servers_change` hooks beside the built-in MCP (`extension_hooks`; every other event runs, [DE44v](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v), [DE44z](durable-hooks.md#the-other-events-de44z), [DE44zc](durable-hooks.md#before_agent_start-and-mcp_servers_change-de44zc), [DE44ze](durable-hooks.md#provider-request-and-header-hooks-de44ze)), a model of a provider an extension registers that the extension does not list (`extension_providers`, DE44za; a model it lists runs on its provider since DE44zd, [extension providers](durable-hooks.md#extension-providers-de44zd)), and a positional prompt that is a `!` line, a
 `/name` no extension command, skill or prompt template claims (after

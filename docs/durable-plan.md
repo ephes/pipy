@@ -496,6 +496,13 @@ queued). RPC `get_available_models`, `cycle_model` and
 RPC lists. A tool with `prepare_loadout` beside `tool_search` with tools to
 load, beside durable code mode or as an SDK caller's own still refuses.
 [`/mcp`](durable-hooks.md#mcp-de44za)
+DE44zj: a tool with `prepare_loadout` beside `tool_search` with tools to
+load presents each round again (the saved request records it), beside
+durable code mode merges with code mode's presentation (without its
+`Codemode:` lines) and as an SDK caller's own tool runs as in the ordinary
+SDK; beside both code mode and loadable tools, a presenter that changes
+`codemode` and a caller's `reaches_tools` still refuse.
+[The ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

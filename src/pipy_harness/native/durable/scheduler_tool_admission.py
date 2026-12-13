@@ -12,17 +12,33 @@ Tree = dict[str, Any]
 
 def _within(request: Any, seed: Any) -> bool:
     """Every tool the saved request offers is one the task's seed grants,
-    with the same model-visible declaration."""
+    with the same model-visible declaration but for its description: the
+    ordinary loadout presents a round's descriptions (DE44zj), an oversized
+    one as a foreign copy of the same schema."""
     from pipy_harness.native.agent.system_messages import tool_declaration
+    from pipy_harness.native.tools.base import ToolDefinition
+
+    def callable_part(tool: Any) -> tuple[str, str]:
+        declared = tool_declaration(tool)
+        return declared.name, declared.parameters_json
 
     granted = {
-        tool.name: (tool_declaration(tool), tool.schema_mode)
+        tool.name: (callable_part(tool), tool.schema_mode)
         for tool in seed.request.available_tools
         if seed.authorizes(tool.name)
     }
+
+    def grants(tool: Any) -> bool:
+        found = granted.get(tool.name)
+        if found is None or found[0] != callable_part(tool):
+            return False
+        return tool.schema_mode == found[1] or (
+            tool.schema_mode == "foreign"
+            and len(tool.description) > ToolDefinition.DESCRIPTION_MAX_LENGTH
+        )
+
     return all(
-        request.authorizes(tool.name)
-        and granted.get(tool.name) == (tool_declaration(tool), tool.schema_mode)
+        request.authorizes(tool.name) and grants(tool)
         for tool in request.request.available_tools
         if request.authorizes(tool.name)
     )

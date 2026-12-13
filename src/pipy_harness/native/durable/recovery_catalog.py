@@ -12,7 +12,7 @@ from .canonical_codec import decode_canonical
 from .codec import OwnedJson
 from .documents import Doc, define_doc
 from .execution_support import ExecutionSupport
-from .tool_values import _model_declaration, declaration, refuse
+from .tool_values import _model_declaration, declaration, declares_alike, refuse
 
 Tree = dict[str, Any]
 HEADER: Doc[Tree] = define_doc(
@@ -141,8 +141,7 @@ class RecoveryCatalog:
             if (
                 offered.name in seen
                 or original is None
-                or _model_declaration(offered)
-                != _model_declaration(decode_canonical(original["advertised"]))
+                or not declares_alike(offered, decode_canonical(original["advertised"]))
             ):
                 refuse()
             seen.add(offered.name)
