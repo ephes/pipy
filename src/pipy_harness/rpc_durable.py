@@ -372,7 +372,8 @@ def _mcp(catalog: OrdinaryCatalog) -> Callable[[str, Any], bool]:
         if ports is None:
             return catalog.runs_mcp(text)
         notify, ui = ports
-        return catalog.run_mcp(text, notify, ui=ui)
+        # The server checked the store first (``DurableRpcServer._mcp_command``).
+        return catalog.run_mcp(text, notify, ui=ui, settled=True)
 
     return mcp
 

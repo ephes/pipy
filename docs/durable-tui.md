@@ -370,7 +370,7 @@ ordinary input separator. What commits is printed by the ordinary
 line-mode renderer: the prompt, tool calls with their results and errors
 on stderr, answers on stdout. The session is the one the editor drives:
 the same store, binding, settings, file references, extension commands
-and `input` hooks (DE44v), `/mcp` and its changing forms (DE44za, DE44zh; the editor opens the ordinary manager view, the line mode runs the forms without a UI; a changed server's tools are taken at the next run boundary), skill and template commands, `/compact`, `/tree`, `/fork <entry-id>`, `/clone`, `/new`,
+and `input` hooks (DE44v), `/mcp` and its changing forms (DE44za, DE44zh; the editor opens the ordinary manager view, the line mode runs the forms without a UI; a changed server's tools are taken at the next idle admission; a changing form refuses by name while a run is live or queued), skill and template commands, `/compact`, `/tree`, `/fork <entry-id>`, `/clone`, `/new`,
 `/name`, `/resume <store-path>`, refusals and notices; a reopened store
 resumes its unfinished run once and prints it. Ctrl+C while a run or
 `/compact` executes aborts it through the product (`Operation aborted`,

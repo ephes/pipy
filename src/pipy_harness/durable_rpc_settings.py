@@ -299,13 +299,14 @@ def next_level(spec: NativeModelSpec | None, current: str) -> str | None:
 def switched(profile: DurableProviderProfile, thinking: str) -> dict[str, Any]:
     """The ``configure`` options of a model switch: the profile and, as Pi
     ``setModel`` re-applies it, the carried ``thinking`` level clamped to
-    the new model when that changes it (DE44zh review round 1)."""
+    the new model, stored so the new profile's own startup level does not
+    replace it (DE44zh review rounds 1 and 2)."""
     from pipy_harness.native.thinking import clamp_thinking_level
 
-    level = clamp_thinking_level(profile._driver.spec, thinking)
-    if level == thinking:
-        return {"profile": profile}
-    return {"profile": profile, "thinking": level}
+    return {
+        "profile": profile,
+        "thinking": clamp_thinking_level(profile._driver.spec, thinking),
+    }
 
 
 def next_model(

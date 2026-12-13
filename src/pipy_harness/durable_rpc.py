@@ -73,6 +73,7 @@ committed-view reads defined here.
 from __future__ import annotations
 
 import asyncio
+import functools
 import sys
 import threading
 from collections.abc import Awaitable, Callable, Sequence
@@ -157,6 +158,11 @@ T = TypeVar("T")
 
 LOOP_THREAD_NAME = "pipy-durable-rpc-loop"
 UNSUPPORTED = "unsupported"
+# An input while a ``/mcp`` form that changes a server runs (DE44zh review
+# round 2).
+MCP_RUNNING = (
+    "An /mcp command that changes MCP servers is running; send the input after it ends"
+)
 # The ordinary EOF drain bound (``NativeRpcServer._await_drain``).
 DRAIN_TIMEOUT = 120.0
 
@@ -346,6 +352,9 @@ class DurableRpcServer:
     # ``None`` whether it runs the text, given the notices and the UI it
     # runs it; ``None`` on the explicit host.
     mcp: Callable[[str, Any], bool] | None = None
+    # How many ``/mcp`` forms that change a server run on their threads now
+    # (``_bash_lock``, review round 2).
+    _mcp_changing = 0
 
     def __init__(
         self,
@@ -572,6 +581,10 @@ class DurableRpcServer:
             self._respond_error(cid, command, reason)
         elif (images := self._images(cid, command, fields.get("images"))) is None:
             return
+        elif self._mcp_changing and not self._request_known(cid):
+            # Review round 2: no run starts with the catalog a running
+            # ``/mcp`` form changes (its dialogs wait for this client).
+            self._respond_error(cid, command, MCP_RUNNING)
         elif (
             self._admit is not None
             and (refused := self._admit(message))
@@ -704,7 +717,9 @@ class DurableRpcServer:
         notices and the server choice and the redirect URL of a sign-in as
         ``extension_ui_request`` dialogs, and is answered ``handled`` when
         it returns; ``steer`` and ``follow_up`` refuse it. A form that
-        changes a server takes effect at the next run boundary."""
+        changes a server takes effect at the next idle admission; it refuses
+        while a run or compaction is live or queued, and an input refuses
+        while it runs (review round 2)."""
         run = self.mcp
         if run is None or message.partition(" ")[0] != "/mcp":
             return False
@@ -718,6 +733,34 @@ class DurableRpcServer:
                 "or execute the command when not streaming.",
             )
             return True
+        from pipy_harness.ordinary_catalog import busy_mcp, mcp_changes_servers
+
+        changing = mcp_changes_servers(message.partition(" ")[2])
+        product = self._product
+        if changing and product is not None:
+            if not self._call(product._catalog_settled):
+                # Review round 2: a change waits for no run; while one is
+                # live or queued in the store it refuses.
+                self._respond_error(cid, command, busy_mcp(message))
+                return True
+        if changing:
+            with self._bash_lock:
+                self._mcp_changing += 1
+        body = functools.partial(self._run_mcp, run, cid, message, changing)
+        thread = threading.Thread(target=body, name="pipy-durable-rpc-mcp", daemon=True)
+        # Joined with the ``bash`` threads: it answers before EOF closes the
+        # store.
+        with self._bash_lock:
+            self._bash_threads = [t for t in self._bash_threads if t.is_alive()]
+            self._bash_threads.append(thread)
+        thread.start()
+        return True
+
+    def _run_mcp(
+        self, run: Callable[[str, Any], bool], cid: Any, message: str, changing: bool
+    ) -> None:
+        """On its thread: ``/mcp`` with the client's dialogs, then the
+        ``prompt``'s response."""
         from pipy_harness.native.mcp.sign_in import open_browser
         from pipy_harness.ordinary_catalog import McpUiPorts
 
@@ -728,22 +771,16 @@ class DurableRpcServer:
         def notify(kind: str, text: str) -> None:
             self._ui.notify(str(text), kind)
 
-        def body() -> None:
-            try:
-                run(message, (notify, ui))
-            except Exception as error:  # noqa: BLE001 - becomes the prompt's error
-                self._respond_error(cid, "prompt", f"{type(error).__name__}: {error}")
-                return
-            self._respond(cid, "prompt", {"disposition": "handled"})
-
-        thread = threading.Thread(target=body, name="pipy-durable-rpc-mcp", daemon=True)
-        # Joined with the ``bash`` threads: it answers before EOF closes the
-        # store.
-        with self._bash_lock:
-            self._bash_threads = [t for t in self._bash_threads if t.is_alive()]
-            self._bash_threads.append(thread)
-        thread.start()
-        return True
+        try:
+            run(message, (notify, ui))
+        except Exception as error:  # noqa: BLE001 - becomes the prompt's error
+            self._respond_error(cid, "prompt", f"{type(error).__name__}: {error}")
+            return
+        finally:
+            if changing:
+                with self._bash_lock:
+                    self._mcp_changing -= 1
+        self._respond(cid, "prompt", {"disposition": "handled"})
 
     def _expanded(self, cid: Any, command: str, message: str) -> OrdinaryInput | None:
         """The input ``message`` admits (DE44m, DE44t), or ``None`` once a

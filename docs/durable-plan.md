@@ -481,7 +481,8 @@ request, the compaction's summary request included, never stored.
 DE44zh: `/mcp` and its changing forms run in the editor (the manager
 view), RPC (the `extension_ui_request` dialogs), the SDK and line mode; a
 changed server's tools are bound again within the lifetime and taken at
-the next run boundary. RPC `get_available_models`, `cycle_model` and
+the next idle admission (a changing form refuses while a run is live or
+queued). RPC `get_available_models`, `cycle_model` and
 `set_model` list and switch to an extension provider's models the ordinary
 RPC lists. A tool with `prepare_loadout` beside `tool_search` with tools to
 load, beside durable code mode or as an SDK caller's own still refuses.

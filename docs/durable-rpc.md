@@ -121,7 +121,11 @@ handles it is answered `handled` (DE44v,
 `select` and a sign-in's redirect URL as an `input` the client answers with
 `extension_ui_response`, then `{"disposition": "handled"}`; `steer` and
 `follow_up` answer `Extension command "/mcp" cannot be queued. …`. A
-changed server's tools are taken at the next run boundary. A prompt whose
+changed server's tools are taken at the next idle admission. A form that
+changes a server refuses while a run or compaction is live or queued in
+the store (`A durable session changes MCP servers only when no run or
+compaction is live or queued; …`), and an input sent while such a form
+runs answers `An /mcp command that changes MCP servers is running; …`. A prompt whose
 string `id` is already committed is answered with its submission, as for
 any other input (a known resend runs no hook or
 command and reads no reference again). Other text is sent as the `input`

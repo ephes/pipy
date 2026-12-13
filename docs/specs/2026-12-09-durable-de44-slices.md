@@ -5723,9 +5723,12 @@ in the background and the next run offers `fresh`; the SDK on Memory and
 on a SQLite store print created offers what the ordinary SDK's next
 request offers (names, declarations, system prompt), nothing admitted for
 `/mcp`; RPC on SQLite and Memory answers `/mcp` with the ordinary
-`notify` and `select` dialogs while a run is held, the held run keeps its
-catalog and the next run offers `fresh`; `steer` and `follow_up` refuse
-queuing `/mcp`; a SIGKILL right after the rebound tool's terminal commit,
+`notify` and `select` dialogs, an input while the dialog waits refuses by
+name and the next run offers `fresh`; a changing form while a run is held
+refuses by name (a follow-up queued then keeps the run's catalog) and
+runs once the run settled; an idle `compact` takes the catalog first; a
+replayed request ID writes no catalog; `steer` and `follow_up` refuse
+queuing `/mcp`; an unknown extension flag starts no server; a SIGKILL right after the rebound tool's terminal commit,
 recovered by JSON in another process, runs `fresh` once and two reopens
 request nothing. `tests/durable/test_ordinary_extension_providers.py`
 `test_rpc_switches_to_extension_models_as_the_ordinary_rpc` (an extension
@@ -5815,9 +5818,15 @@ sessions (`_mcp` in place of `_MCP`). Worker decisions:
      an extension provider's store hangs at its first run (also on the
      slice's base; print and JSON reopen it, and a real RPC is a process
      per lifetime).
-  7. A run a compaction's drain starts from the queue while a change
-     waits keeps the catalog bound before it (the compaction does not ask
-     the route); the change is taken at the boundary after that run.
+  7. A changing form refuses by name while a run or compaction of the
+     session is live, executing or queued (RPC: in the store, so it runs
+     once the run's settlement is committed; the editor, line mode and
+     SDK: while the session's scheduler still runs), and on RPC an input
+     refuses while such a form runs (its dialogs wait for the client).
+     The ordinary session changes the servers at once and its next turn,
+     also of the running loop, offers the change. A run that was admitted
+     but never executed (an SDK `submit` without `resume`) is not counted
+     and keeps the catalog it was admitted with.
   8. RPC `set_thinking_level` on a model without reasoning stores the
      level where the ordinary RPC answers `unsupported thinking level`
      (DE43c5, unchanged); a later model switch clamps it.
@@ -5825,22 +5834,26 @@ sessions (`_mcp` in place of `_MCP`). Worker decisions:
 *Review.* Round 1 (GPT-6.2 Sol, high, cumulative from the slice's base):
 1 Critical, 4 Warnings, all accepted. (1) A `follow_up` queued during a
 run whose `/mcp reconnect` finished meanwhile started its run with the
-old catalog: the generation's settlement seeded it at once. The
-generation now leaves the queue to the product while the route holds a
-catalog the session has not taken (`Generation.catalog_pending`, read
-on the line without waiting for a binding in progress), and the
-product's follow loop takes the catalog and commits that boundary
-(`_pending_boundary`). (2) A replayed request ID took the catalog and
-stored a changed start prompt without a run; the admission now takes it
-only for a request not yet admitted, and a resume only at a boundary
-that starts a run. (3) A listed case variant (`ext/NEWER` beside
+old catalog: the generation's settlement seeded it at once. The round-1
+repair (the generation leaving its queue to the product while a change
+waited) drew four Criticals in round 2 (post-tool steering split off,
+a lost deferral under a concurrent status read, compaction drains and
+compaction-driven runs); round 2 replaced it with a refusal (limit 7):
+a changing form refuses while the session is busy, an RPC input refuses
+while such a form runs, and an idle `compact` takes the catalog before
+its summary may drain kept items. The generation is unchanged. (2) A
+replayed request ID took the catalog and stored a changed start prompt
+without a run; the admission now takes it only for a request not yet
+admitted, and a resume takes none (round 2: with kept inputs a resume
+stored it before the keep policy refused the run). (3) A listed case variant (`ext/NEWER` beside
 `ext/newer`) was refused on the switch; it now switches to the row the
 ordinary construction finds, as the ordinary RPC. (4) A switch kept the
 stored thinking level; it is clamped to the new model in the same
-commit, as Pi `setModel`. (5) An unknown extension flag started the MCP
-servers before refusing; the flags are checked before they start, as
-before the split. Each repair has a test that fails on the round-1
-commit.
+commit, as Pi `setModel`; round 2: also when the clamp keeps it, so the
+new profile's own startup level does not replace it. (5) An unknown
+extension flag started the MCP servers before refusing; the flags are
+checked before they start, as before the split. Each repair has a test
+that fails on the commit before it.
 
 *DE44h blockers after DE44zh:*
 

@@ -179,6 +179,10 @@ class OrdinaryCatalog:
     # The manager view's changes it does not wait for, one per lifetime as
     # the ordinary ``servers.actions`` is one per configuration.
     _actions: McpBackgroundActions | None = None
+    # Whether each product session following the catalog is busy (a run or
+    # compaction live or executing, review round 2): a changing ``/mcp``
+    # form refuses then.
+    _busy: list[Callable[[], bool]] = field(default_factory=list)
 
     @property
     def agent(self) -> AgentSource | None:
@@ -387,6 +391,7 @@ class OrdinaryCatalog:
         *,
         changes: bool = True,
         ui: McpUiPorts | None = None,
+        settled: bool = False,
     ) -> bool:
         """Run ``text`` (``/mcp`` and its arguments) as the ordinary ``/mcp``
         (``McpCommand`` over the bound manager, DE44za), notices to
@@ -410,6 +415,9 @@ class OrdinaryCatalog:
         )
         if changing and not changes:
             return False
+        if changing and not settled and (refused := self._busy_refusal(text)):
+            notify("error", refused)
+            return True
         try:
             McpCommand(
                 manager,
@@ -429,6 +437,16 @@ class OrdinaryCatalog:
                 with self._lock:
                     self._changed = self._following = True
         return True
+
+    def _busy_refusal(self, text: str) -> str | None:
+        """The refusal of a form that changes a server while a product
+        session following the catalog is busy (review round 2): the change
+        would reach no run of it, and a run its settlement seeds from the
+        queue would keep the old catalog. ``settled``: the route checked
+        the store instead (RPC, whose dialogs run on a thread)."""
+        if not any(busy() for busy in list(self._busy)):
+            return None
+        return busy_mcp(text)
 
     def _background(self, manager: McpManager) -> McpBackgroundActions:
         from pipy_harness.native.mcp.manager_flow import McpBackgroundActions
@@ -479,17 +497,6 @@ class OrdinaryCatalog:
 
         return source
 
-    def _pending(self, taken: int) -> bool:
-        """Under the lock: whether a follower that took ``taken`` would
-        get a change or a binding attempt."""
-        return self._version != taken or (
-            self._rebinding is not None
-            and (
-                self._changed
-                or (self._following and self.host.publications != self._bound_at)
-            )
-        )
-
     def _refresh(self) -> None:
         """Under the lock: after a ``/mcp`` form changed a server, the
         tools bound again (a new version), or the refusal reported."""
@@ -524,13 +531,17 @@ class OrdinaryCatalog:
 
 class _Follower:
     """One product session's source (:meth:`OrdinaryCatalog.follower`):
-    called, the change since it last took one; :meth:`pending`, cheaply,
-    whether there is one to take (a run's boundary then waits for it)."""
+    called, the change since it last took one."""
 
     def __init__(self, catalog: OrdinaryCatalog, compose: Callable[[], str]) -> None:
         self._catalog = catalog
         self._compose = compose
         self._taken = 0
+
+    def watch(self, busy: Callable[[], bool]) -> None:
+        """Let ``busy`` (the product session's) refuse a changing ``/mcp``
+        form while it holds (review round 2)."""
+        self._catalog._busy.append(busy)
 
     def __call__(self) -> CatalogChange | None:
         catalog = self._catalog
@@ -543,16 +554,18 @@ class _Follower:
                 catalog.tools, catalog.agent, catalog.history_agent, self._compose()
             )
 
-    def pending(self) -> bool:
-        catalog = self._catalog
-        # Asked on the store's line: a binding in progress (the lock held)
-        # counts as pending rather than holding the line up.
-        if not catalog._lock.acquire(blocking=False):
-            return True
-        try:
-            return catalog._pending(self._taken)
-        finally:
-            catalog._lock.release()
+
+# A ``/mcp`` form that changes a server waits for no run: the change takes
+# effect at the next idle boundary, so a run live or queued (its successor
+# would keep the old catalog) refuses it (DE44zh review round 2).
+BUSY_MCP = (
+    "A durable session changes MCP servers only when no run or compaction "
+    "is live or queued; wait for the run to end"
+)
+
+
+def busy_mcp(text: str) -> str:
+    return f"{BUSY_MCP} ({text.strip()})."
 
 
 def mcp_changes_servers(args: str) -> bool:

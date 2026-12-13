@@ -1474,7 +1474,6 @@ class DurableProductSession:
                 agent=self._agent is not None,
                 thinking_source=lambda: self._configured.get("thinkingLevel"),
                 retry_source=lambda: self._configured.get("autoRetry"),
-                catalog_pending=self._catalog_pending,
             ),
             _captured_tool_definition(replace(self._tool_driver, catalog=catalog)),
             profile._compaction_definition(
@@ -1717,10 +1716,6 @@ class DurableProductSession:
             await self._scheduler.apause()
         await self._refresh_catalog()
         if boundary and selection is None and await self._read(self._deferred_boundary):
-            # A run started at the boundary after the last one (queued
-            # items) takes a catalog the route bound again (DE44zh); a
-            # resume that starts no run writes nothing.
-            await self._take_catalog()
             await self._commit_deferred_boundary()
         value, root = await self._read(lambda: self._selected(selection))
         # DE29h: a live conversation compaction (also one a reopen finds)
@@ -1870,10 +1865,6 @@ class DurableProductSession:
                         drained = drained | chain
                     else:
                         successor = None
-                if successor is None and drained is None:
-                    # The run left its queue for a catalog the route bound
-                    # again (DE44zh): this boundary takes it.
-                    successor = await self._pending_boundary(root)
                 if successor is not None:
                     # A boundary started the next run in the commit that
                     # ended this one; the same explicit resume executes it.
@@ -2007,25 +1998,6 @@ class DurableProductSession:
             self._rebinds
             or RecoveryCatalog.capture(value, _tool_tree(self._tool)).unchanged
         )
-
-    async def _pending_boundary(self, root: Tree) -> Tree | None:
-        """After a run whose boundary waited for a catalog the route bound
-        again (DE44zh): with the scheduler paused, take it and start the
-        next run from the queue as the boundary would have; that run, or
-        ``None`` when there is none."""
-        scheduler = self._scheduler
-        if scheduler is None or not self._catalog_pending():
-            return None
-        if not await self._read(self._deferred_boundary):
-            return None
-        await scheduler.apause()
-        try:
-            await self._take_catalog()
-            await self._refresh_catalog()
-            await self._commit_deferred_boundary()
-        finally:
-            scheduler.resume()
-        return await self._read(lambda: self._successor(root))
 
     def _successor(self, root: Tree) -> Tree | None:
         latest = self._header().get("latest_generation")
@@ -2546,6 +2518,10 @@ class DurableProductSession:
         return await self._compaction_result(task_id)
 
     async def _compact_idle(self, instructions: str | None) -> DurableCompaction:
+        # The summary may start the run of kept items: it takes a catalog
+        # the route bound again first, as an idle admission (DE44zh review
+        # round 2).
+        await self._take_catalog()
         task_id = await self._admit_compaction(instructions, busy=False)
         return await self._drive_compaction(task_id)
 
@@ -3023,14 +2999,31 @@ class DurableProductSession:
             # Only the ordinary routes give one: the ordinary binding,
             # which rebinds at run boundaries (DE44p), also on Memory.
             self._catalog_source, self._rebinds = catalog, True
+            watch = getattr(catalog, "watch", None)
+            if watch is not None:
+                # A changing ``/mcp`` form refuses while this session is
+                # busy (DE44zh review round 2).
+                watch(self._catalog_busy)
         return before_run is not None or next_turn is not None or catalog is not None
 
-    def _catalog_pending(self) -> bool:
-        """Whether the ordinary route holds a catalog this session has not
-        taken (DE44zh): a run's boundary then leaves its queue to the
-        product (``Generation.catalog_pending``)."""
-        pending = getattr(self._catalog_source, "pending", None)
-        return bool(pending is not None and pending())
+    def _catalog_busy(self) -> bool:
+        """Whether a run or compaction executes, is queued in the scheduler,
+        or waits for this session's control (any thread): a catalog the
+        route binds again now would reach no run of it, and a run its
+        settlement seeds keeps the old one."""
+        return (
+            self._executing()
+            or bool(self._pending_compactions())
+            or self._scheduler_runs()
+        )
+
+    async def _catalog_settled(self) -> bool:
+        """Whether no run or compaction is live or queued in the store (the
+        RPC route's check before a changing ``/mcp`` form, review round 2:
+        a run's settlement may still finish after its end is written)."""
+        if self._pending_compactions():
+            return False
+        return not await self._read(self._live_tasks) and not await self.queued()
 
     async def _take_catalog(self) -> None:
         """At an idle run boundary, under the control with the scheduler

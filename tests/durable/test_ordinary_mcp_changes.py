@@ -20,6 +20,7 @@ import io
 import json
 import signal
 import sqlite3
+import time
 from contextlib import closing
 from pathlib import Path
 
@@ -491,10 +492,13 @@ def test_rpc_runs_mcp_with_the_ordinary_dialogs(root, monkeypatch, flags):
     """``/mcp`` answers as the ordinary RPC answers it: the status as a
     ``notify`` request before the ``handled`` response; ``/mcp reconnect``
     with two servers asks the client to choose (``select``), the choice is
-    reconnected; a run in progress meanwhile keeps its catalog and the next
-    run offers the restarted server's new tool."""
+    reconnected. An input sent while the dialog waits refuses by name
+    (review round 2: no run starts with the catalog the form changes); the
+    next run offers the restarted server's new tool."""
     from test_ordinary_rpc import Ordinary, ask, ends
     from test_ordinary_rpc import use_wire as use_rpc_wire
+
+    from pipy_harness.durable_rpc import MCP_RUNNING
 
     add_server(root)
     monkeypatch.setenv(ENV, "1")
@@ -509,28 +513,29 @@ def test_rpc_runs_mcp_with_the_ordinary_dialogs(root, monkeypatch, flags):
         assert status["notifyType"] == "info"
         assert status["message"].splitlines()[0].startswith("srv: connected")
         assert records[-1]["data"] == {"disposition": "handled"}
-        # A run that calls ``echo`` is held in its first request.
+        # A run that calls ``echo`` (released at once).
+        wire.gate.set()
         assert ask(rpc, {"id": "p", "type": "prompt", "message": "first"})["success"]
-        assert wire.entered.wait(30)
+        rpc.until(ends(1))
         add_tool(root)
         rpc.send({"id": "r", "type": "prompt", "message": "/mcp reconnect"})
         asked = rpc.until(lambda r: _ui(r, "select"))[-1]
         assert (asked["title"], asked["options"]) == ("MCP server", ["srv", "two"])
+        refused = ask(rpc, {"id": "x", "type": "prompt", "message": "meanwhile"})
+        assert refused == {**refused, "success": False, "error": MCP_RUNNING}
         rpc.send({"type": "extension_ui_response", "id": asked["id"], "value": "srv"})
         records = rpc.until(lambda r: r.get("id") == "r")
         assert records[-1]["data"] == {"disposition": "handled"}
         (done,) = [r for r in records if _ui(r, "notify")]
         assert done["message"].startswith('Reconnected to MCP server "srv"')
-        wire.gate.set()
-        rpc.until(ends(1))
         assert ask(rpc, {"id": "q", "type": "prompt", "message": "second"})["success"]
         rpc.until(ends(1))
     finally:
         wire.gate.set()
         assert rpc.close() == 0
     bodies = requests(root)
-    # The held run's two requests (the second after the reconnect), then
-    # the next run's one (the wire calls tools only before any result).
+    # The first run's two requests, then the next run's one (the wire
+    # calls tools only before any result).
     assert len(bodies) == 3
     assert all(FRESH not in offered(body) for body in bodies[:2])
     assert offered(bodies[2]) == sorted([*offered(bodies[0]), FRESH])
@@ -538,15 +543,16 @@ def test_rpc_runs_mcp_with_the_ordinary_dialogs(root, monkeypatch, flags):
 
 
 @pytest.mark.parametrize("flags", [(), ("--no-session",)], ids=["sqlite", "memory"])
-def test_a_follow_up_queued_meanwhile_takes_the_reconnected_server(
-    root, monkeypatch, flags
-):
-    """A ``follow_up`` queued while a run is held, after ``/mcp reconnect
-    srv`` changed the server, runs at that run's boundary with the
-    restarted server's tools (review round 1: the boundary leaves the queue
-    to the product, which takes the catalog first)."""
+def test_a_changing_form_refuses_while_a_run_is_live(root, monkeypatch, flags):
+    """``/mcp reconnect srv`` while a run is held refuses by name and changes
+    nothing: a ``follow_up`` queued then runs at that run's boundary with
+    the catalog the run started with (review rounds 1 and 2: a change during
+    a run reached no run its queue started). After the run, the form runs
+    and the next prompt's run offers the restarted server's tools."""
     from test_ordinary_rpc import Ordinary, ask, ends
     from test_ordinary_rpc import use_wire as use_rpc_wire
+
+    from pipy_harness.ordinary_catalog import BUSY_MCP
 
     monkeypatch.setenv(ENV, "1")
     wire = Gated(root)
@@ -557,22 +563,43 @@ def test_a_follow_up_queued_meanwhile_takes_the_reconnected_server(
         assert ask(rpc, {"id": "p", "type": "prompt", "message": "first"})["success"]
         assert wire.entered.wait(30)
         add_tool(root)
-        rpc.send({"id": "r", "type": "prompt", "message": "/mcp reconnect srv"})
-        records = rpc.until(lambda r: r.get("id") == "r")
-        assert records[-1]["data"] == {"disposition": "handled"}
+        refused = ask(
+            rpc, {"id": "r", "type": "prompt", "message": "/mcp reconnect srv"}
+        )
+        assert not refused["success"] and BUSY_MCP in refused["error"], refused
         queued = ask(rpc, {"id": "f", "type": "follow_up", "message": "later"})
         assert queued["success"], queued
         wire.gate.set()
         rpc.until(ends(2))
+        # The form runs once the run's settlement is committed (shortly
+        # after its end); until then it refuses as above.
+        deadline = time.monotonic() + 30
+        attempt = 0
+        while True:
+            attempt += 1
+            done = ask(
+                rpc,
+                {
+                    "id": f"r{attempt}",
+                    "type": "prompt",
+                    "message": "/mcp reconnect srv",
+                },
+            )
+            if done["success"] or time.monotonic() > deadline:
+                break
+            assert BUSY_MCP in done["error"], done
+            time.sleep(0.05)
+        assert done["data"] == {"disposition": "handled"}, done
+        assert ask(rpc, {"id": "n", "type": "prompt", "message": "next"})["success"]
+        rpc.until(ends(1))
     finally:
         wire.gate.set()
         assert rpc.close() == 0
     bodies = requests(root)
-    # The held run's two requests, then the follow-up's run's one.
-    assert len(bodies) == 3
-    assert all(FRESH not in offered(body) for body in bodies[:2])
-    assert offered(bodies[2]) == sorted([*offered(bodies[0]), FRESH])
-    assert [name for name, _ in server_calls(root)] == ["echo"]
+    # The held run's two requests, the follow-up's run's one, then the next.
+    assert len(bodies) == 4
+    assert all(FRESH not in offered(body) for body in bodies[:3])
+    assert offered(bodies[3]) == sorted([*offered(bodies[0]), FRESH])
 
 
 def test_a_replayed_prompt_takes_no_catalog(root, monkeypatch):
@@ -610,6 +637,37 @@ def test_a_replayed_prompt_takes_no_catalog(root, monkeypatch):
     # No template replaced after the first run.
     assert not value.get("bindings")
     assert len(requests(root)) == 1
+
+
+def test_a_compaction_takes_the_catalog_first(root, monkeypatch):
+    """An idle ``compact`` after ``/mcp reconnect srv`` takes the catalog
+    the route bound again before its summary may start the run of kept
+    items (review round 2): the header holds the new start prompt."""
+    from test_ordinary_rpc import Ordinary, ask, ends
+    from test_ordinary_rpc import use_wire as use_rpc_wire
+
+    from pipy_harness.native.durable.canonical_codec import decode_canonical
+
+    monkeypatch.setenv(ENV, "1")
+    use_rpc_wire(CountedWire(root, ()), root)
+    argv = ("--mode", "rpc", "--native-provider", "openai", "--native-model", "gpt")
+    extra = root / "extra.md"
+    extra.write_text("Appended.\n")
+    rpc = Ordinary(root, *argv, "--append-system-prompt", str(extra))
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "first"})["success"]
+        rpc.until(ends(1))
+        add_tool(root)
+        extra.write_text("MARKER-ZH\n")
+        rpc.send({"id": "r", "type": "prompt", "message": "/mcp reconnect srv"})
+        assert rpc.until(lambda r: r.get("id") == "r")[-1]["success"]
+        compacted = ask(rpc, {"id": "c", "type": "compact"})
+        assert compacted["success"], compacted
+    finally:
+        assert rpc.close() == 0
+    (store,) = stores(root)
+    value = header(store, root)
+    assert "MARKER-ZH" in repr(decode_canonical(value["template"]))
 
 
 def test_rpc_refuses_queuing_mcp(root, monkeypatch):

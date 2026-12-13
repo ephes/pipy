@@ -2077,8 +2077,8 @@
     },
     {
       "path": "src/pipy_harness/native/durable/generation.py",
-      "current_sha256": "bf4808c24544093b8f90e925b2870de0326dfd8dd1ea04f75a638b7bbdd2aa08",
-      "disposition": "Existing synthetic unavailable result has explicit mapping details; no change needed.; release1.4 explicit required checkpoint policy declaration, existing details ABI unchanged; DE44zh boundary waits for a rebound catalog, details ABI unchanged"
+      "current_sha256": "3ea3d80237939e194a0de1b105243d6d66521da78bd7ef9f1bd828a04e55db8a",
+      "disposition": "Existing synthetic unavailable result has explicit mapping details; no change needed.; release1.4 explicit required checkpoint policy declaration, existing details ABI unchanged"
     },
     {
       "path": "src/pipy_harness/native/durable/tool_graph.py",

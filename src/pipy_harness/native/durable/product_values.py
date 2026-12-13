@@ -286,7 +286,6 @@ class DurableProviderProfile:
         agent: bool = False,
         thinking_source: Callable[[], str | None] | None = None,
         retry_source: Callable[[], bool | None] | None = None,
-        catalog_pending: Callable[[], bool] | None = None,
     ) -> Task[Any, Any, Any]:
         return _generation_definition(
             replace(
@@ -297,7 +296,6 @@ class DurableProviderProfile:
                 agent=agent,
                 thinking_source=thinking_source,
                 retry_source=retry_source,
-                catalog_pending=catalog_pending,
             )
         )
 

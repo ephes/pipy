@@ -214,6 +214,55 @@ def test_rpc_settings_while_running_and_idle(tmp_path):
     ) == ("all", "all", "high", True, False)
 
 
+class ThinkingModels(Models):
+    """The fixture models with the startup's ``--thinking high`` (each
+    profile's own level): ``gpt-test`` without reasoning, ``gpt-other``
+    with it."""
+
+    def profile(self, provider, model):
+        spec = {
+            "gpt-test": SPEC,
+            "gpt-other": replace(OTHER, reasoning=True),
+        }.get(model)
+        if provider != "openai" or spec is None:
+            return None
+        return DurableProviderProfile(
+            spec,
+            auth_path=self.root / "auth.json",
+            env={},
+            runtime_api_key="fixture-key",
+            http_client=self.wire,
+            thinking="high",
+        )
+
+
+def test_rpc_set_model_carries_the_clamped_thinking_level(tmp_path):
+    """Pi ``setModel`` re-applies the current level clamped to the new
+    model: from the non-reasoning start (``off``) a switch to a reasoning
+    model carries ``off``, not that profile's own ``high`` (DE44zh review
+    round 2)."""
+    wire = TextWire()
+    rpc = Client(tmp_path, wire, models=ThinkingModels(tmp_path, wire))
+    try:
+        rpc.send({"id": "s0", "type": "get_state"})
+        assert rpc.response("s0")["data"]["thinkingLevel"] == "off"
+        rpc.send(
+            {
+                "id": "m",
+                "type": "set_model",
+                "provider": "openai",
+                "modelId": "gpt-other",
+            }
+        )
+        assert rpc.response("m")["success"]
+        rpc.send({"id": "s1", "type": "get_state"})
+        state = rpc.response("s1")["data"]
+        assert state["model"]["id"] == "gpt-other"
+        assert state["thinkingLevel"] == "off"
+    finally:
+        rpc.close()
+
+
 def test_rpc_set_model_and_cycle_model(tmp_path):
     wire = TextWire()
     rpc = Client(tmp_path, wire, models=Models(tmp_path, wire))
