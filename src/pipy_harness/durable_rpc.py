@@ -73,6 +73,7 @@ committed-view reads defined here.
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import sys
 import threading
 from collections.abc import Awaitable, Callable, Sequence
@@ -408,6 +409,11 @@ class DurableRpcServer:
         self._bash_lock = threading.Lock()
         self._bash_runs: dict[object, _BashRun] = {}
         self._bash_threads: list[threading.Thread] = []
+        # The admissions of what commands queued (DE44zg), awaited at EOF,
+        # and the command threads that ran their command (only answering and
+        # scheduling that admission is left).
+        self._admitting: list[concurrent.futures.Future[None]] = []
+        self._answered: set[threading.Thread] = set()
 
     # -- main thread ----------------------------------------------------------
 
@@ -466,6 +472,10 @@ class DurableRpcServer:
             threads = list(self._bash_threads)
         for thread in threads:
             thread.join()
+        with self._bash_lock:
+            admitting, self._admitting = self._admitting, []
+        # A command's queued inputs are admitted before the store closes.
+        concurrent.futures.wait(admitting)
         try:
             owner.schedule(lambda: self._close(drain=drain)).result()
         except DurableProductError as error:
@@ -562,7 +572,8 @@ class DurableRpcServer:
         elif self._extension_command(cid, command, message):
             return
         elif (admitted := self._expanded(cid, command, message)) is None:
-            return
+            # What an ``input`` hook that handled it queued (DE44zg).
+            self._call(self._admit_held)
         else:
             self._dispatch_input(cid, command, fields, admitted, images)
 
@@ -604,6 +615,50 @@ class DurableRpcServer:
             )
         else:
             self._call(lambda: self._busy_input(cid, command, content, provider_text))
+        # What its ``input`` and ``before_agent_start`` hooks queued (DE44zg).
+        self._call(self._admit_held)
+
+    def _threads_busy(self) -> bool:
+        """Whether a ``bash`` or command thread is still running; one whose
+        command ran is joined (it only answers and schedules the admission
+        of what the command queued, DE44zg), so a transition the client
+        sends after the answer meets no ``busy``."""
+        with self._bash_lock:
+            answered = [t for t in self._bash_threads if t in self._answered]
+        for thread in answered:
+            thread.join()
+        return any(thread.is_alive() for thread in self._bash_threads)
+
+    async def _admit_held(self) -> None:
+        """Admit the inputs the extensions queued (DE44zg,
+        ``admit_held_inputs``) and drive the run one started, as ``_prompt``
+        drives its input's. A prompt waiting for the idle conversation is
+        admitted when a resume here ends; a refusal is one notice."""
+        product, gate = self._product, self._gate
+        if product is None or gate is None or self._closing:
+            return
+        try:
+            await self._view()
+        except DurableProductError:
+            return
+        async with gate:
+            if self._events.refused:
+                return
+            active = self._active
+            running = active is not None and not active.done()
+            admitted = await self._held_admitted(product)
+        if admitted and (not running or not self._product_resuming):
+            self._drive_after_compactions()
+
+    async def _held_admitted(self, product: DurableProductSession) -> bool:
+        """Whether ``admit_held_inputs`` admitted any; a refusal is one
+        notice."""
+        try:
+            return bool(await product.admit_held_inputs())
+        except DurableProductError as error:
+            if not self._closing:
+                self._notice(f"queued extension input refused ({error.code})")
+            return False
 
     def _images(
         self, cid: Any, command: str, value: object
@@ -645,6 +700,8 @@ class DurableRpcServer:
 
         def run() -> None:
             outcome = commands.run_command(message)
+            with self._bash_lock:
+                self._answered.add(threading.current_thread())
             if outcome.error is not None:
                 self._writer.write_line(
                     {
@@ -655,6 +712,14 @@ class DurableRpcServer:
                     }
                 )
             self._respond(cid, "prompt", {"disposition": "handled"})
+            # What the command queued runs as the ordinary loop runs it; on
+            # the loop, after this thread ends (a transition refuses while
+            # a command's thread is alive).
+            assert self._owner is not None
+            admitting = self._owner.schedule(self._admit_held)
+            with self._bash_lock:
+                self._admitting = [f for f in self._admitting if not f.done()]
+                self._admitting.append(admitting)
 
         thread = threading.Thread(
             target=run, name="pipy-durable-rpc-command", daemon=True
@@ -663,6 +728,7 @@ class DurableRpcServer:
         # closes the store.
         with self._bash_lock:
             self._bash_threads = [t for t in self._bash_threads if t.is_alive()]
+            self._answered &= set(self._bash_threads)
             self._bash_threads.append(thread)
         thread.start()
         return True
@@ -900,6 +966,9 @@ class DurableRpcServer:
                     if not running or error.code != "idle":
                         raise
                 else:
+                    # What its hooks queued joins its run from the start
+                    # (DE44zg: a hook's steer reaches its first boundary).
+                    await self._held_admitted(product)
                     disposition = (
                         "queued" if receipt.generation_task_id is None else "started"
                     )
@@ -1001,6 +1070,8 @@ class DurableRpcServer:
             await watch.drain()
         except ProjectionClosed:
             return
+        # A queued extension prompt waits for the idle conversation (DE44zg).
+        await self._admit_held()
 
     async def _start_compact(self, cid: Any, instructions: str | None) -> None:
         self._compactions = {t for t in self._compactions if not t.done()}
@@ -1375,7 +1446,8 @@ def listed_records(
         assert isinstance(
             value, (AgentUserMessage, AgentAssistantMessage, AgentToolResultMessage)
         )
-        shown.append((message.entry_id, serialize_message(value), None))
+        # A custom message a run took as its input (DE44zg) lists as one.
+        shown.append((message.entry_id, serialize_message(value), message.custom))
     return shown
 
 

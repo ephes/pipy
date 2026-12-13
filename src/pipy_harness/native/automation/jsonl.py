@@ -14,8 +14,13 @@ Mirrors Pi's ``serializeJsonLine`` / ``attachJsonlLineReader``
 from __future__ import annotations
 
 import json
+import re
 import threading
 from typing import Any, BinaryIO
+
+# A surrogate code point ``json.dumps(ensure_ascii=False)`` leaves as it is;
+# UTF-8 cannot encode one (an unpaired surrogate in a prompt, DE44zg).
+_SURROGATE = re.compile("[\ud800-\udfff]")
 
 
 def _reject_non_finite_constant(name: str) -> Any:
@@ -44,12 +49,22 @@ def serialize_json_line(value: Any) -> str:
     rather than emitting bare ``NaN``/``Infinity`` that standards-compliant
     clients would reject (pipy's own payloads never contain non-finite floats,
     and tool arguments reject them at parse time).
+
+    A surrogate code point (an unpaired surrogate a client sent escaped) is
+    written as its ``\\uXXXX`` escape, as ``JSON.stringify`` writes a lone
+    surrogate: outside a JSON string none can occur, and the line stays
+    UTF-8 the stream can carry (DE44zg).
     """
 
-    return (
-        json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-        + "\n"
-    )
+    line = json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    return _escaped(line) + "\n"
+
+
+def _escaped(line: str) -> str:
+    """``line`` with each surrogate code point as its JSON escape."""
+    if _SURROGATE.search(line) is None:
+        return line
+    return _SURROGATE.sub(lambda found: f"\\u{ord(found.group()):04x}", line)
 
 
 class JsonlLineBuffer:
@@ -112,7 +127,7 @@ class JsonlWriter:
         ``json.dumps`` (e.g. a very deep session tree), preserving the same
         single-LF framing and serialized stdout as ``write_line``.
         """
-        data = (line + "\n").encode("utf-8")
+        data = (_escaped(line) + "\n").encode("utf-8")
         with self._lock:
             self._stream.write(data)
             self._stream.flush()

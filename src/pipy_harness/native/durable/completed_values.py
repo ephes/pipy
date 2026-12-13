@@ -77,6 +77,8 @@ class CompletedMessage:
     application: bool = False
     # Inclusive fork point for the history just before this message.
     previous_entry_id: int | None = None
+    # The extension custom message a run took as its input (DE44zg).
+    custom: CustomMessageRecord | None = None
 
     def decode(self) -> object:
         """Each consumer owns fresh decoded descendants."""
@@ -473,9 +475,11 @@ def _message(
     storage: Storage, cid: int, entry: EntryRecord, previous_entry_id: int | None
 ) -> CompletedMessage | None:
     tree = cast(Tree, entry.to_tree())
-    if _custom_message(tree) is not None:
-        # An extension's custom message (DE44zf) is context, shown as a
-        # display at its place: it is no agent message of a run.
+    custom = _custom_message(tree)
+    if custom is not None and custom.input is None:
+        # An extension's next-turn message (DE44zf) is context, shown as a
+        # display at its place: it is no agent message of a run. One a run
+        # took as its input (DE44zg) is that run's user message.
         return None
     kinds = {
         "pi.user": AgentUserMessage,
@@ -535,6 +539,7 @@ def _message(
         data.get("intermediate") is True,
         application,
         previous_entry_id,
+        custom,
     )
 
 

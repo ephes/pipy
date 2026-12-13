@@ -421,9 +421,11 @@ def test_forwarding_unicode_matches_old_actual_utf8_writers(
     output = io.BytesIO()
     if text == "\ud800":
         # Old forwarding retained lone surrogates; both UTF8 writers refused.
-        with pytest.raises(UnicodeEncodeError):
-            JsonlWriter(output).write_line(payload)
-        assert output.getvalue() == b""
+        # DE44zg: the JSON line writer now writes one as JSON.stringify does
+        # (``\ud800``) instead of stopping the RPC and JSON output.
+        JsonlWriter(output).write_line(payload)
+        assert b"\\ud800" in output.getvalue()
+        assert json.loads(output.getvalue()) == json.loads(_dumps(payload))
         with pytest.raises(UnicodeEncodeError):
             (_dumps(payload) + "\n").encode("utf-8")
     else:

@@ -86,7 +86,10 @@ if TYPE_CHECKING:
         AgentProviderRequestPolicyInput,
         AgentToolResultTransform,
     )
-    from pipy_harness.native.agent.messages import AgentToolResultMessage
+    from pipy_harness.native.agent.messages import (
+        AgentToolResultMessage,
+        AgentUserMessage,
+    )
     from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
     from pipy_harness.native.durable.hooks import ToolHookCall
     from pipy_harness.native.durable.registry import Extension, Hook
@@ -141,7 +144,32 @@ class OrdinaryHooks:
         from pipy_harness.ordinary_messages import NextTurnMessages
 
         self.messages = NextTurnMessages(self.runtime, self.context.notify)
+        self.messages.prepare = self._prepare_prompt
         self.events = OrdinaryEvents(self.runtime, self.context, self.messages)
+
+    def _prepare_prompt(self, text: str) -> tuple[AgentUserMessage, str | None] | None:
+        """A queued extension prompt as the ordinary loop takes one (DE44zg,
+        ``CodingAcceptedInputPreparer``): its ``input`` hooks, then the
+        ``@path`` and ``@image:`` references of their text (their lines on
+        the notice line). The message and the provider text of its
+        excerpts; ``None`` when a hook handled it or left no text."""
+        from pathlib import Path
+
+        from pipy_harness.native.agent.content import ProductContent
+        from pipy_harness.native.agent.messages import AgentUserMessage
+        from pipy_harness.product_durable import resolve_references
+
+        hooked = self.input(text)
+        if hooked is None:
+            return None
+        admitted = resolve_references(
+            hooked, Path(self.context.cwd), self.context.notify
+        )
+        try:
+            message = AgentUserMessage(ProductContent(admitted.text), admitted.images)
+        except (TypeError, ValueError):
+            return None
+        return message, admitted.provider_text
 
     # -- tool hooks (registry extension) ------------------------------------
 
@@ -329,6 +357,7 @@ class OrdinaryHooks:
     def run_command(self, text: str) -> CommandOutcome:
         """Run the extension command ``text`` names (``command`` found it),
         as the ordinary prompt mode runs it: no run, nothing stored."""
+        from pipy_harness.native.extension_types import ExtensionCodingSessionControl
         from pipy_harness.native.extensions.dispatch import dispatch_extension_command
 
         context = self.context
@@ -337,6 +366,11 @@ class OrdinaryHooks:
             self.runtime.commands,
             cwd=context.cwd,
             has_ui=False,
+            # DE44zg: ``ctx.send_message`` queues as ``api.send_message``
+            # does; the drain after the command routes it.
+            coding_session=ExtensionCodingSessionControl(
+                send_message_fn=self._queue_message
+            ),
             notify_sink=context.sink,
             flags=context.flags,
             project_trusted=context.project_trusted,
@@ -351,6 +385,24 @@ class OrdinaryHooks:
             else dispatched.error or ""
         )
         return CommandOutcome(dispatched.name, error, dispatched.error or error)
+
+    def _queue_message(
+        self,
+        custom_type: str,
+        content: str,
+        display: bool,
+        options: Mapping[str, object],
+        details: object | None = None,
+    ) -> None:
+        """A command's ``ctx.send_message`` (coerced as ``api.send_message``
+        coerces it): queued in the custom outbox, where the drain after the
+        command takes it in the order sent. Returns no entry ID: the record
+        commits with its admission."""
+        from pipy_harness.native.extension_types import QueuedCustomMessage
+
+        self.runtime.custom_outbox.append(
+            QueuedCustomMessage(custom_type, content, display, details, options)
+        )
 
     def _drop_queued(self, after: str) -> None:
         from pipy_harness.ordinary_messages import route_queued

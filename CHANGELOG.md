@@ -319,6 +319,26 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `triggerTurn` and unrouted custom messages and `send_user_message` still
   drop with the DE44v notice. See
   `docs/durable-hooks.md#extension-messages-de44zf`.
+- Extension inputs on the ordinary durable routes (DE44zg): under
+  `PIPY_DURABLE_DEFAULT=1` a custom message an extension sends with
+  `deliverAs: "steer"` or `"followUp"`, one with `triggerTurn` sent while
+  no run executes, every `send_user_message` prompt and a command's
+  `ctx.send_message` now run on print, JSON, RPC, the SDK, the terminal and
+  line mode as in the ordinary session: steers, then follow-ups, then
+  prompts, each in the order sent; a steer through the product's steer
+  admission (idle, it starts a run), a follow-up once the conversation is
+  idle (continuing the run it waited for, without running the
+  `before_agent_start` hooks again; an abort withdraws it, a failed run
+  keeps it as `afterFailedRun` keeps queued inputs), a prompt as a run of its own once the
+  conversation is idle (it meets the `input` hooks and its `@path`
+  references as a typed one does). A custom message is
+  stored as a `pipy.custom-message` record that is its run's input (JSON
+  and RPC events show it as the run's user message, RPC `get_entries` as a
+  `custom_message` entry); each input commits on its own, so one committed
+  before a crash is never admitted twice and one not committed ends with
+  the process. A custom message without a routing (or with `triggerTurn`
+  during a run) is dropped with its own notice. See
+  `docs/durable-hooks.md#extension-inputs-de44zg`.
 - Extension providers on the ordinary durable routes (DE44zd): under
   `PIPY_DURABLE_DEFAULT=1` a model of a provider an activated extension
   registers and lists now runs on the extension's provider on print,
@@ -3391,6 +3411,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
   reservation ends it; `restart_count` and `restart_limit` stay.
 
 ### Fixed
+
+- JSON lines (RPC and `--mode json`, ordinary and durable) write an
+  unpaired surrogate as its `\uXXXX` escape, as `JSON.stringify` does: a
+  prompt with one no longer ended the ordinary RPC session with
+  `UnicodeEncodeError` or stopped the durable RPC events after
+  `turn_start` (DE44zg).
 
 - A durable fork or clone of a migrated session whose imported history
   carries system messages now binds the agent its parent binds (DE44q

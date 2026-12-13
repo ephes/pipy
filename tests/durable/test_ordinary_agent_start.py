@@ -533,8 +533,12 @@ def on_start(event, ctx):
 def on_change(event, ctx):
     with (ROOT / "servers.log").open("a") as out:
         out.write(json.dumps(sorted(s.name for s in event.servers)) + "\n")
-    API[0].send_user_message("queued by the handler")
+    if not SENT:
+        # Once: each prompt's hooks register again, a change each time.
+        SENT.append(True)
+        API[0].send_user_message("queued by the handler")
 API = []
+SENT = []
 def activate(api):
     API.append(api)
     api.on("before_agent_start", on_start)
@@ -545,15 +549,19 @@ def activate(api):
 
 def test_a_registration_by_the_hooks_fires_before_the_run(root, monkeypatch):
     """A server ``before_agent_start`` registers fires before the run's
-    request; the handler's queued message drops with the notice; an
-    extension that owns ``/mcp`` leaves no built-in MCP to refuse beside."""
+    request; the handler's queued prompt runs after the run (DE44zg, as
+    the ordinary loop runs an extension prompt); an extension that owns
+    ``/mcp`` leaves no built-in MCP to refuse beside."""
     _extension(root, "late", LATE)
     monkeypatch.setenv(ENV, "1")
     wire = use_wire(root, monkeypatch, calls=())
     code, streams = run(monkeypatch, root, "-p", "hello")
     assert code == 0, streams.stderr
-    assert changes(root) == [["late"]] and len(wire.calls) == 1
-    assert "mcp_servers_change hooks: 1 queued message(s) dropped" in streams.stderr
+    # The prompt's own run registers again: one more change, no message.
+    assert changes(root) == [["late"], ["late"]] and len(wire.calls) == 2
+    last = wire.calls[1][1]["body"]["messages"][-1]
+    assert "queued by the handler" in json.dumps(last)
+    assert "dropped" not in streams.stderr
 
 
 # -- RPC: a transition and a model change ---------------------------------------------

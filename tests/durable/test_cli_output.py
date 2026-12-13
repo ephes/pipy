@@ -86,6 +86,9 @@ def test_completed_output_field_inventory_requires_explicit_future_alignment():
         "application",
         # DE42u2 uses the preceding entry for a fork, outside CLI output.
         "previous_entry_id",
+        # DE44zg: the custom message record a run took as its input; CLI
+        # output prints the user message it is, not the record.
+        "custom",
     }
     assert {f.name for f in fields(CompletedSnapshot)} == {
         "conversation_id",

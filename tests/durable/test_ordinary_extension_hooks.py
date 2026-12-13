@@ -460,6 +460,9 @@ def test_the_terminal_runs_typed_commands_and_input_hooks(tmp_path):
         def _turn(self, admitted):
             return admitted.text
 
+        def _held_turn(self):
+            return "held"  # what a command queued runs after it (DE44zg)
+
     session = Session()
     durable_tui._dispatch(session, "/hello there")
     durable_tui._dispatch(session, "/broken")
@@ -467,7 +470,8 @@ def test_the_terminal_runs_typed_commands_and_input_hooks(tmp_path):
     durable_tui._dispatch(session, "swap")
     assert hooks.ran == ["/hello there", "/broken", "input drop", "input swap"]
     assert session.notices == ["pipy: extension command /broken failed (RuntimeError)"]
-    assert [work() for work in session.sent] == ["swapped"]
+    # A handled line runs what its hook queued (DE44zg review round 1).
+    assert [work() for work in session.sent] == ["held", "held", "held", "swapped"]
 
 
 def test_a_resource_of_the_same_name_comes_before_an_extension_command():
@@ -505,10 +509,19 @@ def test_a_resource_of_the_same_name_comes_before_an_extension_command():
         def prompt(self, text, *, expanded=False, hooked=False):
             sent.append((text, expanded))
 
+        def _view_refused(self):
+            return False
+
+        def _run(self, work):
+            sent.append((work(), False))
+
+        def _held_turn(self):
+            return "held"  # what the command queued runs after it (DE44zg)
+
     session = Session()
     durable_tui._dispatch(session, "/hello there")
     durable_tui._dispatch(session, "/broken")
-    assert sent == [("template hello", True)]
+    assert sent == [("template hello", True), ("held", False)]
     assert hooks.ran == ["/broken"]
 
 

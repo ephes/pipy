@@ -64,6 +64,7 @@ from .native.durable.generation_transport import owned_call
 from .native.durable.inbox import (
     DEFAULT_QUEUE_MODES,
     INBOX,
+    input_entry,
     queue_modes,
 )
 from .native.durable.input_references import store_reference
@@ -303,6 +304,47 @@ class NextTurnSource(Protocol):
     def peek(self) -> tuple[CustomMessageRecord, ...]: ...
 
     def taken(self, records: tuple[CustomMessageRecord, ...]) -> None: ...
+
+
+class HeldInput(Protocol):
+    """One input an ordinary route's extensions queued (DE44zg): its own
+    request key (a repeated admission replays), its user message, the
+    application entry it is placed under (``None``: ``pi.user``) and its
+    mode (``steer``, ``followUp``, or ``prompt``: a run of its own)."""
+
+    @property
+    def key(self) -> str: ...
+
+    @property
+    def message(self) -> AgentUserMessage: ...
+
+    @property
+    def entry(self) -> dict[str, Any] | None: ...
+
+    @property
+    def mode(self) -> str: ...
+
+    @property
+    def provider_text(self) -> str | None: ...
+
+
+class HeldInputs(NextTurnSource, Protocol):
+    """A route's ``NextTurnSource`` that also holds inputs (DE44zg):
+    ``inputs`` in the order the ordinary queue takes them, ``taken_input``
+    once one is admitted, ``bind`` to whether a run executes (the ordinary
+    ``in_agent_turn``)."""
+
+    def inputs(self) -> tuple[HeldInput, ...]: ...
+
+    def taken_input(self, item: HeldInput) -> None: ...
+
+    def prepared(self, item: HeldInput) -> HeldInput | None: ...
+
+    def waited(self, item: HeldInput) -> None: ...
+
+    def continues(self, item: HeldInput) -> bool: ...
+
+    def bind(self, executing: Callable[[], bool]) -> None: ...
 
 
 async def _place_custom(
@@ -1009,7 +1051,11 @@ class DurableProductSession:
         )
         if starts:
             # Before the refusal mapping: a hook's refusal names its event.
-            system = await self._before_run_system(draft)
+            system = await (
+                self._continued_system()
+                if draft.continues
+                else self._before_run_system(draft)
+            )
             # Pi ``_startRun``: the next-turn messages waiting now, also
             # those the hooks just sent, join the run (DE44zf).
             if self._next_turn is not None:
@@ -1030,6 +1076,7 @@ class DurableProductSession:
                 provider_text=draft.provider_text,
                 system=system,
                 context=(held, placed),
+                entry=draft.entry,
             )
 
         try:
@@ -1040,6 +1087,20 @@ class DurableProductSession:
             # Committed with the run: never held or delivered again.
             self._next_turn.taken(held)
         return admitted
+
+    async def _continued_system(self) -> str | None:
+        """The latest run's system record, which a follow-up that continues
+        it keeps (DE44zg; ``start_successor``'s inherited record)."""
+        from .native.durable.product_binding import run_system
+
+        value = self._header()
+        latest = value.get("latest_generation")
+        if type(latest) is not int:
+            return None
+        storage = self._session._owner.storage
+        return await self._read(
+            lambda: run_system(storage, value["conversation"], latest)
+        )
 
     async def _before_run_system(self, draft: InputDraft) -> str | None:
         """The system record of the run an idle input starts (DE44zc): the
@@ -1146,6 +1207,7 @@ class DurableProductSession:
         provider_text: str | None = None,
         system: str | None = None,
         context: tuple[tuple[CustomMessageRecord, ...], list[bool]] | None = None,
+        entry: dict[str, Any] | None = None,
     ) -> DurableAdmission:
         """The admission both entry points share (Pi ``admitSubmission``).
 
@@ -1157,6 +1219,9 @@ class DurableProductSession:
         in the same commit (DE44t). ``context``: the next-turn custom
         messages a new run's input carries (DE44zf), placed after its entry
         in this commit, and a list that records whether they were placed.
+        ``entry``: the application kind and data an input is placed under
+        (Pi ``InputEntry``; DE44zg: an extension's custom message), else
+        ``pi.user``.
         """
         value = self._header()
         cid = value["conversation"]
@@ -1179,7 +1244,9 @@ class DurableProductSession:
             return await _referenced(
                 tx,
                 await admit_product_queue(
-                    tx, cid, InputDraft(kind, key, message, when_busy=when_busy)
+                    tx,
+                    cid,
+                    InputDraft(kind, key, message, entry, when_busy=when_busy),
                 ),
                 message,
                 provider_text,
@@ -1204,7 +1271,7 @@ class DurableProductSession:
             queued = await admit_product_queue(
                 tx,
                 cid,
-                InputDraft(kind, key, message, system=system),
+                InputDraft(kind, key, message, entry, system=system),
                 idle_modes=queue_modes(self._queue_modes),
             )
             await _place_custom(tx, cid, context, queued)
@@ -1228,7 +1295,10 @@ class DurableProductSession:
             )
             return _input_receipt(placed)
         assert message is not None
-        entry = await tx.append_entry(cid, message_entry(message))
+        placed_entry = await tx.append_entry(
+            cid,
+            message_entry(message) if entry is None else input_entry(message, entry),
+        )
         task_id = await tx.create_task(
             GENERATION_ADMISSION,
             encode_canonical(seed(template, message, system)),
@@ -1239,7 +1309,7 @@ class DurableProductSession:
         placed = await open_run(
             tx,
             cid,
-            entry.id,
+            placed_entry.id,
             task_id,
             key,
             clear_failure=failure is not None,
@@ -1247,7 +1317,9 @@ class DurableProductSession:
         )
         binding = await tx.doc(HEADER)
         if value["initial_generation"] is None:
-            binding.update({"initial_entry": entry.id, "initial_generation": task_id})
+            binding.update(
+                {"initial_entry": placed_entry.id, "initial_generation": task_id}
+            )
         binding["latest_generation"] = task_id
         admitted = _input_receipt(placed)
         await _place_custom(tx, cid, context, admitted)
@@ -2671,6 +2743,108 @@ class DurableProductSession:
             self._spawn(lambda: self._admit(draft, pause=False, explicit=True))
         )
 
+    async def admit_held_inputs(self) -> tuple[DurableAdmission, ...]:
+        """Admit the inputs the ordinary route's extensions queued (DE44zg),
+        one commit each, in the order the ordinary queue takes them: a steer
+        through the steer admission (idle, it starts a run, as the ordinary
+        ``take_next`` takes one; busy, it waits in the inbox for the run's
+        boundary); a follow-up or prompt only while the conversation is
+        idle (while a run is admitted or executes it waits on the route,
+        and so do the inputs after it). A follow-up that waited continues
+        the run it waited for (``InputDraft.continues``: no
+        ``before_agent_start`` hook, the run's system record), as the
+        ordinary loop continues a run with it; a prompt starts a run of its
+        own. An input is
+        forgotten once its commit stands; each keeps one request key, so an
+        admission repeated after a failure replays. The runs still need
+        ``resume()``. Returns the admissions made."""
+        self._check("durable_submit")
+        source = self._next_turn
+        take = getattr(source, "inputs", None)
+        if source is None or take is None:
+            return ()
+        held = cast(HeldInputs, source)
+        admitted: list[DurableAdmission] = []
+        while waiting := take():
+            item = waiting[0]
+            self._mutation_gate()
+            key = request_key(item.key)
+            assert key is not None
+            steer = item.mode == "steer"
+            # A committed input replays (its caller may have ended before it
+            # was forgotten), whatever the conversation does now.
+            if await self._lookup("input", key) is None:
+                wait = await self._held_wait(held, item)
+                if wait == "withdraw":
+                    held.taken_input(item)
+                    continue
+                if wait:
+                    break
+            # A prompt meets the route's ``input`` hooks and references once.
+            ready = held.prepared(item)
+            if ready is None:
+                held.taken_input(item)
+                continue
+            try:
+                admission = await self._submit(
+                    InputDraft(
+                        "input",
+                        key,
+                        ready.message,
+                        item.entry,
+                        when_busy="steer" if steer else "reject",
+                        provider_text=ready.provider_text,
+                        continues=held.continues(item),
+                    )
+                )
+            except DurableProductError as error:
+                if not steer and error.code == "busy":
+                    if item.mode == "followUp":
+                        held.waited(item)
+                    break
+                held.taken_input(item)
+                raise
+            held.taken_input(item)
+            admitted.append(admission)
+        return tuple(admitted)
+
+    async def _held_wait(self, held: HeldInputs, item: HeldInput) -> str | None:
+        """Why a held input not yet committed waits (``None``: it does not):
+        a follow-up or prompt while a run is admitted or executes (a
+        follow-up then continues that run); a follow-up that continues a
+        failed run as ``afterFailedRun`` treats a queued input (``keep``:
+        it waits for the next run, ``"withdraw"``: it is dropped)."""
+        if item.mode == "steer":
+            return None
+        if await self._busy_now():
+            if item.mode == "followUp":
+                held.waited(item)
+            return "busy"
+        if held.continues(item) and await self._run_failed():
+            policy = self._policy_in_use or self._after_failed_run
+            if policy in ("keep", "withdraw"):
+                return policy
+        return None
+
+    async def _run_failed(self) -> bool:
+        """Whether the latest run ended without an answer (``runFailure``)."""
+        storage = self._session._owner.storage
+        cid = self._conversation_id
+
+        def failed() -> bool:
+            saved = peek_document(storage, LIVE, cid)
+            return saved is not None and "runFailure" in saved["value"]
+
+        return await self._read(failed)
+
+    async def _busy_now(self) -> bool:
+        """Whether a run is admitted or executes: a follow-up or prompt the
+        extensions queued waits for the idle conversation (DE44zg)."""
+        storage = self._session._owner.storage
+        return self._executing() or await self._read(
+            lambda: latest_active(storage, self._header())
+        )
+
     async def queued(self) -> tuple[tuple[int, str, str], ...]:
         """The bound conversation's queued busy input (DE44s), in queue
         order: ``(submission ID, "steer" or "followUp", text)`` for each
@@ -2775,6 +2949,11 @@ class DurableProductSession:
             raise DurableProductError("incompatible") from None
         except Exception as error:  # noqa: BLE001 - payload-free refusals
             raise self._product_error(error) from None
+        # The follow-ups an ordinary route holds for the run (DE44zg) are its
+        # queued inputs too: withdrawn with the inbox.
+        withdraw = getattr(self._next_turn, "withdraw_waited", None)
+        if withdraw is not None:
+            withdraw()
         # A resume or a compaction drive executing now retires the marked
         # work; a compaction call parked until the next resume drives none.
         while reached and self._executing():
@@ -2961,6 +3140,10 @@ class DurableProductSession:
             self._before_run = before_run
         if next_turn is not None:
             self._next_turn = next_turn
+            bind = getattr(next_turn, "bind", None)
+            if bind is not None:
+                # The ordinary ``in_agent_turn`` of a message taken now.
+                bind(self._resume_executing)
         return before_run is not None or next_turn is not None
 
     def _scheduler_runs(self) -> bool:

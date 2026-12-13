@@ -736,8 +736,10 @@ class DurableBackedProductSession(ProductSession):
         ``input`` hooks may change or handle the text, a skill command,
         prompt template or custom command is expanded; file references
         resolve from the hooks' text as in the ordinary loop (DE44t).
-        Without an input the last result is returned unchanged. An error
-        closes the lifetime, as in the ordinary facade.
+        What the command or hooks queued runs as the ordinary loop runs it
+        (DE44zg, :meth:`run_queued`). Without an input or a queued one the
+        last result is returned unchanged. An error closes the lifetime, as
+        in the ordinary facade.
         """
         with self._entry():
             if self._closed:
@@ -747,18 +749,33 @@ class DurableBackedProductSession(ProductSession):
             if not content.strip():
                 raise ValueError("content must be nonempty")
             admitted = self._expand(content)
-            if admitted is None:
-                return self._last
+        if admitted is None:
+            return self.run_queued() or self._last
         return self.submit_input(admitted)
 
     def submit_input(self, admitted: OrdinaryInput) -> CodingSessionResultSnapshot:
         """``submit`` for an input already expanded (``expand_prompt``)."""
+        result = self._submit_input(admitted)
+        assert result is not None
+        return result
+
+    def run_queued(self) -> CodingSessionResultSnapshot | None:
+        """Admit and drive the inputs the extensions queued (DE44zg: steers,
+        follow-ups and prompts, ``admit_held_inputs``) until none waits; the
+        last run's result, ``None`` when none was queued."""
+        return self._submit_input(None)
+
+    def _submit_input(
+        self, admitted: OrdinaryInput | None
+    ) -> CodingSessionResultSnapshot | None:
         with self._entry():
             if self._closed:
                 raise RuntimeError("product session is closed")
             self._settle_abort()
             try:
                 completed = self._drive(admitted)
+                if completed is None:
+                    return None
                 if self._projection is not None:
                     self._project(self._projection, completed)
                 self._last = self._snapshot_of(completed)
@@ -767,43 +784,69 @@ class DurableBackedProductSession(ProductSession):
                 self._shutdown()
                 raise
 
-    def _drive(self, admitted: OrdinaryInput) -> CompletedSnapshot:
+    def _held(self) -> list[int]:
+        """The submissions of the inputs the extensions queued (DE44zg),
+        admitted now in the order the ordinary queue takes them."""
+        product = self._sync._product
+        return [
+            admission.submission_id
+            for admission in self._sync._call(product.admit_held_inputs)
+        ]
+
+    def _drive(self, admitted: OrdinaryInput | None) -> CompletedSnapshot | None:
+        """Admit ``admitted`` and then the queued inputs (DE44zg), and drive
+        each submission until it settles; the inputs queued meanwhile are
+        admitted once the conversation is idle again. The last settled
+        view, ``None`` when nothing was admitted."""
         self._failure = None
         with self._cancel_lock:
             self._phase, self._cancelled = "admitting", False
         try:
-            admission = self._sync.submit(
-                admitted.content,
-                request_id=uuid.uuid4().hex,
-                provider_text=admitted.provider_text,
-            )
+            pending: list[int] = []
+            if admitted is not None:
+                admission = self._sync.submit(
+                    admitted.content,
+                    request_id=uuid.uuid4().hex,
+                    provider_text=admitted.provider_text,
+                )
+                pending.append(admission.submission_id)
+            pending.extend(self._held())
             with self._cancel_lock:
                 self._phase = "driving"
                 if self._cancelled:
                     self._request_abort()
-            previous: tuple[int, str] | None = None
-            while True:
-                result = self._sync.resume()
-                if result.status != "terminal":
-                    raise RuntimeError(
-                        "durable run is held; resolve it with the durable SDK "
-                        "(open_durable_sync_session)"
-                    )
-                record = self._sync.submission_status(admission.submission_id)
-                tree = record.to_tree()
-                state = str(tree["status"])
-                if state in ("done", "unanswered"):
-                    # The run that answered (or ended without answering) the
-                    # submission is the last one ``resume`` executed.
-                    self._failure = _run_failure(state, tree, result.inspection.outcome)
-                    return result.completed
-                # A recovered earlier run settled first; the input runs next.
-                if previous == (result.task_id, state):
-                    raise RuntimeError("durable submission did not settle")
-                previous = (result.task_id, state)
+            completed = None
+            while pending:
+                completed = self._settled(pending.pop(0))
+                if not pending:
+                    pending.extend(self._held())
+            return completed
         finally:
             with self._cancel_lock:
                 self._phase = "idle"
+
+    def _settled(self, submission_id: int) -> CompletedSnapshot:
+        """Resume until ``submission_id`` settles; its run's view."""
+        previous: tuple[int, str] | None = None
+        while True:
+            result = self._sync.resume()
+            if result.status != "terminal":
+                raise RuntimeError(
+                    "durable run is held; resolve it with the durable SDK "
+                    "(open_durable_sync_session)"
+                )
+            record = self._sync.submission_status(submission_id)
+            tree = record.to_tree()
+            state = str(tree["status"])
+            if state in ("done", "unanswered"):
+                # The run that answered (or ended without answering) the
+                # submission is the last one ``resume`` executed.
+                self._failure = _run_failure(state, tree, result.inspection.outcome)
+                return result.completed
+            # A recovered earlier run settled first; the input runs next.
+            if previous == (result.task_id, state):
+                raise RuntimeError("durable submission did not settle")
+            previous = (result.task_id, state)
 
     def _settle_abort(self) -> None:
         """Wait for an abort a ``cancel`` requested, so it cannot reach the

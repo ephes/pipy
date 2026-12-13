@@ -627,11 +627,12 @@ def _submit(
 ) -> CodingSessionResultSnapshot | None:
     if writer is not None:
         writer.write_line(_header(selection))
-    if prompt is None:
-        # Handled before admission (DE44v): no run, as in the ordinary
-        # prompt mode, which writes the header and nothing else.
-        return None
     try:
+        if prompt is None:
+            # Handled before admission (DE44v): no run of its own, as in the
+            # ordinary prompt mode; what the command or hooks queued runs
+            # (DE44zg).
+            return session.run_queued()
         return session.submit_input(prompt)
     finally:
         if writer is not None and events is not None and events.sink.run_started:

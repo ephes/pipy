@@ -27,6 +27,7 @@ import json
 import os
 import signal
 import sqlite3
+import types
 from contextlib import closing
 from pathlib import Path
 
@@ -262,17 +263,22 @@ def test_the_terminal_admits_the_provider_text(monkeypatch):
         async def submit(self, content, **options):
             calls.append((content, options))
 
+        async def admit_held_inputs(self):
+            return ()  # nothing an extension queued (DE44zg)
+
     async def settled(_feed):
         return None
 
+    ran = types.SimpleNamespace(status="completed")
+
     async def resumed():
-        return "ran"
+        return ran
 
     monkeypatch.setattr(durable_tui, "_settle_view", settled)
     session = object.__new__(durable_tui.DurableTerminalSession)
     session._product, session._feed, session._resume = Product(), object(), resumed
     admitted = OrdinaryInput("t @a", provider_text="t @a\n\nexcerpt")
-    assert asyncio.run(session._turn(admitted)) == "ran"
+    assert asyncio.run(session._turn(admitted)) is ran
     assert calls == [
         ("t @a", {"when_busy": "reject", "provider_text": "t @a\n\nexcerpt"})
     ]
@@ -638,6 +644,7 @@ def test_a_born_store_has_no_imported_history(tmp_path, workspace):
 
 LAUNCH = r"""
 import sqlite3
+import types
 from pathlib import Path
 sys.path.insert(0, sys.argv[2])
 from generation_support import SPEC, Wire, JsonResponse
