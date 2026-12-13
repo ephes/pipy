@@ -591,7 +591,7 @@
     "src/pipy_harness/native/durable/watches.py": "d268360139a307e6e2661ee9ef838e152b1da1be26c9e08d1244a10d980ccd6b",
     "src/pipy_harness/native/durable/document_retention.py": "9bdb3ed5cda907280a70e8a6bd7d890ae904a255c8b0378d9e753d2655cf7d50",
     "src/pipy_harness/native/durable/context_retention.py": "66ead050b78f478bf351d868a359a51155e12651cb1b7b9df0457b50ed1a3505",
-    "src/pipy_harness/native/durable/compaction.py": "32dd334a8f40d31504b001027a92b385941ce785001387d900b190700220aa4e",
+    "src/pipy_harness/native/durable/compaction.py": "a5b7c1e03f8497492dbb0aa57fd294f75d24e59d8e56ee99a46b3d03dc21c625",
     "src/pipy_harness/native/durable/compaction_task.py": "81068f26980ef9748d204bc73a2177419a49a3ca3432853f05056a2fa515e906",
     "src/pipy_harness/native/durable/compaction_placement.py": "23fa9da06ce24b63fba589e61979d3ba1725722afff542978cdb60c97bd5202a",
     "src/pipy_harness/native/durable/compaction_recovery.py": "d206ed5805e700c423b8b00aefce246867f957e74e2101ef7b6d7b7d9be69a09",
@@ -703,7 +703,7 @@
     "src/pipy_harness/native/durable/generation_context.py": "aa4fd039b8c19cca318fb247ac8bec6f4aaea9f7d1deb4ce78b3793b288a8538",
     "src/pipy_harness/native/durable/extension_provider.py": "05f5f31fced4d5d6b6bd018965baf3e4cfa5f9e70e02c8a9fb79fb88a25d123b",
     "src/pipy_harness/native/durable/custom_messages.py": "e2e85592a092b5bfbaef1d84cb44fda9584bad13f26c03b5b5560fd53e6a7c49",
-    "src/pipy_harness/ordinary_messages.py": "e95faa610d54009beb54264dad3e5062b4a4018d3063eb527272bf01fe39da1f"
+    "src/pipy_harness/ordinary_messages.py": "333db281f7d4beb7cc8fbc2b03457d84ff3fa79179092e0e0b11e5bd5a0202ad"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

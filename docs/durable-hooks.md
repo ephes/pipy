@@ -623,7 +623,16 @@ command ends with what the command sent. A prompt that is queued on an
 active run, handled by an `input` hook, a known request or a continue starts
 no run and leaves the messages waiting. A session transition (new, switch,
 fork, clone) drops what the outgoing session holds, also what its
-`session_shutdown` handlers send.
+`session_shutdown` handlers send. A compaction never cuts at the record:
+it stays with the prompt that placed it, so a prompt is never summarized
+before its own run.
+
+**Refused by name.** A message whose `details` hold a number a store cannot
+keep exactly (an integer beyond 2^53, NaN, an infinity) is dropped when the
+route takes it, with `…: N next-turn message(s) dropped (details with a
+number a durable store cannot keep exactly)`; the ordinary payload keeps
+it. Messages taken by commands running at once (RPC) are held in the order
+they were sent; a shown message is sanitized as every diagnostic is.
 
 **Still dropped with the DE44v notice:** a custom message to steer, to
 follow up, with `triggerTurn` or without routing, and every

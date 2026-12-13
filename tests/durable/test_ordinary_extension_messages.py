@@ -426,7 +426,7 @@ def test_a_committed_placement_survives_a_transition_that_cleared_it() -> None:
     """``taken`` after a commit never fails: a transition may have cleared
     the held list, and messages held since the peek stay held."""
     from pipy_harness.native.extension_types import QueuedCustomMessage
-    from pipy_harness.ordinary_messages import NextTurnMessages
+    from pipy_harness.ordinary_messages import NextTurnMessages, record
 
     runtime = SimpleNamespace(message_renderers={})
     held = NextTurnMessages(runtime, lambda _text: None)  # type: ignore[arg-type]
@@ -436,15 +436,15 @@ def test_a_committed_placement_survives_a_transition_that_cleared_it() -> None:
             "note", content, False, None, {"deliverAs": "nextTurn"}
         )
 
-    held.hold(note("a"))
-    held.hold(note("b"))
+    held.hold(record(note("a")))
+    held.hold(record(note("b")))
     peeked = held.peek()
     held.clear()
-    held.hold(note("c"))
+    held.hold(record(note("c")))
     held.taken(peeked)
     assert [record.content for record in held.peek()] == ["c"]
     peeked = held.peek()
-    held.hold(note("d"))
+    held.hold(record(note("d")))
     held.taken(peeked)
     assert [record.content for record in held.peek()] == ["d"]
 
@@ -491,3 +491,106 @@ def test_admission_places_only_what_it_peeked(tmp_path):
     ]
     assert [record.content for record in held.held] == ["later"]
     assert json.dumps(sent).count("later") == 0
+
+
+def test_a_compaction_never_cuts_between_a_prompt_and_its_messages() -> None:
+    """A next-turn record stays with the prompt that placed it: a cut never
+    falls on it, so the prompt is never summarized ahead of its own run."""
+    from test_compaction_core import assistant, entry, text, user, view
+
+    from pipy_harness.native.durable.compaction import select_cut
+    from pipy_harness.native.durable.custom_messages import CUSTOM_MESSAGE_KIND
+
+    first = [
+        entry("pi.user", [user(text("prompt", 100))]),
+        entry(CUSTOM_MESSAGE_KIND, [user(text("note", 400))]),
+    ]
+    assert select_cut(view(first), 150) is None
+    later = [
+        entry("pi.user", [user(text("u1", 100))]),
+        entry("pi.assistant", [assistant(text("a1", 100))]),
+        entry("pi.user", [user(text("prompt", 100))]),
+        entry(CUSTOM_MESSAGE_KIND, [user(text("note", 400))]),
+    ]
+    assert select_cut(view(later), 150) == 2
+
+
+def _route(*messages: object) -> tuple[object, list[str]]:
+    from pipy_harness.ordinary_messages import NextTurnMessages
+
+    runtime = SimpleNamespace(
+        outbox=[], custom_outbox=list(messages), message_renderers={}
+    )
+    notices: list[str] = []
+    return NextTurnMessages(runtime, notices.append), notices  # type: ignore[arg-type]
+
+
+def _note(content: str, details: object = None, display: bool = False) -> object:
+    from pipy_harness.native.extension_types import QueuedCustomMessage
+
+    return QueuedCustomMessage(
+        "note", content, display, details, {"deliverAs": "nextTurn"}
+    )
+
+
+def test_a_message_no_store_accepts_is_dropped_by_name_when_taken() -> None:
+    """Details with a number no store keeps exactly are dropped with their
+    message before any admission, which would otherwise fail every time."""
+    from pipy_harness.ordinary_messages import NextTurnMessages, route_queued
+
+    held, notices = _route(_note("big", {"n": 2**53 + 1}), _note("fine", {"n": 1}))
+    assert isinstance(held, NextTurnMessages)
+    route_queued(held._runtime, notices.append, "input hooks", held)
+    assert [record.content for record in held.peek()] == ["fine"]
+    assert notices == [
+        "input hooks: 1 next-turn message(s) dropped (details with a number "
+        "a durable store cannot keep exactly)"
+    ]
+
+
+def test_a_shown_message_is_sanitized_as_a_diagnostic() -> None:
+    from pipy_harness.ordinary_messages import NextTurnMessages, route_queued
+
+    held, notices = _route(_note("\x1b[31mred\x07", display=True))
+    assert isinstance(held, NextTurnMessages)
+    route_queued(held._runtime, notices.append, "input hooks", held)
+    assert notices == ["note:\n [31mred "]
+
+
+def test_concurrent_drains_hold_the_messages_in_the_order_sent() -> None:
+    """A drain paused after taking the first message keeps a second drain
+    from holding a later message ahead of it."""
+    import threading
+
+    from pipy_harness.ordinary_messages import NextTurnMessages, route_queued
+
+    first, second = _note("first"), _note("second")
+    taken, resume = threading.Event(), threading.Event()
+
+    class Outbox(list):  # type: ignore[type-arg]
+        def pop(self, index=-1):  # type: ignore[no-untyped-def]
+            message = super().pop(index)
+            if message is first:
+                taken.set()
+                resume.wait(10)
+            return message
+
+    held, notices = _route()
+    assert isinstance(held, NextTurnMessages)
+    runtime = held._runtime
+    runtime.custom_outbox = Outbox([first])  # type: ignore[misc]
+
+    def drain() -> None:
+        route_queued(runtime, notices.append, "command", held)
+
+    paused = threading.Thread(target=drain)
+    paused.start()
+    assert taken.wait(10)
+    runtime.custom_outbox.append(second)  # type: ignore[attr-defined]
+    other = threading.Thread(target=drain)
+    other.start()
+    other.join(0.3)
+    resume.set()
+    paused.join(10)
+    other.join(10)
+    assert [record.content for record in held.peek()] == ["first", "second"]

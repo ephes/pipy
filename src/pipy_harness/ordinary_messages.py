@@ -28,9 +28,10 @@ where the extensions' code ran (after a command, the ``input`` hooks, the
 
 from __future__ import annotations
 
+import contextlib
 import threading
 from collections.abc import Callable, Mapping
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from pipy_harness.native.durable.custom_messages import CustomMessageRecord
 
@@ -101,19 +102,30 @@ class NextTurnMessages:
         self._runtime = runtime
         self._notify = notify
         self._lock = threading.Lock()
+        # Taking a message from the outbox and holding it is one step, so two
+        # threads draining at once keep the order the extension sent.
+        self.draining = threading.Lock()
         self._held: list[CustomMessageRecord] = []
         # Show a displayed message on the notice line when it is taken; the
         # editor draws its committed record instead.
         self.notice = True
 
-    def hold(self, message: QueuedCustomMessage) -> None:
-        held = record(message)
+    def hold(self, held: CustomMessageRecord) -> None:
         with self._lock:
             self._held.append(held)
-        if held.display and self.notice:
-            renderers = self._runtime.message_renderers
-            lines = "\n".join(rendered_lines(renderers, held))
-            self._notify(f"{held.custom_type}:\n{lines}" if lines else held.custom_type)
+
+    def show(self, held: CustomMessageRecord) -> None:
+        """The ordinary headless notice of a displayed ``held`` (sanitized
+        as ``emit_diagnostic`` prints it)."""
+        from pipy_harness.native.session_tree_commands import sanitize_label_text
+
+        if not (held.display and self.notice):
+            return
+        lines = rendered_lines(self._runtime.message_renderers, held)
+        text = "\n".join(
+            (f"{held.custom_type}:", *lines) if lines else (held.custom_type,)
+        )
+        self._notify("\n".join(sanitize_label_text(line) for line in text.splitlines()))
 
     def peek(self) -> tuple[CustomMessageRecord, ...]:
         with self._lock:
@@ -137,6 +149,44 @@ class NextTurnMessages:
                         break
 
 
+def durable(held: CustomMessageRecord) -> bool:
+    """Whether a store accepts ``held``'s details (finite binary64 numbers;
+    the ordinary payload keeps any JSON integer)."""
+    from pipy_harness.native.durable.codec import JsonValueError, OwnedJson
+
+    try:
+        OwnedJson(held.details)
+    except JsonValueError:
+        return False
+    return True
+
+
+def _drain(
+    runtime: _ExtensionRuntime, held: NextTurnMessages | None
+) -> tuple[list[object], list[CustomMessageRecord], int]:
+    """Take the custom outbox in order: hold each next-turn message a store
+    accepts; return everything taken (released by the caller), what was
+    held and how many no store accepts."""
+    taken: list[object] = []
+    while True:
+        try:
+            taken.append(runtime.custom_outbox.pop(0))
+        except IndexError:
+            break
+    kept: list[CustomMessageRecord] = []
+    unstorable = 0
+    for message in taken:
+        if held is None or not next_turn(message):
+            continue
+        converted = record(cast("QueuedCustomMessage", message))
+        if durable(converted):
+            held.hold(converted)
+            kept.append(converted)
+        else:
+            unstorable += 1
+    return taken, kept, unstorable
+
+
 def route_queued(
     runtime: _ExtensionRuntime,
     notify: Callable[[str], None],
@@ -145,11 +195,14 @@ def route_queued(
 ) -> None:
     """Take every message waiting in the extensions' outboxes: next-turn
     custom messages wait in ``held``; the rest is dropped with one notice
-    (``after`` names the code that ran). Everything waiting is taken, not
-    only what this command or hook queued: RPC runs commands concurrently
-    and the outboxes are shared, so a message cannot be attributed. Each
-    message is taken with one atomic ``pop``, without a lock: a message's
-    finalizer is extension code and may wait for another command's drop."""
+    (``after`` names the code that ran), a next-turn message whose details
+    no store accepts with its own. Everything waiting is taken, not only
+    what this command or hook queued: RPC runs commands concurrently and the
+    outboxes are shared, so a message cannot be attributed. The prompts are
+    taken with one atomic ``pop`` each, without a lock; the custom messages
+    under ``held.draining``, and every message taken is released (its
+    finalizer is extension code and may wait for another command's drop) and
+    shown only after it."""
     dropped = 0
     while True:
         try:
@@ -157,15 +210,18 @@ def route_queued(
         except IndexError:
             break
         dropped += 1
-    while True:
-        try:
-            message = runtime.custom_outbox.pop(0)
-        except IndexError:
-            break
-        if held is not None and next_turn(message):
-            held.hold(message)
-        else:
-            dropped += 1
+    with held.draining if held is not None else contextlib.nullcontext():
+        taken, kept, unstorable = _drain(runtime, held)
+    dropped += len(taken) - len(kept) - unstorable
+    del taken
+    if held is not None:
+        for converted in kept:
+            held.show(converted)
+    if unstorable:
+        notify(
+            f"{after}: {unstorable} next-turn message(s) dropped (details "
+            "with a number a durable store cannot keep exactly)"
+        )
     if dropped:
         notify(
             f"{after}: {dropped} queued message(s) dropped (a durable "
@@ -175,6 +231,7 @@ def route_queued(
 
 __all__ = [
     "NextTurnMessages",
+    "durable",
     "next_turn",
     "record",
     "rendered_lines",
