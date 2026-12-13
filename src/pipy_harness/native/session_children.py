@@ -295,8 +295,10 @@ def fork_points(storage: Storage, cid: int) -> list[tuple[int, int | None, str]]
     """Every user message of the conversation that is its entry's only
     model message, with the entry before it: the entries a fork can
     start at (a child includes its fork entry). An extension's custom
-    message (DE44zf) is none, as Pi forks at user messages only."""
+    message (DE44zf) and a terminal ``!`` line (DE44zl) are none, as Pi
+    forks at user messages only."""
     from .durable.custom_messages import CUSTOM_MESSAGE_KIND
+    from .local_shell_record import SHELL_LINE_KIND
 
     points: list[tuple[int, int | None, str]] = []
     previous: int | None = None
@@ -305,7 +307,7 @@ def fork_points(storage: Storage, cid: int) -> list[tuple[int, int | None, str]]
         model = row.get("model")
         if (
             "head" not in row
-            and row.get("kind") != CUSTOM_MESSAGE_KIND
+            and row.get("kind") not in (CUSTOM_MESSAGE_KIND, SHELL_LINE_KIND)
             and isinstance(model, list)
             and len(model) == 1
         ):

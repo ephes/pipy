@@ -36,8 +36,8 @@ runtime.
 What the binding cannot keep refuses by name before any session write
 (:class:`DurableOrdinaryUnsupported`, status 2): ``codemode`` under
 ``codemode.mode`` ``"only"`` (DE38c1) and extensions with event hooks
-(DE44l), and a positional prompt that is a ``!`` line or a ``/name`` no
-skill or template claims.
+(DE44l), and a positional prompt that is a ``/name`` no skill or template
+claims (a positional ``!`` line runs as the first typed line, DE44zl).
 A typed line that needs file references or an unclaimed command shows a
 notice and is not sent. Limits are
 listed in the DE44 work order.
@@ -138,15 +138,10 @@ def _refuse_initial(
     """The positional prompt is dispatched as a typed line, which strips
     it to recognise commands and ``!`` lines: refuse those the durable
     session does not run (a ``/`` line that names no extension command,
-    skill, template or custom command), before any store exists. File
-    references resolve when the line is sent (DE44t)."""
+    skill, template or custom command), before any store exists. A ``!``
+    line runs as typed (DE44zl). File references resolve when the line is
+    sent (DE44t)."""
     stripped = text.strip()
-    if stripped.startswith("!"):
-        raise _refuse(
-            "commands",
-            "send the text without a leading '!' (shell lines are not run by "
-            "the durable session)",
-        )
     if stripped.startswith("/"):
         if command(stripped) is not None:
             return

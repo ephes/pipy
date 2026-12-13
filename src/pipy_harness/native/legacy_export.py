@@ -9,7 +9,10 @@ one before it and the first to the frozen leaf. A record's ID is
 Only what the native format represents is exported: a quiet store (no live
 task, no queued or placed input, no conversation besides the header's, no
 host document) whose
-entries after the proven seed are plain transcript messages. The result is
+entries after the proven seed are plain transcript messages. A terminal
+``!`` line (DE44zl) exports as the user message the ordinary loop records
+for it; a ``!!`` line's or an RPC ``bash`` display-only ``bashExecution``
+record exports nothing, as the ordinary loop records neither. The result is
 proven before it is used: every exported record must decode back to its
 durable message unchanged (turn metadata included), and the ordinary loop's
 request after reopening the exported tree must equal durable preparation of
@@ -64,6 +67,11 @@ from pipy_harness.native.legacy_seed import (
     open_call,
     ordinary_request,
     seed_draft,
+)
+from pipy_harness.native.local_shell_record import (
+    BASH_EXECUTION_KIND,
+    bash_execution_fields,
+    shell_line_record,
 )
 from pipy_harness.native.session_tree import (
     MessageEntry,
@@ -191,8 +199,24 @@ def _require_quiet(storage: Storage, conversation: int) -> None:
             raise ExportRefused(HOST_STATE)
 
 
+def _unrecorded(row: Tree) -> bool:
+    """A display-only ``bashExecution`` record (a ``!!`` line, an RPC
+    ``bash``): the ordinary loop keeps neither in its tree (DE44zl)."""
+    return (
+        row.get("kind") == BASH_EXECUTION_KIND
+        and set(row) == {"id", "conversationId", "kind", "data"}
+        and bash_execution_fields(BASH_EXECUTION_KIND, row["data"]) is not None
+    )
+
+
 def _message(row: Tree) -> Any:
     """The one transcript message of a plain message entry, or a refusal."""
+    try:
+        if shell_line_record(row) is not None:
+            # A ``!`` line (DE44zl): its model is the ordinary user message.
+            return decode_canonical(row["model"][0])
+    except ValueError:
+        raise ExportRefused(UNREPRESENTABLE) from None
     if not set(row) <= _ENTRY_FIELDS or row.get("kind") not in _KINDS:
         raise ExportRefused(UNREPRESENTABLE)
     if "data" in row and (
@@ -271,6 +295,8 @@ def export_store(
     lines: list[str] = []
     messages: dict[str, Any] = {}
     for row in rows[1:]:
+        if _unrecorded(row.to_tree()):
+            continue
         message = _native(_message(row.to_tree()))
         entry_id = f"{EXPORT_ID_PREFIX}{row.id}"
         if entry_id in frozen_tree.by_id:

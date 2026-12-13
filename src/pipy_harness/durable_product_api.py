@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import contextvars
+import copy
 import functools
 import inspect
 import os
@@ -945,6 +946,61 @@ class DurableProductSession:
         if not callable(callback):
             raise DurableProductError("invalid_request")
         return await asyncio.shield(self._spawn(lambda: self._host_commit(callback)))
+
+    async def record_shell(self, entry: Tree) -> int:
+        """Commit a terminal shell line's record (DE44zl) in the bound
+        conversation; returns its entry ID.
+
+        ``entry`` is a ``!`` line's ``pipy.bash-execution`` draft (its model
+        is the user message every later request carries) or a ``!!`` line's
+        display-only ``bashExecution`` draft (``local_shell_record``). As
+        Pi's ``recordBashResult`` outside streaming it is appended between
+        runs: ``busy`` while a run, a resume or a compaction is live (also
+        one not driven yet), nothing written.
+        A migrated store's first write is its seed (DE41), so an unseeded
+        one is seeded in the same commit."""
+        self._check("durable_commit")
+        self._mutation_gate()
+        draft = _shell_draft(entry)
+
+        async def append(tx: AsyncTx) -> int:
+            value = self._header()
+            cid = value["conversation"]
+            storage = self._session._owner.storage
+            latest = value.get("latest_generation")
+            if (
+                (latest is not None and run_membership(storage, cid, latest)["active"])
+                or other_live_work(storage, cid)
+                or live_compactions(storage, cid)
+            ):
+                raise DurableProductError("busy")
+            await tx.conversation(cid)
+            if _unseeded(value):
+                await self._seed_import(tx, storage, value)
+            record: EntryRecord = await tx.append_entry(cid, draft)
+            return record.id
+
+        async def commit() -> int:
+            if self._executing():
+                raise DurableProductError("busy")
+            return await self._paused_commit(append)
+
+        # At the call too: a resume, and a compaction from its call to its
+        # result, hold the control for their whole work.
+        if self._executing() or self._compaction_work:
+            raise DurableProductError("busy")
+        return await self._owned(commit)
+
+    async def _seed_import(self, tx: AsyncTx, storage: Storage, value: Tree) -> None:
+        """A shell record's commit on an unseeded migrated store (DE44zl):
+        the seed first, as the first admission writes it."""
+        if self._legacy_seed is None:
+            raise DurableProductError("imported_history")
+        seeded = await tx.append_entry(value["conversation"], self._legacy_seed)
+        (await tx.doc(HEADER))["legacy_seed"] = seeded.id
+        template = decode_canonical(value["template"])
+        assert type(template) is AgentProviderRequestSnapshot
+        await self._store_seeding_start(tx, storage, value, template)
 
     async def _host_commit(
         self, callback: Callable[[DurableHostTransaction], T | Awaitable[T]]
@@ -4379,6 +4435,30 @@ def _route_selects(identity: str, path: Path, record: Tree) -> bool:
     if (record.get("source"), record.get("sha256")) != (route.source, route.sha256):
         raise DurableProductError("recovery_required")
     return True
+
+
+def _shell_draft(entry: Tree) -> Tree:
+    """A checked shell record draft (DE44zl), else ``invalid_request``."""
+    from .native.local_shell_record import (
+        BASH_EXECUTION_KIND,
+        bash_execution_fields,
+        shell_line_record,
+    )
+
+    try:
+        # The caller's nested values stay theirs: the checked snapshot is
+        # the one committed.
+        draft: Tree = copy.deepcopy(dict(entry))
+        if draft.get("kind") == BASH_EXECUTION_KIND:
+            shown = bash_execution_fields(BASH_EXECUTION_KIND, draft.get("data"))
+            if set(draft) != {"kind", "data"} or shown is None:
+                raise ValueError
+        elif shell_line_record(draft) is None:
+            raise ValueError
+        EntryRecord({**draft, "id": 1, "conversationId": 1})
+    except Exception:  # noqa: BLE001 - no record contents in errors
+        raise DurableProductError("invalid_request") from None
+    return draft
 
 
 def _unseeded(value: Tree) -> bool:

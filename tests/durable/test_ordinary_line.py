@@ -224,9 +224,9 @@ def test_an_unavailable_input_runtime_refuses_as_the_ordinary_route(
 
 def test_line_commands(tmp_path, workspace, monkeypatch, wire, no_editor):
     """The durable session's own commands in line mode: ``/compact``,
-    ``/tree``, an unclaimed ``/name`` or ``!`` line refused with a notice
-    and never sent,
-    ``/quit`` ends the session (a later line is never read)."""
+    ``/tree``, an unclaimed ``/name`` refused with a notice and never
+    sent, a ``!`` line run and shown (DE44zl), ``/quit`` ends the session
+    (a later line is never read)."""
     monkeypatch.setenv(ENV, "1")
     code, out, err = run_lines(
         monkeypatch,
@@ -241,7 +241,8 @@ def test_line_commands(tmp_path, workspace, monkeypatch, wire, no_editor):
     # editor); the ordinary line mode says ``nothing to compact yet``.
     assert "durable session refused (no_input)" in err
     assert "answer-for A" in out and "never" not in out
-    assert err.count("are not available in the durable") == 2
+    assert err.count("are not available in the durable") == 1
+    assert "$ ls" in err
     assert [user_texts(kwargs["body"]) for _, kwargs in wire.calls] == [["prompt A"]]
 
 

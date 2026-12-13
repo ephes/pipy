@@ -11,11 +11,16 @@ live shortcut and the restored history share.
 A durable store records an RPC ``bash`` execution as a display-only
 ``bashExecution`` entry holding the RPC response fields (DE43f);
 :func:`bash_execution_fields` reads such an entry for every mode that shows
-it, and :func:`bash_execution_record` turns it into these rows' record.
+it, and :func:`bash_execution_record` turns it into these rows' record. The
+durable terminal's ``!!`` line is the same entry (shown, never sent), its
+``!`` line a ``pipy.bash-execution`` entry (DE44zl, :func:`shell_line_entry`):
+the same fields, and as its model the user message the ordinary loop
+records, so every later request carries it.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 
@@ -31,6 +36,11 @@ _BASH_EXECUTION_FIELDS: dict[str, tuple[type, ...]] = {
     "cancelled": (bool,),
     "truncated": (bool,),
 }
+
+# DE44zl: a durable ``!`` line, the fields above and the user message.
+SHELL_LINE_KIND = "pipy.bash-execution"
+# Pi's ``BashExecutionMessage.fullOutputPath``, kept when the output was cut.
+_FULL_OUTPUT_PATH = "fullOutputPath"
 
 # Pi's collapsed preview keeps the last 20 lines (`PREVIEW_LINES`).
 SHELL_PREVIEW_LINES = 20
@@ -101,34 +111,113 @@ def bash_execution_fields(kind: str, data: object) -> dict[str, object] | None:
     """A durable ``bashExecution`` entry's fields, or ``None`` for any
     other entry or a shape this reader does not know."""
 
+    if kind != BASH_EXECUTION_KIND:
+        return None
+    return _execution_fields(data)
+
+
+def _execution_fields(data: object) -> dict[str, object] | None:
+    if type(data) is not dict:
+        return None
+    path = data.get(_FULL_OUTPUT_PATH)
     if (
-        kind != BASH_EXECUTION_KIND
-        or type(data) is not dict
-        or set(data) != set(_BASH_EXECUTION_FIELDS)
+        set(data) - {_FULL_OUTPUT_PATH} != set(_BASH_EXECUTION_FIELDS)
         or any(
             type(data[name]) not in kinds
             for name, kinds in _BASH_EXECUTION_FIELDS.items()
         )
+        or (_FULL_OUTPUT_PATH in data and type(path) is not str)
     ):
         return None
-    return {name: data[name] for name in _BASH_EXECUTION_FIELDS}
+    fields = {name: data[name] for name in _BASH_EXECUTION_FIELDS}
+    if path is not None:
+        fields[_FULL_OUTPUT_PATH] = path
+    return fields
+
+
+def execution_fields(record: LocalShellRecord) -> dict[str, object]:
+    """The ``bashExecution`` fields of ``record`` (Pi's message without its
+    role and time; ``fullOutputPath`` only when the output was cut)."""
+
+    fields: dict[str, object] = {
+        "command": record.command,
+        "output": record.output,
+        "exitCode": record.exit_code,
+        "cancelled": record.cancelled,
+        "truncated": record.truncated,
+    }
+    if record.full_output_path is not None:
+        fields[_FULL_OUTPUT_PATH] = record.full_output_path
+    return fields
 
 
 def bash_execution_record(kind: str, data: object) -> LocalShellRecord | None:
-    """The shell rows' record of a durable ``bashExecution`` entry."""
+    """The shell rows' record of a durable ``bashExecution`` entry or of a
+    ``!`` line's ``pipy.bash-execution`` display (DE44zl)."""
 
-    fields = bash_execution_fields(kind, data)
+    fields = (
+        _execution_fields(data)
+        if kind in (BASH_EXECUTION_KIND, SHELL_LINE_KIND)
+        else None
+    )
     if fields is None:
         return None
     exit_code = fields["exitCode"]
+    path = fields.get(_FULL_OUTPUT_PATH)
     return LocalShellRecord(
         command=str(fields["command"]),
         output=str(fields["output"]),
         exit_code=exit_code if isinstance(exit_code, int) else None,
         cancelled=fields["cancelled"] is True,
         truncated=fields["truncated"] is True,
-        full_output_path=None,
+        full_output_path=path if isinstance(path, str) else None,
     )
+
+
+def shell_line_entry(record: LocalShellRecord) -> dict[str, object]:
+    """The durable entry draft of a ``!`` line (DE44zl): its model is the
+    user message the ordinary loop appends (Pi ``bashExecutionToText``),
+    its data the fields the rows draw."""
+
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import AgentUserMessage
+    from pipy_harness.native.durable.canonical_codec import encode_canonical
+
+    message = AgentUserMessage(ProductContent(format_local_shell_record(record)))
+    return {
+        "kind": SHELL_LINE_KIND,
+        "model": [encode_canonical(message)],
+        "data": execution_fields(record),
+    }
+
+
+def shell_line_record(tree: object) -> LocalShellRecord | None:
+    """The record a ``pipy.bash-execution`` entry tree stores, ``None`` for
+    another kind; a malformed one (its model not exactly the user message
+    its fields make) raises ``ValueError``."""
+
+    if type(tree) is not dict or tree.get("kind") != SHELL_LINE_KIND:
+        return None
+    record = bash_execution_record(SHELL_LINE_KIND, tree.get("data"))
+    if (
+        record is None
+        or not set(tree) <= {"id", "conversationId", "kind", "model", "data"}
+        # The model is exactly the message its fields make: canonical
+        # trees are deterministic, so equal records encode equally. As
+        # JSON text, since Python equality takes ``1.0`` or ``True`` for
+        # the integer ``1`` the canonical decoder requires.
+        or _json(tree.get("model")) != _json(shell_line_entry(record)["model"])
+    ):
+        raise ValueError("shell line entry is malformed")
+    return record
+
+
+def _json(value: object) -> str:
+    try:
+        return json.dumps(value, sort_keys=True, allow_nan=False)
+    except (TypeError, ValueError, RecursionError):
+        # RecursionError: a stored model nested too deep (Python < 3.14).
+        raise ValueError("shell line entry is malformed") from None
 
 
 def shell_result_lines(record: LocalShellRecord, *, expanded: bool) -> tuple[str, ...]:
@@ -173,12 +262,16 @@ def shell_status_lines(
 
 __all__ = [
     "BASH_EXECUTION_KIND",
+    "SHELL_LINE_KIND",
     "SHELL_PREVIEW_LINES",
     "LocalShellRecord",
     "bash_execution_fields",
     "bash_execution_record",
+    "execution_fields",
     "format_local_shell_record",
     "parse_local_shell_record",
+    "shell_line_entry",
+    "shell_line_record",
     "shell_result_lines",
     "shell_status_lines",
 ]

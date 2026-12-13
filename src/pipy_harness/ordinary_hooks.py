@@ -43,9 +43,10 @@ DE44z binds the other events (``ordinary_events``):
 * ``session_before_switch`` and ``session_before_fork`` gate a transition
   (``allows``); ``session_before_compact`` runs as the ``beforeCompact``
   compaction hook, a refusal declines the compaction.
-* ``user_bash`` and ``session_before_tree`` bind with nothing to run: no
-  durable route runs a shell line or navigates the tree (the terminal
-  refuses both before any hook would run).
+* ``user_bash`` runs on the terminal's ``!`` and ``!!`` lines (DE44zl,
+  :meth:`OrdinaryHooks.user_bash`) before the command, as the ordinary
+  loop runs it; ``session_before_tree`` binds with nothing to run: no
+  durable route navigates the tree.
 
 DE44zc binds ``before_agent_start`` (:meth:`OrdinaryHooks.before_run`):
 the hooks run once for each prompt that starts a run, before its
@@ -93,6 +94,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
     from pipy_harness.native.durable.hooks import ToolHookCall
     from pipy_harness.native.durable.registry import Extension, Hook
+    from pipy_harness.native.extension_types import UserBashDispatch
     from pipy_harness.native.extensions.contracts import _ExtensionRuntime
     from pipy_harness.ordinary_events import OrdinaryEvents
     from pipy_harness.ordinary_messages import NextTurnMessages
@@ -463,6 +465,25 @@ class OrdinaryHooks:
         )
         self._drop_queued("input hooks")
         return hooked
+
+    def user_bash(self, command: str, exclude: bool) -> UserBashDispatch:
+        """The ``user_bash`` hooks' decision on a terminal shell line
+        (DE44zl, the ordinary ``dispatch_user_bash_hooks``)."""
+        from pipy_harness.native.extension_hooks import dispatch_user_bash_hooks
+
+        context = self.context
+        decision = dispatch_user_bash_hooks(
+            self.runtime.user_bash_hooks,
+            command=command,
+            exclude_from_context=exclude,
+            cwd=context.cwd,
+            has_ui=False,
+            notify_sink=context.sink,
+            flags=context.flags,
+            project_trusted=context.project_trusted,
+        )
+        self._drop_queued("user_bash hooks")
+        return decision
 
     # -- the run's system prompt: ``before_agent_start`` (DE44zc) -------------
 

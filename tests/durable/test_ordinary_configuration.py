@@ -254,18 +254,20 @@ def test_settings_and_bare_model_list_the_ordinary_lines(
 
 
 def test_the_commands_still_refused_are_named(tmp_path, workspace, monkeypatch, wire):
-    """``!`` lines keep a notice naming them; ``/reload`` and ``/export``
-    run (DE44zn, ``test_ordinary_transfer``)."""
+    """``/reload`` and ``/export`` run (DE44zn, ``test_ordinary_transfer``) and
+    a ``!`` line runs (DE44zl, ``test_ordinary_shell_lines``): none of them
+    shows the notice any more."""
     monkeypatch.setenv("OPENAI_API_KEY", "fixture-key")
     named = ["--native-provider", "openai", "--native-model", FIRST]
     code, _out, err = run_lines(
         monkeypatch, workspace, "/reload\n/export\n!ls\n", *named
     )
     assert code == 0, err
-    assert err.count(durable_tui.ORDINARY_COMMANDS_UNAVAILABLE) == 1
-    assert "Shell lines" in durable_tui.ORDINARY_COMMANDS_UNAVAILABLE
+    assert err.count(durable_tui.ORDINARY_COMMANDS_UNAVAILABLE) == 0
+    assert "shell lines" not in durable_tui.ORDINARY_COMMANDS_UNAVAILABLE.lower()
     assert "pipy: reloaded settings, keybindings, and resources." in err
     assert "pipy: Nothing to export yet." in err
+    assert "$ ls" in err
     assert wire.calls == []
 
 

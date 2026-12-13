@@ -519,7 +519,11 @@ product session refuses with "in use"):
    exception is the provenance a finished task writes beside its message
    (a generation's provider receipt and request, a tool's receipt or full
    output), which the native format has no place for; it stays in the
-   store, which is kept.
+   store, which is kept. A terminal `!` line's record
+   (`pipy.bash-execution`, DE44zl) exports as the user message the
+   ordinary loop appends for it, and a display-only `bashExecution`
+   record (a `!!` line or an RPC `bash`) exports nothing, as the ordinary
+   loop records neither.
 5. It proves the export: every record must strict-read back to its durable
    message unchanged (turn metadata, details, signatures and images
    included; the requested `thinkingLevel` a reasoning model's answer

@@ -535,6 +535,13 @@ terminal: the last answer and the session block are read from the store,
 a `/thinking` level is the durable switch (stored, from the next run on),
 `/scoped-models next`/`prev` the DE44zk model cycle.
 [Copy, session, hotkeys, changelog, thinking and scoped models](durable-tui.md#copy-session-hotkeys-changelog-thinking-and-scoped-models-de44zm)
+DE44zl: `!` and `!!` lines run on the durable terminal and line mode as in
+the ordinary editor (also a positional one); the result is committed
+before it is shown, a `!` line as a `pipy.bash-execution` record whose
+model is the ordinary user message (every later request, a clone and a
+reverse migration carry it), a `!!` line as RPC `bash`'s display-only
+`bashExecution` record.
+[Shell lines](durable-tui.md#shell-lines-de44zl)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

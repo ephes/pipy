@@ -61,6 +61,7 @@ from pipy_harness.native.durable.completed_values import (
 from pipy_harness.native.local_shell_record import (
     bash_execution_record,
     shell_result_lines,
+    shell_status_lines,
 )
 from pipy_harness.native.tool_renderers import _ToolLoopRenderer
 from pipy_harness.native.ui.durable_transcript import attach_transcript, run_end_line
@@ -141,6 +142,9 @@ class LineSink:
         self.painted = 0
         # The line the input adapter echoed last, until a prompt is printed.
         self.typed: str | None = None
+        # A shell line's output streamed before its record commits (DE44zl):
+        # the record then prints only its status lines.
+        self.streamed_shell = False
 
     def set_live(self, live: bool) -> None:
         del live  # no working row: answers print when they commit
@@ -184,14 +188,20 @@ class LineSink:
                 self._lines.add_error(line)
 
     def display(self, display: CompletedDisplay) -> None:
-        """A recorded ``bashExecution`` (an RPC ``bash``): its command and
-        output rows."""
+        """A recorded ``bashExecution`` (an RPC ``bash``, a ``!!`` line) or
+        ``!`` line (DE44zl): its command and output rows; only its status
+        lines when this lifetime streamed its output."""
         self.painted += 1
         if self.quiet:
             return
         data = None if display.data is None else display.data.thaw()
         record = bash_execution_record(display.kind, data)
         if record is None:
+            return
+        if self.streamed_shell:
+            self.streamed_shell = False
+            for row in shell_status_lines(record):
+                self._lines.add_notice(row)
             return
         self._lines.add_notice(f"$ {record.command}")
         for row in shell_result_lines(record, expanded=False):
