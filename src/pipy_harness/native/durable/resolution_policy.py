@@ -171,7 +171,7 @@ def _registration(
         or current["workspace"] != str(snapshot.request.cwd)
         # A round's presented description runs the same tool (DE44zj); the
         # tool task's own check decides whether it may (``presentable``).
-        or not declares_alike(offered, decode_canonical(registration["advertised"]))
+        or not declares_alike(offered, registration)
     ):
         _refuse()
     previous = checkpoint(task["state"]["checkpoint"]).get("intent")

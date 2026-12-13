@@ -590,6 +590,9 @@ def support_tree(workspace: Path, registrations: Mapping[str, _Registration]) ->
                 "descriptor": value.descriptor.thaw(),
                 "advertised": encode_canonical(value.port.definition),
                 "supported": value.supported,
+                # Only when set, so a catalog without per-round presenters
+                # is the one stored before (DE44zj).
+                **({"presented": True} if value.presentable else {}),
             }
             for name, value in registrations.items()
         },

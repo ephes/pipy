@@ -13,7 +13,14 @@ from .codec import OwnedJson
 from .generation_tasks import is_nested, tool_row
 from .records import safe_integer
 from .tool_progress_values import initial_progress, progress
-from .tool_values import checkpoint, declares_alike, match_result, receipt, refuse
+from .tool_values import (
+    checkpoint,
+    declares_alike,
+    match_result,
+    oversized,
+    receipt,
+    refuse,
+)
 
 Tree = dict[str, Any]
 
@@ -91,7 +98,12 @@ def classify(
         or final["workspace"] != str(snapshot.request.cwd)
         or current["family"] != "model_tool"
         or current["workspace"] != final["workspace"]
-        or final["definition"]["schema_mode"] != offered.schema_mode
+        # An oversized presented description is declared as a foreign copy;
+        # the intent keeps the registered mode (DE44zb, DE44zj).
+        or (
+            final["definition"]["schema_mode"] != offered.schema_mode
+            and not oversized(offered)
+        )
         or OwnedJson(final["definition"]["schema"])
         != OwnedJson(
             _schema_lists(decode_canonical(encode_canonical(offered.input_schema)))
@@ -114,7 +126,7 @@ def classify(
         and registration["supported"]
         and current["workspace"] == final["workspace"]
         and OwnedJson(registration["descriptor"]) == OwnedJson(final["definition"])
-        and declares_alike(offered, decode_canonical(registration["advertised"]))
+        and declares_alike(offered, registration)
         and final["definition"]["replay"] == "safe"
     )
     return Recovery("replay" if replay else "interrupted", None, retained, restarts)

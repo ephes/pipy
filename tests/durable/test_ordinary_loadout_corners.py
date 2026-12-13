@@ -52,8 +52,8 @@ from pipy_harness import headless_durable, sdk
 
 # ``present`` presents the loadout from the declared tools it is shown:
 # before ``late`` is loaded it hides ``greet``; once ``tool_search`` loaded
-# ``late`` it shows ``greet`` again, hides ``bash`` and redescribes
-# ``late``. Its own description names the declared tools.
+# ``late`` it shows ``greet`` again, hides ``bash`` and redescribes ``late``
+# and the built-in ``read``. Its own description names the declared tools.
 LOADING = (
     "from pathlib import Path\n"
     "from pipy_harness.extensions import ToolLoadoutChanges\n"
@@ -64,6 +64,7 @@ LOADING = (
     "    descriptions = {'present': 'Saw ' + ','.join(names)}\n"
     "    if loaded:\n"
     "        descriptions['late'] = 'Late, presented'\n"
+    "        descriptions['read'] = 'Read, after the load'\n"
     "    hidden = {'bash'} if loaded else {'greet'}\n"
     "    return ToolLoadoutChanges(descriptions=descriptions,\n"
     "        hidden_declarations=frozenset(hidden))\n"
@@ -84,12 +85,15 @@ root = loadout_tests.root
 coded = loadout_tests.coded
 services = loadout_tests.services
 
-# Search and load ``late``, call it, then call ``greet`` (shown again).
+# Search and load ``late``, call it, call the redescribed built-in ``read``,
+# then call ``greet`` (shown again).
 LOAD_ROUNDS: tuple[tuple[str, dict[str, object]], ...] = (
     ("tool_search", {"query": "overdue chores"}),
     ("late", {}),
+    ("read", {"path": "note.txt"}),
     ("greet", {"x": 3}),
 )
+NOTE = "a note only read can see"
 SEARCH = ("--no-mcp",)
 # The built-in tools and ``tool_search``, for the ordinary SDK and print.
 DEFAULT_TOOLS = ["read", "bash", "edit", "write", "find", "grep", "ls", "tool_search"]
@@ -99,6 +103,7 @@ def searching(root: Path) -> None:
     """``present`` and ``late`` installed, ``tool_search`` declared by
     ``defaultTools``."""
     _module(root, "presenter", LOADING)
+    (root / "work" / "note.txt").write_text(NOTE)
     (root / "PIPY_CONFIG_HOME" / "settings.json").write_text(
         json.dumps({"defaultTools": DEFAULT_TOOLS})
     )
@@ -202,10 +207,15 @@ def test_a_presenter_beside_tool_search_presents_each_round_as_the_ordinary_sess
     code, streams = run(monkeypatch, root, "-p", *flags, *SEARCH, "hello")
     assert (code, streams.stdout) == (0, "done\n"), streams.stderr
     seen = described(root)
-    assert seen == expected and len(seen) == 4
+    assert seen == expected and len(seen) == 5
     first, second = seen[:2]
     assert "greet" not in first and "late" not in first and "bash" in first
     assert second["late"] == "Late, presented" and "bash" not in second
+    # The built-in ``read`` redescribed after the load still runs (review
+    # round 1: the product catalog kept its start declaration).
+    assert second["read"] == "Read, after the load"
+    sent = [m for m in bodies(root)[3]["messages"] if m["role"] == "tool"]
+    assert NOTE in json.dumps(sent)
     assert "greet" in second and second["present"].startswith("Saw ")
     assert "late" in second["present"]
     assert late_runs(root) == 2 and greeted(root) == [{"x": 3}, {"x": 3}]
@@ -292,13 +302,14 @@ def test_a_kill_after_the_loaded_tool_recovers_once(root, monkeypatch):
 # -- (2) beside durable code mode ------------------------------------------------------
 
 
-# ``present`` redescribes ``read`` and itself and hides ``greet``.
+# ``present`` redescribes ``read`` and itself from the declared tools (so
+# both change once ``codemode`` is merged) and hides ``greet``.
 CODED = (
     "from pipy_harness.extensions import ToolLoadoutChanges\n"
     "def present(loadout):\n"
     "    names = ','.join(t.name for t in loadout.declared_tools)\n"
     "    return ToolLoadoutChanges(\n"
-    "        descriptions={'read': 'Read, presented', 'present': 'Saw ' + names},\n"
+    "        descriptions={'read': 'Read with ' + names, 'present': 'Saw ' + names},\n"
     "        hidden_declarations=frozenset({'greet'}))\n"
     "def activate(api):\n"
     "    api.register_tool(ExtensionTool(name='present', description='Present',\n"
@@ -347,7 +358,7 @@ def test_a_presenter_beside_code_mode_presents_as_the_ordinary_sdk(
     want = advertised(ordinary.requests[0])
     got = advertised(seen[0])
     assert sorted(got) == sorted(want) and "greet" not in got and "codemode" in got
-    assert got["read"] == want["read"] == "Read, presented"
+    assert got["read"] == want["read"] and "codemode" in got["read"]
     assert got["present"] == want["present"] and "codemode" in got["present"]
     for name in set(got) - {"codemode"}:
         assert got[name] == without_script_lines(want[name])
@@ -369,8 +380,10 @@ def test_print_binds_a_presenter_beside_code_mode(coded, monkeypatch, services, 
     code, streams = run(monkeypatch, coded, "-p", *flags, *selection, "hi")
     assert code == 0, streams.stderr
     first = described(coded)[0]
+    # ``read``'s merged description names ``codemode`` (review round 1: the
+    # product catalog kept the unmerged one and ``read`` disappeared).
     assert sorted(first) == ["codemode", "present", "read"]
-    assert first["read"] == "Read, presented"
+    assert first["read"].startswith("Read with ") and "codemode" in first["read"]
     assert script_output(coded) == {"r": "greeted"}
     assert greeted(coded) == [{"x": 7}]
     if flags:
@@ -552,3 +565,141 @@ def test_a_callers_reaching_tool_still_refuses(root, monkeypatch):
         )
     assert refused.value.capability == "reaching_tools"
     assert wire.calls == [] and session_files(root) == []
+
+
+# -- review round 1 --------------------------------------------------------------------
+
+
+class _Plain:
+    """A tool port that is only declared (never invoked here)."""
+
+    def __init__(self, definition) -> None:
+        self.definition = definition
+
+    def invoke(self, request, context):  # pragma: no cover - never called
+        raise AssertionError("not invoked")
+
+
+def test_a_round_runs_only_the_presenters_the_run_offers(tmp_path):
+    """A presenter the run's catalog does not offer (a recovered run's
+    older catalog beside a newly installed presenter) never presents the
+    round: ``read`` stays declared (it was hidden)."""
+    from pipy_harness.native.tool_capabilities import (
+        NativeToolCapabilities,
+        ToolFilterOptions,
+    )
+    from pipy_harness.native.tools.base import ToolDefinition
+    from pipy_harness.native.tools.loadout import ToolLoadoutChanges
+    from pipy_harness.ordinary_loadout import RoundPresentation
+
+    ran: list[int] = []
+
+    def hide(_loadout):
+        ran.append(1)
+        return ToolLoadoutChanges(hidden_declarations=frozenset({"read"}))
+
+    ports = {
+        "read": _Plain(ToolDefinition("read", "Read", {"type": "object"})),
+        "present": _Plain(
+            ToolDefinition("present", "P", {"type": "object"}, prepare_loadout=hide)
+        ),
+    }
+    capabilities = NativeToolCapabilities(
+        ports,
+        {},
+        workspace_root=tmp_path,
+        filter_options=ToolFilterOptions.empty(),
+        cancel_join_timeout_seconds=1.0,
+    )
+    rounds = RoundPresentation(capabilities, capabilities.state, ())
+    assert rounds(("read", "present"))[1] == {"read"} and ran == [1]
+    descriptions, hidden = rounds(("read",))
+    assert hidden == frozenset() and set(descriptions) == {"read"}
+    assert ran == [1]
+
+
+OVERSIZED_PROGRAM = r"""
+import os,signal
+from pathlib import Path
+sys.path.insert(0,sys.argv[2])
+root=Path(sys.argv[1])
+for name in ('HOME','PIPY_AUTH_DIR','PIPY_CONFIG_HOME','XDG_STATE_HOME'):
+    os.environ[name]=str(root/name)
+os.environ['PIPY_NATIVE_WRITER_LOCK_DIR']=str(root/'locks')
+os.environ['PIPY_DURABLE_DEFAULT']='1'
+from contextlib import redirect_stdout
+from generation_support import SPEC
+from test_ordinary_loadout import Rounds
+from pipy_harness import cli,headless_durable,sdk
+from pipy_harness.native.durable import sqlite
+wire=Rounds(root,(('tool_search',{'query':'overdue chores'}),('read',{'path':'note.txt'})))
+profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
+headless_durable.headless_profile=lambda *a,**k:profile
+def committed(db):
+    rows=[sqlite._decode(r[0]) for r in db.execute('SELECT record FROM tasks')]
+    tools=[r for r in rows if r['kind']=='pi.tool']
+    if any(r['state']['status']=='terminal' for r in tools) and any(
+            r['state']['status']!='terminal' and '"intent"' in json.dumps(r['state'])
+            for r in tools):
+        os.kill(os.getpid(),signal.SIGKILL)
+sqlite._after_commit=committed
+with (root/'killed-print-output.txt').open('w') as output,redirect_stdout(output):
+    cli.main(['-p','--cwd',str(root/'work'),'--no-mcp','input'])
+raise AssertionError('required kill barrier absent')
+"""
+
+
+def test_a_kill_inside_an_oversized_presented_strict_tool_recovers(root, monkeypatch):
+    """Presented per round, the built-in ``read`` (strict) redescribed past
+    the cap after a load is declared as a foreign copy while its intent
+    keeps ``strict``: killed after the intent, before a receipt, JSON
+    recovers the call (review round 1: the receiptless recovery refused
+    the pair)."""
+    searching(root)
+    (root / "PIPY_CONFIG_HOME" / "extensions" / "presenter.py").write_text(
+        (root / "PIPY_CONFIG_HOME" / "extensions" / "presenter.py")
+        .read_text()
+        .replace("'Read, after the load'", "'R' * 5000")
+    )
+    with Child(OVERSIZED_PROGRAM, str(root), SUPPORT, home=root) as child:
+        assert child.wait() == -signal.SIGKILL
+        child.wait_stdout_eof()
+    (store,) = stores(root)
+    assert len(bodies(root)) == 2 and described(root)[1]["read"] == "R" * 5000
+    monkeypatch.setenv(ENV, "1")
+    use_rounds(root, monkeypatch, ())
+    code, streams = run(monkeypatch, root, "--mode", "json", "-c", "--no-mcp", "after")
+    assert code == 0, streams.stderr
+    # ``read`` is not replay-safe: its uncertain call ends interrupted.
+    sent = [m for m in bodies(root)[2]["messages"] if m["role"] == "tool"]
+    assert len(sent) == 2 and "interrupted" in sent[1]["content"]
+    assert stores(root) == [store]
+
+
+def test_only_a_presented_row_admits_another_description():
+    """A support row bound ``presented`` admits a round's description; any
+    other row keeps the exact declaration (review round 1: a static
+    description drift was admitted), and ``presented`` is only ``true``."""
+    from pipy_harness.native.durable.canonical_codec import encode_canonical
+    from pipy_harness.native.durable.execution_support import ExecutionSupport
+    from pipy_harness.native.durable.tool_values import declares_alike
+    from pipy_harness.native.tools.base import ToolDefinition
+
+    own = ToolDefinition("t", "Own", {"type": "object"})
+    row = {"descriptor": {}, "advertised": encode_canonical(own), "supported": True}
+    shown = ToolDefinition("t", "Shown this round", {"type": "object"})
+    big = ToolDefinition("t", "B" * 5000, {"type": "object"}, schema_mode="foreign")
+    assert declares_alike(own, row)
+    assert not declares_alike(shown, row) and not declares_alike(big, row)
+    presented = {**row, "presented": True}
+    assert declares_alike(shown, presented) and declares_alike(big, presented)
+    other = ToolDefinition("t", "Own", {"type": "object", "required": []})
+    assert not declares_alike(other, presented)
+
+    def support(value: dict) -> dict:
+        tools = {"t": value}
+        return {"family": "model_tool", "version": 1, "workspace": "/w", "tools": tools}
+
+    ExecutionSupport(support(presented))
+    with pytest.raises(ValueError):
+        ExecutionSupport(support({**row, "presented": False}))

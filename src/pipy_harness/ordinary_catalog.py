@@ -772,7 +772,7 @@ def _bound(
             '--exclude-tools or set codemode.mode to "on"',
             suffix,
         )
-    tools = select.builtins(None)
+    tools = select.builtins(None, host.presented, host.per_round)
     # The ordinary system prompt lists the tools requests declare: not
     # those the loadout hides (DE44zb).
     ports: dict[str, ToolPort] = {
@@ -1015,11 +1015,17 @@ class _Selector:
         self._only = (self._codemode.mode or settings.get_codemode_mode()) == "only"
         return True
 
-    def builtins(self, _kept: frozenset[str] | None) -> dict[str, ToolRegistration]:
+    def builtins(
+        self,
+        _kept: frozenset[str] | None,
+        presented: Mapping[str, str] | None = None,
+        per_round: bool = False,
+    ) -> dict[str, ToolRegistration]:
         """The selected built-in registrations, in the ordinary order, with
         the descriptions the ordinary loadout gives them (DE44zb): the
         product catalog's construction registrations and the registry's
-        agree."""
+        agree. ``presented``: the host's final presentation (DE44zj: merged
+        with code mode's); ``per_round``: each is declared presentable."""
         from pipy_harness.native.durable.tool_adapters import presented_registration
 
         chosen = {}
@@ -1027,15 +1033,20 @@ class _Selector:
             if name not in self.declared:
                 continue
             own = registration.port.definition
-            description = self._descriptions.get(name)
+            description = (self._descriptions if presented is None else presented).get(
+                name
+            )
             if (
-                description is not None and description != own.description
-            ) or own.prepare_loadout is not None:
+                per_round
+                or (description is not None and description != own.description)
+                or own.prepare_loadout is not None
+            ):
                 # A caller's presenter is declared without its
                 # ``prepare_loadout`` (DE44zj), so it runs.
                 registration = presented_registration(
                     registration,
                     own.description if description is None else description,
+                    per_round,
                 )
             chosen[name] = registration
         return chosen

@@ -6240,8 +6240,9 @@ change is within the grant, a schema change is not). Worker decisions:
   `RoundPresentation` (`ordinary_loadout.py`) beside `tool_search` with
   tools to load: per round it runs the ordinary loadout
   (`NativeToolCapabilitySnapshot`, the same presenters, order and cache)
-  over the declared tools and those the run's `tool_search` has loaded
-  (the `pi.agent` document's `modelTools`), as the ordinary loop runs it
+  over the declared tools the run offers and those its `tool_search` has
+  loaded (the `pi.agent` document's `modelTools`; a presenter the run's
+  catalog does not offer never runs), as the ordinary loop runs it
   again when a load changes the declared tools. `prepare_agent` applies it
   to the offered tools (`AgentSource.present`): a hidden tool is left out
   of the request, a changed description declared. The request is saved
@@ -6249,13 +6250,19 @@ change is within the grant, a schema change is not). Worker decisions:
   call's intent, receipt and replay decision stay those of DE24; nothing
   else is stored. A tool the start hides is bound callable by the model
   in this mode (each round's request decides what is offered).
-- *A presented description is the same tool.* The grant
-  (`scheduler_tool_admission._within`), the inspection, the recovery
-  catalog's next seed and the replay decision compare the callable part
-  of a declaration (name, schemas, schema mode, an oversized description's
-  foreign copy) and no longer the description (`tool_values.declares_alike`,
-  `unpresented`); the tool task's own gate allows a differing description
-  only for a registration bound presentable (`_RegistryPort.presentable`).
+- *A presented description is the same tool.* A registration bound
+  presentable (`_RegistryPort.presentable`, every tool of a per-round
+  binding, built-ins in the product catalog included) is recorded in the
+  tool task's support row as `"presented": true` (absent otherwise, so a
+  catalog without per-round presenters is stored as before). For such a
+  row the inspection, the recovery catalog's next seed, the replay
+  decision (`tool_values.declares_alike`) and the tool task's own gate
+  compare the declaration without its description (and accept an
+  oversized description's foreign copy, `tool_values.oversized`, also in
+  the receiptless recovery's mode check); every other row keeps the exact
+  declaration. The grant (`scheduler_tool_admission._within`) compares
+  the callable part (name, schemas, schema mode) for every tool: the
+  description grants nothing.
 - *Code mode: the ordinary merge without the `Codemode:` lines.*
   `codemode_presentation` runs the ordinary loadout with the built-in
   `CodemodeLoadout` beside the presenters (mode `on` or `only`), with its
@@ -6288,6 +6295,22 @@ change is within the grant, a schema change is not). Worker decisions:
      listed there, as before).
   6. The durable SDK still refuses `tool_search=True` (DE44l); (1) is
      tested on print and JSON (one binding serves every ordinary route).
+
+*Review.* Round 1 (GPT-6.2 Sol, high, from the slice's base): 4
+Critical, 1 Warning, all accepted. (1) The product catalog built its
+built-ins from the start presentation, not the final one: a built-in
+redescribed after a load lost the presentable flag and its calls were
+blocked, and beside code mode a built-in whose merged description
+differed left the request; the catalog now takes the host's final
+presentation (`HostAgent.presented`, `per_round`). (2) The inspection and
+the replay decision accepted a description drift for every tool (the
+existing `test_schema_retry_changed_current_declaration_has_no_new_effect_or_nonce[description]`
+failed); the relaxation now needs the support row's `presented`. (3) A
+round ran presenters the run's catalog did not offer; it runs only those
+offered. (4) The receiptless recovery refused a strict tool presented
+past the cap (foreign request copy, strict intent); it accepts that pair.
+The Warning (a stale refusal list in `durable-tools.md`) is fixed.
+Regression tests fail on the round-1 commit.
 
 *DE44h blockers after DE44zj:*
 

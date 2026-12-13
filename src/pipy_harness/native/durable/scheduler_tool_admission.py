@@ -16,7 +16,8 @@ def _within(request: Any, seed: Any) -> bool:
     ordinary loadout presents a round's descriptions (DE44zj), an oversized
     one as a foreign copy of the same schema."""
     from pipy_harness.native.agent.system_messages import tool_declaration
-    from pipy_harness.native.tools.base import ToolDefinition
+
+    from .tool_values import oversized
 
     def callable_part(tool: Any) -> tuple[str, str]:
         declared = tool_declaration(tool)
@@ -32,10 +33,7 @@ def _within(request: Any, seed: Any) -> bool:
         found = granted.get(tool.name)
         if found is None or found[0] != callable_part(tool):
             return False
-        return tool.schema_mode == found[1] or (
-            tool.schema_mode == "foreign"
-            and len(tool.description) > ToolDefinition.DESCRIPTION_MAX_LENGTH
-        )
+        return tool.schema_mode == found[1] or oversized(tool)
 
     return all(
         request.authorizes(tool.name) and grants(tool)

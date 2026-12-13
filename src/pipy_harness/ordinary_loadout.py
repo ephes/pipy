@@ -131,31 +131,32 @@ class RoundPresentation:
     def __call__(self, offered: tuple[str, ...]) -> Presentation:
         """The presentation of a request offering ``offered``: every tool
         the ordinary request of that round declares, by name, and the ones
-        it leaves out."""
+        it leaves out. Only tools the run offers are declared, so a
+        presenter its catalog does not bind (a recovered run's older
+        catalog, say) never runs; a loaded tool is declared as
+        ``tool_search``'s load declares it."""
         from pipy_harness.native.tool_capabilities import (
             NativeToolCapabilitySnapshot,
             _active_names,
         )
 
-        loaded = frozenset(name for name in offered if name in self._loadable)
+        names = frozenset(offered)
+        start = _active_names(self._state)
+        active = (start & names) | (names & self._loadable)
         with self._lock:
-            found = self._found.get(loaded)
+            found = self._found.get(active)
         if found is not None:
             return found
         state: Any = self._state
-        if loaded:
-            state = replace(
-                state,
-                active_tool_names=_active_names(state) | loaded,
-                selection_initialized=True,
-            )
+        if active != start:
+            state = replace(state, active_tool_names=active, selection_initialized=True)
         snapshot = NativeToolCapabilitySnapshot(self._capabilities, state)
         presented: Presentation = (
             {d.name: d.description for d in snapshot.definitions()},
             snapshot.hidden_declarations(),
         )
         with self._lock:
-            return self._found.setdefault(loaded, presented)
+            return self._found.setdefault(active, presented)
 
 
 __all__ = ["Presentation", "RoundPresentation", "codemode_presentation"]

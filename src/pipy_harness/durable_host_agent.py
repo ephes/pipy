@@ -176,6 +176,11 @@ class HostAgent:
     # The declared tools the ordinary loadout hides from requests (DE44zb),
     # which the ordinary system prompt does not list.
     hidden: frozenset[str] = frozenset()
+    # DE44zj: the descriptions the bound tools carry (the final presentation,
+    # merged with code mode's when it is installed) and whether each round
+    # presents them again (the product catalog's built-ins agree).
+    presented: Mapping[str, str] = field(default_factory=dict)
+    per_round: bool = False
     # Whether the agent lists the ordinary ``mcp_servers`` section (DE44zc).
     lists_servers: bool = False
     # DE44zh: the MCP tools the manager publishes now (its ``publish_tools``
@@ -425,6 +430,7 @@ def _bind_tools(
     host.hidden = presented.hidden | (
         presented.scripted if unit is not None else frozenset()
     )
+    host.presented, host.per_round = presented.descriptions, rounds is not None
 
     def present(tools: tuple[DurableTool, ...]) -> tuple[DurableTool, ...]:
         return _present(tools, presented, bound_hidden, rounds is not None)

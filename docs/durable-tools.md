@@ -975,13 +975,15 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   `mcp_servers_change` beside the built-in MCP; every other event runs
   since DE44v, DE44z, DE44zc and DE44ze, see [ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v), [DE44zc](durable-hooks.md#before_agent_start-and-mcp_servers_change-de44zc), [DE44ze](durable-hooks.md#provider-request-and-header-hooks-de44ze)), an extension
   named `pipy.builtin`, `pipy.mcp` or `tool-search` (also without tools),
-  an extension tool that presents other tools beside `tool_search` with
-  tools to load or beside durable code mode (`reaching_tools`: the
-  ordinary loop presents again after a load, and merges the built-in
-  `codemode`'s presentation, which durable code mode does not make;
-  presented since DE44zb otherwise), an unknown extension flag (status
-  2, as the ordinary command), and in the SDK `tool_search=True` and
-  `codemode` (`settings` is bound since DE44m).
+  a tool that presents other tools beside durable code mode and
+  `tool_search` with tools to load together, or that redescribes or hides
+  `codemode` (`reaching_tools`; presented since DE44zb, each round again
+  beside `tool_search` and merged with code mode's presentation since
+  DE44zj), an SDK caller's tool that declares `reaches_tools`
+  (`reaching_tools`), an unknown extension flag (status 2, as the
+  ordinary command), and in the SDK `tool_search=True` (`settings` is
+  bound since DE44m; the SDK's `codemode` option installs durable code
+  mode).
 - **Limits.** Extension commands run since DE44v (`/mcp` and its
   changing forms since DE44za and DE44zh, print and JSON still refuse the
   changing forms; skill and prompt-template commands expand since DE44m);

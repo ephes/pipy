@@ -141,7 +141,7 @@ class RecoveryCatalog:
             if (
                 offered.name in seen
                 or original is None
-                or not declares_alike(offered, decode_canonical(original["advertised"]))
+                or not declares_alike(offered, original)
             ):
                 refuse()
             seen.add(offered.name)

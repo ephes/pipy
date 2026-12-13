@@ -52,6 +52,16 @@ def described(
     return shown
 
 
+def oversized(offered: ToolDefinition) -> bool:
+    """``offered`` is the foreign copy the ordinary loadout declares a
+    description over the strict cap as (``tool_capabilities._redescribed``):
+    its calls are checked in the registered mode (DE44zb)."""
+    return (
+        offered.schema_mode == "foreign"
+        and len(offered.description) > ToolDefinition.DESCRIPTION_MAX_LENGTH
+    )
+
+
 def unpresented(offered: ToolDefinition, own: object) -> ToolDefinition:
     """``offered`` with ``own``'s description when the two may differ only by
     the description the ordinary loadout presents in a round (DE44zj): the
@@ -65,21 +75,19 @@ def unpresented(offered: ToolDefinition, own: object) -> ToolDefinition:
         own.schema_mode,
     ):
         return offered
-    oversized = (
-        offered.schema_mode == "foreign"
-        and len(offered.description) > ToolDefinition.DESCRIPTION_MAX_LENGTH
-    )
-    if offered.schema_mode != own.schema_mode and not oversized:
+    if offered.schema_mode != own.schema_mode and not oversized(offered):
         return offered
     return described(offered, own.description, own.schema_mode)
 
 
-def declares_alike(offered: ToolDefinition, advertised: object) -> bool:
-    """``offered`` declares the tool ``advertised`` was recorded as, a
-    round's presented description aside (DE44zj, :func:`unpresented`)."""
-    return _model_declaration(unpresented(offered, advertised)) == _model_declaration(
-        advertised
-    )
+def declares_alike(offered: ToolDefinition, row: Tree) -> bool:
+    """``offered`` declares the tool a support ``row`` advertises, a round's
+    presented description aside when the row was bound ``presented``
+    (DE44zj, :func:`unpresented`)."""
+    advertised = decode_canonical(row["advertised"])
+    if row.get("presented") is True:
+        offered = unpresented(offered, advertised)
+    return _model_declaration(offered) == _model_declaration(advertised)
 
 
 def declaration(value: object) -> Tree:
