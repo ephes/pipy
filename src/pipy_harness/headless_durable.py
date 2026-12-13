@@ -441,7 +441,12 @@ def _open(
         text = start.expander(
             _NEXT,
             _stderr_line,
-            mcp=lambda line: catalog.run_mcp(line, lambda _kind, _text: None),
+            # A form that changes a server would run before the store
+            # opened and validates, with no run boundary after it in this
+            # process: refused (DE44za review round 1, DE44zh limit).
+            mcp=lambda line: catalog.run_mcp(
+                line, lambda _kind, _text: None, changes=False
+            ),
         )(prompt)
     except BaseException:
         catalog.close()

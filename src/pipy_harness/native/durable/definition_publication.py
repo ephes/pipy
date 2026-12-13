@@ -10,6 +10,7 @@ from .task_graph import blocked_changed
 from .task_values import identity
 
 if TYPE_CHECKING:
+    from .generation_agent import AgentSource
     from .scheduler import TaskScheduler
     from .tasks import Task
 
@@ -163,3 +164,39 @@ def rebind_builtins(
             del previous, candidate, entries
 
     scheduler._session._on_line_sync("rebind_builtins", change)
+
+
+def replace_agent(scheduler: TaskScheduler, agent: AgentSource | None) -> None:
+    """Replace the agent source of an opened scheduler that runs nothing
+    (DE44zh: an ordinary route rebound its catalog within its lifetime, so
+    the next run plans its tools from ``agent``, as an open with that
+    catalog would). The extension definitions follow the new registry (none
+    without an agent); the built-ins stay, for ``rebind_builtins``. Called on
+    the Session line."""
+    from .definition_generation import RESERVED
+    from .run_slots import lanes
+    from .scheduler_registry import check_agent, subscribe, sync_registry, unsubscribe
+
+    def change() -> None:
+        with scheduler._guard:
+            failure = scheduler._owner._failure
+            closed = scheduler._owner._line_sealed or scheduler._host_done
+            opened = scheduler._opened
+            busy = bool(lanes(scheduler)) or scheduler._draining
+            previous = scheduler._definition_generation
+        _ready(failure, closed, opened)
+        if busy:
+            raise RuntimeError("Task scheduler is busy")
+        builtins = [b for k, b in previous.bindings.items() if k in RESERVED]
+        check_agent(agent, DefinitionGeneration(builtins))
+        unsubscribe(scheduler)
+        with scheduler._guard:
+            scheduler._agent = agent
+            scheduler._synced = None
+            scheduler._definition_generation = DefinitionGeneration(builtins)
+            scheduler._refused_rounds.clear()
+        del previous, builtins
+        subscribe(scheduler)
+        sync_registry(scheduler)
+
+    scheduler._session._on_line_sync("replace_agent", change)

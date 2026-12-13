@@ -295,24 +295,6 @@ def test_extension_commands_run_in_print_and_json(root, monkeypatch, flags):
         assert store in stores(root) and len(wire.calls) == 1
 
 
-def test_a_command_hooks_do_not_run_still_refuses(root, monkeypatch):
-    """``/mcp`` is no activated extension's command; print and the line
-    mode run it since DE44za (``test_ordinary_extension_parts``), the
-    editor's initial ``/mcp`` (the ordinary manager view) still refuses
-    before any file."""
-    from pipy_harness import durable_tui, tui_durable
-
-    monkeypatch.setenv(ENV, "1")
-    monkeypatch.setattr(tui_durable, "_terminal", lambda: True)
-    monkeypatch.setattr(
-        durable_tui, "run_terminal", lambda *_a, **_k: pytest.fail("editor")
-    )
-    wire = use_wire(root, monkeypatch, calls=())
-    code, streams = run(monkeypatch, root, "/mcp reconnect srv")
-    assert code == 2 and "commands is not supported" in streams.stderr
-    assert session_files(root) == [] and wire.calls == []
-
-
 def test_the_sdk_runs_commands_and_input_hooks(root, monkeypatch):
     _watch(root)
     monkeypatch.setenv(ENV, "1")
@@ -444,7 +426,9 @@ def test_the_terminal_runs_typed_commands_and_input_hooks(tmp_path):
                 "T", (), {"add_notice": lambda _s, text: self.notices.append(text)}
             )()
 
-        _MCP = False  # the editor (DE44za: only line mode runs /mcp)
+        def _mcp(self, _text):  # no built-in MCP here
+            return False
+
         _own_line = durable_tui.DurableTerminalSession._own_line
         _command = durable_tui.DurableTerminalSession._command
         command_line = durable_tui.DurableTerminalSession.command_line
@@ -496,7 +480,10 @@ def test_a_resource_of_the_same_name_comes_before_an_extension_command():
             },
         )()
         _transcript = type("T", (), {"add_notice": lambda _s, text: None})()
-        _MCP = False  # the editor (DE44za: only line mode runs /mcp)
+
+        def _mcp(self, _text):  # no built-in MCP here
+            return False
+
         _own_line = durable_tui.DurableTerminalSession._own_line
         _command = durable_tui.DurableTerminalSession._command
         command_line = durable_tui.DurableTerminalSession.command_line

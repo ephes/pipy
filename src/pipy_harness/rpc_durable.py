@@ -361,7 +361,20 @@ def _serve(
     server.observe = catalog.observe()
     server.events = None if start.hooks is None else start.hooks.events
     server.refuse_model = catalog.refuse_agent_start
+    server.mcp = _mcp(catalog)
     return server.run()
+
+
+def _mcp(catalog: OrdinaryCatalog) -> Callable[[str, Any], bool]:
+    """The route's ``/mcp`` (DE44zh, ``DurableRpcServer.mcp``)."""
+
+    def mcp(text: str, ports: Any) -> bool:
+        if ports is None:
+            return catalog.runs_mcp(text)
+        notify, ui = ports
+        return catalog.run_mcp(text, notify, ui=ui)
+
+    return mcp
 
 
 class OrdinaryRpcServer(DurableRpcServer):

@@ -79,6 +79,7 @@ if TYPE_CHECKING:
     from .native.agent.events import AgentEvent
     from .native.settings import SettingsManager
     from .native.tool_renderer_lookup import ToolRendererLookup
+    from .ordinary_catalog import McpUiPorts
     from .ordinary_hooks import OrdinaryHooks
     from .ordinary_session_transition import Operation
     from .product_durable import OrdinaryStart
@@ -221,10 +222,10 @@ class TerminalBinding:
     # What draws the extension and MCP tools' calls (DE44za,
     # ``OrdinaryCatalog.tool_renderers``); ``None``: pipy's own rows.
     renderers: ToolRendererLookup | None = None
-    # ``/mcp`` without a UI (DE44za, ``OrdinaryCatalog.run_mcp`` with its
-    # status and usage forms only): the line mode runs it, the editor (whose
-    # ordinary ``/mcp`` is the manager view) does not.
-    mcp: Callable[[str, Callable[[str, str], None]], bool] | None = None
+    # ``/mcp`` (``OrdinaryCatalog.run_mcp``): the line mode runs it without
+    # a UI (DE44za), the editor with the manager view (DE44zh); a form that
+    # changes a server takes effect at the next run boundary.
+    mcp: Callable[..., bool] | None = None
 
 
 def command_binding(command: DurableCommand) -> TerminalBinding:
@@ -292,8 +293,6 @@ class DurableTerminalSession:
     # Whether a running round is drawn as it runs (the line mode prints a
     # call with its result, DE44w).
     _LIVE_ROUNDS = True
-    # Whether a typed ``/mcp`` runs here (DE44za: only in line mode).
-    _MCP = False
 
     def __init__(
         self,
@@ -877,11 +876,12 @@ class DurableTerminalSession:
         """After the resources (a template or custom command of the name
         comes first, as in the ordinary dispatch): ``/mcp`` in line mode
         (DE44za), then an extension command (DE44v)."""
-        return (self._MCP and self._mcp(text.strip())) or self._extension_command(text)
+        return self._mcp(text.strip()) or self._extension_command(text)
 
     def _mcp(self, text: str) -> bool:
-        """DE44za: ``/mcp`` as the ordinary line mode runs it (no manager
-        view: the status or the usage, as local notices); whether it ran."""
+        """``/mcp`` as the ordinary session runs it on this terminal
+        (DE44za, DE44zh): its notices as local notices, with the UI
+        :meth:`_mcp_ui` gives; whether it ran."""
         from pipy_harness.native.session_tree_commands import sanitize_label_text
 
         run = self._binding.mcp
@@ -893,7 +893,22 @@ class DurableTerminalSession:
                 "\n".join(sanitize_label_text(line) for line in message.splitlines())
             )
 
-        return run(text, notify)
+        return run(text, notify, ui=self._mcp_ui())
+
+    def _mcp_ui(self) -> McpUiPorts | None:
+        """The ordinary editor's ``/mcp`` UI (``repl/wiring._mcp_command``):
+        the manager view (copying as ``/copy`` copies), the terminal's
+        selector and the browser of a sign-in."""
+        from pipy_harness.native.clipboard import copy_to_clipboard
+        from pipy_harness.native.mcp.sign_in import open_browser
+        from pipy_harness.native.repl.mcp_command import terminal_manager_view
+        from pipy_harness.ordinary_catalog import McpUiPorts
+
+        return McpUiPorts(
+            select=self._ui.components.modals.run_extension_select,
+            show_manager=terminal_manager_view(self._ui, copy_to_clipboard),
+            open_url=open_browser,
+        )
 
     def command_line(self, text: str) -> None:
         """A typed ``/`` or ``!`` line the terminal's own commands did not

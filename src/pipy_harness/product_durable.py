@@ -106,7 +106,7 @@ from pipy_harness.native.workspace_context import (
     default_workspace_instruction_loader,
     empty_workspace_instruction_loader,
 )
-from pipy_harness.ordinary_catalog import OrdinaryCatalog
+from pipy_harness.ordinary_catalog import CatalogChange, OrdinaryCatalog
 from pipy_harness.ordinary_session_transition import (
     CLOSE_FAILED,
     Operation,
@@ -972,6 +972,10 @@ class OrdinaryStart:
     workspace: Path
     # The bound ``input`` hooks and extension commands (DE44v).
     hooks: OrdinaryHooks | None = None
+    # DE44zh: makes the source of the catalog bound again after a ``/mcp``
+    # form changed a server, with this start's prompt over it, one per
+    # product session (``OrdinaryCatalog.follower``).
+    catalog: Callable[[], Callable[[], CatalogChange | None]] | None = None
 
     def expander(
         self,
@@ -1006,6 +1010,8 @@ class OrdinaryStart:
             options["next_turn"] = self.hooks.messages
             if self.hooks.runs_before_run():
                 options["before_run"] = self.hooks.before_run
+        if self.catalog is not None:
+            options["catalog"] = self.catalog()
         return options
 
     def apply(self, configure: Callable[..., object]) -> None:
@@ -1037,25 +1043,31 @@ def ordinary_start(
             "bind the profile to the route's catalog first",
         )
     catalog.refuse_agent_start(profile)
-    prompt = ordinary_system_prompt(
-        workspace,
-        profile,
-        load_context_files,
-        tools=catalog.tools,
-        declared=catalog.declared,
-        settings=settings,
-        system_prompt_source=system_prompt_source,
-        append_sources=append_sources,
-        no_skills=no_skills,
-        resources=resources,
-    )
+
+    def compose() -> str:
+        # Over the catalog as it is bound now (DE44zh: also after a
+        # rebinding within the lifetime).
+        return ordinary_system_prompt(
+            workspace,
+            profile,
+            load_context_files,
+            tools=catalog.tools,
+            declared=catalog.declared,
+            settings=settings,
+            system_prompt_source=system_prompt_source,
+            append_sources=append_sources,
+            no_skills=no_skills,
+            resources=resources,
+        )
+
     return OrdinaryStart(
-        prompt,
+        compose(),
         tool_budget,
         ordinary_resources(workspace, settings, resources),
         catalog.command_names(),
         workspace,
         catalog.hooks,
+        catalog.follower(compose),
     )
 
 
@@ -1116,12 +1128,12 @@ def create_ephemeral(
     hooked = {
         name: value
         for name, value in start.options().items()
-        if name in ("before_run", "next_turn")
+        if name in ("before_run", "next_turn", "catalog")
     }
     if hooked:
         # The session was created with the start's prompt; only the
-        # ``before_agent_start`` hooks (DE44zc) and the next-turn messages
-        # (DE44zf) bind.
+        # ``before_agent_start`` hooks (DE44zc), the next-turn messages
+        # (DE44zf) and the catalog's rebinding (DE44zh) bind.
         try:
             sync.configure(**hooked)
         except BaseException:
@@ -1137,7 +1149,11 @@ def create_ephemeral(
         diagnostic_sink,
         tools=catalog.tools,
         catalog=catalog,
-        expand=start.expander(_CREATE, _diagnostic(diagnostic_sink)),
+        expand=start.expander(
+            _CREATE,
+            _diagnostic(diagnostic_sink),
+            mcp=_sdk_mcp(catalog, diagnostic_sink),
+        ),
         start=start,
     )
 
@@ -1163,6 +1179,23 @@ def _diagnostic(
     sink: Callable[[str], None] | None,
 ) -> Callable[[str], None] | None:
     return None if sink is None else (lambda line: sink(f"{line}\n"))
+
+
+def _sdk_mcp(
+    catalog: OrdinaryCatalog, sink: Callable[[str], None] | None
+) -> Callable[[str], bool]:
+    """``/mcp`` in an SDK prompt (DE44zh), as the ordinary embedded
+    session runs it: no UI (nothing to choose from, no browser), its notices
+    as the session's diagnostics; a form that changes a server takes effect
+    at the next run boundary."""
+    from pipy_harness.native.session_tree_commands import sanitize_label_text
+
+    def notify(_kind: str, message: str) -> None:
+        if sink is not None:
+            text = "\n".join(sanitize_label_text(s) for s in message.splitlines())
+            sink(f"{text}\n")
+
+    return lambda line: catalog.run_mcp(line, notify)
 
 
 def open_store(
@@ -1267,7 +1300,10 @@ def open_store(
         diagnostic_sink,
         tools=catalog.tools,
         catalog=catalog,
-        expand=expand or composed.expander(_OPEN, _diagnostic(diagnostic_sink)),
+        expand=expand
+        or composed.expander(
+            _OPEN, _diagnostic(diagnostic_sink), mcp=_sdk_mcp(catalog, diagnostic_sink)
+        ),
         start=composed,
     )
 

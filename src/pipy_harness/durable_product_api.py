@@ -655,6 +655,8 @@ class DurableProductSession:
         self._before_run: Callable[[str, bool], str | None] | None = None
         # The ordinary route's next-turn custom messages (DE44zf).
         self._next_turn: NextTurnSource | None = None
+        # The ordinary route's catalog rebound within its lifetime (DE44zh).
+        self._catalog_source: Callable[[], Any] | None = None
 
     def _check(self, method: str, *, closing: bool = False) -> None:
         if asyncio.get_running_loop() is not self._loop:
@@ -1007,6 +1009,10 @@ class DurableProductSession:
             and draft.when_idle != "reject"
             and not (busy_only or explicit)
         )
+        if pause and not (busy_only or explicit):
+            # An idle input or continue: the run it starts takes a catalog
+            # the route bound again (DE44zh).
+            await self._take_catalog()
         if starts:
             # Before the refusal mapping: a hook's refusal names its event.
             system = await self._before_run_system(draft)
@@ -1693,7 +1699,10 @@ class DurableProductSession:
     ) -> DurableRunResult:
         if self._scheduler is not None:
             await self._scheduler.apause()
-            await self._refresh_catalog()
+        # A run started at the boundary after the last one (queued items)
+        # takes a catalog the route bound again (DE44zh).
+        await self._take_catalog()
+        await self._refresh_catalog()
         if boundary and selection is None and await self._read(self._deferred_boundary):
             await self._commit_deferred_boundary()
         value, root = await self._read(lambda: self._selected(selection))
@@ -2854,10 +2863,16 @@ class DurableProductSession:
         tool_budget: int | None = None,
         before_run: Callable[[str, bool], str | None] | None = None,
         next_turn: NextTurnSource | None = None,
+        catalog: Callable[[], Any] | None = None,
         **unsupported: object,
     ) -> None:
         """Store configuration in one commit (DE43c5; Pi
         ``Conversation.configure``).
+
+        ``catalog`` is not stored either: on the ordinary binding (DE44zh)
+        what the session asks at each idle run boundary for the catalog its
+        route bound again within the lifetime (``CatalogChange``, ``None``:
+        unchanged); that boundary takes it as an open with it would.
 
         ``before_run`` is not stored: the ordinary route's
         ``before_agent_start`` hooks (DE44zc), given the template's system
@@ -2890,7 +2905,7 @@ class DurableProductSession:
             type(profile) is not DurableProviderProfile or profile._unbound
         ):
             raise DurableProductError("invalid_request")
-        if self._bind_route(before_run, next_turn):
+        if self._bind_route(before_run, next_turn, catalog):
             if (
                 profile,
                 thinking,
@@ -2954,6 +2969,7 @@ class DurableProductSession:
         self,
         before_run: Callable[[str, bool], str | None] | None,
         next_turn: NextTurnSource | None,
+        catalog: Callable[[], Any] | None = None,
     ) -> bool:
         """Bind what an ordinary route gives and nothing stores; whether
         it gave any."""
@@ -2961,7 +2977,63 @@ class DurableProductSession:
             self._before_run = before_run
         if next_turn is not None:
             self._next_turn = next_turn
-        return before_run is not None or next_turn is not None
+        if catalog is not None:
+            if not callable(catalog):
+                raise DurableProductError("invalid_request")
+            # Only the ordinary routes give one: the ordinary binding,
+            # which rebinds at run boundaries (DE44p), also on Memory.
+            self._catalog_source, self._rebinds = catalog, True
+        return before_run is not None or next_turn is not None or catalog is not None
+
+    async def _take_catalog(self) -> None:
+        """At an idle run boundary, under the control with the scheduler
+        paused (DE44zh): the catalog the ordinary route bound again within
+        its lifetime becomes this session's, as an open with it would make
+        it: the tools and agent (the history agent for a history with
+        ``pi.system`` entries), the start's prompt stored now, the header's
+        catalog rebound by the admission's boundary (DE44p). Not while a
+        task is live: a run keeps the catalog it was bound with."""
+        source = self._catalog_source
+        if source is None or self._scheduler_runs():
+            return
+        if await self._read(self._live_tasks):
+            return
+        change = await asyncio.to_thread(source)
+        if change is None:
+            return
+        from .native.durable.start_configuration import store_start
+
+        tool = _tool_definition(change.tools, self._workspace, change.agent)
+        storage = self._session._owner.storage
+
+        def chosen() -> AgentSource | None:
+            if change.agent is None and change.history_agent is not None:
+                if _system_rows(storage, self._header()):
+                    return cast("AgentSource", change.history_agent)
+            return cast("AgentSource | None", change.agent)
+
+        agent = await self._read(chosen)
+        scheduler = self._scheduler
+        if scheduler is not None and agent is not self._agent:
+            from .native.durable.definition_publication import replace_agent
+
+            await owned_call(lambda: replace_agent(scheduler, agent))
+        self._tool_driver, self._tool = tool, _captured_tool_definition(tool)
+        self._agent, self._agents = agent, (change.agent, change.history_agent)
+
+        async def prompt(tx: AsyncTx) -> bool:
+            value, start = self._header(), (change.system_prompt, None)
+            if _unseeded(value):
+                # Stored with the import's seeding admission (DE44m).
+                self._pend(storage, value, start)
+                return False
+            return await store_start(tx, storage, value, *start)
+
+        # Annotated: an unannotated ``acommit`` of a coroutine infers Never.
+        stored: bool = await self._session.acommit(prompt)
+        del stored
+        # The open scheduler's built-ins follow at the run's refresh.
+        self._catalog_stale = True
 
     def _scheduler_runs(self) -> bool:
         """Whether the open scheduler runs or drains anything (on the line)."""
