@@ -419,6 +419,9 @@ class _Hooks:
     def has_input_hooks(self) -> bool:
         return True
 
+    def intake(self) -> int:
+        return 0
+
     def input(self, text: str) -> str | None:
         self.ran.append(f"input {text}")
         return {"swap": "swapped", "drop": None}.get(text, text)
@@ -506,7 +509,7 @@ def test_a_resource_of_the_same_name_comes_before_an_extension_command():
         command_line = durable_tui.DurableTerminalSession.command_line
         _extension_command = durable_tui.DurableTerminalSession._extension_command
 
-        def prompt(self, text, *, expanded=False, hooked=False):
+        def prompt(self, text, *, expanded=False, hooked=False, mark=None):
             sent.append((text, expanded))
 
         def _view_refused(self):

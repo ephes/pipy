@@ -6003,7 +6003,11 @@ follow-up held before its preparation; review round 1: what an
 `agent_end` hook queued runs after the run (SDK, print, RPC), a typed
 prompt's run retains a `session_start` follow-up ahead of its
 `before_agent_start` steer (SDK, RPC), and the documented next-turn
-timing of a steer's `input` hook. All but the last fail on the base
+timing of a steer's `input` hook; review round 2: a prompt keeps where it
+was taken past a later handled input, a replayed prompt or held input
+retains nothing, line mode runs what a recovered run's `agent_end` hook
+queued, and an entry held while an input is prepared keeps that input
+first. All but the last fail on the base
 commit (`55fcc226`) or the commit before the fix. `test_ordinary_extension_inputs.py` follows the ordinary
 loop where DE44zg followed the inbox (a steer taken while a run is
 admitted waits for its end, an abort leaves the held inputs, a custom
@@ -6061,18 +6065,26 @@ on the commit before it. Worker decisions (DE44zi):
   is retained and goes before every other input, so what the input's own
   hooks, its run's hooks and tools sent stays behind it, as at the
   ordinary agent loop's end. A typed prompt's run retains the same way
-  (`DurableProductSession.submit`, `typed_mark`): from where its `input`
-  hooks began (`begin_typed`), else from its admission, so a
-  `session_start` hook's follow-up goes before a steer its
-  `before_agent_start` hook queued (review round 1).
+  (`DurableProductSession.submit`, `held_mark`): from where the route took
+  the prompt before its `input` hooks (`NextTurnMessages.intake`; the
+  prompt carries it in `OrdinaryInput.mark`, so another input meeting the
+  hooks before the admission does not move it), else from its admission,
+  so a `session_start` hook's follow-up goes before a steer its
+  `before_agent_start` hook queued (review rounds 1 and 2). A known
+  request replays its receipt and retains nothing, a typed one or a held
+  one (review round 2). A taken input that waits for its admission keeps
+  its place ahead of what its hooks queued (`inputs`), and an entry
+  appended meanwhile commits before it without another selection.
 - *The event hooks' inputs.* The ordinary loop drains the outboxes before
   it takes the next input, so what the `session_start`, `agent_end` and
   other event hooks queued runs as soon as the run ended. The route takes
-  the outboxes (`NextTurnMessages.take_outboxes`) whenever it admits the held
-  inputs and when a typed prompt begins, and the SDK projects each run's
-  events once its submission settled, before the next input is taken
-  (DE44zg's SDK projected them after every queued run and left an
-  `agent_end` hook's inputs in the outbox; review round 1).
+  the outboxes (`NextTurnMessages.take_outboxes`) whenever it admits the
+  held inputs and when a typed prompt is taken, and the SDK projects each
+  run's events once its submission settled, before the next input is
+  taken (DE44zg's SDK projected them after every queued run and left an
+  `agent_end` hook's inputs in the outbox; review round 1). The editor and
+  line mode run what a recovered run's event hooks queued after their
+  startup resume (review round 2).
 - *Entries before the inputs taken after them.* The held entries commit
   before each held input, also those a concurrent RPC command appended
   while an entry committed (review round 1: DE44zi's first version read

@@ -352,7 +352,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   run, as in the ordinary session; a typed prompt's run retains one as
   well, and what `session_start` and `agent_end` hooks queued runs once
   the run ended (the SDK runs each run's event hooks before the next
-  input). A custom message whose hooks' text references images is dropped
+  input; the editor and line mode also after resuming an unfinished
+  run). A custom message whose hooks' text references images is dropped
   by name. A next-turn message an extension input's own `input` hook
   queues joins that input's run (the ordinary loop sends it with the
   following input). See `docs/durable-hooks.md#extension-inputs-de44zg`.

@@ -613,6 +613,7 @@ class DurableRpcServer:
                     content,
                     fields.get("streamingBehavior") == "steer",
                     provider_text,
+                    admitted.mark,
                 )
             )
         else:
@@ -943,6 +944,7 @@ class DurableRpcServer:
         message: str | AgentUserMessage,
         steer: bool,
         provider_text: str | None = None,
+        mark: int | None = None,
     ) -> None:
         product, gate = self._product, self._gate
         assert product is not None and gate is not None
@@ -963,6 +965,7 @@ class DurableRpcServer:
                         when_idle="reject" if running else None,
                         when_busy="steer" if steer else "followUp",
                         provider_text=provider_text,
+                        held_mark=mark,
                     )
                 except DurableProductError as error:
                     if not running or error.code != "idle":

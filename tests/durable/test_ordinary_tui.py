@@ -280,7 +280,14 @@ def test_the_terminal_admits_the_provider_text(monkeypatch):
     admitted = OrdinaryInput("t @a", provider_text="t @a\n\nexcerpt")
     assert asyncio.run(session._turn(admitted)) is ran
     assert calls == [
-        ("t @a", {"when_busy": "reject", "provider_text": "t @a\n\nexcerpt"})
+        (
+            "t @a",
+            {
+                "when_busy": "reject",
+                "provider_text": "t @a\n\nexcerpt",
+                "held_mark": None,
+            },
+        )
     ]
 
 

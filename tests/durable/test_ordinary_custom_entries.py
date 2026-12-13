@@ -391,3 +391,44 @@ def test_an_entry_held_during_an_entry_commit_goes_before_the_inputs(
         ({"n": "2"}, 0),
     ]
     assert [m.decode().content.value for m in completed.messages][0] == "late"
+
+
+def test_an_entry_held_while_an_input_is_prepared_keeps_that_input_first(
+    entries, monkeypatch
+):
+    """An entry appended while a taken follow-up meets its hooks commits
+    first; the follow-up stays taken, so the steer its ``input`` hook
+    queued does not overtake it (review round 2)."""
+    from test_ordinary_extension_catalog import profile
+    from test_ordinary_extension_inputs import _custom
+    from tool_support import CountedWire
+
+    from pipy_harness.native.durable.custom_messages import CustomEntryRecord
+
+    monkeypatch.setenv(ENV, "1")
+    wire = CountedWire(entries, ())
+    with sdk.create_product_session(
+        workspace=entries / "work", provider=profile(entries, wire)
+    ) as session:
+        sync = session._sync
+        product = sync._product
+        held = product._next_turn
+        held._runtime.custom_outbox.append(_custom("steer f", deliverAs="followUp"))
+        prepared = held.prepared
+        once: list[int] = []
+
+        def beside(item):
+            ready = prepared(item)
+            if not once:
+                once.append(1)
+                held.hold_entry(CustomEntryRecord("mark", {"n": "3"}))
+            return ready
+
+        monkeypatch.setattr(held, "prepared", beside)
+        (admission,) = sync._call(product.admit_held_inputs)
+        session._settled(admission.submission_id)
+        completed = sync.completed()
+    assert [m.decode().content.value for m in completed.messages][0] == "steer f"
+    assert [(d.data.thaw()["data"], d.after) for d in completed.displays] == [
+        ({"n": "3"}, 0)
+    ]

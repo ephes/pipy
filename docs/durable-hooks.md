@@ -378,18 +378,24 @@ it binds an agent over the built-in extension also with `--no-tools` (the
 request is the same: the agent's section renders the stored system
 prompt, DE44l).
 
-**Recovery.** The observers and gates change nothing that is sent or
-stored, so a recovery has nothing of theirs to keep or rerun: a run
+**Recovery.** The observers and gates write nothing themselves: a run
 recovered after SIGKILL runs its observers in the recovering lifetime,
 and a tool whose result committed before the kill does not run again
-(the store's recovery rules, unchanged). A compaction decline is kept by the compaction task's
+(the store's recovery rules, unchanged). What an observer queues
+(`send_message`, `send_user_message`; DE44zg, DE44zi) is held in memory
+until the route admits it as an input of its own after the run, also
+after a startup resume of an unfinished run; an admission that committed
+is part of the store and runs once, one still held when the process ends
+is dropped with it (the [extension inputs](#extension-inputs-de44zg)'
+recovery rule). A compaction decline is kept by the compaction task's
 commit (a crash before it asks again, Pi durable's rule).
 
 **Differences, documented.**
 
 - In print, JSON and the SDK the route projects a run's committed events
   when the run settles, so `agent_start` to `agent_settled` run then
-  (after the run's tool hooks), where the ordinary loop runs them live.
+  (after the run's tool hooks; each run's before the next input is taken,
+  DE44zi), where the ordinary loop runs them live.
   RPC and the terminal project as facts commit; their observers run on
   the route's event thread, so a slow observer delays the events after it.
 - Restored history fires no observer on reopen, as the ordinary reopen.
@@ -756,7 +762,7 @@ request).
 | --- | --- | --- |
 | the message | waits on the route as an input from where the route takes the outboxes (as DE44zf), in the order the ordinary queue takes it: the retained handoffs, then steers, then follow-ups, then prompts, each in the order sent (the ordinary drain delivers the prompts before the custom messages) | memory, as the ordinary queue's extension inputs |
 | admission | after the code that sent it (a command, a prompt's `input` and `before_agent_start` hooks, also hooks that handled their prompt) and after each run (what the `session_start`, `agent_end` and other event hooks queued is taken then, as the ordinary loop drains the outboxes before it takes the next input), each input as a run of its own once the conversation is idle (DE44zi): the ordinary loop takes every extension steer, follow-up and prompt as an accepted input of its own after the active run ended (`take_next`; its agent loop has no boundary that takes one into a run). Its run runs the `before_agent_start` hooks and takes the next-turn messages waiting, as any run. While a run is admitted or executes, every input waits on the route; none enters the inbox | the admission's commit, one per input |
-| retained handoff | when the run an input starts is admitted, the first steer or follow-up (steers first) held before that input's preparation is retained and goes before every other input, as the ordinary agent loop's end takes one (`take_next_for_agent_loop`) into the retained handoffs before the next drain takes what the run's hooks and tools sent (DE44zi); a typed prompt's run retains the same way, from where its `input` hooks began | memory |
+| retained handoff | when the run an input starts is admitted, the first steer or follow-up (steers first) held before that input's preparation is retained and goes before every other input, as the ordinary agent loop's end takes one (`take_next_for_agent_loop`) into the retained handoffs before the next drain takes what the run's hooks and tools sent (DE44zi); a typed prompt's run retains the same way, from where the route took the prompt (before its `input` hooks; the prompt carries that place), and a replayed request retains nothing | memory |
 | input text | every input, custom messages included, meets the route's `input` hooks and then its `@path` and `@image:` references once, when it is taken for the idle conversation, as the ordinary loop's `CodingAcceptedInputPreparer` treats a taken extension input (DE44zi): the stored message keeps the text sent (the ordinary history keeps the selected content), the hooks' text with its excerpts is its run's provider text (DE44t), a hook may handle it (nothing is sent, what the hook queued runs) | the provider text with the admission |
 | request | a custom message is placed as a `pipy.custom-message` record that is its run's input (`data.input`: `steer`, `followUp`, `prompt`), whose model is the ordinary `convertToLlm` user message; a prompt as `pi.user`; next-turn messages follow a run's starting input, as DE44zf | the store |
 | display | a displayed custom message is shown when the route takes it, as DE44zf shows one (also in the editor, on its notice line) | the record's data |

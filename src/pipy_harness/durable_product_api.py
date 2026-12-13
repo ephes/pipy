@@ -349,7 +349,7 @@ class HeldInputs(NextTurnSource, Protocol):
 
     def retain_before(self, mark: int, item: HeldInput | None = None) -> None: ...
 
-    def typed_mark(self) -> int: ...
+    def intake(self) -> int: ...
 
     def take_outboxes(self) -> None: ...
 
@@ -853,6 +853,7 @@ class DurableProductSession:
         when_idle: str | None = None,
         when_busy: str | None = None,
         provider_text: str | None = None,
+        held_mark: int | None = None,
         **unsupported: object,
     ) -> DurableAdmission:
         """Admit one input in its own commit (Pi ``Conversation.submit``).
@@ -864,27 +865,35 @@ class DurableProductSession:
         is what every request of the run the input is placed in sends
         instead of its text; it is stored privately with the submission and
         no view shows it. A known request keeps what it was admitted with.
-        On an ordinary route, the run it starts retains the extension steer
-        or follow-up queued first before it (DE44zi, ``retain_before``).
+        On an ordinary route, the run a new input starts retains the
+        extension steer or follow-up held first before ``held_mark`` (where
+        the route took the prompt, ``NextTurnMessages.intake``; else now),
+        DE44zi ``retain_before``; a known request retains nothing.
         """
         _options(unsupported)
         self._check("durable_submit")
         self._mutation_gate()
         _input_policy(when_idle, when_busy)
+        key = request_key(request_id)
         held = self._held_inputs()
-        mark = None if held is None else held.typed_mark()
+        if held is not None and key is not None:
+            if await self._lookup("input", key) is not None:
+                held = None
+        mark = held_mark
+        if held is not None and mark is None:
+            mark = held.intake()
         admission = await self._submit(
             InputDraft(
                 "input",
-                request_key(request_id),
+                key,
                 _user_message(content),
                 when_idle=when_idle,
                 when_busy=when_busy,
                 provider_text=provider_text,
             )
         )
-        if mark is not None and admission.generation_task_id is not None:
-            assert held is not None
+        if held is not None and admission.generation_task_id is not None:
+            assert mark is not None
             held.retain_before(mark)
         return admission
 
@@ -2784,16 +2793,20 @@ class DurableProductSession:
             key = request_key(item.key)
             assert key is not None
             # A committed input replays (its caller may have ended before it
-            # was forgotten), whatever the conversation does now.
-            if await self._lookup("input", key) is None and await self._busy_now():
+            # was forgotten), whatever the conversation does now, and its run
+            # retains nothing again.
+            known = await self._lookup("input", key) is not None
+            if not known and await self._busy_now():
                 break
             # Its ``input`` hooks and references meet it once.
             ready = held.prepared(item)
             if ready is None:
                 held.taken_input(item)
                 continue
-            if held.entries():
-                continue
+            # An entry appended meanwhile commits first; the input taken
+            # stays taken (what its hooks queued does not overtake it).
+            if held.entries() and not await self._append_held_entries(held):
+                break
             try:
                 admission = await self._submit(
                     InputDraft(
@@ -2810,7 +2823,7 @@ class DurableProductSession:
                     break
                 held.taken_input(item)
                 raise
-            if admission.generation_task_id is not None:
+            if not known and admission.generation_task_id is not None:
                 held.retain(item)
             held.taken_input(item)
             admitted.append(admission)

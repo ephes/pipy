@@ -201,9 +201,6 @@ class NextTurnMessages:
         # The retained handoffs (``retain``), by request key, in order.
         self._retained: dict[str, int] = {}
         self._retains = 0
-        # The drain number reached when a typed prompt's ``input`` hooks
-        # began (``begin_typed``), for the run it starts (``typed_mark``).
-        self._typed: int | None = None
         # One drain takes the outboxes at a time; a drain that finds one
         # running leaves its messages to it (``take``).
         self._draining = False
@@ -301,17 +298,21 @@ class NextTurnMessages:
     def inputs(self) -> tuple[HeldInput, ...]:
         """The held inputs before the first message still being settled, in
         the order the ordinary queue takes them (DE44zg): the retained
-        handoffs first (DE44zi)."""
+        handoffs first, then one already taken (its preparation began) that
+        waits for its admission (DE44zi)."""
         with self._lock:
             limit = min(self._unsettled, default=self._next)
             waiting = [item for item in self._inputs if item[0] < limit]
             retained = dict(self._retained)
+            taken = set(self._prepared)
 
         def order(item: tuple[int, HeldInput]) -> tuple[int, int, int]:
             number, held = item
             if held.key in retained:
                 return (0, retained[held.key], 0)
-            return (1, _PRIORITY[held.mode], number)
+            if held.key in taken:
+                return (1, 0, number)
+            return (2, _PRIORITY[held.mode], number)
 
         waiting.sort(key=order)
         return tuple(held for _number, held in waiting)
@@ -331,22 +332,12 @@ class NextTurnMessages:
         ``agent_end``) queued, which no other drain point took yet."""
         route_queued(self._runtime, self._notify, "extension event hooks", self)
 
-    def begin_typed(self) -> None:
-        """A typed prompt meets its ``input`` hooks: take the outboxes and
-        mark where its preparation began, so what its hooks queue is not
-        retained by its run (``typed_mark``)."""
-        self.take_outboxes()
-        with self._lock:
-            self._typed = self._next
-
-    def typed_mark(self) -> int:
-        """The drain number reached when the typed prompt about to be
-        admitted began its preparation (``begin_typed``; without its hooks
-        the outboxes are taken now), for ``retain_before``."""
-        with self._lock:
-            mark, self._typed = self._typed, None
-        if mark is not None:
-            return mark
+    def intake(self) -> int:
+        """A typed prompt is taken: take the outboxes, as the ordinary loop
+        does before it takes an input, and return the drain number reached;
+        the prompt carries it, so its run retains only what was held before
+        its preparation began (``retain_before``), not what its ``input``
+        hooks or a later prompt's queue."""
         self.take_outboxes()
         with self._lock:
             return self._next
@@ -461,7 +452,6 @@ class NextTurnMessages:
             self._entries.clear()
             self._prepared.clear()
             self._retained.clear()
-            self._typed = None
             self._unsettled.clear()
             self._epoch += 1
 

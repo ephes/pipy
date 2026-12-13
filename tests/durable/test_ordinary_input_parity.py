@@ -522,3 +522,132 @@ def test_rpc_runs_the_event_hooks_inputs_as_the_ordinary_loop(
         ["hello", "done", first],
         ["hello", "done", first, "done", second],
     ]
+
+
+def test_the_line_mode_runs_what_a_recovered_runs_agent_end_hook_queued(
+    parity, monkeypatch
+):
+    """The startup resume of an unfinished run runs its ``agent_end``
+    hooks; what they queued runs before the reader waits (review round 2:
+    it waited for another line and ended with EOF)."""
+    from test_ordinary_extension_messages import _lines, _no_editor
+
+    (parity / "PIPY_CONFIG_HOME" / "extensions" / "follows.py").unlink()
+    monkeypatch.setenv(ENV, "1")
+    _no_editor(monkeypatch)
+    wire = use_wire(parity, monkeypatch, calls=())
+    code, shown = _lines(monkeypatch, parity, "first\n")
+    assert code == 0, shown
+    (store,) = stores(parity)
+    with sdk.open_durable_sync_session(store, workspace=parity / "work") as session:
+        session.submit("hello")
+    (parity / "PIPY_CONFIG_HOME" / "extensions" / "ends.py").write_text(
+        ENDS, encoding="utf-8"
+    )
+    code, shown = _lines(monkeypatch, parity, "", "-c")
+    assert code == 0, shown
+    assert [[text for _, text in turns(body)] for body in bodies(wire)][1:] == [
+        ["first", "done", "hello"],
+        ["first", "done", "hello", "done", "F end"],
+        ["first", "done", "hello", "done", "F end", "done", "P end"],
+    ]
+
+
+TYPED = r"""
+from pipy_harness.extensions import InputHandled
+SENT = []
+def activate(api):
+    def on_input(event, ctx):
+        if event.text == "first":
+            api.send_message(
+                {"customType": "note", "content": "FH", "display": False},
+                {"deliverAs": "followUp"},
+            )
+        if event.text == "handled":
+            return InputHandled()
+    def on_start(event, ctx):
+        if not SENT:
+            SENT.append(1)
+            api.send_message(
+                {"customType": "note", "content": "SB", "display": False},
+                {"deliverAs": "steer"},
+            )
+    api.on("input", on_input)
+    api.on("before_agent_start", on_start)
+"""
+
+
+def test_a_prompt_carries_where_it_was_taken_past_a_later_input(parity, monkeypatch):
+    """A typed prompt's run retains only what was held before the prompt was
+    taken, also when another input meets the hooks before it is admitted
+    (the editor's prompt waits for the view; review round 2: one shared
+    mark was overwritten, and the run retained its own hook's follow-up
+    ahead of its ``before_agent_start`` steer)."""
+    _only(parity, "typed", TYPED)
+    ordinary = _ordinary(parity, monkeypatch, ("first",))
+    assert _texts(ordinary) == [
+        ["first"],
+        ["first", "done", "SB"],
+        ["first", "done", "SB", "done", "FH"],
+    ]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv(ENV, "1")
+        seen = record_requests(patch)
+        with sdk.create_product_session(
+            workspace=parity / "work", provider=profile(parity, CountedWire(parity, ()))
+        ) as session:
+            first = session._expand("first")
+            assert session._expand("handled") is None
+            session.submit_input(first)
+    assert [_shape(request) for request in seen] == ordinary
+
+
+def test_a_replayed_prompt_retains_nothing(parity, monkeypatch):
+    """A known request replays its receipt (with its run's generation): it
+    starts no run, so nothing held is retained (review round 2)."""
+    from test_ordinary_extension_inputs import _custom
+
+    (parity / "PIPY_CONFIG_HOME" / "extensions" / "follows.py").unlink()
+    monkeypatch.setenv(ENV, "1")
+    with sdk.create_product_session(
+        workspace=parity / "work", provider=profile(parity, CountedWire(parity, ()))
+    ) as session:
+        sync = session._sync
+        held = sync._product._next_turn
+        first = sync.submit("a", request_id="r1")
+        session._settled(first.submission_id)
+        held._runtime.custom_outbox.append(_custom("F", deliverAs="followUp"))
+        again = sync.submit("a", request_id="r1")
+        assert again == first
+        held._runtime.custom_outbox.append(_custom("S", deliverAs="steer"))
+        held.take_outboxes()
+        assert [i.message.content.value for i in held.inputs()] == ["S", "F"]
+
+
+def test_a_replayed_held_input_retains_nothing(parity, monkeypatch):
+    """A held input whose request committed replays; its run is not
+    started again, so the follow-up held before it is not retained ahead
+    of the steer its ``input`` hook queued (review round 2)."""
+    from test_ordinary_extension_inputs import _custom
+
+    (parity / "PIPY_CONFIG_HOME" / "extensions" / "follows.py").unlink()
+    monkeypatch.setenv(ENV, "1")
+    with sdk.create_product_session(
+        workspace=parity / "work", provider=profile(parity, CountedWire(parity, ()))
+    ) as session:
+        sync = session._sync
+        product = sync._product
+        held = product._next_turn
+        held._runtime.custom_outbox.extend(
+            [_custom("steer a", deliverAs="steer"), _custom("F", deliverAs="followUp")]
+        )
+        held.take_outboxes()
+        steer = held.inputs()[0]
+        committed = sync.submit("steer a", request_id=steer.key)
+        session._settled(committed.submission_id)
+        replayed, started = sync._call(product.admit_held_inputs)
+        assert replayed == committed
+        assert [i.message.content.value for i in held.inputs()] == ["F"]
+        session._settled(started.submission_id)
+        texts = [m.decode().content.value for m in sync.completed().messages]
+    assert texts[-2] == "Hooked: a"

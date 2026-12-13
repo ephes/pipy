@@ -489,6 +489,7 @@ class DurableTerminalSession:
             admitted.content,
             when_busy="reject",
             provider_text=admitted.provider_text,
+            held_mark=admitted.mark,
         )
         await product.admit_held_inputs()
         result = await self._resume()
@@ -506,6 +507,11 @@ class DurableTerminalSession:
             result = await self._resume()
         assert result is not None
         return result
+
+    async def _resumed(self) -> DurableRunResult:
+        """The startup resume of an unfinished run, then the runs of what
+        its event hooks (``agent_end``) queued (DE44zi)."""
+        return await self._queued_runs(await self._resume())
 
     async def _held_turn(self) -> DurableRunResult | None:
         """The runs of what an extension command queued (DE44zg), ``None``
@@ -695,7 +701,7 @@ class DurableTerminalSession:
         if live is not None:
             self._live = live
             self._transcript.add_notice("Resuming the unfinished run.")
-            self._run(self._resume, startup=True)
+            self._run(self._resumed, startup=True)
 
     def take_later(self) -> str | None:
         """The next line typed during a run that runs after it (DE44s)."""
@@ -949,6 +955,7 @@ class DurableTerminalSession:
         if found is None and self._command(text):
             return
         hooks = self._binding.hooks
+        mark = None if hooks is None else hooks.intake()
         if found is not None and hooks is not None and hooks.has_input_hooks():
             # A resource line meets the ``input`` hooks first; a line they
             # changed is resolved again (``_dispatch_resource_command``).
@@ -960,7 +967,7 @@ class DurableTerminalSession:
             if hooked != text:
                 found = None if resolve is None else resolve(hooked.strip())
                 if found is None:
-                    self.prompt(hooked, hooked=True)
+                    self.prompt(hooked, hooked=True, mark=mark)
                     return
         if found is None:
             self._transcript.add_notice(
@@ -975,16 +982,26 @@ class DurableTerminalSession:
         if send is not None:
             # A passed-through line is an ordinary turn (its file references
             # are checked); an expansion is sent as it is.
-            self.prompt(send, expanded=expanded, hooked=True)
+            self.prompt(send, expanded=expanded, hooked=True, mark=mark)
 
     def prompt(
-        self, text: str, *, expanded: bool = False, hooked: bool = False
+        self,
+        text: str,
+        *,
+        expanded: bool = False,
+        hooked: bool = False,
+        mark: int | None = None,
     ) -> None:
+        """Send a typed prompt; ``mark``: where the route took it before
+        its ``input`` hooks ran (``NextTurnMessages.intake``, DE44zi), else
+        now."""
         self._view_refused()
         if self.read_only:
             self._transcript.add_notice(self._read_only_reason)
             return
         hooks = self._binding.hooks
+        if hooks is not None and mark is None:
+            mark = hooks.intake()
         if hooks is not None and not hooked:
             # DE44v: a typed prompt meets the ``input`` hooks before it is
             # sent; one that handles it sends nothing.
@@ -997,10 +1014,13 @@ class DurableTerminalSession:
         # A resource's expansion is sent as it is (the ordinary resource
         # turn reads no file reference in it); a typed prompt's references
         # resolve as the ordinary TUI resolves them (DE44t).
-        admitted = (
-            OrdinaryInput(text)
-            if self._resolve is None or expanded
-            else self._resolve(text)
+        admitted = replace(
+            (
+                OrdinaryInput(text)
+                if self._resolve is None or expanded
+                else self._resolve(text)
+            ),
+            mark=mark,
         )
         self._run(lambda: self._turn(admitted))
 
