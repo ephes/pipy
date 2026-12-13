@@ -1173,6 +1173,13 @@ Findings:
   chosen row. The script now closes those writers before the deletion and
   compares the row's path.
 
+Review round 1 (`gpt-6.2-sol` high, Codex, from `63b174a0`): 3 Warnings,
+all accepted and repaired. Each one strengthened the evidence, and none
+reported a product behaviour: the request comparison now covers whole
+messages, the rollback checks the legacy tree's branch, and the backup
+obligation has its restore check. With no behaviour finding there was no
+further round.
+
 Declared differences (not findings): the line-mode renderer shows the
 user's prompt on stderr, as the ordinary REPL does, so the private
 sentinel there is display, not a diagnostic; the rehearsal's
