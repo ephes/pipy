@@ -523,6 +523,12 @@ start without a configured provider starts without a store until `/login`
 and `/model` chose a model; a reopen runs on the stored model. `/reload`,
 `/export` and `!` lines keep their named notice.
 [Models, sign-in and settings](durable-tui.md#models-sign-in-and-settings-de44zk)
+DE44zn: `/export` (HTML and JSONL from the store's messages, a migrated
+store's from its reverse export), `/share` and `/reload` (settings,
+keybindings, resources and models read again, the composed start stored
+for the next run; extensions and MCP servers kept) act as in the ordinary
+editor on the durable terminal and line mode; `/import` refuses by name.
+[Export, share, import and reload](durable-tui.md#export-share-import-and-reload-de44zn)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

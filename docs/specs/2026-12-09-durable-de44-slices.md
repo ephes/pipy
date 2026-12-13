@@ -130,6 +130,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44zi | Request parity of extension steers, follow-ups and prompts with the ordinary session (each a run of its own, prepared as the ordinary loop prepares a taken input, the ordinary retained handoff), compared request by request; a custom message without a routing keeps its named drop (decided); `ctx.append_entry` | zg. Resolves DE44zg limits 2 and 4 (DE44h blocker item 2 after DE44ze and DE44zg, part of item 1); decides DE44zg limit 1 (the drop stays) |
 | DE44zj | `prepare_loadout` beside `tool_search` with tools to load (each round presented again from the tools the run loaded, in the generation prepare, the saved request its record), beside durable code mode (the ordinary merge with the built-in `codemode`, without its `Codemode:` lines) and in an SDK caller's own tool, each with the ordinary meaning or refused by name | zb, zh, DE34d, DE38c1. Resolves DE44zb limits 1–3 (2 and 3 narrowed) and narrows limit 4 (part of DE44h blocker item 1) |
 | DE44zk | The editor's `/model`, `/login`, `/logout`, `/settings` and model and thinking hotkeys on the ordinary durable terminal and line mode, each model or thinking change the durable model switch of RPC `set_model` (stored, effective at the next run); a first start without a configured provider starts without a store, which its first prompt creates once `/login` and `/model` chose a model; a reopen runs on the stored model; `/reload`, `/export` and `!` lines keep their named notice | f, w, zh (`CatalogModels`). Lifts DE44f limit 3 and DE44w difference 3 except `/reload`, `/export` and `!` lines, and the DE44d `provider` refusal of a new interactive session (part of the DE44h hold) |
+| DE44zn | `/export` (the ordinary HTML and JSONL over a native tree built from the store: a born-durable store's committed projection, a migrated store's DE41 reverse export when it proves), `/share` over it, `/reload` (settings, keybindings, resources and models re-read, the composed start stored for the next run; extensions and MCP servers kept, named) on the ordinary durable terminal and line mode; `/import` refused by name | zk, zh, DE41, DE44q (`get_tree`'s records). Lifts DE44zk limit 1 for `/reload` and `/export` and the DE44h blocker item 3 for `/reload`, `/export` and `/share` (`/import`, and the extensions and MCP servers in a reload, kept by name) |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -6893,3 +6894,190 @@ their named notice.* [Models, sign-in and settings](../durable-tui.md#models-sig
    - `/copy`, `/session`, `/hotkeys`, `/changelog`, `/thinking` and
      `/scoped-models`; owner: DE44zm.
    - `/reload`, `/export`, `/import` and `/share`; owner: DE44zn.
+
+**DE44zn — `/export`, `/share`, `/import` and `/reload` on the ordinary
+durable terminal.** The coordinator holds DE44h until the ordinary durable
+terminal (editor and line mode under `PIPY_DURABLE_DEFAULT=1`) has no
+everyday regression against the ordinary terminal; these four built-ins
+still showed `ORDINARY_COMMANDS_UNAVAILABLE` (DE44zk limit 1, the list
+after DE44zj and DE44zk, item 3).
+
+*Status (2026-12-13): implemented; `/import` refuses by name, a reload
+keeps the extensions and MCP servers by name.*
+[Export, share, import and reload](../durable-tui.md#export-share-import-and-reload-de44zn)
+
+- *Decision: a native tree in memory, the ordinary functions.* The
+  commands (`durable_tui_transfer.Transfer`, classified by the ordinary
+  `classify_coding_command`) build a `NativeSessionTree` backed by the
+  store path and never written, and hand it to the ordinary
+  `export_session` and `share_native_session_command`, so the file, its
+  default name (`pipy-session-<store stem>.html`), the redaction, the
+  backing-file refusal and every line are the ordinary ones. Not chosen: a
+  second writer of the HTML payload or the JSONL lines.
+- *Decision: which source.* A born-durable store (also a fork child)
+  exports its committed projection: the records `get_messages` lists
+  (DE44j) in that order, as `get_tree` lists them (DE44q), each a native
+  `message` entry named `durable-<entry ID>` (the DE41 naming), a
+  `ctx.append_entry` record a `custom` entry and a custom message a
+  `custom_message` entry at their place, a child's copied rows first, the
+  session name a final `session_info` entry. A migrated store exports the
+  tree DE41's reverse migration would write (`legacy_export.export_store`,
+  proven; before any write the frozen tree itself): the imported tree with
+  its own records, branches, compaction and labels, then the new writes;
+  it is what the ordinary export of the reversed tree writes, so it is the
+  better source. When that export refuses (a compaction or a host document
+  after the migration, an entry without a native form), the projection is
+  exported with the imported branch first (`imported-<n>`).
+- *Decision: `/import` refuses by name* (`IMPORT_REFUSED`). An imported
+  JSONL is a native session (`import_native_session_jsonl` copies it into
+  the bucket); a durable session takes one only through DE41's stage,
+  validate and activate, whose interrupted states (a copied tree without
+  a store, a staged store without a route) this terminal would have to
+  recover, and the switch to the activated store would need the
+  migration's catalog binding (`durable_migrate._stage`). The line names
+  `PIPY_DURABLE_DEFAULT=0` for an import. Nothing is written.
+- *Decision: `/reload` re-reads what the route composes from files and
+  keeps the catalog.* `tui_durable.reloaded`: `settings.reload()` and its
+  theme, the editor's `KeybindingsManager.reload()` (the durable editor
+  now reads `keybindings.json` at the start as the ordinary editor does;
+  it read none before), the resources a typed line resolves
+  (`ordinary_resources`), the model list and sign-ins
+  (`ProviderCatalogState.refresh`, the ordinary
+  `refresh_provider_after_reload`'s refresh), and the start composed over
+  them for the session's current profile (`start_composer`: the system
+  prompt with the context files and skills, the tool budget), stored with
+  the product's `configure` (one commit, taken by the next run, as DE44m
+  stores a start); the binding takes the new start (a transition stores
+  it) and resolver. The ordinary lines follow
+  (`pipy: reloaded settings, keybindings, and resources.`) and
+  `RELOAD_KEPT`: the extensions and MCP servers stay the ones bound at
+  the start. Not chosen: a new catalog per reload (activating the
+  extensions again, starting the MCP servers again, their lifecycle
+  events and the follower of each product session rebound to it); the
+  ordinary reload does that in a candidate generation swapped under its
+  publication gate, which this slice does not prove equal. A reload typed
+  during a run runs after it (DE44s); before a model it composes nothing
+  and writes nothing (DE44zk). A SIGKILL after a reload reopens with the
+  start composed from the files again (as the ordinary start), and a run
+  admitted after the reload resumes on the stored one.
+- *Differences from the ordinary terminal (recorded, not handled).*
+  1. Durable entries record no wall-clock time (Pi durable neither): every
+     projected record and the header carry the export's time.
+  2. A durable store records no compaction summary entry in its view, no
+     model or thinking-level change entry and no label: the projection
+     exports the messages (the compacted ones included), not those
+     entries; a migrated store's imported tree keeps its own.
+  3. A `bash` record of RPC `bash` has no native form and is left out.
+  4. The session name is the last record (the store keeps the name, not
+     when it was given).
+  5. A migrated store's JSONL export is refused with the DE41 fence's
+     line (`native session was migrated to a durable store and is
+     read-only`: a native file with the migrated identity is not published
+     while the route selects the store), checked on the store before the
+     export; its HTML export and `/share` work.
+  6. A reload keeps the session's model when the reloaded list no longer
+     has it (the ordinary reload rebinds to a fallback); a durable store's
+     model is bound and stored. It does not save the implicit project
+     trust the ordinary reload saves once, and the durable editor's
+     autocomplete and image settings are not refreshed (it does not take
+     them at the start either).
+  7. Besides the session file, `/export` refuses every destination in the
+     store's directory (the directory the writer reaches, by file
+     identity) and an existing file that is the store or one of its SQLite
+     and ownership sidecars (`-wal`, `-shm`, `-journal`, `.lock`,
+     `-wal-shm`), with the ordinary line: a sidecar may not exist yet, and
+     a file system may match its name in spellings a comparison of names
+     cannot know. The ordinary export may write into its session
+     directory; the durable one may not write into the sessions bucket.
+- *Limits (documented, not handled).*
+  1. `/import` (above).
+  2. A reload does not reload extensions and MCP servers (above,
+     `RELOAD_KEPT`); `/mcp reconnect` reconnects a server (DE44zh).
+- *Tests* (`tests/durable/test_ordinary_transfer.py`, 12 of 13 failing
+  before the change; the deferral case documents DE44s): a JSONL export
+  after two prompts on Memory and SQLite (the ordinary JSONL shape, the
+  strict reader, the ordinary export of the same messages equal but for
+  IDs and times); the HTML page under the ordinary name with the system
+  prompt (Memory: the ordinary refusal); nothing yet, a reopened store and
+  the store's own path refused; a migrated store's page equal to the
+  ordinary page of its reversed tree but for the new records' times, its
+  JSONL refused on the store with the DE41 fence's line; a refused reverse export falling back to
+  the projection; `/share` without a token and with one (the export's
+  page, the ordinary file name and lines; Memory refused); `/import`
+  named, nothing written; `/reload` on Memory and SQLite (a changed
+  `AGENTS.md` and a new skill: unknown and the old rules before, the
+  skill and the new rules after, a reopen on them); a reload before a
+  model writing nothing; a reload typed during a run deferred; in a real
+  PTY (line mode) `/reload` after an `AGENTS.md` change, SIGKILL with
+  prompt B's request in flight, `-c` resuming B once and answering C, all
+  three on the new rules. `test_ordinary_configuration` now expects only
+  the `!` line's notice.
+
+- *Review record.* Round 1 (GPT-6.2 Sol, high, against the batch
+  commit): five findings, all accepted and repaired, each with a test that
+  fails without the repair where it is a behaviour. Critical: an export to
+  the store's `-wal` (or another SQLite or ownership sidecar) passed the
+  ordinary backing-file check, which only knows the session file (now
+  refused with the ordinary line before any read); the projection fallback
+  of a migrated store named the conversation number instead of the
+  migrated identity (now `legacy_import`, so its JSONL meets the DE41
+  fence too). Warning: the new module was missing from the fixture
+  manifests' runtime closure (added, rehashed); `/reload` kept the start's
+  theme because the startup helper does not override `PIPY_THEME` (now the
+  ordinary reload's rule: the settings' theme wins, and a settings scope
+  that did not load is named); the page's system prompt was the binding's
+  start, not the store's (now read with the tree: the header's template,
+  or the start pending on an unseeded import).
+  Round 2 (against round 1's recorded baseline): three findings, all
+  accepted and repaired with tests that fail without them. Critical: the
+  sidecar check compared resolved names, so another case of the name (one
+  file on a case-insensitive file system) passed (now compared
+  case-folded and by file identity); a migrated store's JSONL refusal
+  depended on the DE41 fence looking up the file's ID, which the export's
+  redaction can change (now refused on the store before the export, with
+  the fence's line). Warning: the page kept the start that waited for the
+  seed after the import was seeded (now only while unseeded).
+  Round 3: two findings, both accepted. Critical: a sidecar that does not
+  exist yet, named under another Unicode spelling of the store's
+  directory, passed the check and an HTML export could create the
+  store's `-journal` (now, simpler: the destination's directory compared
+  by file identity with the store's and its name normalized and
+  case-folded against the store's names, plus file identity for an
+  existing one; test fails without it). Warning: the release note, the
+  user doc and this test summary still credited the export's guard for
+  the migrated JSONL refusal (reworded).
+  Round 4 (simplified design, against round 3's baseline): one Critical,
+  accepted, a regression of round 3's repair: a destination through a
+  directory the writer would create and `..` back into the store's
+  directory passed both identity checks (now the destination is resolved
+  first, as the writer reaches it; test fails without it).
+  Round 5 (the last): two findings. Critical, accepted: a case-insensitive
+  HFS+ volume ignores characters the name comparison keeps, so an absent
+  sidecar could still be named past it (repaired after the last round
+  with a regression test that fails without it, by the simplest total
+  rule: no destination in the store's directory at all, difference 7).
+  Warning, resolved by the same rule: resolving the whole path followed
+  a final link, which `os.replace` replaces itself (now only the parent
+  is resolved; the name stays).
+
+*DE44h blockers after DE44zN:*
+
+1. No extension part and no tool part is a blocker (the list after DE44zj
+   and DE44zk, item 1).
+2. The editor's `/model`, `/settings`, `/login` and `/logout`, the model
+   and thinking hotkeys and a first start without a configured provider
+   are no longer blockers (DE44zk).
+3. The built-ins the durable terminal and line mode still answer with a
+   notice or a refusal:
+   - `!` and `!!` lines, also a positional one; owner: DE44zl.
+   - `/copy`, `/session`, `/hotkeys`, `/changelog`, `/thinking` and
+     `/scoped-models`; owner: DE44zm.
+   - `/import` refuses by name (DE44zn limit 1): an import under the
+     durable policy is a DE41 migration; the coordinator decides whether
+     it holds the switch (a rare command; `PIPY_DURABLE_DEFAULT=0`
+     imports).
+   - `/reload` keeps the extensions and MCP servers by name (DE44zn
+     limit 2); the coordinator decides whether that holds the switch.
+4. `/export`, `/share` and `/reload` (settings, keybindings, resources,
+   models and the start) are no longer blockers (DE44zn), with the
+   recorded differences 1–7.
