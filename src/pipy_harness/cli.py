@@ -311,7 +311,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--native-provider",
         help=(
             "Native provider for --agent pipy-native (built-in or a custom "
-            "models.json provider). Defaults to the deterministic fake provider."
+            "models.json provider). A legacy session (PIPY_DURABLE_DEFAULT=0) "
+            "defaults to the deterministic fake provider; a durable session, "
+            "the default, needs a catalog provider and model."
         ),
     )
     repl_parser.add_argument(

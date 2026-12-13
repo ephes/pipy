@@ -256,7 +256,7 @@ reopens an existing store durably:
 ```bash
 PIPY_DURABLE_DEFAULT=0 pipy -p --native-provider openai-codex \
   --native-model gpt-6.1-sol 'A legacy session'
-PIPY_DURABLE_DEFAULT=0 pipy -p --session <store-id> --native-provider openai-codex \
+PIPY_DURABLE_DEFAULT=0 pipy -p --session "$STORE_ID" --native-provider openai-codex \
   --native-model gpt-6.1-sol 'Continue the store'
 ```
 

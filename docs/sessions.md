@@ -11,9 +11,15 @@ rest of this page describes that tree where it says JSONL.
 ## Durable sessions by default
 
 Since DE44h a new ordinary session (`pipy`, `pipy -p`, `--mode json`,
-`--mode rpc` and the SDK's `create_product_session`) is a durable session when
-`PIPY_DURABLE_DEFAULT` is not set: a SQLite store in the same workspace bucket a
-JSONL tree would use, or an in-memory session with `--no-session`. The variable
+`--mode rpc`) is a durable session when `PIPY_DURABLE_DEFAULT` is not set: a
+SQLite store in the same workspace bucket a JSONL tree would use, or an
+in-memory session with `--no-session` (no session file; the provider's auth
+store keeps its private request material, `<auth file>.request-material`, as
+for every durable session). The SDK's `create_product_session` creates an
+in-memory durable session, and `open_product_session` opens a store and runs
+an interrupted run at its next `submit`. An interactive durable session writes
+no `pipy-session` workflow record; `--goal`, `--slug` and `--root` refuse
+`workflow_record`. The variable
 is read once per start; `1` means the same, `0` selects the legacy executor for
 new sessions, and any other value refuses before a file is opened.
 
@@ -23,7 +29,7 @@ Start and reopen:
 pipy                                  # new durable session in the editor
 pipy -p "Summarize README.md"         # print mode, new store
 pipy --mode json "List the tests"     # JSON events, new store
-pipy --no-session -p "scratch"        # in memory, nothing on disk
+pipy --no-session -p "scratch"        # in memory, no session file
 pipy -c                               # continue the latest session
 pipy --session 3f2a                   # reopen by ID, prefix or path
 pipy -r                               # pick from both kinds
@@ -35,7 +41,8 @@ pipy -r                               # pick from both kinds
 
 A reopen follows the session's own binding under every value: a store reopens
 durably, a JSONL tree with the legacy executor. A killed or crashed run is
-resumed once by the next writer (`-c`, `--session`, RPC or the SDK); one writer
+resumed once by the next writer (`-c`, `--session` and RPC at the open, the
+SDK at its next `submit`); one writer
 holds a store at a time, a second start refuses `busy`.
 
 Roll back (new sessions only; nothing is converted):
@@ -43,7 +50,7 @@ Roll back (new sessions only; nothing is converted):
 ```bash
 export PIPY_DURABLE_DEFAULT=0
 pipy                                  # new JSONL session, legacy executor
-pipy --session <store-id>             # an existing store still opens durably
+pipy --session "$STORE_ID"            # an existing store still opens durably
 ```
 
 When the latest session of a workspace is a JSONL tree, `pipy -c` under the
@@ -53,10 +60,13 @@ default refuses with a choice (nothing is written): open it deliberately with
 --workspace .` ([migration](durable-legacy-migration.md); `reverse` exports
 the store's writes back), or continue it under `PIPY_DURABLE_DEFAULT=0`.
 
-What a durable session does not do yet is refused by name before anything is
-written (`pipy: <capability> is not supported by a durable ordinary session
-yet; <next action>`, exit code 2); a start's next action also names
-`PIPY_DURABLE_DEFAULT=0`. The ones you may meet:
+What a durable session does not do yet is refused by name before any input
+is admitted, provider called or tool run (`pipy: <capability> is not
+supported by a durable ordinary session yet; <next action>`, exit code 2; a
+start refuses before any session file, while a refusal at an existing
+store's open, such as `json_events`, may keep the open's own recovery
+repairs); a start's next action also names `PIPY_DURABLE_DEFAULT=0`. The
+ones you may meet:
 
 - no configured provider: the fake provider and the stored `/model` default
   are not bound; pass `--native-provider`/`--native-model` or set

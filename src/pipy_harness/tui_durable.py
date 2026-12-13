@@ -73,6 +73,8 @@ if TYPE_CHECKING:
     from pipy_harness.ordinary_catalog import OrdinaryCatalog
 
 _NEXT = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
+# The ordinary parser's ``--slug`` default (``cli.build_parser``).
+_DEFAULT_SLUG = "native-repl"
 FAILURE = "pipy: durable session unavailable: {}\n"
 
 # Selector refusals the ordinary resolver reports itself under ``0``.
@@ -107,6 +109,15 @@ def run_if_durable(
     # the selected session's workspace, before any session write.
     headless_durable._check_input_runtime(args, workspace)
     headless_durable._check_tool_budget(args)
+    _check_workflow_record(args)
+    if getattr(args, "verbose_startup", False):
+        # DE44h: the durable terminal draws its session line, not the
+        # ordinary startup chrome the flag forces.
+        print(
+            "pipy: --verbose has no effect in a durable session (no startup "
+            f"chrome); {_NEXT}",
+            file=sys.stderr,
+        )
     initial = None if args.prompt is None else str(args.prompt)
     # The ordinary rule (``CodingSession._build_terminal_ui``): the editor
     # for ``auto`` on a terminal, else the line-mode REPL.
@@ -123,6 +134,26 @@ def run_if_durable(
         )
     finally:
         catalog.close()
+
+
+def _check_workflow_record(args: Any) -> None:
+    """The ordinary interactive start writes a ``pipy-session`` workflow
+    record that ``--goal``, ``--slug`` and ``--root`` name; a durable
+    session writes none (DE39, DE45d), so given ones refuse by name before
+    any write instead of being dropped (DE44h)."""
+    given = [
+        flag
+        for flag, value in (("--goal", args.goal), ("--root", args.root))
+        if value is not None
+    ]
+    if getattr(args, "slug", _DEFAULT_SLUG) != _DEFAULT_SLUG:
+        given.append("--slug")
+    if given:
+        raise _refuse(
+            "workflow_record",
+            f"omit {', '.join(given)} (a durable session writes no "
+            "pipy-session workflow record)",
+        )
 
 
 def _refuse_initial(

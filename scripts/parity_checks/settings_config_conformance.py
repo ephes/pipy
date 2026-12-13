@@ -714,6 +714,10 @@ def run_all() -> list[dict[str, object]]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # DE44h: this check drives the ordinary (legacy) executor with fake or
+    # live provider objects, which a durable session (the default) does not
+    # bind; keep it unless the caller chose a policy. Child processes inherit.
+    os.environ.setdefault("PIPY_DURABLE_DEFAULT", "0")
     args = argv if argv is not None else sys.argv[1:]
     as_json = "--json" in args
     # Deterministic, offline, isolated config home. Force (not setdefault) so an

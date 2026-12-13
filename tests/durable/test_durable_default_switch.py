@@ -202,3 +202,40 @@ def test_a_live_provider_port_refuses_by_name_without_the_variable(tmp_path, wor
     assert f"{ENV}=0" in str(refused.value)
     assert provider.requests == []
     assert stores(tmp_path) == [] and legacy_trees(tmp_path) == []
+
+
+# -- review round 1: options the durable terminal does not honour -------------------
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [["--goal", "ship it"], ["--slug", "task"], ["--root", "archive"]],
+    ids=["goal", "slug", "root"],
+)
+def test_workflow_record_options_refuse_by_name_on_the_terminal(
+    tmp_path,
+    workspace,
+    monkeypatch,
+    driven,  # noqa: F811 - the imported fixture
+    wire,
+    flags,
+):
+    """The ordinary start writes a ``pipy-session`` workflow record these
+    options name; a durable session writes none, so they refuse."""
+    code, err = tui_run(monkeypatch, workspace, *BASE, *flags)
+    assert code == 2 and "workflow_record" in err and f"{ENV}=0" in err
+    assert driven == [] and stores(tmp_path) == [] and legacy_trees(tmp_path) == []
+    assert not (workspace / "archive").exists()
+
+
+def test_verbose_says_the_terminal_draws_no_startup_chrome(
+    tmp_path,
+    workspace,
+    monkeypatch,
+    driven,  # noqa: F811 - the imported fixture
+    wire,
+):
+    code, err = tui_run(monkeypatch, workspace, *BASE, "--verbose")
+    assert code == 0, err
+    assert "--verbose" in err and f"{ENV}=0" in err
+    assert len(driven) == 1

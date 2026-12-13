@@ -1526,7 +1526,8 @@ Every named refusal and documented limit left on the ordinary routes
 before the switch, with its owner and why shipping the default with it is
 acceptable. *Before write* means the refusal names its capability and a
 next action (a start's also `PIPY_DURABLE_DEFAULT=0`) before any session
-file, store row, provider call or tool effect.
+file, store row, provider call or tool effect; a refusal at an existing
+store's open says what it precedes.
 
 | Item | Behaviour under the default | Owner | Verdict |
 | --- | --- | --- | --- |
@@ -1562,7 +1563,9 @@ so the table is complete for an ordinary user):
 | No configured provider: the fake provider and the stored `/model` default (DE44d) | `provider`, before write | DE38 models (a durable fake construction) | ships: named with the flags and settings to set; the quickstart's offline smoke and the SDK examples select `0` |
 | An SDK caller's live `ProviderPort`, plain tool ports, `tool_search=True` (DE44c) | `provider`, `tools`, `tool_search`, before write | by design (recovery reconstructs the provider); `tool_search` a later DE44 slice | ships: named with `DurableProviderProfile` and `0` as next actions |
 | The editor's `/model`, `/settings`, `/login`, `/export`, `/reload`, the model and thinking hotkeys and `!` lines; a positional `!` line or unclaimed `/name` (DE44f limit 3, DE44w limit 3, DE44m) | a notice, nothing sent; `commands` before write for a positional one | a durable configuration document (later slice) | ships: named; `pipy auth … login` and the model flags cover setup |
-| A store `pipy durable` created with tools; a JSON history the projection cannot show (DE44c, DE44d) | `tools`, `json_events` before write | — | ships: named |
+| A store `pipy durable` created with tools; a JSON history the projection cannot show (DE44c, DE44d) | `tools`, `json_events` at the open: before admission, provider calls and the activity marker (the open's own recovery repairs may persist, as for every open) | — | ships: named; nothing of the refused request is written |
+| `--goal`, `--slug`, `--root` on the interactive start (review round 1) | `workflow_record`, before write: a durable session writes no `pipy-session` workflow record (DE39, DE45d) | — (by design) | ships: named; the ordinary start wrote a record these options name |
+| `--verbose` on the interactive start (review round 1) | runs, with one stderr line that no startup chrome is drawn | DE44f limit 5 | ships: announced |
 | A JSONL latest under `-c` (DE44a) | `legacy_choice_required` before write | — (selection safety) | ships: `--session`, migration or `0` |
 
 Worker decisions (DE44h):
@@ -1593,9 +1596,19 @@ Worker decisions (DE44h):
   `provider` with the next action instead (decided; never a silent
   fallback to the other executor, design decision 4). The quickstart and
   README smoke test, the two SDK examples (`docs/examples/`) and the
-  parity score (`scripts/parity_score.sh`, unless the caller sets the
-  variable) select `0`, since they demonstrate or score the live-provider
-  executor.
+  parity score (`scripts/parity_score.sh`) and the parity conformance
+  scripts that drive ordinary routes (`scripts/parity_checks/*`, `main`;
+  review round 1) select `0` unless the caller sets the variable, since
+  they demonstrate or score the live-provider executor.
+- *Options the durable terminal does not honour (review round 1).* The
+  ordinary interactive start writes a `pipy-session` workflow record named
+  by `--goal`, `--slug` and `--root`; durable code writes none, so given
+  ones refuse `workflow_record` before any write
+  (`tui_durable._check_workflow_record`) instead of being dropped.
+  `--verbose` forces the ordinary startup chrome, which the durable
+  terminal does not draw (DE44f limit 5): it runs and says so on stderr
+  (refusing a display flag would block a start for nothing). Print, JSON
+  and RPC write no workflow record on either route.
 - *Limits (documented, not handled).*
   1. Everything the tables above list ships as documented; DE44zj lifts
      the three `prepare_loadout` rows before integration.

@@ -141,7 +141,8 @@ Add an `AGENTS.md` file to a project to tell pipy how to work there:
 - Keep responses concise.
 ```
 
-Restart pipy, or run `/reload`, after changing context files. Use
+Restart pipy, or run `/reload` in a legacy session (a durable session, the
+default, shows a notice for it), after changing context files. Use
 `--no-context-files` when you want a run without automatic instruction loading.
 
 ## Common things to try
@@ -162,8 +163,9 @@ see [Terminal Setup](terminal-setup.md) for caveats.
 
 ### Run shell commands
 
-In interactive mode, start a line with `!` to run a local shell command and send
-its output to the model:
+In an interactive legacy session (`PIPY_DURABLE_DEFAULT=0`), start a line with
+`!` to run a local shell command and send its output to the model; a durable
+session, the default, shows a notice instead and the model uses its `bash` tool:
 
 ```text
 !just test
@@ -175,9 +177,11 @@ tools are enabled.
 
 ### Switch models and thinking level
 
-Use `/model` to select a provider/model. `Ctrl+L` opens the same selector in the
-TUI. Use `Shift+Tab` to cycle thinking level and `Ctrl+P` /
-`Shift+Ctrl+P` to cycle through scoped models.
+In a legacy session, use `/model` to select a provider/model. `Ctrl+L` opens the
+same selector in the TUI. Use `Shift+Tab` to cycle thinking level and `Ctrl+P` /
+`Shift+Ctrl+P` to cycle through scoped models. A durable session, the default,
+shows a notice for these; choose the model and thinking level at startup with
+`--native-provider`, `--native-model` and `--thinking`, or in the settings.
 
 ### Continue later
 
@@ -227,7 +231,7 @@ pipy mcp add filesystem --exposure direct -- npx -y @modelcontextprotocol/server
 pipy mcp list
 ```
 
-Restart pipy, or run `/reload` in an existing session; `/mcp` manages connected
+Restart pipy, or run `/reload` in an existing legacy session; `/mcp` manages connected
 servers. The `direct` exposure works without the optional codemode runtime.
 To let the model call tools from Python scripts, install and enable
 [Python codemode](codemode.md). Image resizing/conversion is available with the

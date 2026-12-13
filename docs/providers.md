@@ -66,16 +66,22 @@ and every other model receives the current prompt and tools as before. See
 
 ## Choose a provider and model
 
-Startup defaults to the deterministic fake provider so a checkout can smoke-test
-without network access. Choose a real provider at startup with:
+A legacy session (`PIPY_DURABLE_DEFAULT=0`) defaults to the deterministic fake
+provider so a checkout can smoke-test without network access. A durable session,
+the default since DE44h, binds catalog models only: it needs a provider and a
+model from the flags or the `defaultProvider`/`defaultModel` settings and
+otherwise refuses `provider` before anything is written
+([durable sessions by default](sessions.md#durable-sessions-by-default)).
+Choose a real provider at startup with:
 
 ```sh
 pipy --native-provider anthropic --native-model claude-sonnet-5-5
 pipy -p --native-provider openai --native-model gpt-6-sol "summarize this repo"
 ```
 
-With only `--native-provider`, pipy uses that provider's default model, which
-mirrors Pi's `defaultModelPerProvider`:
+With only `--native-provider`, a legacy session uses that provider's default
+model, which mirrors Pi's `defaultModelPerProvider` (a durable session needs the
+model named as well):
 
 | Provider | Default |
 |---|---|

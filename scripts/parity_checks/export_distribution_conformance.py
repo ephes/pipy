@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import os
 import sys
 import tempfile
 from dataclasses import dataclass
@@ -346,6 +347,10 @@ def run_gate() -> list[Check]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # DE44h: this check drives the ordinary (legacy) executor with fake or
+    # live provider objects, which a durable session (the default) does not
+    # bind; keep it unless the caller chose a policy. Child processes inherit.
+    os.environ.setdefault("PIPY_DURABLE_DEFAULT", "0")
     parser = argparse.ArgumentParser()
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
