@@ -66,7 +66,7 @@ the actual DE44 candidate. Earlier green opt-in runs are baselines.
 | DE45b | P01–P13, P29. Run the existing storage, document, task, abort and submission comparisons on Memory, SQLite and reopened SQLite. Add DE40 portable JSONL storage cases, including sidecars/markers, power-loss limits and reclamation. Check reduced retention and negative controls. **Landed** ([receipt](#de45b-storage-document-task-abort-and-submission-receipt)). | a, DE27–28, DE31, DE40; final product receipts after DE44. |
 | DE45c | P14–P26, P30–P32. Compare provider/tool/agent behavior, rich request/response wires, ownership, forks and compaction through the pinned faux cases. Verify one supported live path from adoption on the audited build. Index actual wire attempts and possible charges. **Landed with open rows** ([receipt](#de45c-provider-tool-agent-wire-ownership-fork-and-compaction-receipt)). | a, DE13–31 and DE44 integration. |
 | DE45d | P33–P40 plus P27–P28. Compare env/tool/search results, real WASI replay, views and content-free telemetry. Audit hidden inputs and privacy by planted synthetic sentinels. **Landed**: all ten rows hold with declared differences ([receipt](#de45d-environment-tool-search-code-mode-view-and-telemetry-receipt)). | a, DE32–35, DE36 catch-up, DE37 store/output, DE38 models/installation, DE39 reports. |
-| DE45e | P41–P42 and cross-cutting SIGKILL table. Drive the ordinary entry points through the DE44 rehearsal with the default unset. Confirm single writer, rollback, output and repeat-open evidence. | DE40, completed DE41 migration, DE42 PTY, DE43 and DE44h. |
+| DE45e | P41–P42 and cross-cutting SIGKILL table. Drive the ordinary entry points through the DE44 rehearsal with the default unset. Confirm single writer, rollback, output and repeat-open evidence. **Landed**: P41 and P42 hold with declared differences; the fresh-process protocol of the six DE45c `progress-and-ownership` points stays open as finding DE45e-F1 ([receipt](#de45e-ordinary-entry-points-under-the-released-default)). | DE40, completed DE41 migration, DE42 PTY, DE43 and DE44h. |
 | DE45f | D1 comparison, measurements and retain/replace disposition. Deliver raw samples, aggregate and correctness receipts for the same workload. | a, R15-3/4, DE16 invocation/close cuts, DE44. |
 | DE45g | P43 operational budgets, watcher/history limits and read/cache/partial scaling. Verify on supported Linux and macOS with fixed input sizes. | a, DE45a2 baselines before any candidate sample of a relative cell; b–e workload manifests, DE36–40, DE41 long imports, DE42 views, DE44. Can run independently of f. |
 | DE45h | Reconcile every row against receipts and the bridge. Record local full gates, final independent Opus review, tested revision and coordinator confirmation of the delivered main ref. | b–g, including any D1/other corrective slice and reruns, on one delivered revision. |
@@ -120,8 +120,8 @@ in the plan row as well as the cases named here.
 | P38 | Codemode globals/result mapping, rewindable store and atomic outcome, fork/as-of, directories/images/limits | DE34c discovery and DE37 successful store/result and output receipts. Include Store64 checkpoint boundary and failed run with no store mutation. |
 | P39 | Secret-free model catalog, hidden classify/image tools, four concurrent slots, cancellation and once-only usage | DE38c2 pinned comparison `test_codemode_models_comparison` (phase `codemode-models-v1`: Pi's seven `codemode-models.test.ts` cases and the generic-global restart trace, Memory/SQLite, three negative controls), with the DE38 matrix `test_durable_codemode_models`, `test_codemode_model_calls`, `test_de38b5_model_children` (four slots, waiters after the end, SIGKILL in admission and slot wait) and `test_de38b6_model_recovery` (five cuts after a paid effect, one request and one charge). |
 | P40 | Submit-root/phase/entry/replay traces, tagged reports, gauges and failing exporter isolation | R15-4 `test_reporting_comparison` is partial. DE39 required for U03, U34–36, exporter failures, sentinel checks and gauges after terminal/close. |
-| P41 | Ordinary native CLI/TUI/RPC/SDK recovery and queue/abort/compaction/config/tree workflows | `test_cross_mode_process` covers opt-in handovers. Require DE44c–h receipts from the same **ordinary** commands/factories. |
-| P42 | Private storage lifecycle, viewer without recovery/writes, explicit migration/export, sole writer | `test_legacy_activation`, `test_legacy_reverse_export`, `test_durable_viewer_modes`, DE40/41/44. Include deletion, backup, startup with old data, switch-0 and damaged route. |
+| P41 | Ordinary native CLI/TUI/RPC/SDK recovery and queue/abort/compaction/config/tree workflows | `test_cross_mode_process` covers opt-in handovers. Require DE44c–h receipts from the same **ordinary** commands/factories. **DE45e: holds, declared differences** — `test_adoption_rehearsal` (absent), `test_default_entry_point_audit` (SIGKILL table, `--no-session`, legacy output); [receipt](#de45e-ordinary-entry-points-under-the-released-default). |
+| P42 | Private storage lifecycle, viewer without recovery/writes, explicit migration/export, sole writer | `test_legacy_activation`, `test_legacy_reverse_export`, `test_durable_viewer_modes`, DE40/41/44. Include deletion, backup, startup with old data, switch-0 and damaged route. **DE45e: holds** — busy per entry point, viewer beside the writer, switch-0 rollback and reopen, damaged route and deletion fence; [receipt](#de45e-ordinary-entry-points-under-the-released-default). |
 | P43 | Storage/env registrars, negative controls, performance bounds and reproducible integrated evidence | `test_pi_comparison_coverage`, native SQLite workload, DE27f/28f budgets, DE45f/g and h. Budgets cannot substitute for correct output. |
 
 **Export coverage for a.** Start at `packages/durable/package.json#exports`
@@ -1106,6 +1106,79 @@ are recorded per family. Preserve only redacted metadata and uncertainty,
 including actual attempt counts. Inspect DB/WAL, attachments, spill and
 staging permissions; check planted secret/prompt/output sentinels are absent
 from reports, telemetry, workflow events and evidence artifacts.
+
+## DE45e — ordinary entry points under the released default
+
+**Status: landed on branch evidence (2026-12-13).** Tested revision: base
+`63b174a0` (main, the DE44h integration: the variable absent selects the
+durable policy) plus this change, which adds tests and repairs one parity
+script; no product code changed. DE45h records the integrated SHA.
+
+**Driver.** Every step runs the DE44 rehearsal driver
+(`tests/durable/test_adoption_rehearsal.py`): each ordinary entry point is a
+child process (`sys.executable -I`) with a fresh environment in which
+`PIPY_DURABLE_DEFAULT` is absent, a private HOME, config, sessions root and
+lock directory, the configured extension (`greet`) and MCP server (`srv`)
+and the recording fixture wire. A prompt that offers tools runs one
+built-in, one extension and one MCP tool call before its answer; a held
+prompt blocks at its answer request until SIGKILL. The new
+`tests/durable/test_default_entry_point_audit.py` adds two driver arms (a
+new ordinary SDK session, and the fixture wire as the legacy executor's
+transport so `0` runs against the same wire).
+
+Commands (studio, macOS, Python 3.15.3, `PIPY_TEST_WORKERS=2`):
+
+- `uv run pytest -q -p no:cacheprovider -n 2 tests/durable/test_adoption_rehearsal.py tests/durable/test_durable_default_switch.py tests/durable/test_session_selection.py`
+  (through `heavy-slot`): 131 passed (12 + 14 + 105; the rehearsal's
+  fresh and migrated cases with the variable set and absent, the selector
+  matrix under `0`, `1` and absent).
+- `uv run pytest -q -p no:cacheprovider -n 4 tests/durable/test_default_entry_point_audit.py`:
+  15 passed, five consecutive runs. With `RELEASED_DURABLE_DEFAULT` set
+  back to `False` all 15 fail (negative control).
+- `uv run python scripts/parity_checks/session_tree_conformance.py --json`:
+  23 of 23 checks pass after the repair below.
+
+| Obligation | Evidence (absent unless named) | Verdict |
+| --- | --- | --- |
+| Ordinary entry points create durable sessions | Editor (PTY), line mode (`--input-runtime plain`), `-p`, `--mode json`, `--mode rpc` each create one owner-only SQLite store in the workspace bucket and no JSONL file; the SDK opens a store exactly (`open_product_session`) and a new SDK session is Memory | holds |
+| Cross-cutting SIGKILL table | `test_each_entry_point_killed_mid_run_resumes_once_on_the_next_writer[editor,line,print,json,rpc,sdk]`: killed with K's answer request in flight after its tool round; the next writer (`-p -c`, a fresh process) resends the cut request once and runs no tool again (`greet` and `echo` counted outside the store), then answers N; a fresh `--mode rpc --session` reopen sends nothing, and it, its `get_tree` and the viewer read every prompt and answer once, 3 tool results per run. The rehearsal adds the TUI and RPC kills handed across modes and JSON recovery mid-recovery under `0` | holds |
+| Single writer | While each entry point holds its run, a second start (`-p -c`) refuses `busy` before any admission (status 1, nothing sent); the rehearsal also refuses a competing RPC writer, and the read-only viewer beside the writer sees the same messages, queue and durable keys and refuses a prompt (`read_only`) | holds |
+| Repeat open | `-c` (latest), `--session <id>` (RPC reopen), the SDK's exact path and the TUI's `-c` reopen the one store; keys are stable across processes (rehearsal) | holds |
+| `--no-session` | Every entry point answers once on Memory: no store, no JSONL file | holds |
+| Rollback (`0`) | A store the default created opens durably under `0` (`-c` picks it); a new session under `0` is a JSONL tree on the legacy executor and `-c` continues it there; with the variable absent again the JSONL latest refuses `legacy_choice_required` before any write or request; the store reopens exactly | holds |
+| Output against the legacy route | `-p` and `--mode json` over the same wire and catalog model under the default and under `0`: same exit status, same stdout (`-p`), the same `--mode json` event sequence (types, roles, tool names, header first, `agent_settled` last) and runs, and the same provider requests (roles, texts, tool calls); the durable side writes a store, the legacy side a JSONL tree. Declared: the legacy run's `role: "system"` `message_start`/`message_end` pair is absent on the durable route (DE44e limit 5: no system message events) | holds, declared differences |
+| Migration, reverse export, first seed, damaged route, deletion | Rehearsal migrated case (absent): `pipy durable migrate`, the SDK, RPC killed with B in flight, JSON recovery, print, the TUI painting the imported branch once, `migrate reverse`, the retained store refusing a writer; `test_session_selection` damaged-route cases under absent; deletion refuses a tree with a live writer (`test_legacy_writer_fence`); backup and deletion of a closed store are the documented procedure ([session storage](../session-storage.md)) | holds |
+
+Findings:
+
+- **DE45e-F1 (open; owner: a DE45e2 follow-up slice, scheduled by the
+  coordinator before DE45h).** The six DE45c `progress-and-ownership`
+  cut points (partial/flush, retry deadline, poll/cancel, abort mark,
+  owner/child end, boundary/fork; `de45c-receipt-v1.json`, `partial`) and
+  P27's fresh-process reopen of partial kills still compare their
+  recovery and second reopen in the test process. The SIGKILL table above
+  gives the fresh writer and reader processes for a run killed with a
+  request in flight on every ordinary entry point, but not for those six
+  points, each of which needs its own deterministic hook in a child.
+  Decision: not repaired here (six separate cut harnesses are beyond this
+  audit's scope); the rows they belong to keep `partial` until then.
+- **DE45e-F2 (repaired here).** `scripts/parity_checks/session_tree_conformance.py`
+  failed 2 of 23 checks under `0` (`resume_picker_controls`,
+  `resume_picker_product_rows_and_actions`), already on `771fc7e7` before
+  DE44h, so not caused by the switch. Both were stale script fixtures: the
+  script deleted sessions it still held open as writers, which the legacy
+  writer fence now refuses (`test_delete_refuses_a_tree_open_in_this_process`),
+  and compared the picker's result with a path although it returns the
+  chosen row. The script now closes those writers before the deletion and
+  compares the row's path.
+
+Declared differences (not findings): the line-mode renderer shows the
+user's prompt on stderr, as the ordinary REPL does, so the private
+sentinel there is display, not a diagnostic; the rehearsal's
+settings-and-resources cases run with the variable set only (the policy
+value does not reach those paths; the selection under absent is the
+selector matrix); a new SDK session without a tree is Memory under the
+default (DE44c), so the SDK's SIGKILL row is on an existing store.
 
 ## DE45f — measure group commit and decide D1
 

@@ -394,6 +394,9 @@ def run_checks(state_root: Path, session_dir_root: Path) -> list[Check]:
     second = NativeSessionTree.create(resume_cwd, session_dir=resume_dir)
     third = NativeSessionTree.create(resume_cwd, session_dir=resume_dir)
     third_id = third.session_id
+    # A session another lifetime still writes refuses deletion (the writer
+    # fence); only `second` stays open, as the live session.
+    third.close_writer()
     # From `second`: list, named-only, open `first` by name prefix, rename
     # `third`, then delete `third` with confirmation.
     _prov, resume_err = _drive_capture(
@@ -802,6 +805,9 @@ def _resume_picker_product_checks(base: Path) -> list[Check]:
     to_rename.append_message(AgentUserMessage(content=ProductContent("RENAME_ME")))
     to_delete = NativeSessionTree.create(cwd, session_dir=session_dir)
     to_delete.append_message(AgentUserMessage(content=ProductContent("DELETE_ME")))
+    # Only the active session stays open: an open writer fences deletion.
+    to_rename.close_writer()
+    to_delete.close_writer()
 
     ui = _ScriptedPickerUi(
         rename_target=to_rename.path,
@@ -818,7 +824,8 @@ def _resume_picker_product_checks(base: Path) -> list[Check]:
     )
     rename_ok = NativeSessionTree.open(to_rename.path).name == "picker-renamed"
     delete_ok = not to_delete.path.exists() and active.path.exists()
-    open_ok = chosen == to_rename.path
+    # The picker returns the chosen row (its identity), not a bare path.
+    open_ok = chosen is not None and chosen.path == to_rename.path
     return [
         Check(
             "resume_picker_product_rows_and_actions",

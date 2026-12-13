@@ -259,6 +259,11 @@ replay telemetry. Planted synthetic secret, prompt and output sentinels
 stay out of reports, telemetry, workflow files, the store's credential
 bytes and the committed evidence. The store, spill and staging files stay
 owner-only.
+DE45e audited P41 and P42 on the released default: every ordinary entry
+point, killed mid-run in a child process without the variable, refuses a
+second writer and resumes exactly once on the next writer; `--no-session`,
+the `0` rollback and the legacy output comparison hold. The fresh-process
+protocol of six DE45c cut points stays open (DE45e-F1).
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md)
 DE45a2 recorded same-host baselines on the pre-switch build for the budget
 cells without an absolute ceiling (DE27f write tail, DE28f publication,
