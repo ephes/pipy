@@ -3,7 +3,7 @@
   "phase": "interrupted-tool-continuation-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "retained_reporting": "98972154eb1add74987648db7f07369321ba38ff58ec498fa6d81c4427d23f0a"
+    "retained_reporting": "24e157cbfa2108124b0cb5dd6b88c517ae1331c7fdbde08350f2eba4a91a2ef3"
   },
   "closure": {
     "CHANGELOG.md": "cc6143852ce65b020999b54bcd5f779a4774bf34910821d0a4b34e57563ac619",
@@ -904,7 +904,7 @@
     "src/pipy_harness/native/durable/generation_request.py": "3157fd59fc629a32ef65cbb8fcda7cec0cd9ae3a7d41b11fb66a992042e878eb",
     "src/pipy_harness/ordinary_loadout.py": "2dd3ef77bc2feaa06774754fa64a674c76dcea384814bb9facd3242ece0725cc",
     "src/pipy_harness/durable_tui_models.py": "57496a9dae9823d4267f5da7b9cfd714d791d4c224cc48efba4c87a2a05e6a4f",
-    "src/pipy_harness/durable_tui_transfer.py": "0bd0b4b945711918539fca61ea6402e3b1a1be0893208e7e04dded21a8cc1fd5"
+    "src/pipy_harness/durable_tui_transfer.py": "9eb03d4ce994f8c6fec9f12dd08f51066bf83dbf470183e3e4b3a1b7b0469a01"
   },
   "reference_sources": {
     "packages/durable/src/harness/generation.ts": "f1b78b84f7476b1d604d3ae04e11a2d61b2edb6983cfabe850cc6f0736e3ece7",

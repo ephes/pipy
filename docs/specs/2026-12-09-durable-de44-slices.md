@@ -6981,11 +6981,14 @@ keeps the extensions and MCP servers by name.*
      trust the ordinary reload saves once, and the durable editor's
      autocomplete and image settings are not refreshed (it does not take
      them at the start either).
-  7. Besides the session file, `/export` refuses the store's SQLite and
-     ownership sidecars (`-wal`, `-shm`, `-journal`, `.lock`, `-wal-shm`:
-     a name of one in the store's directory, normalized and case-folded,
-     existing or not, or an existing file that is one) with the ordinary
-     line.
+  7. Besides the session file, `/export` refuses every destination in the
+     store's directory (the directory the writer reaches, by file
+     identity) and an existing file that is the store or one of its SQLite
+     and ownership sidecars (`-wal`, `-shm`, `-journal`, `.lock`,
+     `-wal-shm`), with the ordinary line: a sidecar may not exist yet, and
+     a file system may match its name in spellings a comparison of names
+     cannot know. The ordinary export may write into its session
+     directory; the durable one may not write into the sessions bucket.
 - *Limits (documented, not handled).*
   1. `/import` (above).
   2. A reload does not reload extensions and MCP servers (above,
@@ -7048,6 +7051,14 @@ keeps the extensions and MCP servers by name.*
   directory the writer would create and `..` back into the store's
   directory passed both identity checks (now the destination is resolved
   first, as the writer reaches it; test fails without it).
+  Round 5 (the last): two findings. Critical, accepted: a case-insensitive
+  HFS+ volume ignores characters the name comparison keeps, so an absent
+  sidecar could still be named past it (repaired after the last round
+  with a regression test that fails without it, by the simplest total
+  rule: no destination in the store's directory at all, difference 7).
+  Warning, resolved by the same rule: resolving the whole path followed
+  a final link, which `os.replace` replaces itself (now only the parent
+  is resolved; the name stays).
 
 *DE44h blockers after DE44zN:*
 

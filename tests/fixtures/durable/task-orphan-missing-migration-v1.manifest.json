@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_failed_migration": "e51e801c62be6f553c4594eb724664176de4a2e6feeabdbf0dda7f1e236ee20e"
+    "orphan_failed_migration": "41317284abf0045941db2b20e02362d233c4fbda29a48dd5de67e55155897c6d"
   },
   "closure": {
     "CHANGELOG.md": "cc6143852ce65b020999b54bcd5f779a4774bf34910821d0a4b34e57563ac619",
@@ -986,7 +986,7 @@
     "src/pipy_harness/native/durable/generation_request.py": "3157fd59fc629a32ef65cbb8fcda7cec0cd9ae3a7d41b11fb66a992042e878eb",
     "src/pipy_harness/ordinary_loadout.py": "2dd3ef77bc2feaa06774754fa64a674c76dcea384814bb9facd3242ece0725cc",
     "src/pipy_harness/durable_tui_models.py": "57496a9dae9823d4267f5da7b9cfd714d791d4c224cc48efba4c87a2a05e6a4f",
-    "src/pipy_harness/durable_tui_transfer.py": "0bd0b4b945711918539fca61ea6402e3b1a1be0893208e7e04dded21a8cc1fd5"
+    "src/pipy_harness/durable_tui_transfer.py": "9eb03d4ce994f8c6fec9f12dd08f51066bf83dbf470183e3e4b3a1b7b0469a01"
   },
   "reference_sources": {
     "packages/durable/src/errors.ts": "69e92283781e2cccbb0d5f567b3b2213c862a429a1ca2e9a3c991344a492b52b",

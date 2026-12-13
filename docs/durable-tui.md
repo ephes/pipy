@@ -467,8 +467,8 @@ PIPY_DURABLE_DEFAULT=1 pipy
   a durable store does not record is not in the file: record times (each
   record carries the export's time), compaction summaries, model and
   thinking-level changes and labels; a `bash` record of RPC `bash` has no
-  native form and is left out. The store's own files (the session file
-  and its SQLite sidecars) are refused as a destination. A migrated
+  native form and is left out. The store's directory (it holds the session
+  file and its SQLite sidecars) is refused as a destination. A migrated
   store's JSONL export is refused with the migration's line (no native
   file with the migrated session's ID is written while the store holds
   it); its HTML export works.

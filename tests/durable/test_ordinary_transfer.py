@@ -444,6 +444,28 @@ def test_export_refuses_a_sidecar_behind_a_missing_directory(
     assert not wal.exists() or not wal.read_bytes().startswith(b"<!doctype")
 
 
+def test_export_refuses_every_name_in_the_stores_directory(
+    tmp_path, workspace, monkeypatch, wire
+):
+    """Review round 5: a file system may ignore characters a comparison of
+    names keeps, so any destination in the store's directory is refused
+    (here a name with a zero-width character and a plain other name);
+    nothing is written there."""
+    code, _out, err = run_lines(monkeypatch, workspace, "prompt A\n")
+    assert code == 0, err
+    (store,) = stores(tmp_path)
+    before = sorted(p.name for p in store.parent.iterdir())
+    for name in (f"{store.name}\u200b-journal", "page.html"):
+        code, _out, err = run_lines(
+            monkeypatch, workspace, f"/export {store.parent / name}\n", "-c"
+        )
+        assert code == 0, err
+        assert "pipy: Export destination identifies the backing session." in err
+    assert sorted(
+        p.name for p in store.parent.iterdir() if p.suffix != ".sqlite-wal"
+    ) == [n for n in before if not n.endswith(".sqlite-wal")]
+
+
 def test_export_refuses_an_absent_sidecar_under_another_spelling(
     tmp_path, workspace, monkeypatch, wire
 ):
