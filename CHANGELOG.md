@@ -356,7 +356,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   run). A custom message whose hooks' text references images is dropped
   by name. A next-turn message an extension input's own `input` hook
   queues joins that input's run (the ordinary loop sends it with the
-  following input). See `docs/durable-hooks.md#extension-inputs-de44zg`.
+  following input). A message is routed when the route takes it from the
+  outboxes: a `triggerTurn` message an event hook sends during a run is
+  taken after the run and starts a run then; one taken at a drain point
+  inside a run is still dropped by name. See
+  `docs/durable-hooks.md#extension-inputs-de44zg`.
 - Extension custom entries on the ordinary durable routes (DE44zi): under
   `PIPY_DURABLE_DEFAULT=1` a command's `ctx.append_entry(custom_type,
   data)` no longer raises `ExtensionCapabilityError`: the entry is stored

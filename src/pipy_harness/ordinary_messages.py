@@ -201,6 +201,9 @@ class NextTurnMessages:
         # The retained handoffs (``retain``), by request key, in order.
         self._retained: dict[str, int] = {}
         self._retains = 0
+        # The first drain number of the current session: a mark below it was
+        # taken in a session a transition replaced (``intake``).
+        self._floor = 0
         # One drain takes the outboxes at a time; a drain that finds one
         # running leaves its messages to it (``take``).
         self._draining = False
@@ -334,17 +337,30 @@ class NextTurnMessages:
         executes when it is taken (a ``triggerTurn`` one sent before the
         run ended starts a run after it), and an input taken during a run
         starts none."""
-        if not self.executing():
-            route_queued(self._runtime, self._notify, "extension event hooks", self)
+        if self.executing():
+            return
+        # Routed as taken: a run that starts meanwhile does not make them
+        # messages sent during a run.
+        route_queued(
+            self._runtime,
+            self._notify,
+            "extension event hooks",
+            self,
+            executing=False,
+        )
 
-    def intake(self) -> int:
+    def intake(self, mark: int | None = None) -> int:
         """A typed prompt is taken: take the outboxes, as the ordinary loop
         does before it takes an input, and return the drain number reached;
         the prompt carries it, so its run retains only what was held before
         its preparation began (``retain_before``), not what its ``input``
-        hooks or a later prompt's queue."""
+        hooks or a later prompt's queue. ``mark``: the one the prompt
+        already carries, kept unless a transition replaced the session it
+        was taken in."""
         self.take_outboxes()
         with self._lock:
+            if mark is not None and mark >= self._floor:
+                return mark
             return self._next
 
     def retain(self, item: HeldInput) -> None:
@@ -459,6 +475,8 @@ class NextTurnMessages:
             self._retained.clear()
             self._unsettled.clear()
             self._epoch += 1
+            self._next += 1
+            self._floor = self._next
 
     def taken(self, records: tuple[CustomMessageRecord, ...]) -> None:
         """Forget ``records``, the held ones a commit placed (more may have
@@ -578,13 +596,15 @@ def _outcome(message: object, executing: bool) -> CustomMessageRecord | HeldInpu
 
 
 def _settle_all(
-    held: NextTurnMessages, *outboxes: list[Any]
+    held: NextTurnMessages, *outboxes: list[Any], executing: bool | None = None
 ) -> tuple[list[CustomMessageRecord], dict[str, int]]:
     """Take ``outboxes`` and settle each message on its own: the displayed
-    records to show and how many were dropped for each reason. Returns no
-    message, so each is released with this frame."""
+    records to show and how many were dropped for each reason (routed by
+    ``executing``, else whether a run executes now). Returns no message, so
+    each is released with this frame."""
     epoch, taken = held.take(*outboxes)
-    executing = held.executing()
+    if executing is None:
+        executing = held.executing()
     shown: list[CustomMessageRecord] = []
     dropped: dict[str, int] = {}
     try:
@@ -611,6 +631,8 @@ def route_queued(
     notify: Callable[[str], None],
     after: str,
     held: NextTurnMessages | None,
+    *,
+    executing: bool | None = None,
 ) -> None:
     """Take every message waiting in the extensions' outboxes: next-turn
     custom messages and inputs (DE44zg) wait in ``held``; one no store
@@ -625,7 +647,9 @@ def route_queued(
         taken = len(_popped(runtime.outbox)) + len(_popped(runtime.custom_outbox))
         counts = {"dropped": taken} if taken else {}
     else:
-        shown, counts = _settle_all(held, runtime.outbox, runtime.custom_outbox)
+        shown, counts = _settle_all(
+            held, runtime.outbox, runtime.custom_outbox, executing=executing
+        )
         for converted in shown:
             held.show(converted, drawn=converted.input is None)
     _notify_dropped(notify, after, counts)

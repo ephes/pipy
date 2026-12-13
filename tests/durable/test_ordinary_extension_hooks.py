@@ -419,8 +419,8 @@ class _Hooks:
     def has_input_hooks(self) -> bool:
         return True
 
-    def intake(self) -> int:
-        return 0
+    def intake(self, mark: int | None = None) -> int:
+        return 0 if mark is None else mark
 
     def input(self, text: str) -> str | None:
         self.ran.append(f"input {text}")

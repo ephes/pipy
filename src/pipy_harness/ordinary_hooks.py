@@ -438,11 +438,11 @@ class OrdinaryHooks:
     def has_input_hooks(self) -> bool:
         return bool(self.runtime.input_hooks)
 
-    def intake(self) -> int:
+    def intake(self, mark: int | None = None) -> int:
         """Where the route takes a typed prompt (DE44zi,
         ``NextTurnMessages.intake``); the prompt carries it to its
         admission."""
-        return self.messages.intake()
+        return self.messages.intake(mark)
 
     def input(self, text: str) -> str | None:
         """The text the ``input`` hooks leave, ``None`` when one handled it

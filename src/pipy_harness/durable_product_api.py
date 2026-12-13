@@ -349,7 +349,7 @@ class HeldInputs(NextTurnSource, Protocol):
 
     def retain_before(self, mark: int, item: HeldInput | None = None) -> None: ...
 
-    def intake(self) -> int: ...
+    def intake(self, mark: int | None = None) -> int: ...
 
     def take_outboxes(self) -> None: ...
 
@@ -884,7 +884,7 @@ class DurableProductSession:
         held = self._held_inputs()
         started = None
         if held is not None:
-            mark = held.intake() if held_mark is None else held_mark
+            mark = held.intake(held_mark)
             started = partial(held.retain_before, mark)
         return await self._submit(
             InputDraft(

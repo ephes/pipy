@@ -801,3 +801,62 @@ def test_a_replay_during_a_run_leaves_the_outboxes(parity, monkeypatch):
             assert len(outbox) == 1
         held.take_outboxes()
         assert [i.message.content.value for i in held.inputs()] == ["T"]
+
+
+# -- review round 5 ------------------------------------------------------------------
+
+
+def test_the_outboxes_are_routed_as_idle_when_taken_idle() -> None:
+    """A run that starts between the idle check and the drain does not
+    turn the messages taken into ones sent during a run: they are routed
+    by the decision that took them (review round 5: a ``triggerTurn``
+    message was dropped as unrouted)."""
+    from test_ordinary_extension_inputs import _custom, _routed
+
+    held, notices = _routed()
+    states = iter([False])
+    held.bind(lambda: next(states, True))
+    held._runtime.custom_outbox.append(_custom("T", triggerTurn=True))
+    held.take_outboxes()
+    assert [i.message.content.value for i in held.inputs()] == ["T"]
+    assert notices == []
+
+
+def test_a_mark_taken_before_a_session_transition_is_taken_again() -> None:
+    """A line deferred past a session switch carries the outgoing
+    session's mark; the intake takes the replacement's outboxes and a mark
+    of its own (review round 5: it skipped them, so a ``session_start``
+    message missed the first request)."""
+    from test_ordinary_extension_inputs import _custom, _routed
+
+    held, _notices = _routed()
+    old = held.intake()
+    held.clear()
+    held._runtime.custom_outbox.append(_custom("F", deliverAs="followUp"))
+    mark = held.intake(old)
+    assert mark != old
+    assert [i.message.content.value for i in held.inputs()] == ["F"]
+    held.retain_before(mark)
+    held._runtime.custom_outbox.append(_custom("S", deliverAs="steer"))
+    held.take_outboxes()
+    assert [i.message.content.value for i in held.inputs()] == ["F", "S"]
+    # A mark of the current session is kept.
+    assert held.intake(mark) == mark
+
+
+def test_the_editor_takes_the_outboxes_for_a_deferred_line() -> None:
+    """The editor's intake of a line that carries a mark still takes the
+    outboxes and lets the route check the mark (review round 5)."""
+    from pipy_harness import durable_tui
+
+    calls = []
+
+    class Hooks:
+        def intake(self, mark=None):
+            calls.append(mark)
+            return 11
+
+    session = object.__new__(durable_tui.DurableTerminalSession)
+    session._binding = type("B", (), {"hooks": Hooks()})()
+    assert session._intake(7) == 11
+    assert calls == [7]

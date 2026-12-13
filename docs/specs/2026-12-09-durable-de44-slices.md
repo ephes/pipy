@@ -6010,7 +6010,10 @@ queued, and an entry held while an input is prepared keeps that input
 first; review round 3: a keyed submit keeps its call order, two submits of
 one request retain once, and a busy line that becomes a prompt keeps its
 mark; review round 4: a replay during a run leaves the outboxes, and the
-busy line keeps its mark without an `input` hook. All but the last fail on the base
+busy line keeps its mark without an `input` hook; review round 5: the
+outboxes taken idle are routed as idle although a run starts meanwhile,
+and a mark taken before a session transition is replaced by the
+replacement's (whose outboxes the intake takes). All but the last fail on the base
 commit (`55fcc226`) or the commit before the fix. `test_ordinary_extension_inputs.py` follows the ordinary
 loop where DE44zg followed the inbox (a steer taken while a run is
 admitted waits for its end, an abort leaves the held inputs, a custom
@@ -6075,11 +6078,13 @@ on the commit before it. Worker decisions (DE44zi):
   so a `session_start` hook's follow-up goes before a steer its
   `before_agent_start` hook queued (review rounds 1 and 2); a line typed
   during a run that becomes the next prompt carries where it was taken
-  too, with or without an `input` hook (rounds 3 and 4). Only the commit that starts the run retains
-  (`InputDraft.started`, called once it stands): a replayed request, a
-  typed one or a held one, retains nothing, two calls with one key retain
-  once, and a keyed call keeps its place in the admission order (review
-  rounds 2 and 3). A taken input that waits for its admission keeps
+  too, with or without an `input` hook (rounds 3 and 4); a mark taken
+  before a session transition is replaced by the replacement's, whose
+  outboxes every intake takes (round 5). Only the commit that starts the
+  run retains (`InputDraft.started`, called once it stands): a replayed
+  request, a typed one or a held one, retains nothing, two calls with one
+  key retain once, and a keyed call keeps its place in the admission
+  order (review rounds 2 and 3). A taken input that waits for its admission keeps
   its place ahead of what its hooks queued (`inputs`), and an entry
   appended meanwhile commits before it without another selection.
 - *The event hooks' inputs.* The ordinary loop drains the outboxes before
@@ -6089,7 +6094,8 @@ on the commit before it. Worker decisions (DE44zi):
   held inputs and when a typed prompt is taken, only while no run executes
   (a message is routed by whether a run executes when it is taken, so a
   `triggerTurn` message sent before a run ended still starts its run after
-  it; review round 4), and the SDK projects each
+  it; review round 4; the routing uses the decision that took them, also
+  when a run starts meanwhile, round 5), and the SDK projects each
   run's events once its submission settled, before the next input is
   taken (DE44zg's SDK projected them after every queued run and left an
   `agent_end` hook's inputs in the outbox; review round 1). The editor and

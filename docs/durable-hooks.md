@@ -748,8 +748,14 @@ The rest of the extension messages run on every ordinary durable route
 (print, JSON, RPC, the SDK, the terminal and line mode) with the ordinary
 meaning (`_route_legacy_custom_message_input`, `CodingInputQueue`): a
 custom message with `deliverAs: "steer"` or `"followUp"` (also
-`deliver_as`, `"follow_up"`), one with `triggerTurn` sent while no run
-executes, and every `send_user_message` prompt. Code:
+`deliver_as`, `"follow_up"`), one with `triggerTurn` the route takes
+while no run executes, and every `send_user_message` prompt. The route
+routes a message when it takes it from the outboxes, not when it is sent
+(DE44zi): what an event hook (`turn_end`, `agent_end`) sends during a run
+is taken once no run executes, so a `triggerTurn` message it sent starts
+a run after the run; one a hook or command running during a run hands
+over at a drain point inside the run (the `input`, `before_provider_request`
+hooks, a command) is taken then and dropped as below. Code:
 `src/pipy_harness/ordinary_messages.py` (`HeldInput`),
 `DurableProductSession.admit_held_inputs`, the routes' drives
 (`product_durable.py`, `durable_tui.py`, `durable_rpc.py`). Since DE44zi
@@ -793,8 +799,8 @@ outgoing session holds (the ordinary `clear_extension_inputs`).
 
 **Refused by name.**
 
-- A custom message without a routing, or with `triggerTurn` while a run
-  executes (the ordinary `in_agent_turn`): `…: N custom message(s) without
+- A custom message without a routing, or with `triggerTurn` taken while a
+  run executes (the ordinary `in_agent_turn`): `…: N custom message(s) without
   a routing dropped (the ordinary session appends them outside any run; a
   durable session does not)`. The ordinary session persists it in its tree
   without a run (its live requests leave it out, a resumed session sends

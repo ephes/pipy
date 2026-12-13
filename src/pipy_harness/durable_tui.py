@@ -943,10 +943,11 @@ class DurableTerminalSession:
         return run(text, notify)
 
     def _intake(self, mark: int | None) -> int | None:
-        """``mark``, else where the route takes a typed line now (DE44zi,
-        ``NextTurnMessages.intake``; ``None`` without extensions)."""
+        """Where the route takes a typed line (DE44zi,
+        ``NextTurnMessages.intake``: ``mark`` if it carries one of this
+        session; ``None`` without extensions)."""
         hooks = self._binding.hooks
-        return mark if mark is not None or hooks is None else hooks.intake()
+        return None if hooks is None else hooks.intake(mark)
 
     def command_line(self, text: str, mark: int | None = None) -> None:
         """A typed ``/`` or ``!`` line the terminal's own commands did not
