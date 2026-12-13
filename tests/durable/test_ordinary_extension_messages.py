@@ -689,7 +689,9 @@ class _RaisingText(_Text):
         raise RuntimeError("extension value")
 
 
-def test_content_that_raises_while_stored_drops_only_its_message() -> None:
+def test_content_that_is_no_plain_string_is_refused_before_it_is_built() -> None:
+    """A string subclass is refused by its type: building its record would
+    run its extension code (here ``__len__`` raising)."""
     from pipy_harness.ordinary_messages import NextTurnMessages, route_queued
 
     held, notices = _route(_note(_RaisingText("raising")), _note("valid"))
@@ -697,5 +699,28 @@ def test_content_that_raises_while_stored_drops_only_its_message() -> None:
     route_queued(held._runtime, notices.append, "command", held)
     assert [record.content for record in held.peek()] == ["valid"]
     assert notices == [
-        "command: 1 queued message(s) dropped (a durable session does not deliver them)"
+        "command: 1 next-turn message(s) dropped (a durable store cannot "
+        "keep them exactly)"
     ]
+
+
+class _Renderer:
+    """A renderer whose setup (its signature) fails before it runs."""
+
+    def __call__(self, data: object) -> str:
+        return "never"
+
+    @property
+    def __signature__(self) -> object:
+        raise RuntimeError("renderer setup")
+
+
+def test_a_renderer_failing_shows_the_content_and_the_rest() -> None:
+    from pipy_harness.ordinary_messages import NextTurnMessages, route_queued
+
+    held, notices = _route(_note("first", display=True), _note("second", display=True))
+    assert isinstance(held, NextTurnMessages)
+    renderers: dict[str, object] = {"note": SimpleNamespace(renderer=_Renderer())}
+    held._runtime.message_renderers = renderers  # type: ignore[misc,assignment]
+    route_queued(held._runtime, notices.append, "command", held)
+    assert notices == ["note:\nfirst", "note:\nsecond"]

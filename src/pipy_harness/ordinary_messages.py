@@ -145,7 +145,10 @@ class NextTurnMessages:
 
         if not (held.display and self.notice):
             return
-        lines = rendered_lines(self._runtime.message_renderers, held)
+        try:
+            lines = rendered_lines(self._runtime.message_renderers, held)
+        except Exception:  # noqa: BLE001 - a renderer failing shows the content
+            lines = tuple(held.content.splitlines() or [""])
         text = "\n".join(
             (f"{held.custom_type}:", *lines) if lines else (held.custom_type,)
         )
@@ -175,12 +178,15 @@ class NextTurnMessages:
 
 
 def durable(held: CustomMessageRecord) -> bool:
-    """Whether a store accepts ``held``'s record as it is (``OwnedJson`` of
-    its entry: plain strings, every number a finite binary64 value, no two
+    """Whether a store accepts ``held``'s record as it is: plain strings, and
+    ``OwnedJson`` of its entry (every number a finite binary64 value, no two
     keys alike in UTF-16)."""
     from pipy_harness.native.durable.codec import OwnedJson
     from pipy_harness.native.durable.custom_messages import custom_message_entry
 
+    # Plain strings first: building the entry then runs no extension code.
+    if type(held.custom_type) is not str or type(held.content) is not str:
+        return False
     try:
         OwnedJson(custom_message_entry(held))
     except ValueError:

@@ -5373,8 +5373,9 @@ for another drain does not block it and the messages stay in the order
 sent; a message whose values raise (also `CancelledError`,
 `GeneratorExit`) drops only itself; a transition while a message is still
 being taken neither holds it nor keeps the next session's messages back;
-content that raises while its record is built drops only its message. All
-twenty-one fail on the base commit. Worker decisions
+content that is no plain string is refused by its type before its record is
+built; a renderer whose setup fails shows the content and the notices after
+it. All twenty-two fail on the base commit. Worker decisions
 (DE44zf):
 
 - *The record is an entry whose model is the user message.* Kind
@@ -5478,6 +5479,9 @@ twenty-one fail on the base commit. Worker decisions
      the child, `CHILD_KIND`): the child sends the same requests but draws
      it as a user message; a reverse export (DE41) of a store with a record
      refuses `unrepresentable` (nothing written).
+  4. Pre-existing, not specific to the record: an unpaired surrogate in a
+     stored user message (a prompt or a record) stops the durable RPC
+     writer (`UnicodeEncodeError`); owner: a later RPC slice.
 
 *Review (DE44zf).* Round 1 (`gpt-6.2-sol`, high, baseline the FETCH_HEAD
 commit): ISSUES, 4 Critical, 1 Warning, all accepted and repaired with
@@ -5502,7 +5506,16 @@ whole entry instead of the details (string-subclass content had passed it
 and failed every admission). Round 5: ISSUES, 1 Critical, accepted with a
 regression test: the whole-entry check ran outside the per-message
 boundary (content raising from `__len__` lost the batch); one function now
-classifies, converts and checks each message inside it.
+classifies, converts and checks each message inside it. Round 6: ISSUES,
+2 Critical, 1 Warning. Accepted with regression tests: a renderer whose
+setup (its signature) raises ended the notices and the RPC command (the
+notice now falls back to the content); a string subclass raising
+`ValueError` while its record was built was misnamed (content and type are
+now checked as plain strings first, so building the record runs no
+extension code). Not repaired here, pre-existing: an unpaired surrogate in
+a stored message breaks the durable RPC writer; a plain prompt with one
+already stops the RPC events after `turn_start` on the base commit, so it
+is no custom-message defect (a later RPC slice).
 
 *DE44h blockers after DE44zf:*
 
