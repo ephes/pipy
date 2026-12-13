@@ -6970,11 +6970,11 @@ keeps the extensions and MCP servers by name.*
   3. A `bash` record of RPC `bash` has no native form and is left out.
   4. The session name is the last record (the store keeps the name, not
      when it was given).
-  5. A migrated store's JSONL export is refused by the export's own fence
-     (`guard_replacement`: a native file with the migrated identity is not
-     published while the route selects the store,
-     `native session was migrated to a durable store and is read-only`);
-     its HTML export and `/share` work.
+  5. A migrated store's JSONL export is refused with the DE41 fence's
+     line (`native session was migrated to a durable store and is
+     read-only`: a native file with the migrated identity is not published
+     while the route selects the store), checked on the store before the
+     export; its HTML export and `/share` work.
   6. A reload keeps the session's model when the reloaded list no longer
      has it (the ordinary reload rebinds to a fallback); a durable store's
      model is bound and stored. It does not save the implicit project
@@ -6982,8 +6982,8 @@ keeps the extensions and MCP servers by name.*
      autocomplete and image settings are not refreshed (it does not take
      them at the start either).
   7. Besides the session file, `/export` refuses the store's SQLite and
-     ownership sidecars (`-wal`, `-shm`, `-journal`, `.lock`, `-wal-shm`)
-     with the ordinary line.
+     ownership sidecars (`-wal`, `-shm`, `-journal`, `.lock`, `-wal-shm`;
+     by name in any case and by file identity) with the ordinary line.
 - *Limits (documented, not handled).*
   1. `/import` (above).
   2. A reload does not reload extensions and MCP servers (above,
@@ -7023,6 +7023,15 @@ keeps the extensions and MCP servers by name.*
   that did not load is named); the page's system prompt was the binding's
   start, not the store's (now read with the tree: the header's template,
   or the start pending on an unseeded import).
+  Round 2 (against round 1's recorded baseline): three findings, all
+  accepted and repaired with tests that fail without them. Critical: the
+  sidecar check compared resolved names, so another case of the name (one
+  file on a case-insensitive file system) passed (now compared
+  case-folded and by file identity); a migrated store's JSONL refusal
+  depended on the DE41 fence looking up the file's ID, which the export's
+  redaction can change (now refused on the store before the export, with
+  the fence's line). Warning: the page kept the start that waited for the
+  seed after the import was seeded (now only while unseeded).
 
 *DE44h blockers after DE44zN:*
 

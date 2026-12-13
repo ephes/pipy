@@ -356,13 +356,61 @@ def test_a_migrated_store_whose_reverse_export_refuses_exports_the_projection(
     ]
 
 
+def test_a_migrated_stores_jsonl_is_refused_on_the_store(tmp_path, monkeypatch, wire):
+    """Review round 2: the refusal of a migrated store's JSONL does not
+    depend on the ID the file carries (redaction may change it): with the
+    export's own fence out of the way, nothing is written."""
+    import contextlib
+
+    monkeypatch.setattr(
+        export_distribution,
+        "guard_replacement",
+        lambda *_a, **_k: contextlib.nullcontext(),
+    )
+    source, legacy, _store = _migrated(tmp_path)
+    code, _out, err = run_lines(
+        monkeypatch, legacy, "prompt X\n/export out.jsonl\n", "--session", str(source)
+    )
+    assert code == 0, err
+    assert f"pipy: {durable_tui_transfer.MIGRATED_JSONL}" in err
+    assert not (legacy / "out.jsonl").exists()
+
+
+def test_a_seeded_migrated_stores_page_shows_the_reloaded_prompt(
+    tmp_path, monkeypatch, wire, pages
+):
+    """Review round 2: once the import is seeded, the page shows the
+    prompt the store sends (here after a reload), not the start that
+    waited for the seed."""
+    source, legacy, _store = _migrated(tmp_path)
+    (legacy / "AGENTS.md").write_text("Rules one.\n")
+
+    def edit():
+        (legacy / "AGENTS.md").write_text("Rules two.\n")
+
+    code, _out, err = run_lines(
+        monkeypatch,
+        legacy,
+        "prompt X\n/reload\nprompt Y\n/export page.html\n",
+        "--session",
+        str(source),
+        before={"/reload": edit},
+    )
+    assert code == 0, err
+    (page,) = pages
+    assert "Rules two." in page["systemPrompt"]
+    assert "Rules two." in system(wire.calls[-1][1]["body"])
+
+
 def test_export_refuses_the_stores_sidecars(tmp_path, workspace, monkeypatch, wire):
     """Review round 1: the store's SQLite and ownership sidecars are the
     backing session too; an export there is refused and writes nothing."""
     code, _out, err = run_lines(monkeypatch, workspace, "prompt A\n")
     assert code == 0, err
     (store,) = stores(tmp_path)
-    for suffix in ("-wal", "-shm", "-journal", ".lock"):
+    # Review round 2: another case names the same file on a
+    # case-insensitive file system.
+    for suffix in ("-wal", "-shm", "-journal", ".lock", "-WAL"):
         target = Path(f"{store}{suffix}")
         before = target.read_bytes() if target.exists() else None
         code, _out, err = run_lines(
@@ -371,6 +419,9 @@ def test_export_refuses_the_stores_sidecars(tmp_path, workspace, monkeypatch, wi
         assert code == 0, err
         assert "pipy: Export destination identifies the backing session." in err
         assert not target.exists() or not target.read_bytes().startswith(b"<!doctype")
+        assert not Path(f"{store}-wal").exists() or not Path(
+            f"{store}-wal"
+        ).read_bytes().startswith(b"<!doctype")
         if before is not None and target.exists():
             assert b"pipy-session" not in target.read_bytes()
 

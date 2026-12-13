@@ -3,7 +3,7 @@
   "phase": "product-session-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "inspection": "3602287c4046544eded3381a6d07dbdcbdce59d8f31748e841fd1169528934de"
+    "inspection": "ef99a7a2c00660087703b0ac42cedb2dc2a27c1eeb48fb169ec395e5a989d32b"
   },
   "closure": {
     "CHANGELOG.md": "412cf9c87105792cf498cbc4b16287c52181b1a8a364736702108fd5287ced9a",
@@ -824,7 +824,7 @@
     "src/pipy_harness/native/durable/generation_request.py": "3157fd59fc629a32ef65cbb8fcda7cec0cd9ae3a7d41b11fb66a992042e878eb",
     "src/pipy_harness/ordinary_loadout.py": "2dd3ef77bc2feaa06774754fa64a674c76dcea384814bb9facd3242ece0725cc",
     "src/pipy_harness/durable_tui_models.py": "57496a9dae9823d4267f5da7b9cfd714d791d4c224cc48efba4c87a2a05e6a4f",
-    "src/pipy_harness/durable_tui_transfer.py": "aedea43fd63d79cf80972ec4c1f575dcbb681656778c48c0fbfa1ef90a3e1938"
+    "src/pipy_harness/durable_tui_transfer.py": "efce1d8b07cbd4c3ed0efb457f978f3cf4d0da2cf0e88dc6dffecdcba9e599ca"
   },
   "reference_sources": {
     "packages/ai/src/api/anthropic-messages.ts": "f1348f1919aa9c4d2ed69767e4f64727e29df0455e8998a7da55773197fce48b",

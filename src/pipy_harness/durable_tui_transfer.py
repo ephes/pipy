@@ -31,11 +31,12 @@ and print the same lines:
 
 from __future__ import annotations
 
+import contextlib
 import sys
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from pipy_harness.native.agent.content import ProductContent
 from pipy_harness.native.coding.commands import CodingCommandAction
@@ -78,6 +79,8 @@ RELOAD_KEPT = (
     "restart pipy to reload them."
 )
 RELOADED = "pipy: reloaded settings, keybindings, and resources."
+# The DE41 fence's refusal (``session_routes.admit_legacy_writer``).
+MIGRATED_JSONL = "native session was migrated to a durable store and is read-only"
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,8 +102,10 @@ class Transfer:
 
     def __init__(self, session: DurableTerminalSession) -> None:
         self._session = session
-        # The system prompt the store sends, read with the last tree.
+        # The system prompt the store sends, read with the last tree, and
+        # whether the store is a migrated one (DE41).
         self._prompt: str | None = None
+        self._migrated = False
 
     def line(self, text: str) -> bool:
         """Run ``text`` if the ordinary classification makes it one of
@@ -142,7 +147,7 @@ class Transfer:
         session = self._session
         product = session._product
         binding = session._binding
-        self._prompt = None
+        self._prompt, self._migrated = None, False
         if product is None:
             return NativeSessionTree(
                 header=SessionHeader("", _now_iso(), str(binding.workspace)),
@@ -152,23 +157,31 @@ class Transfer:
         feed = session._feed
         assert feed is not None
 
-        async def read() -> tuple[NativeSessionTree, str]:
+        async def read() -> Exported:
             from pipy_harness.durable_tui import _settle_view
 
             snapshot = await _settle_view(feed)
             return await native_tree(product, snapshot, binding.store)
 
-        tree, self._prompt = session._worker.schedule(read).result()
-        return tree
+        exported = session._worker.schedule(read).result()
+        self._prompt, self._migrated = exported.prompt, exported.migrated
+        return exported.tree
 
     def _export(self, argument: ProductContent | None) -> None:
         from pipy_harness.native.repl.session_transfer import export_session
 
-        if self._backing(argument):
+        output = self._destination(argument)
+        if output is not None and self._backing(output):
             self._notice("pipy: Export destination identifies the backing session.")
             return
         tree = self._read_tree()
         if tree is None:
+            return
+        if self._migrated and output is not None and output.suffix.lower() == ".jsonl":
+            # The DE41 fence (``admit_legacy_writer``): no native file with
+            # the migrated identity while the store holds it, checked here
+            # on the store, not on the redacted ID the file would carry.
+            self._notice(f"pipy: {MIGRATED_JSONL}")
             return
         export_session(
             argument,
@@ -179,33 +192,45 @@ class Transfer:
             tool_renderers=self._renderers(),
         )
 
-    def _backing(self, argument: ProductContent | None) -> bool:
-        """Whether the export would replace the store or one of its SQLite
-        and ownership sidecars (the ordinary export refuses the backing
-        session file itself; a store has more files to protect)."""
+    def _destination(self, argument: ProductContent | None) -> Path | None:
+        """The path a named export writes (as ``export_session`` reads
+        it), ``None`` for the default page."""
+        from pipy_harness.native.export_distribution import (
+            parse_command_path_argument,
+        )
+
+        named = (
+            None if argument is None else parse_command_path_argument(argument.value)
+        )
+        if not named:
+            return None
+        output = Path(named).expanduser()
+        return output if output.is_absolute() else self._session._workspace / output
+
+    def _backing(self, output: Path) -> bool:
+        """Whether ``output`` is the store or one of its SQLite and
+        ownership sidecars (the ordinary export refuses the backing session
+        file itself; a store has more files to protect): by name, also in
+        another case (a case-insensitive file system names the same file),
+        and by file identity."""
         from pipy_harness.native.durable.ownership import (
             GUARD_SUFFIX,
             LOCK_SUFFIX,
             SIDECARS,
         )
-        from pipy_harness.native.export_distribution import (
-            parse_command_path_argument,
-        )
 
         store = self._session._binding.store
-        if store is None or argument is None:
+        if store is None:
             return False
-        named = parse_command_path_argument(argument.value)
-        if not named:
-            return False
-        output = Path(named).expanduser()
-        if not output.is_absolute():
-            output = self._session._workspace / output
-        protected = {
-            Path(f"{store}{suffix}").resolve()
-            for suffix in ("", LOCK_SUFFIX, GUARD_SUFFIX, *SIDECARS)
-        }
-        return output.resolve() in protected
+        named = str(output.resolve()).casefold()
+        for suffix in ("", LOCK_SUFFIX, GUARD_SUFFIX, *SIDECARS):
+            candidate = Path(f"{store}{suffix}")
+            if str(candidate.resolve()).casefold() == named:
+                return True
+            with contextlib.suppress(OSError):
+                if output.samefile(candidate):
+                    return True
+        return False
 
     def _read_tree(self) -> NativeSessionTree | None:
         from pipy_harness.durable_tui import VIEW_STOPPED
@@ -321,14 +346,24 @@ class Transfer:
         self._notice(RELOAD_KEPT)
 
 
+class Exported(NamedTuple):
+    """A session as a native tree, the system prompt its store sends and
+    whether the store is a migrated one."""
+
+    tree: NativeSessionTree
+    prompt: str
+    migrated: bool
+
+
 async def native_tree(
     product: DurableProductSession, snapshot: CompletedSnapshot, store: Path | None
-) -> tuple[NativeSessionTree, str]:
+) -> Exported:
     """The bound session as a native tree backed by ``store`` (never
     written): DE41's reverse export of a migrated store when it proves,
     else the committed projection ``snapshot`` with the imported branch;
     with the system prompt the store's next run sends (a start pending on
     an unseeded import included)."""
+    from pipy_harness.durable_product_api import _unseeded
     from pipy_harness.durable_rpc_tree import imported_ids
     from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
     from pipy_harness.native.durable.canonical_codec import decode_canonical
@@ -339,7 +374,8 @@ async def native_tree(
         storage = product._session._owner.storage
         value = product._header()
         ids = imported_ids(storage, value, product._conversation_id, len(imported))
-        pending = product._seeding_start
+        # A start waits for the seed only while the import is unseeded.
+        pending = product._seeding_start if _unseeded(value) else None
         template = decode_canonical(value["template"])
         assert isinstance(template, AgentProviderRequestSnapshot)
         prompt = (
@@ -356,7 +392,7 @@ async def native_tree(
         header, entries = _decode_file_entries_strict(raw.decode("utf-8"))
         tree = NativeSessionTree(header=header, path=store, persist=False)
         tree._load_entries(entries)
-        return tree, prompt
+        return Exported(tree, prompt, True)
     stamp = _now_iso()
     parent = value.get("parent_session")
     # A migrated store keeps the native session's identity (DE41).
@@ -377,7 +413,7 @@ async def native_tree(
             name if type(name) is str and name else None,
         )
     )
-    return tree, prompt
+    return Exported(tree, prompt, "legacy_import" in value)
 
 
 def reversed_tree(storage: Storage, value: Tree) -> bytes | None:
@@ -494,6 +530,7 @@ def _custom_message(custom: CustomMessageRecord, stamp: str) -> CustomMessageEnt
 __all__ = [
     "IMPORT_REFUSED",
     "RELOAD_KEPT",
+    "Exported",
     "Reloaded",
     "Transfer",
     "native_tree",
