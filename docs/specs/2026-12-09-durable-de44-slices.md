@@ -5376,7 +5376,8 @@ being taken neither holds it nor keeps the next session's messages back;
 content that is no plain string is refused by its type before its record is
 built; an unpaired surrogate is refused; a renderer whose signature raises
 (also `CancelledError`, `GeneratorExit`) renders its error line and the
-notices after it are shown. All twenty-four fail on the base commit. Worker decisions
+notices after it are shown, as when copying its payload fails. All
+twenty-five fail on the base commit. Worker decisions
 (DE44zf):
 
 - *The record is an entry whose model is the user message.* Kind
@@ -5425,8 +5426,9 @@ notices after it are shown. All twenty-four fail on the base commit. Worker deci
   `safe_custom_entry_data`, which turns what JSON cannot write into text)
   but a store does not (`OwnedJson` of its entry: a number with no exact
   binary64 value such as 2^53 + 1, two keys alike in UTF-16, a string
-  subclass the ordinary `send_message` keeps, an unpaired surrogate the
-  UTF-8 writers of RPC and JSON cannot encode) drops its message when the
+  subclass the ordinary `send_message` keeps) or no text the strict UTF-8
+  outputs (RPC replies, JSON lines) can write (any surrogate code point;
+  SQLite and the store's JSONL keep them) drops its message when the
   route takes it, with its own notice: placing it would roll back every
   admission (`unavailable`) and keep it waiting.
 - *Crash rule.* Held messages live in memory, as the ordinary queue's
@@ -5526,7 +5528,14 @@ draw on a reopen and the ordinary terminal alike); it now runs inside it,
 so a failing signature renders the error line as a failing call does, and
 the notice's own fallback of round 6 is gone. An unpaired surrogate in a
 record's details broke `get_entries` and `get_tree`; the storage check now
-also requires UTF-8 text.
+also requires UTF-8 text. Round 8: ISSUES, 1 Critical, 2 Warning, and the
+escalation again (1, 3, 3, 3); the findings had become constructed edge
+cases, so the loop ends here at diminishing returns. Accepted: copying the
+payload for a renderer (deep details exhausting the recursion) ran outside
+the guard and now runs inside it (regression test). Documented: a
+signature that raises `TypeError` or `ValueError` keeps the ordinary
+compatibility rule (no signature: the renderer is called with the data
+alone); the refusal is described as the strict UTF-8 outputs' constraint.
 
 *DE44h blockers after DE44zf:*
 

@@ -298,8 +298,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   keep exactly (a number with no exact binary64 value in its details) is
   dropped with its own notice.
   A compaction never cuts between a prompt and its record. An extension
-  message renderer whose signature raises now renders its error line, as
-  one whose call raises (also in the ordinary session). Steer, follow-up,
+  message renderer whose payload copy fails or whose signature raises
+  (other than `TypeError`/`ValueError`, which still mean no signature: the
+  renderer gets the data alone) now renders its error line, as one whose
+  call raises (also in the ordinary session). Steer, follow-up,
   `triggerTurn` and unrouted custom messages and `send_user_message` still
   drop with the DE44v notice. See
   `docs/durable-hooks.md#extension-messages-de44zf`.

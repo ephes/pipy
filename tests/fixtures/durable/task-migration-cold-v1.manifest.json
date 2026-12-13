@@ -3,10 +3,10 @@
   "phase": "task-migration-cold-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "interrupted": "f9cb53b2937fb89b9ba03f77765d5a449133726f8cd600c04c6af8581a3540da"
+    "interrupted": "39d7fb9e1b45cf6cfb79d47336ee56fcf3e5cb8f718c49ffc7c5d9c5d0239ac9"
   },
   "closure": {
-    "CHANGELOG.md": "7be02dfa52beaa0f27c59f0612be286fbccfd1c527f71819416d715f14116d65",
+    "CHANGELOG.md": "cda589d6984a519cbf82143cf3c38a2b527896abb8eb752b57494e283e12f28c",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -273,7 +273,7 @@
     "src/pipy_harness/native/extensions/command_context.py": "4556844fa8ae8351d70393f207bb63ca3ae6f4412affc84f387bd3aaa45b74c1",
     "src/pipy_harness/native/extensions/contracts.py": "16398c76b1e1af5055ea76952875c9258201944d394e058a9670d3c97534f9f6",
     "src/pipy_harness/native/extensions/contribution_names.py": "a8f1da6b031e703b5a33b87bd395c5e22d48b2963b8e02eaaefa66aaa54ec335",
-    "src/pipy_harness/native/extensions/custom_payloads.py": "d38b59904bde7da4aa6fe5bc54b17e86982dd9875ceffc8b4ecfa2a59b71f12d",
+    "src/pipy_harness/native/extensions/custom_payloads.py": "65598dd474cdb9167cff7c87bb3363994b72b585ca578f63a86955d524c054d8",
     "src/pipy_harness/native/extensions/dispatch.py": "26ab390af3b4d7e1a619cc15dc2063eb1c49f7a4c1628c927fada18c510c6533",
     "src/pipy_harness/native/extensions/flag_tokens.py": "11b39136ab6886247f68c359a1f5e6c472eb2364ed87e4f445faca0a79a5ceab",
     "src/pipy_harness/native/extensions/live_tools.py": "895e102f19576cb626666ce199f9619cf7cb3d63d87e7926df2cb8ed7bf78fae",
@@ -672,7 +672,7 @@
     "tests/fixtures/durable/storage-sqlite-v1.input.json": "03aad7d636e276b3a6dd67f105c22cb81d0f51919202b53c43f0f93bce4803bf",
     "tests/fixtures/durable/storage-sqlite-workload-v1.input.json": "79d43012e682e94f15ad6ff6adef292a5bf63835d6522db7391c19842ace6111",
     "tests/fixtures/durable/task-migration-cold-v1.input.json": "3916276eb05c8355a23136480ec39ee90f286bf81e42f513645b1b831ba1e805",
-    "tests/fixtures/durable/tool-details-abi-inventory.json": "da4f0b5a66ec32075f891718f70aa31c6b07d35f85dd8ef5a4d8a7a90c18fe14",
+    "tests/fixtures/durable/tool-details-abi-inventory.json": "c48b9825f5ddd09ad3ac5cec40666b286db317152bc77065131190ca43242035",
     "tests/fixtures/durable/tool-details-legacy-deep-v1.json": "6ee23533f78d0f58cad27cc318c07ea00b13a8a1843900d6bc112436de22b5e0",
     "tests/fixtures/durable/tool-details-legacy-strings-v1.json": "8a66bfed257e2574c8962ec91a54331c3e8f81fafaeecec4dc68755d989a2501",
     "tests/fixtures/durable/tool-details-legacy-v1.json": "41073915b0d2416a177ac755246490e81d714e1382cbd4a0ea3e1a8224a6060e",

@@ -2112,7 +2112,7 @@
     },
     {
       "path": "src/pipy_harness/native/extensions/custom_payloads.py",
-      "current_sha256": "d38b59904bde7da4aa6fe5bc54b17e86982dd9875ceffc8b4ecfa2a59b71f12d",
+      "current_sha256": "65598dd474cdb9167cff7c87bb3363994b72b585ca578f63a86955d524c054d8",
       "disposition": "Custom message/entry details is separate existing domain, not ToolExecutionResult; unchanged."
     },
     {

@@ -739,3 +739,24 @@ def test_a_renderer_failing_in_its_setup_renders_its_error_line(
     route_queued(held._runtime, notices.append, "command", held)
     assert len(notices) == 2
     assert all(notice.startswith("note:\nrender error") for notice in notices)
+
+
+def test_a_payload_failing_to_copy_renders_its_error_line(monkeypatch) -> None:
+    """Copying the payload for the renderer is guarded as its call is (deep
+    details may exhaust the recursion there)."""
+    from pipy_harness.native.extensions import custom_payloads
+    from pipy_harness.ordinary_messages import NextTurnMessages, route_queued
+
+    def fail(data: object) -> object:
+        raise RecursionError("deep details")
+
+    monkeypatch.setattr(custom_payloads, "_copy_custom_entry_data", fail)
+    held, notices = _route(_note("first", display=True), _note("second", display=True))
+    assert isinstance(held, NextTurnMessages)
+    renderers: dict[str, object] = {
+        "note": SimpleNamespace(renderer=lambda data: "never")
+    }
+    held._runtime.message_renderers = renderers  # type: ignore[misc,assignment]
+    route_queued(held._runtime, notices.append, "command", held)
+    assert len(notices) == 2
+    assert all(notice.startswith("note:\nrender error") for notice in notices)

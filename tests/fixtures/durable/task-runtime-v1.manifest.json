@@ -226,7 +226,7 @@
     "src/pipy_harness/native/extensions/command_context.py": "4556844fa8ae8351d70393f207bb63ca3ae6f4412affc84f387bd3aaa45b74c1",
     "src/pipy_harness/native/extensions/contracts.py": "16398c76b1e1af5055ea76952875c9258201944d394e058a9670d3c97534f9f6",
     "src/pipy_harness/native/extensions/contribution_names.py": "a8f1da6b031e703b5a33b87bd395c5e22d48b2963b8e02eaaefa66aaa54ec335",
-    "src/pipy_harness/native/extensions/custom_payloads.py": "d38b59904bde7da4aa6fe5bc54b17e86982dd9875ceffc8b4ecfa2a59b71f12d",
+    "src/pipy_harness/native/extensions/custom_payloads.py": "65598dd474cdb9167cff7c87bb3363994b72b585ca578f63a86955d524c054d8",
     "src/pipy_harness/native/extensions/dispatch.py": "26ab390af3b4d7e1a619cc15dc2063eb1c49f7a4c1628c927fada18c510c6533",
     "src/pipy_harness/native/extensions/flag_tokens.py": "11b39136ab6886247f68c359a1f5e6c472eb2364ed87e4f445faca0a79a5ceab",
     "src/pipy_harness/native/extensions/live_tools.py": "895e102f19576cb626666ce199f9619cf7cb3d63d87e7926df2cb8ed7bf78fae",
