@@ -6542,19 +6542,21 @@ their named notice.* [Models, sign-in and settings](../durable-tui.md#models-sig
   5. `/name`, `/new` and `/resume` before the first prompt of a session
      without a model answer `NOT_STARTED`.
   6. The ordinary availability counts `--api-key` for every provider; the
-     durable profile gives it to the starting provider only, so a model
-     of another provider without a stored login or environment key is
-     refused (`<provider> has no credentials here; selection
-     unchanged.`).
+     durable profile gives it to the starting provider only, so the
+     terminal's provider state counts it for that provider alone
+     (`provider_configured`): another provider without a stored login or
+     environment key is unavailable in the resolver (the ordinary
+     `<provider> is unavailable (auth-missing); selection unchanged.`),
+     the selector, the cycle and the settings view and picker.
   7. A store the terminal opened read-only, or a migrated one whose
      imported history the product found unseedable at the open (DE41,
      `imported_refusal`), refuses every model and level change with its
      read-only reason before any write: an unseeded store's first write
      must be its seed.
-  8. A line typed during a run that the `input` hooks changed and that
-     runs as the next prompt is not recalled (its typed form is not kept
-     with it); every other prompt is recalled as typed, and no expansion
-     is, as the ordinary `prompt_for_recall`.
+  8. After `/resume` the selectors and the dialog read the replacement's
+     model and level once it is bound; that read is display only, so a
+     failed one keeps the previous display (a switch and the level cycle
+     read the store's own configuration).
 - *Limits (documented, not handled).*
   1. `/reload`, `/export` and `!` lines (above); `/thinking`,
      `/scoped-models` and the other built-ins keep the notice.
@@ -6588,7 +6590,12 @@ their named notice.* [Models, sign-in and settings](../durable-tui.md#models-sig
   the dialog show the resumed store's level, which its next run takes;
   the recall keeps the typed line, not an `input` hook's rewrite; in a
   real PTY Ctrl+P passes over a scoped model of a provider without
-  credentials.
+  credentials. Review round 3 added five: `configure` on an unseedable
+  migration refuses a model and a setting and the store stays reversible
+  (`test_legacy_seed.py`); the settings view counts `--api-key` for its
+  provider alone; a failed read after `/resume` keeps the resumed store;
+  a prompt deferred past its run is recalled as typed; the switch to a
+  provider without credentials has the ordinary unavailable message.
 - *Review record.* Round 1 (GPT-6.2 Sol, high, against `main`): nine
   findings, all accepted and repaired. Critical: `--api-key` without a
   model handed the key to whichever model was chosen later (now refused
@@ -6617,7 +6624,17 @@ their named notice.* [Models, sign-in and settings](../durable-tui.md#models-sig
   shared prompt history file written back over another session's clear
   or append; the ordinary editor holds the same session-long
   `PromptHistoryStore` (`repl/wiring`), so the durable terminal is equal
-  to it.
+  to it. Round 3: five findings, all accepted. Critical: the product's
+  `configure` still let any caller (RPC `set_model`, the SDK) commit a
+  model or a setting on an unseedable migration (now `imported_history`
+  before any write; the route's start and callbacks still bind); the
+  sync after `/resume` could fail after the replacement was published
+  and skip the release (now after the release, display only). Warning:
+  a prompt deferred past its run lost its recall when a hook passed it
+  through (the typed line now travels with it); an exact reference and
+  the `/settings` picker still used the unscoped availability (the
+  provider state now counts `--api-key` for its provider alone, so the
+  resolver, the selector, the cycle and the dialog agree, difference 6).
 
 *DE44h blockers after DE44zk:*
 

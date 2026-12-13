@@ -251,12 +251,18 @@ def _provider_state(
         default_native_defaults_path,
     )
 
+    catalog = source._state()
+    # ``--api-key`` is the starting provider's key in a durable profile
+    # (DE44m): the editor's availability (the resolver, the selector, the
+    # cycle, the settings view and picker) counts it for that provider
+    # alone, where the ordinary one counts it for every provider.
+    catalog.provider_available = catalog.provider_configured  # type: ignore[method-assign]
     return NativeReplProviderState(
         selection=NativeModelSelection("fake", "fake-tools"),
         construction_options=_construction_options_for(settings),
         defaults_store=NativeDefaultsStore(default_native_defaults_path()),
         device_id_provider=settings.get_or_create_device_id,
-        model_runtime=ModelRuntime(catalog=source._state()),
+        model_runtime=ModelRuntime(catalog=catalog),
         thinking_level=_startup_thinking_level(
             _validated_thinking_level(getattr(args, "thinking", None)), settings
         ),
@@ -394,13 +400,6 @@ class Configuration:
         selection, level, message = state._resolve_model_reference(reference)
         if selection is None:
             return False, message
-        if not models.source._state().provider_configured(selection.provider_name):
-            # The ordinary availability counts ``--api-key`` for every
-            # provider; the durable profile gives it to the starting one.
-            return False, (
-                f"pipy: {selection.provider_name} has no credentials here; "
-                "selection unchanged."
-            )
         profile = models.source.profile(selection.provider_name, selection.model_id)
         if profile is None:
             return False, (
@@ -442,11 +441,6 @@ class Configuration:
         if product.imported_refusal is not None:
             return "pipy: " + MIGRATED_READ_ONLY.format(reason=product.imported_refusal)
         return None
-
-    def _usable(self, provider: str) -> bool:
-        """Whether a switch to ``provider`` finds credentials: ``--api-key``
-        serves only the starting provider (``switch``)."""
-        return self._models.source._state().provider_configured(provider)
 
     def _cycle_thinking(self) -> RpcConfigurationResult | None:
         """Pi ``cycleThinkingLevel``: ``None`` for a model without reasoning."""
@@ -518,12 +512,7 @@ class Configuration:
             else:
                 self._settings_lines()
             return
-        # Only the models a switch accepts (``switch``'s credential check).
-        available = [
-            spec
-            for spec in usable_model_specs(state)
-            if self._usable(spec.provider_name)
-        ]
+        available = usable_model_specs(state)
         scoped = scoped_model_specs(
             self._models.settings.get_enabled_models(), available
         )
@@ -577,7 +566,7 @@ class Configuration:
         references = [
             option.selection.reference
             for option in state.model_options()
-            if option.available and self._usable(option.selection.provider_name)
+            if option.available
         ]
         scoped = filter_scoped_references(
             references, self._models.settings.get_enabled_models()

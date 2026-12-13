@@ -313,7 +313,8 @@ def test_a_model_of_a_provider_without_credentials_changes_nothing(
         "k-1",
     )
     assert code == 0, err
-    assert "anthropic has no credentials here; selection unchanged." in err
+    # The ordinary message of a provider without credentials (review round 3).
+    assert "pipy: anthropic is unavailable (auth-missing); selection unchanged." in err
     assert models(wire) == [FIRST]
 
 
@@ -507,6 +508,110 @@ def test_the_prompt_recall_keeps_the_typed_line(tmp_path, workspace, monkeypatch
     assert code == 0, err
     assert users(wire.calls[0][1]["body"])[-1] == "prompt A rewritten"
     assert json.loads(history.read_text())["entries"] == ["prompt A"]
+
+
+# -- review round 3 ------------------------------------------------------------------
+
+
+def test_the_settings_view_counts_the_api_key_for_its_provider_alone(
+    tmp_path, workspace, monkeypatch, wire
+):
+    """The selector, the cycle and the settings view and picker list as
+    available only what a switch can run: ``--api-key`` is the starting
+    provider's."""
+    named = ["--native-provider", "openai", "--native-model", FIRST]
+    code, _out, err = run_lines(
+        monkeypatch, workspace, "/settings\n", *named, "--api-key", "k-1"
+    )
+    assert code == 0, err
+    assert f"anthropic/{DEFAULT_ANTHROPIC} [unavailable (auth-missing)]" in err
+    assert f"openai/{FIRST} [unavailable" not in err
+
+
+def test_a_failed_read_after_resume_keeps_the_resumed_store(
+    tmp_path, workspace, monkeypatch, wire
+):
+    """The dialog's sync after ``/resume`` is display only: a failed read
+    neither refuses the switch nor keeps the store left behind open."""
+    from pipy_harness.durable_tui_models import Configuration
+    from pipy_harness.sdk import DurableProductError
+
+    monkeypatch.setenv("OPENAI_API_KEY", "fixture-key")
+    named = ["--native-provider", "openai", "--native-model", FIRST]
+    code, _out, err = run_lines(monkeypatch, workspace, "prompt A\n", *named)
+    assert code == 0, err
+    (first,) = session_files(tmp_path)
+    opened = Configuration.opened
+    reads = []
+
+    async def failing(self):
+        reads.append(self)
+        if len(reads) > 1:
+            raise DurableProductError("closed")
+        await opened(self)
+
+    monkeypatch.setattr(Configuration, "opened", failing)
+    code, _out, err = run_lines(
+        monkeypatch, workspace, f"/resume {tmp_path / first}\nprompt B\n", *named
+    )
+    assert code == 0, err
+    assert len(reads) == 2 and "refused" not in err
+    assert users(wire.calls[-1][1]["body"]) == ["prompt A", "prompt B"]
+
+
+def test_a_prompt_deferred_past_its_run_is_recalled_as_typed():
+    """A line typed during a run that met the ``input`` hooks and runs as
+    the next prompt is recalled as it was typed."""
+    from concurrent.futures import Future
+    from types import SimpleNamespace
+
+    from test_ordinary_extension_hooks import _Hooks
+
+    from pipy_harness.native.ui.components.input_editor import EditingAction
+
+    recalled, sent = [], []
+
+    def done(value):
+        future: Future = Future()
+        future.set_result(value)
+        return future
+
+    class Session:
+        _resolve = None
+        _binding = SimpleNamespace(resource=None, settings=None, hooks=_Hooks())
+        _product = object()
+        _configuration = SimpleNamespace(
+            history=SimpleNamespace(record=recalled.append)
+        )
+        read_only = False
+        busy_input = durable_tui.DurableTerminalSession.busy_input
+        _queued_input = durable_tui.DurableTerminalSession._queued_input
+        take_later = durable_tui.DurableTerminalSession.take_later
+        prompt = durable_tui.DurableTerminalSession.prompt
+        _intake = durable_tui.DurableTerminalSession._intake
+
+        def __init__(self):
+            self._later = []
+            self._worker = SimpleNamespace(schedule=lambda work: done(work()))
+
+        def _view_refused(self):
+            return False
+
+        def _queue(self, admitted, mode):
+            return "later"  # the run ended meanwhile
+
+        def _run(self, work):
+            sent.append(work())
+
+        def _turn(self, admitted):
+            return admitted.text
+
+    session = Session()
+    session.busy_input(EditingAction.FOLLOW_UP, "swap")
+    session.busy_input(EditingAction.FOLLOW_UP, "kept")
+    durable_tui._prompts(SimpleNamespace(read_line=lambda _prompt: ""), session)
+    assert sent == ["swapped", "kept"]
+    assert recalled == ["swap", "kept"]
 
 
 # -- the editor (PTY): hotkeys, then a kill -----------------------------------------

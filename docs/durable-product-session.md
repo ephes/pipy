@@ -267,8 +267,10 @@ other settings write at once (the store then no longer reverses before
 its first admission), and a model change stores the waiting start with
 it once its commit publishes. A migrated store
 whose imported history cannot be seeded stores no start at all (it
-refuses input and execution); its other configuration, a model change
-included, refuses as before. A retry of
+refuses input and execution), and a model change or another setting
+refuses `imported_history` with its reason before any write (DE44zk), so
+the store still reverses; `imported_refusal` names that reason from the
+open on. A retry of
 a run seeded before a prompt change refuses `incompatible`.
 `configuration()` returns the effective
 `DurableConfiguration`: provider and model from the header, the stored

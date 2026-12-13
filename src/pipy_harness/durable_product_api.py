@@ -2493,6 +2493,18 @@ class DurableProductSession:
         result: T = await self._session.acommit(change)
         return result
 
+    def _configurable(
+        self, profile: DurableProviderProfile | None, fields: Tree
+    ) -> None:
+        """``configure``'s refusals of a model or setting change."""
+        if profile is not None and self._profile is None:
+            raise DurableProductError("profile_required")
+        if self._imported_refusal is not None and (profile is not None or fields):
+            # An unseeded store's first write must be its seed (DE41): a
+            # model or setting committed before it would leave the store
+            # irreversible, and no run would take it (DE44zk).
+            raise DurableProductError("imported_history", reason=self._imported_refusal)
+
     @property
     def imported_refusal(self) -> str | None:
         """Why a migrated store's imported history cannot be seeded (DE41),
@@ -3146,7 +3158,9 @@ class DurableProductSession:
         nothing executes (``busy`` otherwise), by rebinding the header's
         selection. ``None`` keeps a field. Refusals before any write:
         ``incompatible`` for other options, ``invalid_request`` for a bad
-        value, ``busy``, ``closed``.
+        value, ``busy``, ``closed``, ``imported_history`` for a model or a
+        setting on a migrated store whose imported history cannot be seeded
+        (the route's callbacks and start still bind).
         """
         _options(unsupported)
         self._check("durable_configure")
@@ -3178,8 +3192,7 @@ class DurableProductSession:
                 "auto_retry": auto_retry,
             }
         )
-        if profile is not None and self._profile is None:
-            raise DurableProductError("profile_required")
+        self._configurable(profile, fields)
         selection = None if profile is None else profile._selection
 
         # One commit decides against one committed revision: the settings

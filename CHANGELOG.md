@@ -199,7 +199,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   refuses `provider`: the session starts without a store, says so, and
   `/login` and `/model` configure a model; its first prompt creates the
   store; with `--api-key` but no model it still refuses `provider` (the
-  key belongs to the starting model). The startup model follows the ordinary start (the CLI, the
+  key belongs to the starting model). The product's `configure` refuses
+  `imported_history` for a model or a setting on a migrated store whose
+  imported history cannot be seeded, so the store stays reversible. The
+  startup model follows the ordinary start (the CLI, the
   settings' defaults, the saved `/model` default, an available provider),
   and a reopened store without a CLI model runs on the model stored with
   it. `/reload`, `/export` and `!` lines keep a notice naming them. See

@@ -773,7 +773,7 @@ def test_a_busy_line_that_becomes_a_prompt_keeps_where_it_was_taken(inputs):
     session.busy_input(EditingAction.FOLLOW_UP, "late")
     ui = type("U", (), {"read_line": lambda _u, _p: ""})()
     durable_tui._prompts(ui, session)
-    expected = {"hooked": True, "mark": 7} if inputs else {"mark": 7}
+    expected = {"hooked": True, "mark": 7, "typed": "late"} if inputs else {"mark": 7}
     assert prompts == [("late", expected)]
 
 

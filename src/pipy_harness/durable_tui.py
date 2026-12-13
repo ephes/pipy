@@ -68,6 +68,7 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import contextlib
 import sys
 import threading
 from collections.abc import Awaitable, Callable
@@ -386,12 +387,14 @@ class DurableTerminalSession:
         self._read_only_reason = VIEW_STOPPED
         self._live: tuple[int, ...] = ()
         # Typed lines that run once the current run ends (DE44s).
-        self._later: list[tuple[str, bool, int | None]] = []
+        self._later: list[tuple[str, bool, int | None, str | None]] = []
         # Whether the line ``take_later`` returned met the ``input`` hooks
-        # when it was typed (DE44v): it is a prompt, sent without them, and
-        # where the route took it (DE44zi).
+        # when it was typed (DE44v): it is a prompt, sent without them,
+        # where the route took it (DE44zi) and the line as typed, for the
+        # prompt recall (DE44zk).
         self._later_hooked = False
         self._later_mark: int | None = None
+        self._later_typed: str | None = None
         self._withdrawn: list[tuple[QueuedInputKind, str]] = []
         # Busy admission and Escape's abort, one at a time (DE44s).
         self._admission = asyncio.Lock()
@@ -659,13 +662,16 @@ class DurableTerminalSession:
         if new is not source:
             self._product = new
             self._binding = replace(self._binding, store=result.active.session_path)
-            if self._configuration is not None:
-                # The selectors and the dialog show the replacement's model
-                # and level, as the ordinary resume restores them (DE44zk).
-                await self._configuration.opened()
             # The terminal is on the replacement and draws it; a failed
             # release of the source is one notice after the redraw.
             self._close_failed = not await release_source(source)
+            if self._configuration is not None:
+                # The selectors and the dialog show the replacement's model
+                # and level, as the ordinary resume restores them (DE44zk).
+                # Display only: a failed read keeps the previous one (a
+                # switch and the level cycle read the store's own).
+                with contextlib.suppress(DurableProductError):
+                    await self._configuration.opened()
         return result.active.session_id
 
     def session_command(self, command: str, argument: str) -> None:
@@ -802,9 +808,11 @@ class DurableTerminalSession:
     def take_later(self) -> str | None:
         """The next line typed during a run that runs after it (DE44s)."""
         if not self._later:
-            self._later_hooked, self._later_mark = False, None
+            self._later_hooked, self._later_mark, self._later_typed = False, None, None
             return None
-        text, self._later_hooked, self._later_mark = self._later.pop(0)
+        text, self._later_hooked, self._later_mark, self._later_typed = self._later.pop(
+            0
+        )
         return text
 
     def busy_input(self, action: EditingAction, text: str) -> None:
@@ -825,9 +833,10 @@ class DurableTerminalSession:
                 return
             # Commands act on the session between runs, as the ordinary
             # TUI runs them after interrupting its turn; never sent.
-            self._later.append((text, False, None))
+            self._later.append((text, False, None, None))
             self.notice(LATER_COMMAND.format(text.split(maxsplit=1)[0]))
             return
+        typed = text
         hooked, queued_text, mark = self._queued_input(text)
         if queued_text is None:
             return
@@ -846,7 +855,7 @@ class DurableTerminalSession:
             return
         if queued == "later":
             # It runs as the next prompt, from where it was taken (DE44zi).
-            self._later.append((text, hooked, mark))
+            self._later.append((text, hooked, mark, typed))
         elif queued == "refused":
             self._view_refused()
             self._transcript.add_notice(self._read_only_reason)
@@ -1412,7 +1421,7 @@ def _prompts(ui: TerminalUi, session: DurableTerminalSession) -> None:
         if text is not None and session._later_hooked:
             # Typed during a run as a prompt and changed by the ``input``
             # hooks (DE44v): still a prompt, never read as a command.
-            session.prompt(text, hooked=True, mark=mark)
+            session.prompt(text, hooked=True, mark=mark, typed=session._later_typed)
             continue
         if text is None:
             line = ui.read_line("")

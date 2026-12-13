@@ -425,9 +425,10 @@ pipy -c                       # continues on the model stored with the session
   Ctrl+O tool output. Each model or thinking change is stored with the
   session, as RPC `set_model` stores it, and takes effect from the next
   run on; a reopen and a run resumed after a crash use it. A command typed
-  while a run executes runs after it. A model of a provider with no
-  login or environment key here is refused (`--api-key` serves only the
-  starting provider), and a store opened read-only takes no change.
+  while a run executes runs after it. A provider with no login or
+  environment key here is unavailable (`--api-key` serves only the
+  starting provider), and a store opened read-only, or a migrated one
+  whose history cannot be seeded, takes no change.
 - `/login` and `/logout` run the ordinary sign-in on the terminal. A
   logout keeps the session's model (its next run fails at the provider
   until you sign in again or choose another model).
