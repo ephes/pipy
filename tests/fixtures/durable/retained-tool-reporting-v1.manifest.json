@@ -3,7 +3,7 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "a437d2befe4cffe99416a7ccce574fd97bc43c9687bbb8c4773797d1b9c005e1"
+    "normal_details": "b07fda31eaf0df4eb91f3c262081e57a472505af19340e6be5ae4d2082ef88e6"
   },
   "closure": {
     "CHANGELOG.md": "96e73c846a0219c3d8bd3b03c7e1cfe7f3a8221e1182826e2cacf03e65836f39",
@@ -537,7 +537,7 @@
     "tests/durable/test_cli_documentation.py": "fa04b8813dec56c999618fdf1e204afb48e6ffd365cbf299cc74a43a340aa3d8",
     "tests/durable/test_cli_io_ownership.py": "4c2cd5b1a86c642aac120763f826afc1b8b8b78f0c3c81b2394af71628745085",
     "tests/durable/test_cli_lifecycle.py": "85ea1698d9ecdf6d802bf863256f5f03e97a0f57c0122df798cedb9656c527b4",
-    "tests/durable/test_cli_output.py": "b9406cd4ca9d72bb6ba70343644082592c6b8ca25a552ce351c6991599c0257b",
+    "tests/durable/test_cli_output.py": "9d7462a69a846948ba33ebb4a6829253313c95cfc5d4bc3dcfe6704ee76e0731",
     "tests/durable/test_cli_output_lifecycle.py": "2adfbac9eac1a46d1f2398c951ae3fc8ea0c453d6b77da12b0332f44ac3a3573",
     "tests/durable/test_cli_paths.py": "13b9af25da9c50436fe3f10e1ca3236f64cf6d8fd9ba04dca6297bfa0ff76b37",
     "tests/durable/test_cli_process.py": "be150e9b15c8ea94bd4e10408649abdad28f3d1a8da8912bb370e6bd802935af",
@@ -677,7 +677,7 @@
     "tests/test_native_provider_construction.py": "eb9b351d6592fdc7e5c2c8319fa72b8e194e50ff4f2212aa821fc3a93585788f",
     "tests/test_native_session_extension_generation.py": "70db2b1f290d0bfb04c65213b6b8332191daa7ff8a11b8a1c563891a8a297c6e",
     "tests/test_native_session_history_render.py": "a41c05eb557e521fd3493626be849094cdf245d8bb5f046c5278088809676b65",
-    "tests/test_native_tool_details_admission.py": "a536ca237ad4eeb50774e5f5ce1fd279ebe881e51c9a0720a65b947939c7b13e",
+    "tests/test_native_tool_details_admission.py": "127fb8506a9122b2e3eeed3eee7bce7deacf02f9a357d3d98e5179d15339f696",
     "tests/test_native_tool_details_domain.py": "7b9ae5888c22df4c92145f371e2297389180e13a99bb3eb47998a14d19dc1e06",
     "tests/test_native_tool_details_presence.py": "8b12f4b58ae4669733b3943ba95b16e522fd77c0c6c4a5ae76a0ad6d302d14d5",
     "tests/test_native_tool_details_versions.py": "441bcc5b3c73a21c3cf692de16665853c219690914f1cbf5382e6660da7d7ac2",

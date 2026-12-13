@@ -527,7 +527,7 @@
     "tests/durable/test_cli_documentation.py": "fa04b8813dec56c999618fdf1e204afb48e6ffd365cbf299cc74a43a340aa3d8",
     "tests/durable/test_cli_io_ownership.py": "4c2cd5b1a86c642aac120763f826afc1b8b8b78f0c3c81b2394af71628745085",
     "tests/durable/test_cli_lifecycle.py": "85ea1698d9ecdf6d802bf863256f5f03e97a0f57c0122df798cedb9656c527b4",
-    "tests/durable/test_cli_output.py": "b9406cd4ca9d72bb6ba70343644082592c6b8ca25a552ce351c6991599c0257b",
+    "tests/durable/test_cli_output.py": "9d7462a69a846948ba33ebb4a6829253313c95cfc5d4bc3dcfe6704ee76e0731",
     "tests/durable/test_cli_output_lifecycle.py": "2adfbac9eac1a46d1f2398c951ae3fc8ea0c453d6b77da12b0332f44ac3a3573",
     "tests/durable/test_cli_paths.py": "13b9af25da9c50436fe3f10e1ca3236f64cf6d8fd9ba04dca6297bfa0ff76b37",
     "tests/durable/test_cli_process.py": "be150e9b15c8ea94bd4e10408649abdad28f3d1a8da8912bb370e6bd802935af",
