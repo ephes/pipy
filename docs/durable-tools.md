@@ -873,7 +873,8 @@ its presented description (`tool_values.declares_alike`), and the grant
 compares only the callable part. A per-round presentation removed while
 a presented call is uncertain holds the run, as a changed declaration
 does; a description presented by a catalog neither the run's nor the live
-one presents with leaves that tool out of the rest of the run. Beside durable code mode the
+one presents with is left out of the recovery seed, and the run's next
+requests declare the tool as both catalogs do. Beside durable code mode the
 presentation is merged with the built-in `codemode`'s as the ordinary
 loadout merges them, without its `Codemode:` lines (durable code mode
 lists the scriptable tools in its section, DE38c1); a presenter beside

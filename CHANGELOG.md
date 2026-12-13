@@ -191,7 +191,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   an extension tool that presents the loadout beside `tool_search` with
   tools to load presents each round again from the tools the run loaded,
   as the ordinary loop does, and the saved request records it, so a
-  recovered round resends it and a committed tool never runs twice.
+  recovered round resends it and a committed tool never runs twice. Such
+  a store binds each tool with its own declaration and marks its tool
+  task support rows `presented` (a new optional field, written only
+  then); a presentation removed while a presented call is uncertain holds
+  the run.
   Beside durable code mode the presentation is merged with code mode's as
   the ordinary loadout merges them, without the `Codemode:` lines (durable
   code mode lists scriptable tools in its section). An SDK caller's own

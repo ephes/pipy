@@ -894,9 +894,11 @@ def test_a_presentation_gone_after_a_second_kill_leaves_the_tool_out(root, monke
     redescribes ``ls``), the recovery commits a request presenting ``ls``
     and is killed after ``ls``; the presenter is gone again at the next
     reopen: neither catalog presents, so ``ls``'s presented declaration is
-    a changed one, not offered for the rest of that run, which ends
-    (review round 4: the saved request was refused and the session was
-    unavailable)."""
+    a changed one, left out of the recovery seed; the run's next requests
+    offer ``ls`` as both catalogs declare it (its own description) and the
+    run ends (review round 4: the saved request was refused and the
+    session was unavailable; round 5: the next requests' declaration is
+    pinned)."""
     (root / "work" / "note.txt").write_text(NOTE)
     (root / "PIPY_CONFIG_HOME" / "settings.json").write_text(
         json.dumps({"defaultTools": DEFAULT_TOOLS})
@@ -933,7 +935,9 @@ def test_a_presentation_gone_after_a_second_kill_leaves_the_tool_out(root, monke
     use_rounds(root, monkeypatch, [tuple(r) for r in rounds])
     code, streams = run(monkeypatch, root, "--mode", "json", "-c", "--no-mcp", "last")
     assert code == 0, streams.stderr
-    # The requests after the reopen never declare the gone presentation.
+    # The requests after the reopen declare ``ls`` as both catalogs do,
+    # never the gone presentation.
+    own = described(root)[0]["ls"]
     later = described(root)[2:]
-    assert later and all(d["ls"] != "Ls, shown" for d in later if "ls" in d)
+    assert later and all(d["ls"] == own for d in later)
     assert stores(root) == [store]

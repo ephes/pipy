@@ -3,10 +3,10 @@
   "phase": "completed-projection-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "tools": "e664346010bd3f8b3acaf794058ffa373332018d5ac53ff152522cf82b37e390"
+    "tools": "e020f059e98ddc90dbe728aae7f2ae310cbf096686e0a5333e61617f217afff2"
   },
   "closure": {
-    "CHANGELOG.md": "3138cbdf28e860f7d2a690cdc04286e797505f38492b0af25c70f53db782e9c2",
+    "CHANGELOG.md": "e8f87eea49eef030c860298a39ac0fcfadc0dbd934daf9304af0a57abe7c8f7d",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-canonical-codec.md": "7e016596798068ea59717bf64c4a90da4ec97272f6ec3888edb1f523ea163353",
@@ -17,7 +17,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "51fa86fe7e74878e62e5d5c43c60907d58608d458ae07c6a6d458beaa2967629",
-    "docs/durable-tools.md": "b57bf2349aa5aa9eee93cc6a073f82d61f15229452f5f1f7f6fcc1279d5a76ff",
+    "docs/durable-tools.md": "326df78c60007575f083392af5dcdcce166eb43e2ce2ce15f8f4c128508ffd2b",
     "docs/harness-spec.md": "5e7754a5e86d8f98c2b281aea8fb16194f3ef15d6c07d6f1cb533961e3093bd6",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/specs/2026-10-19-durable-execution-evidence.md": "88b7cdf546e7554f2d75100dbe5df78b316c3fea422cc1b02bec9ebdfa777172",

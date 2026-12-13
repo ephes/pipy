@@ -6312,10 +6312,11 @@ change is within the grant, a schema change is not). Worker decisions:
      round (a tool to load added or removed beside a presenter) while a
      run is unfinished is a catalog change: a tool whose bound declaration
      changed by the switch is not offered for the rest of that run, and
-     the next run takes it (DE44p, DE44zb limit 7). Likewise a request
-     that declares a description neither the run's nor the live catalog
-     presents (a presenter added and removed across two kills) leaves
-     that tool out of the rest of the run instead of refusing it.
+     the next run takes it (DE44p, DE44zb limit 7). A saved request that
+     declares a description neither the run's nor the live catalog
+     presents (a presenter added and removed across two kills) is not
+     refused: the recovery seed leaves that declaration out, and the
+     run's next requests declare the tool as both catalogs do.
 
 *Review.* Round 1 (GPT-6.2 Sol, high, from the slice's base): 4
 Critical, 1 Warning, all accepted. (1) The product catalog built its
@@ -6362,9 +6363,17 @@ limit 7); no further mechanism. (2) Accepted: a request presenting a
 description neither catalog presents (a presenter added, then removed
 across two kills) made the session unavailable; the recovery seed now
 refuses only a different callable part (`tool_values.same_tool`) and
-leaves such a tool out of the rest of the run. (3) The Warning (the
+leaves such a declaration out of the seed. (3) The Warning (the
 catalog passage of `durable-tools.md`) is fixed. The regression test
 fails on the round-4 commit.
+Round 5 (repair delta, the last): 1 Critical, disputed in its remedy:
+after the double kill the run's next requests offer `ls` with its own
+description, which contradicted limit 8's wording ("left out of the rest
+of the run"). The behaviour is kept: both catalogs declare `ls` that
+way, as the ordinary loop would offer it, and only the gone presentation
+is left out (the seed). Limit 8, `durable-tools.md` and the regression
+test now state and pin that. Final verdict: ISSUES after round 5 (GPT-6.2
+Sol, high), no open Critical known to the worker.
 
 *DE44h blockers after DE44zj:*
 
