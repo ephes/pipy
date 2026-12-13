@@ -273,6 +273,10 @@ class DurableLineSession(DurableTerminalSession):
         del marker
         self.notice(HOTKEY_UNAVAILABLE)
 
+    def _editor(self) -> None:
+        """No editor: the ordinary commands print as the line REPL's."""
+        return None
+
     def _trust(self) -> None:
         from pipy_harness.native.repl.selector_actions import handle_trust_command
 

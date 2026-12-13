@@ -68,6 +68,7 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import contextlib
 import sys
 import threading
 from collections.abc import Awaitable, Callable
@@ -91,6 +92,13 @@ from pipy_harness.durable_product_api import (
 )
 from pipy_harness.durable_sync_api import _LoopOwner
 from pipy_harness.durable_tui_input import watch_busy_input
+from pipy_harness.durable_tui_models import (
+    NO_MODEL,
+    NO_MODEL_PROMPT,
+    NOT_STARTED,
+    Configuration,
+    TerminalModels,
+)
 from pipy_harness.durable_tui_tree import fork_choices, tree_lines
 from pipy_harness.native.automation.durable_args import DurableCLIError, DurableCommand
 from pipy_harness.native.durable.completed_projection import ProjectionClosed
@@ -102,7 +110,10 @@ from pipy_harness.native.durable.report_lines import report_sink
 from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.native.editor_state import QueuedInputKind
 from pipy_harness.native.tui import TURN_ABORTED, TerminalUi
-from pipy_harness.native.ui.components.custom_editor import HOTKEY_TOGGLE_TOOLS
+from pipy_harness.native.ui.components.custom_editor import (
+    HOTKEY_EXTENSION_SHORTCUT_PREFIX,
+    HOTKEY_TOGGLE_TOOLS,
+)
 from pipy_harness.native.ui.components.input_editor import EditingAction
 from pipy_harness.native.ui.components.tool_loop_renderer import TuiToolLoopRenderer
 from pipy_harness.native.ui.durable_transcript import (
@@ -138,8 +149,12 @@ COMMANDS_UNAVAILABLE = (
     "available in the durable TUI yet; /quit or Ctrl+D disconnects."
 )
 TRUST_COMMAND = "/trust"
-TRUST_COMMANDS_UNAVAILABLE = COMMANDS_UNAVAILABLE.replace(
-    "/compact, /tree, /fork and /clone", "/compact, /tree, /fork, /clone and /trust"
+# The ordinary route's own commands (DE44f, DE44a2, DE44u, DE44zk).
+ORDINARY_COMMANDS_UNAVAILABLE = (
+    "/reload, /export, shell lines (!) and the commands other than /compact, "
+    "/tree, /fork, /clone, /new, /name, /resume, /trust, /model, /login, "
+    "/logout and /settings are not available in the durable TUI yet; /quit "
+    "or Ctrl+D disconnects."
 )
 # The ordinary TUI's warning (Pi ``renderProjectTrustWarningIfNeeded``).
 UNTRUSTED = (
@@ -150,6 +165,7 @@ HOTKEY_UNAVAILABLE = (
     "Model and thinking changes are not available in the durable TUI; the "
     "store keeps the profile it was started with."
 )
+SHORTCUT_UNAVAILABLE = "Extension shortcuts are not available in the durable TUI yet."
 VIEW_REFUSED = (
     "This store's committed history has a shape the durable TUI cannot show "
     "yet, so it takes no input here; use the headless `pipy durable` commands."
@@ -229,6 +245,10 @@ class TerminalBinding:
     # Whether ``mcp`` runs a text (``OrdinaryCatalog.runs_mcp``: the
     # built-in MCP is on; review round 4).
     mcp_runs: Callable[[str], bool] | None = None
+    # ``/model``, ``/login``, ``/logout``, ``/settings`` and the model and
+    # thinking hotkeys (DE44zk); ``models.profile`` ``None``: no model yet,
+    # the store is opened by the first prompt once one is chosen.
+    models: TerminalModels | None = None
 
 
 def command_binding(command: DurableCommand) -> TerminalBinding:
@@ -296,6 +316,11 @@ class DurableTerminalSession:
     # Whether a running round is drawn as it runs (the line mode prints a
     # call with its result, DE44w).
     _LIVE_ROUNDS = True
+    # The bound product session, ``None`` before the open (or, DE44zk,
+    # until a session without a model has one) and after the disconnect.
+    _product: DurableProductSession | None = None
+    # The ordinary route's model and settings commands (DE44zk).
+    _configuration: Configuration | None = None
 
     def __init__(
         self,
@@ -332,6 +357,9 @@ class DurableTerminalSession:
             components.transcript,
             DurableTranscriptSink(renderer, components.transcript, messages, entries),
         )
+        if self._configuration is not None:
+            # The ordinary editor's saved folds and prompt recall (DE44zk).
+            self._configuration.started(ui)
 
     def _setup(
         self,
@@ -343,6 +371,9 @@ class DurableTerminalSession:
         """The state every surface shares: the terminal's transcript or the
         line mode's streams (DE44w, ``durable_line``)."""
         self._binding = binding
+        self._configuration = (
+            None if binding.models is None else Configuration(self, binding.models)
+        )
         self._resolve = binding.resolve
         self._outer_sessions = binding.outer_sessions
         self._workspace = binding.workspace
@@ -356,12 +387,14 @@ class DurableTerminalSession:
         self._read_only_reason = VIEW_STOPPED
         self._live: tuple[int, ...] = ()
         # Typed lines that run once the current run ends (DE44s).
-        self._later: list[tuple[str, bool, int | None]] = []
+        self._later: list[tuple[str, bool, int | None, str | None]] = []
         # Whether the line ``take_later`` returned met the ``input`` hooks
-        # when it was typed (DE44v): it is a prompt, sent without them, and
-        # where the route took it (DE44zi).
+        # when it was typed (DE44v): it is a prompt, sent without them,
+        # where the route took it (DE44zi) and the line as typed, for the
+        # prompt recall (DE44zk).
         self._later_hooked = False
         self._later_mark: int | None = None
+        self._later_typed: str | None = None
         self._withdrawn: list[tuple[QueuedInputKind, str]] = []
         # Busy admission and Escape's abort, one at a time (DE44s).
         self._admission = asyncio.Lock()
@@ -373,12 +406,59 @@ class DurableTerminalSession:
     # -- loop-thread bodies ---------------------------------------------------
 
     async def _connect(self) -> None:
-        self._product, self._host = await self._binding.open(self.notice)
-        await self._attach()
+        if not self._unopened():
+            await self._open()
         hooks = self._binding.hooks
         if hooks is not None:
             # DE44z: the lifetime opened, before the first prompt.
             await asyncio.to_thread(hooks.events.start)
+
+    async def _open(self) -> None:
+        self._product, self._host = await self._binding.open(self.notice)
+        await self._attach()
+        if self._configuration is not None:
+            # The editor shows the model and level the store keeps (DE44zk).
+            await self._configuration.opened()
+
+    def _unopened(self) -> bool:
+        """A session without a model yet (DE44zk): its store is created by
+        the first prompt, once ``/model`` chose one."""
+        models = self._binding.models
+        return self._product is None and models is not None and models.profile is None
+
+    def _editor(self) -> TerminalUi | None:
+        """The editor the ordinary commands draw on (``None`` in line mode)."""
+        return self._ui
+
+    def _ready(self) -> bool:
+        """Open a session whose store waited for a model (DE44zk); whether
+        the session can run a prompt now (else it says why)."""
+        if self._product is not None:
+            return True
+        models = self._binding.models
+        if models is None or models.profile is None:
+            self._transcript.add_notice(NO_MODEL_PROMPT)
+            return False
+        from pipy_harness.product_durable import DurableOrdinaryUnsupported
+
+        try:
+            self._worker.schedule(self._open).result()
+        except DurableProductError as error:
+            self._refused(error, startup=False)
+            return False
+        except (DurableOrdinaryUnsupported, DurableCLIError) as refused:
+            self._transcript.add_error(f"Error: {refused}")
+            return False
+        self._binding = replace(self._binding, start=models.start)
+        return True
+
+    def _not_started(self) -> bool:
+        """Before the store exists a command that reads or changes it has
+        nothing to act on (DE44zk); whether that was so (and said)."""
+        if self._product is not None:
+            return False
+        self.notice(NOT_STARTED)
+        return True
 
     def _observe(self) -> Callable[[AgentEvent], None] | None:
         """The extensions' lifecycle observers of each drawn event (DE44z)."""
@@ -517,6 +597,13 @@ class DurableTerminalSession:
         its event hooks (``agent_end``) queued (DE44zi)."""
         return await self._queued_runs(await self._resume())
 
+    def _run_held(self) -> None:
+        """Run what an extension command or a handling ``input`` hook
+        queued. Before the store exists (DE44zk) it waits for the first
+        prompt's run, and no busy input is taken meanwhile."""
+        if self._product is not None:
+            self._run(self._held_turn)
+
     async def _held_turn(self) -> DurableRunResult | None:
         """The runs of what an extension command queued (DE44zg), ``None``
         when it queued none."""
@@ -578,11 +665,20 @@ class DurableTerminalSession:
             # The terminal is on the replacement and draws it; a failed
             # release of the source is one notice after the redraw.
             self._close_failed = not await release_source(source)
+            if self._configuration is not None:
+                # The selectors and the dialog show the replacement's model
+                # and level, as the ordinary resume restores them (DE44zk).
+                # Display only: a failed read keeps the previous one (a
+                # switch and the level cycle read the store's own).
+                with contextlib.suppress(DurableProductError):
+                    await self._configuration.opened()
         return result.active.session_id
 
     def session_command(self, command: str, argument: str) -> None:
         from .ordinary_session_transition import name_product
 
+        if self._not_started():
+            return
         if command != "/name":
             path = self._workspace / Path(argument).expanduser()
             self._change_view(
@@ -694,6 +790,8 @@ class DurableTerminalSession:
             f"({'new store' if created else 'reopened'})."
         )
         self._worker.schedule(self._connect).result()
+        if self._unopened():
+            self._transcript.add_notice(NO_MODEL)
         if self._untrusted():
             # After the session's rows, as the ordinary TUI shows it.
             self._transcript.add_notice(UNTRUSTED)
@@ -710,9 +808,11 @@ class DurableTerminalSession:
     def take_later(self) -> str | None:
         """The next line typed during a run that runs after it (DE44s)."""
         if not self._later:
-            self._later_hooked, self._later_mark = False, None
+            self._later_hooked, self._later_mark, self._later_typed = False, None, None
             return None
-        text, self._later_hooked, self._later_mark = self._later.pop(0)
+        text, self._later_hooked, self._later_mark, self._later_typed = self._later.pop(
+            0
+        )
         return text
 
     def busy_input(self, action: EditingAction, text: str) -> None:
@@ -733,9 +833,10 @@ class DurableTerminalSession:
                 return
             # Commands act on the session between runs, as the ordinary
             # TUI runs them after interrupting its turn; never sent.
-            self._later.append((text, False, None))
+            self._later.append((text, False, None, None))
             self.notice(LATER_COMMAND.format(text.split(maxsplit=1)[0]))
             return
+        typed = text
         hooked, queued_text, mark = self._queued_input(text)
         if queued_text is None:
             return
@@ -754,7 +855,7 @@ class DurableTerminalSession:
             return
         if queued == "later":
             # It runs as the next prompt, from where it was taken (DE44zi).
-            self._later.append((text, hooked, mark))
+            self._later.append((text, hooked, mark, typed))
         elif queued == "refused":
             self._view_refused()
             self._transcript.add_notice(self._read_only_reason)
@@ -932,15 +1033,17 @@ class DurableTerminalSession:
             self._transcript.add_notice(failed)
         if not self._view_refused():
             # What the command queued runs as the ordinary loop runs it.
-            self._run(self._held_turn)
+            self._run_held()
         return True
 
     def _own_line(self, text: str) -> bool:
-        """``/trust`` on an ordinary start (DE44u); whether ``text`` was it."""
+        """``/trust`` on an ordinary start (DE44u), ``/model``, ``/login``,
+        ``/logout`` and ``/settings`` (DE44zk); whether ``text`` was one."""
         if text == TRUST_COMMAND and self._binding.settings is not None:
             self._trust()
             return True
-        return False
+        configuration = self._configuration
+        return configuration is not None and configuration.line(text)
 
     def _command(self, text: str) -> bool:
         """After the resources (a template or custom command of the name
@@ -1014,18 +1117,18 @@ class DurableTerminalSession:
             hooked = hooks.input(text)
             if hooked is None:
                 # What the handling hook queued runs (DE44zg).
-                self._run(self._held_turn)
+                self._run_held()
                 return
             if hooked != text:
                 found = None if resolve is None else resolve(hooked.strip())
                 if found is None:
-                    self.prompt(hooked, hooked=True, mark=mark)
+                    self.prompt(hooked, hooked=True, mark=mark, typed=text)
                     return
         if found is None:
             self._transcript.add_notice(
                 COMMANDS_UNAVAILABLE
                 if self._binding.settings is None
-                else TRUST_COMMANDS_UNAVAILABLE
+                else ORDINARY_COMMANDS_UNAVAILABLE
             )
             return
         send, notice, expanded = found
@@ -1034,7 +1137,7 @@ class DurableTerminalSession:
         if send is not None:
             # A passed-through line is an ordinary turn (its file references
             # are checked); an expansion is sent as it is.
-            self.prompt(send, expanded=expanded, hooked=True, mark=mark)
+            self.prompt(send, expanded=expanded, hooked=True, mark=mark, typed=text)
 
     def prompt(
         self,
@@ -1043,10 +1146,15 @@ class DurableTerminalSession:
         expanded: bool = False,
         hooked: bool = False,
         mark: int | None = None,
+        typed: str | None = None,
     ) -> None:
         """Send a typed prompt; ``mark``: where the route took it before
         its ``input`` hooks ran (``NextTurnMessages.intake``, DE44zi), else
-        now."""
+        now; ``typed``: the line before hooks that already ran, for the
+        prompt recall (DE44zk)."""
+        # The ordinary recall keeps the typed line, not what the hooks made
+        # of it, and no expansion (``prompt_for_recall``).
+        recall = None if expanded else (typed if hooked else text)
         self._view_refused()
         if self.read_only:
             self._transcript.add_notice(self._read_only_reason)
@@ -1059,9 +1167,14 @@ class DurableTerminalSession:
             handled = hooks.input(text)
             if handled is None:
                 # What the handling hook queued runs (DE44zg).
-                self._run(self._held_turn)
+                self._run_held()
                 return
             text = handled
+        if self._product is None and not self._ready():
+            return
+        if self._configuration is not None and recall is not None:
+            # The ordinary prompt recall (``record_prompt_recall``, DE44zk).
+            self._configuration.history.record(recall)
         # A resource's expansion is sent as it is (the ordinary resource
         # turn reads no file reference in it); a typed prompt's references
         # resolve as the ordinary TUI resolves them (DE44t).
@@ -1076,6 +1189,8 @@ class DurableTerminalSession:
         self._run(lambda: self._turn(admitted))
 
     def compact(self, instructions: str | None) -> None:
+        if self._not_started():
+            return
         self._view_refused()
         if self.read_only:
             self._transcript.add_notice(self._read_only_reason)
@@ -1097,6 +1212,8 @@ class DurableTerminalSession:
             self._transcript.add_notice(text)
 
     def tree(self) -> None:
+        if self._not_started():
+            return
         product = self._product
         assert product is not None
         try:
@@ -1108,6 +1225,8 @@ class DurableTerminalSession:
             self.notice(line)
 
     def select_fork(self) -> None:
+        if self._not_started():
+            return
         if self._view_refused():
             self.notice(self._read_only_reason)
             return
@@ -1158,6 +1277,8 @@ class DurableTerminalSession:
 
     def fork(self, entry_id: int | None, *, editor_text: str | None = None) -> None:
         """``/fork [entry-id]`` and ``/clone``: fork, then draw the fork."""
+        if self._not_started():
+            return
         self._change_view(
             lambda: self._fork(entry_id),
             forked=True,
@@ -1239,11 +1360,17 @@ class DurableTerminalSession:
             self._ui.components.input_editor.set_input_text(editor_text)
 
     def hotkey(self, marker: str) -> None:
-        """Ctrl+O expands tool output as in the ordinary TUI; other hotkeys
-        (model, thinking) change settings the durable run does not take."""
+        """Ctrl+O expands tool output as in the ordinary TUI; on the
+        ordinary route the model and thinking hotkeys act as there (DE44zk);
+        else they change settings the durable run does not take."""
+        configuration = self._configuration
+        if configuration is not None and configuration.hotkey(marker.strip()):
+            return
         if marker.strip() == HOTKEY_TOGGLE_TOOLS:
             transcript = self._ui.components.transcript
             transcript.set_tools_expanded(not transcript.tools_expanded)
+        elif marker.strip().startswith(HOTKEY_EXTENSION_SHORTCUT_PREFIX):
+            self._transcript.add_notice(SHORTCUT_UNAVAILABLE)
         else:
             self._transcript.add_notice(HOTKEY_UNAVAILABLE)
 
@@ -1294,7 +1421,7 @@ def _prompts(ui: TerminalUi, session: DurableTerminalSession) -> None:
         if text is not None and session._later_hooked:
             # Typed during a run as a prompt and changed by the ``input``
             # hooks (DE44v): still a prompt, never read as a command.
-            session.prompt(text, hooked=True, mark=mark)
+            session.prompt(text, hooked=True, mark=mark, typed=session._later_typed)
             continue
         if text is None:
             line = ui.read_line("")

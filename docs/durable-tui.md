@@ -244,8 +244,11 @@ pipy -c --native-provider openai-codex --native-model gpt-6.1-sol
 Everything above applies (committed rows, the resumed unfinished run,
 Escape, `/compact`, `/tree`, Ctrl+O). The session uses the ordinary
 SDK's durable binding ([DE44c](sdk.md)): the model, provider and thinking
-level come from `--native-provider`/`--native-model`/`--thinking` or the
-settings' defaults, the retry policy from the settings, and a new store's
+level come from `--native-provider`/`--native-model`/`--thinking`, the
+settings' defaults or, as in the ordinary terminal, the saved `/model`
+default or an available provider; a reopened store runs on the model
+stored with it ([DE44zk](#models-sign-in-and-settings-de44zk)). The
+retry policy comes from the settings, and a new store's
 system prompt is the ordinary one with the same tools (listing the skills
 the read tool can load, unless `--no-skills`). The seven built-in
 tools are bound (DE44i) with the ordinary loop's
@@ -385,10 +388,59 @@ forks at the newest entry on a bare `/fork` and answers `/trust` with the
 ordinary line-mode notice. Unlike it, answers appear when they commit
 (not streamed, no `Working...` line), a tool call with its result, there
 is no startup header and no footer row (working directory, context
-usage, model), other built-in commands (`/model`, `/settings`, `/export`,
-...) and `!` lines show the durable session's notice, and `/compact` on a
+usage, model), `/export`, `/reload`, the other built-ins the line REPL
+has besides `/model`, `/login`, `/logout` and `/settings`
+([DE44zk](#models-sign-in-and-settings-de44zk)) and `!` lines show the
+durable session's notice, and `/compact` on a
 store without input is refused (`no_input`). The comparison is recorded in
 the [DE44w work order](specs/2026-12-09-durable-de44-slices.md).
+
+### Models, sign-in and settings (DE44zk)
+
+On plain `pipy` the editor's `/model`, `/login`, `/logout` and
+`/settings` and its model and thinking hotkeys act as in the ordinary
+editor; the line mode runs the commands as the ordinary line REPL does.
+
+```bash
+PIPY_DURABLE_DEFAULT=1 pipy   # no provider configured yet: no store is created
+# /login openai-codex, then /model gpt-6.1-sol; the first prompt creates the store
+pipy -c                       # continues on the model stored with the session
+```
+
+- A new session without a model (no `--native-provider`/`--native-model`,
+  no settings default, no saved `/model` default and no provider the
+  environment or a login makes available) starts without a store and says
+  so. `/login` signs in, `/model` chooses a model, and the first prompt
+  then creates the store and runs. Before that a prompt is not sent, and
+  `/compact`, `/tree`, `/fork`, `/clone`, `/new`, `/name` and `/resume`
+  answer that nothing is stored yet. (The ordinary terminal answers with
+  its offline fake model instead; a durable session has none.) An
+  `--api-key` without a model is refused at the start: the key belongs to
+  the starting model.
+- `/model <ref>` switches (in the editor for the session, an inexact one
+  opens the selector, whose save key also saves the default; in line mode
+  it saves the default too), Ctrl+L opens the selector, Ctrl+P and
+  Shift+Ctrl+P move to the next or previous model in the `enabledModels`
+  scope, Shift+Tab cycles the thinking level, Ctrl+T folds thinking and
+  Ctrl+O tool output. Each model or thinking change is stored with the
+  session, as RPC `set_model` stores it, and takes effect from the next
+  run on; a reopen and a run resumed after a crash use it. A command typed
+  while a run executes runs after it. A provider with no login or
+  environment key here is unavailable (`--api-key` serves only the
+  starting provider), and a store opened read-only, or a migrated one
+  whose history cannot be seeded, takes no change.
+- `/login` and `/logout` run the ordinary sign-in on the terminal. A
+  logout keeps the session's model (its next run fails at the provider
+  until you sign in again or choose another model).
+- `/settings` opens the ordinary settings dialog (the settings view in
+  line mode); its model, sign-in and thinking actions act as above.
+
+`/reload`, `/export` and `!` lines still show a notice naming them and
+are never sent: a reload would rebind the session's catalog, an export
+needs the native session tree a durable store does not keep, and a `!`
+line's output would need a stored record the model's next request
+carries. The reasons and the remaining differences are in the
+[DE44zk work order](specs/2026-12-09-durable-de44-slices.md).
 
 ## Not yet
 
@@ -408,10 +460,12 @@ ones whose capability exists into slices.
   other than `/compact [instructions]` (DE29h: the product's `compact()`,
   its outcome shown as one notice or error line; the summary is not
   painted), `/fork`, `/clone` and `/tree` (above), `/trust` on plain
-  `pipy` (DE44u), and `!` shell lines (DE42u3). Any other line starting with `/` or `!` (other than `/quit` and `/exit`)
-  shows a notice and is never sent to the model. Of the editor hotkeys only
-  Ctrl+O (expand tool output) works; model and thinking hotkeys show a notice,
-  since the store keeps the profile it was started with.
+  `pipy` (DE44u), `/model`, `/login`, `/logout`, `/settings` on plain
+  `pipy` (DE44zk), and `!` shell lines (DE42u3). Any other line starting with `/` or `!` (other than `/quit` and `/exit`)
+  shows a notice and is never sent to the model. In `pipy durable tui` only
+  Ctrl+O (expand tool output) of the editor hotkeys works; model and thinking
+  hotkeys show a notice there, since the store keeps the profile it was
+  started with (plain `pipy` takes them since DE44zk).
 - The `Elapsed` time of a running `bash` row (the stored progress has no
   start time); tool progress is drawn (DE42t, above), streamed answers
   since DE44s.

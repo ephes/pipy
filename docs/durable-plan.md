@@ -515,6 +515,14 @@ durable code mode merges with code mode's presentation (without its
 SDK; beside both code mode and loadable tools, a presenter that changes
 `codemode` and a caller's `reaches_tools` still refuse.
 [The ordinary tool catalog](durable-tools.md#the-ordinary-tool-catalog-de44l)
+DE44zk: the editor's `/model`, `/login`, `/logout`, `/settings` and its
+model and thinking hotkeys act as in the ordinary editor on the durable
+terminal and line mode; each model or thinking change is the durable
+model switch RPC `set_model` makes (stored, from the next run on). A first
+start without a configured provider starts without a store until `/login`
+and `/model` chose a model; a reopen runs on the stored model. `/reload`,
+`/export` and `!` lines keep their named notice.
+[Models, sign-in and settings](durable-tui.md#models-sign-in-and-settings-de44zk)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

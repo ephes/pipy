@@ -367,6 +367,37 @@ def test_unrepresentable_history_refuses_with_its_reason(tmp_path, messages, rea
     assert reverse_migration(source, path, workspace=workspace).store == "jsonl"
 
 
+def test_unrepresentable_history_takes_no_model_or_setting(tmp_path):
+    """DE44zk: the product names the refusal at the open, and ``configure``
+    refuses a model or a setting before any write, so the store stays
+    reversible; the route's start still binds (nothing is stored)."""
+    source, workspace = tree_with(tmp_path, *OPEN)
+    path = migrate(tmp_path, source, workspace)
+    wire = Wire()
+
+    async def scenario():
+        async with await open_durable_product_session(
+            path, workspace=workspace, profile=profile(tmp_path, wire), tools={}
+        ) as product:
+            assert product.imported_refusal == OPEN_CALL
+            for options in (
+                {"thinking": "low"},
+                {"auto_retry": False},
+                {"profile": profile(tmp_path, wire)},
+            ):
+                with pytest.raises(DurableProductError) as refused:
+                    await product.configure(**options)
+                assert refused.value.code == "imported_history"
+                assert refused.value.reason == OPEN_CALL
+            await product.configure(system_prompt="start", tool_budget=3)
+
+    asyncio.run(asyncio.wait_for(scenario(), 15))
+    assert not wire.calls
+    _, rows = stored(path, workspace)
+    assert rows == []
+    assert reverse_migration(source, path, workspace=workspace).store == "jsonl"
+
+
 KILL = """
 import asyncio, os, signal, sys, threading
 from pathlib import Path

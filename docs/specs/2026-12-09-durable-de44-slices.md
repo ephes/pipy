@@ -129,6 +129,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44zh | `/mcp` and its changing forms in the editor (the manager view), RPC (the `extension_ui_request` dialogs), the SDK and line mode, a changed server's tools bound again within the lifetime and taken at the next run boundary; RPC `get_available_models`, `cycle_model` and `set_model` with an extension provider's models after the ordinary selectability checks; `prepare_loadout` beside `tool_search` with tools to load, beside durable code mode and in an SDK caller's tool kept refused by name | zd, ze, zf, p. Lifts DE44zd item 3 (DE44za limit 5, narrowed: print and JSON) and DE44zd limit 1 (DE44za limit 3); keeps DE44zb limits 1–3 (part of DE44h blocker item 1) |
 | DE44zi | Request parity of extension steers, follow-ups and prompts with the ordinary session (each a run of its own, prepared as the ordinary loop prepares a taken input, the ordinary retained handoff), compared request by request; a custom message without a routing keeps its named drop (decided); `ctx.append_entry` | zg. Resolves DE44zg limits 2 and 4 (DE44h blocker item 2 after DE44ze and DE44zg, part of item 1); decides DE44zg limit 1 (the drop stays) |
 | DE44zj | `prepare_loadout` beside `tool_search` with tools to load (each round presented again from the tools the run loaded, in the generation prepare, the saved request its record), beside durable code mode (the ordinary merge with the built-in `codemode`, without its `Codemode:` lines) and in an SDK caller's own tool, each with the ordinary meaning or refused by name | zb, zh, DE34d, DE38c1. Resolves DE44zb limits 1–3 (2 and 3 narrowed) and narrows limit 4 (part of DE44h blocker item 1) |
+| DE44zk | The editor's `/model`, `/login`, `/logout`, `/settings` and model and thinking hotkeys on the ordinary durable terminal and line mode, each model or thinking change the durable model switch of RPC `set_model` (stored, effective at the next run); a first start without a configured provider starts without a store, which its first prompt creates once `/login` and `/model` chose a model; a reopen runs on the stored model; `/reload`, `/export` and `!` lines keep their named notice | f, w, zh (`CatalogModels`). Lifts DE44f limit 3 and DE44w difference 3 except `/reload`, `/export` and `!` lines, and the DE44d `provider` refusal of a new interactive session (part of the DE44h hold) |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -1074,6 +1075,9 @@ decisions (DE44f):
      (steer/follow-up, DE42u); model and thinking hotkeys and `/model`,
      `/settings`, `/reload` show a notice (a durable configuration document).
      *Busy input resolved by DE44s; the hotkeys and commands stay.*
+     *Resolved by DE44zk on the ordinary route except `/reload`: the
+     hotkeys, `/model`, `/settings`, `/login` and `/logout` act as in the
+     ordinary editor through the durable model switch.*
   4. Answers appear when committed (no streamed partials, DE42u7); the
      kill at a stored partial is covered by `test_tui_step5.py` on the same
      session, not through this route. *Resolved by DE44s, including the
@@ -3745,6 +3749,9 @@ other value, and refused a start without a terminal (`terminal`).
      notice and are never sent; `/compact` on a store without input
      refuses (`no_input`) where the ordinary line mode says `nothing to
      compact yet`; notices and refusals carry the durable wording.
+     *Narrowed by DE44zk: `/model`, `/settings`, `/login` and `/logout`
+     act as in the ordinary line mode; `/export`, `/reload`, the other
+     built-ins and `!` lines keep the notice.*
   4. A second Ctrl+C during a pending abort disconnects; the ordinary
      line mode has no pending abort.
   5. A reopen resumes the unfinished run and prints it (the ordinary
@@ -6646,3 +6653,243 @@ Sol, high), no open Critical known to the worker.
    provider refuses `provider` where the ordinary terminal starts and
    lets you `/login`. As the default this is an everyday regression, so
    it blocks the switch; owner: DE44zk.
+
+**DE44zk — the editor's configuration commands and a first start without
+a provider.** Lift what made the ordinary durable terminal worse than the
+ordinary one for everyday use (the coordinator held DE44h on it): the
+editor's `/model`, `/settings`, `/login` and `/logout`, the model and
+thinking hotkeys (DE44f limit 3, DE44w difference 3) and the `provider`
+refusal of a first start without a configured provider (DE44d), on the
+editor and the line mode. `/reload`, `/export` and `!` lines (also a
+positional one) keep their notice or refusal by name, with the reasons
+below.
+
+*Status (2026-12-13): implemented; `/reload`, `/export` and `!` lines keep
+their named notice.* [Models, sign-in and settings](../durable-tui.md#models-sign-in-and-settings-de44zk)
+
+- *Decision: the ordinary state, the durable switch.* The terminal keeps
+  the ordinary editor's `NativeReplProviderState` over the route's
+  catalog (`durable_tui_models.TerminalModels`, built by
+  `startup_models`): it resolves a model reference
+  (`_resolve_model_reference`, the ordinary messages), lists the models
+  for the selector and the cycle, signs in and out and saves the `/model`
+  default as the ordinary editor does. Every model or thinking change is
+  then the durable model switch of RPC `set_model`: the profile
+  `CatalogModels.profile` builds for the row under the route's checks
+  (an extension provider's selectability, `refuse_agent_start`), the
+  carried level clamped to it (`switched`), one `configure` commit,
+  effective at the next run and stored with the store. Not chosen:
+  driving the ordinary `ProviderMutationEffects`, which rebinds an
+  in-process provider and appends to a native tree the durable session
+  does not have.
+- *Startup model.* As the ordinary interactive start
+  (`_tool_repl_adapter_for`): `--native-provider`/`--native-model`, else
+  the settings' defaults, else the saved `/model` default, else the
+  default model of a provider the environment or a stored login makes
+  available. A reopened store without a CLI model runs on the model
+  stored with it, read without a writer (`DurableViewer.model`), as the
+  ordinary resume restores the session's model; before, the settings'
+  default was taken, so a switched store refused `incompatible` on its
+  next start. A CLI model other than the stored one still refuses
+  `incompatible` at the open (DE44d limit 3).
+- *A first start without a provider.* When none is found and the
+  selection creates a session (a new store, `--no-session`), the terminal
+  starts without a store: connect says so (`NO_MODEL`), `/login` and
+  `/model` configure, and the first prompt composes the start over the
+  chosen profile, creates the store (`publish_startup`, open, start,
+  name, a level chosen before) and runs. Until then a prompt is not sent
+  (`NO_MODEL_PROMPT`), a command that reads or changes the store
+  (`/compact`, `/tree`, `/fork`, `/clone`, `/new`, `/name`, `/resume`)
+  answers `NOT_STARTED`, and what an extension command queues waits for
+  the first prompt's run; nothing is written. A startup `--fork` and an
+  existing store still need a model (`provider` before write): the fork
+  writes its file at the start. So does `--api-key` without a model:
+  the key is the starting model's, and a start without one gives it to
+  no provider.
+- *The commands.* `/model` in the editor: an exact reference switches for
+  the session (`Model: <id>`), else the ordinary selector opens (its save
+  key also saves the default: `Default model: <provider>/<id>`), a
+  refusal is an `Error:` line; in line mode a reference switches and
+  saves (the ordinary REPL's `apply_model_selection`), a bare `/model`
+  prints the settings view. Ctrl+P and Shift+Ctrl+P are the ordinary
+  `/scoped-models next` and `prev` (the available models in the
+  `enabledModels` scope, saved), Shift+Tab cycles the thinking level
+  (`Thinking level: <level>`, or the ordinary notice for a model without
+  reasoning), Ctrl+L opens the selector, Ctrl+T and Ctrl+O fold thinking
+  and tool output (Ctrl+T saves `hideThinkingBlock`). `/login` and
+  `/logout` run the ordinary sign-in on the terminal (the editor
+  suspended around it). `/settings` opens the ordinary dialog in the
+  editor, whose model, sign-in and thinking actions are the ones above
+  (prompt history, folds, theme, scoped models and the project trust
+  default are the settings file's, as in the ordinary dialog), and prints
+  the ordinary view in line mode. A command typed while a run executes
+  runs after it (DE44s), so the switch takes the next run boundary.
+- *Kept notices (decided).* `/reload`: the ordinary reload re-reads
+  settings, resources, extensions, keybindings and models and rebinds the
+  live session; the durable route binds its catalog, start and hooks at
+  the open and only `/mcp` rebinds within a lifetime (DE44zh), so a
+  reload would be a catalog and start rebinding at the next run boundary
+  this slice does not prove equal. `/export`: the ordinary export writes
+  the native tree (HTML or JSONL); a born-durable store has none, and the
+  reverse export (DE41) needs a migrated store's seed. `!` lines: the
+  ordinary loop appends the shell output as a user message that every
+  later request carries; the durable store's `bashExecution` record (RPC
+  `bash`) is display-only and no record kind carries a model message
+  outside a run's admission (custom messages are placed at admission,
+  DE44zf), so a durable `!` line would need one, with its context
+  derivation, compaction placement, fork and reverse export. Each shows
+  the ordinary route's notice naming them
+  (`ORDINARY_COMMANDS_UNAVAILABLE`); a positional `!` line still refuses
+  `commands` before any write. An extension shortcut shows its own notice.
+- *Differences from the ordinary terminal (recorded, not handled).*
+  1. Without a model the ordinary terminal starts on its offline fake
+     model and answers a prompt with it; a durable session has no fake
+     construction (DE44h decision), so the prompt waits for a model.
+  2. A logout keeps the durable session's model (the next run fails at
+     the provider until a sign-in or another model); the ordinary
+     terminal falls back to its fake model. Before the store exists, a
+     logout that resets the selection leaves no model.
+  3. A model the ordinary resolver accepts that is no catalog row (a
+     custom id), or the fake bootstrap a cycle reaches, is refused
+     (`cannot run in a durable session`) and changes nothing.
+  4. Hotkeys are not read while a run executes (the busy editor hands on
+     only Enter, Alt+Enter, Alt+Up and commands, DE44s).
+  5. `/name`, `/new` and `/resume` before the first prompt of a session
+     without a model answer `NOT_STARTED`.
+  6. The ordinary availability counts `--api-key` for every provider; the
+     durable profile gives it to the starting provider only, so once
+     the start chose that provider (with the ordinary availability) the
+     terminal's provider state counts it for that provider alone
+     (`provider_configured`): another provider without a stored login or
+     environment key is unavailable in the resolver (the ordinary
+     `<provider> is unavailable (auth-missing); selection unchanged.`),
+     the selector, the cycle and the settings view and picker.
+  7. A store the terminal opened read-only, or a migrated one whose
+     imported history the product found unseedable at the open (DE41,
+     `imported_refusal`), refuses every model and level change with its
+     read-only reason before any write: an unseeded store's first write
+     must be its seed.
+  8. After `/resume` the selectors and the dialog read the replacement's
+     model and level once it is bound; that read is display only, so a
+     failed one keeps the previous display (a switch and the level cycle
+     read the store's own configuration).
+- *Limits (documented, not handled).*
+  1. `/reload`, `/export` and `!` lines (above); `/thinking`,
+     `/scoped-models` and the other built-ins keep the notice.
+  2. Print, JSON and RPC keep their startup rule (the CLI's model or the
+     settings' defaults, `provider` otherwise) and take it on a reopen
+     too: a store switched in the terminal reopens there with
+     `--native-provider`/`--native-model` naming its stored model, or in
+     the terminal.
+- *Tests* (`tests/durable/test_ordinary_configuration.py`, failing
+  before the change: the first start refused `provider`, `/model`
+  showed the notice): a first start without a provider on Memory and
+  SQLite (connect notice, a prompt and two store commands answered, no
+  request, no session file); `/login` and `/model` configuring it (the
+  first prompt creates the store and runs on the chosen model, `-c`
+  reopens on it without naming one, a new start takes the saved default);
+  a `/model` switch between two prompts on Memory and SQLite (the next
+  request is the new model's with the earlier exchange, a reopen keeps
+  it); an unknown model changing nothing; `/settings` and a bare `/model`
+  in line mode; `/reload`, `/export` and `!ls` named; in a real PTY
+  Ctrl+P and Shift+Tab before prompt A, SIGKILL with A's request in
+  flight, `-c` under `0` in a fresh PTY resuming A once and answering B:
+  three requests, all on the switched model and level. Review round 1
+  added five that fail without its repairs: `--api-key` without a model
+  still refuses `provider`; the settings' `defaultProvider` is the
+  start's provider; a model of a provider without credentials changes
+  nothing; an `input` hook handling a prompt before a model keeps the
+  session; a read-only store takes no model or level change. Review
+  round 2 added six: an unseedable migration takes no change before its
+  first prompt; an extension command before a model runs nothing (no busy
+  input meets a queue without a store); after `/resume` the selectors and
+  the dialog show the resumed store's level, which its next run takes;
+  the recall keeps the typed line, not an `input` hook's rewrite; in a
+  real PTY Ctrl+P passes over a scoped model of a provider without
+  credentials. Review round 3 added five: `configure` on an unseedable
+  migration refuses a model and a setting and the store stays reversible
+  (`test_legacy_seed.py`); the settings view counts `--api-key` for its
+  provider alone; a failed read after `/resume` keeps the resumed store;
+  a prompt deferred past its run is recalled as typed; the switch to a
+  provider without credentials has the ordinary unavailable message.
+  Review round 4 added one: a saved default whose provider only
+  `--api-key` makes available is still the start's model, ahead of a
+  provider of the environment.
+- *Review record.* Round 1 (GPT-6.2 Sol, high, against `main`): nine
+  findings, all accepted and repaired. Critical: `--api-key` without a
+  model handed the key to whichever model was chosen later (now refused
+  `provider`); the settings' `defaultProvider`/`defaultModel` were
+  skipped when no CLI model was named (now the ordinary order); a model
+  or level change could commit to a store opened read-only (now
+  refused, difference 7); an `input` hook handling a prompt before a
+  model disconnected the session (now nothing is held). Warning: a
+  provider without credentials passed the ordinary availability check
+  (difference 6); the dialog showed the startup level after a reopen
+  with a stored one (synced at the open); `hideThinkingBlock` and the
+  prompt history were not applied (now loaded at start, each prompt
+  recorded); a failed default save was dropped (its lines are shown).
+  Round 2 (against round 1's recorded baseline): seven findings. Six
+  accepted and repaired. Critical: a migrated store whose history cannot
+  be seeded took a model or level change before its first prompt (the
+  product now names the refusal at the open, `imported_refusal`, and the
+  gate refuses on it). Warning: an extension command or a handling
+  `input` hook before a model left the editor reading busy input for a
+  store that does not exist (nothing runs now); the Ctrl+P cycle and the
+  selector offered models of a provider the switch refuses (filtered by
+  the same credential check); `/resume` kept the previous store's level
+  in the selectors and the dialog (synced at the replacement); the recall
+  stored an `input` hook's rewrite (now the typed line, no expansion);
+  the release note did not name the `--api-key` refusal. Rejected: the
+  shared prompt history file written back over another session's clear
+  or append; the ordinary editor holds the same session-long
+  `PromptHistoryStore` (`repl/wiring`), so the durable terminal is equal
+  to it. Round 3: five findings, all accepted. Critical: the product's
+  `configure` still let any caller (RPC `set_model`, the SDK) commit a
+  model or a setting on an unseedable migration (now `imported_history`
+  before any write; the route's start and callbacks still bind); the
+  sync after `/resume` could fail after the replacement was published
+  and skip the release (now after the release, display only). Warning:
+  a prompt deferred past its run lost its recall when a hook passed it
+  through (the typed line now travels with it); an exact reference and
+  the `/settings` picker still used the unscoped availability (the
+  provider state now counts `--api-key` for its provider alone, so the
+  resolver, the selector, the cycle and the dialog agree, difference 6).
+  Round 4: one Critical, accepted: the scoped availability also reached
+  the startup selection, so a saved default of the key's provider fell
+  back to a provider of the environment and that provider's profile got
+  the key (now scoped only once the start chose its provider).
+  Round 5 (against round 4's baseline): clean, no findings.
+
+*DE44h blockers after DE44zk:*
+
+1. A tool with `prepare_loadout` beside `tool_search` with tools to load
+   or beside durable code mode, or an SDK caller's own (DE44zb limits 1–3;
+   DE44zj owns them).
+2. `/reload`, `/export` and `!` lines on the ordinary durable terminal
+   and line mode keep their named notice (DE44zk limit 1, reasons
+   above): each is named and never sent, nothing differs silently; the
+   coordinator decides whether they still hold the switch.
+3. The editor's `/model`, `/settings`, `/login` and `/logout`, the model
+   and thinking hotkeys and a first start without a configured provider
+   (DE44f limit 3, DE44w difference 3, the DE44d `provider` refusal of a
+   new interactive session) are no longer blockers, nor is anything the
+   lists after DE44zh and DE44zi name in item 3.
+
+*DE44h blockers after DE44zj and DE44zk:*
+
+1. No extension part and no tool part is a blocker any more (the list
+   after DE44zi and DE44zj, item 1; DE44zj limits 1–3 refuse by name).
+2. The editor's `/model`, `/settings`, `/login` and `/logout`, the model
+   and thinking hotkeys and a first start without a configured provider
+   are no longer blockers (DE44zk).
+3. The built-ins the durable terminal and line mode still answer with
+   the notice block the switch (coordinator decision 2026-12-13: as the
+   default each would be an everyday regression against the ordinary
+   terminal, and a named notice does not change that):
+   - `!` and `!!` lines, also a positional one (the shell output as a
+     model-visible user message needs a durable record kind with its
+     context derivation, compaction placement, fork and reverse export);
+     owner: DE44zl.
+   - `/copy`, `/session`, `/hotkeys`, `/changelog`, `/thinking` and
+     `/scoped-models`; owner: DE44zm.
+   - `/reload`, `/export`, `/import` and `/share`; owner: DE44zn.

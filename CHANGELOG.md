@@ -204,6 +204,27 @@ entries oldest-first, and a version bump shows the new entries at startup.
   both durable code mode and `tool_search` with tools to load, one that
   redescribes or hides `codemode`, and an SDK caller's tool with
   `reaches_tools`.
+- Model, sign-in and settings commands on the ordinary durable terminal
+  (DE44zk): under `PIPY_DURABLE_DEFAULT=1` the editor's `/model` (an exact
+  reference or the selector), `/login`, `/logout`, `/settings`, Ctrl+P and
+  Shift+Ctrl+P (next and previous scoped model), Shift+Tab (thinking
+  level), Ctrl+L and Ctrl+T now act as in the ordinary editor instead of
+  showing a notice; the line mode runs `/model <ref>`, `/login`,
+  `/logout` and `/settings` as the ordinary line REPL. A model or thinking
+  change is the durable model switch RPC `set_model` makes: stored with
+  the session, effective from the next run, kept by a reopen and by a
+  SIGKILL mid-run. A first start without a configured provider no longer
+  refuses `provider`: the session starts without a store, says so, and
+  `/login` and `/model` configure a model; its first prompt creates the
+  store; with `--api-key` but no model it still refuses `provider` (the
+  key belongs to the starting model). The product's `configure` refuses
+  `imported_history` for a model or a setting on a migrated store whose
+  imported history cannot be seeded, so the store stays reversible. The
+  startup model follows the ordinary start (the CLI, the
+  settings' defaults, the saved `/model` default, an available provider),
+  and a reopened store without a CLI model runs on the model stored with
+  it. `/reload`, `/export` and `!` lines keep a notice naming them. See
+  `docs/durable-tui.md#models-sign-in-and-settings-de44zk`.
 - `/mcp` and its changing forms on the ordinary durable routes (DE44zh):
   under `PIPY_DURABLE_DEFAULT=1` the editor opens the ordinary MCP manager
   view, RPC runs `/mcp` with the ordinary `extension_ui_request` dialogs
