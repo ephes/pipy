@@ -254,16 +254,19 @@ def test_settings_and_bare_model_list_the_ordinary_lines(
 
 
 def test_the_commands_still_refused_are_named(tmp_path, workspace, monkeypatch, wire):
-    """``/reload``, ``/export`` and ``!`` lines keep a notice naming them."""
+    """``/reload`` and ``/export`` keep a notice naming them; a ``!`` line
+    runs since DE44zl (``test_ordinary_shell_lines``)."""
     monkeypatch.setenv("OPENAI_API_KEY", "fixture-key")
     named = ["--native-provider", "openai", "--native-model", FIRST]
     code, _out, err = run_lines(
         monkeypatch, workspace, "/reload\n/export\n!ls\n", *named
     )
     assert code == 0, err
-    assert err.count(durable_tui.ORDINARY_COMMANDS_UNAVAILABLE) == 3
-    for name in ("/reload", "/export", "shell lines"):
+    assert err.count(durable_tui.ORDINARY_COMMANDS_UNAVAILABLE) == 2
+    for name in ("/reload", "/export"):
         assert name in durable_tui.ORDINARY_COMMANDS_UNAVAILABLE
+    assert "shell lines" not in durable_tui.ORDINARY_COMMANDS_UNAVAILABLE
+    assert "$ ls" in err
     assert wire.calls == []
 
 

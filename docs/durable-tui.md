@@ -283,9 +283,10 @@ code mode and `tool_search` with tools to load together, or that changes
 `codemode`'s declaration (`reaching_tools`, `prepare_loadout`; presented
 as in the ordinary session otherwise since DE44zb and DE44zj, and MCP resource tools, an extension
 tool with `reaches_tools` and a deferred tool the selection names are
-bound since DE44y), an extension that registers `before_agent_start` hooks beside listed MCP servers or with a model that takes mid-conversation system messages, or `mcp_servers_change` hooks beside the built-in MCP (`extension_hooks`; every other event runs, [DE44v](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v), [DE44z](durable-hooks.md#the-other-events-de44z), [DE44zc](durable-hooks.md#before_agent_start-and-mcp_servers_change-de44zc), [DE44ze](durable-hooks.md#provider-request-and-header-hooks-de44ze)), a model of a provider an extension registers that the extension does not list (`extension_providers`, DE44za; a model it lists runs on its provider since DE44zd, [extension providers](durable-hooks.md#extension-providers-de44zd)), and a positional prompt that is a `!` line, a
+bound since DE44y), an extension that registers `before_agent_start` hooks beside listed MCP servers or with a model that takes mid-conversation system messages, or `mcp_servers_change` hooks beside the built-in MCP (`extension_hooks`; every other event runs, [DE44v](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v), [DE44z](durable-hooks.md#the-other-events-de44z), [DE44zc](durable-hooks.md#before_agent_start-and-mcp_servers_change-de44zc), [DE44ze](durable-hooks.md#provider-request-and-header-hooks-de44ze)), a model of a provider an extension registers that the extension does not list (`extension_providers`, DE44za; a model it lists runs on its provider since DE44zd, [extension providers](durable-hooks.md#extension-providers-de44zd)), and a positional prompt that is a
 `/name` no extension command, skill or prompt template claims (after
-leading spaces, as a typed line). A typed or positional extension command
+leading spaces, as a typed line; a positional `!` line runs since
+[DE44zl](#shell-lines-de44zl)). A typed or positional extension command
 runs after the terminal's own commands and sends nothing; a typed prompt,
 steer or follow-up meets the `input` hooks first (DE44v) and its file
 references resolve from the text they leave (DE44t). A picker scan that
@@ -300,8 +301,8 @@ store `pipy durable` created with model tools (no ordinary stops) refuses
 `tools` when it opens (`pipy: durable session unavailable: tools`, exit
 code 1); another tool selection on an ordinary store is taken at the next
 run boundary (DE44p). A typed
-`/name` or `!` line that no built-in, skill or prompt template claims
-shows a notice and is not sent. A prompt's `@path` and `@image:`
+`/name` that no built-in, skill or prompt template claims
+shows a notice and is not sent ([`!` lines run](#shell-lines-de44zl)). A prompt's `@path` and `@image:`
 references resolve as in the ordinary terminal
 ([DE44t](durable-generation.md#input-references-de44t)). Settings and
 resources (DE44m) resolve as in the ordinary terminal: the start's system
@@ -390,8 +391,8 @@ ordinary line-mode notice. Unlike it, answers appear when they commit
 is no startup header and no footer row (working directory, context
 usage, model), `/export`, `/reload`, the other built-ins the line REPL
 has besides `/model`, `/login`, `/logout` and `/settings`
-([DE44zk](#models-sign-in-and-settings-de44zk)) and `!` lines show the
-durable session's notice, and `/compact` on a
+([DE44zk](#models-sign-in-and-settings-de44zk)) and `!` lines
+([DE44zl](#shell-lines-de44zl)) show the durable session's notice, and `/compact` on a
 store without input is refused (`no_input`). The comparison is recorded in
 the [DE44w work order](specs/2026-12-09-durable-de44-slices.md).
 
@@ -435,12 +436,53 @@ pipy -c                       # continues on the model stored with the session
 - `/settings` opens the ordinary settings dialog (the settings view in
   line mode); its model, sign-in and thinking actions act as above.
 
-`/reload`, `/export` and `!` lines still show a notice naming them and
-are never sent: a reload would rebind the session's catalog, an export
-needs the native session tree a durable store does not keep, and a `!`
-line's output would need a stored record the model's next request
-carries. The reasons and the remaining differences are in the
+`/reload` and `/export` still show a notice naming them and are never
+sent: a reload would rebind the session's catalog, and an export needs
+the native session tree a durable store does not keep. The reasons and
+the remaining differences are in the
 [DE44zk work order](specs/2026-12-09-durable-de44-slices.md).
+
+### Shell lines (DE44zl)
+
+On plain `pipy` (editor and line mode) a `!` line runs as in the ordinary
+terminal and the model sees its result from the next request on; `!!`
+runs it and keeps it from the model.
+
+```bash
+PIPY_DURABLE_DEFAULT=1 pipy
+# !git status        the next prompt's request carries "Ran `git status` ..."
+# !!make test        shown (and kept in the store) but never sent
+pipy "!ls"           # a positional ! line runs as the first typed line
+```
+
+- The command runs in the workspace with the ordinary shell, environment
+  and output limits (the last 2000 lines / 50 KB, the full output in a
+  temp file), after the extensions' `user_bash` hooks (which may block
+  it, change it, keep it from the model or answer it themselves). Its
+  output streams while it runs; Escape or Ctrl+C in the editor (Ctrl+C in
+  line mode, where the ordinary 10-minute deadline also applies) kills
+  its process group, and the result shows `(cancelled)`.
+- The result is stored before it is shown: the `$ command` row, its
+  output and `(exit N)` or `(cancelled)` are drawn from the stored
+  record, also after a reopen (line mode prints only the status lines,
+  as the ordinary line mode, since the output already streamed). A `!`
+  record is the user message the ordinary loop appends (``Ran `…` ``, the
+  output, the exit code), which every later request carries, a clone
+  copies and a migrated session's reverse migration writes back to its
+  native file; a compaction may start what it keeps at it, as Pi's. A
+  `!!` record is the display-only record RPC `bash` writes (it stays out
+  of every request and of a reverse migration).
+- A line typed while a run executes runs when the run ends. If the
+  process is killed while the command runs or before its record is
+  stored, the reopened session shows and sends nothing of it (the
+  command may have had its effects); once stored it is shown and sent
+  exactly once.
+- Before a session without a model has its store (DE44zk) a shell line
+  answers that nothing is stored yet and does not run. `pipy durable
+  tui` keeps its notice for shell lines.
+
+The decisions, differences and limits are in the
+[DE44zl work order](specs/2026-12-09-durable-de44-slices.md).
 
 ## Not yet
 
@@ -461,7 +503,8 @@ ones whose capability exists into slices.
   its outcome shown as one notice or error line; the summary is not
   painted), `/fork`, `/clone` and `/tree` (above), `/trust` on plain
   `pipy` (DE44u), `/model`, `/login`, `/logout`, `/settings` on plain
-  `pipy` (DE44zk), and `!` shell lines (DE42u3). Any other line starting with `/` or `!` (other than `/quit` and `/exit`)
+  `pipy` (DE44zk), and `!` shell lines (DE42u3; plain `pipy` runs them
+  since DE44zl). Any other line starting with `/` or `!` (other than `/quit` and `/exit`)
   shows a notice and is never sent to the model. In `pipy durable tui` only
   Ctrl+O (expand tool output) of the editor hotkeys works; model and thinking
   hotkeys show a notice there, since the store keeps the profile it was

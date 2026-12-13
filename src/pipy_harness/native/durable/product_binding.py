@@ -21,7 +21,7 @@ from .generation_tasks import (
     generation_row,
 )
 from .inspection_read import conversations, entries, peek_document, tasks
-from .legacy_import import CHILD_KIND
+from .legacy_import import CHILD_KIND, SEED_KIND
 from .product_values import DurableProductError, DurableRunSelection
 from .provider_checkpoint import FAMILIES
 from .records import SubmissionId, TaskId, safe_integer
@@ -284,6 +284,7 @@ def _structure(storage: Storage, value: Tree) -> None:
             not all(
                 display_only(record)
                 or public_reset(record)
+                or _shell_or_seed(record, value)
                 or (
                     "parent_session" in value and record.to_tree()["kind"] == CHILD_KIND
                 )
@@ -301,6 +302,23 @@ def _structure(storage: Storage, value: Tree) -> None:
         if "initial_request_id" in value:
             raise DurableProductError("incompatible")
         _latest_run(storage, value, initial)
+
+
+def _shell_or_seed(record: object, value: Tree) -> bool:
+    """A terminal shell line's record (DE44zl), which may precede the
+    first input as Pi's ``recordBashResult`` may, and a migrated store's
+    seed that the first such record wrote (an unseeded store's first
+    write is its seed, DE41). Each run derives its context from the
+    entries, so the first run's request carries them."""
+    from pipy_harness.native.local_shell_record import shell_line_record
+
+    tree = cast(Tree, cast(Any, record).to_tree())
+    if tree.get("kind") == SEED_KIND:
+        return value.get("legacy_seed") == tree.get("id")
+    try:
+        return shell_line_record(tree) is not None
+    except ValueError:
+        return False
 
 
 def display_only(record: object) -> bool:

@@ -481,10 +481,11 @@ def _message(
 ) -> CompletedMessage | None:
     tree = cast(Tree, entry.to_tree())
     custom = _custom_message(tree)
-    if custom is not None and custom.input is None:
-        # An extension's next-turn message (DE44zf) is context, shown as a
-        # display at its place: it is no agent message of a run. One a run
-        # took as its input (DE44zg) is that run's user message.
+    if _shell_line(tree) or (custom is not None and custom.input is None):
+        # An extension's next-turn message (DE44zf) and a terminal ``!``
+        # line (DE44zl) are context, shown as a display at their place: no
+        # agent message of a run. A custom message a run took as its input
+        # (DE44zg) is that run's user message.
         return None
     kinds = {
         "pi.user": AgentUserMessage,
@@ -554,12 +555,15 @@ def _display(
     """A display-only entry (no model message) at its committed place."""
     tree = cast(Tree, entry.to_tree())
     custom = _custom_message(tree)
+    shell = _shell_line(tree)
     if tree["kind"] == CUSTOM_ENTRY_KIND:
         # A command's ``ctx.append_entry`` (DE44zi); a malformed one refuses.
         if not custom_entry_row(tree):
             refuse()
-    elif custom is None and (
-        tree["kind"].startswith(("pi.", "pipy.")) or tree.get("model")
+    elif (
+        custom is None
+        and not shell
+        and (tree["kind"].startswith(("pi.", "pipy.")) or tree.get("model"))
     ):
         return None
     lookup = storage.entry(EntryId(entry.id), conversation_id=ConversationId(cid))
@@ -571,6 +575,17 @@ def _display(
     else:
         data = OwnedJson(tree["data"]) if "data" in tree else None
     return CompletedDisplay(entry.id, lookup.commit_seq, tree["kind"], data, after)
+
+
+def _shell_line(tree: Tree) -> bool:
+    """Whether an entry is a ``!`` line's record (DE44zl, its data are the
+    display's); a malformed one refuses."""
+    from pipy_harness.native.local_shell_record import shell_line_record
+
+    try:
+        return shell_line_record(tree) is not None
+    except ValueError:
+        refuse()
 
 
 def _custom_message(tree: Tree) -> CustomMessageRecord | None:

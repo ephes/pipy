@@ -371,7 +371,8 @@ meaning, where the durable route has the same moment. Code: `src/pipy_harness/or
 | `agent_start`, `turn_start`, `turn_end`, `agent_end`, `agent_settled` | on the `AgentRunStarted`, `TurnStarted`, `TurnCompleted`, `AgentRunCompleted` and `AgentRunSettled` events the route's committed projection delivers, each after the route wrote it (JSON line, RPC record, terminal row) | nothing |
 | `session_before_switch`, `session_before_fork` | before a new or switched session (`target` the path, `new` for a new one) or a fork or clone (`target` the entry, the leaf for a clone) exists; a refusal is `extension_refusal`, writes nothing and notes `pipy: <switch\|fork> blocked by extension: <reason>` | nothing |
 | `session_before_compact` | the `beforeCompact` compaction hook (`trigger` `manual`, or `auto` for a threshold or overflow compaction); a refusal declines the compaction (Pi durable's `decline`) and notes `pipy: compact blocked by extension: <reason>` | the compaction task's commit (a crash before it asks again) |
-| `user_bash`, `session_before_tree` | nothing to run: no durable route runs a shell line (`!`) or navigates the tree; the terminal refuses both before any hook would be asked | — |
+| `user_bash` | before the ordinary durable terminal or line mode runs a `!` or `!!` line (DE44zl), with the route's hook context (no UI); a block, rewrite, `!`/`!!` flip or a supplied result is applied as the ordinary editor applies it | the line's record: a crash before it commits runs the hook again only if the line is typed again |
+| `session_before_tree` | nothing to run: no durable route navigates the tree; the terminal refuses it before any hook would be asked | — |
 
 **Agent.** A `session_before_compact` hook runs on every compaction, so
 it binds an agent over the built-in extension also with `--no-tools` (the

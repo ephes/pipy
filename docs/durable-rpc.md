@@ -382,6 +382,12 @@ time, also before the first prompt:
 - `get_messages` lists it, the TUI draws it as a restored `!` command, and
   the SDKs and the viewer return it under `completed().displays`.
 
+The ordinary durable terminal records its `!!` lines the same way, and
+its `!` lines as a `pipy.bash-execution` entry whose model message the
+context sends (DE44zl, [Shell lines](durable-tui.md#shell-lines-de44zl));
+`get_messages` lists such an entry as the user message the ordinary
+`get_messages` lists for a `!` line.
+
 A record written before the first `prompt` makes the store unreadable for
 an older pipy, whose product binding accepted no entry before the first
 input.

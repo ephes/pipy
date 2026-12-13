@@ -208,12 +208,12 @@ def test_no_session_runs_on_memory_without_session_files(
         # DE44l: tool selections and extensions bind the ordinary catalog
         # (test_ordinary_extension_catalog.py); code mode is not bound.
         # DE44m: the tool budget, ``--api-key``, skills and templates resolve
-        # as in the ordinary run; a typed ``/name`` no resource claims and a
-        # shell line still refuse (test_ordinary_start.py).
+        # as in the ordinary run; a typed ``/name`` no resource claims still
+        # refuses (test_ordinary_start.py); a shell line runs since DE44zl
+        # (test_ordinary_shell_lines.py).
         ([*BASE, "/compact"], "commands"),
         # The terminal strips a typed line before it recognises a command.
         ([*BASE, "  /compact"], "commands"),
-        ([*BASE, " !ls"], "commands"),
     ],
 )
 def test_unbound_options_refuse_by_name_before_any_file(

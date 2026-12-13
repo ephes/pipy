@@ -130,6 +130,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44zi | Request parity of extension steers, follow-ups and prompts with the ordinary session (each a run of its own, prepared as the ordinary loop prepares a taken input, the ordinary retained handoff), compared request by request; a custom message without a routing keeps its named drop (decided); `ctx.append_entry` | zg. Resolves DE44zg limits 2 and 4 (DE44h blocker item 2 after DE44ze and DE44zg, part of item 1); decides DE44zg limit 1 (the drop stays) |
 | DE44zj | `prepare_loadout` beside `tool_search` with tools to load (each round presented again from the tools the run loaded, in the generation prepare, the saved request its record), beside durable code mode (the ordinary merge with the built-in `codemode`, without its `Codemode:` lines) and in an SDK caller's own tool, each with the ordinary meaning or refused by name | zb, zh, DE34d, DE38c1. Resolves DE44zb limits 1–3 (2 and 3 narrowed) and narrows limit 4 (part of DE44h blocker item 1) |
 | DE44zk | The editor's `/model`, `/login`, `/logout`, `/settings` and model and thinking hotkeys on the ordinary durable terminal and line mode, each model or thinking change the durable model switch of RPC `set_model` (stored, effective at the next run); a first start without a configured provider starts without a store, which its first prompt creates once `/login` and `/model` chose a model; a reopen runs on the stored model; `/reload`, `/export` and `!` lines keep their named notice | f, w, zh (`CatalogModels`). Lifts DE44f limit 3 and DE44w difference 3 except `/reload`, `/export` and `!` lines, and the DE44d `provider` refusal of a new interactive session (part of the DE44h hold) |
+| DE44zl | `!` and `!!` lines on the ordinary durable terminal and line mode (also a positional one), run as the ordinary editor runs them and committed before shown: a `!` line as a `pipy.bash-execution` record whose model is the ordinary user message (context of every later request, a compaction cut point as Pi's, kept by a clone and the reverse export), a `!!` line as RPC `bash`'s display-only `bashExecution` record; SIGKILL before the commit leaves none, after it one | f, s, w, zk, DE41 seed and reverse export. Lifts the DE44h blocker "`!` and `!!` lines" (list after DE44zj and DE44zk, item 3) |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -6890,6 +6891,194 @@ their named notice.* [Models, sign-in and settings](../durable-tui.md#models-sig
      model-visible user message needs a durable record kind with its
      context derivation, compaction placement, fork and reverse export);
      owner: DE44zl.
+   - `/copy`, `/session`, `/hotkeys`, `/changelog`, `/thinking` and
+     `/scoped-models`; owner: DE44zm.
+   - `/reload`, `/export`, `/import` and `/share`; owner: DE44zn.
+
+
+**DE44zl — `!` and `!!` lines on the ordinary durable terminal.** Lift the
+DE44h blocker "`!` and `!!` lines" (the list after DE44zj and DE44zk, item
+3): a durable record kind for a shell line's result that becomes a
+model-visible user message for every later request (`!`) or is shown and
+kept out of the context (`!!`), with its context derivation, compaction
+placement, fork, clone and reverse export; the lines in the editor and
+the line mode, also a positional one, run as the ordinary editor runs
+them and committed before shown; SIGKILL during the command or before the
+commit without a duplicate or half-visible record; RPC `bash` unchanged
+unless the ordinary RPC records into context.
+
+*Status (2026-12-13): implemented.*
+[Shell lines](../durable-tui.md#shell-lines-de44zl)
+Code: `native/local_shell_record.py` (the record: `shell_line_entry`,
+`shell_line_record`, `execution_fields`), `durable_tui_shell.py` (the
+line: hooks, run, live output, commit), `DurableProductSession.record_shell`
+(`durable_product_api.py`), the completed projection
+(`completed_values`: a display, never a run's message), the first-input
+structure check (`product_binding._shell_or_seed`), fork points
+(`session_children.fork_points`), the reverse export (`legacy_export`),
+`OrdinaryHooks.user_bash`, RPC `get_messages`/`get_tree`
+(`durable_rpc.display_message`), the line-mode display (`durable_line`)
+and the positional line (`tui_durable._refuse_initial`). The context
+derivation, `generation*.py` and the compaction are unchanged.
+
+- *Decision: a new record kind for `!`, the existing one for `!!`.* A `!`
+  line is an entry of kind `pipy.bash-execution` whose `model` is the one
+  `AgentUserMessage` the ordinary loop appends (`format_local_shell_record`,
+  Pi `bashExecutionToText`) and whose `data` are the `bashExecution`
+  fields (`command`, `output`, `exitCode`, `cancelled`, `truncated`, and
+  `fullOutputPath` when the output was cut). The context derivation sends
+  any entry's `model`, so every later request carries it with no
+  conversion (as `pipy.custom-message`, DE44zf). Not chosen: extending the
+  `bashExecution` record. That kind is the host's own (no `pi.`/`pipy.`
+  prefix), written through `commit()`'s `append_entry`, whose contract is
+  a display-only entry; letting it carry a model message would let any
+  host commit write model context and would change what every reader of
+  an older store's RPC `bash` record assumes. A reader checks the record
+  strictly: its model must be exactly the message its fields make
+  (`shell_line_record`), so a projection never shows one thing and sends
+  another. A `!!` line is the display-only `bashExecution` record RPC
+  `bash` writes (Pi stores both as one `bashExecution` message with
+  `excludeFromContext`; here the kind says it), now with the optional
+  `fullOutputPath`.
+- *Placement: between runs, committed before shown.* `record_shell` is
+  idle only (`busy` while a run, a resume or a compaction is live, nothing
+  written), as Pi's `recordBashResult` appends outside streaming and
+  defers the record until the run ends. A line typed while a run executes
+  already runs after it (DE44s), so the command, too, runs then. The
+  record may precede the first input (the first-input structure check
+  takes it, as a public reset with its handoff); each run derives its
+  history from the entries, so the first run's request carries it. On a
+  migrated store not yet seeded (DE41) the record's commit writes the seed
+  first (with the ordinary start configured before it, DE44m), as the
+  first admission does: an unseeded store's first write must be its seed,
+  so the store stays reversible. A store whose imported history cannot be
+  seeded refuses (`imported_history`) before the command runs.
+- *Display.* The completed projection shows a `!` record as a display at
+  its place (its fields), never as a run's user message: it starts no run
+  and no JSON or RPC event (the ordinary `append_agent_message` emits
+  none either). The editor and a reopen draw it as the ordinary rows
+  (`$ command`, output, `(exit N)`, `(cancelled)`, `Output truncated.
+  Full output: …`); while the command runs its output streams into the
+  editor's live region only. Line mode prints `$ command` and streams the
+  output on stderr as the ordinary line mode, and the committed record
+  then prints only its status lines. RPC `get_messages`, `get_tree` and
+  `get_entries` list a `!` record as the user message the ordinary tree
+  lists for it, a `!!` record as Pi's `bashExecution` message.
+- *Compaction.* Pi's `isCutPointMessage` and `isTurnStartMessage` take a
+  `bashExecution` message: a summary may keep the history from a `!`
+  record on, so `select_cut` treats it as any user entry (unlike an
+  extension's next-turn note, which stays with its prompt, DE44zf). The
+  summary request carries it as the user message it is.
+- *Fork, clone, tree.* An in-store fork's context at an entry includes
+  the records before it (the derivation), and its inherited history draws
+  them as shell rows (they are displays). Pi forks at user messages only,
+  so neither the editor's fork selector (it lists the projection's user
+  messages) nor `fork_points` (the ordinary outer `/fork`) offers a
+  record. An ordinary outer clone or fork copies the context messages, so
+  the child sends the record as the parent does (limit 1). `/tree` lists
+  conversations, not entries: unchanged.
+- *Reverse export (DE41).* A `!` record exports as the native user
+  message the ordinary loop writes, so the ordinary loop on the exported
+  tree sends the same request (the export's proof) and its restored
+  history parses it back into shell rows; a display-only `bashExecution`
+  record (a `!!` line, an RPC `bash`) exports nothing, as the ordinary
+  loop records neither (before, an RPC `bash` record made the store
+  unexportable, `UNREPRESENTABLE`).
+- *Running the line.* As `repl/local_shell.py`: an empty command shows
+  the ordinary diagnostic; the `user_bash` hooks run first (they may
+  block, rewrite, flip `!`/`!!` or answer with a result; the durable
+  route's hook context, no UI, as its other hooks, DE44v); then
+  `run_local_command` in the workspace (the same shell, environment,
+  process group, sanitizing and 2000-line/50 KB truncation with a temp
+  file). In the editor Escape or Ctrl+C kills the process group (no
+  deadline); in line mode Ctrl+C does, under the ordinary no-terminal
+  deadline (600 s, recorded as cancelled). A command that did not start
+  shows the ordinary error rows and records nothing. A positional `!` line
+  runs as the first typed line (it refused `commands` before any write).
+- *SIGKILL (decided).* The record commits in one transaction, so a reopen
+  shows and sends it either once or not at all. Killed while the command
+  runs or between its end and the commit: no record, nothing drawn on a
+  reopen and nothing sent; the command may have had its effects (its
+  process group is a session of its own, as in the ordinary terminal and
+  Pi, and outlives the terminal), as an ordinary process killed then has
+  appended nothing to its tree. Killed after the commit: the record is
+  shown by every reopen once and sent once by every later request.
+- *RPC `bash` (decided, item 4).* The ordinary RPC `bash` answers and
+  records nothing in the conversation (`automation/rpc._cmd_bash`), so the
+  durable RPC keeps its display-only record; Pi's RPC records into context
+  (its `executeBash`), which pipy's ordinary RPC does not.
+- *Differences from the ordinary terminal (recorded, not handled).*
+  1. A `/` or `!` line submitted while a run executes interrupts the run
+     in the ordinary editor and runs at once; here it runs after the run
+     (DE44s; Pi defers the record to the run's end too).
+  2. While the command runs the ordinary editor takes a typed `/` or `!`
+     line and interrupts the command for it; here only Escape and Ctrl+C
+     are read.
+  3. The ordinary loop keeps a `!!` line out of its tree; here it is
+     stored display-only (as Pi stores it), so a reopen draws it and RPC
+     `get_messages` lists it as Pi's `bashExecution` (without
+     `excludeFromContext`).
+  4. Before a session without a model has its store (DE44zk) the line
+     answers `NOT_STARTED` and does not run (the ordinary terminal runs it
+     beside its offline fake model).
+  5. A refused commit (`busy`, `closed`, `imported_history`) draws the
+     result locally with `Error: the shell command ran, but its result was
+     not recorded (<code>); the model does not see it.`
+  6. Line mode cancels the command on Ctrl+C; the ordinary line mode has
+     only its deadline.
+- *Limits (documented, not handled).*
+  1. An ordinary outer `/clone` or `/fork` child (and a startup `--fork`
+     from a durable store) copies a `!` record as a plain user-message row
+     (`pipy.child.message`): it sends the same request, but the child's
+     terminal draws it as a prompt holding the ordinary `Ran …` text
+     rather than the shell rows (the ordinary child's restored history parses the text).
+  2. `pipy durable tui --store` (explicit) keeps its notice for shell
+     lines.
+- *Tests* (`tests/durable/test_ordinary_shell_lines.py`, 17, sixteen fail
+  on the base commit: the line showed the notice, the positional line
+  refused `commands`; the seventeenth was added after that run and needs a
+  stored record): line mode on SQLite and Memory, `!ls` shown and its
+  ordinary record (`run_local_shell_shortcut`'s text) sent before the
+  prompt, a `-c` reopen sending it once more and printing no history, two
+  independent reopens showing one record; `!!` shown, stored display-only
+  and never sent (also after a reopen); `!exit 3` with `(exit 3)` and the
+  ordinary text, empty `!` and `!!` with the ordinary diagnostic; a
+  positional `!echo first`; a line before a model running nothing; RPC
+  `get_messages` listing the user message and the `bashExecution`; a
+  `/clone` sending the record; malformed drafts (a forged output, a
+  partial `bashExecution`, a `pi.user` kind, a head) refused
+  `invalid_request` with nothing written; `fork_points` leaving the
+  record out; `select_cut` cutting at the record; a migrated store whose
+  first write is a `!` record (seeded in its commit) sending the imported
+  branch, the record and the prompt, reverse-exporting the user message
+  (the `!!` record nothing) and the ordinary loop on the exported tree
+  sending the same request; SIGKILL in a child process while the command
+  streams, between its end and the commit, and right after the commit
+  (`sqlite._after_commit`), each reopened by `-c`: no record and none sent,
+  or one shown and sent once; in a real PTY, `!echo` drawn from its
+  record, Escape cancelling `!sleep 30` (`(cancelled)`), and the next
+  prompt's request carrying both records as the ordinary loop records
+  them. Updated: `test_ordinary_configuration.py` (`!ls` runs),
+  `test_ordinary_line.py::test_line_commands`,
+  `test_ordinary_tui.py::test_unbound_options_refuse_by_name_before_any_file`
+  (no positional `!` refusal).
+- *Review record.* (below)
+
+*DE44h blockers after DE44zL:*
+
+1. No extension part and no tool part is a blocker any more (the list
+   after DE44zi and DE44zj, item 1; DE44zj limits 1–3 refuse by name).
+2. The editor's `/model`, `/settings`, `/login` and `/logout`, the model
+   and thinking hotkeys and a first start without a configured provider
+   are no longer blockers (DE44zk).
+3. `!` and `!!` lines, also a positional one, are no longer blockers
+   (DE44zl): they run, their result is stored and the model sees a `!`
+   line's as in the ordinary loop. Its differences 1–6 and limits 1–2 are
+   recorded; limit 1 is display only (the request is the ordinary one).
+4. The built-ins the durable terminal and line mode still answer with
+   the notice block the switch (coordinator decision 2026-12-13: as the
+   default each would be an everyday regression against the ordinary
+   terminal, and a named notice does not change that):
    - `/copy`, `/session`, `/hotkeys`, `/changelog`, `/thinking` and
      `/scoped-models`; owner: DE44zm.
    - `/reload`, `/export`, `/import` and `/share`; owner: DE44zn.

@@ -204,6 +204,23 @@ entries oldest-first, and a version bump shows the new entries at startup.
   both durable code mode and `tool_search` with tools to load, one that
   redescribes or hides `codemode`, and an SDK caller's tool with
   `reaches_tools`.
+- `!` and `!!` lines on the ordinary durable terminal (DE44zl): under
+  `PIPY_DURABLE_DEFAULT=1` the editor and the line mode run a shell line
+  as the ordinary terminal does (the `user_bash` hooks, the same shell,
+  cwd, environment and output truncation, Escape or Ctrl+C cancelling)
+  instead of showing a notice, and a positional `!` line runs instead of
+  refusing `commands`. The result is stored before it is shown: a `!`
+  line as a `pipy.bash-execution` record whose model is the user message
+  the ordinary loop appends (`bashExecutionToText`), so every later
+  request, a reopen, a clone and a migrated session's reverse migration
+  carry it; a `!!` line as the display-only `bashExecution` record RPC
+  `bash` writes (never sent, left out of a reverse migration, which no
+  longer refuses such records). A SIGKILL while the command runs or before
+  the commit leaves no record; after it the record is shown and sent once.
+  The product gains `record_shell` (idle only; on an unseeded migrated
+  store it writes the seed first). RPC `get_messages` lists a `!` record
+  as the ordinary user message. See
+  `docs/durable-tui.md#shell-lines-de44zl`.
 - Model, sign-in and settings commands on the ordinary durable terminal
   (DE44zk): under `PIPY_DURABLE_DEFAULT=1` the editor's `/model` (an exact
   reference or the selector), `/login`, `/logout`, `/settings`, Ctrl+P and
@@ -223,7 +240,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   startup model follows the ordinary start (the CLI, the
   settings' defaults, the saved `/model` default, an available provider),
   and a reopened store without a CLI model runs on the model stored with
-  it. `/reload`, `/export` and `!` lines keep a notice naming them. See
+  it. `/reload`, `/export` and `!` lines keep a notice naming them (`!`
+  lines run since DE44zl). See
   `docs/durable-tui.md#models-sign-in-and-settings-de44zk`.
 - `/mcp` and its changing forms on the ordinary durable routes (DE44zh):
   under `PIPY_DURABLE_DEFAULT=1` the editor opens the ordinary MCP manager

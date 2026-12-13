@@ -149,9 +149,10 @@ COMMANDS_UNAVAILABLE = (
     "available in the durable TUI yet; /quit or Ctrl+D disconnects."
 )
 TRUST_COMMAND = "/trust"
-# The ordinary route's own commands (DE44f, DE44a2, DE44u, DE44zk).
+# The ordinary route's own commands (DE44f, DE44a2, DE44u, DE44zk; shell
+# lines run since DE44zl).
 ORDINARY_COMMANDS_UNAVAILABLE = (
-    "/reload, /export, shell lines (!) and the commands other than /compact, "
+    "/reload, /export and the commands other than /compact, "
     "/tree, /fork, /clone, /new, /name, /resume, /trust, /model, /login, "
     "/logout and /settings are not available in the durable TUI yet; /quit "
     "or Ctrl+D disconnects."
@@ -1038,7 +1039,13 @@ class DurableTerminalSession:
 
     def _own_line(self, text: str) -> bool:
         """``/trust`` on an ordinary start (DE44u), ``/model``, ``/login``,
-        ``/logout`` and ``/settings`` (DE44zk); whether ``text`` was one."""
+        ``/logout`` and ``/settings`` (DE44zk), a ``!`` or ``!!`` line on an
+        ordinary start (DE44zl); whether ``text`` was one."""
+        if text.startswith("!") and self._binding.settings is not None:
+            from pipy_harness.durable_tui_shell import run_shell_line
+
+            run_shell_line(self, text)
+            return True
         if text == TRUST_COMMAND and self._binding.settings is not None:
             self._trust()
             return True
@@ -1096,7 +1103,8 @@ class DurableTerminalSession:
         runs it after its built-ins (DE44m: the expansion is the prompt);
         other commands and shell lines mean something else in the ordinary
         TUI and are never sent to the model. ``/trust`` is the ordinary
-        one on an ordinary start (DE44u)."""
+        one on an ordinary start (DE44u). On an ordinary start a ``!`` or
+        ``!!`` line runs (DE44zl)."""
         if self._own_line(text.strip()):
             return
         resolve = self._binding.resource

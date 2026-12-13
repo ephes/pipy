@@ -153,7 +153,10 @@ from pipy_harness.native.image_attachment import (
 )
 from pipy_harness.native.local_shell_record import (
     BASH_EXECUTION_KIND,
+    SHELL_LINE_KIND,
     bash_execution_fields,
+    bash_execution_record,
+    format_local_shell_record,
 )
 from pipy_harness.product_durable import OrdinaryInput
 
@@ -204,12 +207,18 @@ class _BashRun:
 
 def display_message(display: CompletedDisplay) -> dict[str, Any] | None:
     """A committed ``bashExecution`` record as Pi's message, a custom
-    message (DE44zf) as the user message the ordinary ``get_messages``
-    lists for it (the tree's context), else ``None``."""
+    message (DE44zf) and a terminal ``!`` line (DE44zl) as the user message
+    the ordinary ``get_messages`` lists for it (the tree's context), else
+    ``None``."""
     data = None if display.data is None else display.data.thaw()
     custom = shown_record(display.kind, data)
     if custom is not None:
         return serialize_message(AgentUserMessage(ProductContent(custom.content)))
+    if display.kind == SHELL_LINE_KIND:
+        shell = bash_execution_record(display.kind, data)
+        assert shell is not None
+        text = format_local_shell_record(shell)
+        return serialize_message(AgentUserMessage(ProductContent(text)))
     fields = bash_execution_fields(display.kind, data)
     return None if fields is None else {"role": BASH_EXECUTION_KIND, **fields}
 
