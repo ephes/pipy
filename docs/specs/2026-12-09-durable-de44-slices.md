@@ -7039,7 +7039,8 @@ line mode, where the ordinary editor and line REPL run them
   `/model`, the `/model <ref>` result) echoed stored scope patterns and
   references unsanitized; `Configuration._notice` now sanitizes line mode
   as `emit_diagnostic` (the ordinary `/settings` view prints them
-  unsanitized; only control characters differ).
+  unsanitized; only control characters differ). Round 4 (against round
+  3's baseline): clean, no findings.
 
 *DE44h blockers after DE44zm:*
 
