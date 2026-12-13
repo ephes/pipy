@@ -186,6 +186,26 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- `/export`, `/share` and `/reload` on the ordinary durable terminal
+  (DE44zn): under `PIPY_DURABLE_DEFAULT=1` the editor and the line mode
+  run them as the ordinary editor instead of showing a notice. `/export`
+  writes the ordinary HTML page (default `pipy-session-<session file
+  stem>.html`) or, for a `.jsonl` path, the ordinary native branch, built
+  from the store: a born-durable store's committed messages
+  (`durable-<entry ID>` records, a migrated or forked store's imported
+  branch first), a migrated store's tree as its reverse migration would
+  write it; record times, compaction summaries, model and level changes
+  and labels are not recorded by a durable store and not exported, and a
+  migrated store's JSONL export is refused by the export's own guard.
+  `/share` uploads that page as a secret gist. `/reload` re-reads the
+  settings, the editor's `keybindings.json` (now also read at the start),
+  the resources and context files and the model list and sign-ins, and
+  stores the composed system prompt and tool budget with the session for
+  the next run (a reopen and a resumed run too); extensions and MCP
+  servers are kept, and the reload says so. `/import` names why it is not
+  available (an imported JSONL is a native session; a durable session
+  takes one only through a migration). See
+  `docs/durable-tui.md#export-share-import-and-reload-de44zn`.
 - `prepare_loadout` beside `tool_search`, durable code mode and SDK tools
   on the ordinary durable routes (DE44zj): under `PIPY_DURABLE_DEFAULT=1`
   an extension tool that presents the loadout beside `tool_search` with

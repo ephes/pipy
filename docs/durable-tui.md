@@ -388,10 +388,11 @@ forks at the newest entry on a bare `/fork` and answers `/trust` with the
 ordinary line-mode notice. Unlike it, answers appear when they commit
 (not streamed, no `Working...` line), a tool call with its result, there
 is no startup header and no footer row (working directory, context
-usage, model), `/export`, `/reload`, the other built-ins the line REPL
-has besides `/model`, `/login`, `/logout` and `/settings`
-([DE44zk](#models-sign-in-and-settings-de44zk)) and `!` lines show the
-durable session's notice, and `/compact` on a
+usage, model), the other built-ins the line REPL has besides `/model`,
+`/login`, `/logout` and `/settings`
+([DE44zk](#models-sign-in-and-settings-de44zk)) and `/export`, `/share`,
+`/import` and `/reload` ([DE44zn](#export-share-import-and-reload-de44zn))
+and `!` lines show the durable session's notice, and `/compact` on a
 store without input is refused (`no_input`). The comparison is recorded in
 the [DE44w work order](specs/2026-12-09-durable-de44-slices.md).
 
@@ -435,12 +436,54 @@ pipy -c                       # continues on the model stored with the session
 - `/settings` opens the ordinary settings dialog (the settings view in
   line mode); its model, sign-in and thinking actions act as above.
 
-`/reload`, `/export` and `!` lines still show a notice naming them and
-are never sent: a reload would rebind the session's catalog, an export
-needs the native session tree a durable store does not keep, and a `!`
+`!` lines still show a notice naming them and are never sent: a `!`
 line's output would need a stored record the model's next request
 carries. The reasons and the remaining differences are in the
 [DE44zk work order](specs/2026-12-09-durable-de44-slices.md).
+
+### Export, share, import and reload (DE44zn)
+
+On plain `pipy` (the editor and the line mode) `/export`, `/share` and
+`/reload` act as in the ordinary editor; `/import` names why it does not.
+
+```bash
+PIPY_DURABLE_DEFAULT=1 pipy
+# /export              -> pipy-session-<session file>.html in the workspace
+# /export notes.jsonl  -> the session as a native session JSONL
+# /share               -> the same page as a secret GitHub gist
+# /reload              -> settings, keybindings, resources and models read again
+```
+
+- `/export [path]` writes what the ordinary export writes: the HTML page
+  (the default name is the session file's, `pipy-session-<stem>.html`)
+  or, for a `.jsonl` path, the session as one native branch, with the
+  ordinary messages (`pipy: exported native session HTML to ...`,
+  `Nothing to export yet.`, `Cannot export in-memory session to HTML.` on
+  `--no-session`). The records are the session's messages as
+  `get_messages` lists them, each named after its durable entry
+  (`durable-<entry ID>`); a migrated store's page holds its imported tree
+  as imported and then the new writes, as the
+  [reverse migration](durable-legacy-migration.md) would write them. What
+  a durable store does not record is not in the file: record times (each
+  record carries the export's time), compaction summaries, model and
+  thinking-level changes and labels; a `bash` record of RPC `bash` has no
+  native form and is left out. A migrated store's JSONL export is refused
+  by the export's own guard (a native file with the migrated session's ID
+  is not written while the store holds it); its HTML export works.
+- `/share` uploads that HTML page as a secret gist (`GITHUB_TOKEN` or
+  `gh auth login`; Escape cancels in the editor) and prints the URLs.
+- `/import` shows why it is not available: an imported JSONL is a native
+  session, which a durable session can only take through a migration;
+  start with `PIPY_DURABLE_DEFAULT=0` to import it.
+- `/reload` re-reads the settings (and their theme), the editor's
+  `keybindings.json`, the skills, prompt templates and context files, and
+  the model list and sign-ins, then stores the system prompt and tool
+  budget composed from them with the session: the next run sends them, a
+  reopen and a run resumed after a crash too. Typed while a run executes,
+  it runs after the run. Extensions and MCP servers stay the ones the
+  session started with (the reload says so; restart `pipy` to reload
+  them), and the session keeps its model even if the reloaded model list
+  no longer has it.
 
 ## Not yet
 
@@ -461,7 +504,8 @@ ones whose capability exists into slices.
   its outcome shown as one notice or error line; the summary is not
   painted), `/fork`, `/clone` and `/tree` (above), `/trust` on plain
   `pipy` (DE44u), `/model`, `/login`, `/logout`, `/settings` on plain
-  `pipy` (DE44zk), and `!` shell lines (DE42u3). Any other line starting with `/` or `!` (other than `/quit` and `/exit`)
+  `pipy` (DE44zk), `/export`, `/share`, `/import` and `/reload` on plain
+  `pipy` (DE44zn), and `!` shell lines (DE42u3). Any other line starting with `/` or `!` (other than `/quit` and `/exit`)
   shows a notice and is never sent to the model. In `pipy durable tui` only
   Ctrl+O (expand tool output) of the editor hotkeys works; model and thinking
   hotkeys show a notice there, since the store keeps the profile it was

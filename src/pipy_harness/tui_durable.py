@@ -67,6 +67,7 @@ from pipy_harness.product_durable import (
 )
 
 if TYPE_CHECKING:
+    from pipy_harness.durable_tui_transfer import Reloaded
     from pipy_harness.native.durable.product_values import DurableProviderProfile
     from pipy_harness.native.resources import WorkspaceResources
     from pipy_harness.native.session_discovery import SessionCandidate
@@ -553,7 +554,51 @@ def _binding(
         mcp=catalog.run_mcp,
         mcp_runs=catalog.runs_mcp,
         models=models,
+        # DE44zn: what ``/reload`` re-reads; the catalog (extensions, MCP
+        # servers) stays bound.
+        reload=functools.partial(reloaded, args, workspace, settings, models, compose),
     ), catalog
+
+
+def reloaded(
+    args: Any,
+    workspace: Path,
+    settings: Any,
+    models: Any,
+    compose: Callable[[DurableProviderProfile], OrdinaryStart],
+    profile: DurableProviderProfile | None,
+) -> Reloaded:
+    """``/reload`` on the ordinary durable terminal (DE44zn): the settings
+    (and their theme), the resources a typed line resolves, the model
+    catalog and its sign-ins read again, and the start composed over them
+    for ``profile`` (the session's current one; else the start's), as the
+    ordinary ``_reload_configuration_and_resources`` and the models'
+    ``catalog_state.refresh``. No start without a model, or when the
+    composition refuses: the session keeps its start, and a line says
+    why."""
+    from .cli import _resource_options_from_args
+    from .durable_tui_transfer import Reloaded
+    from .product_durable import ordinary_resources
+
+    lines: list[str] = []
+    profile = profile or models.profile
+    settings.reload()
+    _apply_theme(settings)
+    resource = _resource_line(
+        ordinary_resources(workspace, settings, _resource_options_from_args(args))
+    )
+    state = models.source._state()
+    if state.auth_store is not None:
+        state.refresh()
+    start = None
+    if profile is not None:
+        try:
+            start = compose(profile)
+        except (DurableOrdinaryUnsupported, ValueError) as refused:
+            lines.append(f"pipy: keeping the previous start after reload: {refused}")
+        else:
+            models.start = start
+    return Reloaded(start, resource, tuple(lines))
 
 
 __all__ = ["pick_session", "run_if_durable"]

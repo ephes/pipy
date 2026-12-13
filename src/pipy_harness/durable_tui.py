@@ -77,7 +77,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, TypeVar
 
 if TYPE_CHECKING:
+    from .durable_tui_transfer import Reloaded
     from .native.agent.events import AgentEvent
+    from .native.durable.product_values import DurableProviderProfile
     from .native.settings import SettingsManager
     from .native.tool_renderer_lookup import ToolRendererLookup
     from .ordinary_catalog import McpUiPorts
@@ -99,6 +101,7 @@ from pipy_harness.durable_tui_models import (
     Configuration,
     TerminalModels,
 )
+from pipy_harness.durable_tui_transfer import Transfer
 from pipy_harness.durable_tui_tree import fork_choices, tree_lines
 from pipy_harness.native.automation.durable_args import DurableCLIError, DurableCommand
 from pipy_harness.native.durable.completed_projection import ProjectionClosed
@@ -109,6 +112,7 @@ from pipy_harness.native.durable.product_values import DurableRunResult
 from pipy_harness.native.durable.report_lines import report_sink
 from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.native.editor_state import QueuedInputKind
+from pipy_harness.native.keybindings import KeybindingsManager
 from pipy_harness.native.tui import TURN_ABORTED, TerminalUi
 from pipy_harness.native.ui.components.custom_editor import (
     HOTKEY_EXTENSION_SHORTCUT_PREFIX,
@@ -151,10 +155,10 @@ COMMANDS_UNAVAILABLE = (
 TRUST_COMMAND = "/trust"
 # The ordinary route's own commands (DE44f, DE44a2, DE44u, DE44zk).
 ORDINARY_COMMANDS_UNAVAILABLE = (
-    "/reload, /export, shell lines (!) and the commands other than /compact, "
-    "/tree, /fork, /clone, /new, /name, /resume, /trust, /model, /login, "
-    "/logout and /settings are not available in the durable TUI yet; /quit "
-    "or Ctrl+D disconnects."
+    "Shell lines (!) and the commands other than /compact, /tree, /fork, "
+    "/clone, /new, /name, /resume, /trust, /model, /login, /logout, "
+    "/settings, /reload, /export, /share and /import are not available in "
+    "the durable TUI yet; /quit or Ctrl+D disconnects."
 )
 # The ordinary TUI's warning (Pi ``renderProjectTrustWarningIfNeeded``).
 UNTRUSTED = (
@@ -249,6 +253,10 @@ class TerminalBinding:
     # thinking hotkeys (DE44zk); ``models.profile`` ``None``: no model yet,
     # the store is opened by the first prompt once one is chosen.
     models: TerminalModels | None = None
+    # ``/reload`` (DE44zn, ``durable_tui_transfer``): re-reads the settings,
+    # resources and models and composes the start over the given profile
+    # (the session's current one, ``None`` before a model).
+    reload: Callable[[DurableProviderProfile | None], Reloaded] | None = None
 
 
 def command_binding(command: DurableCommand) -> TerminalBinding:
@@ -321,6 +329,8 @@ class DurableTerminalSession:
     _product: DurableProductSession | None = None
     # The ordinary route's model and settings commands (DE44zk).
     _configuration: Configuration | None = None
+    # Its ``/export``, ``/share``, ``/import`` and ``/reload`` (DE44zn).
+    _transfer: Transfer | None = None
 
     def __init__(
         self,
@@ -374,6 +384,9 @@ class DurableTerminalSession:
         self._configuration = (
             None if binding.models is None else Configuration(self, binding.models)
         )
+        # ``/export``, ``/share``, ``/import`` and ``/reload`` on an ordinary
+        # start (DE44zn).
+        self._transfer = None if binding.settings is None else Transfer(self)
         self._resolve = binding.resolve
         self._outer_sessions = binding.outer_sessions
         self._workspace = binding.workspace
@@ -1038,12 +1051,16 @@ class DurableTerminalSession:
 
     def _own_line(self, text: str) -> bool:
         """``/trust`` on an ordinary start (DE44u), ``/model``, ``/login``,
-        ``/logout`` and ``/settings`` (DE44zk); whether ``text`` was one."""
+        ``/logout`` and ``/settings`` (DE44zk), ``/export``, ``/share``,
+        ``/import`` and ``/reload`` (DE44zn); whether ``text`` was one."""
         if text == TRUST_COMMAND and self._binding.settings is not None:
             self._trust()
             return True
         configuration = self._configuration
-        return configuration is not None and configuration.line(text)
+        if configuration is not None and configuration.line(text):
+            return True
+        transfer = getattr(self, "_transfer", None)
+        return transfer is not None and transfer.line(text)
 
     def _command(self, text: str) -> bool:
         """After the resources (a template or custom command of the name
@@ -1575,7 +1592,14 @@ def run_terminal(
         sys.stderr.write(failure.format("terminal_required"))
         return 2
     ui = TerminalUi(
-        input_stream=sys.stdin, terminal_stream=sys.stderr, cwd=binding.workspace
+        input_stream=sys.stdin,
+        terminal_stream=sys.stderr,
+        cwd=binding.workspace,
+        # The ordinary editor's ``keybindings.json``, which ``/reload``
+        # reads again (DE44zn).
+        keybindings_manager=(
+            None if binding.settings is None else KeybindingsManager.create()
+        ),
     )
     worker = _LoopOwner(name=LOOP_THREAD_NAME)
     session = DurableTerminalSession(binding, ui, worker)
