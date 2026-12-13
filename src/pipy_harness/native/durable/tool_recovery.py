@@ -17,9 +17,9 @@ from .tool_values import (
     checkpoint,
     declares_alike,
     match_result,
-    oversized,
     receipt,
     refuse,
+    same_mode,
 )
 
 Tree = dict[str, Any]
@@ -91,6 +91,7 @@ def classify(
         ),
         None,
     )
+    registration = current["tools"].get(call.tool_name)
     if (
         offered is None
         or not snapshot.authorizes(call.tool_name)
@@ -98,12 +99,7 @@ def classify(
         or final["workspace"] != str(snapshot.request.cwd)
         or current["family"] != "model_tool"
         or current["workspace"] != final["workspace"]
-        # An oversized presented description is declared as a foreign copy;
-        # the intent keeps the registered mode (DE44zb, DE44zj).
-        or (
-            final["definition"]["schema_mode"] != offered.schema_mode
-            and not oversized(offered)
-        )
+        or not same_mode(final["definition"]["schema_mode"], offered, registration)
         or OwnedJson(final["definition"]["schema"])
         != OwnedJson(
             _schema_lists(decode_canonical(encode_canonical(offered.input_schema)))
@@ -120,7 +116,6 @@ def classify(
         refuse()
     if value["attempts"] is not None:
         counter(value["attempts"])
-    registration = current["tools"].get(call.tool_name)
     replay = (
         registration is not None
         and registration["supported"]

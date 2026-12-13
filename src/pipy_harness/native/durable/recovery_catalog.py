@@ -49,6 +49,18 @@ def _identity(header: object) -> Tree:
     }
 
 
+def _kept(saved: Tree, live: Tree) -> bool:
+    """Whether a run bound to the ``saved`` support row runs the tool as
+    ``live`` binds it: the same row, except that ``live`` may admit a
+    round's presented description the saved one did not (DE44zj: a
+    per-round presenter installed since; the run keeps its saved
+    requests). A presentation the live row no longer admits is a change."""
+    plain = {k: v for k, v in live.items() if k != "presented"}
+    if saved.get("presented") is True:
+        plain["presented"] = live.get("presented")
+    return OwnedJson(plain) == OwnedJson(saved)
+
+
 @dataclass(frozen=True, slots=True)
 class RecoveryCatalog:
     identity: OwnedJson
@@ -92,8 +104,7 @@ class RecoveryCatalog:
         saved = cast(Tree, self.identity.thaw())["tools"]
         current = cast(Tree, self.current.thaw())
         return saved["workspace"] == current["workspace"] and all(
-            name in current["tools"]
-            and OwnedJson(row) == OwnedJson(current["tools"][name])
+            name in current["tools"] and _kept(row, current["tools"][name])
             for name, row in saved["tools"].items()
         )
 
@@ -102,11 +113,7 @@ class RecoveryCatalog:
         exactly as saved (declaration, implementation and revision)."""
         saved = cast(Tree, self.identity.thaw())["tools"]["tools"]
         current = cast(Tree, self.current.thaw())["tools"]
-        return (
-            name in saved
-            and name in current
-            and OwnedJson(saved[name]) == OwnedJson(current[name])
-        )
+        return name in saved and name in current and _kept(saved[name], current[name])
 
     def validate(self, actual: object, cid: int) -> Tree:
         if OwnedJson(_identity(actual)) != self.identity:
@@ -146,11 +153,7 @@ class RecoveryCatalog:
                 refuse()
             seen.add(offered.name)
             live = current["tools"].get(offered.name)
-            if (
-                live is not None
-                and live["supported"]
-                and OwnedJson(live) == OwnedJson(original)
-            ):
+            if live is not None and live["supported"] and _kept(original, live):
                 chosen.append(offered)
         # The normal path keeps the actual saved snapshot and members. This
         # comparison form never becomes a replacement persisted declaration.

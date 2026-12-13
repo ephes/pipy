@@ -194,16 +194,24 @@ def presented_registration(
     ``presentable``: a request may declare it with another description
     (presented per round, DE44zj)."""
     port = registration.port
+    base = port.definition
     if type(port) is _RegistryPort:
         inner, source = port.port, port.source_definition
         presentable = presentable or port.presentable
+        if source is not None:
+            # Presented again (code mode's merge, DE44zj): from the tool's
+            # own description and schema mode, so a short description is
+            # declared strict again after an oversized one.
+            base = replace(
+                base, description=source.description, schema_mode=source.schema_mode
+            )
     else:
         inner, source = port, port.definition
     # The ordinary declared copy: over the strict 4 KiB cap a foreign
     # schema (``tool_capabilities._redescribed``).
     from pipy_harness.native.tool_capabilities import _redescribed
 
-    declared = replace(_redescribed(port.definition, description), prepare_loadout=None)
+    declared = replace(_redescribed(base, description), prepare_loadout=None)
     shown = _RegistryPort(inner, declared, source, presentable)
     return replace(registration, port=shown)
 

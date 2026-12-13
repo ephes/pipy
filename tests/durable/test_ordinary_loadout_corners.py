@@ -703,3 +703,117 @@ def test_only_a_presented_row_admits_another_description():
     ExecutionSupport(support(presented))
     with pytest.raises(ValueError):
         ExecutionSupport(support({**row, "presented": False}))
+
+
+# -- review round 2 --------------------------------------------------------------------
+
+
+def test_a_merge_that_shortens_a_description_keeps_the_tool_callable(
+    coded, monkeypatch, services
+):
+    """``read`` presented past the cap before code mode's merge and short
+    after it: the registry and the product catalog both declare the short
+    strict copy, so the model's call of ``read`` runs (review round 2: the
+    registry kept the foreign mode and the call was blocked)."""
+    _module(
+        coded,
+        "presenter",
+        "from pipy_harness.extensions import ToolLoadoutChanges\n"
+        "def present(loadout):\n"
+        "    names = [t.name for t in loadout.declared_tools]\n"
+        "    short = 'codemode' in names\n"
+        "    read = 'Read beside code mode' if short else 'R' * 5000\n"
+        "    return ToolLoadoutChanges(descriptions={'read': read})\n"
+        "def activate(api):\n"
+        "    api.register_tool(ExtensionTool(name='present', description='P',\n"
+        "        input_schema={'type': 'object'},\n"
+        "        handler=lambda ctx, a: ToolResult('p'), prepare_loadout=present))\n",
+    )
+    (coded / "work" / "note.txt").write_text(NOTE)
+    monkeypatch.setenv(ENV, "1")
+    use_rounds(coded, monkeypatch, (("read", {"path": "note.txt"}),))
+    selection = ("--no-mcp", "--tools", "read,present,codemode")
+    code, streams = run(monkeypatch, coded, "-p", "--no-session", *selection, "hi")
+    assert (code, streams.stdout) == (0, "done\n"), streams.stderr
+    assert described(coded)[0]["read"] == "Read beside code mode"
+    sent = [m for m in bodies(coded)[1]["messages"] if m["role"] == "tool"]
+    assert NOTE in json.dumps(sent)
+
+
+NO_PRESENTER_KILL = r"""
+import os,signal
+from pathlib import Path
+sys.path.insert(0,sys.argv[2])
+root=Path(sys.argv[1])
+for name in ('HOME','PIPY_AUTH_DIR','PIPY_CONFIG_HOME','XDG_STATE_HOME'):
+    os.environ[name]=str(root/name)
+os.environ['PIPY_NATIVE_WRITER_LOCK_DIR']=str(root/'locks')
+os.environ['PIPY_DURABLE_DEFAULT']='1'
+from contextlib import redirect_stdout
+from generation_support import SPEC
+from test_ordinary_loadout import Rounds
+from pipy_harness import cli,headless_durable,sdk
+from pipy_harness.native.durable import sqlite
+wire=Rounds(root,(('read',{'path':'note.txt'}),('ls',{})))
+profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
+headless_durable.headless_profile=lambda *a,**k:profile
+def committed(db):
+    rows=[sqlite._decode(r[0]) for r in db.execute('SELECT record FROM tasks')]
+    if any(r['kind']=='pi.tool' and r['state']['status']=='terminal' for r in rows):
+        os.kill(os.getpid(),signal.SIGKILL)
+sqlite._after_commit=committed
+with (root/'killed-print-output.txt').open('w') as output,redirect_stdout(output):
+    cli.main(['-p','--cwd',str(root/'work'),'--no-mcp','input'])
+raise AssertionError('required kill barrier absent')
+"""
+
+
+def test_a_run_killed_before_a_presenter_was_installed_keeps_its_tools(
+    root, monkeypatch
+):
+    """Killed after ``read`` in a run without a presenter; a per-round
+    presenter (and a tool to load) installed before the recovery widens
+    the catalog: the recovered run is still offered its unchanged tools as
+    saved and its ``ls`` runs (review round 2: the ``presented`` rows
+    counted as changed and every tool left the next request)."""
+    (root / "work" / "note.txt").write_text(NOTE)
+    (root / "PIPY_CONFIG_HOME" / "settings.json").write_text(
+        json.dumps({"defaultTools": DEFAULT_TOOLS})
+    )
+    with Child(NO_PRESENTER_KILL, str(root), SUPPORT, home=root) as child:
+        assert child.wait() == -signal.SIGKILL
+        child.wait_stdout_eof()
+    (store,) = stores(root)
+    before = described(root)
+    assert len(before) == 1 and "read" in before[0] and "present" not in before[0]
+    _module(root, "presenter", LOADING)
+    monkeypatch.setenv(ENV, "1")
+    use_rounds(root, monkeypatch, (("read", {"path": "note.txt"}), ("ls", {})))
+    code, streams = run(monkeypatch, root, "--mode", "json", "-c", "--no-mcp", "after")
+    assert code == 0, streams.stderr
+    recovered = described(root)[1]
+    assert recovered == before[0]
+    sent = [m for m in bodies(root)[2]["messages"] if m["role"] == "tool"]
+    assert len(sent) == 2 and "note.txt" in sent[1]["content"]
+    assert stores(root) == [store]
+
+
+def test_a_mode_mismatch_needs_a_presented_row():
+    """The receiptless recovery's mode check accepts an oversized foreign
+    copy of a strict intent only on a row bound ``presented``, and a
+    recovered run keeps a tool whose live row only widened to
+    ``presented`` (review round 2)."""
+    from pipy_harness.native.durable.recovery_catalog import _kept
+    from pipy_harness.native.durable.tool_values import same_mode
+    from pipy_harness.native.tools.base import ToolDefinition
+
+    big = ToolDefinition("t", "B" * 5000, {"type": "object"}, schema_mode="foreign")
+    small = ToolDefinition("t", "b", {"type": "object"}, schema_mode="foreign")
+    row = {"descriptor": {}, "advertised": {}, "supported": True}
+    presented = {**row, "presented": True}
+    assert same_mode("foreign", small, None) and same_mode("strict", big, presented)
+    assert not same_mode("strict", big, row) and not same_mode("strict", big, None)
+    assert not same_mode("strict", small, presented)
+    assert _kept(row, row) and _kept(row, presented) and _kept(presented, presented)
+    assert not _kept(presented, row)
+    assert not _kept(row, {**presented, "supported": False})

@@ -6259,8 +6259,10 @@ change is within the grant, a schema change is not). Worker decisions:
   decision (`tool_values.declares_alike`) and the tool task's own gate
   compare the declaration without its description (and accept an
   oversized description's foreign copy, `tool_values.oversized`, also in
-  the receiptless recovery's mode check); every other row keeps the exact
-  declaration. The grant (`scheduler_tool_admission._within`) compares
+  the receiptless recovery's mode check, `same_mode`); every other row
+  keeps the exact declaration. A run bound before a per-round presenter
+  was installed keeps its unchanged tools (a row that only widens to
+  `presented`, `recovery_catalog._kept`). The grant (`scheduler_tool_admission._within`) compares
   the callable part (name, schemas, schema mode) for every tool: the
   description grants nothing.
 - *Code mode: the ordinary merge without the `Codemode:` lines.*
@@ -6311,6 +6313,17 @@ offered. (4) The receiptless recovery refused a strict tool presented
 past the cap (foreign request copy, strict intent); it accepts that pair.
 The Warning (a stale refusal list in `durable-tools.md`) is fixed.
 Regression tests fail on the round-1 commit.
+Round 2 (repair delta): 3 Critical, all accepted. (1) A built-in
+presented past the cap before code mode's merge and short after it kept
+the foreign mode in the registry while the catalog declared it strict,
+so its calls were blocked; presenting again now starts from the tool's
+own description and mode (`presented_registration`). (2) Installing a
+per-round presenter made every support row differ by `presented`, so a
+recovered run lost its unchanged tools; a row that only widens to
+`presented` is the same tool for a run bound before (`recovery_catalog._kept`),
+a narrowing is a change. (3) The receiptless recovery accepted the
+oversized foreign copy without the row's `presented`; it now requires it
+(`tool_values.same_mode`). Regression tests fail on the round-2 commit.
 
 *DE44h blockers after DE44zj:*
 

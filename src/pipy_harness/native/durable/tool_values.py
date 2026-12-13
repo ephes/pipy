@@ -62,6 +62,16 @@ def oversized(offered: ToolDefinition) -> bool:
     )
 
 
+def same_mode(intended: object, offered: ToolDefinition, row: Tree | None) -> bool:
+    """Whether a call's intent (its registered schema mode ``intended``)
+    matches the ``offered`` declaration: the same mode, or the foreign copy
+    of a description presented past the cap when the current support
+    ``row`` was bound ``presented`` (DE44zj)."""
+    return intended == offered.schema_mode or (
+        oversized(offered) and row is not None and row.get("presented") is True
+    )
+
+
 def unpresented(offered: ToolDefinition, own: object) -> ToolDefinition:
     """``offered`` with ``own``'s description when the two may differ only by
     the description the ordinary loadout presents in a round (DE44zj): the
