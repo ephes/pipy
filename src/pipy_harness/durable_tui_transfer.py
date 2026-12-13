@@ -225,6 +225,9 @@ class Transfer:
         store = self._session._binding.store
         if store is None:
             return False
+        # The path the writer reaches: links followed, ``..`` after a
+        # directory it would create taken as it takes it.
+        output = output.resolve()
         suffixes = ("", LOCK_SUFFIX, GUARD_SUFFIX, *SIDECARS)
         if _folded(output.name) in {_folded(f"{store.name}{s}") for s in suffixes}:
             with contextlib.suppress(OSError):

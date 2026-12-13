@@ -426,6 +426,24 @@ def test_export_refuses_the_stores_sidecars(tmp_path, workspace, monkeypatch, wi
             assert b"pipy-session" not in target.read_bytes()
 
 
+def test_export_refuses_a_sidecar_behind_a_missing_directory(
+    tmp_path, workspace, monkeypatch, wire
+):
+    """Review round 4: a destination through a directory the writer would
+    create and ``..`` back into the store's directory is the store's WAL
+    too: refused, nothing created."""
+    code, _out, err = run_lines(monkeypatch, workspace, "prompt A\n")
+    assert code == 0, err
+    (store,) = stores(tmp_path)
+    target = f"{store.parent}/missing/../{store.name}-wal"
+    code, _out, err = run_lines(monkeypatch, workspace, f"/export {target}\n", "-c")
+    assert code == 0, err
+    assert "pipy: Export destination identifies the backing session." in err
+    assert not (store.parent / "missing").exists()
+    wal = Path(f"{store}-wal")
+    assert not wal.exists() or not wal.read_bytes().startswith(b"<!doctype")
+
+
 def test_export_refuses_an_absent_sidecar_under_another_spelling(
     tmp_path, workspace, monkeypatch, wire
 ):

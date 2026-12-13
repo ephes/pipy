@@ -7043,6 +7043,11 @@ keeps the extensions and MCP servers by name.*
   existing one; test fails without it). Warning: the release note, the
   user doc and this test summary still credited the export's guard for
   the migrated JSONL refusal (reworded).
+  Round 4 (simplified design, against round 3's baseline): one Critical,
+  accepted, a regression of round 3's repair: a destination through a
+  directory the writer would create and `..` back into the store's
+  directory passed both identity checks (now the destination is resolved
+  first, as the writer reaches it; test fails without it).
 
 *DE44h blockers after DE44zN:*
 
