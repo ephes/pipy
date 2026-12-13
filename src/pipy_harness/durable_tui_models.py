@@ -159,6 +159,13 @@ def startup_models(
         hidden=catalog.hidden_providers(),
         catalog=catalog,
     )
+    rows = source._state()
+    # ``--api-key`` is the starting provider's key in a durable profile
+    # (DE44m): once the start chose that provider (with the ordinary
+    # availability, above), the editor's availability (the resolver, the
+    # selector, the cycle, the settings view and picker) counts the key for
+    # it alone, where the ordinary one counts it for every provider.
+    rows.provider_available = rows.provider_configured  # type: ignore[method-assign]
     state = _provider_state(args, settings, source)
     if profile is not None:
         state.replace_selection(NativeModelSelection(*profile._selection[:2]))
@@ -251,18 +258,12 @@ def _provider_state(
         default_native_defaults_path,
     )
 
-    catalog = source._state()
-    # ``--api-key`` is the starting provider's key in a durable profile
-    # (DE44m): the editor's availability (the resolver, the selector, the
-    # cycle, the settings view and picker) counts it for that provider
-    # alone, where the ordinary one counts it for every provider.
-    catalog.provider_available = catalog.provider_configured  # type: ignore[method-assign]
     return NativeReplProviderState(
         selection=NativeModelSelection("fake", "fake-tools"),
         construction_options=_construction_options_for(settings),
         defaults_store=NativeDefaultsStore(default_native_defaults_path()),
         device_id_provider=settings.get_or_create_device_id,
-        model_runtime=ModelRuntime(catalog=catalog),
+        model_runtime=ModelRuntime(catalog=source._state()),
         thinking_level=_startup_thinking_level(
             _validated_thinking_level(getattr(args, "thinking", None)), settings
         ),

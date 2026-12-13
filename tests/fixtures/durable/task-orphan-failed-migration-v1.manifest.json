@@ -3,7 +3,7 @@
   "phase": "task-orphan-failed-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_task_too_old": "763d3094a3612a3de93ca4f28a1ec0b61d005cb30a4a6c98b49ef863d1930585"
+    "orphan_task_too_old": "d4816f95b733269b68117f654d64e39afdf110a897831f460685069addc5c8f1"
   },
   "closure": {
     "CHANGELOG.md": "a1934da0e4287f25f8eb23d8b19fd9273d6ab9a229a97ed579cb9efcae958446",
@@ -813,7 +813,7 @@
     "src/pipy_harness/native/session_routes.py": "7fbe05ac09229ce8ec8afffaeda144efff1370ccd4f17521d9ea19c67392becb",
     "src/pipy_harness/native/ui/durable_transcript.py": "7a72c25897f84bd75962d8c10f0f010b1c22c4ca83aa0bfe44b7d67bddbff526",
     "src/pipy_harness/durable_tui.py": "19f16173170fc69ae87ba17877ba7b2c3d783b4a9c0c4cab78f8750ca5be7088",
-    "src/pipy_harness/durable_tui_models.py": "2ad852871d1bf5c0ce3d8a08f7bb40ca8fd88956bf72e35a5e5490d507c9c563",
+    "src/pipy_harness/durable_tui_models.py": "57496a9dae9823d4267f5da7b9cfd714d791d4c224cc48efba4c87a2a05e6a4f",
     "src/pipy_harness/durable_tui_input.py": "8f65bde4f9f064415fc6517b7f373bbff23c80a574574809cae3416f561a0aa8",
     "src/pipy_harness/native/durable/scheduler_registry.py": "b8345cbb39ffc02d5f338ac1e01d7e60949bd596d529b2ea9c0bcb0e2e206007",
     "src/pipy_harness/durable_sync_api.py": "9a42960086ceaf1372d6149849715daf4e041311c94b241ac36de42901407d58",

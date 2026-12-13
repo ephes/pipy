@@ -614,6 +614,27 @@ def test_a_prompt_deferred_past_its_run_is_recalled_as_typed():
     assert recalled == ["swap", "kept"]
 
 
+# -- review round 4 ------------------------------------------------------------------
+
+
+def test_the_api_key_counts_for_every_provider_when_the_start_chooses(
+    tmp_path, workspace, monkeypatch, wire
+):
+    """The startup selection is the ordinary one: ``--api-key`` makes the
+    saved default's provider available, so the start runs it (with the
+    key) rather than a provider of the environment; only the editor's
+    availability afterwards counts the key for that provider alone."""
+    from pipy_harness.native.repl_state import NativeDefaultsStore, NativeModelSelection
+
+    NativeDefaultsStore().save(NativeModelSelection("anthropic", DEFAULT_ANTHROPIC))
+    monkeypatch.setenv("OPENAI_API_KEY", "fixture-key")
+    code, _out, err = run_lines(
+        monkeypatch, workspace, "prompt A\n", "--api-key", "k-1"
+    )
+    assert code == 0, err
+    assert models(wire) == [DEFAULT_ANTHROPIC]
+
+
 # -- the editor (PTY): hotkeys, then a kill -----------------------------------------
 
 ROUTED = r"""

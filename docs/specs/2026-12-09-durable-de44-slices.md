@@ -6542,7 +6542,8 @@ their named notice.* [Models, sign-in and settings](../durable-tui.md#models-sig
   5. `/name`, `/new` and `/resume` before the first prompt of a session
      without a model answer `NOT_STARTED`.
   6. The ordinary availability counts `--api-key` for every provider; the
-     durable profile gives it to the starting provider only, so the
+     durable profile gives it to the starting provider only, so once
+     the start chose that provider (with the ordinary availability) the
      terminal's provider state counts it for that provider alone
      (`provider_configured`): another provider without a stored login or
      environment key is unavailable in the resolver (the ordinary
@@ -6596,6 +6597,9 @@ their named notice.* [Models, sign-in and settings](../durable-tui.md#models-sig
   provider alone; a failed read after `/resume` keeps the resumed store;
   a prompt deferred past its run is recalled as typed; the switch to a
   provider without credentials has the ordinary unavailable message.
+  Review round 4 added one: a saved default whose provider only
+  `--api-key` makes available is still the start's model, ahead of a
+  provider of the environment.
 - *Review record.* Round 1 (GPT-6.2 Sol, high, against `main`): nine
   findings, all accepted and repaired. Critical: `--api-key` without a
   model handed the key to whichever model was chosen later (now refused
@@ -6635,6 +6639,10 @@ their named notice.* [Models, sign-in and settings](../durable-tui.md#models-sig
   the `/settings` picker still used the unscoped availability (the
   provider state now counts `--api-key` for its provider alone, so the
   resolver, the selector, the cycle and the dialog agree, difference 6).
+  Round 4: one Critical, accepted: the scoped availability also reached
+  the startup selection, so a saved default of the key's provider fell
+  back to a provider of the environment and that provider's profile got
+  the key (now scoped only once the start chose its provider).
 
 *DE44h blockers after DE44zk:*
 
