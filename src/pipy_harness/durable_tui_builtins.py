@@ -28,20 +28,20 @@ its own state:
 from __future__ import annotations
 
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
 from pipy_harness.native.clipboard import copy_to_clipboard
 from pipy_harness.native.durable.completed_projection import ProjectionClosed
 from pipy_harness.native.session_tree import CompactionEntry, MessageEntry
-from pipy_harness.sdk import DurableProductError
+from pipy_harness.sdk import DurableProductError, DurableProductSession
 
 if TYPE_CHECKING:
     from pipy_harness.durable_tui import DurableTerminalSession
     from pipy_harness.durable_tui_models import Configuration
     from pipy_harness.native.keybindings import KeybindingsManager
-    from pipy_harness.native.session_tree import SessionEntry
+    from pipy_harness.native.session_tree import NativeSessionTree, SessionEntry
 
 # The ordinary built-ins without an argument (``BuiltinArgumentContract.NONE``:
 # only the exact literal is the command).
@@ -125,15 +125,33 @@ class Builtins:
     def _configuration(self) -> Configuration | None:
         return self._session._configuration
 
-    def _notice(self, text: str) -> None:
+    def _notice(self, text: str, *, raw: bool = False) -> None:
+        """A notice in the editor; in line mode a line on stderr, sanitized
+        as the ordinary line REPL's ``emit_diagnostic`` sanitizes it (stored
+        names and settings values never reach the terminal as control
+        sequences). ``raw``: printed as the ordinary one prints it."""
+        if not raw and self._session._editor() is None:
+            from pipy_harness.native.session_tree_commands import (
+                sanitize_label_text,
+            )
+
+            text = "\n".join(sanitize_label_text(line) for line in text.splitlines())
         self._session.notice(text)
+
+    def _error(self, configuration: Configuration, message: str) -> None:
+        """Pi ``showError``: ``Error: ...`` in the editor, the sanitized
+        notice in line mode."""
+        if self._session._editor() is None:
+            self._notice(message)
+        else:
+            configuration._error(message)
 
     # -- /hotkeys and /changelog ----------------------------------------------
 
     def _hotkeys(self) -> None:
         from pipy_harness.native.keybindings import render_hotkeys
 
-        self._notice(render_hotkeys(self.keybindings()))
+        self._notice(render_hotkeys(self.keybindings()), raw=True)
 
     def _changelog(self) -> None:
         from pipy_harness.native.changelog import (
@@ -141,7 +159,7 @@ class Builtins:
             render_changelog,
         )
 
-        self._notice(render_changelog(read_changelog_entries()))
+        self._notice(render_changelog(read_changelog_entries()), raw=True)
 
     # -- the store's committed view -------------------------------------------
 
@@ -216,43 +234,18 @@ class Builtins:
 
     async def _session_info(self) -> str:
         from pipy_harness.native.repl.turn_leaves import pricing_for
-        from pipy_harness.native.session_usage import format_session_info
-        from pipy_harness.ordinary_session_transition import target
 
-        product = self._session._product
         configuration = self._configuration()
+        product = self._session._product
         assert product is not None and configuration is not None
-        imported, messages = await self._messages()
-        configured = await product.configuration()
-
-        def read() -> tuple[Any, Any, list[int]]:
-            header = product._header()
-            storage = product._session._owner.storage
-            return (
-                header.get("session_name") or None,
-                target(product),
-                _compactions(storage, header["conversation"]),
-            )
-
-        name, identity, compactions = await product._read(read)
-        entries = session_entries(imported, messages, compactions=compactions)
+        _imported, messages = await self._messages()
         state = configuration._models.state
 
         def rate(provider: str, model: str) -> float:
             pricing = pricing_for(state, provider, model)
             return 0.0 if pricing is None else pricing.cache_read_per_million
 
-        tree = SimpleNamespace(
-            name=name,
-            path=identity.session_path,
-            session_id=identity.session_id,
-            get_entries=lambda: entries,
-        )
-        return format_session_info(
-            cast(Any, tree),
-            selected_model=(configured.provider, configured.model),
-            cache_read_rate=rate,
-        )
+        return await session_text(product, messages, rate)
 
     # -- /thinking ------------------------------------------------------------
 
@@ -271,9 +264,10 @@ class Builtins:
             normalized = argument.lower()
             level = next((c for c in levels if c.lower() == normalized), None)
             if level is None:
-                configuration._error(
+                self._error(
+                    configuration,
                     f'pipy: Unknown thinking level "{argument}". '
-                    f"Available levels: {', '.join(levels)}."
+                    f"Available levels: {', '.join(levels)}.",
                 )
                 return
             self._select_level(configuration, level, persist=False)
@@ -304,7 +298,7 @@ class Builtins:
         then the saved default."""
         failed = self._set_level(configuration, level)
         if failed is not None:
-            configuration._error(f"pipy: thinking level unchanged ({failed}).")
+            self._error(configuration, f"pipy: thinking level unchanged ({failed}).")
             return
         if not persist:
             self._notice(f"Thinking level: {level}")
@@ -397,6 +391,67 @@ class Builtins:
             self._notice(message)
 
 
+async def session_text(
+    product: DurableProductSession,
+    messages: Sequence[tuple[int, object]],
+    rate: Callable[[str, str], float],
+) -> str:
+    """The ordinary ``/session`` block over ``product``'s store, its
+    committed ``messages`` (entry ID, message) after what it imported: a
+    migrated store's staged native tree as the ordinary ``/session`` reads
+    that file (every entry and branch, its name), a child's copied rows."""
+    from pipy_harness.native.session_usage import format_session_info
+    from pipy_harness.ordinary_session_transition import target
+
+    configured = await product.configuration()
+
+    def read() -> tuple[Any, Any, list[int], Any]:
+        header = product._header()
+        storage = product._session._owner.storage
+        return (
+            header,
+            target(product),
+            _compactions(storage, header["conversation"]),
+            _native_tree(storage, header),
+        )
+
+    header, identity, compactions, native = await product._read(read)
+    name = header.get("session_name") or None
+    own = session_entries((), messages, compactions=compactions)
+    if native is not None:
+        entries = [*native.get_entries(), *own]
+        name = name or native.name
+    else:
+        imported = await product.imported_history()
+        entries = [*session_entries(imported, (), compactions=()), *own]
+    tree = SimpleNamespace(
+        name=name,
+        path=identity.session_path,
+        session_id=identity.session_id,
+        get_entries=lambda: entries,
+    )
+    return format_session_info(
+        cast(Any, tree),
+        selected_model=(configured.provider, configured.model),
+        cache_read_rate=rate,
+    )
+
+
+def _native_tree(storage: Any, header: Any) -> NativeSessionTree | None:
+    """A migrated store's staged native tree (DE41), as the ordinary
+    session opens that file; ``None`` for any other store, a child of one
+    (its copied rows are its history) and a staged tree that cannot be
+    read."""
+    from pipy_harness.native.legacy_seed import SeedRefused, _imported_tree
+
+    if "legacy_import" not in header or "parent_session" in header:
+        return None
+    try:
+        return _imported_tree(storage)[1]
+    except SeedRefused:
+        return None
+
+
 def _compactions(storage: Any, conversation: int) -> list[int]:
     """The entry IDs of the conversation's compactions (a fork's inherited
     ones included, as its messages are)."""
@@ -418,4 +473,4 @@ def _compactions(storage: Any, conversation: int) -> list[int]:
             return found
 
 
-__all__ = ["Builtins", "session_entries"]
+__all__ = ["Builtins", "session_entries", "session_text"]

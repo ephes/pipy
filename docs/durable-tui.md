@@ -459,8 +459,8 @@ line mode runs them as the ordinary line REPL does:
   its file (`In-memory` for `--no-session`), its ID, the message counts,
   the tokens and cost of its stored answers by model and the re-billed
   cache. A `--no-session` session shows its conversation number as the
-  ID, and a migrated store counts its imported branch (not the native
-  file's other branches).
+  ID; a migrated session counts its native file as the ordinary
+  `/session` does, then what the store added.
 - `/thinking <level>` sets the thinking level, a bare `/thinking` opens
   the ordinary selector (its save key also saves `defaultThinkingLevel`;
   line mode prints the level). Like Shift+Tab it is stored with the

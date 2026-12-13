@@ -6913,8 +6913,10 @@ line mode, where the ordinary editor and line REPL run them
   without an argument (`/copy`, `/session`, `/hotkeys`, `/changelog`,
   the ordinary `NONE` contract) match only the exact literal; a line with
   an argument is no built-in there either and is handled as any other
-  unknown line (the notice). The text is the ordinary one in both surfaces (notices in the
-  editor, stderr lines in line mode).
+  unknown line (the notice). The text is the ordinary one in both
+  surfaces (notices in the editor, stderr lines in line mode, sanitized
+  per line as the ordinary line REPL's `emit_diagnostic`, except
+  `/hotkeys` and `/changelog`, which it prints as they are).
 - *`/hotkeys`.* The ordinary `render_hotkeys` over the ordinary
   `KeybindingsManager.create()` (the user's `keybindings.json`). The
   editor is given the same manager (`TerminalUi.keybindings_manager`, as
@@ -6927,10 +6929,13 @@ line mode, where the ordinary editor and line REPL run them
   the settled committed projection, after a migrated store's imported
   branch. Before the store exists there is no answer (the ordinary
   "nothing to copy yet").
-- *`/session`.* The ordinary `format_session_info` over the store: the
-  header's name, the session file (`In-memory` on Memory) and the ordinary
-  route's session ID (`ordinary_session_transition.target`), the imported
-  branch and the committed messages as the ordinary tree's message entries
+- *`/session`.* The ordinary `format_session_info` over the store
+  (`session_text`): the header's name, the session file (`In-memory` on
+  Memory) and the ordinary route's session ID
+  (`ordinary_session_transition.target`); a migrated store's staged native
+  tree (`legacy_seed._imported_tree`) as the ordinary `/session` reads that
+  file (every entry and branch, its name), a child's copied rows, then the
+  committed messages as the ordinary tree's message entries
   (a custom message a run took as its input is the ordinary tree's custom
   message entry and is not counted), each stored answer's usage (the
   ordinary `getSessionStats` sums assistant usage, so the `pi.usage`
@@ -6965,11 +6970,11 @@ line mode, where the ordinary editor and line REPL run them
   2. A Memory store (`--no-session`) has no ordinary session ID; `/session`
      shows its conversation ID, as RPC `get_state` and `get_session_stats`
      do.
-  3. A migrated store counts its imported branch; the ordinary file's
-     other branches are not part of a durable store and are not counted.
-     A migrated store whose history cannot be seeded has no imported
-     branch to read (`imported_history` is empty), so `/copy` and
-     `/session` leave it out.
+  3. A migrated store whose staged tree cannot be read (damaged) has no
+     native entries for `/session` (it counts what the store committed),
+     and one whose history cannot be seeded has no imported context for
+     `/copy` (`imported_history` is empty); the ordinary terminal reads
+     the native file.
   4. A compaction's reset of the re-billed cache is placed by entry order
      (the projection does not list compactions).
   5. A store whose committed history the view cannot show (`VIEW_REFUSED`)
@@ -7002,7 +7007,24 @@ line mode, where the ordinary editor and line REPL run them
   model; in a real PTY `/scoped-models next` and `/thinking low` before
   prompt A, SIGKILL with A's request in flight, `-c` under `0` in a fresh
   PTY resuming A once, B answered and `/session` counting both exchanges
-  once: three requests, all on the switched model and level.
+  once: three requests, all on the switched model and level. Review
+  round 1 added two that fail without its repairs: line mode sanitizes a
+  stored scope pattern and a typed level; a migrated session's
+  `/session` equals the ordinary block over its native file (name,
+  counts, tokens; only `File:` differs) and adds the store's own exchange.
+- *Review record.* Round 1 (GPT-6.2 Sol, high, against b21035ce): four
+  findings. Accepted and repaired: Critical, line mode printed stored
+  names and settings values verbatim (now sanitized as the ordinary
+  `emit_diagnostic`); Critical, a migrated store's `/session` counted the
+  flattened provider context (`imported_history`: compacted messages
+  dropped, summaries as user messages) instead of the native tree (now
+  the staged tree); Warning, a migrated store's native name was not shown
+  (now the tree's name). Disputed: the editor dispatches Ctrl+P, Shift+Tab,
+  Ctrl+O and Ctrl+T on fixed keys while `/hotkeys` shows a
+  `keybindings.json` override of them; the ordinary editor shares that
+  `input_editor` dispatch and renders `/hotkeys` from the same manager,
+  so the durable terminal is equal to it (the test now overrides a key
+  the editor reads, `app.editor.external`).
 
 *DE44h blockers after DE44zm:*
 

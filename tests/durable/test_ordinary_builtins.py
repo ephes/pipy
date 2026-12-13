@@ -85,7 +85,7 @@ def test_hotkeys_and_changelog_print_the_ordinary_text(
     config = tmp_path / "PIPY_CONFIG_HOME"
     config.mkdir(parents=True, exist_ok=True)
     (config / "keybindings.json").write_text(
-        json.dumps({"app.thinking.cycle": "ctrl+y"})
+        json.dumps({"app.editor.external": "ctrl+y"})
     )
     code, _out, err = run_lines(
         monkeypatch, workspace, "/hotkeys\n/changelog\n", *NAMED
@@ -426,3 +426,87 @@ def test_editor_thinking_and_scoped_models_then_a_kill_resumes_once(pty_root):
     assert len(sent) == 3
     assert {body["model"] for body in sent} == {REASONING}
     assert {body.get("reasoning_effort") for body in sent} == {"low"}
+
+
+# -- review round 1 ------------------------------------------------------------------
+
+
+def test_line_mode_sanitizes_stored_and_typed_values(
+    tmp_path, workspace, monkeypatch, wire, keyed
+):
+    """As the ordinary line REPL's ``emit_diagnostic``: a scope pattern or
+    a typed level never reaches the terminal as a control sequence."""
+    code, _out, err = run_lines(
+        monkeypatch,
+        workspace,
+        "/scoped-models openai/\x1b[31mred\n/scoped-models\n/thinking \x1b[2Jx\n",
+        *NAMED,
+    )
+    assert code == 0, err
+    assert "pipy: scoped models set: openai/" in err
+    assert "Unknown thinking level" in err
+    assert "\x1b[31m" not in err and "\x1b[2J" not in err
+
+
+def test_a_migrated_session_shows_its_native_file_s_session_info(tmp_path):
+    """A migrated store's ``/session`` reads its staged native tree as the
+    ordinary ``/session`` reads that file (every entry and branch, its
+    name, compactions in place), then the store's own exchanges."""
+    import asyncio
+
+    from generation_support import Wire
+    from test_legacy_seed import answer, migrate, profile, rich_tree
+
+    from pipy_harness.native.session_tree import NativeSessionTree
+    from pipy_harness.native.session_usage import format_session_info
+    from pipy_harness.sdk import open_durable_product_session
+
+    source, workspace = rich_tree(tmp_path)
+    tree = NativeSessionTree.open(source)
+    try:
+        tree.append_session_info("Research")
+    finally:
+        tree.close_writer()
+    ordinary = format_session_info(
+        NativeSessionTree.open(source, persist=False),
+        selected_model=("openai", "gpt-test"),
+        cache_read_rate=lambda *_: 0.0,
+    ).splitlines()
+    path = migrate(tmp_path, source, workspace)
+
+    async def shown():
+        async with await open_durable_product_session(
+            path, workspace=workspace, profile=profile(tmp_path, Wire()), tools={}
+        ) as product:
+            watch = await product.observe_completed()
+
+            async def ignore(_snapshot):
+                return None
+
+            watch.start(ignore)
+            try:
+                snapshot = await watch.drain()
+                messages = [(m.entry_id, m.decode()) for m in snapshot.messages]
+                text = await durable_tui_builtins.session_text(
+                    product, messages, lambda *_: 0.0
+                )
+            finally:
+                watch.stop()
+            return text.splitlines()
+
+    before = asyncio.run(asyncio.wait_for(shown(), 30))
+    assert "Name: Research" in before
+    assert [line for line in before if not line.startswith("File: ")] == [
+        line for line in ordinary if not line.startswith("File: ")
+    ]
+    assert f"File: {path}" in before
+    asyncio.run(asyncio.wait_for(answer(path, workspace, Wire(), "next"), 30))
+    after = asyncio.run(asyncio.wait_for(shown(), 30))
+
+    def count(lines, label):
+        start = lines.index("Messages")
+        return int(next(x for x in lines[start:] if x.startswith(label)).split()[-1])
+
+    assert count(after, "Total:") == count(before, "Total:") + 2
+    assert count(after, "User:") == count(before, "User:") + 1
+    assert count(after, "Assistant:") == count(before, "Assistant:") + 1

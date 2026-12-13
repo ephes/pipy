@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "ba3ece1679ae9c9b7785b4b7f3c5ba308dc82a5c9670e957aabb5b5f14f12ea3"
+    "definition_publication": "b7f48500693cc9ae4e154b88b960f60b8b23dd5ffefb30278a10c9f881a15b60"
   },
   "closure": {
     "CHANGELOG.md": "0e70419fef1ffa01037d8c73fc9d989f1338827fbc754337d44fee74af186af2",
@@ -947,7 +947,7 @@
     "src/pipy_harness/native/durable/generation_request.py": "3157fd59fc629a32ef65cbb8fcda7cec0cd9ae3a7d41b11fb66a992042e878eb",
     "src/pipy_harness/ordinary_loadout.py": "2dd3ef77bc2feaa06774754fa64a674c76dcea384814bb9facd3242ece0725cc",
     "src/pipy_harness/durable_tui_models.py": "57496a9dae9823d4267f5da7b9cfd714d791d4c224cc48efba4c87a2a05e6a4f",
-    "src/pipy_harness/durable_tui_builtins.py": "035582837751f9e6d26db9e8d2302a90e426ec058ad4891c5a5e9fadcc9e7a97"
+    "src/pipy_harness/durable_tui_builtins.py": "6741e1ff9174e7c439536f7e998baa31b79d892e9836a8cd8328cd40b6fa32eb"
   },
   "reference_sources": {
     "packages/durable/src/harness/tool.ts": "4f9e3f815cc02ff377fdfff3bc1192d7563a0ccf79bada390cd8b20d2b757852",
