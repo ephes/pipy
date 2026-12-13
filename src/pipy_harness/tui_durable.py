@@ -46,6 +46,7 @@ listed in the DE44 work order.
 from __future__ import annotations
 
 import asyncio
+import functools
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -66,10 +67,13 @@ from pipy_harness.product_durable import (
 )
 
 if TYPE_CHECKING:
+    from pipy_harness.native.durable.product_values import DurableProviderProfile
     from pipy_harness.native.resources import WorkspaceResources
     from pipy_harness.native.session_discovery import SessionCandidate
     from pipy_harness.native.session_tree_commands import SessionListEntry
     from pipy_harness.ordinary_catalog import OrdinaryCatalog
+    from pipy_harness.product_durable import OrdinaryStart
+    from pipy_harness.sdk import DurableProductSession
 
 _NEXT = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
 FAILURE = "pipy: durable session unavailable: {}\n"
@@ -415,9 +419,12 @@ def _binding(
     from pipy_harness.native.automation.durable_args import DurableCLIError
     from pipy_harness.native.durable.report_lines import report_sink
 
+    from .cli import _resource_options_from_args
+    from .durable_tui_models import startup_models
     from .native.session_children import publish_startup
     from .ordinary_catalog import cli_catalog
     from .ordinary_session_transition import configured, named
+    from .product_durable import ordinary_resources
 
     # DE44u: the ordinary startup's trust, on the terminal (its question
     # and the ``project_trust`` hooks' UI) before the durable terminal
@@ -439,15 +446,18 @@ def _binding(
         headless_durable.release(pending)
     try:
         # DE44zd: the profile over the bound catalog (an extension
-        # provider's model runs on its extension's provider).
-        profile = headless_durable.route_profile(args, workspace, settings, catalog)
+        # provider's model runs on its extension's provider); DE44zk: the
+        # ordinary start's model, none yet for a new session without one.
+        models = startup_models(args, selection, workspace, settings, catalog)
         # DE44m: the start's prompt, budget and resources.
-        start = headless_durable.start_composer(args, workspace, settings)(
-            catalog, profile
+        composer = headless_durable.start_composer(args, workspace, settings)
+        compose = functools.partial(composer, catalog)
+        models.composed(compose)
+        resource = _resource_line(
+            ordinary_resources(workspace, settings, _resource_options_from_args(args))
         )
-        resource = _resource_line(start.resources)
         if initial is not None:
-            hooks = start.hooks
+            hooks = catalog.hooks
 
             def command(text: str) -> str | None:
                 found = None if hooks is None else hooks.command(text)
@@ -465,6 +475,17 @@ def _binding(
 
     async def open_product(notice: durable_tui.Notice) -> durable_tui.Opened:
         notices.target = notice
+        # A first start without a model composes at its first prompt.
+        start = models.composed(compose)
+        assert models.profile is not None and start is not None
+        product = await _opened(notice, models.profile, start)
+        return await models.chosen_level(product), None
+
+    async def _opened(
+        notice: durable_tui.Notice,
+        profile: DurableProviderProfile,
+        start: OrdinaryStart,
+    ) -> DurableProductSession:
         # DE39f: one content-free notice per report.
         on_report = report_sink(notice, None if agent is None else agent.registry)
         if selection.kind == "memory":
@@ -478,7 +499,7 @@ def _binding(
                 agent=agent,
             )
             await configured(memory, start)
-            return await named(memory, args.session_name), None
+            return await named(memory, args.session_name)
         assert selection.path is not None
         binding = selection.binding
         if selection.action in ("new", "fork"):
@@ -512,7 +533,7 @@ def _binding(
         await configured(product, start)
         return await named(
             product, args.session_name if selection.action == "open" else None
-        ), None
+        )
 
     name = "in memory" if selection.path is None else selection.path.name
     return durable_tui.TerminalBinding(
@@ -525,12 +546,13 @@ def _binding(
         outer_sessions=True,
         tools=tools,
         resource=resource,
-        start=start,
+        start=models.start,
         settings=settings,
-        hooks=start.hooks,
+        hooks=catalog.hooks,
         renderers=catalog.tool_renderers(),
         mcp=catalog.run_mcp,
         mcp_runs=catalog.runs_mcp,
+        models=models,
     ), catalog
 
 

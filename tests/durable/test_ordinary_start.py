@@ -672,6 +672,7 @@ def test_the_terminal_expands_typed_resource_commands(tmp_path, workspace):
         def _mcp(self, _text):
             return False  # no built-in MCP here
 
+        _configuration = None  # no model commands here (DE44zk)
         _own_line = durable_tui.DurableTerminalSession._own_line
         _command = durable_tui.DurableTerminalSession._command
         command_line = durable_tui.DurableTerminalSession.command_line
