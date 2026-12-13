@@ -2711,9 +2711,11 @@ class DurableProductSession:
         control). No deferred boundary is committed first: a summary that
         drains kept items starts their run itself (DE29c), so on the ordinary
         binding the catalog is rebound first (DE44p)."""
-        await self._rebind_before_compaction()
+        # Executing from the rebind on: the compaction is committed and
+        # holds the control (a call meanwhile answers ``busy``).
         self._compaction_drives += 1
         try:
+            await self._rebind_before_compaction()
             await self._run_to_rest(None, (task_id,), boundary=False)
         finally:
             self._compaction_drives -= 1

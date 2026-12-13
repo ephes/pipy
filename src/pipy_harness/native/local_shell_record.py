@@ -20,6 +20,7 @@ records, so every later request carries it.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 
@@ -202,11 +203,20 @@ def shell_line_record(tree: object) -> LocalShellRecord | None:
         record is None
         or not set(tree) <= {"id", "conversationId", "kind", "model", "data"}
         # The model is exactly the message its fields make: canonical
-        # trees are deterministic, so equal records encode equally.
-        or tree.get("model") != shell_line_entry(record)["model"]
+        # trees are deterministic, so equal records encode equally. As
+        # JSON text, since Python equality takes ``1.0`` or ``True`` for
+        # the integer ``1`` the canonical decoder requires.
+        or _json(tree.get("model")) != _json(shell_line_entry(record)["model"])
     ):
         raise ValueError("shell line entry is malformed")
     return record
+
+
+def _json(value: object) -> str:
+    try:
+        return json.dumps(value, sort_keys=True, allow_nan=False)
+    except (TypeError, ValueError):
+        raise ValueError("shell line entry is malformed") from None
 
 
 def shell_result_lines(record: LocalShellRecord, *, expanded: bool) -> tuple[str, ...]:

@@ -7076,7 +7076,13 @@ derivation, `generation*.py` and the compaction are unchanged.
   not start, not a cancellation; `busy` at the call during a resume and
   in the commit during an undriven compaction; `get_session_stats` counts
   a `!` record as a user message; the line-mode overview and the RPC
-  `get_messages` row.
+  `get_messages` row. Round 2 (re-review of that delta): 1 Critical, 1
+  Warning, both accepted and fixed with regression tests (review round
+  2): a record's model is compared as JSON text (Python equality took a
+  codec version `1.0` or `True` for `1`, which the decoder refuses at the
+  next run), and a compaction drive counts as executing from its catalog
+  rebind on, so `record_shell` answers `busy` instead of writing after
+  the summary.
 
 *DE44h blockers after DE44zL:*
 

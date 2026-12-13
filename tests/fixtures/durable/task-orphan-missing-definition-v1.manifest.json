@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "bdc0b5e507322abc8b08d5c1d005b42e26b050e188a2004509f4c08fb3ba7c7a"
+    "definition_publication": "a8a52e7436f9be0a43ac291903dc30713404f8ace47db4b76c52df892612745e"
   },
   "closure": {
     "CHANGELOG.md": "071ef5df50303852d56e0b931352da835996368ba33a4e3435dd58822036e57c",
@@ -123,7 +123,7 @@
     "src/pipy_harness/durable_host_agent.py": "877aca68ac86859c665f006c98f8051c00df020e21b712b2400399adc77e4de5",
     "src/pipy_harness/durable_line.py": "cbe6c52809f8fb2b81aa9f3a301d016d6b27918ea9ba5c3a2a2d3490fc383756",
     "src/pipy_harness/durable_migrate.py": "c3eb4107032db58c49b785fb937184bcaa61d25fd8c514eb63bbe08150758ef7",
-    "src/pipy_harness/durable_product_api.py": "476f2eac39ccfb778e274aba41d60d4dbafaa5254aadd0a95ff115e8d6056158",
+    "src/pipy_harness/durable_product_api.py": "af83c9b43083399e809f3364e3675428eb49b113aec37ab2cd9d7e0657b62bfe",
     "src/pipy_harness/durable_rpc.py": "f19458a576158cf3c9c2395abcb5c98b3aee5be93423138119c04ca8c9b89eab",
     "src/pipy_harness/durable_rpc_settings.py": "1498842f59f9b38932897d7677fa2bea4ac1382af592c4f76958c3bc41e353d1",
     "src/pipy_harness/durable_rpc_tree.py": "7e012e2318533ddd154c5632a8978a4f6cdefe73a7afb33a11c8292305bce822",
@@ -475,7 +475,7 @@
     "src/pipy_harness/native/keybindings.py": "08034ebf66ad1fd5f2adfefb8c6722eb51569a18dab0e127b1221b780a60548b",
     "src/pipy_harness/native/legacy_export.py": "688e07aad5a1fafac25b7c0eff08bb99610f4ec4a2166665827e79d4aa0f1d0d",
     "src/pipy_harness/native/legacy_seed.py": "79166b6bb2c0350c955c1cbd2ad82366734e62240b940bfcee220afb5bd77b14",
-    "src/pipy_harness/native/local_shell_record.py": "04eb4d4f52c6f8c4f6a4fb7d8ae487ef03f9c05e07cacbde1ed54790edc61a4f",
+    "src/pipy_harness/native/local_shell_record.py": "3a2fccbd984a9aafa27a7149094c415bcc389769e6fab335b330bc2ff9da6ab3",
     "src/pipy_harness/native/mcp/__init__.py": "9bc6112dd71eb85d17a20a54b16530fa79b8c42e171d54b345e8f872aa926aaf",
     "src/pipy_harness/native/mcp/client.py": "054bc16028c923022eeb98e1eeb0d48cc7fc53c31ee2da50e12fd68067632eb4",
     "src/pipy_harness/native/mcp/commands.py": "38526ba7d534fc647f457cbd23a55bb0359b43b280e8da5a3c2277bde4f54695",

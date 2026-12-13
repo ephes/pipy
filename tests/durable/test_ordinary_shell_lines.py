@@ -646,3 +646,63 @@ def test_rpc_stats_count_a_shell_line_as_a_user_message(
     assert stats["userMessages"] == 2
     assert stats["assistantMessages"] == 1
     assert stats["totalMessages"] == 4
+
+
+# -- review round 2 -------------------------------------------------------------------
+
+
+def test_a_model_equal_only_as_python_values_is_refused(tmp_path, wire):
+    """``1.0 == 1`` and ``True == 1`` in Python, but the canonical decoder
+    takes neither as the integer codec version: such a draft is refused
+    and nothing is written."""
+    from test_ordinary_headless import profile
+
+    path = tmp_path / "s.sqlite"
+
+    async def exercise():
+        async with await sdk.create_durable_product_session(
+            path, workspace=tmp_path, profile=profile(tmp_path, wire), tools={}
+        ) as product:
+            for version in (1.0, True):
+                draft = shell_line_entry(_record())
+                draft["model"][0]["codec_version"] = version
+                with pytest.raises(sdk.DurableProductError, match="invalid_request"):
+                    await product.record_shell(draft)
+
+    asyncio.run(asyncio.wait_for(exercise(), 20))
+    assert displays(path, tmp_path) == []
+
+
+def test_record_shell_is_busy_while_a_compaction_rebinds(tmp_path):
+    """The compaction is committed and holds the control while it takes
+    the route's catalog: a record is ``busy`` at the call then, it does
+    not wait and write after the summary."""
+    from test_compaction_product import both, create, turns
+
+    path = tmp_path / "session.sqlite"
+
+    async def exercise():
+        async with await create(path, both()) as p:
+            await turns(p, "1", "2", "3")
+            entered, release = asyncio.Event(), asyncio.Event()
+            original = p._rebind_before_compaction
+
+            async def paused():
+                entered.set()
+                await release.wait()
+                await original()
+
+            p._rebind_before_compaction = paused
+            compacting = asyncio.create_task(p.compact())
+            try:
+                await asyncio.wait_for(entered.wait(), 10)
+                with pytest.raises(sdk.DurableProductError, match="busy"):
+                    await asyncio.wait_for(
+                        p.record_shell(shell_line_entry(_record())), 5
+                    )
+            finally:
+                release.set()
+            assert (await compacting).status == "completed"
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+    assert displays(path, tmp_path) == []
