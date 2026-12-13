@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 from generation_support import JsonResponse, Wire
-from test_legacy_seed import migrate, tree_with
+from test_legacy_seed import IDENTITY, migrate, tree_with
 from test_ordinary_headless import profile
 from test_ordinary_tui import BASE, ENV, child, provider_bodies, session_files, stores
 
@@ -332,10 +332,20 @@ def test_a_migrated_store_whose_reverse_export_refuses_exports_the_projection(
     monkeypatch.setattr(legacy_export, "export_store", refused)
     source, legacy, _store = _migrated(tmp_path)
     code, _out, err = run_lines(
-        monkeypatch, legacy, "prompt X\n/export page.html\n", "--session", str(source)
+        monkeypatch,
+        legacy,
+        "prompt X\n/export page.html\n/export out.jsonl\n",
+        "--session",
+        str(source),
     )
     assert code == 0, err
     (page,) = pages
+    # Review round 1: the migrated identity, so the fence refuses its JSONL.
+    assert page["header"]["id"] == IDENTITY
+    assert (
+        "pipy: native session was migrated to a durable store and is read-only" in err
+    )
+    assert not (legacy / "out.jsonl").exists()
     entries = page["entries"]
     assert [e["id"] for e in entries[:2]] == ["imported-1", "imported-2"]
     assert texts(entries) == [
@@ -344,6 +354,25 @@ def test_a_migrated_store_whose_reverse_export_refuses_exports_the_projection(
         ("user", "prompt X"),
         ("assistant", "answer-for X"),
     ]
+
+
+def test_export_refuses_the_stores_sidecars(tmp_path, workspace, monkeypatch, wire):
+    """Review round 1: the store's SQLite and ownership sidecars are the
+    backing session too; an export there is refused and writes nothing."""
+    code, _out, err = run_lines(monkeypatch, workspace, "prompt A\n")
+    assert code == 0, err
+    (store,) = stores(tmp_path)
+    for suffix in ("-wal", "-shm", "-journal", ".lock"):
+        target = Path(f"{store}{suffix}")
+        before = target.read_bytes() if target.exists() else None
+        code, _out, err = run_lines(
+            monkeypatch, workspace, f"/export {target}\nprompt B{suffix}\n", "-c"
+        )
+        assert code == 0, err
+        assert "pipy: Export destination identifies the backing session." in err
+        assert not target.exists() or not target.read_bytes().startswith(b"<!doctype")
+        if before is not None and target.exists():
+            assert b"pipy-session" not in target.read_bytes()
 
 
 # -- /share and /import ----------------------------------------------------------------
@@ -461,6 +490,23 @@ def test_reload_sends_the_reloaded_start_and_resources(
     code, out, err = run_lines(monkeypatch, workspace, "prompt D\n", "-c")
     assert code == 0, err
     assert "Rules two." in system(wire.calls[-1][1]["body"])
+
+
+def test_reload_applies_the_settings_theme(tmp_path, workspace, monkeypatch, wire):
+    """Review round 1: as the ordinary reload, the reloaded settings' theme
+    wins over the one the start applied."""
+    monkeypatch.setenv("PIPY_THEME", "pi")
+    settings = tmp_path / "PIPY_CONFIG_HOME" / "settings.json"
+
+    def edit():
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text(json.dumps({"theme": "ocean"}))
+
+    code, _out, err = run_lines(
+        monkeypatch, workspace, "prompt A\n/reload\n", before={"/reload": edit}
+    )
+    assert code == 0, err
+    assert os.environ["PIPY_THEME"] == "ocean"
 
 
 def test_reload_before_a_model_reads_again_and_writes_nothing(

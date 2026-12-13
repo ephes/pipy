@@ -467,7 +467,9 @@ PIPY_DURABLE_DEFAULT=1 pipy
   a durable store does not record is not in the file: record times (each
   record carries the export's time), compaction summaries, model and
   thinking-level changes and labels; a `bash` record of RPC `bash` has no
-  native form and is left out. A migrated store's JSONL export is refused
+  native form and is left out. The store's own files (the session file
+  and its SQLite sidecars) are refused as a destination. A migrated
+  store's JSONL export is refused
   by the export's own guard (a native file with the migrated session's ID
   is not written while the store holds it); its HTML export works.
 - `/share` uploads that HTML page as a secret gist (`GITHUB_TOKEN` or

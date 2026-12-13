@@ -99,6 +99,8 @@ class Transfer:
 
     def __init__(self, session: DurableTerminalSession) -> None:
         self._session = session
+        # The system prompt the store sends, read with the last tree.
+        self._prompt: str | None = None
 
     def line(self, text: str) -> bool:
         """Run ``text`` if the ordinary classification makes it one of
@@ -127,6 +129,10 @@ class Transfer:
         self._session.notice(text)
 
     def _system_prompt(self) -> str:
+        """The prompt the exported page shows: the store's own (read with
+        the tree), else the start's before the store exists."""
+        if self._prompt is not None:
+            return self._prompt
         start = self._session._binding.start
         return "" if start is None else start.system_prompt
 
@@ -136,6 +142,7 @@ class Transfer:
         session = self._session
         product = session._product
         binding = session._binding
+        self._prompt = None
         if product is None:
             return NativeSessionTree(
                 header=SessionHeader("", _now_iso(), str(binding.workspace)),
@@ -145,17 +152,21 @@ class Transfer:
         feed = session._feed
         assert feed is not None
 
-        async def read() -> NativeSessionTree:
+        async def read() -> tuple[NativeSessionTree, str]:
             from pipy_harness.durable_tui import _settle_view
 
             snapshot = await _settle_view(feed)
             return await native_tree(product, snapshot, binding.store)
 
-        return session._worker.schedule(read).result()
+        tree, self._prompt = session._worker.schedule(read).result()
+        return tree
 
     def _export(self, argument: ProductContent | None) -> None:
         from pipy_harness.native.repl.session_transfer import export_session
 
+        if self._backing(argument):
+            self._notice("pipy: Export destination identifies the backing session.")
+            return
         tree = self._read_tree()
         if tree is None:
             return
@@ -167,6 +178,34 @@ class Transfer:
             diagnostic=self._notice,
             tool_renderers=self._renderers(),
         )
+
+    def _backing(self, argument: ProductContent | None) -> bool:
+        """Whether the export would replace the store or one of its SQLite
+        and ownership sidecars (the ordinary export refuses the backing
+        session file itself; a store has more files to protect)."""
+        from pipy_harness.native.durable.ownership import (
+            GUARD_SUFFIX,
+            LOCK_SUFFIX,
+            SIDECARS,
+        )
+        from pipy_harness.native.export_distribution import (
+            parse_command_path_argument,
+        )
+
+        store = self._session._binding.store
+        if store is None or argument is None:
+            return False
+        named = parse_command_path_argument(argument.value)
+        if not named:
+            return False
+        output = Path(named).expanduser()
+        if not output.is_absolute():
+            output = self._session._workspace / output
+        protected = {
+            Path(f"{store}{suffix}").resolve()
+            for suffix in ("", LOCK_SUFFIX, GUARD_SUFFIX, *SIDECARS)
+        }
+        return output.resolve() in protected
 
     def _read_tree(self) -> NativeSessionTree | None:
         from pipy_harness.durable_tui import VIEW_STOPPED
@@ -284,32 +323,46 @@ class Transfer:
 
 async def native_tree(
     product: DurableProductSession, snapshot: CompletedSnapshot, store: Path | None
-) -> NativeSessionTree:
+) -> tuple[NativeSessionTree, str]:
     """The bound session as a native tree backed by ``store`` (never
     written): DE41's reverse export of a migrated store when it proves,
-    else the committed projection ``snapshot`` with the imported branch."""
+    else the committed projection ``snapshot`` with the imported branch;
+    with the system prompt the store's next run sends (a start pending on
+    an unseeded import included)."""
     from pipy_harness.durable_rpc_tree import imported_ids
+    from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
+    from pipy_harness.native.durable.canonical_codec import decode_canonical
 
     imported = await product.imported_history()
 
-    def read() -> tuple[Tree, bytes | None, list[str]]:
+    def read() -> tuple[Tree, bytes | None, list[str], str]:
         storage = product._session._owner.storage
         value = product._header()
         ids = imported_ids(storage, value, product._conversation_id, len(imported))
-        return value, reversed_tree(storage, value), ids
+        pending = product._seeding_start
+        template = decode_canonical(value["template"])
+        assert isinstance(template, AgentProviderRequestSnapshot)
+        prompt = (
+            pending[0]
+            if pending is not None and pending[0] is not None
+            else template.request.system_prompt
+        )
+        return value, reversed_tree(storage, value), ids, prompt
 
-    value, raw, ids = await product._read(read)
+    value, raw, ids, prompt = await product._read(read)
     if raw is not None:
         from pipy_harness.native.session_tree import _decode_file_entries_strict
 
         header, entries = _decode_file_entries_strict(raw.decode("utf-8"))
         tree = NativeSessionTree(header=header, path=store, persist=False)
         tree._load_entries(entries)
-        return tree
+        return tree, prompt
     stamp = _now_iso()
     parent = value.get("parent_session")
+    # A migrated store keeps the native session's identity (DE41).
+    identity = value.get("session_id") or value.get("legacy_import")
     header = SessionHeader(
-        str(value.get("session_id") or snapshot.conversation_id),
+        str(identity or snapshot.conversation_id),
         stamp,
         str(product._workspace),
         parent_session=parent if type(parent) is str else None,
@@ -324,7 +377,7 @@ async def native_tree(
             name if type(name) is str and name else None,
         )
     )
-    return tree
+    return tree, prompt
 
 
 def reversed_tree(storage: Storage, value: Tree) -> bytes | None:

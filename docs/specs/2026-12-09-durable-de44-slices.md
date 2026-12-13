@@ -6978,7 +6978,12 @@ keeps the extensions and MCP servers by name.*
   6. A reload keeps the session's model when the reloaded list no longer
      has it (the ordinary reload rebinds to a fallback); a durable store's
      model is bound and stored. It does not save the implicit project
-     trust the ordinary reload saves once.
+     trust the ordinary reload saves once, and the durable editor's
+     autocomplete and image settings are not refreshed (it does not take
+     them at the start either).
+  7. Besides the session file, `/export` refuses the store's SQLite and
+     ownership sidecars (`-wal`, `-shm`, `-journal`, `.lock`, `-wal-shm`)
+     with the ordinary line.
 - *Limits (documented, not handled).*
   1. `/import` (above).
   2. A reload does not reload extensions and MCP servers (above,
@@ -7003,6 +7008,22 @@ keeps the extensions and MCP servers by name.*
   three on the new rules. `test_ordinary_configuration` now expects only
   the `!` line's notice.
 
+- *Review record.* Round 1 (GPT-6.2 Sol, high, against the batch
+  commit): five findings, all accepted and repaired, each with a test that
+  fails without the repair where it is a behaviour. Critical: an export to
+  the store's `-wal` (or another SQLite or ownership sidecar) passed the
+  ordinary backing-file check, which only knows the session file (now
+  refused with the ordinary line before any read); the projection fallback
+  of a migrated store named the conversation number instead of the
+  migrated identity (now `legacy_import`, so its JSONL meets the DE41
+  fence too). Warning: the new module was missing from the fixture
+  manifests' runtime closure (added, rehashed); `/reload` kept the start's
+  theme because the startup helper does not override `PIPY_THEME` (now the
+  ordinary reload's rule: the settings' theme wins, and a settings scope
+  that did not load is named); the page's system prompt was the binding's
+  start, not the store's (now read with the tree: the header's template,
+  or the start pending on an unseeded import).
+
 *DE44h blockers after DE44zN:*
 
 1. No extension part and no tool part is a blocker (the list after DE44zj
@@ -7023,4 +7044,4 @@ keeps the extensions and MCP servers by name.*
      limit 2); the coordinator decides whether that holds the switch.
 4. `/export`, `/share` and `/reload` (settings, keybindings, resources,
    models and the start) are no longer blockers (DE44zn), with the
-   recorded differences 1–6.
+   recorded differences 1–7.

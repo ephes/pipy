@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -583,7 +584,13 @@ def reloaded(
     lines: list[str] = []
     profile = profile or models.profile
     settings.reload()
-    _apply_theme(settings)
+    # The ordinary reload's presentation: the settings' theme wins again,
+    # and a settings file that did not load keeps its prior values.
+    theme = settings.get_theme()
+    if theme:
+        os.environ["PIPY_THEME"] = theme
+    for scope, detail in settings.load_errors().items():
+        lines.append(f"pipy: kept prior {scope} settings ({detail}).")
     resource = _resource_line(
         ordinary_resources(workspace, settings, _resource_options_from_args(args))
     )

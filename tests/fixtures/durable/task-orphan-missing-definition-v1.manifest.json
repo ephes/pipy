@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "619611ba390c1d632fd57f07a5b18446156b4d2f5f556b668c3b36c4b4e9b060"
+    "definition_publication": "d09bdf90f167fe5a6500caa47e029af9a036e4c63250bef6f31f57b8c3ed7a76"
   },
   "closure": {
     "CHANGELOG.md": "412cf9c87105792cf498cbc4b16287c52181b1a8a364736702108fd5287ced9a",
@@ -915,7 +915,7 @@
     "src/pipy_harness/native/durable/report_lines.py": "a3fb7c803ac12fb75d84c0751741dbfe12ec12c10c6e12b31658216727750b56",
     "src/pipy_harness/headless_durable.py": "0d875831c010ffdce051463eb203fb2f409e58a2c19e202c6b1b8fd7883b40c5",
     "src/pipy_harness/rpc_durable.py": "38778ed49ae72bdf4fe54d8b653d98d8c113bec04911bc790c85acf2a4b836c6",
-    "src/pipy_harness/tui_durable.py": "e67c2d21b1f38e45d2ec189724d8db4e24ec7d8b6e36f972de111e378f1c87f1",
+    "src/pipy_harness/tui_durable.py": "532a91e48db2269e4e85f2923a575f760d1718102610dea363d24e091ec82c8f",
     "src/pipy_harness/native/durable/codemode_output.py": "85c798277b765ff8105e3299f71cf167cdc823c5e728b9d1ba8a89d0171e71d9",
     "src/pipy_harness/native/durable/tool_stops.py": "decf32b4cb78184150d6882548bc689ed28e2223a63fb90e71b7dffff26bb23e",
     "src/pipy_harness/native/session_children.py": "8161799c677a6e5c2b1557c2f465b2708296c16939874d8a28b61f770bbe88d3",
@@ -946,7 +946,8 @@
     "src/pipy_harness/ordinary_messages.py": "d2b8c1ace2f64c31d0a2f10de6ee9dd24e823962f869b85e5a1570ba4d1aee34",
     "src/pipy_harness/native/durable/generation_request.py": "3157fd59fc629a32ef65cbb8fcda7cec0cd9ae3a7d41b11fb66a992042e878eb",
     "src/pipy_harness/ordinary_loadout.py": "2dd3ef77bc2feaa06774754fa64a674c76dcea384814bb9facd3242ece0725cc",
-    "src/pipy_harness/durable_tui_models.py": "57496a9dae9823d4267f5da7b9cfd714d791d4c224cc48efba4c87a2a05e6a4f"
+    "src/pipy_harness/durable_tui_models.py": "57496a9dae9823d4267f5da7b9cfd714d791d4c224cc48efba4c87a2a05e6a4f",
+    "src/pipy_harness/durable_tui_transfer.py": "aedea43fd63d79cf80972ec4c1f575dcbb681656778c48c0fbfa1ef90a3e1938"
   },
   "reference_sources": {
     "packages/durable/src/harness/tool.ts": "4f9e3f815cc02ff377fdfff3bc1192d7563a0ccf79bada390cd8b20d2b757852",
