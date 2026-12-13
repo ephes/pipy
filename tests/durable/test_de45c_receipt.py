@@ -338,6 +338,19 @@ def test_the_two_cells_de45b_left_open_are_complete_on_sqlite_and_jsonl():
         )
 
 
+def test_the_progress_and_ownership_cells_hold_in_fresh_processes():
+    # DE45e2 closed DE45e-F1: each point's cut child, a fresh writer and a
+    # fresh reader process (test_de45e2_progress_cuts).
+    cells = [c for c in RECEIPT_VALUE["cuts"] if c["id"] == "progress-and-ownership"]
+    assert len(cells) == 6
+    for cell in cells:
+        assert cell.get("coverage", "complete") == "complete", cell["point"]
+        assert (
+            "test_de45e2_progress_cuts::test_fresh_writer_and_reader_after_the_cut"
+            in cell["tests"]
+        )
+
+
 def test_wire_inventory_is_bound_to_the_audited_families():
     wire = RECEIPT_VALUE["wire"]
     prereg = INVENTORY_VALUE["preregistration"]["wire_inventory"]

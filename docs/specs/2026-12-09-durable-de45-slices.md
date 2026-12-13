@@ -66,7 +66,8 @@ the actual DE44 candidate. Earlier green opt-in runs are baselines.
 | DE45b | P01–P13, P29. Run the existing storage, document, task, abort and submission comparisons on Memory, SQLite and reopened SQLite. Add DE40 portable JSONL storage cases, including sidecars/markers, power-loss limits and reclamation. Check reduced retention and negative controls. **Landed** ([receipt](#de45b-storage-document-task-abort-and-submission-receipt)). | a, DE27–28, DE31, DE40; final product receipts after DE44. |
 | DE45c | P14–P26, P30–P32. Compare provider/tool/agent behavior, rich request/response wires, ownership, forks and compaction through the pinned faux cases. Verify one supported live path from adoption on the audited build. Index actual wire attempts and possible charges. **Landed with open rows** ([receipt](#de45c-provider-tool-agent-wire-ownership-fork-and-compaction-receipt)). | a, DE13–31 and DE44 integration. |
 | DE45d | P33–P40 plus P27–P28. Compare env/tool/search results, real WASI replay, views and content-free telemetry. Audit hidden inputs and privacy by planted synthetic sentinels. **Landed**: all ten rows hold with declared differences ([receipt](#de45d-environment-tool-search-code-mode-view-and-telemetry-receipt)). | a, DE32–35, DE36 catch-up, DE37 store/output, DE38 models/installation, DE39 reports. |
-| DE45e | P41–P42 and cross-cutting SIGKILL table. Drive the ordinary entry points through the DE44 rehearsal with the default unset. Confirm single writer, rollback, output and repeat-open evidence. **Landed**: P41 and P42 hold with declared differences; the fresh-process protocol of the six DE45c `progress-and-ownership` points stays open as finding DE45e-F1 ([receipt](#de45e-ordinary-entry-points-under-the-released-default)). | DE40, completed DE41 migration, DE42 PTY, DE43 and DE44h. |
+| DE45e | P41–P42 and cross-cutting SIGKILL table. Drive the ordinary entry points through the DE44 rehearsal with the default unset. Confirm single writer, rollback, output and repeat-open evidence. **Landed**: P41 and P42 hold with declared differences; the fresh-process protocol of the six DE45c `progress-and-ownership` points was finding DE45e-F1 ([receipt](#de45e-ordinary-entry-points-under-the-released-default)). | DE40, completed DE41 migration, DE42 PTY, DE43 and DE44h. |
+| DE45e2 | DE45e-F1: the six `progress-and-ownership` cut points and P27's deferred kills in a cut child, a fresh writer and a fresh reader process. **Landed**: all six cells and the P27 item hold ([receipt](#de45e2-fresh-process-progress-and-ownership-cuts)). | DE45c cuts, DE45e. |
 | DE45f | D1 comparison, measurements and retain/replace disposition. Deliver raw samples, aggregate and correctness receipts for the same workload. | a, R15-3/4, DE16 invocation/close cuts, DE44. |
 | DE45g | P43 operational budgets, watcher/history limits and read/cache/partial scaling. Verify on supported Linux and macOS with fixed input sizes. | a, DE45a2 baselines before any candidate sample of a relative cell; b–e workload manifests, DE36–40, DE41 long imports, DE42 views, DE44. Can run independently of f. |
 | DE45h | Reconcile every row against receipts and the bridge. Record local full gates, final independent Opus review, tested revision and coordinator confirmation of the delivered main ref. | b–g, including any D1/other corrective slice and reruns, on one delivered revision. |
@@ -89,15 +90,15 @@ in the plan row as well as the cases named here.
 | P07 | Changed/missing/newer definitions, handover, failed migration, restart-limit endings and abort/orphan choice | `test_definition_publication_comparison`, `test_orphan_failed_migration_comparison`, `test_restart_policy_live_comparison`; R15-2 replaces retry/park. |
 | P08 | Absolute sleep, early/late alarms, paused scheduling and wake(active/at) on reopen | `test_de17_scheduler_sleep`, `test_sleep_parked_owners`; disposition of Pi startup transient/native repeated wake in gap inventory. |
 | P09 | Task and conversation ownership, completing holds, background boundary, wait-cycle checks, allSettled/failFast | `test_ordinary_owned_live_comparison`, `test_background_waits`, DE16m and DE31; compare sibling marks and terminal drains. |
-| P10 | Mark before signal, bottom-up handlers, wait cancellation and close with admitted commit | `test_owned_abort_cascade`, `test_abort_queued_inbox`, DE16 checklist. Under D1 the queued handle rejects before admission; verify the admitted-child cascade separately. Include host-death guard limit. |
+| P10 | Mark before signal, bottom-up handlers, wait cancellation and close with admitted commit | `test_owned_abort_cascade`, `test_abort_queued_inbox`, DE16 checklist. Under D1 the queued handle rejects before admission; verify the admitted-child cascade separately. Include host-death guard limit. **DE45e2:** `test_de45e2_progress_cuts` (abort mark in fresh processes). |
 | P11 | Input/write/idle-only continue, request-key conflict/dedupe, in-commit admission and settlement | `test_initial_submission_identity`, `test_submission_admission`, `test_host_commit`; caller commit and admission share the cut. |
 | P12 | Inbox order, all/one steer/follow-up, postTools/final selection, passive writes, reset/handoff and after-run holds | `test_inbox_boundaries`, `test_product_after_run`, DE19/25/30. Compare selected IDs on reopen through a stale head. |
 | P13 | Failed-run reason and keep/continue/withdraw policy, abort settles each placed input once | `test_continue_failed_run`, `test_abort_queued_inbox`; exercise passive writes and every run-failure reason. |
 | P14 | Context at cutoff, system baseline/deltas, edits, missing tool results and raw entry reads | `test_context_cutoffs`, `test_context_entry_reads`, `test_fork_context`; compare exact request order and unchanged raw history. |
 | P15 | Canonical ordered rich blocks, signatures, redaction, images, thinking on stream/poll, tool diagnostics, controls and timestamps | `test_checkpoint_comparison`, `test_details_comparison`, `test_generation_images`, DE33g. Compare full encoded values, including fields omitted by DTO equality. |
 | P16 | Frozen target/options, credential reconstruction, client/session/cache identity and target projection | `test_provider_checkpoint`, `test_client_identity_capture`, DE12/S2/S4. Exercise an actual wrapped model method, exact and changed targets and every native wire family. |
-| P17 | Saved response reuse, interrupted request versus clean close, same-handle deferred poll/cancel | `test_de17_generation_sigkill`, `test_cli_process`; compare stored partial and actual charged attempts before/after receipt. |
-| P18 | Durable attempts, backoff, layered retries, overflow compaction and cancellation | `test_compaction_comparison`, DE17 generation cuts. Count transport invocations including inner SDK retries and classify overflow/nonretryable errors. |
+| P17 | Saved response reuse, interrupted request versus clean close, same-handle deferred poll/cancel | `test_de17_generation_sigkill`, `test_cli_process`; compare stored partial and actual charged attempts before/after receipt. **DE45e2:** `test_de45e2_progress_cuts` (partial/flush and poll in fresh processes). |
+| P18 | Durable attempts, backoff, layered retries, overflow compaction and cancellation | `test_compaction_comparison`, DE17 generation cuts. Count transport invocations including inner SDK retries and classify overflow/nonretryable errors. **DE45e2:** `test_de45e2_progress_cuts` (retry deadline in fresh processes). |
 | P19 | Partial/model/tool/compaction cost and tokens, provider totals, bucket sums and zero fork spend | DE26 deferred progress, DE29i `test_compaction_comparison`, DE30/31 fork usage. Check zero before first store, cache duration, provider total and cost spelling disposition. |
 | P20 | Offered/callable authority, schema coercion, before/after-hook validation, final arguments and replay intersection | `test_tool_comparison`, `test_tool_hooks`, DE24/25. Check U46 unoffered task plus U49 validation/error behavior, including registry drift. |
 | P21 | Interrupted unsafe top-level and nested tool returns uncertainty, continued run, no second effect | `test_interrupted_comparison`, `test_tool_nested_restart`, DE13/16/31. Preserve explicit holds for old records lacking authority; compare restart-limit result. |
@@ -106,12 +107,12 @@ in the plan row as well as the cases named here.
 | P24 | Ordered registry/wrapper replacement, caller exposure, agent config and phase-bound host getters | `test_agent_registry`, `test_registry_agent_reopen`, `test_agent_generation`; compare model selection and tools through a changed registration. |
 | P25 | Ordered hooks, contained errors, memo replay, beforeProviderRequest, afterRun, afterTool on all written results | `test_hook_memo_replay`, `test_after_run`, `test_tool_hooks`; require aborted and unavailable result paths as well as success. |
 | P26 | Resource/code reload, in-flight generation handover, task/doc migration and watch overflow | `test_registry_reload`, `test_definition_publication_comparison`, `test_env_conformance_comparison`; capture old resources until join and new ones after handover. |
-| P27 | Live slots, partial and output deltas, reader/deadline/close flush and terminal settlement | `test_deferred_progress_reopen`, DE26/32–33 output and DE42t/43f2. Multi-document deferred writes store immediately on pipy. Check exact recoverable window and U58 costs. |
+| P27 | Live slots, partial and output deltas, reader/deadline/close flush and terminal settlement | `test_deferred_progress_reopen`, DE26/32–33 output and DE42t/43f2. Multi-document deferred writes store immediately on pipy. Check exact recoverable window and U58 costs. **DE45e2:** `test_de45e2_progress_cuts` (partial and deferred-window kills in fresh processes). |
 | P28 | Atomic baseline+subscription, folded deliveries, ended/failed/aborted and listener isolation, windowed views | `test_watches_views_comparison`, `test_completed_comparison`. Revisit live-run/usage projection differences; use 1.5 watches after removal of watchEvents. |
 | P29 | Live graph of waits, blocks, sleeps and completing owners; bounded retained contexts/documents | `test_scheduler_retention`, `test_idle_scopes`, DE28e task graph. Check U18–19 budgets in g. |
 | P30 | Manual/background/blocking compaction, range/trigger, stale placement, retry, failure, cancellation and usage | `test_compaction_comparison` (DE29i), plus DE42/43 Esc or abort during blocking work. Check next request after a crash. |
-| P31 | Fork at concrete entry, asOf/current/initial doc policies, no inherited work/spend, reset/handoff | `test_fork_context`, `test_product_forks`; compare queue and context after a racing reset. |
-| P32 | Per-conversation agents/envs, foreground/background subagents, cleanup and reusable completed children | `test_subagent_tool`, `test_subagent_background`, DE31 and DE32b7. Parent kill while child tool is active leaves one effect. |
+| P31 | Fork at concrete entry, asOf/current/initial doc policies, no inherited work/spend, reset/handoff | `test_fork_context`, `test_product_forks`; compare queue and context after a racing reset. **DE45e2:** `test_de45e2_progress_cuts` (boundary/fork in fresh processes). |
+| P32 | Per-conversation agents/envs, foreground/background subagents, cleanup and reusable completed children | `test_subagent_tool`, `test_subagent_background`, DE31 and DE32b7. Parent kill while child tool is active leaves one effect. **DE45e2:** `test_de45e2_progress_cuts` (owner/child end in fresh processes). |
 | P33 | Stable file namespace, reads/scan/list/watch, shell argv/string, cancellation, spills and overflow | `test_env_conformance_comparison`, `test_env_line_scan_comparison` on local and fake remote. Account for all registered and capability-conditioned Pi cases. |
 | P34 | Built-in read/write/edit/bash and available PowerShell, mutation ordering, rich image/text output | `test_coding_tools_comparison`, DE33g. Pair image fixtures, supported processor modes, edit conflict and effect cuts. |
 | P35 | Deferred discovery, BM25, name/namespace ranking, hidden tools and frozen schemas | `test_tool_search_comparison`, `test_durable_codemode_discovery`; DE34e records Unicode segmentation differences. |
@@ -598,7 +599,8 @@ exact fields a created, reopened and settled task stores.
 The six `progress-and-ownership` points are `partial`: existing SQLite
 kills (DE17 generation, deferred progress, owned abort, subagents, forks)
 compare two reopens in the test process, so the fresh writer and reader
-processes of the protocol are left to DE45e.
+processes of the protocol are left to DE45e. DE45e2 closed them: all six
+are complete ([receipt](#de45e2-fresh-process-progress-and-ownership-cuts)).
 
 **Finding DE45c-F1 (P15, P17; repaired by DE45c-R1).** Phases
 `headless-cli-v1`, `normal-details-v1` and `retained-tool-reporting-v1`
@@ -964,7 +966,7 @@ behaviour finding came up and no product code changed.
 
 | ID | Verdict | Pi phases and traces | Left to |
 | --- | --- | --- | --- |
-| **P27** | holds, declared differences | — (ported Pi cases, deferred-progress capture) | U58 cost: DE45g; fresh-process reopen of partial kills: DE45e |
+| **P27** | holds, declared differences | — (ported Pi cases, deferred-progress capture) | U58 cost: DE45g; fresh-process reopen of partial kills: closed by DE45e2 |
 | **P28** | holds, declared differences | completed projection | 4/16 MiB publication cells: DE45g |
 | **P33** | holds, declared differences | env conformance, env line scan, `env-conformance-v1` | — |
 | **P34** | holds, declared differences | coding tools | — |
@@ -1152,8 +1154,8 @@ Commands (studio, macOS, Python 3.15.3, `PIPY_TEST_WORKERS=2`):
 
 Findings:
 
-- **DE45e-F1 (open; owner: a DE45e2 follow-up slice, scheduled by the
-  coordinator before DE45h).** The six DE45c `progress-and-ownership`
+- **DE45e-F1 (closed by [DE45e2](#de45e2-fresh-process-progress-and-ownership-cuts);
+  owner was a DE45e2 follow-up slice, scheduled by the coordinator before DE45h).** The six DE45c `progress-and-ownership`
   cut points (partial/flush, retry deadline, poll/cancel, abort mark,
   owner/child end, boundary/fork; `de45c-receipt-v1.json`, `partial`) and
   P27's fresh-process reopen of partial kills still compare their
@@ -1187,6 +1189,63 @@ settings-and-resources cases run with the variable set only (the policy
 value does not reach those paths; the selection under absent is the
 selector matrix); a new SDK session without a tree is Memory under the
 default (DE44c), so the SDK's SIGKILL row is on an existing store.
+
+### DE45e2 — fresh-process progress-and-ownership cuts
+
+**Status: landed on branch evidence (2026-12-13).** Base `91bf25ca` (main
+`63b174a0` plus DE45e) plus this change, which adds tests and moves no
+product code; DE45h records the integrated SHA. It closes DE45e-F1.
+
+**Protocol.** `tests/durable/test_de45e2_progress_cuts.py` runs each point
+in three processes. The cut is the existing child of the point's test,
+killed with SIGKILL by a hook that blocks after the kill (or, for the abort
+mark, killed by the parent while the child waits inside the COMMIT hook),
+so no cut depends on timing. A fresh writer process (`sys.executable -I`,
+`PIPY_DURABLE_DEFAULT` absent, private HOME and config directories) opens
+the store and runs the point's recovery: the same function the in-process
+test calls, extracted unchanged, with every assertion of the row's claim.
+It reports the external effects it counted and, after closing, a
+projection of every task, conversation and entry plus a SHA-256 digest of
+every logical SQLite table. A fresh reader process opens the store again
+and must report the same projection. The parent then checks each point's
+exactly-once counts. Five negative controls (a second request, a lost
+partial, a write after the recovery, a stale task head, a changed table
+digest) fail the comparison.
+
+| Point (DE45c cell) | Cut child (existing) | Fresh writer observes | Verdict |
+| --- | --- | --- | --- |
+| partial/flush (P17, P27) | `test_deferred_progress` held or stored partial | only the stored partial is converted to an aborted entry; the retry resumes at its deadline and sends one request | holds |
+| deferred window (P27) | `test_session_deferred_commits` held, before and after the deadline COMMIT | exactly the stored window, nothing held | holds |
+| retry deadline (P18) | `test_de17_generation_sigkill` request, killed in transport and then before or after the charge COMMIT | the committed deadline (1100) is kept, a rolled-back charge is rescheduled once (1050); one more request; the partial converts once | holds |
+| poll/cancel (P17) | the same, deferred poll | the same handle is polled once more, no new request | holds |
+| abort mark (P10) | `test_owned_abort_cascade` before and after the mark COMMIT | the mark only after its COMMIT; nothing runs at open; one resume drains leaf, child and parent once each, no work phase | holds |
+| owner/child end (P32) | `test_subagent_tool` in the child's request, in a safe and an unsafe tool; `test_subagent_background` in the child's answer and in the report | the child's request is retried once, a safe tool reruns once and an unsafe one never, the parent answers once; one report | holds |
+| boundary/fork (P31) | `test_fork_context` and `test_product_forks` before and after the fork COMMIT | the fork and its first input are both stored or both absent; the next generation sends one request | holds |
+
+Commands (studio, macOS, Python 3.15.3, `PIPY_TEST_WORKERS=2`):
+`uv run pytest -q -p no:cacheprovider -n 4 tests/durable/test_de45e2_progress_cuts.py`:
+22 passed (20 cuts, the coverage check and the negative controls), five
+consecutive runs; the eight in-process kill tests whose recovery moved
+into functions still pass (20 cases).
+
+Decisions:
+
+1. **Reuse the recovery, do not restate it.** Each point's in-process
+   recovery became a module function its own test still calls; the fresh
+   writer process imports and runs it, so the fresh-process claim is the
+   reviewed one and the two cannot drift.
+2. **The reader is the storage, not a scheduler.** As in DE45c's effect
+   cuts, the second reopen opens the store without dispatch and compares
+   the full projection, including raw table digests, with the writer's.
+3. **SQLite only.** The family's kill backends are SQLite; Memory keeps its
+   state in the process and takes no part in a SIGKILL recovery.
+4. **The default is absent in every child.** The cut children that inherit
+   the environment run with the variable removed; the writer and reader
+   children assert its absence. These task-level paths do not read it.
+
+The DE45c receipt marks the six cells complete and names the new test; the
+P10, P17, P18, P27, P31 and P32 rows name the module as evidence, and the
+DE45d P27 deferred item is now a check.
 
 ## DE45f — measure group commit and decide D1
 

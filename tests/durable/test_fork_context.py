@@ -678,6 +678,12 @@ session.commit(fork_and_submit)
 def test_sqlite_writer_death_at_a_fork_with_its_first_input(tmp_path, cut, monkeypatch):
     for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME"):
         monkeypatch.setenv(name, str(tmp_path / name.lower()))
+    path = kill_at_fork(tmp_path, cut)
+    recover_fork_death(tmp_path, path, cut)
+
+
+def kill_at_fork(tmp_path: Path, cut: str) -> Path:
+    """SIGKILL the writer around the COMMIT of a fork with its first input."""
     path = tmp_path / "forks.sqlite"
     result = subprocess.run(
         [
@@ -695,6 +701,13 @@ def test_sqlite_writer_death_at_a_fork_with_its_first_input(tmp_path, cut, monke
     assert result.returncode == -signal.SIGKILL
     with closing(sqlite3.connect(path)) as db:
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    return path
+
+
+def recover_fork_death(tmp_path: Path, path: Path, cut: str) -> dict[str, Any]:
+    """Two reopens agree; the fork and its first input are both there or
+    both absent, and the resumed generation sends its request once.
+    DE45e2 runs this in a fresh writer process too."""
 
     def read() -> tuple[list[int], dict[int, list[str]]]:
         session = Session(open_sqlite_storage(str(path), mode="open"))
@@ -736,5 +749,6 @@ def test_sqlite_writer_death_at_a_fork_with_its_first_input(tmp_path, cut, monke
             assert request(rig.wire, 0) == ["user:a", "user:b"]
             child = rig.conversation(child_id)
             assert entry_texts(child, "ascending") == ["a", "b", "done"]
+        return {"conversations": ids, "wire_calls": len(rig.wire.calls)}
     finally:
         rig.close()

@@ -543,8 +543,14 @@ def _kill(path: Path, cut: str) -> None:
 def test_sqlite_writer_death_at_a_product_fork(tmp_path: Path, cut: str) -> None:
     path = tmp_path / "session.sqlite"
     _kill(path, cut)
+    recover_product_fork(tmp_path, path, cut)
 
-    async def exercise() -> None:
+
+def recover_product_fork(tmp_path: Path, path: Path, cut: str) -> dict[str, Any]:
+    """Two product reopens agree, the fork is whole or absent, and the next
+    prompt sends one request. DE45e2 runs this in a fresh process too."""
+
+    async def exercise() -> list[Any]:
         previous = None
         for _ in range(2):
             async with await api.open_durable_product_session(
@@ -571,5 +577,7 @@ def test_sqlite_writer_death_at_a_product_fork(tmp_path: Path, cut: str) -> None
             await answered(p, "next")
             assert await completed(p) == ["first", "next", "done"]
         assert len(wire.calls) == 1
+        return list(wire.calls)
 
-    asyncio.run(asyncio.wait_for(exercise(), 60))
+    calls = asyncio.run(asyncio.wait_for(exercise(), 60))
+    return {"wire_calls": len(calls)}

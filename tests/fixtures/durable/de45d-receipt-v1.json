@@ -330,6 +330,13 @@
       "sqlite",
       "sqlite-reopen"
      ]
+    },
+    {
+     "module": "test_de45e2_progress_cuts",
+     "backends": [
+      "sqlite",
+      "sqlite-reopen"
+     ]
     }
    ],
    "checks": [
@@ -386,6 +393,12 @@
       "test_deferred_progress_reopen::test_a_two_document_deferred_commit_is_the_declared_difference",
       "test_session_deferred_commits::test_a_deferred_commit_writing_two_documents_stores_at_once"
      ]
+    },
+    {
+     "item": "fresh writer and reader processes and a second reopen for the deferred-partial and deferred-window kills: only the stored partial or window survives, one more request (DE45e2)",
+     "tests": [
+      "test_de45e2_progress_cuts::test_fresh_writer_and_reader_after_the_cut"
+     ]
     }
    ],
    "differences": [
@@ -410,10 +423,6 @@
     {
      "item": "U58 cost: encoded delta bytes and producer CPU scale linearly for doubled chunks (progress and output budget row)",
      "slice": "DE45g"
-    },
-    {
-     "item": "fresh writer and reader processes and a second reopen for the deferred-partial kills (progress-and-ownership cut family)",
-     "slice": "DE45e"
     }
    ],
    "bridge": [

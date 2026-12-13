@@ -1121,6 +1121,13 @@
             "sqlite",
             "sqlite-reopen"
           ]
+        },
+        {
+          "module": "test_de45e2_progress_cuts",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
         }
       ],
       "checks": [
@@ -1149,6 +1156,12 @@
           "item": "withdrawal of a queued input exactly once after a SIGKILL",
           "tests": [
             "test_de45b_submission_cuts::test_cut_recovery_and_second_reopen_agree"
+          ]
+        },
+        {
+          "item": "abort mark killed before and after its COMMIT, recovered in a fresh writer process (nothing runs at open; leaf, child and parent drain once each) and reopened by a fresh reader process (DE45e2)",
+          "tests": [
+            "test_de45e2_progress_cuts::test_fresh_writer_and_reader_after_the_cut"
           ]
         }
       ],

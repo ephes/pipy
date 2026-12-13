@@ -1,7 +1,6 @@
 """Kill two successive SQLite owners in transport and at the charge COMMIT."""
 
 import json
-import os
 import signal
 import subprocess
 import sys
@@ -93,30 +92,39 @@ assert threading.Event().wait(10), "missing cut"
 """
 
 
+TWO_DEATHS_ENV = ("HOME", "XDG_STATE_HOME", "PIPY_CONFIG_HOME", "PIPY_AUTH_DIR")
+
+
+def two_deaths_env(root):
+    return {name: str(root / name) for name in TWO_DEATHS_ENV}
+
+
+def kill_twice(root, phase, cut):
+    """Kill the first owner in transport, the second at the charge COMMIT."""
+    env = two_deaths_env(root)
+    for barrier in ("transport", cut):
+        child = subprocess.run(
+            [sys.executable, "-I", "-c", PRELUDE + CHILD, str(root), phase, barrier],
+            capture_output=True,
+            timeout=20,
+            env=env,
+        )
+        assert child.returncode == -signal.SIGKILL, child.stderr.decode()
+
+
 @pytest.mark.parametrize("phase", ["request", "poll"])
 @pytest.mark.parametrize("cut", ["before", "after"])
 def test_atomic_charge_across_two_process_deaths(tmp_path, phase, cut, monkeypatch):
-    keys = ("HOME", "XDG_STATE_HOME", "PIPY_CONFIG_HOME", "PIPY_AUTH_DIR")
-    for name in keys:
-        monkeypatch.setenv(name, str(tmp_path / name))
-    for barrier in ("transport", cut):
-        child = subprocess.run(
-            [
-                sys.executable,
-                "-I",
-                "-c",
-                PRELUDE + CHILD,
-                str(tmp_path),
-                phase,
-                barrier,
-            ],
-            capture_output=True,
-            timeout=20,
-            env={key: os.environ[key] for key in keys},
-        )
-        assert child.returncode == -signal.SIGKILL, child.stderr.decode()
+    for name, value in two_deaths_env(tmp_path).items():
+        monkeypatch.setenv(name, value)
+    kill_twice(tmp_path, phase, cut)
+    recover_two_deaths(tmp_path, phase, cut)
+
+
+def recover_two_deaths(root, phase, cut):
+    """The recovery after both deaths; DE45e2 runs it in a fresh process too."""
     original = [
-        json.loads(line) for line in (tmp_path / "effects").read_text().splitlines()
+        json.loads(line) for line in (root / "effects").read_text().splitlines()
     ]
     assert original == (
         [["start"], ["poll", "job-47"]] if phase == "poll" else [["start"]]
@@ -129,13 +137,13 @@ def test_atomic_charge_across_two_process_deaths(tmp_path, phase, cut, monkeypat
 
     wire, remote, clock = Wire(), Remote(), Timers()
     task = definition(
-        tmp_path,
+        root,
         wire,
         retry=GenerationRetry(True, 1, 100),
         deferred=remote if phase == "poll" else None,
     )
-    session = Session(open_sqlite_storage(str(tmp_path / "cuts.sqlite"), mode="open"))
-    cid, _, tid = json.loads((tmp_path / "ids").read_text())
+    session = Session(open_sqlite_storage(str(root / "cuts.sqlite"), mode="open"))
+    cid, _, tid = json.loads((root / "ids").read_text())
     try:
         # A committed charge keeps the first deadline. A rolled-back charge
         # and partial conversion both happen once, at the replacement clock.
@@ -176,5 +184,12 @@ def test_atomic_charge_across_two_process_deaths(tmp_path, phase, cut, monkeypat
         assert remote.requests == 0 and remote.polls == (
             ["job-47"] if phase == "poll" else []
         )
+        return {
+            "original": original,
+            "deadline": alarm.at,
+            "wire_calls": len(wire.calls),
+            "requests": remote.requests,
+            "polls": list(remote.polls),
+        }
     finally:
         session.close(timeout=5)

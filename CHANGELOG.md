@@ -8,6 +8,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- DE45e2 closes DE45e-F1: the new
+  `tests/durable/test_de45e2_progress_cuts.py` kills each DE45c
+  `progress-and-ownership` point (partial/flush, retry deadline,
+  poll/cancel, abort mark, owner/child end, boundary/fork) and P27's
+  deferred-window kills on SQLite in a child, recovers in a fresh writer
+  process and reopens in a fresh reader process, all without
+  `PIPY_DURABLE_DEFAULT`. The writer runs the same recovery function as the
+  in-process test (one more request, one poll of the same handle, one abort
+  drain, one report, a safe tool rerun once and an unsafe one never) and
+  the reader sees the same tasks, entries and table digests. The six cells
+  of the DE45c receipt are complete.
 - DE45e audit of P41 and P42 on the released default: the new
   `tests/durable/test_default_entry_point_audit.py` drives every ordinary
   entry point (the editor in a PTY, line mode, `-p`, `--mode json`,
@@ -21,7 +32,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `--mode json` print the same output and send the same requests as the
   legacy route (the durable route's missing system message events stay a
   declared difference). Both rows hold; the fresh-process protocol of the
-  six DE45c `progress-and-ownership` cut points stays open (DE45e-F1).
+  six DE45c `progress-and-ownership` cut points stayed open (DE45e-F1,
+  closed by DE45e2 above).
 - `scripts/parity_checks/session_tree_conformance.py` passes again (23 of
   23): its picker checks deleted sessions the script still held open as
   writers, which the writer fence refuses, and compared the picker's chosen

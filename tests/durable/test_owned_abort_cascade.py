@@ -6,6 +6,7 @@ import signal
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -16,7 +17,7 @@ from ordinary_waiting_support import waiting
 from owned_completing_support import DONE, States, make_child
 from restart_policy_live_support import Tickets, owner
 from sqlite_child_support import Child
-from task_migration_support import Rig, definition, sqlite_rows
+from task_migration_support import ObservedStorage, Rig, definition, sqlite_rows
 from tool_support import definitions
 
 from pipy_harness.native.agent.content import ProductContent
@@ -27,7 +28,8 @@ from pipy_harness.native.durable.canonical_codec import (
 )
 from pipy_harness.native.durable.generation import message_entry
 from pipy_harness.native.durable.scheduler import InvocationEnded
-from pipy_harness.native.durable.session_core import CommitCallback
+from pipy_harness.native.durable.session_core import CommitCallback, Session
+from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.storage import Storage, StorageWrite
 
 FAILED = {"status": "failed", "error": {"message": "saved failure"}}
@@ -143,10 +145,8 @@ asyncio.run(scheduler.aabort_leaf(int(target)))
 """
 
 
-@pytest.mark.parametrize("cut", ["before", "after"])
-@pytest.mark.parametrize("rig", ["sqlite"], indirect=True)
-def test_atomic_owner_mark_reopens_passively_then_drains_once(rig, tmp_path, cut):
-    calls = []
+def mark_cut_task(calls):
+    """The registered work of the mark cut; ``calls`` records each dispatch."""
 
     async def abort(row, runtime, _ctx):
         calls.append(("abort", row["id"]))
@@ -156,12 +156,19 @@ def test_atomic_owner_mark_reopens_passively_then_drains_once(rig, tmp_path, cut
         calls.append(("run", row["id"]))
         await runtime.commit(lambda _tx, _row: DONE)
 
-    task = replace(definition("cut.work", phase=phase), abort=abort)
+    return replace(definition("cut.work", phase=phase), abort=abort)
+
+
+def kill_at_mark(rig, tmp_path, cut):
+    """Seed parent, child, leaf and an unregistered task, then SIGKILL a
+    fresh owner around the parent's abort mark COMMIT."""
+    task = mark_cut_task([])
     parent = rig.create(task)
     child = make_child(rig, parent, task)
     leaf = in_conversation(rig, conversation(rig, child), task)
     other = rig.create(definition("unregistered"))
-    original = {id: rig.record(id) for id in (parent, child, leaf, other)}
+    ids = (parent, child, leaf, other)
+    original = {id: rig.record(id) for id in ids}
     before = sqlite_rows(rig.path)
     rig.close()
     with Child(MARK_PROCESS, str(rig.path), str(parent), cut, home=tmp_path) as process:
@@ -170,7 +177,24 @@ def test_atomic_owner_mark_reopens_passively_then_drains_once(rig, tmp_path, cut
         assert process.wait() == -signal.SIGKILL
         process.wait_stdout_eof()
         evidence = process.evidence()
-    reopen(rig)
+    return ids, original, before, evidence
+
+
+def rig_at(path):
+    """A Rig on an existing SQLite store, for a fresh recovery process."""
+    rig = Rig.__new__(Rig)
+    rig.backend, rig.path, rig.scheduler = "sqlite", Path(path), None
+    rig.storage = ObservedStorage(open_sqlite_storage(str(path), mode="open"))
+    rig.session = Session(rig.storage)
+    return rig
+
+
+def recover_mark_cut(rig, ids, original, before, cut):
+    """The reopened rows carry the mark only after its COMMIT, nothing runs
+    at open, and one resume drains leaf, child and parent once each."""
+    parent, _child, leaf, other = ids
+    calls = []
+    task = mark_cut_task(calls)
     expected = {
         id: {**row, "abortRequested": cut == "after" and id != other}
         for id, row in original.items()
@@ -186,23 +210,23 @@ def test_atomic_owner_mark_reopens_passively_then_drains_once(rig, tmp_path, cut
         scheduler.resume()
         assert states.wait(parent, "terminal")["state"] == ABORTED
         asyncio.run(scheduler.apause())
-        assert calls == [("abort", id) for id in (leaf, child, parent)]
+        assert calls == [("abort", id) for id in (leaf, _child, parent)]
         assert rig.record(other) == original[other]
         stable = sqlite_rows(rig.path)
         reopen(rig)
         owner(rig, [task])
         assert sqlite_rows(rig.path) == stable
+    return {"ids": ids, "calls": calls, "batches": batches, "reopened": expected}
+
+
+@pytest.mark.parametrize("cut", ["before", "after"])
+@pytest.mark.parametrize("rig", ["sqlite"], indirect=True)
+def test_atomic_owner_mark_reopens_passively_then_drains_once(rig, tmp_path, cut):
+    ids, original, before, evidence = kill_at_mark(rig, tmp_path, cut)
+    reopen(rig)
+    found = recover_mark_cut(rig, ids, original, before, cut)
     (tmp_path / "native-mark-cut.json").write_text(
-        json.dumps(
-            dict(
-                cut=cut,
-                process=evidence,
-                original=original,
-                reopened=expected,
-                calls=calls,
-                batches=batches,
-            )
-        )
+        json.dumps(dict(cut=cut, process=evidence, original=original, **found))
     )
 
 
