@@ -12,6 +12,12 @@ sends it as the ordinary request does without a conversion of its own; its
 ``data`` keeps what the renderers draw (``customType``, ``display``,
 ``details``). The completed projection shows it as a display at its place,
 never as an agent message, so it starts no turn and no run.
+
+A record a run takes as its input (DE44zg: a ``steer`` or ``followUp``
+message, a ``triggerTurn`` one) also keeps how it entered (``data.input``:
+``"steer"``, ``"followUp"`` or ``"prompt"``): it is placed as the run's
+input entry (Pi ``appendInput`` under the application kind), so the
+projections read it as the run's user message.
 """
 
 from __future__ import annotations
@@ -26,6 +32,8 @@ from pipy_harness.native.agent.messages import AgentUserMessage
 from .canonical_codec import CanonicalCodecError, decode_canonical, encode_canonical
 
 CUSTOM_MESSAGE_KIND = "pipy.custom-message"
+# How a record that is a run's input entered it (DE44zg).
+INPUT_MODES = frozenset({"steer", "followUp", "prompt"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,6 +45,8 @@ class CustomMessageRecord:
     content: str
     display: bool
     details: object | None = None
+    # ``None``: next-turn context (DE44zf); else the run input it is (DE44zg).
+    input: str | None = None
 
     def payload(self) -> dict[str, object]:
         """The Pi-shaped payload a message renderer is given."""
@@ -50,18 +60,31 @@ class CustomMessageRecord:
 
 def custom_message_entry(record: CustomMessageRecord) -> dict[str, Any]:
     """The entry draft of ``record``: its user message and its data."""
-    message = AgentUserMessage(ProductContent(record.content))
+    entry = input_entry_of(record)
+    return {
+        "kind": entry["kind"],
+        "model": [encode_canonical(custom_user_message(record))],
+        "data": entry["data"],
+    }
+
+
+def custom_user_message(record: CustomMessageRecord) -> AgentUserMessage:
+    """The user message the ordinary ``convertToLlm`` makes of ``record``."""
+    return AgentUserMessage(ProductContent(record.content))
+
+
+def input_entry_of(record: CustomMessageRecord) -> dict[str, Any]:
+    """The application kind and data ``record`` is placed under (Pi
+    ``InputEntry``), without its model message."""
     data: dict[str, Any] = {
         "customType": record.custom_type,
         "display": record.display,
     }
     if record.details is not None:
         data["details"] = record.details
-    return {
-        "kind": CUSTOM_MESSAGE_KIND,
-        "model": [encode_canonical(message)],
-        "data": data,
-    }
+    if record.input is not None:
+        data["input"] = record.input
+    return {"kind": CUSTOM_MESSAGE_KIND, "data": data}
 
 
 def custom_message_record(tree: Mapping[str, Any]) -> CustomMessageRecord | None:
@@ -76,7 +99,8 @@ def custom_message_record(tree: Mapping[str, Any]) -> CustomMessageRecord | None
         or type(data) is not dict
         or type(data.get("customType")) is not str
         or type(data.get("display")) is not bool
-        or not data.keys() <= {"customType", "display", "details"}
+        or not data.keys() <= {"customType", "display", "details", "input"}
+        or ("input" in data and data["input"] not in INPUT_MODES)
         or "head" in tree
         or "edits" in tree
     ):
@@ -92,6 +116,7 @@ def custom_message_record(tree: Mapping[str, Any]) -> CustomMessageRecord | None
         message.content.value,
         data["display"],
         data.get("details"),
+        data.get("input"),
     )
 
 
@@ -107,8 +132,11 @@ def shown_record(kind: str, data: object) -> CustomMessageRecord | None:
 
 __all__ = [
     "CUSTOM_MESSAGE_KIND",
+    "INPUT_MODES",
     "CustomMessageRecord",
     "custom_message_entry",
     "custom_message_record",
+    "custom_user_message",
+    "input_entry_of",
     "shown_record",
 ]

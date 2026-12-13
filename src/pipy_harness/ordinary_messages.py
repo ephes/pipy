@@ -19,11 +19,22 @@ where the extensions' code ran (after a command, the ``input`` hooks, the
   line-mode session shows it (``<customType>:`` and its message renderer's
   lines on the notice line), or, in the terminal's editor, drawn with its
   message renderer when its record commits (``notice`` off).
-* Every other message (a prompt, a steer, a follow-up, a ``triggerTurn``
-  message, one with no routing) is still dropped with one notice
-  (``…: N queued message(s) dropped``): the order of the ordinary queue
-  between a prompt and the custom messages the same extension queues is not
-  kept by a durable admission yet (DE44zf limits).
+* A steer, a follow-up, a ``triggerTurn`` message taken while no run
+  executes (the ordinary ``in_agent_turn``) and every ``send_user_message``
+  prompt wait on the route as inputs (DE44zg, :class:`HeldInput`), in the
+  order the ordinary queue takes them (``CodingInputQueue.take_next``:
+  steers, then follow-ups, then prompts, each in the order sent; the
+  ordinary drain delivers the prompts before the custom messages). The
+  route admits them (``admit_held_inputs``) after the code that sent them
+  and after each run: a steer or follow-up through the product's steer and
+  follow-up admission, a prompt as a run of its own once the conversation
+  is idle. A custom message is placed as a ``pipy.custom-message`` record
+  that is its run's input, a prompt as ``pi.user``. One not admitted when
+  the process ends is dropped with it, as a held next-turn message.
+* A custom message without a routing (or a ``triggerTurn`` one taken while
+  a run executes) is dropped with its own notice: the ordinary session
+  appends it to the history outside any run, which a durable route does
+  not do (DE44zg limits).
 """
 
 from __future__ import annotations
@@ -31,36 +42,80 @@ from __future__ import annotations
 import bisect
 import json
 import threading
+import uuid
 from collections.abc import Callable, Mapping
-from typing import TYPE_CHECKING, Any, cast
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
+from pipy_harness.native.agent.messages import AgentUserMessage
 from pipy_harness.native.durable.custom_messages import CustomMessageRecord
 
 if TYPE_CHECKING:
-    from pipy_harness.native.extension_types import QueuedCustomMessage
+    from pipy_harness.native.extension_types import (
+        QueuedCustomMessage,
+        QueuedUserMessage,
+    )
     from pipy_harness.native.extensions.contracts import (
         RegisteredMessageRenderer,
         _ExtensionRuntime,
     )
 
 
-def next_turn(message: object) -> bool:
-    """Whether ``message`` is a custom message the ordinary routing
-    (``deliverAs``, also ``deliver_as``) makes next-turn context."""
+# The order the ordinary queue takes its inputs in (``take_next``).
+_PRIORITY = {"steer": 0, "followUp": 1, "prompt": 2}
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class HeldInput:
+    """One input a route holds until it is admitted (DE44zg): its request
+    key, its user message, the entry it is placed under (``None``:
+    ``pi.user``), its mode and its custom message (``None`` for a prompt)."""
+
+    key: str
+    message: AgentUserMessage
+    entry: dict[str, Any] | None
+    mode: str
+    record: CustomMessageRecord | None = None
+
+
+def routing(message: object, executing: bool = False) -> str | None:
+    """How the ordinary routing (``_route_legacy_custom_message_input``)
+    delivers a custom message: ``"nextTurn"``, ``"steer"``, ``"followUp"``,
+    ``"prompt"`` (``triggerTurn`` while no run ``executing``) or ``None``
+    (only appended)."""
     from pipy_harness.native.extension_types import QueuedCustomMessage
 
     if not isinstance(message, QueuedCustomMessage):
-        return False
+        return None
     options = message.options
     deliver_as = options.get("deliverAs")
     if deliver_as is None:
         deliver_as = options.get("deliver_as")
-    return deliver_as == "nextTurn"
+    if deliver_as == "nextTurn":
+        return "nextTurn"
+    if deliver_as == "steer":
+        return "steer"
+    if deliver_as in {"followUp", "follow_up"}:
+        return "followUp"
+    if not executing and (
+        options.get("triggerTurn") is True or options.get("trigger_turn") is True
+    ):
+        return "prompt"
+    return None
 
 
-def record(message: QueuedCustomMessage) -> CustomMessageRecord:
+def next_turn(message: object) -> bool:
+    """Whether ``message`` is a custom message the ordinary routing
+    (``deliverAs``, also ``deliver_as``) makes next-turn context."""
+    return routing(message) == "nextTurn"
+
+
+def record(
+    message: QueuedCustomMessage, input: str | None = None
+) -> CustomMessageRecord:
     """The durable record of a queued custom message: its details as the
-    ordinary renderer payload keeps them (JSON, bounded)."""
+    ordinary renderer payload keeps them (JSON, bounded); ``input`` the
+    run input it is (DE44zg)."""
     from pipy_harness.native.extensions.custom_payloads import (
         safe_custom_entry_data,
     )
@@ -70,6 +125,7 @@ def record(message: QueuedCustomMessage) -> CustomMessageRecord:
         message.content,
         message.display,
         safe_custom_entry_data(message.details),
+        input,
     )
 
 
@@ -93,11 +149,12 @@ def rendered_lines(
 
 
 class NextTurnMessages:
-    """The next-turn custom messages a route holds, in the order they were
-    sent; shared by the threads that run extension code (RPC runs commands
-    concurrently) and the admission that places them.
+    """The next-turn custom messages and the inputs (DE44zg) a route holds,
+    in the order they were sent; shared by the threads that run extension
+    code (RPC runs commands concurrently) and the admissions that place
+    them.
 
-    A drain takes the outbox under the lock with plain ``pop`` calls and
+    A drain takes the outboxes under the lock with plain ``pop`` calls and
     numbers what it took; it classifies and converts each message after
     releasing it (that may run extension code) and settles each number. The
     held records stay in number order, and an admission reads only those
@@ -115,36 +172,61 @@ class NextTurnMessages:
         self._epoch = 0
         self._unsettled: set[int] = set()
         self._held: list[tuple[int, CustomMessageRecord]] = []
+        self._inputs: list[tuple[int, HeldInput]] = []
+        # Whether a run executes (the ordinary ``in_agent_turn``), bound by
+        # the product session (DE44zg); none before it opens.
+        self._executing: Callable[[], bool] = _idle
         # Show a displayed message on the notice line when it is taken; the
         # editor draws its committed record instead.
         self.notice = True
 
-    def take(self, outbox: list[Any]) -> tuple[int, list[tuple[int, object]]]:
-        """Everything waiting in ``outbox``, numbered in order, and the epoch
-        to settle it in."""
+    def bind(self, executing: Callable[[], bool]) -> None:
+        """Read whether a run executes from ``executing`` from now on."""
+        self._executing = executing
+
+    def executing(self) -> bool:
+        """Whether a run executes now; a failing read is no run."""
+        try:
+            return bool(self._executing())
+        except Exception:  # noqa: BLE001 - a closing session executes nothing
+            return False
+
+    def take(self, *outboxes: list[Any]) -> tuple[int, list[tuple[int, object]]]:
+        """Everything waiting in ``outboxes``, one after the other, numbered
+        in order, and the epoch to settle it in."""
         taken: list[tuple[int, object]] = []
         with self._lock:
-            while outbox:
-                taken.append((self._next, outbox.pop(0)))
-                self._unsettled.add(self._next)
-                self._next += 1
+            for outbox in outboxes:
+                while outbox:
+                    taken.append((self._next, outbox.pop(0)))
+                    self._unsettled.add(self._next)
+                    self._next += 1
             return self._epoch, taken
 
-    def settle(self, epoch: int, number: int, held: CustomMessageRecord | None) -> None:
+    def settle(
+        self,
+        epoch: int,
+        number: int,
+        held: CustomMessageRecord | HeldInput | None,
+    ) -> None:
         """End message ``number``: hold ``held`` at its place, unless a
         transition cleared the epoch it was taken in."""
         with self._lock:
             self._unsettled.discard(number)
             if held is None or epoch != self._epoch:
                 return
-            bisect.insort(self._held, (number, held), key=lambda item: item[0])
+            if isinstance(held, HeldInput):
+                bisect.insort(self._inputs, (number, held), key=lambda item: item[0])
+            else:
+                bisect.insort(self._held, (number, held), key=lambda item: item[0])
 
-    def show(self, held: CustomMessageRecord) -> None:
+    def show(self, held: CustomMessageRecord, *, drawn: bool = True) -> None:
         """The ordinary headless notice of a displayed ``held`` (sanitized
-        as ``emit_diagnostic`` prints it)."""
+        as ``emit_diagnostic`` prints it); ``drawn``: the editor draws its
+        committed record instead (a next-turn record)."""
         from pipy_harness.native.session_tree_commands import sanitize_label_text
 
-        if not (held.display and self.notice):
+        if not held.display or (drawn and not self.notice):
             return
         lines = rendered_lines(self._runtime.message_renderers, held)
         text = "\n".join(
@@ -158,11 +240,28 @@ class NextTurnMessages:
             limit = min(self._unsettled, default=self._next)
             return tuple(held for number, held in self._held if number < limit)
 
+    def inputs(self) -> tuple[HeldInput, ...]:
+        """The held inputs before the first message still being settled, in
+        the order the ordinary queue takes them (DE44zg)."""
+        with self._lock:
+            limit = min(self._unsettled, default=self._next)
+            waiting = [item for item in self._inputs if item[0] < limit]
+        waiting.sort(key=lambda item: (_PRIORITY[item[1].mode], item[0]))
+        return tuple(held for _number, held in waiting)
+
+    def taken_input(self, item: HeldInput) -> None:
+        """Forget ``item``, admitted (or refused) by a commit; one a
+        transition already cleared is no error."""
+        with self._lock:
+            self._inputs = [held for held in self._inputs if held[1] is not item]
+
     def clear(self) -> None:
-        """Forget every held message: another session replaces this one
-        (the ordinary transition clears its queued next-turn context)."""
+        """Forget every held message and input: another session replaces
+        this one (the ordinary transition clears its extension inputs and
+        its queued next-turn context, ``clear_extension_inputs``)."""
         with self._lock:
             self._held.clear()
+            self._inputs.clear()
             self._unsettled.clear()
             self._epoch += 1
 
@@ -173,6 +272,10 @@ class NextTurnMessages:
         with self._lock:
             placed = {id(record) for record in records}
             self._held = [item for item in self._held if id(item[1]) not in placed]
+
+
+def _idle() -> bool:
+    return False
 
 
 def durable(held: CustomMessageRecord) -> bool:
@@ -194,15 +297,73 @@ def durable(held: CustomMessageRecord) -> bool:
     return True
 
 
-def _outcome(message: object) -> CustomMessageRecord | str:
-    """``message``'s record to hold, else why it is dropped: ``"unstorable"``
-    (no store keeps it exactly) or ``"dropped"`` (no next-turn context, or
-    its extension's values raise anything but an interrupt or an exit)."""
+# Why a message is dropped when it is taken, and its notice.
+_UNSTORABLE = {
+    "nextTurn": "next-turn message(s)",
+    "custom": "custom message(s)",
+    "prompt": "queued prompt(s)",
+}
+
+
+def _prompt(message: QueuedUserMessage) -> HeldInput | str:
+    """A ``send_user_message`` prompt's input (``enqueue_extension_prompt``),
+    else why it is dropped."""
+    content = message.content
+    if type(content) is not str or not content.strip():
+        return "dropped"
     try:
-        if not next_turn(message):
+        content.encode("utf-8")
+    except UnicodeEncodeError:
+        return "unstorable:prompt"
+    from pipy_harness.native.agent.content import ProductContent
+
+    return HeldInput(
+        uuid.uuid4().hex, AgentUserMessage(ProductContent(content)), None, "prompt"
+    )
+
+
+def _custom_input(message: QueuedCustomMessage, mode: str) -> HeldInput | str:
+    """A routed custom message's input (DE44zg): its record, placed as the
+    run's input entry, else why it is dropped."""
+    from pipy_harness.native.durable.custom_messages import (
+        custom_user_message,
+        input_entry_of,
+    )
+
+    converted = record(message, mode)
+    if not durable(converted):
+        return "unstorable:custom"
+    return HeldInput(
+        uuid.uuid4().hex,
+        custom_user_message(converted),
+        input_entry_of(converted),
+        mode,
+        converted,
+    )
+
+
+def _outcome(message: object, executing: bool) -> CustomMessageRecord | HeldInput | str:
+    """``message``'s record or input to hold, else why it is dropped:
+    ``"unstorable:<kind>"`` (no store keeps it exactly), ``"unrouted"``
+    (only appended in the ordinary session) or ``"dropped"`` (its
+    extension's values raise anything but an interrupt or an exit)."""
+    from pipy_harness.native.extension_types import (
+        QueuedCustomMessage,
+        QueuedUserMessage,
+    )
+
+    try:
+        if isinstance(message, QueuedUserMessage):
+            return _prompt(message)
+        if not isinstance(message, QueuedCustomMessage):
             return "dropped"
-        converted = record(cast("QueuedCustomMessage", message))
-        return converted if durable(converted) else "unstorable"
+        routed = routing(message, executing)
+        if routed is None:
+            return "unrouted"
+        if routed != "nextTurn":
+            return _custom_input(message, routed)
+        converted = record(message)
+        return converted if durable(converted) else "unstorable:nextTurn"
     except (KeyboardInterrupt, SystemExit):
         raise
     except BaseException:  # noqa: BLE001 - an extension's value drops its own message only
@@ -210,31 +371,32 @@ def _outcome(message: object) -> CustomMessageRecord | str:
 
 
 def _settle_all(
-    held: NextTurnMessages, outbox: list[Any]
-) -> tuple[list[CustomMessageRecord], int, int]:
-    """Take ``outbox`` and settle each message on its own: the records held,
-    how many no store accepts, how many else are dropped. Returns no
+    held: NextTurnMessages, *outboxes: list[Any]
+) -> tuple[list[CustomMessageRecord], dict[str, int]]:
+    """Take ``outboxes`` and settle each message on its own: the displayed
+    records to show and how many were dropped for each reason. Returns no
     message, so each is released with this frame."""
-    epoch, taken = held.take(outbox)
-    kept: list[CustomMessageRecord] = []
-    unstorable = dropped = 0
+    epoch, taken = held.take(*outboxes)
+    executing = held.executing()
+    shown: list[CustomMessageRecord] = []
+    dropped: dict[str, int] = {}
     try:
         for number, message in taken:
-            outcome = _outcome(message)
-            if isinstance(outcome, CustomMessageRecord):
-                held.settle(epoch, number, outcome)
-                kept.append(outcome)
+            outcome = _outcome(message, executing)
+            if isinstance(outcome, str):
+                held.settle(epoch, number, None)
+                dropped[outcome] = dropped.get(outcome, 0) + 1
                 continue
-            held.settle(epoch, number, None)
-            if outcome == "unstorable":
-                unstorable += 1
-            else:
-                dropped += 1
+            held.settle(epoch, number, outcome)
+            if isinstance(outcome, CustomMessageRecord):
+                shown.append(outcome)
+            elif outcome.record is not None:
+                shown.append(outcome.record)
     finally:
         # An interrupt ending this drain early drops the rest, never blocks it.
         for number, _message in taken:
             held.settle(epoch, number, None)
-    return kept, unstorable, dropped
+    return shown, dropped
 
 
 def route_queued(
@@ -244,50 +406,69 @@ def route_queued(
     held: NextTurnMessages | None,
 ) -> None:
     """Take every message waiting in the extensions' outboxes: next-turn
-    custom messages wait in ``held``; the rest is dropped with one notice
-    (``after`` names the code that ran), a next-turn message whose details
-    no store accepts with its own, one whose values raise as any other.
-    Everything waiting is taken, not only what this command or hook queued:
-    RPC runs commands concurrently and the outboxes are shared, so a message
-    cannot be attributed. A message is released (its finalizer is extension
-    code and may wait for another command's drop) and shown only after the
-    lock."""
-    dropped = 0
+    custom messages and inputs (DE44zg) wait in ``held``; one no store
+    accepts is dropped with its own notice (``after`` names the code that
+    ran), one without a routing with another, one whose values raise as
+    any other message without ``held``. Everything waiting is taken, not
+    only what this command or hook queued: RPC runs commands concurrently
+    and the outboxes are shared, so a message cannot be attributed. A
+    message is released (its finalizer is extension code and may wait for
+    another command's drop) and shown only after the lock."""
+    # The prompts are taken before the lock (their outbox may run extension
+    # code, which may wait for another drain), the custom messages under it
+    # with plain ``pop`` calls (DE44zf).
+    prompts = _popped(runtime.outbox)
+    if held is None:
+        taken = len(prompts) + len(_popped(runtime.custom_outbox))
+        counts = {"dropped": taken} if taken else {}
+    else:
+        shown, counts = _settle_all(held, prompts, runtime.custom_outbox)
+        for converted in shown:
+            held.show(converted, drawn=converted.input is None)
+    del prompts
+    _notify_dropped(notify, after, counts)
+
+
+def _popped(outbox: list[Any]) -> list[Any]:
+    """Everything waiting in ``outbox``, taken with plain ``pop`` calls."""
+    taken: list[Any] = []
     while True:
         try:
-            runtime.outbox.pop(0)
+            taken.append(outbox.pop(0))
         except IndexError:
-            break
-        dropped += 1
-    if held is None:
-        while True:
-            try:
-                runtime.custom_outbox.pop(0)
-            except IndexError:
-                break
-            dropped += 1
-    else:
-        kept, unstorable, failed = _settle_all(held, runtime.custom_outbox)
-        dropped += failed
-        for converted in kept:
-            held.show(converted)
-        if unstorable:
+            return taken
+
+
+def _notify_dropped(
+    notify: Callable[[str], None], after: str, counts: Mapping[str, int]
+) -> None:
+    """One notice for each reason messages were dropped."""
+    for kind, label in _UNSTORABLE.items():
+        if count := counts.get(f"unstorable:{kind}"):
             notify(
-                f"{after}: {unstorable} next-turn message(s) dropped (a "
-                "durable store cannot keep them exactly)"
+                f"{after}: {count} {label} dropped (a durable store cannot "
+                "keep them exactly)"
             )
-    if dropped:
+    if unrouted := counts.get("unrouted"):
         notify(
-            f"{after}: {dropped} queued message(s) dropped (a durable "
+            f"{after}: {unrouted} custom message(s) without a routing dropped "
+            "(the ordinary session appends them outside any run; a durable "
+            "session does not)"
+        )
+    if failed := counts.get("dropped"):
+        notify(
+            f"{after}: {failed} queued message(s) dropped (a durable "
             "session does not deliver them)"
         )
 
 
 __all__ = [
+    "HeldInput",
     "NextTurnMessages",
     "durable",
     "next_turn",
     "record",
     "rendered_lines",
     "route_queued",
+    "routing",
 ]

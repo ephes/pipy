@@ -124,6 +124,7 @@ a separate fixture count of real provider calls, tool invocations and effects.
 | DE44zc | `before_agent_start` and `mcp_servers_change` on the ordinary durable routes with the ordinary meaning (the run's prompt a per-run system record the admission keeps; the registration changes where the ordinary session fires them), refused by name beside the built-in MCP; extension messages stay dropped; `generation.py`'s request context moved to `generation_context.py` | za, zb. Lifts DE44z limit 1 and DE44za item 2 (part of DE44h blocker item 1); DE44za limit 2 stays |
 | DE44zd | Extension providers on the ordinary durable routes (a checkpoint family rebuilt per attempt from the factory the route's catalog binds), the provider request and header hooks and the remaining `/mcp` forms, each with the ordinary meaning or refused by name | za, zb. Lifts DE44za limits 1 and 4; keeps DE44za item 3 and limit 5 with the obligations named (part of DE44h blocker item 1) |
 | DE44zf | Extension messages as durable records on the ordinary durable routes: a custom message record kind with the ordinary request conversion (user context), next-turn delivery placed by the admission of the next run, the message renderers on every route; the other routings keep the drop notice | za, zc. Narrows DE44za limit 2 and DE44zc limit 1 (part of DE44h blocker item 1) |
+| DE44zg | The remaining extension message routings on the ordinary durable routes: steer and follow-up through the product's steer and follow-up admissions, `triggerTurn` and `send_user_message` as admissions that start a run, `ctx.send_message`, in the ordinary queue order; an unpaired surrogate in a prompt no longer stops the RPC output | zf. Lifts DE44zf limits 1 (except a message without a routing), 2 (`ctx.send_message`) and 4 (part of DE44h blocker item 1) |
 
 **DE44a — selection.** Run the ordinary selector table with both values of
 the switch and with it unset. Cover `-c` (new only if none), `-r` (TTY picker
@@ -5463,7 +5464,9 @@ twenty-five fail on the base commit. Worker decisions
   where the ordinary headless session prints the block raw on stderr; the
   editor draws it when the admission commits, after the prompt's row.
 - *Limits (documented, not handled).*
-  1. A custom message with `deliverAs: "steer"` or `"followUp"`, with
+  1. *Narrowed by DE44zg to a message without a routing (and a
+     `triggerTurn` one sent during a run).* A custom message with
+     `deliverAs: "steer"` or `"followUp"`, with
      `triggerTurn` and no routing, or with neither (appended without a
      run), and every `send_user_message` still drop with the DE44v notice.
      A message that starts a run would be the run's input entry, which the
@@ -5476,14 +5479,16 @@ twenty-five fail on the base commit. Worker decisions
      messages is its queue priority (`take_next`), which a durable
      admission does not keep. DE44h blocker; owner: a later DE44 slice (a
      custom-message input the projections and the seed validation read).
-  2. `ctx.send_message` and `ctx.append_entry` of a command context still
+  2. *Narrowed by DE44zg to `ctx.append_entry`.* `ctx.send_message` and
+     `ctx.append_entry` of a command context still
      raise `ExtensionCapabilityError` (DE44v); only `api.send_message`
      queues, so entry renderers have nothing to draw.
   3. A fork or clone copies the record as context (a user message row of
      the child, `CHILD_KIND`): the child sends the same requests but draws
      it as a user message; a reverse export (DE41) of a store with a record
      refuses `unrepresentable` (nothing written).
-  4. Pre-existing, not specific to the record (which refuses one): an
+  4. *Resolved by DE44zg.* Pre-existing, not specific to the record
+     (which refuses one): an
      unpaired surrogate in a stored prompt stops the durable RPC writer
      (`UnicodeEncodeError`); owner: a later RPC slice.
 
@@ -5549,4 +5554,156 @@ alone); the refusal is described as the strict UTF-8 outputs' constraint.
    caller's own (DE44zb limits 1–3).
 2. Next-turn custom messages and their message renderers (DE44zf) are no
    longer blockers, nor is anything the lists after DE44zc and DE44zd name
+   in item 2.
+
+**DE44zg — the remaining extension message routings on the ordinary
+durable routes.** Lift the rest of the DE44h blocker "extension messages"
+(DE44zf limits 1, 2 and 4): `deliverAs` steer and follow-up through the
+existing product steer and follow-up admissions, `triggerTurn` as an
+admission that starts a run, messages without routing, `send_user_message`
+and `ctx.send_message`, each with the ordinary meaning in the order the
+extension queued them, building on DE44zf's record, with its renderers. A
+message committed before a crash is never delivered twice; one not
+committed follows DE44zf's named rule. What cannot be proven equal keeps
+the drop notice by name, with the reason. Second: the pre-existing bug
+DE44zf found (an unpaired surrogate in an ordinary prompt stalls the
+durable RPC output). Memory, SQLite and reopened SQLite; SIGKILL mid-run
+without duplicate effects.
+
+*Status (2026-12-13): implemented except a message without a routing
+(limit 1).*
+[Extension inputs](../durable-hooks.md#extension-inputs-de44zg)
+Code: `ordinary_messages.py` (`HeldInput`, the routing of
+`_route_legacy_custom_message_input`, the inputs held in the ordinary
+queue order), `DurableProductSession.admit_held_inputs` and the input
+entry of an idle admission (`durable_product_api.py`), the routes' drives
+(`product_durable.py` `run_queued`, `durable_tui.py` `_queued_runs`,
+`durable_rpc.py` `_admit_held`), `ctx.send_message` (`ordinary_hooks.py`),
+the record's `data.input` (`custom_messages.py`), the run's user message
+in the completed and event projections (`completed_values.py`,
+`event_projection.py`), the seed check of a first input that is a record
+(`product_binding.bound_seed`), RPC `get_entries` (`durable_rpc.py`
+`listed_records`) and the JSON line writer
+(`native/automation/jsonl.py`). `generation.py`, `generation_context.py`,
+`tool_nested.py` and `codemode_journal.py` are unchanged. Tests:
+`tests/durable/test_ordinary_extension_inputs.py` (a global extension
+`queue` whose `/queue x` sends a prompt, a follow-up and a displayed steer,
+whose `/trigger y` sends a `triggerTurn` message and a next-turn one,
+whose `/loose z` sends one without routing, whose `/ctx w` steers through
+`ctx.send_message`, and whose `input` hook steers): print on SQLite and
+Memory sends the steer's run, the follow-up at its final boundary and the
+prompt as a run of its own (the ordinary order) and shows the steer with
+its renderer, a JSON reopen sends all three once more and nothing twice;
+the JSON events end each input as its run's user message; a `triggerTurn`
+message starts a run with the next-turn message after it; a prompt's
+`input` hook steers that prompt's run; `ctx.send_message` steers as
+`api.send_message`; a message without a routing is dropped by name; the SDK
+runs a command's inputs and its completed view marks the custom ones; a
+SIGKILL after the steer's admission committed (no request yet), recovered
+by JSON in another process, sends it once, two independent reopens place
+nothing, the follow-up and the prompt (in memory) are gone; line mode on
+SQLite and Memory runs `/queue` and `/trigger`; RPC runs a command's
+inputs, lists the records as `custom_message` entries and leaves them out
+of `get_fork_messages`; RPC writes a prompt with an unpaired surrogate and
+keeps serving; the held inputs keep the ordinary order, a `triggerTurn`
+message during a run is dropped by name, a transition forgets the inputs,
+an input is forgotten only once admitted (each keeps one request key), a
+prompt a store cannot keep is dropped by name, and the JSON line writer
+escapes a surrogate. All fail on the base commit. Worker decisions
+(DE44zg):
+
+- *A custom input is a run's input entry.* Pi's durable `InputEntry`
+  (`appendInput` under an application kind) places it: the record of
+  DE44zf (`pipy.custom-message`, its model the ordinary `convertToLlm`
+  user message) with `data.input` (`steer`, `followUp`, `prompt`), queued
+  in `pi.inbox` with that entry for a boundary or placed by an idle
+  admission. The completed projection reads it as the run's user message
+  (`CompletedMessage.custom` keeps the record), so the event projection,
+  `bound_seed` (a first input that is a record) and the run links read it
+  as any input; RPC lists it as Pi's `custom_message` entry (Pi persists a
+  delivered steer or follow-up custom message as one). A next-turn record
+  (no `data.input`) stays a display, as in DE44zf. One record per message:
+  the ordinary session appends the message to its tree and queues its
+  content as the input (a resumed ordinary session would send it twice);
+  the durable record is both, as Pi's.
+- *The ordinary queue order.* The ordinary loop takes extension inputs by
+  `CodingInputQueue.take_next` priority (steers, then follow-ups, then
+  prompts, each first in, first out; its drain delivers the
+  `send_user_message` prompts before the custom messages of the same
+  batch), so the route holds them in that order. Within each kind it is
+  the order the extension queued them. Pi acts on each call at once, which
+  the ordinary loop does not; the ordinary loop is the reference here.
+- *Admission points.* An input is admitted after the code that sent it
+  (an extension command, a prompt's `input` and `before_agent_start`
+  hooks: after the prompt's own admission, so a hook's steer joins that
+  prompt's run as the ordinary seed-then-steering order does) and after
+  each run the route drives. A steer or follow-up goes through the
+  product's steer and follow-up admission (`when_busy`): busy, it waits in
+  the inbox for the run's boundary; idle, it starts a run, as the ordinary
+  `take_next` makes one of it. A prompt (`send_user_message`, a
+  `triggerTurn` message) is admitted only while the conversation is idle
+  (`when_busy="reject"`; busy, it and the inputs after it wait for the next
+  point), as the ordinary loop runs an extension prompt after the active
+  run. A `triggerTurn` message is a prompt only when no run executes when
+  it is taken (the ordinary `in_agent_turn`; the product binds
+  `_resume_executing` to the route's held messages).
+- *Crash rule.* Each input commits on its own, under a request key it
+  keeps until it is forgotten: a committed input is in the store, sent by
+  a recovery and every reopen, never admitted again (a repeated admission
+  replays); one not committed when the process ends is dropped with it
+  (DE44zf's rule; the test's print process).
+- *`ctx.send_message`.* A command's context queues the message in the
+  custom outbox as `api.send_message` does (coerced the same way); the
+  drain after the command routes it. It returns no entry ID: the record
+  commits with its admission.
+- *The surrogate.* A probe of the ordinary RPC (`NativeRpcServer`) with
+  the prompt `"A\ud800B"`: it answers `started`, writes `agent_start`,
+  fails its event writes and ends the session (`the session has ended:
+  UnicodeEncodeError` for the next prompt); the durable RPC stopped its
+  events after `turn_start` and answered `unavailable`. Both write through
+  `JsonlWriter`; the fix is there, as Pi's `JSON.stringify` writes a lone
+  surrogate (`\ud800`): `serialize_json_line` and `write_raw_line` escape
+  every surrogate code point (none can occur outside a JSON string), so
+  both RPC routes and the JSON mode keep serving. DE44zf's refusal of a
+  record with a surrogate stays (it keeps the record exact in every
+  reader).
+- *Differences, documented.* A message taken while a run executes (an
+  `mcp_servers_change` handler) waits for the next admission point; the
+  ordinary loop forwards it into the active run at once. A steer or
+  follow-up placed at a final boundary starts Pi's successor run where the
+  ordinary loop continues its run (the requests are the same). The editor
+  draws a custom input as its run's user message and shows a displayed one
+  on its notice line when it is taken; the ordinary terminal draws the
+  message with its renderer.
+- *Limits (documented, not handled).*
+  1. A custom message without a routing, or with `triggerTurn` while a run
+     executes, is dropped with its own notice (`…: N custom message(s)
+     without a routing dropped (the ordinary session appends them outside
+     any run; a durable session does not)`). The ordinary session appends
+     it to its tree without a run (its live requests leave it out, a
+     resumed session sends it), Pi steers it into a streaming run and
+     otherwise appends it to the agent's context; neither is equal to the
+     other, and a durable append of a model entry beside an open tool
+     round is not proven safe. DE44h blocker; owner: a later DE44 slice
+     (an append outside a run with the ordinary meaning).
+  2. `ctx.append_entry` of a command context still raises
+     `ExtensionCapabilityError` (DE44v), so entry renderers have nothing to
+     draw (DE44zf limit 2, unchanged).
+  3. DE44zf limit 3 holds for the input records too: a fork or clone
+     copies one as a user message row of the child, a reverse export
+     refuses `unrepresentable`.
+
+*DE44h blockers after DE44zg:*
+
+1. The unbound extension parts (DE44l limit 4): the
+   `before_provider_request` and `before_provider_headers` hooks (DE44zd
+   item 2), custom messages without a routing and `ctx.append_entry`
+   (DE44zg limits 1–2), `/mcp` in the editor, RPC and the SDK and its
+   changing forms (DE44zd item 3), RPC `set_model` to an extension
+   provider's model (DE44zd limit 1), and a tool with `prepare_loadout`
+   beside `tool_search` with tools to load or beside durable code mode, or
+   an SDK caller's own (DE44zb limits 1–3).
+2. Steer, follow-up, `triggerTurn` and `send_user_message` messages,
+   `ctx.send_message` (DE44zg) and the RPC surrogate stall (DE44zf limit
+   4) are no longer blockers, nor is anything the list after DE44zf names
    in item 2.

@@ -472,6 +472,13 @@ its prompt; every later request carries it, a committed one is never
 placed again, its message renderer draws it. Other routings and
 `send_user_message` still drop with a notice.
 [Extension messages](durable-hooks.md#extension-messages-de44zf)
+DE44zg: steers, follow-ups, `triggerTurn` messages, `send_user_message`
+prompts and a command's `ctx.send_message` run in the ordinary queue order,
+through the product's steer and follow-up admissions or as runs of their
+own; a custom input is a `pipy.custom-message` record that is its run's
+input. A message without a routing still drops by name. An unpaired
+surrogate no longer stops the RPC output.
+[Extension inputs](durable-hooks.md#extension-inputs-de44zg)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

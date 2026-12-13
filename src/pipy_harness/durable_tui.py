@@ -487,7 +487,32 @@ class DurableTerminalSession:
             when_busy="reject",
             provider_text=admitted.provider_text,
         )
-        return await self._resume()
+        await product.admit_held_inputs()
+        result = await self._resume()
+        return await self._queued_runs(result)
+
+    async def _queued_runs(self, result: DurableRunResult | None) -> DurableRunResult:
+        """Run the inputs the extensions queued (DE44zg) while any waits,
+        once the conversation is idle again; ``result`` is the last run's
+        (``None``: no run yet, then one must start)."""
+        product = self._product
+        assert product is not None
+        while result is None or result.status == "terminal":
+            if not await product.admit_held_inputs():
+                break
+            result = await self._resume()
+        assert result is not None
+        return result
+
+    async def _held_turn(self) -> DurableRunResult | None:
+        """The runs of what an extension command queued (DE44zg), ``None``
+        when it queued none."""
+        product, feed = self._product, self._feed
+        assert product is not None and feed is not None
+        await _settle_view(feed)
+        if not await product.admit_held_inputs():
+            return None
+        return await self._queued_runs(await self._resume())
 
     async def _compact(self, instructions: str | None) -> DurableCompaction:
         product, feed = self._product, self._feed
@@ -800,7 +825,10 @@ class DurableTerminalSession:
             self._transcript.add_error(ABORT_FAILED)
 
     def _run(
-        self, body: Callable[[], Awaitable[DurableRunResult]], *, startup: bool = False
+        self,
+        body: Callable[[], Awaitable[DurableRunResult | None]],
+        *,
+        startup: bool = False,
     ) -> None:
         try:
             result = self._wait(self._worker.schedule(body), busy=True)
@@ -815,7 +843,7 @@ class DurableTerminalSession:
                 "reopen the store and check its committed state before retrying."
             )
             return
-        if result.status == "held":
+        if result is not None and result.status == "held":
             self._transcript.add_notice(
                 f"Run {result.task_id} is held for an operator decision; see "
                 "`pipy durable inspect`, `pipy durable adjudicate-interrupted` "
@@ -864,6 +892,9 @@ class DurableTerminalSession:
         failed = hooks.run_command(text.strip()).notice()
         if failed is not None:
             self._transcript.add_notice(failed)
+        if not self._view_refused():
+            # What the command queued runs as the ordinary loop runs it.
+            self._run(self._held_turn)
         return True
 
     def _own_line(self, text: str) -> bool:

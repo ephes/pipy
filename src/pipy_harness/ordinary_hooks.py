@@ -245,6 +245,7 @@ class OrdinaryHooks:
     def run_command(self, text: str) -> CommandOutcome:
         """Run the extension command ``text`` names (``command`` found it),
         as the ordinary prompt mode runs it: no run, nothing stored."""
+        from pipy_harness.native.extension_types import ExtensionCodingSessionControl
         from pipy_harness.native.extensions.dispatch import dispatch_extension_command
 
         context = self.context
@@ -253,6 +254,11 @@ class OrdinaryHooks:
             self.runtime.commands,
             cwd=context.cwd,
             has_ui=False,
+            # DE44zg: ``ctx.send_message`` queues as ``api.send_message``
+            # does; the drain after the command routes it.
+            coding_session=ExtensionCodingSessionControl(
+                send_message_fn=self._queue_message
+            ),
             notify_sink=context.sink,
             flags=context.flags,
             project_trusted=context.project_trusted,
@@ -267,6 +273,24 @@ class OrdinaryHooks:
             else dispatched.error or ""
         )
         return CommandOutcome(dispatched.name, error, dispatched.error or error)
+
+    def _queue_message(
+        self,
+        custom_type: str,
+        content: str,
+        display: bool,
+        options: Mapping[str, object],
+        details: object | None = None,
+    ) -> None:
+        """A command's ``ctx.send_message`` (coerced as ``api.send_message``
+        coerces it): queued in the custom outbox, where the drain after the
+        command takes it in the order sent. Returns no entry ID: the record
+        commits with its admission."""
+        from pipy_harness.native.extension_types import QueuedCustomMessage
+
+        self.runtime.custom_outbox.append(
+            QueuedCustomMessage(custom_type, content, display, details, options)
+        )
 
     def _drop_queued(self, after: str) -> None:
         from pipy_harness.ordinary_messages import route_queued

@@ -8,8 +8,8 @@ is the user message the ordinary ``convertToLlm`` makes of it: every request
 of the run and of later runs carries it, a recovered request too, and a
 committed one is never placed again. A displayed one is shown as the
 ordinary session shows it (the notice line, its message renderer's lines);
-the editor draws its committed record with the renderer. Every other
-message is still dropped with the DE44v notice.
+the editor draws its committed record with the renderer. The other routings
+are ``test_ordinary_extension_inputs``'s (DE44zg).
 
 The workspace is ``test_ordinary_extension_catalog``'s (a global extension
 ``greet``, the stdio MCP server ``srv``) with one more global extension,
@@ -60,11 +60,6 @@ def activate(api):
              "display": True},
             {"deliverAs": "nextTurn"},
         )
-        api.send_message(
-            {"customType": "other", "content": "steered", "display": False},
-            {"deliverAs": "steer"},
-        )
-        api.send_user_message("prompted")
     api.on("input", on_input)
     api.register_command("note", "Queue notes", note)
     api.register_message_renderer(
@@ -151,15 +146,15 @@ def test_a_next_turn_message_joins_its_run_and_every_later_request(
     assert "note:" not in streams.stderr
 
 
-def test_a_held_message_ends_with_its_process_and_the_rest_drop(root, monkeypatch):
+def test_a_held_message_ends_with_its_process(root, monkeypatch):
     """A command's next-turn message waits in memory for the next prompt, as
     in the ordinary session: a print process that runs only the command ends
-    with it. The steer and the prompt the command queued still drop."""
+    with it."""
     monkeypatch.setenv(ENV, "1")
     wire = use_wire(root, monkeypatch, calls=())
     code, streams = run(monkeypatch, root, "-p", "--no-mcp", "/note x")
     assert code == 0, streams.stderr
-    assert f"extension command /note: 2 {DROPPED}" in streams.stderr
+    assert DROPPED not in streams.stderr
     assert "pipy: note: [note] Command note: x\n" in streams.stderr
     assert wire.calls == []
     code, streams = run(monkeypatch, root, "-p", "--no-mcp", "-c", "question")

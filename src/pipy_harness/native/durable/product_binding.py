@@ -811,6 +811,7 @@ def run_system(storage: Storage, cid: int, run_id: int) -> str | None:
 def bound_seed(
     storage: Storage, value: Tree, *, boundary: bool = False
 ) -> AgentProviderRequestSnapshot:
+    from .custom_messages import CUSTOM_MESSAGE_KIND
     from .records import EntryId, TaskId
 
     safe_integer(value["initial_generation"])
@@ -824,8 +825,9 @@ def bound_seed(
     entry = cast(Tree, lookup.entry.to_tree())
     kind = entry.get("kind")
     # Only a boundary places a queued input, possibly as an application
-    # entry, in the commit of the generation that ends or continues a run.
-    own = kind == "pi.user" or (
+    # entry, in the commit of the generation that ends or continues a run;
+    # an idle admission places an extension's custom message (DE44zg).
+    own = kind in ("pi.user", CUSTOM_MESSAGE_KIND) or (
         boundary and type(kind) is str and not kind.startswith("pi.")
     )
     placed_by = entry.get("byTaskId")

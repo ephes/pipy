@@ -410,7 +410,9 @@ def _facts(
     }
     placed = starts.union(additional)
     if any(
-        message.application
+        # An extension's custom message a run took as its input (DE44zg)
+        # is that run's user message; other application entries are not.
+        (message.application and (message.custom is None or not user))
         or (user and message.by_task_id is not None and message.entry_id not in placed)
         for message, user in zip(snapshot.messages, users, strict=True)
     ) or any(

@@ -77,7 +77,10 @@ def assert_public_completion(snapshot, stored):
             "intermediate",
             "application",
             "previous_entry_id",
+            # DE44zg: an extension custom message a run took as its input.
+            "custom",
         }
+        assert message.custom is None
         assert message.previous_entry_id == max(
             (entry for entry in stored if entry < message.entry_id), default=None
         )

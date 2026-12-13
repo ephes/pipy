@@ -413,7 +413,7 @@ class OrdinaryRpcServer(DurableRpcServer):
         if ctype not in ("clone", "fork", "switch_session", "new_session"):
             return super()._dispatch(ctype, cid, command)
         # Bash may have left its registry while still recording the result.
-        if any(thread.is_alive() for thread in self._bash_threads):
+        if self._threads_busy():
             raise DurableProductError("busy")
         self._call(lambda: self._move(ctype, cid, command))
 
