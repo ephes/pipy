@@ -9,6 +9,15 @@
 > virtue, and must not be cited as a reason to diverge from Pi (which stores,
 > streams, and exports full session content). See [parity-plan.md](parity-plan.md)
 > §3. The privacy rules below still govern *this* archive while it exists.
+>
+> **Product sessions since DE44h (2026-12-13):** new ordinary sessions are
+> durable SQLite stores by default
+> (`~/.local/state/pipy/native-sessions/--<encoded-cwd>--/<timestamp>_<id>.sqlite`,
+> owner-only, with `-wal`/`-shm` sidecars while open); the JSONL tree is the
+> legacy executor's (`PIPY_DURABLE_DEFAULT=0`). Neither is part of this
+> archive or its sync recipes. Back up a store while no writer runs, with its
+> sidecars and activity marker; see
+> [durable sessions by default](sessions.md#durable-sessions-by-default).
 
 Pipy should learn from coding-agent work without coupling the core product to any one agent UI. Session storage is therefore treated as a product capability, not as a Textual, CLI, Codex, Claude, or Pi feature.
 

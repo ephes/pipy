@@ -5,8 +5,13 @@ that one store owns the session's history and later execution. This page
 describes the parts that exist so far. They are a Python API in
 `pipy_harness.native.session_migration`, and the user runs them with
 `pipy durable migrate` ([Command](#command), DE44b). No ordinary TUI, RPC,
-SDK or headless path reaches them; the ordinary TUI keeps writing JSONL
-trees.
+SDK or headless path reaches them. Since DE44h new ordinary sessions are
+durable stores by default, so migration concerns trees written before the
+switch or under the rollback `PIPY_DURABLE_DEFAULT=0`; under the default a
+JSONL latest makes `pipy -c` stop with a choice (open it with
+`pipy --session <id>`, migrate it as below, or continue it under `0`), and an
+activated or reversed session opens under every value as its route says
+([sessions](sessions.md#durable-sessions-by-default)).
 Once activated, the store's first admission seeds the imported history as
 its model context ([Seeding](#seeding-the-imported-history)), so
 `pipy durable tui` (DE42) and the async and sync SDKs run prompts on a

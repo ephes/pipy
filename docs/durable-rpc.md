@@ -31,16 +31,18 @@ otherwise the ordinary server runs unchanged:
 
 | Selection | Server |
 | --- | --- |
-| A new session under `1` (plain start, `-c`/`-r` with no session yet, a new `--session-id`) | A born-durable SQLite store `<timestamp>_<id>.sqlite` in the workspace's session bucket |
-| `--no-session` under `1` | Memory: no session file, `sessionFile` is `null` (the provider profile's auth store keeps its request material at the first request, `<auth_path>.request-material`, as for every durable session) |
+| A new session under `1` or with the variable unset (the default since DE44h; plain start, `-c`/`-r` with no session yet, a new `--session-id`) | A born-durable SQLite store `<timestamp>_<id>.sqlite` in the workspace's session bucket |
+| `--no-session` under `1` or unset | Memory: no session file, `sessionFile` is `null` (the provider profile's auth store keeps its request material at the first request, `<auth_path>.request-material`, as for every durable session) |
 | An existing durable store or a migrated session (`-c`, `-r`, ID, prefix or path), under either value | That store, opened with its selected binding |
-| A JSONL tree, a new session under `0` or unset, `--no-session` under `0` | The ordinary server |
+| A JSONL tree, a new session under `0`, `--no-session` under `0` | The ordinary server |
 
 ```bash
-PIPY_DURABLE_DEFAULT=1 pipy --mode rpc \
-  --native-provider openai-codex --native-model gpt-6.1-sol
-# later, under either value: reopen the same store
+pipy --mode rpc --native-provider openai-codex --native-model gpt-6.1-sol
+# later, under every value: reopen the same store
 pipy --mode rpc -c --native-provider openai-codex --native-model gpt-6.1-sol
+# rollback: new sessions on the legacy server
+PIPY_DURABLE_DEFAULT=0 pipy --mode rpc \
+  --native-provider openai-codex --native-model gpt-6.1-sol
 ```
 
 The server binds the seven built-in tools (DE44i) with the ordinary
@@ -59,7 +61,7 @@ and clones with its prompt-section rows
 
 `get_state` and `get_session_stats` name the store as `sessionFile` and
 its outer session ID as `sessionId`. An invalid `PIPY_DURABLE_DEFAULT`, a
-selector refusal (`legacy_choice_required` when `-c` under `1` finds a
+selector refusal (`legacy_choice_required` when `-c` under the durable policy finds a
 JSONL session latest: reopen it with `--session` or migrate it) and the
 refusals below end the command before a line is read (`pipy: <reason>`,
 exit code 2); a store that does not open answers as `pipy durable rpc`

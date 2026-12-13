@@ -3,7 +3,10 @@
 This executable example deliberately uses ``FakeNativeProvider`` only for a
 deterministic offline demonstration. Production callers construct a real,
 tool-capable provider through pipy's provider boundary and inject it into
-``create_product_session`` in the same place.
+``create_product_session`` in the same place. A live provider object runs on
+the legacy executor, which this example selects with
+``PIPY_DURABLE_DEFAULT=0``; the default durable session takes a
+``DurableProviderProfile`` instead (docs/sdk.md).
 """
 
 from __future__ import annotations
@@ -58,8 +61,12 @@ def run_example(workspace: Path) -> EmbeddingExampleResult:
         )
         # Native system-prompt discovery is process-environment based, separate
         # from SettingsManager. Keep it on the same private root for the whole
-        # lifetime, then restore the caller's environment on exit.
-        with patch.dict(os.environ, {"PIPY_CONFIG_HOME": config_dir}):
+        # lifetime, then restore the caller's environment on exit. A live
+        # provider runs on the legacy executor (``PIPY_DURABLE_DEFAULT=0``);
+        # a durable session, the default, takes a ``DurableProviderProfile``.
+        with patch.dict(
+            os.environ, {"PIPY_CONFIG_HOME": config_dir, "PIPY_DURABLE_DEFAULT": "0"}
+        ):
             with create_product_session(
                 workspace=workspace,
                 provider=provider,

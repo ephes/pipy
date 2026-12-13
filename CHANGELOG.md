@@ -3127,6 +3127,30 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Changed
 
+- New sessions are durable by default (DE44h). With `PIPY_DURABLE_DEFAULT`
+  unset, `pipy`, `pipy -p`, `--mode json`, `--mode rpc` and the SDK's
+  `create_product_session` create a durable session: a private SQLite store
+  `<timestamp>_<id>.sqlite` in the workspace's session bucket (in memory with
+  `--no-session`) that resumes a killed or crashed run once on the next open.
+  Reopen with `pipy -c`, `pipy --session <id>`, `pipy -r` or
+  `open_product_session(session_path=...)`; an existing session follows its
+  own binding under every value (a store opens durably, a JSONL tree with the
+  legacy executor). Roll back with `PIPY_DURABLE_DEFAULT=0`: new sessions use
+  the legacy JSONL executor again, nothing is converted. Under the default
+  `pipy -c` stops with a choice when the latest session is a JSONL tree (open
+  it with `--session`, migrate it with `pipy durable migrate`, or use `0`).
+  What a durable session does not run yet refuses by name before anything is
+  written and names `PIPY_DURABLE_DEFAULT=0`: no configured provider (the fake
+  provider and the stored `/model` default are not bound), an SDK caller's
+  live `ProviderPort` (pass a `DurableProviderProfile`), a `prepare_loadout`
+  tool beside `tool_search` with tools to load, durable code mode or as an SDK
+  caller's own, `before_agent_start` beside listed MCP servers and
+  `mcp_servers_change` beside the built-in MCP; the editor's `/model`,
+  `/settings`, `/login`, `/export`, `/reload` and `!` lines show a notice. The
+  offline smoke test and the SDK examples select `PIPY_DURABLE_DEFAULT=0` for
+  the fake provider, and the test suite runs under `0` unless a test sets the
+  switch. [Durable sessions by default](docs/sessions.md#durable-sessions-by-default)
+  · [DE44h refusal table](docs/specs/2026-12-09-durable-de44-slices.md#de44h-refusal-table)
 - Durable system-state edges (DE44x): under `PIPY_DURABLE_DEFAULT=1` a
   startup `--fork` whose child binds extension or MCP tools (or
   `tool_search`, `codemode`) no longer refuses `not_supported` when the

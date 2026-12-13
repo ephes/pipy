@@ -1,12 +1,89 @@
 # Sessions
 
-Pipy saves product conversations in a Pi-style native session tree. A session is
-an append-only JSONL file that stores the raw product transcript needed for
-resume, branching, export, and `/tree` navigation.
+Pipy saves product conversations as durable sessions by default: one private
+SQLite store per session that records every committed step, so a crashed or
+killed run resumes where it stopped (see
+[Durable sessions by default](#durable-sessions-by-default)). The legacy
+Pi-style native session tree (an append-only JSONL file) stays available as the
+rollback with `PIPY_DURABLE_DEFAULT=0`, and existing trees keep opening; the
+rest of this page describes that tree where it says JSONL.
+
+## Durable sessions by default
+
+Since DE44h a new ordinary session (`pipy`, `pipy -p`, `--mode json`,
+`--mode rpc` and the SDK's `create_product_session`) is a durable session when
+`PIPY_DURABLE_DEFAULT` is not set: a SQLite store in the same workspace bucket a
+JSONL tree would use, or an in-memory session with `--no-session`. The variable
+is read once per start; `1` means the same, `0` selects the legacy executor for
+new sessions, and any other value refuses before a file is opened.
+
+Start and reopen:
+
+```bash
+pipy                                  # new durable session in the editor
+pipy -p "Summarize README.md"         # print mode, new store
+pipy --mode json "List the tests"     # JSON events, new store
+pipy --no-session -p "scratch"        # in memory, nothing on disk
+pipy -c                               # continue the latest session
+pipy --session 3f2a                   # reopen by ID, prefix or path
+pipy -r                               # pick from both kinds
+```
+
+```text
+~/.local/state/pipy/native-sessions/--<encoded-cwd>--/<timestamp>_<id>.sqlite
+```
+
+A reopen follows the session's own binding under every value: a store reopens
+durably, a JSONL tree with the legacy executor. A killed or crashed run is
+resumed once by the next writer (`-c`, `--session`, RPC or the SDK); one writer
+holds a store at a time, a second start refuses `busy`.
+
+Roll back (new sessions only; nothing is converted):
+
+```bash
+export PIPY_DURABLE_DEFAULT=0
+pipy                                  # new JSONL session, legacy executor
+pipy --session <store-id>             # an existing store still opens durably
+```
+
+When the latest session of a workspace is a JSONL tree, `pipy -c` under the
+default refuses with a choice (nothing is written): open it deliberately with
+`pipy --session <id>` (the legacy executor), migrate it into a store with
+`pipy durable migrate stage`, `validate` and `activate --session <id>
+--workspace .` ([migration](durable-legacy-migration.md); `reverse` exports
+the store's writes back), or continue it under `PIPY_DURABLE_DEFAULT=0`.
+
+What a durable session does not do yet is refused by name before anything is
+written (`pipy: <capability> is not supported by a durable ordinary session
+yet; <next action>`, exit code 2); a start's next action also names
+`PIPY_DURABLE_DEFAULT=0`. The ones you may meet:
+
+- no configured provider: the fake provider and the stored `/model` default
+  are not bound; pass `--native-provider`/`--native-model` or set
+  `defaultProvider`/`defaultModel` (`provider`);
+- in the editor, `/model`, `/settings`, `/login`, `/export`, `/reload`, the
+  model and thinking hotkeys and `!` shell lines show a notice and are not run
+  (use `pipy auth <provider> login` and the model flags);
+- an extension tool with `prepare_loadout` beside `tool_search` with tools to
+  load or beside code mode, or an SDK caller's own such tool
+  (`reaching_tools`); `before_agent_start` beside listed MCP servers or with a
+  model that takes mid-conversation system messages, and
+  `mcp_servers_change` beside the built-in MCP (`extension_hooks`);
+- an SDK caller's live `ProviderPort` (`provider`; pass a
+  `DurableProviderProfile`).
+
+A custom extension message without a routing is dropped with a notice. The
+complete list, with the owning work order of each, is the
+[DE44h refusal table](specs/2026-12-09-durable-de44-slices.md#de44h-refusal-table).
+Back up a store while no writer runs: copy the `.sqlite` file with any `-wal`
+and `-shm` next to it and the activity marker
+(`~/.local/state/pipy/native-writer-locks/activity/`); see
+[selection](durable-session-selection.md#the-activity-marker).
 
 ## Where sessions live
 
-By default, native sessions are stored outside the repository:
+Both kinds are stored outside the repository, in the same per-workspace
+directory; a legacy native session tree (JSONL) is named:
 
 ```text
 ~/.local/state/pipy/native-sessions/--<encoded-cwd>--/<timestamp>_<id>.jsonl

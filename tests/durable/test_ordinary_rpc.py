@@ -59,7 +59,8 @@ HEADLESS_PROFILE = headless_durable.headless_profile
 def isolated(tmp_path, monkeypatch):
     for name, value in isolation(tmp_path).items():
         monkeypatch.setenv(name, value)
-    monkeypatch.delenv(ENV, raising=False)
+    # DE44h: the legacy reference unless a test sets 1 (absent is durable).
+    monkeypatch.setenv(ENV, "0")
     # ``use_wire`` replaces the profile builders; restore them after each test.
     monkeypatch.setattr(durable_cli, "build_profile", durable_cli.build_profile)
     monkeypatch.setattr(
@@ -233,13 +234,12 @@ def test_invalid_switch_refuses_the_ordinary_rpc_before_any_file(
         rpc_durable.select_durable_rpc(parse(tmp_path, *BASE), None)
 
 
-@pytest.mark.parametrize("value", [None, "0"])
 @pytest.mark.parametrize(
     "flags", [(), ("--no-session",), ("-c",), ("-r",), ("--session-id", "abc")]
 )
-def test_legacy_policy_keeps_the_ordinary_server(tmp_path, monkeypatch, value, flags):
-    if value is not None:
-        monkeypatch.setenv(ENV, value)
+def test_legacy_policy_keeps_the_ordinary_server(tmp_path, monkeypatch, flags):
+    # DE44h: only 0 keeps it; the variable absent is durable.
+    monkeypatch.setenv(ENV, "0")
     assert rpc_durable.select_durable_rpc(parse(tmp_path, *BASE, *flags), None) is None
     assert state_files(tmp_path) == []
 

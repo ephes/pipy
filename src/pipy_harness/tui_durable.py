@@ -4,8 +4,9 @@ An interactive start reads ``PIPY_DURABLE_DEFAULT`` once and asks the DE44a
 selector (``select_session``) which session it binds, before any host,
 executor or session file exists:
 
-* a SQLite selection (a new session under ``1``, or an existing durable
-  store under either value) and Memory (``--no-session`` under ``1``) are
+* a SQLite selection (a new session under the durable policy: ``1`` or,
+  since DE44h, the variable absent; or an existing durable store under
+  either value) and Memory (``--no-session`` under that policy) are
   driven by the DE42 durable terminal session (``durable_tui``) on DE44c's
   binding (the ordinary tool catalog under the ordinary tool stops: the
   built-in, extension and MCP tools of the ordinary selection, DE44i and

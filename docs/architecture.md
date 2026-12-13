@@ -61,6 +61,22 @@ flowchart TB
   class ProductTree,Workflow store;
 ```
 
+### Session policy (DE44h)
+
+The diagram is the legacy executor's composition. Since DE44h every ordinary
+entry point reads `PIPY_DURABLE_DEFAULT` once (`native/session_policy.py`) and
+asks the one selector (`native/session_selection.py`) which session it binds
+before any host exists. Unset or `1` creates new sessions on the durable
+product (`native/durable/`: one SQLite PathOwner, Session and scheduler per
+writer, Memory for `--no-session`), driven by the durable adapters
+(`tui_durable.py`/`durable_tui.py`, `headless_durable.py`, `rpc_durable.py`
+over `durable_rpc.py`, `product_durable.py` for the SDK) with committed
+projections feeding the same sinks; `0` creates them with the composition
+above (the rollback). An existing session follows its own binding under every
+value: a store opens durably, a JSONL tree with the legacy executor.
+[Durable sessions by default](sessions.md#durable-sessions-by-default) ·
+[selection](durable-session-selection.md) · [durable plan](durable-plan.md)
+
 The core is synchronous. Provider and tool work may use owned workers so a TTY
 or RPC caller can cancel or inject input, but no asyncio loop owns the product
 lifecycle. Canonical events use synchronous push semantics: each mode's fixed

@@ -25,6 +25,7 @@ from pipy_harness.native.session_migration import (
     validate_staged_session,
 )
 from pipy_harness.native.session_policy import (
+    RELEASED_DURABLE_DEFAULT,
     DurableDefaultInvalid,
     read_durable_default,
 )
@@ -145,7 +146,10 @@ def agree(_candidate) -> bool:
 
 
 def test_switch_reads_exactly_zero_or_one_and_defaults_to_the_released_value():
-    assert read_durable_default({}) is False
+    # DE44h: the released default is durable.
+    assert RELEASED_DURABLE_DEFAULT is True
+    assert read_durable_default({}) is True
+    assert read_durable_default() is True
     assert read_durable_default({"PIPY_DURABLE_DEFAULT": "0"}) is False
     assert read_durable_default({"PIPY_DURABLE_DEFAULT": "1"}) is True
     for value in ("", "true", "2", " 1", "yes"):
@@ -156,8 +160,25 @@ def test_switch_reads_exactly_zero_or_one_and_defaults_to_the_released_value():
 
 # -- the ordinary selector table -----------------------------------------------
 
+# DE44h: the table under each value of the switch, the variable absent
+# included; each test gets the policy an entry point reads from it.
+POLICIES = [
+    pytest.param("0", id="0"),
+    pytest.param("1", id="1"),
+    pytest.param(None, id="absent"),
+]
 
-@pytest.mark.parametrize("durable", [False, True])
+
+@pytest.fixture
+def durable(request, monkeypatch) -> bool:
+    if request.param is None:
+        monkeypatch.delenv("PIPY_DURABLE_DEFAULT", raising=False)
+    else:
+        monkeypatch.setenv("PIPY_DURABLE_DEFAULT", request.param)
+    return read_durable_default()
+
+
+@pytest.mark.parametrize("durable", POLICIES, indirect=True)
 def test_new_and_ephemeral_follow_the_policy(tmp_path, durable):
     workspace = workspace_of(tmp_path)
     new = select(tmp_path, workspace, durable)
@@ -176,7 +197,7 @@ def test_new_and_ephemeral_follow_the_policy(tmp_path, durable):
     assert not bucket_of(workspace).exists()
 
 
-@pytest.mark.parametrize("durable", [False, True])
+@pytest.mark.parametrize("durable", POLICIES, indirect=True)
 def test_latest_ranks_both_kinds_and_legacy_latest_needs_a_choice(tmp_path, durable):
     workspace = workspace_of(tmp_path)
     store = born(tmp_path, workspace, "durable-one")
@@ -206,7 +227,7 @@ def test_latest_ranks_both_kinds_and_legacy_latest_needs_a_choice(tmp_path, dura
         assert (chosen.action, chosen.kind, chosen.path) == ("open", "jsonl", older)
 
 
-@pytest.mark.parametrize("durable", [False, True])
+@pytest.mark.parametrize("durable", POLICIES, indirect=True)
 def test_session_reference_prefix_and_ambiguity_cover_both_kinds(tmp_path, durable):
     workspace = workspace_of(tmp_path)
     store = born(tmp_path, workspace, "abc-store")
@@ -227,7 +248,7 @@ def test_session_reference_prefix_and_ambiguity_cover_both_kinds(tmp_path, durab
     assert refused.value.reason == "replaced"
 
 
-@pytest.mark.parametrize("durable", [False, True])
+@pytest.mark.parametrize("durable", POLICIES, indirect=True)
 def test_session_id_opens_either_kind_or_creates_with_the_policy(tmp_path, durable):
     workspace = workspace_of(tmp_path)
     store = born(tmp_path, workspace, "exact-store")
@@ -244,7 +265,7 @@ def test_session_id_opens_either_kind_or_creates_with_the_policy(tmp_path, durab
     assert refused.value.reason == "invalid"
 
 
-@pytest.mark.parametrize("durable", [False, True])
+@pytest.mark.parametrize("durable", POLICIES, indirect=True)
 def test_fork_child_kind_follows_its_source(tmp_path, durable):
     workspace = workspace_of(tmp_path)
     store = born(tmp_path, workspace, "fork-store")
@@ -262,7 +283,7 @@ def test_fork_child_kind_follows_its_source(tmp_path, durable):
         assert refused.value.reason == "exists"
 
 
-@pytest.mark.parametrize("durable", [False, True])
+@pytest.mark.parametrize("durable", POLICIES, indirect=True)
 def test_foreign_workspace_match_asks_before_forking(tmp_path, durable):
     here = workspace_of(tmp_path)
     there = workspace_of(tmp_path, "elsewhere")

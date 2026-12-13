@@ -4,10 +4,11 @@
 
 `pipy durable` is an explicitly reserved command family. It selects the native
 durable SDK before legacy argument parsing, signal handling, settings, resources
-or JSONL session resolution. Existing interactive, JSON, RPC and synchronous SDK
-defaults stay unchanged until DE44 (the ordinary print and JSON modes select a
-durable store under `PIPY_DURABLE_DEFAULT=1` since DE44d; see
-[below](#ordinary-print-and-json-under-the-durable-policy-de44d)). No CLI/TypeScript wrapper executes a product
+or JSONL session resolution. Since DE44h the ordinary interactive, print, JSON,
+RPC and SDK entry points create durable sessions by default as well
+(`PIPY_DURABLE_DEFAULT` unset; `0` rolls new sessions back to the legacy
+executor); see [below](#ordinary-print-and-json-under-the-durable-policy-de44d)
+and [durable sessions by default](sessions.md#durable-sessions-by-default). No CLI/TypeScript wrapper executes a product
 request; one native SQLite PathOwner, Session and scheduler remain authoritative.
 
 ```bash
@@ -235,18 +236,28 @@ before any file is opened.
 
 | Selection | Runs on |
 | --- | --- |
-| New session (plain start, `-c`/`-r` with nothing to continue, a new `--session-id`) under `1` | A new born-durable SQLite store in the workspace bucket (`<timestamp>_<id>.sqlite`) |
-| `--no-session` under `1` | Memory: no session file |
+| New session (plain start, `-c`/`-r` with nothing to continue, a new `--session-id`) under `1` or with the variable unset (the default since DE44h) | A new born-durable SQLite store in the workspace bucket (`<timestamp>_<id>.sqlite`) |
+| `--no-session` under `1` or unset | Memory: no session file |
 | An existing durable store (`-c`, non-interactive `-r`, `--session` ID, prefix or path, `--session-id`) under either value | That store, durably |
-| A legacy JSONL tree chosen deliberately, any new session under `0` or unset | The ordinary executor, unchanged |
+| A legacy JSONL tree chosen deliberately, any new session under `0` | The ordinary executor, unchanged |
 
 ```bash
-export PIPY_DURABLE_DEFAULT=1
 pipy -p --native-provider openai-codex --native-model gpt-6.1-sol 'Summarise the README'
 printf 'Line one\nLine two\n' | pipy -p -c \
   --native-provider openai-codex --native-model gpt-6.1-sol
 pipy --mode json -c \
   --native-provider openai-codex --native-model gpt-6.1-sol 'And now in one sentence'
+```
+
+Under the rollback `PIPY_DURABLE_DEFAULT=0` a new print or JSON session is a
+JSONL tree on the ordinary executor, while `-c` or `--session <id>` still
+reopens an existing store durably:
+
+```bash
+PIPY_DURABLE_DEFAULT=0 pipy -p --native-provider openai-codex \
+  --native-model gpt-6.1-sol 'A legacy session'
+PIPY_DURABLE_DEFAULT=0 pipy -p --session <store-id> --native-provider openai-codex \
+  --native-model gpt-6.1-sol 'Continue the store'
 ```
 
 The run binds the seven built-in tools (DE44i), as ordinary print does,

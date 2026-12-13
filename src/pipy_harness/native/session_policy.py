@@ -14,8 +14,8 @@ import os
 from collections.abc import Mapping
 
 DURABLE_DEFAULT_ENV = "PIPY_DURABLE_DEFAULT"
-# The released default: the legacy policy until DE44h changes it.
-RELEASED_DURABLE_DEFAULT = False
+# The released default since DE44h: new ordinary sessions are durable.
+RELEASED_DURABLE_DEFAULT = True
 
 
 class DurableDefaultInvalid(ValueError):

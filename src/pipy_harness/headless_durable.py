@@ -5,8 +5,9 @@ or on stdin) read ``PIPY_DURABLE_DEFAULT`` once and ask the DE44a selector
 (``select_session``) which session the run binds, before any executor or
 session file exists:
 
-* a SQLite selection (a new session under ``1``, or an existing durable
-  store under either value) runs on the durable product: a new session is
+* a SQLite selection (a new session under the durable policy: ``1`` or,
+  since DE44h, the variable absent; or an existing durable store under
+  either value) runs on the durable product: a new session is
   published with ``create_session_store`` and opened like any store, with
   ``expected_binding`` checked under the writer lease;
 * ``--no-session`` under ``1`` runs on Memory;

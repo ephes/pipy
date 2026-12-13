@@ -3,12 +3,20 @@
 This page collects day-to-day product usage details that do not fit on the
 quickstart page.
 
-## Opt-in durable headless runs
+## Durable sessions by default
+
+Since DE44h every ordinary start (`pipy`, `-p`, `--mode json`, `--mode rpc`) creates
+a durable session when `PIPY_DURABLE_DEFAULT` is unset: a SQLite store that
+resumes a killed run once on the next open. `PIPY_DURABLE_DEFAULT=0` creates new
+sessions with the legacy JSONL executor (the rollback); existing sessions of
+either kind open as they are under every value. Start, reopen, rollback and the
+named refusals: [durable sessions by default](sessions.md#durable-sessions-by-default).
+
+## Explicit durable headless runs
 
 Use [`pipy durable start/resume/inspect/authorize-retry/adjudicate-interrupted/verify-blocked`](durable-headless.md)
-for an explicit native SQLite run. This reserved command family routes before
-legacy session/settings setup; it has no JSONL fallback and does not change
-interactive/JSON/RPC defaults. Start takes one prompt or supported stdin source;
+for an explicit native SQLite run at a path you choose. This reserved command
+family routes before legacy session/settings setup and has no JSONL fallback. Start takes one prompt or supported stdin source;
 resume reuses committed state and inspect is passive metadata. See the linked
 guide for profile authority, uncertainty, exit codes, signals and state locations.
 The separate [historical adjudication](durable-adjudication.md) command ends a
@@ -138,8 +146,12 @@ partial paths from unexecuted stopped intents, labelled as such.
 
 ## Sessions
 
-Native product sessions are saved automatically under
-`~/.local/state/pipy/native-sessions/`, organized by encoded working directory.
+Product sessions are saved automatically under
+`~/.local/state/pipy/native-sessions/`, organized by encoded working directory:
+durable SQLite stores by default, native JSONL trees under
+`PIPY_DURABLE_DEFAULT=0`. The flags below select either kind; under the default
+`-c` stops with a choice when the latest session is a JSONL tree
+([details](sessions.md#durable-sessions-by-default)).
 
 ```bash
 pipy -c                  # Continue the most recent session
@@ -331,7 +343,7 @@ still have provider-specific follow-up work tracked in
 
 | Option | Description |
 | --- | --- |
-| `-c`, `--continue` | Continue the most recent native product session |
+| `-c`, `--continue` | Continue the most recent product session (either kind) |
 | `-r`, `--resume-session` | Browse/select in a TTY; continue most recent outside a TTY |
 | `--session <path|id>` | Use a specific native session file or partial UUID |
 | `--fork <path|id>` | Fork a session file or partial UUID into a new session |

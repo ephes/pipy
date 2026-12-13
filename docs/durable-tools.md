@@ -736,7 +736,7 @@ The ordinary pipy loop stops a submission's tools after 50 invocations and
 fails the run on the third malformed call in a row (`loop_policy.py`).
 Pi durable has neither stop. A store created by an ordinary entry point
 (`create_product_session`/`open_product_session` under
-`PIPY_DURABLE_DEFAULT=1`, `pipy -p`, `--mode json`, `--mode rpc` and
+the durable policy (the default since DE44h), `pipy -p`, `--mode json`, `--mode rpc` and
 plain `pipy`) stores them as the session document `pipy.tool-stops`,
 `{"budget": 50, "malformed": 3}` (`tool_stops.py`), written in the
 store's creation commit. A fork or clone child the ordinary binding
@@ -803,7 +803,7 @@ SIGKILL after activation, reverse and a second activation).
 
 ## The ordinary tool catalog (DE44l)
 
-Under `PIPY_DURABLE_DEFAULT=1` the ordinary entry points (`pipy -p`,
+Under the durable policy (the default since DE44h, or `PIPY_DURABLE_DEFAULT=1`) the ordinary entry points (`pipy -p`,
 `--mode json`, `--mode rpc`, plain `pipy` and the ordinary SDK's
 `create_product_session`/`open_product_session`) bind the tools an
 ordinary session of the same invocation would offer: the built-in tools,
@@ -890,7 +890,6 @@ extensions only (as its ordinary form without settings), reserves its
 only with `mcp=McpOptions(...)`.
 
 ```bash
-export PIPY_DURABLE_DEFAULT=1
 pipy -p --native-provider openai-codex --native-model gpt-6.1-sol 'Greet the team'
 pipy -p -c --native-provider openai-codex --native-model gpt-6.1-sol 'Again'
 pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1-sol 'Only these'
@@ -2069,7 +2068,7 @@ another revision of the `codemode` tool). The MCP servers' namespaces
   `rpc`) install it when an MCP tool is reachable only from scripts
   (`codemode` exposure) while `autoEnableCodemode` and the `codemode`
   built-in extension are on, as they install `tool-search` for a
-  deferred tool. The ordinary routes under `PIPY_DURABLE_DEFAULT=1`
+  deferred tool. The ordinary routes under the durable policy (the default)
   install it where the ordinary session registers its code mode: the
   selection names `codemode` (`--tools`, a `+codemode` modifier,
   `defaultTools`, or a pattern such as `*` that matches it, DE44zb) or a

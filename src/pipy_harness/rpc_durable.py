@@ -3,8 +3,9 @@
 ``pipy --mode rpc`` reads ``PIPY_DURABLE_DEFAULT`` once and asks the DE44a
 selector (``select_session``) with the ordinary session flags before any
 host, settings or resources are built. A selection of a SQLite store (a new
-session under ``1``, or an existing durable identity under either value) or
-of Memory (``--no-session`` under ``1``) is served by the DE43 durable RPC
+session under the durable policy: ``1`` or, since DE44h, the variable
+absent; or an existing durable identity under either value) or of Memory
+(``--no-session`` under the durable policy) is served by the DE43 durable RPC
 server (``DurableRpcServer``): the same framing, committed events with
 ``durableKey``, busy controls, configuration, ``compact``, ``bash`` records
 and startup recovery as ``pipy durable rpc``. A JSONL tree or no session

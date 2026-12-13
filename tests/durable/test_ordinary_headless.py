@@ -41,7 +41,8 @@ def isolated(tmp_path, monkeypatch):
     for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME"):
         monkeypatch.setenv(name, str(tmp_path / name))
     monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", str(tmp_path / "locks"))
-    monkeypatch.delenv(ENV, raising=False)
+    # DE44h: the legacy reference unless a test sets 1 (absent is durable).
+    monkeypatch.setenv(ENV, "0")
     monkeypatch.delenv("PI_SESSION_DIR", raising=False)
 
 
@@ -512,15 +513,14 @@ def test_legacy_policy_keeps_the_ordinary_print_run(tmp_path, workspace, monkeyp
         raise AssertionError("the legacy policy must not build a durable profile")
 
     monkeypatch.setattr(headless_durable, "headless_profile", refuse)
-    for value in (None, "0"):
-        if value is not None:
-            monkeypatch.setenv(ENV, value)
-        code, streams = run(
-            monkeypatch, workspace, "-p", "--native-provider", "fake", "hello"
-        )
-        assert code == 0, streams.stderr
+    # DE44h: only 0 keeps it; the variable absent is durable.
+    monkeypatch.setenv(ENV, "0")
+    code, streams = run(
+        monkeypatch, workspace, "-p", "--native-provider", "fake", "hello"
+    )
+    assert code == 0, streams.stderr
     assert stores(tmp_path) == []
-    assert len(list(tmp_path.rglob("*.jsonl"))) == 2
+    assert len(list(tmp_path.rglob("*.jsonl"))) == 1
 
 
 @pytest.mark.parametrize("value", [None, "0", "1"])
@@ -531,7 +531,9 @@ def test_an_existing_store_opens_durably_under_every_policy(
     sdk.create_durable_sync_session(
         path, workspace=workspace, profile=profile(tmp_path, Wire()), tools={}
     ).close()
-    if value is not None:
+    if value is None:
+        monkeypatch.delenv(ENV)
+    else:
         monkeypatch.setenv(ENV, value)
     code, streams = run(
         monkeypatch, workspace, "--mode", "json", *BASE, "--session", str(path), "x"

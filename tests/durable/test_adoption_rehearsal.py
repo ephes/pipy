@@ -40,6 +40,11 @@ prompt is held at that second request.
   resolution (settings defaults, ``--api-key``, ``--models``) serves RPC
   and print, and the key reaches neither the store nor a diagnostic.
 
+DE44h repeats the fresh and the migrated rehearsal with the variable
+absent (the released default since the switch): every step the rehearsal
+runs under ``1`` runs without the variable, the kill switch steps keep
+``0``.
+
 Both: every prompt and answer once in every mode, the same messages, usage
 and durable keys, real provider calls counted per prompt (a request cut in
 flight is sent again once, DE17), exact store binding, and a private
@@ -94,6 +99,10 @@ pytestmark = pytest.mark.skipif(
 SUPPORT = Path(__file__).parent
 SRC = SUPPORT.parents[1] / "src"
 ENV = "PIPY_DURABLE_DEFAULT"
+# The durable policy of this rehearsal: ``1``, or ``None`` for the variable
+# absent (DE44h). ``ON`` names it where a step runs under the durable policy.
+POLICY: str | None = "1"
+ON = "on"
 # Private content: it belongs in the store and the export, nowhere else.
 SENTINEL = "zq-private-sentinel-7c41"
 RPC = [
@@ -200,6 +209,12 @@ raise SystemExit(cli_main([*argv, *tail]))
 PROGRAM = PRELUDE + f"CALLS = {CALLS!r}\n" + LAUNCH
 
 
+def policy_env(policy: str) -> dict[str, str]:
+    """The switch for ``policy`` (``ON``: the rehearsal's durable policy)."""
+    value = POLICY if policy == ON else policy
+    return {} if value is None else {ENV: value}
+
+
 def environment(root: Path, policy: str, **extra: str) -> dict[str, str]:
     state = root / "state"
     return {
@@ -212,7 +227,7 @@ def environment(root: Path, policy: str, **extra: str) -> dict[str, str]:
         "PIPY_NATIVE_SESSIONS_ROOT": str(state),
         "PIPY_SESSION_DIR": str(state / "archive"),
         "PIPY_NATIVE_WRITER_LOCK_DIR": str(root / "locks"),
-        ENV: policy,
+        **policy_env(policy),
         **extra,
     }
 
@@ -227,7 +242,7 @@ class Mode:
         workspace: Path,
         argv: list[str],
         *,
-        policy: str = "1",
+        policy: str = ON,
         stdin: str = "",
         **extra: str,
     ) -> None:
@@ -345,7 +360,7 @@ def tui(
     root: Path,
     workspace: Path,
     argv: list[str],
-    policy: str = "1",
+    policy: str = ON,
     base: list[str] = TOOLS,
     **extra,
 ):
@@ -355,7 +370,7 @@ def tui(
         PIPY_TEST_ARGV=json.dumps([*argv, *base]),
         PIPY_TEST_WORKSPACE=str(workspace),
         PIPY_AUTH_DIR=str(root / "home" / "auth"),
-        **{ENV: policy},
+        **policy_env(policy),
         **extra,
     )
 
@@ -493,7 +508,7 @@ def viewer_rpc(root: Path, store: Path, workspace: Path, lines: list[dict]) -> l
         capture_output=True,
         text=True,
         timeout=60,
-        env=environment(root, "1"),
+        env=environment(root, ON),
         check=False,
     )
     assert result.returncode == 0, result.stderr
@@ -594,14 +609,18 @@ def calls(count: int) -> dict[str, int]:
 
 
 @pytest.fixture
-def rehearsal(tmp_path, monkeypatch):
+def rehearsal(request, tmp_path, monkeypatch):
+    """The rehearsal's root and workspace; an indirect parameter is its
+    durable policy (``1`` by default, ``None``: the variable absent)."""
+    monkeypatch.setattr(sys.modules[__name__], "POLICY", getattr(request, "param", "1"))
+    monkeypatch.delenv(ENV, raising=False)
     tmp_path = tmp_path.resolve()
     for name in ("home", "config", "state"):
         (tmp_path / name).mkdir()
     workspace = tmp_path / "work"
     workspace.mkdir()
     configure(tmp_path)
-    for name, value in environment(tmp_path, "1").items():
+    for name, value in environment(tmp_path, ON).items():
         monkeypatch.setenv(name, value)
     # Seven runs: keep the whole transcript in view.
     monkeypatch.setattr(test_tui_process, "ROWS", 200)
@@ -669,6 +688,13 @@ def final_rpc(
     return keys, listed, stats
 
 
+# DE44h: the same rehearsal with the variable set and absent.
+POLICIES = pytest.mark.parametrize(
+    "rehearsal", ["1", None], ids=["set", "absent"], indirect=True
+)
+
+
+@POLICIES
 def test_fresh_store_handed_forward_through_every_ordinary_mode(rehearsal):
     root, workspace = rehearsal
     diagnostics: list[str] = []
@@ -909,6 +935,7 @@ def branch_texts(path: Path) -> list[str]:
 
 
 @pytest.mark.parametrize("extensions", [True, False], ids=["extensions", "builtin"])
+@POLICIES
 def test_migrated_session_handed_back_through_every_ordinary_mode(
     rehearsal, extensions
 ):

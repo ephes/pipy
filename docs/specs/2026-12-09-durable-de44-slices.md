@@ -1486,6 +1486,126 @@ and rollback examples. Report any remaining required refusal to its owning
 slice before enabling the default. The final audit consumes the released
 entry-point evidence; this change alone closes no parity row.
 
+*Status (2026-12-13): implemented. The released default is the durable
+policy (`session_policy.RELEASED_DURABLE_DEFAULT = True`); no refusal in
+the table below blocks.* [Durable sessions by default](../sessions.md#durable-sessions-by-default)
+· [Selection](../durable-session-selection.md#the-switch)
+
+- *Tested revision.* Base `cad842cd` (origin/main, the DE44zi batch) plus
+  this change; `prepare_loadout` beside `tool_search` with tools to load,
+  beside durable code mode and in an SDK caller's tool still refuses
+  there (DE44zj lands before the integration and owns those rows). The
+  integrated revision is the coordinator's; DE45 audits the switch there.
+- *Pinned comparison.* Pi durable 1.5.0 at `f9a26365`, run by the
+  reference runner (`docs/durable-reference.md`,
+  `scripts/durable_reference/`). The switch changes one policy constant
+  and no durable semantics, so the pinned comparisons, the coverage
+  contract (`tests/fixtures/durable/coverage.json`) and the DE45d receipt
+  stand unchanged; only the manifests' source digests were recomputed.
+- *Ordinary compatibility.* Unchanged from the DE44a–zi evidence, now with
+  the variable absent: `test_durable_default_switch.py` (print, JSON, RPC
+  selection, the terminal binding and the SDK create durable sessions
+  without the variable; `--no-session` runs on Memory; a switch-0 new
+  session is a JSONL tree on the legacy executor; a switch-1 store reopens
+  exactly with the variable absent and under `0`; with it absent the
+  JSONL latest asks for a choice before any write and a deliberate
+  `--session` of the tree keeps the legacy executor; a live `ProviderPort`
+  refuses `provider` naming `PIPY_DURABLE_DEFAULT=0`), the selector matrix
+  of `test_session_selection.py` under `0`, `1` and absent (`POLICIES`,
+  each test given the policy an entry point reads), and DE44g's fresh and
+  migrated rehearsals (`test_adoption_rehearsal.py`, every mode in its own
+  process, the TUI in a PTY, the SIGKILL cuts, the competing writer, the
+  viewer, migration and reverse) with the variable set and absent; the
+  kill-switch steps keep `0`. The new tests fail on the base revision (the
+  selector rows for `absent` adapt to the policy read, so the pinned
+  switch test is the one that fails there).
+
+#### DE44h refusal table
+
+Every named refusal and documented limit left on the ordinary routes
+before the switch, with its owner and why shipping the default with it is
+acceptable. *Before write* means the refusal names its capability and a
+next action (a start's also `PIPY_DURABLE_DEFAULT=0`) before any session
+file, store row, provider call or tool effect.
+
+| Item | Behaviour under the default | Owner | Verdict |
+| --- | --- | --- | --- |
+| `prepare_loadout` beside `tool_search` with tools to load (DE44zb limit 1) | `reaching_tools`, before write | DE44zj | ships: named, nothing differs silently; `-ne`, another selection or `0` runs the workflow |
+| `prepare_loadout` beside durable code mode (DE44zb limit 2) | `reaching_tools`, before write | DE44zj | ships: as above |
+| An SDK caller's own `prepare_loadout`/`reaches_tools` tool (DE44zb limit 3) | `reaching_tools`, before write | DE44zj | ships: as above |
+| A custom message without a routing, or `triggerTurn` while a run executes (DE44zg limit 1, decided by DE44zi) | dropped with its own notice, nothing stored | coordinator decision 2026-12-13 | ships: the ordinary session gives it two meanings; the drop is announced |
+| `before_agent_start` beside listed MCP servers (DE44zc limit 2) | `extension_hooks` naming `--no-mcp`, before write | a later DE44 slice | ships: named |
+| `mcp_servers_change` beside the built-in MCP (DE44zc limit 3) | `extension_hooks` naming `--no-mcp`, before write | a later DE44 slice | ships: named |
+| `before_agent_start` with a model taking mid-conversation system messages (DE44zc limit 6) | `extension_hooks` at the start; RPC `set_model` answers it and changes nothing; a later prompt refuses before its admission | a later DE44 slice (generation request phase) | ships: refused before any admission |
+| A tool a hook handler registers after the open (DE44zc limit 5) | `ExtensionCapabilityError` in the handler | DE44p successor (live tool registry) | ships: named at the call, nothing registered |
+| A model of an extension provider the extension does not list, or a built-in row whose provider an extension registers (DE44zd limit 4, DE44za) | `extension_providers`, before write | DE38 models | ships: named |
+| An extension provider's model on the explicit `pipy durable` commands (DE44zd limit 2) | `incompatible` | explicit commands, not an ordinary route | ships |
+| `/mcp login`, `logout`, `reconnect` in print and JSON (DE44zh limit 1) | `commands`, before write | a later DE44 slice | ships: named |
+| A changing `/mcp` form while a run or compaction is live or queued; an idle compaction while kept inputs and a change wait (DE44zh limit 7) | refused by name; `incompatible` before write | a later DE44 slice | ships: named |
+| A rebinding the open's refusals refuse (DE44zh limit 2) | keeps the bound catalog, says so on stderr | a later DE44 slice | ships: announced |
+| `ctx.append_entry` data no store keeps; an entry before a migrated store's seed; a hooked custom message referencing images (DE44zi) | refused or dropped by name | DE44zi (decided) | ships: named |
+| A fork, clone or reverse export of a custom record or entry (DE44zf limit 3, DE44zg limit 3, DE44zi limit 3) | the child draws it as a user message or lacks the entry; reverse export `unrepresentable` | DE41 export | ships: the export refuses by name; a child sends the same requests |
+| Order of an RPC client's lanes against extension lanes (DE44zi limit 1) | admitted as the route admits it | a later DE44 slice | ships: every input runs once; only the order of simultaneous queues can differ (documented) |
+| Next-turn messages in every later request (DE44zf, DE44zi limit 2) | sent with every later request | — (decided) | ships: the meaning of Pi and of a resumed ordinary session |
+| `ctx.append_entry` returns no ID, commits after an admitted run (DE44zi limit 3) | documented | a later DE44 slice | ships: no request carries an entry |
+| Registration change timing, a transition keeping MCP registrations without a handler, the `preamble` section (DE44zc limits 4, 7, 8) | documented | a later DE44 slice | ships: tools change at run boundaries (DE44p); requests are the ordinary ones |
+| Presentation within one open, a migrated hidden declaration, code mode `only` description, presentation change across a kill, a hidden `direct` tool, a shared script identifier (DE44zb limits 4–7, 9, 10) | at the next boundary; `imported_tools`/`codemode` refusals before write; Pi durable's code mode text and table | a later DE44 slice | ships: named where refused, Pi durable's meaning elsewhere |
+| Provider request hooks' context, their queued messages, a withheld tool's error text, the accepted-message fallback (DE44ze limits 1–4) | no UI or model runtime (`has_ui` false); messages dropped with the notice; `tool_unavailable` text | a later DE44 slice | ships: the call still fails as a refused call; drops are announced |
+| `/mcp` inline steps, `get_available_models` only on the ordinary route, `set_model` without the listing check, `set_thinking_level` on a model without reasoning, a second RPC lifetime in one process (DE44zh limits 3, 4, 6, 8) | documented | a later DE44 slice | ships: the first three change no stored history wrongly, the last is not reachable from the CLI (one process per lifetime) |
+| The line mode's command echo on a non-terminal stdin (DE44za limit 6) | presentation | — | ships |
+
+Earlier named refusals still in force (no blocker list names them; listed
+so the table is complete for an ordinary user):
+
+| Item | Behaviour under the default | Owner | Verdict |
+| --- | --- | --- | --- |
+| No configured provider: the fake provider and the stored `/model` default (DE44d) | `provider`, before write | DE38 models (a durable fake construction) | ships: named with the flags and settings to set; the quickstart's offline smoke and the SDK examples select `0` |
+| An SDK caller's live `ProviderPort`, plain tool ports, `tool_search=True` (DE44c) | `provider`, `tools`, `tool_search`, before write | by design (recovery reconstructs the provider); `tool_search` a later DE44 slice | ships: named with `DurableProviderProfile` and `0` as next actions |
+| The editor's `/model`, `/settings`, `/login`, `/export`, `/reload`, the model and thinking hotkeys and `!` lines; a positional `!` line or unclaimed `/name` (DE44f limit 3, DE44w limit 3, DE44m) | a notice, nothing sent; `commands` before write for a positional one | a durable configuration document (later slice) | ships: named; `pipy auth … login` and the model flags cover setup |
+| A store `pipy durable` created with tools; a JSON history the projection cannot show (DE44c, DE44d) | `tools`, `json_events` before write | — | ships: named |
+| A JSONL latest under `-c` (DE44a) | `legacy_choice_required` before write | — (selection safety) | ships: `--session`, migration or `0` |
+
+Worker decisions (DE44h):
+
+- *The suite keeps the legacy executor explicitly.* `tests/conftest.py`
+  sets `PIPY_DURABLE_DEFAULT=0` for every test (`_legacy_session_policy`,
+  through `monkeypatch`): the ordinary suite injects live `ProviderPort`s,
+  the fake provider and JSONL trees, which is the rollback executor's
+  contract, and the pin also keeps a developer's exported value out.
+  Tests of the durable policy set `1` or delete the variable themselves; a
+  child process given a fresh environment (the rehearsal, `TuiChild`) runs
+  under the released default unless it passes the variable.
+- *Adapted tests, each deliberately.* The fixtures of the 20 ordinary-route
+  files in `tests/durable` that deleted the variable to mean the legacy
+  reference (`test_ordinary_*` and `test_durable_migrate_cli.py`) now set
+  `0`: their comparisons need the legacy side, and tests that set `1` are
+  unchanged. `test_legacy_policy_keeps_the_ordinary_print_run`,
+  `…_ordinary_tui`, `…_ordinary_lifetime` and `…_ordinary_server` assert
+  the legacy route under `0` only (absent is durable, covered by the new
+  file); `test_an_existing_store_opens_durably_under_every_policy`
+  (headless, SDK) now deletes the variable for its `None` case, so the
+  absent case is really absent; the switch test pins
+  `RELEASED_DURABLE_DEFAULT is True`. Without these, the switch failed 14
+  tests in the first eleven of these files alone, each on the legacy side
+  of a comparison or a legacy-policy assertion.
+- *Fake provider stays legacy.* A durable fake would need a durable
+  construction authority for a test double; the default refuses
+  `provider` with the next action instead (decided; never a silent
+  fallback to the other executor, design decision 4). The quickstart and
+  README smoke test, the two SDK examples (`docs/examples/`) and the
+  parity score (`scripts/parity_score.sh`, unless the caller sets the
+  variable) select `0`, since they demonstrate or score the live-provider
+  executor.
+- *Limits (documented, not handled).*
+  1. Everything the tables above list ships as documented; DE44zj lifts
+     the three `prepare_loadout` rows before integration.
+  2. A first start without a configured provider refuses `provider` where
+     the legacy executor answered with the fake; the message names the
+     flags, the settings and `0`.
+  3. The ordinary non-durable test suite exercises the rollback executor;
+     the durable default is exercised by `tests/durable` (explicit `1`,
+     the absent variable in the files named above).
+
 **DE44i — ordinary model tools.** Give the durable product loop the
 ordinary loop's two tool stops (50 invocations per submission, a stop on
 the third malformed call in a row) as a policy of the ordinary binding

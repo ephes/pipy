@@ -508,6 +508,14 @@ without a routing keeps its named drop (the ordinary session sends it only
 after a resume).
 [Extension inputs](durable-hooks.md#extension-inputs-de44zg)
 · [Custom entries](durable-hooks.md#custom-entries-de44zi)
+DE44h: the released default is the durable policy. With
+`PIPY_DURABLE_DEFAULT` unset every ordinary entry point creates a durable
+session; `0` is the operator rollback for new sessions, and existing
+sessions follow their binding under every value. Every remaining named
+refusal is listed with its owner and the reason it ships
+([DE44h refusal table](specs/2026-12-09-durable-de44-slices.md#de44h-refusal-table));
+none blocks. DE45 audits the switch on the integrated revision.
+[Durable sessions by default](sessions.md#durable-sessions-by-default)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

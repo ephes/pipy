@@ -494,7 +494,7 @@ result, and a crash resumes each paid call without sending it twice (see
 [recovery and images](durable-tools.md#paid-model-call-recovery-and-images-de38b6)).
 The ordinary `codemode` tool declares none.
 
-Under `PIPY_DURABLE_DEFAULT=1` the ordinary command (`pipy -p`,
+Under the durable policy (the default since DE44h, or `PIPY_DURABLE_DEFAULT=1`) the ordinary command (`pipy -p`,
 `--mode json`, `--mode rpc`) and the durable hosts (`pipy durable start`,
 `resume`, `tui`, `rpc`) install durable code mode with all five `models`
 functions, answered from the host's model catalog and run through its

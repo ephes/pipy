@@ -15,7 +15,10 @@ project, like the command. This example is offline and changes nothing
 outside its temporary directories, so it passes its own configuration loader
 and a transport to a server that runs in this process, and it uses
 ``FakeNativeProvider`` with a scripted answer in place of a model. Production
-callers inject a real provider in the same place.
+callers inject a real provider in the same place. A live provider object runs
+on the legacy executor, which the example selects with
+``PIPY_DURABLE_DEFAULT=0``; the default durable session takes a
+``DurableProviderProfile`` instead (docs/sdk.md).
 """
 
 from __future__ import annotations
@@ -161,7 +164,11 @@ def run_example(workspace: Path) -> CodemodeMcpExampleResult:
             # session goes on without the tool.
             overrides={"defaultTools": ["+codemode", "+tool_search"]},
         )
-        with patch.dict(os.environ, {"PIPY_CONFIG_HOME": config_dir}):
+        # A live provider runs on the legacy executor (PIPY_DURABLE_DEFAULT=0);
+        # the default durable session takes a DurableProviderProfile.
+        with patch.dict(
+            os.environ, {"PIPY_CONFIG_HOME": config_dir, "PIPY_DURABLE_DEFAULT": "0"}
+        ):
             with create_product_session(
                 workspace=workspace,
                 provider=provider,
