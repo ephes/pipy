@@ -204,17 +204,19 @@ def test_rpc_activates_the_global_extensions_once(root, monkeypatch):
 def test_a_refusal_after_the_decision_writes_no_store_and_activates_once(
     root, monkeypatch, terminal
 ):
-    """A refusal of the binding after trust is resolved (an extension with
-    hooks of an unbound event, DE44v, DE44z) leaves no store and disposes
-    the decision's batch."""
+    """A refusal of the binding after trust is resolved (an extension
+    provider of the session's provider that does not list its model;
+    every hook event binds since DE44ze) leaves no store and
+    disposes the decision's batch."""
     (root / "PIPY_CONFIG_HOME" / "extensions" / "hooked.py").write_text(
+        "from pipy_harness.extensions import ExtensionProvider\n"
         "def activate(api):\n"
-        "    @api.on('before_provider_request')\n"
-        "    def seen(event, ctx):\n"
-        "        return None\n"
+        "    api.register_provider(ExtensionProvider(\n"
+        "        name='openai', default_model='m', models=('m',),\n"
+        "        factory=lambda ctx: None))\n"
     )
     code, err = main(monkeypatch, root, tty=True)
-    assert code == 2 and "extension_hooks" in err
+    assert code == 2 and "extension_providers" in err
     assert terminal == [] and stores(root) == []
     assert activations(root) == 1
 

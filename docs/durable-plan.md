@@ -465,6 +465,12 @@ refuse by name beside the built-in MCP. `generation_context.py` holds the
 request context derivation moved out of `generation.py`. Extension
 messages stay dropped.
 [`before_agent_start` and `mcp_servers_change`](durable-hooks.md#before_agent_start-and-mcp_servers_change-de44zc)
+DE44ze: the ordinary durable routes run `before_provider_request` hooks
+in the generation's prepare and save the request they leave (a committed
+request never runs them again; withheld tools stay out of the answer's
+calls and its nested calls), and `before_provider_headers` hooks per HTTP
+request, the compaction's summary request included, never stored.
+[Provider request and header hooks](durable-hooks.md#provider-request-and-header-hooks-de44ze)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

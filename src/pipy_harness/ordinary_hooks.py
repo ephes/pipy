@@ -55,9 +55,18 @@ leave is the run's system record, which the admission stores with the run
 it again and never run the hooks for it again. ``mcp_servers_change`` runs
 where the ordinary session fires it: after ``session_start`` and before
 each such prompt, once per change of the extensions' MCP registrations
-(``ordinary_events``). ``before_provider_request`` and
-``before_provider_headers`` still refuse ``extension_hooks`` by name before
-any store write (DE44z limit 2).
+(``ordinary_events``).
+
+DE44ze binds ``before_provider_request`` and ``before_provider_headers``
+(``generation_request``): the request hooks run once per provider request
+in the generation's prepare (the ordinary dispatch
+``prepare_provider_request``, :meth:`OrdinaryHooks._prepare_request`), and
+the request they leave is the snapshot the prepare saves, so a committed
+request never runs them again; the header hooks run per HTTP request
+through the request's header callback, the compaction's summary request
+included, and are never stored. Both need the agent the built-in extension
+binds (tools or prompt sections); without one they refuse
+``extension_hooks`` by name before any store write.
 
 The hooks and commands get the context the durable route gives extension
 tools (DE44l): the workspace, the extension flags, the project trust, no UI
@@ -68,15 +77,19 @@ from __future__ import annotations
 
 import asyncio
 import copy
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, MutableMapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from pipy_harness.native.agent.loop_policy import AgentToolResultTransform
+    from pipy_harness.native.agent.loop_policy import (
+        AgentProviderRequestPolicyInput,
+        AgentToolResultTransform,
+    )
     from pipy_harness.native.agent.messages import AgentToolResultMessage
+    from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
     from pipy_harness.native.durable.hooks import ToolHookCall
-    from pipy_harness.native.durable.registry import Extension
+    from pipy_harness.native.durable.registry import Extension, Hook
     from pipy_harness.native.extensions.contracts import _ExtensionRuntime
     from pipy_harness.ordinary_events import OrdinaryEvents
 
@@ -96,10 +109,9 @@ class HookContext:
         self.notify(text)
 
 
-def unbound_events(runtime: _ExtensionRuntime) -> list[str]:
-    """The events an activated extension registered hooks for that the
-    durable routes do not run, in a stable order (DE44zc: only
-    ``before_provider_request`` and ``before_provider_headers``)."""
+def provider_events(runtime: _ExtensionRuntime) -> list[str]:
+    """The provider-request events an activated extension registered hooks
+    for, in a stable order: they run only with an agent (DE44ze)."""
     from pipy_harness.native.extensions.activation import (
         EVENT_BEFORE_PROVIDER_HEADERS,
         EVENT_BEFORE_PROVIDER_REQUEST,
@@ -141,14 +153,86 @@ class OrdinaryHooks:
             handlers["afterTool"] = self._after_tool
         hooks = [Hook("pi.tool", handlers)] if handlers else []
         hooks.extend(self.events.registry_hooks())
+        hooks.extend(self._provider_hooks())
         if not hooks:
             return None
         return Extension(HOOKS_EXTENSION, hooks=tuple(hooks))
 
     def needs_agent(self) -> bool:
-        """Whether a hook runs on every compaction, so the session needs an
-        agent although no tool can be called."""
-        return bool(self.events.registry_hooks())
+        """Whether a hook runs on every compaction or provider request, so
+        the session needs an agent although no tool can be called."""
+        return bool(self.events.registry_hooks() or self._provider_hooks())
+
+    # -- provider requests: ``prepareRequest``, ``providerHeaders`` (DE44ze) --
+
+    def _provider_hooks(self) -> list[Hook]:
+        from pipy_harness.native.durable.registry import Hook
+
+        generation: dict[str, Callable[..., Any]] = {}
+        if self.runtime.before_provider_request_hooks:
+            generation["prepareRequest"] = self._prepare_request
+        if self.runtime.before_provider_headers_hooks:
+            generation["providerHeaders"] = self._provider_headers
+        if not generation:
+            return []
+        hooks = [Hook("pi.generation", generation)]
+        if "providerHeaders" in generation:
+            # The summary request is a provider request of its own.
+            headers = {"providerHeaders": self._provider_headers}
+            hooks.append(Hook("pi.compaction", headers))
+        return hooks
+
+    async def _prepare_request(
+        self, policy: AgentProviderRequestPolicyInput, _api: object, _context: object
+    ) -> AgentProviderRequestSnapshot:
+        """The ordinary dispatch over the request the prepare built."""
+        from pipy_harness.native.agent_request import (
+            NativeProviderRequestHookContext,
+            prepare_provider_request,
+        )
+
+        context = self.context
+        prepared = await asyncio.to_thread(
+            prepare_provider_request,
+            policy,
+            self.runtime.before_provider_request_hooks,
+            NativeProviderRequestHookContext(
+                cwd=context.cwd,
+                has_ui=False,
+                notify_sink=context.sink,
+                ui_driver=None,
+                model_runtime=None,
+                flags=context.flags,
+                project_trusted=context.project_trusted,
+            ),
+        )
+        self._drop_queued("before_provider_request hooks")
+        return prepared
+
+    def _provider_headers(
+        self, _api: object, _context: object
+    ) -> Callable[[MutableMapping[str, str | None]], None]:
+        """The callback one HTTP request runs (the ordinary
+        ``ProviderHeaderRequestSnapshot`` without a session tree)."""
+        from pipy_harness.native.extension_hooks import (
+            dispatch_before_provider_headers_hooks,
+        )
+
+        hooks = self.runtime.before_provider_headers_hooks
+        context = self.context
+
+        def headers(mapping: MutableMapping[str, str | None]) -> None:
+            dispatch_before_provider_headers_hooks(
+                hooks,
+                mapping,
+                cwd=context.cwd,
+                has_ui=False,
+                notify_sink=context.sink,
+                flags=context.flags,
+                project_trusted=context.project_trusted,
+            )
+
+        return headers
 
     async def _before_tool(
         self, call: ToolHookCall, _api: object, _context: object
@@ -446,5 +530,5 @@ __all__ = [
     "CommandOutcome",
     "HookContext",
     "OrdinaryHooks",
-    "unbound_events",
+    "provider_events",
 ]

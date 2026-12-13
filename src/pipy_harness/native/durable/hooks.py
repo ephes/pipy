@@ -66,12 +66,24 @@ PI_HOOKS: Mapping[str, frozenset[str]] = MappingProxyType(
     }
 )
 # The hooks native runs durably. Any other selected hook refuses the phase.
-# A name joins this table in the slice that wires it into its task.
+# A name joins this table in the slice that wires it into its task. Two are
+# native, not Pi's (DE44ze, the ordinary routes' provider-request events):
+# ``prepareRequest`` (``pi.generation``) decides the request a prepare
+# commits, ``providerHeaders`` (``pi.generation``, ``pi.compaction``) gives
+# the header callback each HTTP request runs (``generation_request``).
 ADAPTED_HOOKS: Mapping[str, frozenset[str]] = MappingProxyType(
     {
-        "pi.generation": frozenset({"beforeProviderRequest", "onYield", "afterRun"}),
+        "pi.generation": frozenset(
+            {
+                "beforeProviderRequest",
+                "onYield",
+                "afterRun",
+                "prepareRequest",
+                "providerHeaders",
+            }
+        ),
         "pi.tool": frozenset({"beforeTool", "afterTool"}),
-        "pi.compaction": frozenset({"beforeCompact"}),
+        "pi.compaction": frozenset({"beforeCompact", "providerHeaders"}),
     }
 )
 

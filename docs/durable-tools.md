@@ -953,11 +953,10 @@ pipy -p --tools read,greet --native-provider openai-codex --native-model gpt-6.1
   leaves out of the message it stores.
 - **Refused by name before any write:** an activated
   extension that registers hooks for an event the durable routes do not
-  run (`extension_hooks`: `before_provider_request`,
-  `before_provider_headers`; `before_agent_start` beside listed MCP servers
+  run (`extension_hooks`: `before_agent_start` beside listed MCP servers
   or with a model that takes mid-conversation system messages,
   `mcp_servers_change` beside the built-in MCP; every other event runs
-  since DE44v, DE44z and DE44zc, see [ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v), [DE44zc](durable-hooks.md#before_agent_start-and-mcp_servers_change-de44zc)), an extension
+  since DE44v, DE44z, DE44zc and DE44ze, see [ordinary extension hooks](durable-hooks.md#ordinary-extension-hooks-and-commands-de44v), [DE44zc](durable-hooks.md#before_agent_start-and-mcp_servers_change-de44zc), [DE44ze](durable-hooks.md#provider-request-and-header-hooks-de44ze)), an extension
   named `pipy.builtin`, `pipy.mcp` or `tool-search` (also without tools),
   an extension tool that presents other tools beside `tool_search` with
   tools to load or beside durable code mode (`reaching_tools`: the

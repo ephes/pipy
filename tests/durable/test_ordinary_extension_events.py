@@ -6,10 +6,10 @@ Under ``PIPY_DURABLE_DEFAULT=1`` the ordinary routes run, beside DE44v's
 ``turn_end``, ``agent_end``, ``agent_settled``) and the session gates
 (``session_before_switch``, ``session_before_fork``,
 ``session_before_compact``); ``user_bash`` and ``session_before_tree`` bind
-with nothing to run. ``before_provider_request`` and
-``before_provider_headers`` still refuse ``extension_hooks`` by name before
-any file (``test_ordinary_extension_hooks.py``; ``before_agent_start`` and
-``mcp_servers_change`` bind since DE44zc, ``test_ordinary_agent_start.py``). The workspace is
+with nothing to run (``before_agent_start`` and ``mcp_servers_change``
+bind since DE44zc, ``test_ordinary_agent_start.py``;
+``before_provider_request`` and ``before_provider_headers`` since DE44ze,
+``test_ordinary_provider_request_hooks.py``). The workspace is
 ``test_ordinary_extension_hooks``'s with one more global extension,
 ``events``, that logs every event it sees. SQLite evidence comes from a
 fresh process SIGKILLed inside a run's second provider request: the

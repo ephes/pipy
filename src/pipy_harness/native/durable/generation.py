@@ -142,6 +142,12 @@ from .generation_context import (
     context_request as context_request,
 )
 from .generation_hooks import before_provider_request
+from .generation_request import (
+    header_callback,
+    keep_withheld,
+    prepare_request,
+    run_input_entry,
+)
 from .generation_run_end import RUN_END_PHASES, hold_run
 from .generation_tasks import (
     GENERATION_NAME,
@@ -885,16 +891,25 @@ class _Generation:
                 tx, current, (initial_seed, seed), source is not None
             )
             historical.extend(earlier)
+            # DE44ze: the run's accepted message, for the request hooks.
+            first = None
+            if self.catalog is not None:
+                cid = current["conversationId"]
+                first = await run_input_entry(tx._tx, cid, current["id"])
             chosen.extend(
                 (seed, history, anchors, cutoff, session_id, view, state, authority)
             )
+            chosen.append(first)
             return None
 
         await runtime.commit(capture)
         if not chosen:
             return
-        seed, history, anchors, cutoff, session_id, view, state, authority = chosen
+        seed, history, anchors, cutoff, session_id, view, state, authority, first = (
+            chosen
+        )
         request, fallback = seed.request, initial_seed.request
+        selected: tuple[Any, ...] = ()
         if registry is not None:
             assert source is not None
             agent_context = await self._agent_context(
@@ -909,7 +924,7 @@ class _Generation:
             )
             if agent_context is None:
                 return
-            history, anchors, cutoff, request = agent_context
+            history, anchors, cutoff, request, view, selected = agent_context
             # An agent without system messages sends no prompt of the seed's.
             fallback = replace(fallback, system_prompt="", system_messages=())
         snapshot = snapshot_provider_request(
@@ -922,6 +937,10 @@ class _Generation:
                 tuple(historical),
             ),
             messages=history,
+        )
+        # DE44ze: the ordinary request hooks decide the request saved here.
+        snapshot, withheld = await prepare_request(
+            runtime, context, selected, snapshot, view, first
         )
         material = await runtime.memo(
             "pi.generation.material." + frame.identity["request"], uuid4().hex
@@ -956,6 +975,7 @@ class _Generation:
 
         async def prepared(tx: TaskTx, current: Tree) -> Tree:
             _current(current, frame)
+            await keep_withheld(tx, frame.identity["request"], withheld)
             await _start_background(tx, background)
             checkpoint = _prepared(frame, request, self.deferred_binding)
             return {"status": "running", "checkpoint": checkpoint}
@@ -994,6 +1014,8 @@ class _Generation:
             tuple[ProviderSystemMessage, ...],
             int,
             ProviderRequest,
+            ContextView,
+            tuple[Any, ...],
         ]
         | None
     ):
@@ -1039,9 +1061,9 @@ class _Generation:
                 view = result[0]
                 continue
             break
-        history, anchors, cutoff, prepared = result
+        history, anchors, cutoff, prepared, view = result
         anchors, request = project_history(prepared.request, anchors)
-        return history, anchors, cutoff, request
+        return history, anchors, cutoff, request, view, prepared.hooks
 
     async def _write_system(
         self,
@@ -1088,10 +1110,10 @@ class _Generation:
         appended = await append_system_entries(tx, fresh, prepared)
         # The appended entries carry this generation's task ID, which the
         # retry chain (and so ``cut``) always admits.
-        history, anchors, cutoff, _ = _history(
+        history, anchors, cutoff, view = _history(
             (*entries, *appended), head, rounds, cut, references
         )
-        result.extend((history, anchors, cutoff, prepared))
+        result.extend((history, anchors, cutoff, prepared, view))
         return None
 
     async def _before_request(
@@ -1440,6 +1462,8 @@ class _Generation:
                 self.identity,
                 snapshot.request.identity,
             ),
+            # DE44ze: the header hooks run per HTTP request, never stored.
+            provider_header_callback=await header_callback(hooks),
         )
         blocked = await self._images_blocked(frame, attempt, runtime, context)
         # The frozen request keeps its images, as Pi stores them; the hooks

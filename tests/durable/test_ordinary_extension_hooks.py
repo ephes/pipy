@@ -4,9 +4,8 @@ Under ``PIPY_DURABLE_DEFAULT=1`` the ordinary routes run an extension's
 ``tool_call`` and ``tool_result`` hooks (as the durable ``beforeTool`` and
 ``afterTool`` hooks of a ``pipy.hooks`` registry extension), its ``input``
 hooks at the prompt boundary and its commands as the ordinary prompt mode
-runs them; a hook for an event no durable route runs (since DE44zc:
-``before_provider_request`` and ``before_provider_headers``) refuses ``extension_hooks``
-by name before any store write. The workspace is ``test_ordinary_extension_catalog``'s
+runs them (every other event binds since DE44z, DE44zc and DE44ze). The
+workspace is ``test_ordinary_extension_catalog``'s
 (a global extension ``greet``, the stdio MCP server ``srv``) with one more
 global extension, ``watch``, that logs every hook and command it runs.
 SQLite evidence comes from fresh processes: a print writer is SIGKILLed
@@ -661,25 +660,26 @@ def test_the_terminal_accepts_an_initial_extension_command():
 @pytest.mark.parametrize(
     "event",
     # ``before_agent_start`` and ``mcp_servers_change`` bind since DE44zc
-    # (test_ordinary_agent_start.py).
+    # (test_ordinary_agent_start.py), these two since DE44ze
+    # (test_ordinary_provider_request_hooks.py).
     ["before_provider_request", "before_provider_headers"],
 )
 @pytest.mark.parametrize("mode", [["-p"], ["--mode", "json"]], ids=["print", "json"])
-def test_an_unbound_event_refuses_by_name_before_any_file(
+def test_a_provider_request_event_binds_also_without_tools(
     root, monkeypatch, event, mode
 ):
+    """The provider-request hooks bind the agent over the built-in prompt
+    sections, so no ordinary route is left where they refuse."""
     monkeypatch.setenv(ENV, "1")
     (root / "PIPY_CONFIG_HOME" / "extensions" / "other.py").write_text(
         f"def activate(api):\n    api.on({event!r}, lambda event, ctx: None)\n",
         encoding="utf-8",
     )
     wire = use_wire(root, monkeypatch, calls=())
-    code, streams = run(monkeypatch, root, *mode, "hello")
-    assert code == 2, streams.stderr
-    assert "extension_hooks is not supported" in streams.stderr
-    assert event in streams.stderr
-    assert streams.stdout == "" and session_files(root) == []
-    assert wire.calls == [] and greeted(root) == []
+    code, streams = run(monkeypatch, root, *mode, "--no-tools", "hello")
+    assert code == 0, streams.stderr
+    assert "extension_hooks" not in streams.stderr
+    assert len(wire.calls) == 1 and requests(root)[0].get("tools", []) == []
 
 
 def test_bound_hooks_without_tools_bind_no_agent(root, monkeypatch):

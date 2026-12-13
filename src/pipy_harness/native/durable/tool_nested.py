@@ -240,6 +240,9 @@ class DurableNestedCalls:
     # The caller cannot rerun (its stored policy is not replay-safe), so its
     # calls are abandoned after a restart (Pi ``abandonOnRestart``, DE25d).
     abandon: bool = False
+    # The tools the answered request's ``before_provider_request`` hooks
+    # withheld: not callable, as the ordinary loop's eligibility (DE44ze).
+    withheld: frozenset[str] = frozenset()
     _sequence: int = 0
     _ended: bool = False
     _lock: threading.Lock = field(default_factory=threading.Lock)
@@ -727,8 +730,18 @@ async def end_nested(
 
 
 def bound(
-    runtime: Any, call_id: str, callable: tuple[ToolInfo, ...], *, abandon: bool
+    runtime: Any,
+    call_id: str,
+    callable: tuple[ToolInfo, ...],
+    *,
+    abandon: bool,
+    withheld: frozenset[str] = frozenset(),
 ) -> DurableNestedCalls:
     return DurableNestedCalls(
-        runtime, runtime._scheduler._loop, call_id, callable, abandon
+        runtime,
+        runtime._scheduler._loop,
+        call_id,
+        tuple(info for info in callable if info.name not in withheld),
+        abandon,
+        withheld,
     )

@@ -222,7 +222,15 @@ class DurableCodemodeTool:
         setup = CodemodeCallSetup(
             commit=api.commit,
             execute=nested.execute,
-            record=discovery_record(api.agent().callable, tuple(options.namespaces)),
+            # Without the tools the answered request withheld (DE44ze).
+            record=discovery_record(
+                tuple(
+                    tool
+                    for tool in api.agent().callable
+                    if tool.name not in getattr(nested, "withheld", frozenset())
+                ),
+                tuple(options.namespaces),
+            ),
             cancel=context.cancel_event,
             limits=options.limits or ScriptLimits(),
             paths=options.paths,
