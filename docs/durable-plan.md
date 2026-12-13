@@ -262,8 +262,10 @@ owner-only.
 DE45e audited P41 and P42 on the released default: every ordinary entry
 point, killed mid-run in a child process without the variable, refuses a
 second writer and resumes exactly once on the next writer; `--no-session`,
-the `0` rollback and the legacy output comparison hold. The fresh-process
-protocol of six DE45c cut points stays open (DE45e-F1).
+the `0` rollback and the legacy output comparison hold. DE45e2 closed
+DE45e-F1: the six DE45c `progress-and-ownership` cut points and P27's
+deferred kills now recover in a fresh writer process and reopen in a fresh
+reader process, each with its exactly-once counts.
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md)
 DE45a2 recorded same-host baselines on the pre-switch build for the budget
 cells without an absolute ceiling (DE27f write tail, DE28f publication,

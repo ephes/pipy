@@ -186,13 +186,12 @@
       "backends": [
         "sqlite"
       ],
-      "coverage": "partial",
-      "open": "Killed on SQLite with recovery and a compared second reopen in the test process; the fresh writer and reader processes of the protocol are open",
-      "slice": "DE45e",
       "tests": [
         "test_de17_generation_sigkill::test_atomic_charge_across_two_process_deaths",
-        "test_deferred_progress::test_sigkill_loses_only_the_unstored_partial"
-      ]
+        "test_deferred_progress::test_sigkill_loses_only_the_unstored_partial",
+        "test_de45e2_progress_cuts::test_fresh_writer_and_reader_after_the_cut"
+      ],
+      "fresh_process": "DE45e2: the cut child as named, recovery in a fresh writer process and the second reopen in a fresh reader process, variable unset"
     },
     {
       "id": "progress-and-ownership",
@@ -200,12 +199,11 @@
       "backends": [
         "sqlite"
       ],
-      "coverage": "partial",
-      "open": "Killed on SQLite with recovery and a compared second reopen in the test process; the fresh writer and reader processes of the protocol are open",
-      "slice": "DE45e",
       "tests": [
-        "test_de17_generation_sigkill::test_atomic_charge_across_two_process_deaths"
-      ]
+        "test_de17_generation_sigkill::test_atomic_charge_across_two_process_deaths",
+        "test_de45e2_progress_cuts::test_fresh_writer_and_reader_after_the_cut"
+      ],
+      "fresh_process": "DE45e2: the cut child as named, recovery in a fresh writer process and the second reopen in a fresh reader process, variable unset"
     },
     {
       "id": "progress-and-ownership",
@@ -213,13 +211,12 @@
       "backends": [
         "sqlite"
       ],
-      "coverage": "partial",
-      "open": "Killed on SQLite with recovery and a compared second reopen in the test process; the fresh writer and reader processes of the protocol are open",
-      "slice": "DE45e",
       "tests": [
         "test_de17_generation_sigkill::test_atomic_charge_across_two_process_deaths",
-        "test_de17_generation::test_clean_close_preserves_original_poll"
-      ]
+        "test_de17_generation::test_clean_close_preserves_original_poll",
+        "test_de45e2_progress_cuts::test_fresh_writer_and_reader_after_the_cut"
+      ],
+      "fresh_process": "DE45e2: the cut child as named, recovery in a fresh writer process and the second reopen in a fresh reader process, variable unset"
     },
     {
       "id": "progress-and-ownership",
@@ -227,12 +224,11 @@
       "backends": [
         "sqlite"
       ],
-      "coverage": "partial",
-      "open": "Killed on SQLite with recovery and a compared second reopen in the test process; the fresh writer and reader processes of the protocol are open",
-      "slice": "DE45e",
       "tests": [
-        "test_owned_abort_cascade::test_atomic_owner_mark_reopens_passively_then_drains_once"
-      ]
+        "test_owned_abort_cascade::test_atomic_owner_mark_reopens_passively_then_drains_once",
+        "test_de45e2_progress_cuts::test_fresh_writer_and_reader_after_the_cut"
+      ],
+      "fresh_process": "DE45e2: the cut child as named, recovery in a fresh writer process and the second reopen in a fresh reader process, variable unset"
     },
     {
       "id": "progress-and-ownership",
@@ -240,13 +236,12 @@
       "backends": [
         "sqlite"
       ],
-      "coverage": "partial",
-      "open": "Killed on SQLite with recovery and a compared second reopen in the test process; the fresh writer and reader processes of the protocol are open",
-      "slice": "DE45e",
       "tests": [
         "test_subagent_tool::test_process_death_inside_the_child",
-        "test_subagent_background::test_a_restart_mid_answer_reports_once"
-      ]
+        "test_subagent_background::test_a_restart_mid_answer_reports_once",
+        "test_de45e2_progress_cuts::test_fresh_writer_and_reader_after_the_cut"
+      ],
+      "fresh_process": "DE45e2: the cut child as named, recovery in a fresh writer process and the second reopen in a fresh reader process, variable unset"
     },
     {
       "id": "progress-and-ownership",
@@ -254,13 +249,12 @@
       "backends": [
         "sqlite"
       ],
-      "coverage": "partial",
-      "open": "Killed on SQLite with recovery and a compared second reopen in the test process; the fresh writer and reader processes of the protocol are open",
-      "slice": "DE45e",
       "tests": [
         "test_fork_context::test_sqlite_writer_death_at_a_fork_with_its_first_input",
-        "test_product_forks::test_sqlite_writer_death_at_a_product_fork"
-      ]
+        "test_product_forks::test_sqlite_writer_death_at_a_product_fork",
+        "test_de45e2_progress_cuts::test_fresh_writer_and_reader_after_the_cut"
+      ],
+      "fresh_process": "DE45e2: the cut child as named, recovery in a fresh writer process and the second reopen in a fresh reader process, variable unset"
     }
   ],
   "wire": {
@@ -918,6 +912,13 @@
             "sqlite",
             "sqlite-reopen"
           ]
+        },
+        {
+          "module": "test_de45e2_progress_cuts",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
         }
       ],
       "checks": [
@@ -948,6 +949,12 @@
             "test_de17_generation::test_clean_close_preserves_original_poll",
             "test_de17_generation::test_abort_cancels_original_deferred_response",
             "test_de17_generation::test_cut_poll_at_restart_limit_cancels_job"
+          ]
+        },
+        {
+          "item": "partial/flush and deferred poll killed in a child, recovered in a fresh writer process (only the stored partial survives, one more request or one poll of the same handle, no cancel; at the restart limit one cancel of the original handle and no poll) and reopened by a fresh reader process (DE45e2)",
+          "tests": [
+            "test_de45e2_progress_cuts::test_fresh_writer_and_reader_after_the_cut"
           ]
         }
       ],
@@ -1035,6 +1042,13 @@
             "sqlite",
             "sqlite-reopen"
           ]
+        },
+        {
+          "module": "test_de45e2_progress_cuts",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
         }
       ],
       "checks": [
@@ -1098,6 +1112,12 @@
             "test_de45c_r5_inner_retries::test_an_abort_during_the_wait_ends_the_attempt",
             "test_de45c_r5_inner_retries::test_an_abort_racing_the_wait_deadline_sends_no_retry",
             "test_de45c_r5_inner_retries::test_the_retried_failures"
+          ]
+        },
+        {
+          "item": "retry deadline killed around the charge COMMIT, recovered in a fresh writer process (the committed deadline kept or a rolled-back charge rescheduled once, one more request) and reopened by a fresh reader process (DE45e2)",
+          "tests": [
+            "test_de45e2_progress_cuts::test_fresh_writer_and_reader_after_the_cut"
           ]
         }
       ],
@@ -2382,6 +2402,13 @@
             "sqlite",
             "sqlite-reopen"
           ]
+        },
+        {
+          "module": "test_de45e2_progress_cuts",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
         }
       ],
       "checks": [
@@ -2423,6 +2450,12 @@
           "item": "windowed fork-aware entries (U30)",
           "tests": [
             "test_fork_context::test_pages_fork_aware_history_through_deep_ancestor_caps_and_same_commit_prefixes"
+          ]
+        },
+        {
+          "item": "writer killed in a fresh-process protocol around a session fork's COMMIT with its first input (the fork and input whole or absent) and around a product fork's COMMIT (the fork whole or absent, the next prompt sends one request), each recovered in a fresh writer process and reopened by a fresh reader process (DE45e2)",
+          "tests": [
+            "test_de45e2_progress_cuts::test_fresh_writer_and_reader_after_the_cut"
           ]
         }
       ],
@@ -2483,6 +2516,13 @@
             "sqlite",
             "sqlite-reopen"
           ]
+        },
+        {
+          "module": "test_de45e2_progress_cuts",
+          "backends": [
+            "sqlite",
+            "sqlite-reopen"
+          ]
         }
       ],
       "checks": [
@@ -2512,6 +2552,12 @@
           "item": "a parent kill while a child tool is active leaves one unsafe effect",
           "tests": [
             "test_subagent_tool::test_process_death_inside_the_child"
+          ]
+        },
+        {
+          "item": "subagent killed in the child's request or tool and in the report, recovered in a fresh writer process (one retried request, a safe tool rerun once, an unsafe one never, one report) and reopened by a fresh reader process (DE45e2)",
+          "tests": [
+            "test_de45e2_progress_cuts::test_fresh_writer_and_reader_after_the_cut"
           ]
         }
       ],

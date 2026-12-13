@@ -821,16 +821,26 @@ timers[0]()
 @pytest.mark.parametrize("cut", ["held", "before", "after"])
 def test_sigkill_loses_only_the_unstored_window(tmp_path, cut):
     path = tmp_path / "store.sqlite"
+    cid = kill_window(path, cut)
+    recover_window_kill(path, cid, cut)
+
+
+def kill_window(path, cut):
+    """Run ``CHILD`` to its SIGKILL; return the conversation ID."""
     child = subprocess.run(
         [sys.executable, "-I", "-c", PRELUDE + CHILD, str(path), cut],
         capture_output=True,
         timeout=60,
-        env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"},
+        env={"HOME": str(path.parent), "PATH": "/usr/bin:/bin"},
         check=False,
     )
     assert child.returncode == -signal.SIGKILL, child.stderr.decode()
     [line] = child.stdout.decode().splitlines()
-    cid = json.loads(line)["cid"]
+    return json.loads(line)["cid"]
+
+
+def recover_window_kill(path, cid, cut):
+    """A reopen holds exactly the stored window (DE45e2 also in a fresh process)."""
     storage = open_sqlite_storage(str(path), mode="open")
     session = Session(storage)
     try:
@@ -838,6 +848,7 @@ def test_sigkill_loses_only_the_unstored_window(tmp_path, cut):
         expected = "stored held " if cut == "after" else "stored "
         assert value == {"text": expected}
         assert session.held_documents == 0
+        return {"text": value["text"]}
     finally:
         session.close(timeout=10)
 

@@ -361,61 +361,84 @@ threading.Event().wait(20)
 """
 
 
-@pytest.mark.parametrize("cut_at", ["held", "stored"])
-def test_sigkill_loses_only_the_unstored_partial(tmp_path, cut_at):
+PARTIAL_ENV = ("HOME", "XDG_STATE_HOME", "PIPY_CONFIG_HOME", "PIPY_AUTH_DIR")
+
+
+def partial_env(root):
+    return {name: str(root / name.lower()) for name in PARTIAL_ENV}
+
+
+def kill_partial(root, cut_at):
+    """Run ``CHILD`` to its SIGKILL; return the conversation and task IDs."""
     import json
-    import os
     import signal
     import subprocess
     import sys
 
     from sqlite_child_support import PRELUDE
 
-    keys = ("HOME", "XDG_STATE_HOME", "PIPY_CONFIG_HOME", "PIPY_AUTH_DIR")
-    env = {name: str(tmp_path / name.lower()) for name in keys}
     child = subprocess.run(
-        [sys.executable, "-I", "-c", PRELUDE + CHILD, str(tmp_path), cut_at],
+        [sys.executable, "-I", "-c", PRELUDE + CHILD, str(root), cut_at],
         capture_output=True,
         timeout=60,
-        env=env,
+        env=partial_env(root),
         check=False,
     )
     assert child.returncode == -signal.SIGKILL, child.stderr.decode()
     cid, _, tid = json.loads(child.stdout.decode().splitlines()[0])["ids"]
-    saved = {name: os.environ.get(name) for name in keys}
+    return cid, tid
+
+
+@pytest.mark.parametrize("cut_at", ["held", "stored"])
+def test_sigkill_loses_only_the_unstored_partial(tmp_path, cut_at):
+    import os
+
+    cid, tid = kill_partial(tmp_path, cut_at)
+    env = partial_env(tmp_path)
+    saved = {name: os.environ.get(name) for name in env}
     os.environ.update(env)
     try:
-        wire, clock = Wire(), Timers()
-        task = definition(tmp_path, wire, retry=GenerationRetry(True, 1, 100))
-        session = Session(
-            open_sqlite_storage(str(tmp_path / "store.sqlite"), mode="open")
-        )
-        try:
-            scheduler = TaskScheduler(
-                session, [task], now=lambda: clock.now, set_timer=clock.set_timer
-            )
-            scheduler.open()
-            done, _ = completion(session, tid)
-            scheduler.resume()
-            timer = clock.armed.get(timeout=5)
-            found = aborted_entries(session, cid)
-            if cut_at == "held":
-                assert found == [] and settlements(session, cid) == {}
-            else:
-                [partial] = found
-                assert partial.content.value == "stored"
-            clock.advance_to(timer.at)
-            timer.late_fire()
-            assert done.wait(10)
-            assert len(wire.calls) == 1
-        finally:
-            session.close(timeout=5)
+        recover_partial_kill(tmp_path, cut_at, cid, tid)
     finally:
         for name, value in saved.items():
             if value is None:
                 os.environ.pop(name, None)
             else:
                 os.environ[name] = value
+
+
+def recover_partial_kill(root, cut_at, cid, tid):
+    """The recovery after ``CHILD``'s kill: only the stored partial survives,
+    the retry resumes at its deadline and the request is sent once more.
+    DE45e2 runs it in a fresh writer process as well."""
+    wire, clock = Wire(), Timers()
+    task = definition(root, wire, retry=GenerationRetry(True, 1, 100))
+    session = Session(open_sqlite_storage(str(root / "store.sqlite"), mode="open"))
+    try:
+        scheduler = TaskScheduler(
+            session, [task], now=lambda: clock.now, set_timer=clock.set_timer
+        )
+        scheduler.open()
+        done, _ = completion(session, tid)
+        scheduler.resume()
+        timer = clock.armed.get(timeout=5)
+        found = aborted_entries(session, cid)
+        if cut_at == "held":
+            assert found == [] and settlements(session, cid) == {}
+        else:
+            [partial] = found
+            assert partial.content.value == "stored"
+        clock.advance_to(timer.at)
+        timer.late_fire()
+        assert done.wait(10)
+        assert len(wire.calls) == 1
+        return {
+            "aborted": [entry.content.value for entry in found],
+            "deadline": timer.at,
+            "wire_calls": len(wire.calls),
+        }
+    finally:
+        session.close(timeout=5)
 
 
 def test_a_failed_progress_commit_does_not_fail_the_attempt(

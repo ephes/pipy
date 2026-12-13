@@ -774,6 +774,11 @@ def test_a_restart_mid_answer_reports_once(tmp_path, monkeypatch, cut):
     the report once."""
     isolated(monkeypatch, tmp_path)
     path = killed(tmp_path, cut)
+    recover_restart_mid_answer(tmp_path, path, cut)
+
+
+def recover_restart_mid_answer(tmp_path, path, cut):
+    """Two reopens, then the recovery; DE45e2 runs it in a fresh process too."""
     first = read_cut(path)
     assert read_cut(path) == first
     state, main_seen, child_seen, child_rows, main_keys, main, child = first
@@ -812,6 +817,7 @@ def test_a_restart_mid_answer_reports_once(tmp_path, monkeypatch, cut):
         (reporter,) = by_kind(session, "app.subagent-reporter")
         assert reporter["state"]["outcome"]["status"] == "completed"
         assert harness.registry()["agents"]["reader"]["reported"] != []
+        return {"wire": list(wire.order), "reports": len(reports)}
     finally:
         harness.close()
 

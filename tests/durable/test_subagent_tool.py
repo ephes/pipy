@@ -517,6 +517,11 @@ def test_process_death_inside_the_child(tmp_path, monkeypatch, cut, replay):
     the child answers once; the parent reports the answer."""
     isolated(monkeypatch, tmp_path)
     path = killed(tmp_path, cut, replay)
+    recover_child_death(tmp_path, path, cut, replay)
+
+
+def recover_child_death(tmp_path, path, cut, replay):
+    """Two reopens, then the recovery; DE45e2 runs it in a fresh process too."""
     first = read_cut(path)
     assert read_cut(path) == first
     task, status, child, entries, rows, child_tools = first
@@ -582,5 +587,6 @@ def test_process_death_inside_the_child(tmp_path, monkeypatch, cut, replay):
         parent_usage = doc(session, USAGE_DOC, conversation)
         assert len(child_usage["settlements"]) == 2
         assert len(parent_usage["settlements"]) == 2
+        return {"wire": list(wire.order), "probe_runs": probe_runs(tmp_path)}
     finally:
         session.close(timeout=10)
