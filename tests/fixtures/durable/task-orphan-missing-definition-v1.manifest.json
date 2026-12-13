@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "5ed99f9bda5ac5a6423db64caeb2744b0cb58f8bace22d78ccc628505d693f8b"
+    "definition_publication": "4d6bf4c9d894fa29e7ff5280819d94740d5a1f4a58a1d22a8623ef83f0caeed0"
   },
   "closure": {
     "CHANGELOG.md": "01996f37e5fd0c58ee3bc1316ccb19740fb5c3f8083476023b1eb75e59e5c88e",
@@ -332,7 +332,7 @@
     "src/pipy_harness/native/durable/generation_context.py": "aa4fd039b8c19cca318fb247ac8bec6f4aaea9f7d1deb4ce78b3793b288a8538",
     "src/pipy_harness/native/durable/generation_hooks.py": "3adb943f9fa8fa031e1ba9eec4753a1de833025b241e0d16b9531d622fe16b7b",
     "src/pipy_harness/native/durable/generation_overflow.py": "4d35924a7b907cdedb7806e66003fa485de71d760522c8ab9f6213d7c2199a25",
-    "src/pipy_harness/native/durable/generation_request.py": "63f3eea544b59cbb93adb662f41abdb69dfae1a68ef26662405d1877eac1f073",
+    "src/pipy_harness/native/durable/generation_request.py": "3157fd59fc629a32ef65cbb8fcda7cec0cd9ae3a7d41b11fb66a992042e878eb",
     "src/pipy_harness/native/durable/generation_run_end.py": "d6c4b43f7da31b6f819c1c263efee386fb1a5bb2cd17adbccbeebdc921167040",
     "src/pipy_harness/native/durable/generation_tasks.py": "2ea20e3d6566a259056ba5182484780194b7bd441674335cb82d6719bed2bb6c",
     "src/pipy_harness/native/durable/generation_transport.py": "06cabf9beb0620a6407ea3c24f7b1ab16b40e87b5d58942a5a29b248a6340c6f",

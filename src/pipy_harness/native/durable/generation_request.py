@@ -287,7 +287,10 @@ async def header_callback(hooks: HookRunner) -> HeaderCallback | None:
 def _names(handlers: object, name: str) -> bool:
     """Whether ``handlers`` (a container ``select_hooks`` accepts) has the
     exact key ``name``: no lookup, so no code of an extension runs."""
-    if type(handlers) not in (dict, MappingProxyType):
+    kind = type(handlers)
+    # Identity, not ``in``: a tuple membership test compares with ``==``,
+    # which a handler type's metaclass may define.
+    if kind is not dict and kind is not MappingProxyType:
         return False
     return any(type(key) is str and key == name for key in cast(Any, handlers))
 

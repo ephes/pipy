@@ -5416,6 +5416,14 @@ unselected extension whose mapping raises on lookup faulted the summary;
 it now scans only the containers `select_hooks` accepts (`dict`,
 `MappingProxyType`) for an exact string key, running no extension code.
 The extended regression test fails on the round-1 repair commit.
+Round 3 (from round 2's recorded baseline): 1 Warning, accepted: the
+container check (`type(handlers) in (dict, MappingProxyType)`) compares
+with `==`, which a handler type's metaclass may define; it now tests
+identity. A Warning in round 3, so no fourth round (the rule asks for one
+only after an accepted Critical); the regression test (a metaclass that
+raises on comparison after registration) fails on the round-2 repair
+commit. Final verdict: no open finding after the repair; reviewer GPT-6.2
+Sol (high), three rounds.
 
 *DE44h blockers after DE44ze:*
 

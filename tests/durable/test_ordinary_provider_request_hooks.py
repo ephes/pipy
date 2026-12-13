@@ -439,8 +439,9 @@ def test_a_provider_receives_the_rewritten_user_prompt_in_every_request(
 def test_a_malformed_unselected_compaction_hook_reads_nothing():
     """The summary request's pre-check filters the phase's registry
     snapshot only: an extension the agent does not select, whose
-    ``pi.compaction`` handlers are no mapping or a mapping that raises on
-    lookup, neither faults it nor makes it resolve the agent."""
+    ``pi.compaction`` handlers are no mapping, a mapping that raises on
+    lookup or of a type whose metaclass raises on comparison, neither
+    faults it nor makes it resolve the agent."""
     import asyncio
     from collections.abc import Mapping
     from types import SimpleNamespace
@@ -461,9 +462,24 @@ def test_a_malformed_unselected_compaction_hook_reads_nothing():
         def __len__(self):
             return 1
 
+    armed = []
+
+    class Meta(type):
+        def __eq__(cls, other):
+            # Only after registration (``Hook`` checks the type itself).
+            if armed:
+                raise AssertionError("compared")
+            return type.__eq__(cls, other)
+
+        __hash__ = type.__hash__
+
+    class Odd(metaclass=Meta):
+        pass
+
     disabled = (
         Extension("off", hooks=(Hook("pi.compaction", None),)),
         Extension("odd", hooks=(Hook("pi.compaction", Raising()),)),
+        Extension("meta", hooks=(Hook("pi.compaction", Odd()),)),
     )
     registry = SimpleNamespace(
         snapshot=lambda: SimpleNamespace(installed=lambda: disabled)
@@ -472,6 +488,7 @@ def test_a_malformed_unselected_compaction_hook_reads_nothing():
         registry=registry,
         settings=lambda: (_ for _ in ()).throw(AssertionError("settings read")),
     )
+    armed.append(True)
     runtime = SimpleNamespace(
         _scheduler=SimpleNamespace(_agent=source),
         _invocation=SimpleNamespace(snapshot=None),
