@@ -2518,12 +2518,13 @@ class DurableProductSession:
         return await self._compaction_result(task_id)
 
     async def _compact_idle(self, instructions: str | None) -> DurableCompaction:
-        if await self.queued():
-            # The summary starts the run of a failed run's kept inputs: it
-            # takes a catalog the route bound again first, as an idle
-            # admission would (DE44zh review round 4; the editor, line mode
-            # and SDK let a change pass while they wait).
-            await self._take_catalog()
+        if self._catalog_pending() and await self.queued():
+            # The summary would start the run of a failed run's kept inputs
+            # with the catalog bound before a ``/mcp`` change (the editor,
+            # line mode and SDK let it pass while they wait): refused before
+            # any write; the next idle admission takes the change and runs
+            # them (DE44zh review rounds 4 and 5).
+            raise DurableProductError("incompatible")
         task_id = await self._admit_compaction(instructions, busy=False)
         return await self._drive_compaction(task_id)
 
@@ -3007,6 +3008,11 @@ class DurableProductSession:
                 # busy (DE44zh review round 2).
                 watch(self._catalog_busy)
         return before_run is not None or next_turn is not None or catalog is not None
+
+    def _catalog_pending(self) -> bool:
+        """Whether the route holds a catalog this session has not taken."""
+        pending = getattr(self._catalog_source, "pending", None)
+        return bool(pending is not None and pending())
 
     def _catalog_busy(self) -> bool:
         """Whether a run or compaction executes, is queued in the scheduler,

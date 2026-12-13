@@ -21,6 +21,7 @@ import io
 import json
 import signal
 import sqlite3
+import threading
 import time
 from contextlib import closing
 from pathlib import Path
@@ -676,34 +677,71 @@ def test_a_compaction_takes_no_catalog(root, monkeypatch):
     assert "MARKER-ZH" not in taken and "mcp__srv__fresh" not in taken
 
 
+@pytest.mark.parametrize("pending", [False, True], ids=["taken", "pending"])
 @pytest.mark.parametrize("kept", [False, True], ids=["empty", "kept"])
-def test_a_compaction_draining_kept_inputs_takes_the_catalog(kept):
+def test_a_compaction_refuses_to_drain_kept_inputs_past_a_change(kept, pending):
     """The editor, line mode and SDK let a server change while a failed
-    run's kept inputs wait (their busy check sees no queue): an idle
-    ``compact``, whose summary starts the run of those inputs, takes the
-    rebound catalog first (review round 4); with nothing queued it takes
-    none (round 3: no start prompt stored for a refused compaction)."""
+    run's kept inputs wait (their busy check sees no queue). An idle
+    ``compact``, whose summary would start the run of those inputs with
+    the catalog bound before, refuses ``incompatible`` before any write
+    while such a change waits (review round 5: taking the catalog before
+    the admission stored a start prompt a refused or no-op compaction left
+    behind and compared the finished run with its successor's catalog);
+    otherwise it compacts and takes no catalog."""
     from pipy_harness.durable_product_api import DurableProductSession
+    from pipy_harness.native.durable.product_values import DurableProductError
 
-    taken: list[str] = []
+    steps: list[str] = []
 
     class Session:
+        def _catalog_pending(self) -> bool:
+            return pending
+
         async def queued(self):
             return ((1, "followUp", "kept"),) if kept else ()
 
         async def _take_catalog(self):
-            taken.append("taken")
+            steps.append("taken")
 
         async def _admit_compaction(self, instructions, *, busy):
-            taken.append("admitted")
+            steps.append("admitted")
             return 7
 
         async def _drive_compaction(self, task_id):
             return task_id
 
-    result = asyncio.run(DurableProductSession._compact_idle(Session(), None))  # type: ignore[arg-type]
-    assert result == 7
-    assert taken == (["taken", "admitted"] if kept else ["admitted"])
+    run = DurableProductSession._compact_idle(Session(), None)  # type: ignore[arg-type]
+    if kept and pending:
+        with pytest.raises(DurableProductError) as refused:
+            asyncio.run(run)
+        assert refused.value.code == "incompatible" and steps == []
+    else:
+        assert asyncio.run(run) == 7 and steps == ["admitted"]
+
+
+def test_a_follower_tells_a_waiting_change():
+    """``pending`` (review round 5) holds from a changing form until the
+    session takes the catalog bound again, without taking it."""
+    from pipy_harness.ordinary_catalog import _Follower
+
+    catalog = SimpleNamespace(
+        _lock=threading.Lock(),
+        _changed=False,
+        _following=False,
+        _bound_at=0,
+        _version=0,
+        host=SimpleNamespace(publications=0),
+    )
+    follower = _Follower(catalog, str)  # type: ignore[arg-type]
+    assert not follower.pending()
+    catalog._changed = True
+    assert follower.pending() and follower.pending()
+    catalog._changed, catalog._version = False, 1
+    assert follower.pending()
+    follower._taken = 1
+    assert not follower.pending()
+    catalog._following, catalog.host.publications = True, 2
+    assert follower.pending()
 
 
 @pytest.mark.parametrize("bound", ["mcp", "no-mcp", "resource"])

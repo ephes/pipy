@@ -5727,7 +5727,8 @@ request offers (names, declarations, system prompt), nothing admitted for
 name, as does a `compact`, and the next run offers `fresh`; a changing
 form while a run is held refuses by name (a follow-up queued then keeps
 the run's catalog) and runs once the run settled; an idle `compact` takes
-no catalog, and with kept inputs takes it first; the editor refuses a
+no catalog, and refuses `incompatible` with kept inputs while a change
+waits; the editor refuses a
 changing form typed during a run (not deferred) where the built-in `/mcp`
 would run; a closed session's busy check is not kept; a replayed request
 ID writes no catalog; `steer` and `follow_up` refuse
@@ -5830,8 +5831,10 @@ sessions (`_mcp` in place of `_MCP`). Worker decisions:
      deferring it, where the idle dispatch would run the built-in
      `/mcp`), and on RPC an input or a `compact` refuses while such a
      form runs (its dialogs wait for the client). An idle compaction
-     takes the catalog only when kept inputs wait (its summary starts
-     their run).
+     takes no catalog; while kept inputs wait and a change waits it
+     refuses `incompatible` before any write (its summary would start
+     their run with the catalog bound before); the next prompt takes the
+     change and runs them.
      The ordinary session changes the servers at once and its next turn,
      also of the running loop, offers the change. A run that was admitted
      but never executed (an SDK `submit` without `resume`) is not counted
@@ -5878,7 +5881,14 @@ then started their run with the old catalog: an idle compaction takes
 it again, only when inputs are queued (so a refused `no_input` stores
 nothing). The editor refused a busy `/mcp` with `--no-mcp` or with a
 resource named `mcp` first; it refuses only where the idle dispatch
-would run the built-in form.
+would run the built-in form. Round 5 (repair delta, last): 2 Criticals,
+accepted. The round-4 take ran before the compaction's admission
+validated it: a refused or no-op compaction left the new start prompt
+stored (a later retry answered `incompatible`), and the preflight
+compared the finished run with the successor's catalog. The take is
+gone; the compaction refuses `incompatible` before any write while kept
+inputs and a change both wait (`_Follower.pending`, read without taking
+it). Regression tests fail on the round-5 commit.
 
 *DE44h blockers after DE44zh:*
 

@@ -545,6 +545,17 @@ class _Follower:
         self._compose = compose
         self._taken = 0
 
+    def pending(self) -> bool:
+        """Whether a change waits that this session has not taken (a
+        ``/mcp`` form changed a server, or the catalog was bound again
+        since it took one; review round 5)."""
+        catalog = self._catalog
+        with catalog._lock:
+            followed = (
+                catalog._following and catalog.host.publications != catalog._bound_at
+            )
+            return catalog._changed or followed or catalog._version != self._taken
+
     def watch(self, busy: Callable[[], bool]) -> None:
         # ``busy`` is a bound method of the product session (held weakly).
         """Let ``busy`` (the product session's) refuse a changing ``/mcp``

@@ -196,7 +196,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   same activated extensions and taken at the next idle admission; a
   changing form refuses by name while a run or compaction is live or
   queued (also typed in the editor during a run), an RPC input or
-  `compact` refuses while such a form runs, and a SIGKILL after the new tool ran recovers without running it
+  `compact` refuses while such a form runs, a `compact` refuses
+  `incompatible` while a failed run's kept inputs and such a change both
+  wait, and a SIGKILL after the new tool ran recovers without running it
   again. Print and JSON still refuse the changing forms
   (`commands`), and a rebinding the open would refuse keeps the bound tools
   with a notice.
