@@ -28,7 +28,6 @@ where the extensions' code ran (after a command, the ``input`` hooks, the
 
 from __future__ import annotations
 
-import asyncio
 import bisect
 import threading
 from collections.abc import Callable, Mapping
@@ -176,13 +175,15 @@ class NextTurnMessages:
 
 
 def durable(held: CustomMessageRecord) -> bool:
-    """Whether a store accepts ``held``'s details exactly (``OwnedJson``:
-    every number a finite binary64 value, no two keys alike in UTF-16)."""
-    from pipy_harness.native.durable.codec import JsonValueError, OwnedJson
+    """Whether a store accepts ``held``'s record as it is (``OwnedJson`` of
+    its entry: plain strings, every number a finite binary64 value, no two
+    keys alike in UTF-16)."""
+    from pipy_harness.native.durable.codec import OwnedJson
+    from pipy_harness.native.durable.custom_messages import custom_message_entry
 
     try:
-        OwnedJson(held.details)
-    except JsonValueError:
+        OwnedJson(custom_message_entry(held))
+    except ValueError:
         return False
     return True
 
@@ -209,7 +210,9 @@ def _settle_all(
         for number, message in taken:
             try:
                 converted = _convert(message)
-            except (Exception, asyncio.CancelledError):  # noqa: BLE001 - an extension's value drops its own message only
+            except (KeyboardInterrupt, SystemExit):
+                raise
+            except BaseException:  # noqa: BLE001 - an extension's value drops its own message only
                 converted = None
             if converted is None:
                 dropped += 1
@@ -262,8 +265,8 @@ def route_queued(
             held.show(converted)
         if unstorable:
             notify(
-                f"{after}: {unstorable} next-turn message(s) dropped (details "
-                "a durable store cannot keep exactly)"
+                f"{after}: {unstorable} next-turn message(s) dropped (a "
+                "durable store cannot keep them exactly)"
             )
     if dropped:
         notify(

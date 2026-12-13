@@ -5370,10 +5370,10 @@ without error after a transition cleared the held list; a compaction never
 cuts at the record; a message with details no store keeps exactly is dropped
 by name; a shown message is sanitized; a drain whose extension code waits
 for another drain does not block it and the messages stay in the order
-sent; a message whose values raise (also `CancelledError`) drops only
-itself; a transition while a message is still being taken neither holds it
-nor keeps the next session's messages back. All nineteen fail on the base
-commit. Worker decisions
+sent; a message whose values raise (also `CancelledError`,
+`GeneratorExit`) drops only itself; a transition while a message is still
+being taken neither holds it nor keeps the next session's messages back.
+All twenty fail on the base commit. Worker decisions
 (DE44zf):
 
 - *The record is an entry whose model is the user message.* Kind
@@ -5407,8 +5407,8 @@ commit. Worker decisions
   outbox under a lock with plain `pop` calls and numbers each message, then
   classifies and converts each one after the lock (that may run extension
   code: a `deliverAs` value's comparison, details' conversion) and settles
-  its number; a message whose values raise (an `Exception` or
-  `asyncio.CancelledError`) drops only itself. A transition forgets the
+  its number; a message whose values raise (anything but
+  `KeyboardInterrupt` and `SystemExit`) drops only itself. A transition forgets the
   numbers still unsettled with the held records (their epoch ends). The held
   records stay in number order and `peek` returns only those before the
   first number still unsettled, so a later message never joins a run ahead
@@ -5418,10 +5418,11 @@ commit. Worker decisions
 - *Stays with its prompt.* `select_cut` never cuts at a
   `pipy.custom-message` record: otherwise a blocking compaction of a run's
   first request could summarize the prompt and keep only its note.
-- *Refused by name.* Details the ordinary payload keeps (after
+- *Refused by name.* A record the ordinary payload keeps (after
   `safe_custom_entry_data`, which turns what JSON cannot write into text)
-  but a store does not (`OwnedJson`: a number with no exact binary64 value
-  such as 2^53 + 1, two keys alike in UTF-16) drop their message when the
+  but a store does not (`OwnedJson` of its entry: a number with no exact
+  binary64 value such as 2^53 + 1, two keys alike in UTF-16, a string
+  subclass the ordinary `send_message` keeps) drops its message when the
   route takes it, with its own notice: placing it would roll back every
   admission (`unavailable`) and keep it waiting.
 - *Crash rule.* Held messages live in memory, as the ordinary queue's
@@ -5492,7 +5493,12 @@ number and the docs' examples follow the ordinary coercion. Round 3:
 ISSUES, 1 Critical, 1 Warning, both accepted with regression tests: an
 extension's `CancelledError` escaped the per-message handler and dropped
 the rest of the batch; a transition left the outgoing session's unsettled
-numbers as the cutoff of the next session's `peek`.
+numbers as the cutoff of the next session's `peek`. Round 4: ISSUES, 2
+Critical, both accepted with regression tests and the simpler rule: every
+exception but `KeyboardInterrupt` and `SystemExit` drops only its message
+(`GeneratorExit` had lost the batch), and the storage check validates the
+whole entry instead of the details (string-subclass content had passed it
+and failed every admission).
 
 *DE44h blockers after DE44zf:*
 

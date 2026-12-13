@@ -3,10 +3,10 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "34fde89287c6d540b4add9a8bce0d747024f19741b69b72cb0d800369b93e37c"
+    "normal_details": "850ecfa277e17c6deb9049be98f5c6724b237dbcf37f8137802e5a1551506036"
   },
   "closure": {
-    "CHANGELOG.md": "7817f15ef7c058e7eadadef806dd182b0470e9b30ee05d90531d49f91a9382ec",
+    "CHANGELOG.md": "fa5eb2179a368d0adebe5df9a969f3afd4ac2172857733d52950111627e483b4",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -888,7 +888,7 @@
     "src/pipy_harness/native/durable/generation_context.py": "aa4fd039b8c19cca318fb247ac8bec6f4aaea9f7d1deb4ce78b3793b288a8538",
     "src/pipy_harness/native/durable/extension_provider.py": "05f5f31fced4d5d6b6bd018965baf3e4cfa5f9e70e02c8a9fb79fb88a25d123b",
     "src/pipy_harness/native/durable/custom_messages.py": "e2e85592a092b5bfbaef1d84cb44fda9584bad13f26c03b5b5560fd53e6a7c49",
-    "src/pipy_harness/ordinary_messages.py": "6a8439e73cfbc2a582bdc8f52ba622abfa64d849a543e4268ae96efac7fecc1e"
+    "src/pipy_harness/ordinary_messages.py": "9e7f5f0748d91f97f09fd29d9100e21ce33f811990f0f08da35b7c876dd7ae48"
   },
   "reference_sources": {
     "packages/ai/src/api/bedrock-converse-stream.ts": "1319582e8075d2a6c03fda68d595689188c8d105db92aa2ff118b0f699d3c9b0",

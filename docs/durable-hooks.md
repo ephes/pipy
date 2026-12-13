@@ -627,14 +627,16 @@ fork, clone) drops what the outgoing session holds, also what its
 it stays with the prompt that placed it, so a prompt is never summarized
 before its own run.
 
-**Refused by name.** A message whose `details`, after the ordinary payload
+**Refused by name.** A message whose record, after the ordinary payload
 coercion (`safe_custom_entry_data`: values JSON cannot write become text), a
 store cannot keep exactly (`OwnedJson`: a number with no exact binary64
-value such as 2^53 + 1, or two keys alike in UTF-16) is dropped when the
-route takes it, with `…: N next-turn message(s) dropped (details a durable
-store cannot keep exactly)`; the ordinary payload keeps it. A message whose
-own values raise (its `deliverAs`, its details) is dropped with the DE44v
-notice, the others taken with it are not. Messages taken by commands
+value such as 2^53 + 1, two keys alike in UTF-16, a string subclass the
+ordinary `send_message` keeps) is dropped when the route takes it, with
+`…: N next-turn message(s) dropped (a durable store cannot keep them
+exactly)`; the ordinary payload keeps it. A message whose own values raise
+(its `deliverAs`, its details; anything but `KeyboardInterrupt` and
+`SystemExit`) is dropped with the DE44v notice, the others taken with it
+are not. Messages taken by commands
 running at once (RPC) are held in the order they were sent, without one
 command waiting for another's extension code: a prompt's admission takes
 only the messages before the first one still being taken. A shown message

@@ -535,18 +535,30 @@ def _note(
     )
 
 
+class _Text(str):
+    """Content the ordinary ``send_message`` coercion keeps as it is."""
+
+    __slots__ = ()
+
+    def __str__(self) -> str:
+        return self
+
+
 def test_a_message_no_store_accepts_is_dropped_by_name_when_taken() -> None:
-    """Details with a number no store keeps exactly are dropped with their
-    message before any admission, which would otherwise fail every time."""
+    """A message whose record no store accepts (a number with no exact
+    binary64 value, content that is no plain string) is dropped before any
+    admission, which would otherwise fail every time."""
     from pipy_harness.ordinary_messages import NextTurnMessages, route_queued
 
-    held, notices = _route(_note("big", {"n": 2**53 + 1}), _note("fine", {"n": 1}))
+    held, notices = _route(
+        _note("big", {"n": 2**53 + 1}), _note(_Text("text")), _note("fine", {"n": 1})
+    )
     assert isinstance(held, NextTurnMessages)
     route_queued(held._runtime, notices.append, "input hooks", held)
     assert [record.content for record in held.peek()] == ["fine"]
     assert notices == [
-        "input hooks: 1 next-turn message(s) dropped (details a durable "
-        "store cannot keep exactly)"
+        "input hooks: 2 next-turn message(s) dropped (a durable store cannot "
+        "keep them exactly)"
     ]
 
 
@@ -611,7 +623,7 @@ def test_concurrent_drains_hold_the_messages_in_the_order_sent(monkeypatch) -> N
     assert [record.content for record in held.peek()] == ["first", "second"]
 
 
-@pytest.mark.parametrize("error", [RuntimeError, asyncio.CancelledError])
+@pytest.mark.parametrize("error", [RuntimeError, asyncio.CancelledError, GeneratorExit])
 def test_a_message_whose_values_raise_drops_only_itself(monkeypatch, error) -> None:
     from pipy_harness.native.extension_types import QueuedCustomMessage
     from pipy_harness.ordinary_messages import NextTurnMessages, route_queued
