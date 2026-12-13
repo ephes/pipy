@@ -7087,7 +7087,9 @@ derivation, `generation*.py` and the compaction are unchanged.
   product's `_compaction_work`, which also covers round 2's rebind, so
   the drive counter is unchanged again), and a stored model nested past
   the recursion limit is a malformed record (`ValueError`, not
-  `RecursionError` on Python 3.11).
+  `RecursionError` on Python 3.11). Round 4 (re-review of that delta):
+  no findings, converged. Verdict: CLEAN (Codex `gpt-6.2-sol` high,
+  round 4).
 
 *DE44h blockers after DE44zL:*
 
