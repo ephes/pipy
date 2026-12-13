@@ -6993,8 +6993,6 @@ line mode, where the ordinary editor and line REPL run them
   3. A `!` line's record, once DE44zl stores one, is not a message in the
      committed projection unless that slice makes it one; `/session`
      counts what the projection lists.
-  4. DE44zk's own line-mode messages (`/model <ref>`, its settings view)
-     are printed as DE44zk prints them, not through this sanitizer.
 - *Tests* (`tests/durable/test_ordinary_builtins.py`, failing before the
   change: every command showed the notice): `/hotkeys` (a
   `keybindings.json` override shown) and `/changelog` print the ordinary
@@ -7035,7 +7033,13 @@ line mode, where the ordinary editor and line REPL run them
   printed `keybindings.json` values unsanitized (now sanitized, also
   `/changelog`); Warning: a migrated store whose staged tree cannot be
   read fell back to the flattened model context (now only the store's
-  own messages; a child keeps its copied rows).
+  own messages; a child keeps its copied rows). Round 3 (against round
+  2's baseline): one Critical, accepted and repaired with a test that
+  fails without it: DE44zk's line-mode lines (`/settings`, a bare
+  `/model`, the `/model <ref>` result) echoed stored scope patterns and
+  references unsanitized; `Configuration._notice` now sanitizes line mode
+  as `emit_diagnostic` (the ordinary `/settings` view prints them
+  unsanitized; only control characters differ).
 
 *DE44h blockers after DE44zm:*
 

@@ -477,6 +477,16 @@ class Configuration:
     # -- the commands ---------------------------------------------------------
 
     def _notice(self, text: str) -> None:
+        """A notice in the editor; in line mode stderr lines sanitized as the
+        ordinary line REPL's ``emit_diagnostic`` (DE44zm review round 3:
+        stored settings and model references never reach the terminal as
+        control sequences)."""
+        if self._session._editor() is None:
+            from pipy_harness.native.session_tree_commands import (
+                sanitize_label_text,
+            )
+
+            text = "\n".join(sanitize_label_text(line) for line in text.splitlines())
         self._session.notice(text)
 
     def _error(self, message: str) -> None:

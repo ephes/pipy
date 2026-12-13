@@ -3,7 +3,7 @@
   "phase": "headless-cli-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "product": "2ac419ab1d3292c87ea8431eccf85ae4bf878465ea0b024402c0be815239f86e"
+    "product": "537236af6f67f7893c5fb5134eb8d3849cdda985354937ae95ebdef774a5ae6a"
   },
   "closure": {
     "CHANGELOG.md": "0e70419fef1ffa01037d8c73fc9d989f1338827fbc754337d44fee74af186af2",
@@ -847,7 +847,7 @@
     "src/pipy_harness/ordinary_messages.py": "d2b8c1ace2f64c31d0a2f10de6ee9dd24e823962f869b85e5a1570ba4d1aee34",
     "src/pipy_harness/native/durable/generation_request.py": "3157fd59fc629a32ef65cbb8fcda7cec0cd9ae3a7d41b11fb66a992042e878eb",
     "src/pipy_harness/ordinary_loadout.py": "2dd3ef77bc2feaa06774754fa64a674c76dcea384814bb9facd3242ece0725cc",
-    "src/pipy_harness/durable_tui_models.py": "57496a9dae9823d4267f5da7b9cfd714d791d4c224cc48efba4c87a2a05e6a4f",
+    "src/pipy_harness/durable_tui_models.py": "bd7189cad3ac10056464cf4b7c7610b88f7d96bcdbc236e885a90d3b50f3dfe4",
     "src/pipy_harness/durable_tui_builtins.py": "50a00d8add2d241b0cea5d96e49cf510ccdd9d803ba0118327f9fb089275e5d4"
   },
   "reference_sources": {

@@ -591,3 +591,24 @@ def test_an_unreadable_staged_tree_counts_only_the_store_s_messages(
     lines = asyncio.run(asyncio.wait_for(shown(), 30))
     start = lines.index("Messages")
     assert lines[start + 1 : start + 4] == ["Total: 2", "User: 1", "Assistant: 1"]
+
+
+# -- review round 3 ------------------------------------------------------------------
+
+
+def test_line_mode_settings_and_model_lines_are_sanitized(
+    tmp_path, workspace, monkeypatch, wire, keyed
+):
+    """DE44zk's line-mode lines (``/settings``, a bare ``/model``, the
+    ``/model <ref>`` result) echo stored scope patterns and references:
+    sanitized as the ordinary ``emit_diagnostic``."""
+    code, _out, err = run_lines(
+        monkeypatch,
+        workspace,
+        "/scoped-models openai/\x1b[31mred\n/settings\n/model\n"
+        "/model openai/\x1b[2Jx\n",
+        *NAMED,
+    )
+    assert code == 0, err
+    assert err.count("pipy native REPL settings:") == 2
+    assert "\x1b" not in err
