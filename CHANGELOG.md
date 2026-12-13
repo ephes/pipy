@@ -8,6 +8,25 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- DE45e audit of P41 and P42 on the released default: the new
+  `tests/durable/test_default_entry_point_audit.py` drives every ordinary
+  entry point (the editor in a PTY, line mode, `-p`, `--mode json`,
+  `--mode rpc`, the SDK) through the DE44 rehearsal driver in child
+  processes without `PIPY_DURABLE_DEFAULT`. Each one killed with a request
+  in flight refuses a second writer (`busy`), resumes exactly once on the
+  next writer (one resend, no second tool effect) and reopens by
+  `--session` without a request; `--no-session` runs on Memory everywhere;
+  `0` creates JSONL trees while stores still open durably; a backup of a
+  closed store restores exactly its history; `-p` and
+  `--mode json` print the same output and send the same requests as the
+  legacy route (the durable route's missing system message events stay a
+  declared difference). Both rows hold; the fresh-process protocol of the
+  six DE45c `progress-and-ownership` cut points stays open (DE45e-F1).
+- `scripts/parity_checks/session_tree_conformance.py` passes again (23 of
+  23): its picker checks deleted sessions the script still held open as
+  writers, which the writer fence refuses, and compared the picker's chosen
+  row with a path. Both failures predate DE44h.
+
 - DE45d audit receipt for P27, P28 and P33–P40:
   `tests/fixtures/durable/de45d-receipt-v1.json` records nine Pi phases
   rerun on the pinned Node 26.13.0, every one passing: completed
