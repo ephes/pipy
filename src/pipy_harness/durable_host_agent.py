@@ -48,6 +48,7 @@ without the optional runtime. Both are reported to ``notify``.
 
 from __future__ import annotations
 
+import functools
 import sys
 import threading
 from collections.abc import Callable, Mapping
@@ -113,6 +114,16 @@ class Presented:
     scripted: frozenset[str] = frozenset()
 
 
+# What :meth:`HostAgent.rebound` binds again (DE44zh).
+_BINDING = (
+    "agent",
+    "history_agent",
+    "hidden",
+    "codemode",
+    "lists_servers",
+    "mcp_labels",
+)
+
 # The ordinary selection (DE44l): given the extension tools by extension
 # and the MCP offer, the names of those the binding keeps, whether the
 # ``tool-search`` extension is installed whatever is deferred (the ordinary
@@ -159,6 +170,14 @@ class HostAgent:
     hidden: frozenset[str] = frozenset()
     # Whether the agent lists the ordinary ``mcp_servers`` section (DE44zc).
     lists_servers: bool = False
+    # DE44zh: the MCP tools the manager publishes now (its ``publish_tools``
+    # keeps this up to date) and what binds the tools again from them and
+    # the activated extensions (:meth:`rebound`).
+    _published: dict[str, ToolPort] = field(default_factory=dict)
+    _bind: Callable[[HostAgent], None] | None = None
+    # How often the manager published its tools (a change a ``/mcp`` form
+    # started may end after the form returned, DE44zh).
+    publications: int = 0
 
     def command_names(self) -> frozenset[str]:
         """The names of the activated extensions' commands and, with MCP on,
@@ -170,6 +189,30 @@ class HostAgent:
         if self._mcp_on:
             names.add("mcp")
         return frozenset(names)
+
+    def rebound(self) -> HostAgent:
+        """The tools bound again within the lifetime (DE44zh): the same
+        selection over the activated extensions (no second activation, the
+        same hooks) and the MCP tools the manager publishes now, after a
+        ``/mcp`` form changed a server. The result owns nothing (never
+        close it); :meth:`take` makes it this host's binding."""
+        assert self._bind is not None
+        fresh = HostAgent(
+            _manager=self._manager,
+            _runtime=self._runtime,
+            _mcp_on=self._mcp_on,
+            _mcp_home=self._mcp_home,
+            hooks=self.hooks,
+            _published=self._published,
+            _bind=self._bind,
+        )
+        self._bind(fresh)
+        return fresh
+
+    def take(self, bound: HostAgent) -> None:
+        """Make ``bound`` (:meth:`rebound`) this host's binding."""
+        for name in _BINDING:
+            setattr(self, name, getattr(bound, name))
 
     def close(self) -> None:
         """Stop the MCP servers and dispose the extensions; once. A route
@@ -254,130 +297,158 @@ def open_host_agent(
     try:
         runtime = _activate(workspace, settings, stream, resources, reserved, preloaded)
         host._runtime = runtime
-        registry: Registry[DurableTool] = Registry()
-        taken: set[str] = set()
-        groups: list[tuple[str, tuple[DurableTool, ...]]] = []
-        hidden: dict[str, ToolPort] = {}
-        flags = _flags(runtime, resources)
-        tools_of = _extension_tools(
-            runtime, settings, stream, flags, hidden, reaching=select is not None
-        )
-        for name, tools in tools_of:
-            fresh = _fresh(tools, taken)
-            if fresh:
-                groups.append((name, fresh))
+        # An unknown extension flag refuses before any server starts, as
+        # the ordinary startup refuses it (review round 1).
+        _flags(runtime, resources)
         host._mcp_on = _mcp_enabled(settings, resources, mcp)
-        manager, ports, exposures = (
-            _mcp(workspace, settings, runtime, mcp_options, stream)
-            if host._mcp_on
-            else (None, {}, {})
-        )
-        host._manager = manager
+        if host._mcp_on:
+            host._manager = _mcp(
+                workspace, settings, runtime, mcp_options, stream, host
+            )
         host._mcp_home = settings.global_path.parent
-        host.mcp_labels = {
-            n: label for n, p in ports.items() if isinstance(label := _label(p), str)
-        }
-        # The ordinary routes bind the resource tools too (DE44y).
-        mcp_tools = _fresh(_mcp_tools(ports, exposures, select is not None), taken)
-        search: bool | None = None
-        kept: frozenset[str] | None = None
-        presented = Presented()
-        # Every activated extension, also one that registers no tool.
-        activated: set[object] = {r.extension for r in runtime.tools}
-        activated |= {
-            getattr(h, "_extension_name", None) for h in runtime.activation_hosts
-        }
-        if select is None:
-            wanted = explicit_wanted(settings, resources, manager, mcp_tools)
-        else:
-            _refuse_reserved(activated, mcp_extension)
-            offer = McpOffer(
-                mcp_tools,
-                frozenset() if manager is None else manager.configured_exposures(),
-                manager is None or manager.auto_enable_codemode,
-                hidden,
-            )
-            kept, search, wanted, shown, presented = select(groups, offer)
-            groups = [(name, _shown(tools, kept, shown)) for name, tools in groups]
-            mcp_tools = _shown(mcp_tools, kept, shown)
-        groups.append((mcp_extension, mcp_tools))
-        listed: tuple[PromptSection, ...] = ()
-        if sections and manager is not None and manager.servers_section():
-            # Listed from the configuration: a server is known before it
-            # connects, so a workspace without one adds no section (and,
-            # without tools, no agent).
-            listed = (_servers_section(manager),)
-            host.lists_servers = True
-        chosen = {} if builtins is None else builtins(kept)
-        unit = None
-        if wanted:
-            unit = codemode_unit(
-                settings,
-                codemode or CodemodeChoice(),
-                {*taken, *chosen, *hidden},
-                {str(name) for name in activated},
-                mcp_tools,
-                stream,
-            )
-            host.codemode = unit is not None
-        host.hidden = presented.hidden | (
-            presented.scripted if unit is not None else frozenset()
+        host._bind = functools.partial(
+            _bind_tools,
+            inputs=(workspace, settings, stream, resources),
+            select=select,
+            builtins=builtins,
+            sections=sections,
+            mcp_extension=mcp_extension,
+            codemode=codemode,
         )
-        groups = [
-            (name, _present(tools, presented, host.hidden)) for name, tools in groups
-        ]
-        mcp_tools = _present(mcp_tools, presented, host.hidden)
-        if chosen or sections:
-            # First, as the ordinary session lists them: with an agent the
-            # model is offered the registry's tools only.
-            from pipy_harness.native.durable.tool_resolution import executable_tool
-
-            registry.install(
-                Extension(
-                    BUILTIN_EXTENSION,
-                    tools=_present(
-                        tuple(
-                            executable_tool(r, callers=_callers(r))
-                            for r in chosen.values()
-                        ),
-                        presented,
-                        host.hidden,
-                    ),
-                    sections=sections,
-                )
-            )
-        installed = _install(
-            registry,
-            groups,
-            taken,
-            search,
-            listed,
-            mcp_extension,
-            unit,
-            lambda tools: _present(tools, presented, host.hidden),
-        )
-        # DE44v: the ordinary routes (``select``) run the extensions' hooks.
-        installed = _bind_hooks(
-            host,
-            select is not None,
-            registry,
-            (workspace, settings, stream, flags),
-            installed,
-            chosen,
-            bool(chosen or sections),
-        )
-        if installed or (host.hidden and (chosen or sections)):
-            # A hidden built-in is callable by tools only, which only the
-            # agent enforces (DE44zb).
-            host.agent = AgentSource(registry)
-        elif chosen or sections:
-            # Only the built-in extension: no agent, unless the store's
-            # history needs one (DE44p).
-            host.history_agent = AgentSource(registry)
+        host._bind(host)
     except BaseException:
         host.close()
         raise
     return host
+
+
+def _bind_tools(
+    host: HostAgent,
+    *,
+    inputs: tuple[
+        Path, SettingsManager, Callable[[str], None], RuntimeResourceOptions | None
+    ],
+    select: Select | None,
+    builtins: Callable[[frozenset[str] | None], Mapping[str, ToolRegistration]] | None,
+    sections: tuple[PromptSection, ...],
+    mcp_extension: str,
+    codemode: CodemodeChoice | None,
+) -> None:
+    """Bind ``host``'s tools (:data:`_BINDING`) from its activated
+    extensions and the MCP tools its manager publishes now: at the open
+    and, on the ordinary routes, again within the lifetime (DE44zh,
+    :meth:`HostAgent.rebound`)."""
+    workspace, settings, stream, resources = inputs
+    runtime, manager = host._runtime, host._manager
+    assert runtime is not None
+    registry: Registry[DurableTool] = Registry()
+    taken: set[str] = set()
+    groups: list[tuple[str, tuple[DurableTool, ...]]] = []
+    hidden: dict[str, ToolPort] = {}
+    flags = _flags(runtime, resources)
+    tools_of = _extension_tools(
+        runtime, settings, stream, flags, hidden, reaching=select is not None
+    )
+    for name, tools in tools_of:
+        fresh = _fresh(tools, taken)
+        if fresh:
+            groups.append((name, fresh))
+    ports, exposures = _published_tools(manager, host._published)
+    host.mcp_labels = {
+        n: label for n, p in ports.items() if isinstance(label := _label(p), str)
+    }
+    # The ordinary routes bind the resource tools too (DE44y).
+    mcp_tools = _fresh(_mcp_tools(ports, exposures, select is not None), taken)
+    search: bool | None = None
+    kept: frozenset[str] | None = None
+    presented = Presented()
+    # Every activated extension, also one that registers no tool.
+    activated: set[object] = {r.extension for r in runtime.tools}
+    activated |= {getattr(h, "_extension_name", None) for h in runtime.activation_hosts}
+    if select is None:
+        wanted = explicit_wanted(settings, resources, manager, mcp_tools)
+    else:
+        _refuse_reserved(activated, mcp_extension)
+        offer = McpOffer(
+            mcp_tools,
+            frozenset() if manager is None else manager.configured_exposures(),
+            manager is None or manager.auto_enable_codemode,
+            hidden,
+        )
+        kept, search, wanted, shown, presented = select(groups, offer)
+        groups = [(name, _shown(tools, kept, shown)) for name, tools in groups]
+        mcp_tools = _shown(mcp_tools, kept, shown)
+    groups.append((mcp_extension, mcp_tools))
+    listed: tuple[PromptSection, ...] = ()
+    if sections and manager is not None and manager.servers_section():
+        # Listed from the configuration: a server is known before it
+        # connects, so a workspace without one adds no section (and,
+        # without tools, no agent).
+        listed = (_servers_section(manager),)
+        host.lists_servers = True
+    chosen = {} if builtins is None else builtins(kept)
+    unit = None
+    if wanted:
+        unit = codemode_unit(
+            settings,
+            codemode or CodemodeChoice(),
+            {*taken, *chosen, *hidden},
+            {str(name) for name in activated},
+            mcp_tools,
+            stream,
+        )
+        host.codemode = unit is not None
+    host.hidden = presented.hidden | (
+        presented.scripted if unit is not None else frozenset()
+    )
+    groups = [(name, _present(tools, presented, host.hidden)) for name, tools in groups]
+    mcp_tools = _present(mcp_tools, presented, host.hidden)
+    if chosen or sections:
+        # First, as the ordinary session lists them: with an agent the
+        # model is offered the registry's tools only.
+        from pipy_harness.native.durable.tool_resolution import executable_tool
+
+        registry.install(
+            Extension(
+                BUILTIN_EXTENSION,
+                tools=_present(
+                    tuple(
+                        executable_tool(r, callers=_callers(r)) for r in chosen.values()
+                    ),
+                    presented,
+                    host.hidden,
+                ),
+                sections=sections,
+            )
+        )
+    installed = _install(
+        registry,
+        groups,
+        taken,
+        search,
+        listed,
+        mcp_extension,
+        unit,
+        lambda tools: _present(tools, presented, host.hidden),
+    )
+    # DE44v: the ordinary routes (``select``) run the extensions' hooks.
+    installed = _bind_hooks(
+        host,
+        select is not None,
+        registry,
+        (workspace, settings, stream, flags),
+        installed,
+        chosen,
+        bool(chosen or sections),
+    )
+    if installed or (host.hidden and (chosen or sections)):
+        # A hidden built-in is callable by tools only, which only the
+        # agent enforces (DE44zb).
+        host.agent = AgentSource(registry)
+    elif chosen or sections:
+        # Only the built-in extension: no agent, unless the store's
+        # history needs one (DE44p).
+        host.history_agent = AgentSource(registry)
 
 
 def _bind_hooks(
@@ -402,10 +473,12 @@ def _bind_hooks(
         return installed
     assert host._runtime is not None
     workspace, settings, stream, flags = inputs
-    host.hooks = OrdinaryHooks(
-        host._runtime,
-        HookContext(str(workspace), stream, dict(flags), settings.project_trusted),
-    )
+    if host.hooks is None:
+        # Bound once per lifetime: a rebinding keeps them (DE44zh).
+        host.hooks = OrdinaryHooks(
+            host._runtime,
+            HookContext(str(workspace), stream, dict(flags), settings.project_trusted),
+        )
     extension = host.hooks.tool_extension()
     if extension is None:
         return installed
@@ -645,7 +718,10 @@ def _mcp(
     runtime: _ExtensionRuntime,
     options: McpOptions | None,
     stream: Callable[[str], None],
-) -> tuple[McpManager | None, Mapping[str, ToolPort], Mapping[str, Mapping[str, Any]]]:
+    host: HostAgent,
+) -> McpManager | None:
+    """The started MCP manager, ``None`` when an extension replaced
+    ``/mcp``; ``host`` follows the tools it publishes."""
     from pipy_harness.native.mcp.config import load_mcp_config
     from pipy_harness.native.mcp.connection import create_default_transport
     from pipy_harness.native.mcp.credentials import (
@@ -661,14 +737,16 @@ def _mcp(
 
     if mcp_command_owner(runtime.commands) is not None:
         # An extension replaced ``/mcp`` and with it the built-in MCP.
-        return None, {}, {}
+        return None
     options = options or McpOptions()
     config_home = settings.global_path.parent
-    published: dict[str, ToolPort] = {}
+
+    published = host._published
 
     def publish(tools: Mapping[str, ToolPort]) -> tuple[str, ...]:
         published.clear()
         published.update(tools)
+        host.publications += 1
         return ()
 
     manager = McpManager(
@@ -691,16 +769,25 @@ def _mcp(
     try:
         manager.start()
         manager.wait_for_startup(timeout=options.startup_wait_seconds)
-        with manager.publications_held():
-            ports = dict(published)
-            entries = {
-                status.entry.name: status.entry.config for status in manager.servers()
-            }
         manager.deliver_notices(lambda _level, text: stream(text))
     except BaseException:
         manager.close()
         raise
-    return manager, ports, entries
+    return manager
+
+
+def _published_tools(
+    manager: McpManager | None, published: Mapping[str, ToolPort]
+) -> tuple[Mapping[str, ToolPort], Mapping[str, Mapping[str, Any]]]:
+    """The tools ``manager`` publishes now, with its servers' entries."""
+    if manager is None:
+        return {}, {}
+    with manager.publications_held():
+        ports = dict(published)
+        entries = {
+            status.entry.name: status.entry.config for status in manager.servers()
+        }
+    return ports, entries
 
 
 def _shown(

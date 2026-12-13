@@ -3,8 +3,9 @@
 Under ``PIPY_DURABLE_DEFAULT=1`` a model of a provider an activated
 extension registers runs on the extension's provider, as the ordinary
 session runs it (``repl_state``: the catalog's ``extension-provider`` row,
-the port the factory builds): print, JSON, the line mode, RPC startup
-(``set_model`` to one refuses) and the SDK, on SQLite, Memory and a
+the port the factory builds): print, JSON, the line mode, RPC (startup
+and, DE44zh, ``set_model``, ``cycle_model`` and ``get_available_models``
+as the ordinary RPC answers them) and the SDK, on SQLite, Memory and a
 reopened store. The
 generation's checkpoint names the provider, the model and the request
 options (no credential material, no extension); every attempt builds the
@@ -397,61 +398,176 @@ def _rpc(root, monkeypatch, *argv):
     return Ordinary(root, "--mode", "rpc", *argv, "--no-mcp")
 
 
-def test_rpc_runs_the_extension_provider_and_refuses_switching_to_it(root, monkeypatch):
-    """RPC started on the extension's model answers through its port.
-    ``set_model`` to a model of the extension's provider answers ``unknown
-    provider/model`` and keeps the model (review round 4: the ordinary
-    session switches only to a selectable row, listed, available and of a
-    tool-capable port, which the durable route does not prove): another
-    listed model, its exact spelling next to a fuzzy neighbour, another
-    case, the startup model's provider in another case, and an empty
-    ``provider`` or ``modelId`` the settings' defaults would fill with a
-    listed extension model (review round 5)."""
+LIMITED = r"""
+from pipy_harness.extensions import ExtensionProvider
+class Port:
+    def __init__(self, ctx):
+        self.name = ctx.provider_name
+        self.model_id = ctx.model_id
+        # ``plain`` answers without tools; ``odd`` has a capability that faults.
+        self._tools = ctx.model_id not in ("plain", "odd")
+    @property
+    def supports_tool_calls(self):
+        if self.model_id == "odd":
+            raise RuntimeError("no capability")
+        return self._tools
+    def complete(self, request, **kwargs):
+        raise AssertionError("never selected")
+def build(ctx):
+    if ctx.model_id == "broken":
+        raise RuntimeError("factory failed")
+    return Port(ctx)
+def activate(api):
+    api.register_provider(ExtensionProvider(
+        name="lim", default_model="ok",
+        models=("ok", "plain", "odd", "broken"), factory=build,
+    ))
+"""
+
+# What ``set_model`` asks for, in order: listed models of both providers,
+# rows the ordinary checks exclude (a port without tools, a capability that
+# faults, a factory that fails), spellings no listed selection has, and an
+# empty provider or model the settings' defaults would fill.
+SWITCHES = (
+    ("ext", "newer"),
+    ("lim", "plain"),
+    ("lim", "odd"),
+    ("lim", "broken"),
+    ("ext", "NEWER"),
+    ("EXT", "newer"),
+    ("", "newer"),
+    ("ext", ""),
+    ("lim", "ok"),
+    ("ext", "ext/new"),
+)
+
+
+def _commands() -> list[dict]:
+    commands: list[dict] = [
+        {"id": "a", "type": "get_available_models"},
+        # A carried level the switches clamp (review round 1); the ordinary
+        # refuses it on the non-reasoning ``ext/m``, the durable route
+        # stores it (DE43c5), so only what follows is compared.
+        {"id": "t", "type": "set_thinking_level", "level": "high"},
+    ]
+    for index, (provider, model) in enumerate(SWITCHES):
+        commands.append(
+            {
+                "id": f"s{index}",
+                "type": "set_model",
+                "provider": provider,
+                "modelId": model,
+            }
+        )
+    commands += [{"id": f"c{index}", "type": "cycle_model"} for index in range(4)]
+    commands.append({"id": "g", "type": "get_state"})
+    return commands
+
+
+def _answers(records: list[dict]) -> dict[str, object]:
+    """Each response by id: its data, or its error."""
+    found: dict[str, object] = {}
+    for record in records:
+        if record.get("type") != "response" or "id" not in record:
+            continue
+        key = record["id"]
+        if key == "g":
+            model = record["data"]["model"]
+            found[key] = (
+                model["provider"],
+                model["id"],
+                record["data"]["thinkingLevel"],
+            )
+        else:
+            found[key] = (
+                record.get("data") if record["success"] else ("error", record["error"])
+            )
+    return found
+
+
+def _ordinary_rpc(root: Path) -> dict[str, object]:
+    """The commands against the ordinary ``--mode rpc`` in a process of its
+    own (the ordinary session activates the extensions)."""
+    import os
+    import subprocess
+    import sys
+
+    env = {k: v for k, v in os.environ.items() if k != ENV}
+    program = (
+        "import sys; from pipy_harness.cli import main; sys.exit(main(sys.argv[1:]))"
+    )
+    argv = ["--mode", "rpc", *SELECT, "--no-mcp", "--no-session"]
+    lines = "".join(json.dumps(c) + "\n" for c in _commands())
+    done = subprocess.run(
+        [sys.executable, "-c", program, *argv, "--cwd", str(root / "work")],
+        input=lines,
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=120,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    return _answers([json.loads(line) for line in done.stdout.splitlines()])
+
+
+@pytest.mark.parametrize("flags", [(), ("--no-session",)], ids=["sqlite", "memory"])
+def test_rpc_switches_to_extension_models_as_the_ordinary_rpc(root, monkeypatch, flags):
+    """``get_available_models``, ``set_model`` and ``cycle_model`` answer as
+    the ordinary RPC answers them (DE44zh): an extension provider's model is
+    listed and selectable when its provider is available, ``resolve_spec``
+    finds its row and its factory builds a tool-capable port; a port without
+    tools, a capability that faults and a factory that fails are left out
+    and ``set_model`` to them answers ``unknown provider/model``, as does a
+    spelling no listed selection has; a listed case variant switches to the
+    row the ordinary construction finds; the carried thinking level is
+    clamped to the new model. The switched model answers the next
+    prompt."""
     from test_ordinary_rpc import ask, ends
 
-    _models(root, models=("m", "newer", "ext/new"))
+    # ``NEWER`` is a case variant the ordinary switch resolves to ``newer``
+    # (review round 1).
+    _models(root, models=("m", "newer", "NEWER", "ext/new"))
+    (root / "PIPY_CONFIG_HOME" / "extensions" / "limited.py").write_text(LIMITED)
     settings = root / "PIPY_CONFIG_HOME" / "settings.json"
     stored = json.loads(settings.read_text()) if settings.exists() else {}
     settings.write_text(
         json.dumps({**stored, "defaultProvider": "ext", "defaultModel": "newer"})
     )
-    rpc = _rpc(root, monkeypatch, *SELECT)
+    expected = _ordinary_rpc(root)
+    listed = expected["a"]
+    assert isinstance(listed, dict)
+    names = [(m["provider"], m["id"]) for m in listed["models"]]
+    assert ("ext", "newer") in names and ("lim", "ok") in names
+    assert not {("lim", "plain"), ("lim", "odd"), ("lim", "broken")} & set(names)
+    rpc = _rpc(root, monkeypatch, *SELECT, *flags)
     try:
-        assert ask(rpc, {"id": "p", "type": "prompt", "message": "please greet"})[
-            "success"
-        ]
+        records = []
+        for command in _commands():
+            records.append(ask(rpc, command))
+        answers = _answers(records)
+        del answers["t"], expected["t"]
+        assert answers == expected
+        assert ask(
+            rpc, {"id": "s", "type": "set_model", "provider": "ext", "modelId": "newer"}
+        )["success"]
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "two"})["success"]
         rpc.until(ends(1))
-        for provider, model in (
-            ("ext", "newer"),
-            ("ext", "ext/new"),
-            ("ext", "NEWER"),
-            ("EXT", "newer"),
-            ("", "newer"),
-            ("ext", ""),
-        ):
-            refused = ask(
-                rpc,
-                {
-                    "id": "r",
-                    "type": "set_model",
-                    "provider": provider,
-                    "modelId": model,
-                },
-            )
-            assert not refused["success"], refused
-            assert refused["error"] == "unknown provider/model"
-        assert ask(rpc, {"id": "q", "type": "prompt", "message": "two"})["success"]
-        rpc.until(ends(1))
-        state = ask(rpc, {"id": "g", "type": "get_state"})["data"]
-        assert (state["model"]["provider"], state["model"]["id"]) == ("ext", "m")
     finally:
         assert rpc.close() == 0
-    assert greeted(root) == [{"x": 1}]
-    assert [(r["model"], r["text"]) for r in answered(root)] == [
-        ("m", "please greet"),
-        ("m", "please greet"),
-        ("m", "two"),
-    ]
+    assert [(r["model"], r["text"]) for r in answered(root)] == [("newer", "two")]
+    if flags:
+        return
+    # The reopened store continues on the switched model (print: a second
+    # RPC lifetime in this process hangs at its first run, on the base too);
+    # the startup model it was created with no longer matches it.
+    code, streams = run(monkeypatch, root, "-p", "-c", *SELECT, "three")
+    assert code == 1 and "incompatible" in streams.stderr
+    select = ("--native-provider", "ext", "--native-model", "newer")
+    code, streams = run(monkeypatch, root, "-p", "-c", *select, "three")
+    assert code == 0, streams.stderr
+    assert [(r["model"], r["text"]) for r in answered(root)][-1] == ("newer", "three")
+    assert len(stores(root)) == 1
 
 
 def test_the_sdk_runs_the_extension_provider(root, monkeypatch):

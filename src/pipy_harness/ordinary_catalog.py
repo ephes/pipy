@@ -67,7 +67,9 @@ from __future__ import annotations
 
 import functools
 import os
-from collections.abc import Callable, Collection, Mapping
+import threading
+import weakref
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -93,6 +95,8 @@ if TYPE_CHECKING:
     from pipy_harness.native.durable.product_values import DurableProviderProfile
     from pipy_harness.native.extension_types import RegisteredProvider
     from pipy_harness.native.extensions.contracts import ExtensionActivationBatch
+    from pipy_harness.native.mcp.manager import McpManager
+    from pipy_harness.native.mcp.manager_flow import McpBackgroundActions
     from pipy_harness.native.mcp.options import McpOptions
     from pipy_harness.native.resource_loading import RuntimeResourceOptions
     from pipy_harness.native.session_builtins import CodemodeOptions
@@ -108,6 +112,36 @@ CODEMODE = "codemode"
 # The MCP tools' extension on the ordinary routes: in the ``pipy.``
 # namespace with ``pipy.builtin``, apart from a workspace extension ``mcp``.
 MCP_EXTENSION = "pipy.mcp"
+
+
+@dataclass(frozen=True)
+class CatalogChange:
+    """A catalog bound again within a route's lifetime (DE44zh): the
+    built-in registrations (``None``: the production tools), the agent,
+    the history agent and the start's system prompt over it."""
+
+    tools: dict[str, ToolRegistration] | None
+    agent: AgentSource | None
+    history_agent: AgentSource | None
+    system_prompt: str
+
+
+@dataclass(frozen=True)
+class McpUiPorts:
+    """What a route's UI gives ``/mcp`` (the ordinary ``_mcp_command``): who
+    chooses a server, the manager view, the browser of a sign-in and who
+    is asked for its redirect URL; ``None``: the route has none."""
+
+    select: Callable[[str, Sequence[str]], str | None] | None = None
+    show_manager: Callable[..., None] | None = None
+    open_url: Callable[[str], object] | None = None
+    ask_input: Callable[..., str | None] | None = None
+
+
+def _stderr_line(message: str) -> None:
+    from pipy_harness.durable_host_agent import _stderr
+
+    _stderr(message)
 
 
 @dataclass
@@ -128,6 +162,30 @@ class OrdinaryCatalog:
     suffix: str = ""
     # The extension providers' rows bound to their factories (DE44zd).
     _bound_providers: list[NativeModelSpec] = field(default_factory=list)
+    # DE44zh: what binds the tools again within the lifetime (the
+    # selection, the selectable built-ins, whether they are the production
+    # tools) and where a binding that refuses is reported.
+    _rebinding: tuple[_Selector, dict[str, ToolRegistration], bool] | None = None
+    _notify: Callable[[str], None] | None = None
+    # Whether a ``/mcp`` form changed a server since the catalog was bound,
+    # and how often it was bound again since the route's start.
+    _changed: bool = False
+    _version: int = 0
+    # Once a ``/mcp`` form changed a server, every later publication of the
+    # manager's tools (a change the manager view left running) binds them
+    # again; the publication the catalog was last bound at.
+    _following: bool = False
+    _bound_at: int = 0
+    _lock: threading.Lock = field(default_factory=threading.Lock)
+    # The manager view's changes it does not wait for, one per lifetime as
+    # the ordinary ``servers.actions`` is one per configuration.
+    _actions: McpBackgroundActions | None = None
+    # Whether each product session following the catalog is busy (a run or
+    # compaction live or executing, review round 2): a changing ``/mcp``
+    # form refuses then.
+    # Weakly (review round 3): a closed session the editor switched away
+    # from is not kept.
+    _busy: list[weakref.WeakMethod[Callable[[], bool]]] = field(default_factory=list)
 
     @property
     def agent(self) -> AgentSource | None:
@@ -234,6 +292,24 @@ class OrdinaryCatalog:
             registered, selection.model_id if row is None else row.model_id
         )
 
+    def switched_model(self, provider: str, model: str) -> NativeModelSpec:
+        """The extension row RPC ``set_model`` switches to (DE44zh), its
+        selection proven listed: the row the ordinary construction finds
+        for ``provider``/``model`` (``resolve_spec``), bound to its factory
+        as :meth:`extension_model` binds one."""
+        from pipy_harness.native.catalog_state import ProviderCatalogState
+
+        runtime = self.host._runtime
+        registered = self._shown_providers().get(provider.lower())
+        if runtime is None or registered is None:
+            raise self.unlisted(provider)
+        row = ProviderCatalogState(
+            env=dict(os.environ),
+            extension_providers=runtime.providers,
+            extension_unregistered_providers=runtime.unregistered_providers,
+        ).find(provider, model)
+        return self._bind(registered, model if row is None else row.model_id)
+
     def _bind(self, registered: RegisteredProvider, model: str) -> NativeModelSpec:
         from pipy_harness.native.durable import extension_provider
 
@@ -311,42 +387,144 @@ class OrdinaryCatalog:
         ):
             hooks.refuse_mid_convo()
 
-    def run_mcp(self, text: str, notify: Callable[[str, str], None]) -> bool:
-        """Run ``text`` (``/mcp`` and its arguments) as the ordinary
-        ``/mcp`` of a session without a UI (DE44za): no manager view, no
-        browser, nothing to choose from (``McpCommand``), notices to
-        ``notify``. Only the forms that change nothing (the status and the
-        usage): ``login``, ``logout`` and ``reconnect`` change a server or
-        its credentials, which a route would do before its store opened
-        (print, JSON) or in a lifetime whose catalog does not take the
-        change (line mode, DE44p). Whether it ran: ``False`` for another
-        text, a changing form or without the built-in MCP (the ordinary
-        session has no ``/mcp`` then)."""
+    def run_mcp(
+        self,
+        text: str,
+        notify: Callable[[str, str], None],
+        *,
+        changes: bool = True,
+        ui: McpUiPorts | None = None,
+        settled: bool = False,
+    ) -> bool:
+        """Run ``text`` (``/mcp`` and its arguments) as the ordinary ``/mcp``
+        (``McpCommand`` over the bound manager, DE44za), notices to
+        ``notify``; ``ui`` is what the route's UI gives it (the editor's
+        manager view, an RPC client's dialogs; none: nothing to choose from
+        and no browser). A form that changes a server (``login``,
+        ``logout``, ``reconnect``, the manager view) runs when ``changes``
+        (DE44zh) and marks the catalog for a rebinding at the next run
+        boundary (:meth:`follower`); else it does not run. Whether it ran:
+        ``False`` for another text or without the built-in MCP (the
+        ordinary session has no ``/mcp`` then)."""
         from pipy_harness.native.mcp.commands import McpCommand
 
-        if not self.runs_mcp(text):
-            return False
+        name, _, args = text.partition(" ")
         manager, home = self.host._manager, self.host._mcp_home
-        assert manager is not None and home is not None
-        McpCommand(
-            manager,
-            config_home=home,
-            notify=notify,
-            select=lambda _title, _options: None,
-            # Only a reconnect or a sign-in asks for it; neither runs here.
-            ensure_discovery=lambda: None,
-        ).run(text.partition(" ")[2])
+        if name != "/mcp" or manager is None or home is None:
+            return False
+        ui = ui or McpUiPorts()
+        changing = mcp_changes_servers(args) or (
+            ui.show_manager is not None and not args.split()
+        )
+        if changing and not changes:
+            return False
+        if changing and not settled and (refused := self._busy_refusal(text)):
+            notify("error", refused)
+            return True
+        try:
+            McpCommand(
+                manager,
+                config_home=home,
+                notify=notify,
+                select=ui.select or (lambda _title, _options: None),
+                # The next run's binding runs the ordinary discovery over
+                # the changed tools (DE44zh).
+                ensure_discovery=lambda: None,
+                open_url=ui.open_url,
+                show_manager=ui.show_manager,
+                ask_input=ui.ask_input,
+                actions=self._background(manager),
+            ).run(args)
+        finally:
+            if changing:
+                with self._lock:
+                    self._changed = self._following = True
         return True
 
-    def runs_mcp(self, text: str) -> bool:
-        """Whether :meth:`run_mcp` runs ``text``."""
+    def _busy_refusal(self, text: str) -> str | None:
+        """The refusal of a form that changes a server while a product
+        session following the catalog is busy (review round 2): the change
+        would reach no run of it, and a run its settlement seeds from the
+        queue would keep the old catalog. ``settled``: the route checked
+        the store instead (RPC, whose dialogs run on a thread)."""
+        for ref in list(self._busy):
+            busy = ref()
+            if busy is None:
+                self._busy.remove(ref)
+            elif busy():
+                return busy_mcp(text)
+        return None
+
+    def _background(self, manager: McpManager) -> McpBackgroundActions:
+        from pipy_harness.native.mcp.manager_flow import McpBackgroundActions
+
+        with self._lock:
+            if self._actions is None:
+                self._actions = McpBackgroundActions(manager)
+            return self._actions
+
+    def runs_mcp(self, text: str, *, changes: bool = True) -> bool:
+        """Whether :meth:`run_mcp` runs ``text`` (without the manager view)."""
         name, _, args = text.partition(" ")
         return (
             name == "/mcp"
             and self.host._manager is not None
             and self.host._mcp_home is not None
-            and not mcp_changes_servers(args)
+            and (changes or not mcp_changes_servers(args))
         )
+
+    def rebind(self) -> None:
+        """Bind the tools again within the lifetime (DE44zh): the ordinary
+        selection over the activated extensions and the MCP tools the
+        manager publishes now, with the refusals of the open. A refusal
+        keeps the bound catalog."""
+        assert self._rebinding is not None
+        select, registrations, production = self._rebinding
+        fresh = self.host.rebound()
+        self.tools, self.declared = _bound(
+            fresh, select, registrations, production, self.suffix
+        )
+        self.host.take(fresh)
+
+    def follower(
+        self, compose: Callable[[], str]
+    ) -> Callable[[], Callable[[], CatalogChange | None]]:
+        """What makes the source a product session asks at each idle run
+        boundary (DE44zh, ``DurableProductSession.configure(catalog=...)``),
+        one per product session the route opens with the tools it bound at
+        its start: ``None`` while the catalog is the one the session took
+        last, else the catalog as bound now, with the system prompt
+        ``compose`` gives over it (the route's start). A ``/mcp`` form that
+        changed a server since binds the tools again first; a binding that
+        refuses is reported to the route's notices and keeps the bound
+        catalog, as an open would refuse it."""
+
+        def source() -> Callable[[], CatalogChange | None]:
+            return _Follower(self, compose)
+
+        return source
+
+    def _refresh(self) -> None:
+        """Under the lock: after a ``/mcp`` form changed a server, the
+        tools bound again (a new version), or the refusal reported."""
+        from pipy_harness.product_durable import DurableOrdinaryUnsupported
+
+        published = self.host.publications
+        if self._rebinding is None or not (
+            self._changed or (self._following and published != self._bound_at)
+        ):
+            return
+        self._changed, self._bound_at = False, published
+        try:
+            self.rebind()
+        except (DurableOrdinaryUnsupported, ValueError) as refused:
+            report = self._notify or _stderr_line
+            report(
+                "the changed MCP servers' tools are not bound, the session "
+                f"keeps its tools: {refused}"
+            )
+            return
+        self._version += 1
 
     def close(self) -> None:
         from pipy_harness.native.durable import extension_provider
@@ -356,6 +534,64 @@ class OrdinaryCatalog:
         finally:
             while self._bound_providers:
                 extension_provider.unbind(self._bound_providers.pop())
+
+
+class _Follower:
+    """One product session's source (:meth:`OrdinaryCatalog.follower`):
+    called, the change since it last took one."""
+
+    def __init__(self, catalog: OrdinaryCatalog, compose: Callable[[], str]) -> None:
+        self._catalog = catalog
+        self._compose = compose
+        self._taken = 0
+
+    def pending(self) -> bool:
+        """Whether a change waits that this session has not taken (a
+        ``/mcp`` form changed a server, or the catalog was bound again
+        since it took one; review round 5)."""
+        catalog = self._catalog
+        with catalog._lock:
+            followed = (
+                catalog._following and catalog.host.publications != catalog._bound_at
+            )
+            return catalog._changed or followed or catalog._version != self._taken
+
+    def watch(self, busy: Callable[[], bool]) -> None:
+        # ``busy`` is a bound method of the product session (held weakly).
+        """Let ``busy`` (the product session's) refuse a changing ``/mcp``
+        form while it holds (review round 2)."""
+        self._catalog._busy.append(weakref.WeakMethod(busy))
+
+    def __call__(self) -> CatalogChange | None:
+        catalog = self._catalog
+        with catalog._lock:
+            catalog._refresh()
+            if catalog._version == self._taken:
+                return None
+            self._taken = catalog._version
+            return CatalogChange(
+                catalog.tools, catalog.agent, catalog.history_agent, self._compose()
+            )
+
+
+# A ``/mcp`` form that changes a server waits for no run: the change takes
+# effect at the next idle boundary, so a run live or queued (its successor
+# would keep the old catalog) refuses it (DE44zh review round 2).
+BUSY_MCP = (
+    "A durable session changes MCP servers only when no run or compaction "
+    "is live or queued; wait for the run to end"
+)
+
+
+def busy_mcp(text: str) -> str:
+    return f"{BUSY_MCP} ({text.strip()})."
+
+
+def changes_mcp(text: str) -> bool:
+    """Whether the editor's ``text`` is a ``/mcp`` form that changes a
+    server: a changing action, or the bare ``/mcp`` (the manager view)."""
+    name, _, args = text.strip().partition(" ")
+    return name == "/mcp" and (not args.split() or mcp_changes_servers(args))
 
 
 def mcp_changes_servers(args: str) -> bool:
@@ -474,56 +710,71 @@ def bind_catalog(
         preloaded=preloaded,
     )
     try:
-        _refuse_hooks(host, suffix)
-        if host.codemode and select.presenting:
-            # The ordinary loadout would merge the built-in ``codemode``'s
-            # presentation, which durable code mode (Pi durable's) does not
-            # make (DE44zb limit).
-            raise _refuse(
-                "reaching_tools",
-                "extension tools that present other tools ("
-                + ", ".join(select.presenting)
-                + ") cannot run beside durable code mode yet; exclude them "
-                "or codemode with --exclude-tools",
-                suffix,
-            )
-        unreachable = _unscripted(host, select.scripted)
-        if unreachable:
-            raise _refuse(
-                "codemode",
-                'under codemode.mode "only" durable scripts cannot call '
-                + ", ".join(unreachable)
-                + ", which would be unreachable; exclude them with "
-                '--exclude-tools or set codemode.mode to "on"',
-                suffix,
-            )
-        tools = select.builtins(None)
-        # The ordinary system prompt lists the tools requests declare: not
-        # those the loadout hides (DE44zb).
-        ports: dict[str, ToolPort] = {
-            n: r.port for n, r in tools.items() if n not in host.hidden
-        }
-        if host.agent is not None:
-            for _, tool in host.agent.registry.snapshot().tools():
-                if (
-                    _direct(tool)
-                    and tool.name in select.declared
-                    and tool.name not in host.hidden
-                ):
-                    ports.setdefault(tool.name, _port(tool))
-        if host.codemode:
-            # Listed in the ordinary system prompt as the ordinary session
-            # lists its built-in ``codemode`` (snippet and guidelines).
-            from pipy_harness.native.tools.codemode import CodemodeTool
-
-            ports.setdefault(CODEMODE, CodemodeTool())
-        full = builtins is None and all(
-            tools.get(n) is r for n, r in registrations.items()
-        )
-        return OrdinaryCatalog(None if full else tools, host, ports, suffix=suffix)
+        tools, ports = _bound(host, select, registrations, builtins is None, suffix)
+        catalog = OrdinaryCatalog(tools, host, ports, suffix=suffix)
+        catalog._rebinding = (select, registrations, builtins is None)
+        catalog._bound_at = host.publications
+        catalog._notify = notify
+        return catalog
     except BaseException:
         host.close()
         raise
+
+
+def _bound(
+    host: HostAgent,
+    select: _Selector,
+    registrations: dict[str, ToolRegistration],
+    production: bool,
+    suffix: str,
+) -> tuple[dict[str, ToolRegistration] | None, dict[str, ToolPort]]:
+    """The refusals of ``host``'s binding and the catalog's built-in
+    registrations (``None``: all production tools) and prompt ports."""
+    _refuse_hooks(host, suffix)
+    if host.codemode and select.presenting:
+        # The ordinary loadout would merge the built-in ``codemode``'s
+        # presentation, which durable code mode (Pi durable's) does not
+        # make (DE44zb limit).
+        raise _refuse(
+            "reaching_tools",
+            "extension tools that present other tools ("
+            + ", ".join(select.presenting)
+            + ") cannot run beside durable code mode yet; exclude them "
+            "or codemode with --exclude-tools",
+            suffix,
+        )
+    unreachable = _unscripted(host, select.scripted)
+    if unreachable:
+        raise _refuse(
+            "codemode",
+            'under codemode.mode "only" durable scripts cannot call '
+            + ", ".join(unreachable)
+            + ", which would be unreachable; exclude them with "
+            '--exclude-tools or set codemode.mode to "on"',
+            suffix,
+        )
+    tools = select.builtins(None)
+    # The ordinary system prompt lists the tools requests declare: not
+    # those the loadout hides (DE44zb).
+    ports: dict[str, ToolPort] = {
+        n: r.port for n, r in tools.items() if n not in host.hidden
+    }
+    if host.agent is not None:
+        for _, tool in host.agent.registry.snapshot().tools():
+            if (
+                _direct(tool)
+                and tool.name in select.declared
+                and tool.name not in host.hidden
+            ):
+                ports.setdefault(tool.name, _port(tool))
+    if host.codemode:
+        # Listed in the ordinary system prompt as the ordinary session
+        # lists its built-in ``codemode`` (snippet and guidelines).
+        from pipy_harness.native.tools.codemode import CodemodeTool
+
+        ports.setdefault(CODEMODE, CodemodeTool())
+    full = production and all(tools.get(n) is r for n, r in registrations.items())
+    return (None if full else tools), ports
 
 
 class _Selector:

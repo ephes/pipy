@@ -361,7 +361,21 @@ def _serve(
     server.observe = catalog.observe()
     server.events = None if start.hooks is None else start.hooks.events
     server.refuse_model = catalog.refuse_agent_start
+    server.mcp = _mcp(catalog)
     return server.run()
+
+
+def _mcp(catalog: OrdinaryCatalog) -> Callable[[str, Any], bool]:
+    """The route's ``/mcp`` (DE44zh, ``DurableRpcServer.mcp``)."""
+
+    def mcp(text: str, ports: Any) -> bool:
+        if ports is None:
+            return catalog.runs_mcp(text)
+        notify, ui = ports
+        # The server checked the store first (``DurableRpcServer._mcp_command``).
+        return catalog.run_mcp(text, notify, ui=ui, settled=True)
+
+    return mcp
 
 
 class OrdinaryRpcServer(DurableRpcServer):
@@ -407,6 +421,12 @@ class OrdinaryRpcServer(DurableRpcServer):
             self._call(lambda: self._name_if_idle(product, name))
             self._respond(cid, ctype, None)
             return
+        if ctype == "get_available_models" and isinstance(self._models, CatalogModels):
+            # DE44zh: the ordinary list, an extension provider's selectable
+            # models included.
+            models = self._models
+            self._respond(cid, ctype, self._call(lambda: self._available(models)))
+            return
         if ctype == "new_session" and "parentSession" in command:
             self._respond_error(cid, ctype, "parentSession is not supported")
             return
@@ -416,6 +436,17 @@ class OrdinaryRpcServer(DurableRpcServer):
         if self._threads_busy():
             raise DurableProductError("busy")
         self._call(lambda: self._move(ctype, cid, command))
+
+    async def _available(self, models: CatalogModels) -> dict[str, Any]:
+        from .durable_rpc_settings import model
+
+        product = self._product
+        assert product is not None
+        current = await product.configuration()
+        found = await asyncio.to_thread(
+            models.models, (current.provider, current.model)
+        )
+        return {"models": [model(*pm) for pm in found]}
 
     def _tree_command(self, ctype: str, cid: Any, command: dict[str, Any]) -> None:
         """Pi's ``get_tree`` and ``get_entries`` over the listed records

@@ -487,6 +487,15 @@ of extension steers and follow-ups with the ordinary session is not
 proven (DE44zg limit 4). An unpaired
 surrogate no longer stops the RPC output.
 [Extension inputs](durable-hooks.md#extension-inputs-de44zg)
+DE44zh: `/mcp` and its changing forms run in the editor (the manager
+view), RPC (the `extension_ui_request` dialogs), the SDK and line mode; a
+changed server's tools are bound again within the lifetime and taken at
+the next idle admission (a changing form refuses while a run is live or
+queued). RPC `get_available_models`, `cycle_model` and
+`set_model` list and switch to an extension provider's models the ordinary
+RPC lists. A tool with `prepare_loadout` beside `tool_search` with tools to
+load, beside durable code mode or as an SDK caller's own still refuses.
+[`/mcp`](durable-hooks.md#mcp-de44za)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

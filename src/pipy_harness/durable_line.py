@@ -204,7 +204,11 @@ class DurableLineSession(DurableTerminalSession):
     next line when the turn ended), Ctrl+C aborts."""
 
     _LIVE_ROUNDS = False
-    _MCP = True
+
+    def _mcp_ui(self) -> None:
+        """The ordinary line mode's ``/mcp`` has no UI: no manager view,
+        nothing to choose from, no browser (DE44za, DE44zh)."""
+        return None
 
     def __init__(
         self,

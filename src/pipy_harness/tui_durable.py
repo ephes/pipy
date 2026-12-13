@@ -113,9 +113,7 @@ def run_if_durable(
     # DE44u: the startup check (stdin and stdout are terminals) decides, as
     # in the ordinary start, whether the trust question and the
     # ``project_trust`` hooks' dialogs (drawn on stdout) are offered.
-    binding, catalog = _binding(
-        args, selection, workspace, initial, stdin_is_tty(), editor=editor
-    )
+    binding, catalog = _binding(args, selection, workspace, initial, stdin_is_tty())
     try:
         if editor:
             return durable_tui.run_terminal(binding, initial=initial, failure=FAILURE)
@@ -408,8 +406,6 @@ def _binding(
     workspace: Path,
     initial: str | None,
     interactive_tty: bool,
-    *,
-    editor: bool = True,
 ) -> tuple[durable_tui.TerminalBinding, OrdinaryCatalog]:
     from pipy_harness.durable_product_api import (
         ToolCatalogNotBound,
@@ -455,11 +451,9 @@ def _binding(
 
             def command(text: str) -> str | None:
                 found = None if hooks is None else hooks.command(text)
-                # DE44za: the line mode runs ``/mcp``'s status and usage
-                # (the editor's ``/mcp`` is the manager view).
-                if found is None and not editor:
-                    if catalog.runs_mcp(text):
-                        return "mcp"
+                # DE44za, DE44zh: the line mode and the editor run ``/mcp``.
+                if found is None and catalog.runs_mcp(text):
+                    return "mcp"
                 return found
 
             _refuse_initial(initial, resource, command)
@@ -536,6 +530,7 @@ def _binding(
         hooks=start.hooks,
         renderers=catalog.tool_renderers(),
         mcp=catalog.run_mcp,
+        mcp_runs=catalog.runs_mcp,
     ), catalog
 
 

@@ -422,8 +422,10 @@ the built-in MCP (`extension_hooks`, [DE44zc](durable-hooks.md#before_agent_star
 `before_provider_request` and `before_provider_headers` run since
 [DE44ze](durable-hooks.md#provider-request-and-header-hooks-de44ze)), a profile of a built-in
 row whose provider an activated extension registers, or of a model that
-provider does not list (`extension_providers`, DE44za) or
-a text naming `/mcp` (`commands`). A profile of the extension's row
+provider does not list (`extension_providers`, DE44za). A text naming
+`/mcp` runs the ordinary `/mcp` and its changing forms, its notices to the
+`diagnostic_sink`, nothing admitted; a changed server's tools are taken
+at the next run (DE44zh, [`/mcp`](durable-hooks.md#mcp-de44za)). A profile of the extension's row
 (`DurableProviderProfile(NativeModelSpec(provider, model, model,
 "extension-provider"), auth_path=..., env=...)`, no key, client or
 `models.json` auth) runs on the extension's provider (DE44zd,

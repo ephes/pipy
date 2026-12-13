@@ -443,9 +443,9 @@ def test_the_terminal_keeps_the_title_of_an_excluded_mcp_tool(root, monkeypatch)
 
 def test_the_line_mode_shows_the_ordinary_mcp_status(root, monkeypatch):
     """``/mcp`` in line mode shows the ordinary status notice (the ordinary
-    line mode's, with the same server); a form that changes a server still
-    refuses ``commands`` (its tools would change in the running lifetime);
-    nothing is sent or stored."""
+    line mode's, with the same server); ``/mcp reconnect srv`` reconnects
+    it with the ordinary notice (DE44zh; its tools are taken at the next
+    run boundary); nothing is sent."""
     _no_editor(monkeypatch)
     from pipy_harness import cli
 
@@ -459,10 +459,12 @@ def test_the_line_mode_shows_the_ordinary_mcp_status(root, monkeypatch):
 
     # The ordinary line mode (the ordinary loop, no provider call: only a
     # command is typed).
-    code, ordinary = lines("/mcp\n")
+    code, ordinary = lines("/mcp\n/mcp reconnect srv\n")
     assert code == 0, ordinary
     expected = _status_lines(ordinary)
     assert expected and "connected" in expected[0], ordinary
+    reconnected = [line for line in ordinary.splitlines() if "Reconnected" in line]
+    assert reconnected, ordinary
     monkeypatch.setenv(ENV, "1")
     wire = use_wire(root, monkeypatch, calls=())
     code, shown = lines("/mcp\n/mcp reconnect srv\n")
@@ -470,10 +472,13 @@ def test_the_line_mode_shows_the_ordinary_mcp_status(root, monkeypatch):
     # The ordinary line mode echoes the typed command line first; the
     # durable one starts the notice on the input prompt's line (DE44w).
     assert [line.strip() for line in _status_lines(shown)] == expected
-    # The reconnect is refused with the terminal's notice for a command it
-    # does not run, after the status.
+    # The reconnect runs as the ordinary one, after the status.
     status = shown.index("srv: connected")
-    assert shown.index("are not available in the durable TUI yet") > status
+    assert shown.index("Reconnected") > status
+    assert [line.strip() for line in shown.splitlines() if "Reconnected" in line] == [
+        line.strip() for line in reconnected
+    ]
+    assert "are not available in the durable TUI yet" not in shown
     # The positional prompt is a typed line: the status, as the ordinary
     # line mode shows it.
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
@@ -484,31 +489,4 @@ def test_the_line_mode_shows_the_ordinary_mcp_status(root, monkeypatch):
     )
     assert code == 0, err.getvalue()
     assert [line.strip() for line in _status_lines(err.getvalue())] == expected
-    assert wire.calls == []
-
-
-def test_rpc_still_refuses_mcp(root, monkeypatch):
-    """RPC's ordinary ``/mcp`` notices are ``extension_ui_request`` records,
-    which the durable RPC does not write (its notices go to stderr): still
-    ``commands``."""
-    from test_ordinary_rpc import Ordinary, ask
-    from test_ordinary_rpc import use_wire as use_rpc_wire
-    from tool_support import CountedWire
-
-    from pipy_harness import headless_durable
-
-    monkeypatch.setenv(ENV, "1")
-    monkeypatch.setenv("PIPY_NATIVE_SESSIONS_ROOT", str(root / "XDG_STATE_HOME"))
-    monkeypatch.setattr(
-        headless_durable, "headless_profile", headless_durable.headless_profile
-    )
-    wire = CountedWire(root, ())
-    use_rpc_wire(wire, root)
-    argv = ("--mode", "rpc", "--native-provider", "openai", "--native-model", "gpt")
-    rpc = Ordinary(root, *argv)
-    try:
-        response = ask(rpc, {"id": "m", "type": "prompt", "message": "/mcp"})
-        assert not response["success"] and "commands" in response["error"]
-    finally:
-        assert rpc.close() == 0
     assert wire.calls == []
