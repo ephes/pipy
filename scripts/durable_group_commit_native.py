@@ -165,12 +165,19 @@ def wrap_storage(raw: Any, delay_s: float, probe: Probe) -> Any:
     return raw
 
 
-def stored_record(storage: Any, entry_id: int) -> tuple[int, str, int]:
-    """An entry as Storage holds it: id, the whole record and its commit seq."""
+def stored_record(storage: Any, entry_id: int) -> Any:
+    """An entry as Storage holds it: the record and its commit seq
+    (``EntryLookup``, compared by the native record equality)."""
     found = storage.entry(entry_id)
     if found is None:
         raise AssertionError(f"entry {entry_id} not stored")
-    return entry_id, json.dumps(found.entry.to_tree(), sort_keys=True), found.commit_seq
+    return found
+
+
+def unwrap_storage(raw: Any) -> None:
+    """Drop the delays: correctness readbacks are not part of the workload."""
+    for name in ("commit", *READS):
+        vars(raw).pop(name, None)
 
 
 def instrument_line(probe: Probe) -> None:  # noqa: C901
@@ -449,7 +456,8 @@ def run(  # noqa: C901
             probe.measuring = False
             # Correctness first.
             tool_results = answers = 0
-            observed: dict[int, list[tuple[int, str, int]]] = {}
+            observed: dict[int, list[Any]] = {}
+            unwrap_storage(raw)
             for cid in cids:
                 items = sorted(
                     session.commit(
@@ -460,7 +468,8 @@ def run(  # noqa: C901
                     key=lambda e: e.id,
                 )
                 kinds = [e.to_tree()["kind"] for e in items]
-                observed[cid] = [stored_record(raw, e.id) for e in items]
+                if backend == "sqlite":
+                    observed[cid] = [stored_record(raw, e.id) for e in items]
                 tool_results += kinds.count("pi.tool-result")
                 if kinds and kinds[-1] == "pi.assistant":
                     answers += 1
@@ -539,12 +548,17 @@ def run(  # noqa: C901
                     stored = reopened.scan_entries(
                         EntryQuery({"conversationId": cid}), 100
                     ).items
-                    again = sorted(stored_record(reopened, e.id) for e in stored)
+                    again = [
+                        stored_record(reopened, e.id)
+                        for e in sorted(stored, key=lambda e: e.id)
+                    ]
                     # The full records and their exact seqs survive reopen.
                     if again != entries:
                         raise AssertionError("reopened entries differ")
                     task_id = out[cid][0]
-                    if any(seq > durable_at_end[task_id] for _, _, seq in again):
+                    if any(
+                        found.commit_seq > durable_at_end[task_id] for found in again
+                    ):
                         raise AssertionError("an entry stored after its run ended")
                 result["reopened_entries"] = sum(len(v) for v in observed.values())
             finally:

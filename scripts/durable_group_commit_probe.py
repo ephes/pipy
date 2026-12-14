@@ -139,8 +139,7 @@ def snapshot(pi_source: Path, out: Path) -> dict[str, Any]:
         "git",
         "-C",
         str(pi_source),
-        "-c",
-        "core.useReplaceObjects=false",
+        "--no-replace-objects",
         "-c",
         "core.attributesFile=/dev/null",
     ]
@@ -240,8 +239,7 @@ def pin_listing(pi_source: Path) -> dict[str, str]:
             "git",
             "-C",
             str(pi_source),
-            "-c",
-            "core.useReplaceObjects=false",
+            "--no-replace-objects",
             "ls-tree",
             "-r",
             "-z",
@@ -333,10 +331,16 @@ def histogram(sizes: list[int]) -> dict[str, int]:
 
 
 def run_child(
-    engine: str, cell: str, snapshots: Path, timeout: float
+    engine: str,
+    cell: str,
+    snapshots: Path,
+    timeout: float,
+    load: float | None = None,
 ) -> dict[str, Any]:
+    """One child run; ``load`` is the 1-minute load already read right before it."""
     argv, cwd = command(engine, cell, snapshots)
-    load = base.host_load()["load_1m"]
+    if load is None:
+        load = base.host_load()["load_1m"]
     started = time.perf_counter()
     with tempfile.TemporaryFile() as errors:
         child = subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=errors)
@@ -395,8 +399,11 @@ def measure(
     if before["load_1m"] > START_LOAD:
         return None
     runs = []
+    # The first child starts on the gate's own reading.
+    start: float | None = before["load_1m"]
     for engine in order(0):
-        runs.append({"k": 0, **run_child(engine, cell, snapshots, timeout)})
+        runs.append({"k": 0, **run_child(engine, cell, snapshots, timeout, start)})
+        start = None
     for k in range(1, MEASURED + 1):
         for engine in order(k):
             runs.append({"k": k, **run_child(engine, cell, snapshots, timeout)})
