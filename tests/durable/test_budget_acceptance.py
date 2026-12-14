@@ -122,16 +122,23 @@ def test_a_de03d1_timing_ceiling_under_load_is_retry_quiet_not_failed() -> None:
     timing = {
         "exit": 1,
         "verify_error": "Practical timing ceiling exceeded",
-        "modes": {"clean": mode},
+        "modes": {"clean": mode, "unclean": mode},
     }
     cell = "de03d1/sqlite"
     assert drv.sample_status(sample(cell, timing, 3.0))[0] == "retry-quiet"
     assert drv.sample_status(sample(cell, timing, 0.5))[0] == "failed"
     readback = {**timing, "verify_error": "Wrong process exit"}
-    readback["modes"] = {"clean": {**mode, "read_s": 0.01}}
+    readback["modes"] = {"clean": {**mode, "read_s": 0.01}, "unclean": mode}
     assert drv.sample_status(sample(cell, readback, 3.0))[0] == "failed"
+    # Both modes must be recorded.
+    clean = {**mode, "read_s": 0.01}
+    clean_only = {"exit": 0, "verify_error": "", "modes": {"clean": clean}}
+    assert drv.sample_status(sample(cell, clean_only, 0.5))[0] == "failed"
     # A recorded integrity failure is a count failure even beside a slow read.
-    malformed = {**timing, "modes": {"clean": {**mode, "integrity": [["bad"]]}}}
+    malformed = {
+        **timing,
+        "modes": {"clean": {**mode, "integrity": [["bad"]]}, "unclean": mode},
+    }
     assert drv.sample_status(sample(cell, malformed, 3.0))[0] == "failed"
 
 
@@ -243,9 +250,14 @@ def test_a_relative_set_never_mixes_builds_or_uses_a_stale_baseline() -> None:
     assert entry["status"] == "pending-quiet"
     assert entry["baseline_status"] == "stale-digest"
     # Samples that name no build never count.
-    unnamed = [{**s, "build": None} for s in new]
-    entry = drv._relative_entry(cell, BASE, unnamed)
-    assert entry["status"] == "pending-quiet" and entry["quiet"] == 0
+    for nameless in (None, "", {"commit": None, "src_tree": None}, {}):
+        unnamed = [{**s, "build": nameless} for s in new]
+        entry = drv._relative_entry(cell, BASE, unnamed)
+        assert entry["status"] == "pending-quiet" and entry["quiet"] == 0
+    # A candidate of the current digest is never superseded.
+    hidden = [*old, {**new[-1], "superseded": "newest build"}]
+    with pytest.raises(ValueError, match="current digest is superseded"):
+        drv._relative_entry(cell, BASE, hidden)
 
 
 def test_a_relative_cell_without_a_baseline_stays_pending_quiet() -> None:
@@ -363,6 +375,13 @@ def test_the_history_workload_checks_every_watcher_got_the_publication(
         "1 MiB: views watchers without the publication",
         "1 MiB: watchers ended before stop",
     ]
+    # The recorded mounts must be the supported count.
+    more = copy.deepcopy(m)
+    more["history"]["1"]["watchers"] = 3
+    failed = [
+        c["name"] for c in drv.evaluate_de28f_history(more, limits) if not c["ok"]
+    ]
+    assert failed == ["1 MiB: watchers mounted per kind"]
     # A kind missing from the sample counts as no delivery.
     absent = copy.deepcopy(m)
     del absent["history"]["1"]["deliveries"]["documents"]

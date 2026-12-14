@@ -1498,8 +1498,13 @@ Decisions taken in DE45g:
    SQLite integrity check is a count check of its own. A cell whose
    workload or checks change gets a new revision in its digest; samples
    of the earlier digest stay in the file, marked `superseded` with a
-   reason, and a sample of the current digest can never be superseded.
-   A relative candidate sample that names no build never counts.
+   reason. A sample of the current digest can never be superseded, in
+   the count and ceiling samples and in the relative candidate samples
+   alike (DE45a2's own baseline file keeps its rules). A relative
+   candidate sample counts only when it names its build (a non-empty
+   commit, or a mapping of non-empty strings). DE03d1 needs both its
+   clean and unclean results, and DE28f's recorded mounts must be the
+   supported 16 of each kind.
 3. **Builds.** A sample records the `src` tree it ran and the main commit
    the driver was written on (`103581bb`), never a worker commit. The
    samples of this slice ran on the unchanged `src` of `103581bb`.

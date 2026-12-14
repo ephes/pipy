@@ -449,6 +449,15 @@ def evaluate_de03d1(m: dict[str, Any], limits: dict[str, Any]) -> list[dict[str,
             0,
         )
     ]
+    checks.append(
+        _check(
+            "clean and unclean results both recorded",
+            "count",
+            int(sorted(m["modes"]) == ["clean", "unclean"]),
+            "==",
+            1,
+        )
+    )
     for mode, v in m["modes"].items():
         checks += [
             _check(
@@ -1784,6 +1793,15 @@ def evaluate_de28f_history(
                 0,
             )
         )
+        checks.append(
+            _check(
+                f"{key} MiB: watchers mounted per kind",
+                "count",
+                run["watchers"],
+                "==",
+                DE28F_SUPPORTED_WATCHERS,
+            )
+        )
         for kind in ("completed", "documents", "views"):
             checks.append(
                 _check(
@@ -2695,6 +2713,35 @@ def _check_cell_entry(cell_id: str, samples: list[dict[str, Any]]) -> dict[str, 
     return entry
 
 
+def _build_id(build: Any) -> str | None:
+    """A build that names what ran: a non-empty commit string (DE45a2's
+    ``--build``) or a mapping of non-empty strings; anything else is none."""
+    if isinstance(build, str):
+        return build if build.strip() == build and build else None
+    if (
+        isinstance(build, dict)
+        and build
+        and all(isinstance(v, str) and v.strip() for v in build.values())
+    ):
+        return base.canonical(build)
+    return None
+
+
+def _candidates(
+    cell_id: str, digest: str, candidates: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The cell's current candidate samples (DE45a2's checks). As for the
+    count cells, only an earlier digest can be superseded, so marking a
+    sample cannot restore an older build's verdict."""
+    own = [s for s in candidates if s["cell"] == cell_id]
+    for s in own:
+        if "superseded" in s and s["workload_digest"] == digest:
+            raise ValueError(
+                f"{cell_id}: a candidate of the current digest is superseded"
+            )
+    return base._current(cell_id, own)
+
+
 def _relative_entry(
     cell: dict[str, Any], baselines: dict[str, Any], candidates: list[dict[str, Any]]
 ) -> dict[str, Any]:
@@ -2717,13 +2764,13 @@ def _relative_entry(
         "baseline_host": (baselines.get("machine") or {}).get("host"),
     }
     host = entry["baseline_host"]
-    mine = base._current(cell["id"], [s for s in candidates if s["cell"] == cell["id"]])
+    mine = _candidates(cell["id"], entry["workload_digest"], candidates)
     same = [s for s in mine if s["machine"].get("host") == host]
     # One candidate build decides: the build of the newest same-host sample
     # that names one; a sample without a build never counts.
-    named = [s for s in same if s.get("build")]
+    named = [s for s in same if _build_id(s.get("build")) is not None]
     build = named[-1]["build"] if named else None
-    of_build = [s for s in named if base.canonical(s["build"]) == base.canonical(build)]
+    of_build = [s for s in named if _build_id(s["build"]) == _build_id(build)]
     quiet = [
         s for s in of_build if s["exit"] == 0 and not s["noisy"] and not s["overlap"]
     ]

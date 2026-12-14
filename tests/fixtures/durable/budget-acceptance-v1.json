@@ -79,6 +79,14 @@
       {
        "kind": "count",
        "limit": 1,
+       "name": "clean and unclean results both recorded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
        "name": "clean SQLite integrity check is ok",
        "ok": true,
        "op": "==",
@@ -3883,6 +3891,14 @@
       },
       {
        "kind": "count",
+       "limit": 16,
+       "name": "1 MiB: watchers mounted per kind",
+       "ok": true,
+       "op": "==",
+       "value": 16
+      },
+      {
+       "kind": "count",
        "limit": 0,
        "name": "1 MiB: completed watchers without the publication",
        "ok": true,
@@ -3920,6 +3936,14 @@
        "ok": true,
        "op": "==",
        "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 16,
+       "name": "16 MiB: watchers mounted per kind",
+       "ok": true,
+       "op": "==",
+       "value": 16
       },
       {
        "kind": "count",
@@ -4071,6 +4095,14 @@
       },
       {
        "kind": "count",
+       "limit": 16,
+       "name": "1 MiB: watchers mounted per kind",
+       "ok": true,
+       "op": "==",
+       "value": 16
+      },
+      {
+       "kind": "count",
        "limit": 0,
        "name": "1 MiB: completed watchers without the publication",
        "ok": true,
@@ -4108,6 +4140,14 @@
        "ok": true,
        "op": "==",
        "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 16,
+       "name": "16 MiB: watchers mounted per kind",
+       "ok": true,
+       "op": "==",
+       "value": 16
       },
       {
        "kind": "count",
