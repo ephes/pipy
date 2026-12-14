@@ -1769,6 +1769,10 @@ Decisions (the follow-up DE31g decision 30 left open):
     capture), and a cycle through an owned conversation counted that
     conversation; all fixed with regression tests (decision 2), and the
     cycle tests run the commit in a daemon thread, so a hang fails them.
+11. **Review round 5.** A cycle through a background owner still counted
+    the conversation below it: the idle walk now checks for a cycle above
+    a background task before it stops there (regression test). The round
+    left only this Warning, so the review ended here.
 
 Results on studio (samples in
 `tests/fixtures/durable/budget-acceptance-v1.samples.jsonl`; the DE45g

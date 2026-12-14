@@ -581,14 +581,21 @@ def test_stored_ownership_cycles_count_nowhere_and_never_hang(
 
 
 @KINDS
+@pytest.mark.parametrize("background", [False, True])
 def test_a_cycle_through_an_owned_conversation_counts_nowhere(
-    kind: str, tmp_path: Path, rigs: list[Rig]
+    kind: str, background: bool, tmp_path: Path, rigs: list[Rig]
 ) -> None:
     rig, _ = make(rigs, kind, tmp_path)
     root = rig.conversation(0)
 
     def tree(tx: Any) -> dict[str, int]:
-        a = tx.create_task(WORK, {"name": "a"}, ownership=CONV, conversation_id=root)
+        a = tx.create_task(
+            WORK,
+            {"name": "a"},
+            ownership=CONV,
+            conversation_id=root,
+            background=background,
+        )
         c = tx.create_conversation(owned(a)).id
         b = tx.create_task(WORK, {"name": "b"}, ownership=CONV, conversation_id=c)
         return {"a": a, "c": c, "b": b}
@@ -601,7 +608,8 @@ def test_a_cycle_through_an_owned_conversation_counts_nowhere(
         rig,
         lambda: rig.commit(lambda tx: tx.set_task(moved(tx.task(ids["a"]), ids["b"]))),
     )
-    assert within(rigs, rig, rig.sizes) == {"live": 2, "busy": 0, "rooted": 0}
+    live = 1 if background else 2  # a background task counts nowhere itself
+    assert within(rigs, rig, rig.sizes) == {"live": live, "busy": 0, "rooted": 0}
 
 
 @KINDS

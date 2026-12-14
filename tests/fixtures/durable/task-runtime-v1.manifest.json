@@ -618,7 +618,7 @@
     "src/pipy_harness/native/durable/coding_tools/read_image.py": "b27e3d1996796c7e22d81555f8400571d3d32856260a198793647384b2a9936b",
     "src/pipy_harness/native/durable/conversation_children.py": "b822700192cd0f21a390808307af954cea78b9684e6c9ca612e6d9a638200d7e",
     "src/pipy_harness/native/durable/write_admission.py": "fc6ccd52ecf2d125fa7071cff06cea6fb15af23dda21f343298ddd12dd030bf1",
-    "src/pipy_harness/native/durable/idle_scopes.py": "1e338d9306fb268a3d0a253510bf42a45aeba1508c6b49cd1841f357f19ed508",
+    "src/pipy_harness/native/durable/idle_scopes.py": "932904af2fbc59657a5c9d3fade1216d5bea41fb8dee7aea1992ab9752416d55",
     "src/pipy_harness/native/durable/tool_conversations.py": "88df723c0eff35e5cdeb75206e9c882b5bc12e1d6616487654b6c21def193083",
     "src/pipy_harness/native/durable/conversation_host.py": "31c958dfc79f7c22fc3c2893461361a2131f30344e94f3d700aa61cac8b34142",
     "src/pipy_harness/native/durable/subagent_tool.py": "b19fb142e665eac9698fe610207f090f66e79a379480ae51b466f7bd80b16f17",

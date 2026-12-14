@@ -201,8 +201,14 @@ class IdleScopes:
                 base = known
                 break
             edge = edges.get(owner)
-            if edge is None or edge.background:
-                break  # work below a background task is outside every scope
+            if edge is None:
+                break
+            if edge.background:
+                # Work below a background task is outside every scope, unless
+                # the background task is itself in a cycle.
+                if _cyclic(owner, edges, conversations, seen):
+                    return _CYCLE
+                break
             seen.add(owner)
             owner, cid = edge.owner, edge.conversation
         return (*found, *base[0]), base[1]
@@ -213,6 +219,30 @@ class IdleScopes:
             "busy": len(self._busy),
             "rooted": self._rooted,
         }
+
+
+def _cyclic(
+    owner: int,
+    edges: Mapping[int, _Task],
+    conversations: Mapping[int, _Conversation],
+    seen: set[int],
+) -> bool:
+    """Whether walking up from ``owner`` revisits a task of ``seen`` or of
+    its own walk (a stored ownership cycle)."""
+    walked = set(seen)
+    node: int | None = owner
+    while node is not None:
+        if node in walked:
+            return True
+        walked.add(node)
+        edge = edges.get(node)
+        if edge is None:
+            return False
+        node = edge.owner
+        if node is None:
+            conversation = conversations.get(edge.conversation)
+            node = None if conversation is None else conversation.owner
+    return False
 
 
 def index_sizes(scheduler: TaskScheduler) -> dict[str, int]:
