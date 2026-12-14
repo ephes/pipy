@@ -1495,8 +1495,11 @@ Decisions taken in DE45g:
    practical timing or write ceiling has not verified readback yet: that
    exit is a time failure (`retry-quiet` under load, failed on a quiet
    host), every other nonzero exit a count failure, and the recorded
-   SQLite integrity check is a count check of its own. A cell whose
-   workload or checks change gets a new revision in its digest; samples
+   SQLite integrity check is a count check of its own. The aggregate
+   recomputes every check from the recorded raw values, so a stricter
+   check applies to the samples already in the file; a cell whose
+   workload (what a sample runs or records) changes gets a new revision
+   in its digest instead, and samples
    of the earlier digest stay in the file, marked `superseded` with a
    reason. A sample of the current digest can never be superseded, in
    the count and ceiling samples and in the relative candidate samples

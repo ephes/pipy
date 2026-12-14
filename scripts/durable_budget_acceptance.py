@@ -1797,7 +1797,7 @@ def evaluate_de28f_history(
             _check(
                 f"{key} MiB: watchers mounted per kind",
                 "count",
-                run["watchers"],
+                run.get("watchers", 0),
                 "==",
                 DE28F_SUPPORTED_WATCHERS,
             )
@@ -2717,13 +2717,13 @@ def _build_id(build: Any) -> str | None:
     """A build that names what ran: a non-empty commit string (DE45a2's
     ``--build``) or a mapping of non-empty strings; anything else is none."""
     if isinstance(build, str):
-        return build if build.strip() == build and build else None
+        return "commit:" + build if build.strip() == build and build else None
     if (
         isinstance(build, dict)
         and build
         and all(isinstance(v, str) and v.strip() for v in build.values())
     ):
-        return base.canonical(build)
+        return "mapping:" + base.canonical(build)
     return None
 
 

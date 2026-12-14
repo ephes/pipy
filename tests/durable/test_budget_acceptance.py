@@ -254,6 +254,12 @@ def test_a_relative_set_never_mixes_builds_or_uses_a_stale_baseline() -> None:
         unnamed = [{**s, "build": nameless} for s in new]
         entry = drv._relative_entry(cell, BASE, unnamed)
         assert entry["status"] == "pending-quiet" and entry["quiet"] == 0
+    # A commit string never shares an identity with a mapping.
+    mapping = [relative_sample(cell["id"], 1.1, 110, build="c9") for _ in range(3)]
+    text = base.canonical({"commit": "c9"})
+    as_text = [{**s, "build": text} for s in mapping[:2]]
+    entry = drv._relative_entry(cell, BASE, mapping + as_text)
+    assert entry["status"] == "pending-quiet" and entry["quiet"] == 2
     # A candidate of the current digest is never superseded.
     hidden = [*old, {**new[-1], "superseded": "newest build"}]
     with pytest.raises(ValueError, match="current digest is superseded"):
@@ -378,6 +384,11 @@ def test_the_history_workload_checks_every_watcher_got_the_publication(
     # The recorded mounts must be the supported count.
     more = copy.deepcopy(m)
     more["history"]["1"]["watchers"] = 3
+    failed = [
+        c["name"] for c in drv.evaluate_de28f_history(more, limits) if not c["ok"]
+    ]
+    assert failed == ["1 MiB: watchers mounted per kind"]
+    del more["history"]["1"]["watchers"]
     failed = [
         c["name"] for c in drv.evaluate_de28f_history(more, limits) if not c["ok"]
     ]
