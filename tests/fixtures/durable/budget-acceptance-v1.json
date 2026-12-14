@@ -38,6 +38,16 @@
     "progress-linearity/sqlite": "failed"
    },
    "title": "An answer over 262,144 characters faults the generation"
+  },
+  "DE45g-F4": {
+   "cells": [
+    "progress-linearity/sqlite"
+   ],
+   "detail": "On SQLite the producer CPU of a 200-chunk generation is about 2.9 times that of 100 chunks (Memory: 1.9), steady over five runs from an empty store each, while its stored bytes stay linear. The ratio is a time check measured under load, so a quiet run must confirm it before a repair slice takes it.",
+   "statuses": {
+    "progress-linearity/sqlite": "failed"
+   },
+   "title": "SQLite generation partials cost superlinear CPU"
   }
  },
  "pending": [
@@ -72,7 +82,7 @@
        "name": "clean seed_s",
        "ok": true,
        "op": "<=",
-       "value": 0.17670983402058482
+       "value": 0.16623241710476577
       },
       {
        "kind": "time",
@@ -80,7 +90,7 @@
        "name": "clean read_s",
        "ok": true,
        "op": "<=",
-       "value": 0.020435291109606624
+       "value": 0.02232141583226621
       },
       {
        "kind": "time",
@@ -88,7 +98,7 @@
        "name": "clean open_s",
        "ok": true,
        "op": "<=",
-       "value": 0.000921082915738225
+       "value": 0.000926624983549118
       },
       {
        "kind": "count",
@@ -112,7 +122,7 @@
        "name": "clean max write sample s",
        "ok": true,
        "op": "<=",
-       "value": 0.010459040990099311
+       "value": 0.00891495798714459
       },
       {
        "kind": "time",
@@ -120,7 +130,7 @@
        "name": "unclean seed_s",
        "ok": true,
        "op": "<=",
-       "value": 0.15841708285734057
+       "value": 0.16297454107552767
       },
       {
        "kind": "time",
@@ -128,7 +138,7 @@
        "name": "unclean read_s",
        "ok": true,
        "op": "<=",
-       "value": 0.02203579107299447
+       "value": 0.022567917127162218
       },
       {
        "kind": "time",
@@ -136,7 +146,7 @@
        "name": "unclean open_s",
        "ok": true,
        "op": "<=",
-       "value": 0.008744250051677227
+       "value": 0.010817250004038215
       },
       {
        "kind": "count",
@@ -155,7 +165,7 @@
        "value": 1260752
       }
      ],
-     "cpu_s": 2.08623,
+     "cpu_s": 2.148939,
      "heavy_slot": {
       "pool": null,
       "slot": null
@@ -181,8 +191,8 @@
       "write_sample_s": 15
      },
      "load_1m": [
-      5.99,
-      5.99
+      4.64,
+      4.64
      ],
      "loaded": true,
      "machine": {
@@ -197,7 +207,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 46071808,
+     "peak_rss_bytes": 47644672,
      "raw": {
       "exit": 0,
       "modes": {
@@ -208,26 +218,26 @@
           "ok"
          ]
         ],
-        "open_s": 0.000921082915738225,
-        "read_s": 0.020435291109606624,
+        "open_s": 0.000926624983549118,
+        "read_s": 0.02232141583226621,
         "seed_counts": {
          "document": 300,
          "entry": 1000,
          "task": 300
         },
-        "seed_s": 0.17670983402058482,
+        "seed_s": 0.16623241710476577,
         "wal_after_close_bytes": 0,
         "wal_bytes": 1796352,
         "write_samples_s": [
-         0.005473958095535636,
-         0.0056447081733495,
-         0.005755792139098048,
-         0.010459040990099311,
-         0.009841457940638065,
-         0.00918837497010827,
-         0.005888540996238589,
-         0.004822874907404184,
-         0.00535737513564527
+         0.00499375001527369,
+         0.004338250029832125,
+         0.004499291069805622,
+         0.00891495798714459,
+         0.00882149999961257,
+         0.008325790986418724,
+         0.00511595793068409,
+         0.005457417108118534,
+         0.004684166982769966
         ]
        },
        "unclean": {
@@ -237,19 +247,20 @@
           "ok"
          ]
         ],
-        "open_s": 0.008744250051677227,
-        "read_s": 0.02203579107299447,
+        "open_s": 0.010817250004038215,
+        "read_s": 0.022567917127162218,
         "seed_counts": {
          "document": 300,
          "entry": 1000,
          "task": 300
         },
-        "seed_s": 0.15841708285734057,
+        "seed_s": 0.16297454107552767,
         "wal_after_close_bytes": 0,
         "wal_bytes": 1260752,
         "write_samples_s": []
        }
-      }
+      },
+      "verify_error": ""
      },
      "sample_index": 0,
      "samples": 1,
@@ -260,7 +271,7 @@
       "tasks": 300
      },
      "status": "passed",
-     "wall_s": 2.39352,
+     "wall_s": 2.411567,
      "warm": "cold",
      "workload_digest": "sha256:afa766a9e0c1735394daed15288049b987ae244ed277881332a764b3400c8e40"
     }
@@ -651,7 +662,7 @@
        "value": 3
       }
      ],
-     "cpu_s": 0.225937,
+     "cpu_s": 0.233247,
      "heavy_slot": {
       "pool": null,
       "slot": null
@@ -668,8 +679,8 @@
       "zero_retention_kept": 0
      },
      "load_1m": [
-      5.99,
-      5.99
+      4.64,
+      4.64
      ],
      "loaded": true,
      "machine": {
@@ -684,7 +695,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 61587456,
+     "peak_rss_bytes": 62734336,
      "raw": {
       "kept_after_idle": {
        "retention-0": 0,
@@ -711,7 +722,7 @@
       ]
      },
      "status": "passed",
-     "wall_s": 0.242463,
+     "wall_s": 0.239429,
      "warm": "warm",
      "workload_digest": "sha256:d54e10af04d954786d28917cee4d439c05a0085b7f5ed96046f36dfd414ca32b"
     },
@@ -1092,7 +1103,7 @@
        "value": 3
       }
      ],
-     "cpu_s": 0.282441,
+     "cpu_s": 0.299901,
      "heavy_slot": {
       "pool": null,
       "slot": null
@@ -1109,8 +1120,8 @@
       "zero_retention_kept": 0
      },
      "load_1m": [
-      5.97,
-      5.97
+      4.64,
+      4.64
      ],
      "loaded": true,
      "machine": {
@@ -1125,7 +1136,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 64389120,
+     "peak_rss_bytes": 65765376,
      "raw": {
       "kept_after_idle": {
        "retention-0": 0,
@@ -1152,7 +1163,7 @@
       ]
      },
      "status": "passed",
-     "wall_s": 0.455139,
+     "wall_s": 0.466011,
      "warm": "warm",
      "workload_digest": "sha256:694e3958c76eefe834f24f744bb3e1338da46a93b4456281f34fbd221e1f0ed3"
     },
@@ -1170,6 +1181,7 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
+     "candidate_build": null,
      "candidate_samples": 0,
      "id": "de27f-write-tail/memory/0",
      "kind": "relative",
@@ -1177,7 +1189,8 @@
       "p95_s": 6.250003934837878e-05,
       "peak_rss_bytes": 48087040.0
      },
-     "needs": "5 quiet candidate samples on atlas",
+     "needs": "5 quiet candidate samples of one build on atlas",
+     "other_build": 0,
      "other_host": 0,
      "quiet": 0,
      "size": {
@@ -1200,6 +1213,7 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
+     "candidate_build": null,
      "candidate_samples": 0,
      "id": "de27f-write-tail/memory/16",
      "kind": "relative",
@@ -1207,7 +1221,8 @@
       "p95_s": 7.171882316470146e-05,
       "peak_rss_bytes": 48107520.0
      },
-     "needs": "5 quiet candidate samples on atlas",
+     "needs": "5 quiet candidate samples of one build on atlas",
+     "other_build": 0,
      "other_host": 0,
      "quiet": 0,
      "size": {
@@ -1230,6 +1245,7 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
+     "candidate_build": null,
      "candidate_samples": 0,
      "id": "de27f-write-tail/memory/128",
      "kind": "relative",
@@ -1237,7 +1253,8 @@
       "p95_s": 6.223868695087731e-05,
       "peak_rss_bytes": 49070080.0
      },
-     "needs": "5 quiet candidate samples on atlas",
+     "needs": "5 quiet candidate samples of one build on atlas",
+     "other_build": 0,
      "other_host": 0,
      "quiet": 0,
      "size": {
@@ -1260,6 +1277,7 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
+     "candidate_build": null,
      "candidate_samples": 0,
      "id": "de27f-write-tail/memory/1024",
      "kind": "relative",
@@ -1267,7 +1285,8 @@
       "p95_s": 6.479123840108514e-05,
       "peak_rss_bytes": 56381440.0
      },
-     "needs": "5 quiet candidate samples on atlas",
+     "needs": "5 quiet candidate samples of one build on atlas",
+     "other_build": 0,
      "other_host": 0,
      "quiet": 0,
      "size": {
@@ -1290,6 +1309,7 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
+     "candidate_build": null,
      "candidate_samples": 0,
      "id": "de27f-write-tail/sqlite/0",
      "kind": "relative",
@@ -1297,7 +1317,8 @@
       "p95_s": 0.005285573715809733,
       "peak_rss_bytes": 52367360.0
      },
-     "needs": "5 quiet candidate samples on atlas",
+     "needs": "5 quiet candidate samples of one build on atlas",
+     "other_build": 0,
      "other_host": 0,
      "quiet": 0,
      "size": {
@@ -1320,6 +1341,7 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
+     "candidate_build": null,
      "candidate_samples": 0,
      "id": "de27f-write-tail/sqlite/16",
      "kind": "relative",
@@ -1327,7 +1349,8 @@
       "p95_s": 0.007666927558602765,
       "peak_rss_bytes": 52305920.0
      },
-     "needs": "5 quiet candidate samples on atlas",
+     "needs": "5 quiet candidate samples of one build on atlas",
+     "other_build": 0,
      "other_host": 0,
      "quiet": 0,
      "size": {
@@ -1350,6 +1373,7 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
+     "candidate_build": null,
      "candidate_samples": 0,
      "id": "de27f-write-tail/sqlite/128",
      "kind": "relative",
@@ -1357,7 +1381,8 @@
       "p95_s": 0.01018593757180497,
       "peak_rss_bytes": 53043200.0
      },
-     "needs": "5 quiet candidate samples on atlas",
+     "needs": "5 quiet candidate samples of one build on atlas",
+     "other_build": 0,
      "other_host": 0,
      "quiet": 0,
      "size": {
@@ -1380,6 +1405,7 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
+     "candidate_build": null,
      "candidate_samples": 0,
      "id": "de27f-write-tail/sqlite/512",
      "kind": "relative",
@@ -1387,7 +1413,8 @@
       "p95_s": 0.018985000060638413,
       "peak_rss_bytes": 55398400.0
      },
-     "needs": "5 quiet candidate samples on atlas",
+     "needs": "5 quiet candidate samples of one build on atlas",
+     "other_build": 0,
      "other_host": 0,
      "quiet": 0,
      "size": {
@@ -1432,6 +1459,22 @@
       },
       {
        "kind": "count",
+       "limit": 0,
+       "name": "1 conversations: attributed reads minus the storage read total",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 conversations: classified reads minus the storage read total",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
        "limit": 1,
        "name": "1 conversations: completed runs",
        "ok": true,
@@ -1456,6 +1499,22 @@
       },
       {
        "kind": "count",
+       "limit": 0,
+       "name": "4 conversations: attributed reads minus the storage read total",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "4 conversations: classified reads minus the storage read total",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
        "limit": 4,
        "name": "4 conversations: completed runs",
        "ok": true,
@@ -1463,7 +1522,7 @@
        "value": 4
       }
      ],
-     "cpu_s": 1.998647,
+     "cpu_s": 1.90234,
      "heavy_slot": {
       "pool": null,
       "slot": null
@@ -1480,8 +1539,8 @@
       "unattributed_reads": 0
      },
      "load_1m": [
-      5.99,
-      6.23
+      4.64,
+      4.51
      ],
      "loaded": true,
      "machine": {
@@ -1496,28 +1555,28 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 86753280,
+     "peak_rss_bytes": 85311488,
      "raw": {
       "classes": {
        "1": {
-        "context reads (bounds and new entries, DE27f)": 5,
+        "context reads (bounds and new entries, DE27f)": 4,
         "conversation drain scans": 5,
-        "conversation point reads": 3,
-        "document reads past the Session cache": 16,
+        "conversation point reads": 7,
+        "document reads past the Session cache": 20,
         "input admission (the run's own submit commit)": 2,
         "scheduler full scans": 108,
-        "task point reads": 52,
-        "tool graph entry reads": 15
+        "task point reads": 38,
+        "tool graph entry reads": 22
        },
        "4": {
-        "context reads (bounds and new entries, DE27f)": 20,
+        "context reads (bounds and new entries, DE27f)": 16,
         "conversation drain scans": 20,
-        "conversation point reads": 12,
-        "document reads past the Session cache": 64,
+        "conversation point reads": 28,
+        "document reads past the Session cache": 80,
         "input admission (the run's own submit commit)": 8,
-        "scheduler full scans": 434,
-        "task point reads": 315,
-        "tool graph entry reads": 78
+        "scheduler full scans": 432,
+        "task point reads": 151,
+        "tool graph entry reads": 214
        }
       },
       "runs": {
@@ -1752,10 +1811,10 @@
          "entry": 214,
          "find_document": 72,
          "find_latest_head_marker": 8,
-         "scan_conversations": 233,
+         "scan_conversations": 232,
          "scan_documents": 8,
          "scan_entries": 8,
-         "scan_tasks": 221,
+         "scan_tasks": 220,
          "task": 151
         },
         "by_site": [
@@ -1817,12 +1876,12 @@
          [
           "scan_conversations",
           "scheduler:_conversations < scheduler:_next_candidate",
-          13
+          12
          ],
          [
           "scan_tasks",
           "scheduler:_tasks < scheduler:_next_candidate",
-          13
+          12
          ],
          [
           "task",
@@ -1967,8 +2026,8 @@
         ],
         "commits": 76,
         "completed_runs": 4,
-        "reads": 951,
-        "reads_per_run": 237.75,
+        "reads": 949,
+        "reads_per_run": 237.25,
         "unattributed": 0
        }
       }
@@ -1983,7 +2042,7 @@
       "workload": "one-tool"
      },
      "status": "passed",
-     "wall_s": 2.043812,
+     "wall_s": 1.951135,
      "warm": "warm",
      "workload_digest": "sha256:e77ac992ff3d54c163736f38ea725cf85fcd2b4425e63580797accaa6eeefbe8"
     },
@@ -1994,6 +2053,86 @@
       "src_tree": "9ebda4f36589645841b0e6744597c578877b05be"
      },
      "checks": [
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: kept contexts before expiry",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: contexts after expiry",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: idle mismatches",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: contexts after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: owned_invocations after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: running_invocation after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: held_documents after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: commit_listeners after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: added reads over 0 idle",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: added rows over 0 idle",
+       "ok": false,
+       "op": "==",
+       "value": 16
+      },
       {
        "kind": "count",
        "limit": 1,
@@ -2061,7 +2200,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "100 idle: added reads over 1 idle",
+       "name": "100 idle: added reads over 0 idle",
        "ok": true,
        "op": "==",
        "value": 0
@@ -2069,10 +2208,10 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "100 idle: added rows over 1 idle",
+       "name": "100 idle: added rows over 0 idle",
        "ok": false,
        "op": "==",
-       "value": 912
+       "value": 928
       },
       {
        "kind": "count",
@@ -2141,7 +2280,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "1000 idle: added reads over 1 idle",
+       "name": "1000 idle: added reads over 0 idle",
        "ok": false,
        "op": "==",
        "value": 56
@@ -2149,10 +2288,10 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "1000 idle: added rows over 1 idle",
+       "name": "1000 idle: added rows over 0 idle",
        "ok": false,
        "op": "==",
-       "value": 8112
+       "value": 8128
       },
       {
        "kind": "count",
@@ -2219,7 +2358,7 @@
        "value": 0
       }
      ],
-     "cpu_s": 1.568257,
+     "cpu_s": 1.711844,
      "heavy_slot": {
       "pool": null,
       "slot": null
@@ -2237,8 +2376,8 @@
       "retained_after_close": 0
      },
      "load_1m": [
-      6.23,
-      6.23
+      4.51,
+      4.47
      ],
      "loaded": true,
      "machine": {
@@ -2253,9 +2392,51 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 73547776,
+     "peak_rss_bytes": 74973184,
      "raw": {
       "idle": {
+       "0": {
+        "after_close": {
+         "commit_listeners": 0,
+         "contexts": 0,
+         "held_documents": 0,
+         "idle_contexts": 0,
+         "idle_mismatches": 0,
+         "index_busy": 0,
+         "index_live": 0,
+         "mirror_records": 2,
+         "owned_invocations": 0,
+         "running_invocation": 0
+        },
+        "after_expiry": {
+         "commit_listeners": 0,
+         "contexts": 0,
+         "held_documents": 0,
+         "idle_contexts": 0,
+         "idle_mismatches": 0,
+         "index_busy": 0,
+         "index_live": 0,
+         "mirror_records": 2,
+         "owned_invocations": 0,
+         "running_invocation": 0
+        },
+        "kept": {
+         "commit_listeners": 0,
+         "contexts": 0,
+         "held_documents": 0,
+         "idle_contexts": 0,
+         "idle_mismatches": 0,
+         "index_busy": 0,
+         "index_live": 0,
+         "mirror_records": 0,
+         "owned_invocations": 0,
+         "running_invocation": 0
+        },
+        "reads": 25,
+        "rows": 31,
+        "seed_s": 0.00043495791032910347,
+        "timed_s": 0.005248333094641566
+       },
        "1": {
         "after_close": {
          "commit_listeners": 0,
@@ -2295,8 +2476,8 @@
         },
         "reads": 25,
         "rows": 47,
-        "seed_s": 0.01845350000075996,
-        "timed_s": 0.005025417078286409
+        "seed_s": 0.0047134580090641975,
+        "timed_s": 0.004965041996911168
        },
        "100": {
         "after_close": {
@@ -2337,8 +2518,8 @@
         },
         "reads": 25,
         "rows": 959,
-        "seed_s": 0.17864058399572968,
-        "timed_s": 0.013603542000055313
+        "seed_s": 0.19461987516842782,
+        "timed_s": 0.014781792182475328
        },
        "1000": {
         "after_close": {
@@ -2379,8 +2560,8 @@
         },
         "reads": 81,
         "rows": 8159,
-        "seed_s": 1.0360625840257853,
-        "timed_s": 0.05789704201743007
+        "seed_s": 1.1002621250227094,
+        "timed_s": 0.06358033302240074
        }
       }
      },
@@ -2388,6 +2569,7 @@
      "samples": 1,
      "size": {
       "idle_conversations": [
+       0,
        1,
        100,
        1000
@@ -2395,9 +2577,9 @@
       "kept_contexts": 16
      },
      "status": "failed",
-     "wall_s": 1.603349,
+     "wall_s": 1.745349,
      "warm": "warm",
-     "workload_digest": "sha256:188b3f2d976aa56fe4348f7c08303e4437db6eb40ff64da814ff588b5e95f5e3"
+     "workload_digest": "sha256:7342c73836133389cedefe95d0972cfe0da9325837b8463d4f8ef2c23457d4dd"
     },
     {
      "backend": "sqlite",
@@ -2418,6 +2600,22 @@
        "kind": "count",
        "limit": 0,
        "name": "1 conversations: unclassified reads",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 conversations: attributed reads minus the storage read total",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 conversations: classified reads minus the storage read total",
        "ok": true,
        "op": "==",
        "value": 0
@@ -2448,6 +2646,22 @@
       },
       {
        "kind": "count",
+       "limit": 0,
+       "name": "4 conversations: attributed reads minus the storage read total",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "4 conversations: classified reads minus the storage read total",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
        "limit": 4,
        "name": "4 conversations: completed runs",
        "ok": true,
@@ -2455,7 +2669,7 @@
        "value": 4
       }
      ],
-     "cpu_s": 3.004774,
+     "cpu_s": 3.057998,
      "heavy_slot": {
       "pool": null,
       "slot": null
@@ -2472,8 +2686,8 @@
       "unattributed_reads": 0
      },
      "load_1m": [
-      5.97,
-      5.97
+      4.51,
+      4.51
      ],
      "loaded": true,
      "machine": {
@@ -2488,28 +2702,28 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 90570752,
+     "peak_rss_bytes": 92061696,
      "raw": {
       "classes": {
        "1": {
-        "context reads (bounds and new entries, DE27f)": 5,
+        "context reads (bounds and new entries, DE27f)": 4,
         "conversation drain scans": 5,
-        "conversation point reads": 3,
-        "document reads past the Session cache": 16,
+        "conversation point reads": 7,
+        "document reads past the Session cache": 20,
         "input admission (the run's own submit commit)": 2,
         "scheduler full scans": 108,
-        "task point reads": 52,
-        "tool graph entry reads": 15
+        "task point reads": 38,
+        "tool graph entry reads": 22
        },
        "4": {
-        "context reads (bounds and new entries, DE27f)": 20,
+        "context reads (bounds and new entries, DE27f)": 16,
         "conversation drain scans": 20,
-        "conversation point reads": 12,
-        "document reads past the Session cache": 64,
+        "conversation point reads": 28,
+        "document reads past the Session cache": 80,
         "input admission (the run's own submit commit)": 8,
         "scheduler full scans": 434,
-        "task point reads": 315,
-        "tool graph entry reads": 78
+        "task point reads": 151,
+        "tool graph entry reads": 214
        }
       },
       "runs": {
@@ -2975,7 +3189,7 @@
       "workload": "one-tool"
      },
      "status": "passed",
-     "wall_s": 3.065787,
+     "wall_s": 3.120792,
      "warm": "warm",
      "workload_digest": "sha256:7249eac0541497b9215fbfa44bb669439226e1a721bec15703e9d32093142bab"
     },
@@ -2986,6 +3200,86 @@
       "src_tree": "9ebda4f36589645841b0e6744597c578877b05be"
      },
      "checks": [
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: kept contexts before expiry",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: contexts after expiry",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: idle mismatches",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: contexts after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: owned_invocations after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: running_invocation after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: held_documents after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: commit_listeners after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: added reads over 0 idle",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: added rows over 0 idle",
+       "ok": false,
+       "op": "==",
+       "value": 20
+      },
       {
        "kind": "count",
        "limit": 1,
@@ -3053,7 +3347,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "100 idle: added reads over 1 idle",
+       "name": "100 idle: added reads over 0 idle",
        "ok": true,
        "op": "==",
        "value": 0
@@ -3061,10 +3355,10 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "100 idle: added rows over 1 idle",
+       "name": "100 idle: added rows over 0 idle",
        "ok": false,
        "op": "==",
-       "value": 1140
+       "value": 1160
       },
       {
        "kind": "count",
@@ -3133,7 +3427,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "1000 idle: added reads over 1 idle",
+       "name": "1000 idle: added reads over 0 idle",
        "ok": false,
        "op": "==",
        "value": 70
@@ -3141,10 +3435,10 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "1000 idle: added rows over 1 idle",
+       "name": "1000 idle: added rows over 0 idle",
        "ok": false,
        "op": "==",
-       "value": 10140
+       "value": 10160
       },
       {
        "kind": "count",
@@ -3211,7 +3505,7 @@
        "value": 0
       }
      ],
-     "cpu_s": 3.211633,
+     "cpu_s": 3.324943,
      "heavy_slot": {
       "pool": null,
       "slot": null
@@ -3229,8 +3523,8 @@
       "retained_after_close": 0
      },
      "load_1m": [
-      5.97,
-      5.81
+      4.47,
+      4.35
      ],
      "loaded": true,
      "machine": {
@@ -3245,9 +3539,51 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 71565312,
+     "peak_rss_bytes": 73072640,
      "raw": {
       "idle": {
+       "0": {
+        "after_close": {
+         "commit_listeners": 0,
+         "contexts": 0,
+         "held_documents": 0,
+         "idle_contexts": 0,
+         "idle_mismatches": 0,
+         "index_busy": 0,
+         "index_live": 0,
+         "mirror_records": 2,
+         "owned_invocations": 0,
+         "running_invocation": 0
+        },
+        "after_expiry": {
+         "commit_listeners": 0,
+         "contexts": 0,
+         "held_documents": 0,
+         "idle_contexts": 0,
+         "idle_mismatches": 0,
+         "index_busy": 0,
+         "index_live": 0,
+         "mirror_records": 2,
+         "owned_invocations": 0,
+         "running_invocation": 0
+        },
+        "kept": {
+         "commit_listeners": 0,
+         "contexts": 0,
+         "held_documents": 0,
+         "idle_contexts": 0,
+         "idle_mismatches": 0,
+         "index_busy": 0,
+         "index_live": 0,
+         "mirror_records": 0,
+         "owned_invocations": 0,
+         "running_invocation": 0
+        },
+        "reads": 29,
+        "rows": 37,
+        "seed_s": 0.0051482911221683025,
+        "timed_s": 0.025855124928057194
+       },
        "1": {
         "after_close": {
          "commit_listeners": 0,
@@ -3287,8 +3623,8 @@
         },
         "reads": 29,
         "rows": 57,
-        "seed_s": 0.04256191710010171,
-        "timed_s": 0.023942249827086926
+        "seed_s": 0.02782754204235971,
+        "timed_s": 0.02598287514410913
        },
        "100": {
         "after_close": {
@@ -3329,8 +3665,8 @@
         },
         "reads": 29,
         "rows": 1197,
-        "seed_s": 0.5555848330259323,
-        "timed_s": 0.04980795783922076
+        "seed_s": 0.5576150000561029,
+        "timed_s": 0.05087862513028085
        },
        "1000": {
         "after_close": {
@@ -3371,8 +3707,8 @@
         },
         "reads": 99,
         "rows": 10197,
-        "seed_s": 2.4334192499518394,
-        "timed_s": 0.16309616691432893
+        "seed_s": 2.4215818338561803,
+        "timed_s": 0.17604079190641642
        }
       }
      },
@@ -3380,6 +3716,7 @@
      "samples": 1,
      "size": {
       "idle_conversations": [
+       0,
        1,
        100,
        1000
@@ -3387,9 +3724,9 @@
       "kept_contexts": 16
      },
      "status": "failed",
-     "wall_s": 3.855907,
+     "wall_s": 4.024361,
      "warm": "warm",
-     "workload_digest": "sha256:68cec09aae69e7e67733844836d4748ac2089a00a95e5956825dd5d68992a981"
+     "workload_digest": "sha256:00c2ca256b105387d0bbd75023390374f8cf38b02f4b9372f7ad94b06d903098"
     },
     {
      "backend": "memory",
@@ -3531,13 +3868,77 @@
       {
        "kind": "count",
        "limit": 0,
+       "name": "1 MiB: completed watchers without the publication",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 MiB: documents watchers without the publication",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 MiB: views watchers without the publication",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 MiB: watchers ended before stop",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
        "name": "16 MiB: entries lost",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "16 MiB: completed watchers without the publication",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "16 MiB: documents watchers without the publication",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "16 MiB: views watchers without the publication",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "16 MiB: watchers ended before stop",
        "ok": true,
        "op": "==",
        "value": 0
       }
      ],
-     "cpu_s": 97.571601,
+     "cpu_s": 97.715238,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
       "slot": "slot-0.lock"
@@ -3553,7 +3954,7 @@
       "lost_entries": 0
      },
      "load_1m": [
-      5.65,
+      4.56,
       4.81
      ],
      "loaded": true,
@@ -3569,11 +3970,17 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 3499933696,
+     "peak_rss_bytes": 3542679552,
      "raw": {
       "history": {
        "1": {
-        "acquire_s": 2.8851300422102213,
+        "acquire_s": 2.8858216661028564,
+        "deliveries": {
+         "completed": 16,
+         "documents": 16,
+         "views": 16
+        },
+        "ended_before_stop": [],
         "entries_expected": 17,
         "entries_seeded": 16,
         "entries_stored": 17,
@@ -3582,11 +3989,18 @@
         },
         "line_reads": 1,
         "payload_bytes": 1048336,
-        "publish_s": 0.0011205000337213278,
-        "seed_s": 0.13999075000174344
+        "publish_s": 0.0010832499247044325,
+        "seed_s": 0.12738595786504447,
+        "watchers": 16
        },
        "16": {
-        "acquire_s": 44.3661087078508,
+        "acquire_s": 44.197164125042036,
+        "deliveries": {
+         "completed": 16,
+         "documents": 16,
+         "views": 16
+        },
+        "ended_before_stop": [],
         "entries_expected": 257,
         "entries_seeded": 256,
         "entries_stored": 257,
@@ -3595,8 +4009,9 @@
         },
         "line_reads": 1,
         "payload_bytes": 16773376,
-        "publish_s": 0.0009792500641196966,
-        "seed_s": 2.1339915411081165
+        "publish_s": 0.0011239589657634497,
+        "seed_s": 2.113503291970119,
+        "watchers": 16
        }
       }
      },
@@ -3611,7 +4026,7 @@
       "watchers": 16
      },
      "status": "passed",
-     "wall_s": 97.617557,
+     "wall_s": 97.802129,
      "warm": "warm",
      "workload_digest": "sha256:e7e0bf1f339a4206528469b49687557dc4321385c00ebe1d84acd2ba5d70e8b7"
     },
@@ -3641,13 +4056,77 @@
       {
        "kind": "count",
        "limit": 0,
+       "name": "1 MiB: completed watchers without the publication",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 MiB: documents watchers without the publication",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 MiB: views watchers without the publication",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 MiB: watchers ended before stop",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
        "name": "16 MiB: entries lost",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "16 MiB: completed watchers without the publication",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "16 MiB: documents watchers without the publication",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "16 MiB: views watchers without the publication",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "16 MiB: watchers ended before stop",
        "ok": true,
        "op": "==",
        "value": 0
       }
      ],
-     "cpu_s": 162.103967,
+     "cpu_s": 164.050282,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
       "slot": "slot-0.lock"
@@ -3664,7 +4143,7 @@
      },
      "load_1m": [
       4.81,
-      4.57
+      4.22
      ],
      "loaded": true,
      "machine": {
@@ -3679,11 +4158,17 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 4040196096,
+     "peak_rss_bytes": 4050698240,
      "raw": {
       "history": {
        "1": {
-        "acquire_s": 5.000383458798751,
+        "acquire_s": 4.931196165969595,
+        "deliveries": {
+         "completed": 16,
+         "documents": 16,
+         "views": 16
+        },
+        "ended_before_stop": [],
         "entries_expected": 17,
         "entries_seeded": 16,
         "entries_stored": 17,
@@ -3692,11 +4177,18 @@
         },
         "line_reads": 1,
         "payload_bytes": 1048336,
-        "publish_s": 0.3039486249908805,
-        "seed_s": 0.18453566683456302
+        "publish_s": 0.005687332944944501,
+        "seed_s": 0.19312570802867413,
+        "watchers": 16
        },
        "16": {
-        "acquire_s": 73.81610345793888,
+        "acquire_s": 74.35760262492113,
+        "deliveries": {
+         "completed": 16,
+         "documents": 16,
+         "views": 16
+        },
+        "ended_before_stop": [],
         "entries_expected": 257,
         "entries_seeded": 256,
         "entries_stored": 257,
@@ -3705,8 +4197,9 @@
         },
         "line_reads": 1,
         "payload_bytes": 16773376,
-        "publish_s": 9.192574457963929,
-        "seed_s": 2.9567014169879258
+        "publish_s": 0.0058897079434245825,
+        "seed_s": 2.989779750118032,
+        "watchers": 16
        }
       }
      },
@@ -3721,7 +4214,7 @@
       "watchers": 16
      },
      "status": "passed",
-     "wall_s": 162.564061,
+     "wall_s": 164.603746,
      "warm": "warm",
      "workload_digest": "sha256:dbd8103cdfb11066bdf4d71001f90288867b5d84b36f63b8a31151b548309549"
     },
@@ -4112,6 +4605,7 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
+     "candidate_build": null,
      "candidate_samples": 0,
      "id": "de28f-publication/memory/1mib",
      "kind": "relative",
@@ -4119,7 +4613,8 @@
       "p95_s": 0.004194271314190701,
       "peak_rss_bytes": 379535360.0
      },
-     "needs": "5 quiet candidate samples on atlas",
+     "needs": "5 quiet candidate samples of one build on atlas",
+     "other_build": 0,
      "other_host": 0,
      "quiet": 0,
      "size": {
@@ -4144,6 +4639,7 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
+     "candidate_build": null,
      "candidate_samples": 0,
      "id": "de28f-publication/memory/4mib",
      "kind": "relative",
@@ -4151,7 +4647,8 @@
       "p95_s": 0.00465208375317161,
       "peak_rss_bytes": 1163325440.0
      },
-     "needs": "5 quiet candidate samples on atlas",
+     "needs": "5 quiet candidate samples of one build on atlas",
+     "other_build": 0,
      "other_host": 0,
      "quiet": 0,
      "size": {
@@ -4176,6 +4673,7 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
+     "candidate_build": null,
      "candidate_samples": 0,
      "id": "de28f-publication/memory/16mib",
      "kind": "relative",
@@ -4183,7 +4681,8 @@
       "p95_s": 0.0048731762490206165,
       "peak_rss_bytes": 4353187840.0
      },
-     "needs": "5 quiet candidate samples on atlas",
+     "needs": "5 quiet candidate samples of one build on atlas",
+     "other_build": 0,
      "other_host": 0,
      "quiet": 0,
      "size": {
@@ -4208,6 +4707,7 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
+     "candidate_build": null,
      "candidate_samples": 0,
      "id": "de28f-publication/sqlite/1mib",
      "kind": "relative",
@@ -4215,7 +4715,8 @@
       "p95_s": 0.010842552437679842,
       "peak_rss_bytes": 418242560.0
      },
-     "needs": "5 quiet candidate samples on atlas",
+     "needs": "5 quiet candidate samples of one build on atlas",
+     "other_build": 0,
      "other_host": 0,
      "quiet": 0,
      "size": {
@@ -4240,6 +4741,7 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
+     "candidate_build": null,
      "candidate_samples": 0,
      "id": "de28f-publication/sqlite/4mib",
      "kind": "relative",
@@ -4247,7 +4749,8 @@
       "p95_s": 0.011868072506331373,
       "peak_rss_bytes": 1335214080.0
      },
-     "needs": "5 quiet candidate samples on atlas",
+     "needs": "5 quiet candidate samples of one build on atlas",
+     "other_build": 0,
      "other_host": 0,
      "quiet": 0,
      "size": {
@@ -4266,11 +4769,13 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "pending-quiet",
+     "candidate_build": null,
      "candidate_samples": 0,
      "id": "de28f-publication/sqlite/16mib",
      "kind": "relative",
      "limits": null,
-     "needs": "a DE45a2 baseline (five quiet samples on the pre-switch build)",
+     "needs": "a DE45a2 baseline (five quiet samples on the pre-switch build) of the current workload digest",
+     "other_build": 0,
      "other_host": 0,
      "quiet": 0,
      "size": {
@@ -4308,11 +4813,19 @@
       },
       {
        "kind": "count",
+       "limit": 1,
+       "name": "generation of 2000 chunks (preregistered) completes",
+       "ok": false,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
        "limit": 2.5,
        "name": "generation: encoded progress bytes ratio for 2x chunks (median)",
        "ok": true,
        "op": "<=",
-       "value": 1.9993845940487645
+       "value": 1.9993927301119112
       },
       {
        "kind": "time",
@@ -4320,7 +4833,7 @@
        "name": "generation: producer CPU ratio for 2x chunks (median)",
        "ok": true,
        "op": "<=",
-       "value": 2.0386383610875907
+       "value": 1.9205919527494586
       },
       {
        "kind": "count",
@@ -4736,7 +5249,7 @@
        "name": "tool: encoded progress bytes ratio for 2x chunks (median)",
        "ok": true,
        "op": "<=",
-       "value": 2.0217161423503645
+       "value": 2.0217166927257373
       },
       {
        "kind": "time",
@@ -4744,7 +5257,7 @@
        "name": "tool: producer CPU ratio for 2x chunks (median)",
        "ok": true,
        "op": "<=",
-       "value": 2.0303184331254363
+       "value": 2.0279882578379853
       },
       {
        "kind": "count",
@@ -4752,7 +5265,7 @@
        "name": "tool: largest progress commit at 2x chunks over 1x (no prior copy)",
        "ok": true,
        "op": "<=",
-       "value": 1.0000184564842243
+       "value": 1.0000184546108846
       },
       {
        "kind": "count",
@@ -5155,7 +5668,7 @@
        "value": 0
       }
      ],
-     "cpu_s": 476.150156,
+     "cpu_s": 382.44983,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
       "slot": "slot-0.lock"
@@ -5176,8 +5689,8 @@
       "usage_settlements": 1
      },
      "load_1m": [
-      3.93,
-      4.6
+      4.22,
+      3.66
      ],
      "loaded": true,
      "machine": {
@@ -5192,156 +5705,189 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 130416640,
+     "peak_rss_bytes": 115687424,
      "raw": {
-      "generation_probe": {
-       "chunks": 1000,
-       "cpu_s": 3.881728,
-       "elapsed_s": 3.97801270801574,
-       "entry_kinds": [
-        "pi.user"
-       ],
-       "final_ok": false,
-       "held_after_end": 0,
-       "max_progress_bytes": 0,
-       "outcome": {
-        "error": {
-         "message": "Durable generation is incompatible"
+      "generation_probes": [
+       {
+        "audit_cpu_s": 0.0,
+        "chunks": 1000,
+        "cpu_s": 4.028039,
+        "elapsed_s": 4.122460916871205,
+        "entry_kinds": [
+         "pi.user"
+        ],
+        "final_ok": false,
+        "held_after_end": 0,
+        "max_progress_bytes": 0,
+        "outcome": {
+         "error": {
+          "message": "Durable generation is incompatible"
+         },
+         "status": "faulted"
         },
-        "status": "faulted"
+        "progress_bytes": 0,
+        "progress_commits": 0,
+        "provider_calls": 1,
+        "stored_bytes": 0,
+        "stored_commits": 0,
+        "tool_cpu_s": 0.0,
+        "usage_settlements": 0
        },
-       "progress_bytes": 0,
-       "progress_commits": 0,
-       "provider_calls": 1,
-       "stored_bytes": 0,
-       "stored_commits": 0,
-       "tool_cpu_s": 0.0,
-       "usage_settlements": 0
-      },
+       {
+        "audit_cpu_s": 0.0,
+        "chunks": 2000,
+        "cpu_s": 10.171829,
+        "elapsed_s": 10.351134541910142,
+        "entry_kinds": [
+         "pi.user"
+        ],
+        "final_ok": false,
+        "held_after_end": 0,
+        "max_progress_bytes": 0,
+        "outcome": {
+         "error": {
+          "message": "Durable generation is incompatible"
+         },
+         "status": "faulted"
+        },
+        "progress_bytes": 0,
+        "progress_commits": 0,
+        "provider_calls": 1,
+        "stored_bytes": 0,
+        "stored_commits": 0,
+        "tool_cpu_s": 0.0,
+        "usage_settlements": 0
+       }
+      ],
       "paths": {
        "generation": {
         "100": [
          {
+          "audit_cpu_s": 0.0020967080000000114,
           "chunks": 100,
-          "cpu_s": 0.3579940000000006,
-          "elapsed_s": 0.3695978329051286,
+          "cpu_s": 0.33427929200000134,
+          "elapsed_s": 0.34604512504301965,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1168,
+          "max_progress_bytes": 1167,
           "outcome": {
            "result": {
-            "entryId": 28
+            "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 115371,
+          "progress_bytes": 115270,
           "progress_commits": 101,
           "provider_calls": 1,
-          "stored_bytes": 959211,
+          "stored_bytes": 959184,
           "stored_commits": 108,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
+          "audit_cpu_s": 0.002091914999999993,
           "chunks": 100,
-          "cpu_s": 0.43350700000000053,
-          "elapsed_s": 0.4447559998370707,
+          "cpu_s": 0.3363000849999989,
+          "elapsed_s": 0.34943366702646017,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1168,
+          "max_progress_bytes": 1167,
           "outcome": {
            "result": {
-            "entryId": 48
+            "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 115371,
+          "progress_bytes": 115270,
           "progress_commits": 101,
           "provider_calls": 1,
-          "stored_bytes": 959206,
+          "stored_bytes": 959179,
           "stored_commits": 108,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
+          "audit_cpu_s": 0.002072668000000012,
           "chunks": 100,
-          "cpu_s": 0.516845,
-          "elapsed_s": 0.5278988340869546,
+          "cpu_s": 0.3238173320000011,
+          "elapsed_s": 0.3367590408306569,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1168,
+          "max_progress_bytes": 1167,
           "outcome": {
            "result": {
-            "entryId": 68
+            "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 115371,
+          "progress_bytes": 115270,
           "progress_commits": 101,
           "provider_calls": 1,
-          "stored_bytes": 959211,
+          "stored_bytes": 959178,
           "stored_commits": 108,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
+          "audit_cpu_s": 0.0018169209999999785,
           "chunks": 100,
-          "cpu_s": 0.5645749999999996,
-          "elapsed_s": 0.5754281249828637,
+          "cpu_s": 0.29311307900000083,
+          "elapsed_s": 0.30675854184664786,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1168,
+          "max_progress_bytes": 1167,
           "outcome": {
            "result": {
-            "entryId": 88
+            "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 115371,
+          "progress_bytes": 115270,
           "progress_commits": 101,
           "provider_calls": 1,
-          "stored_bytes": 959206,
+          "stored_bytes": 959177,
           "stored_commits": 108,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
+          "audit_cpu_s": 0.0018605039999999953,
           "chunks": 100,
-          "cpu_s": 0.6191659999999999,
-          "elapsed_s": 0.630222958046943,
+          "cpu_s": 0.30251349599999927,
+          "elapsed_s": 0.3157693340908736,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1169,
+          "max_progress_bytes": 1167,
           "outcome": {
            "result": {
-            "entryId": 108
+            "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 115472,
+          "progress_bytes": 115270,
           "progress_commits": 101,
           "provider_calls": 1,
-          "stored_bytes": 959335,
+          "stored_bytes": 959197,
           "stored_commits": 108,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
@@ -5349,126 +5895,131 @@
         ],
         "200": [
          {
+          "audit_cpu_s": 0.0035671230000000193,
           "chunks": 200,
-          "cpu_s": 0.8055310000000002,
-          "elapsed_s": 0.8261326670181006,
+          "cpu_s": 0.6307698770000003,
+          "elapsed_s": 0.6534992919769138,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1168,
+          "max_progress_bytes": 1167,
           "outcome": {
            "result": {
-            "entryId": 38
+            "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 230671,
+          "progress_bytes": 230470,
           "progress_commits": 201,
           "provider_calls": 1,
-          "stored_bytes": 1893709,
+          "stored_bytes": 1893583,
           "stored_commits": 208,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
+          "audit_cpu_s": 0.0034482930000000176,
           "chunks": 200,
-          "cpu_s": 0.8837639999999993,
-          "elapsed_s": 0.9044786670710891,
+          "cpu_s": 0.6050397070000012,
+          "elapsed_s": 0.6294182501733303,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1168,
+          "max_progress_bytes": 1167,
           "outcome": {
            "result": {
-            "entryId": 58
+            "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 230671,
+          "progress_bytes": 230470,
           "progress_commits": 201,
           "provider_calls": 1,
-          "stored_bytes": 1893706,
+          "stored_bytes": 1893584,
           "stored_commits": 208,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
+          "audit_cpu_s": 0.0033090379999999946,
           "chunks": 200,
-          "cpu_s": 1.1020729999999999,
-          "elapsed_s": 1.122000833041966,
+          "cpu_s": 0.6219209620000019,
+          "elapsed_s": 0.6466218749992549,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1168,
+          "max_progress_bytes": 1167,
           "outcome": {
            "result": {
-            "entryId": 78
+            "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 230671,
+          "progress_bytes": 230470,
           "progress_commits": 201,
           "provider_calls": 1,
-          "stored_bytes": 1893711,
+          "stored_bytes": 1893578,
           "stored_commits": 208,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
+          "audit_cpu_s": 0.0032421240000000003,
           "chunks": 200,
-          "cpu_s": 1.0853450000000002,
-          "elapsed_s": 1.1057690409943461,
+          "cpu_s": 0.5872828759999995,
+          "elapsed_s": 0.612269583158195,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1168,
+          "max_progress_bytes": 1167,
           "outcome": {
            "result": {
-            "entryId": 98
+            "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 230671,
+          "progress_bytes": 230470,
           "progress_commits": 201,
           "provider_calls": 1,
-          "stored_bytes": 1893701,
+          "stored_bytes": 1893596,
           "stored_commits": 208,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
+          "audit_cpu_s": 0.0037494600000000005,
           "chunks": 200,
-          "cpu_s": 1.223783000000001,
-          "elapsed_s": 1.243632874917239,
+          "cpu_s": 0.6628115400000015,
+          "elapsed_s": 0.6875489170197397,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1169,
+          "max_progress_bytes": 1167,
           "outcome": {
            "result": {
-            "entryId": 118
+            "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 230872,
+          "progress_bytes": 230470,
           "progress_commits": 201,
           "provider_calls": 1,
-          "stored_bytes": 1893946,
+          "stored_bytes": 1893602,
           "stored_commits": 208,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
@@ -5478,9 +6029,10 @@
        "tool": {
         "1000": [
          {
+          "audit_cpu_s": 0.10144040600000032,
           "chunks": 1000,
-          "cpu_s": 26.943114,
-          "elapsed_s": 27.147338500013575,
+          "cpu_s": 22.46048859399999,
+          "elapsed_s": 22.750213333172724,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -5489,25 +6041,26 @@
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 108363,
+          "max_progress_bytes": 108374,
           "outcome": {
            "result": {
-            "entryId": 150
+            "entryId": 17
            },
            "status": "completed"
           },
-          "progress_bytes": 51069936,
+          "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51661675,
+          "stored_bytes": 51659757,
           "stored_commits": 1020,
-          "tool_cpu_s": 26.651194000000004,
+          "tool_cpu_s": 22.382133000000003,
           "usage_settlements": 2
          },
          {
+          "audit_cpu_s": 0.10167071500000338,
           "chunks": 1000,
-          "cpu_s": 27.797196999999997,
-          "elapsed_s": 28.002057790989056,
+          "cpu_s": 22.02687628499998,
+          "elapsed_s": 22.34646979207173,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -5516,25 +6069,26 @@
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 108363,
+          "max_progress_bytes": 108374,
           "outcome": {
            "result": {
-            "entryId": 182
+            "entryId": 17
            },
            "status": "completed"
           },
-          "progress_bytes": 51069936,
+          "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51661642,
+          "stored_bytes": 51659782,
           "stored_commits": 1020,
-          "tool_cpu_s": 27.479296000000005,
+          "tool_cpu_s": 21.953953,
           "usage_settlements": 2
          },
          {
+          "audit_cpu_s": 0.10102209700000095,
           "chunks": 1000,
-          "cpu_s": 28.94145900000001,
-          "elapsed_s": 29.147930457955226,
+          "cpu_s": 22.09773790299999,
+          "elapsed_s": 22.384126167045906,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -5543,25 +6097,26 @@
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 108363,
+          "max_progress_bytes": 108374,
           "outcome": {
            "result": {
-            "entryId": 214
+            "entryId": 17
            },
            "status": "completed"
           },
-          "progress_bytes": 51069936,
+          "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51661662,
+          "stored_bytes": 51659755,
           "stored_commits": 1020,
-          "tool_cpu_s": 28.58666100000002,
+          "tool_cpu_s": 22.02199200000001,
           "usage_settlements": 2
          },
          {
+          "audit_cpu_s": 0.10382738699999791,
           "chunks": 1000,
-          "cpu_s": 29.48037199999999,
-          "elapsed_s": 29.6753106249962,
+          "cpu_s": 22.566941613000008,
+          "elapsed_s": 22.876839041011408,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -5570,25 +6125,26 @@
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 108363,
+          "max_progress_bytes": 108374,
           "outcome": {
            "result": {
-            "entryId": 246
+            "entryId": 17
            },
            "status": "completed"
           },
-          "progress_bytes": 51069936,
+          "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51661657,
+          "stored_bytes": 51659763,
           "stored_commits": 1020,
-          "tool_cpu_s": 29.127498000000003,
+          "tool_cpu_s": 22.497310999999996,
           "usage_settlements": 2
          },
          {
+          "audit_cpu_s": 0.10336259300000178,
           "chunks": 1000,
-          "cpu_s": 30.960537000000045,
-          "elapsed_s": 31.155376125127077,
+          "cpu_s": 22.46795740700001,
+          "elapsed_s": 22.767973124980927,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -5597,27 +6153,28 @@
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 108363,
+          "max_progress_bytes": 108374,
           "outcome": {
            "result": {
-            "entryId": 278
+            "entryId": 17
            },
            "status": "completed"
           },
-          "progress_bytes": 51069936,
+          "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51661656,
+          "stored_bytes": 51659767,
           "stored_commits": 1020,
-          "tool_cpu_s": 30.552970000000016,
+          "tool_cpu_s": 22.393558999999982,
           "usage_settlements": 2
          }
         ],
         "2000": [
          {
+          "audit_cpu_s": 0.2018049520000051,
           "chunks": 2000,
-          "cpu_s": 54.703101000000004,
-          "elapsed_s": 55.10752295795828,
+          "cpu_s": 44.39392804799999,
+          "elapsed_s": 44.9654049591627,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -5626,25 +6183,26 @@
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 108365,
+          "max_progress_bytes": 108376,
           "outcome": {
            "result": {
-            "entryId": 166
+            "entryId": 17
            },
            "status": "completed"
           },
-          "progress_bytes": 103248914,
+          "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103840660,
+          "stored_bytes": 103836753,
           "stored_commits": 2020,
-          "tool_cpu_s": 54.418226000000004,
+          "tool_cpu_s": 44.413039999999995,
           "usage_settlements": 2
          },
          {
+          "audit_cpu_s": 0.20375687200001036,
           "chunks": 2000,
-          "cpu_s": 57.044865000000016,
-          "elapsed_s": 57.44904754194431,
+          "cpu_s": 45.323455128000006,
+          "elapsed_s": 45.89998474996537,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -5653,25 +6211,26 @@
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 108365,
+          "max_progress_bytes": 108376,
           "outcome": {
            "result": {
-            "entryId": 198
+            "entryId": 17
            },
            "status": "completed"
           },
-          "progress_bytes": 103248914,
+          "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103840641,
+          "stored_bytes": 103836756,
           "stored_commits": 2020,
-          "tool_cpu_s": 56.72560999999999,
+          "tool_cpu_s": 45.34509700000001,
           "usage_settlements": 2
          },
          {
+          "audit_cpu_s": 0.20418435600000115,
           "chunks": 2000,
-          "cpu_s": 58.180282000000005,
-          "elapsed_s": 58.57079454115592,
+          "cpu_s": 45.051611644000005,
+          "elapsed_s": 45.64359504217282,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -5680,25 +6239,26 @@
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 108365,
+          "max_progress_bytes": 108376,
           "outcome": {
            "result": {
-            "entryId": 230
+            "entryId": 17
            },
            "status": "completed"
           },
-          "progress_bytes": 103248914,
+          "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103840652,
+          "stored_bytes": 103836764,
           "stored_commits": 2020,
-          "tool_cpu_s": 57.83804999999998,
+          "tool_cpu_s": 45.081042,
           "usage_settlements": 2
          },
          {
+          "audit_cpu_s": 0.20665197000000785,
           "chunks": 2000,
-          "cpu_s": 61.12140899999997,
-          "elapsed_s": 61.492599040968344,
+          "cpu_s": 45.36913503000004,
+          "elapsed_s": 45.959773958195,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -5707,25 +6267,26 @@
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 108365,
+          "max_progress_bytes": 108376,
           "outcome": {
            "result": {
-            "entryId": 262
+            "entryId": 17
            },
            "status": "completed"
           },
-          "progress_bytes": 103248914,
+          "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103840624,
+          "stored_bytes": 103836754,
           "stored_commits": 2020,
-          "tool_cpu_s": 60.735866999999985,
+          "tool_cpu_s": 45.40547099999998,
           "usage_settlements": 2
          },
          {
+          "audit_cpu_s": 0.2072122010000089,
           "chunks": 2000,
-          "cpu_s": 62.60287500000004,
-          "elapsed_s": 62.99433379108086,
+          "cpu_s": 45.56475379900001,
+          "elapsed_s": 46.15933508309536,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -5734,19 +6295,19 @@
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 108365,
+          "max_progress_bytes": 108376,
           "outcome": {
            "result": {
-            "entryId": 294
+            "entryId": 17
            },
            "status": "completed"
           },
-          "progress_bytes": 103248914,
+          "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103840641,
+          "stored_bytes": 103836764,
           "stored_commits": 2020,
-          "tool_cpu_s": 62.17035800000002,
+          "tool_cpu_s": 45.59956399999999,
           "usage_settlements": 2
          }
         ]
@@ -5766,16 +6327,20 @@
        100,
        200
       ],
-      "generation_probe_chunks": 1000,
+      "generation_probe_chunks": [
+       1000,
+       2000
+      ],
       "paths": [
        "generation",
        "tool"
-      ]
+      ],
+      "starting_state": "an empty store per run"
      },
      "status": "failed",
-     "wall_s": 479.592107,
+     "wall_s": 386.003444,
      "warm": "warm",
-     "workload_digest": "sha256:a5ffc5f807c2eab26c4ef69808ebc73814ef2b7a7c13d4042bcb13009353a580"
+     "workload_digest": "sha256:ac620dcb2cb8f0df93f272346777c2f48e266c543e65de9bc47d444d95478fad"
     },
     {
      "backend": "sqlite",
@@ -5794,11 +6359,19 @@
       },
       {
        "kind": "count",
+       "limit": 1,
+       "name": "generation of 2000 chunks (preregistered) completes",
+       "ok": false,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
        "limit": 2.5,
        "name": "generation: encoded progress bytes ratio for 2x chunks (median)",
        "ok": true,
        "op": "<=",
-       "value": 1.9993845940487645
+       "value": 1.9993927301119112
       },
       {
        "kind": "time",
@@ -5806,7 +6379,7 @@
        "name": "generation: producer CPU ratio for 2x chunks (median)",
        "ok": false,
        "op": "<=",
-       "value": 2.721559837026612
+       "value": 2.935708464332359
       },
       {
        "kind": "count",
@@ -6222,7 +6795,7 @@
        "name": "tool: encoded progress bytes ratio for 2x chunks (median)",
        "ok": true,
        "op": "<=",
-       "value": 2.0217161423503645
+       "value": 2.0217166927257373
       },
       {
        "kind": "time",
@@ -6230,7 +6803,7 @@
        "name": "tool: producer CPU ratio for 2x chunks (median)",
        "ok": true,
        "op": "<=",
-       "value": 2.044923131096735
+       "value": 2.0092616376246295
       },
       {
        "kind": "count",
@@ -6238,7 +6811,7 @@
        "name": "tool: largest progress commit at 2x chunks over 1x (no prior copy)",
        "ok": true,
        "op": "<=",
-       "value": 1.0000184564842243
+       "value": 1.0000184546108846
       },
       {
        "kind": "count",
@@ -6641,7 +7214,7 @@
        "value": 0
       }
      ],
-     "cpu_s": 778.00454,
+     "cpu_s": 1178.538314,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
       "slot": "slot-0.lock"
@@ -6662,8 +7235,8 @@
       "usage_settlements": 1
      },
      "load_1m": [
-      4.6,
-      6.03
+      3.66,
+      5.84
      ],
      "loaded": true,
      "machine": {
@@ -6678,156 +7251,189 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 123879424,
+     "peak_rss_bytes": 122650624,
      "raw": {
-      "generation_probe": {
-       "chunks": 1000,
-       "cpu_s": 94.426687,
-       "elapsed_s": 99.08660904108547,
-       "entry_kinds": [
-        "pi.user"
-       ],
-       "final_ok": false,
-       "held_after_end": 0,
-       "max_progress_bytes": 0,
-       "outcome": {
-        "error": {
-         "message": "Durable generation is incompatible"
+      "generation_probes": [
+       {
+        "audit_cpu_s": 0.0,
+        "chunks": 1000,
+        "cpu_s": 95.07003300000001,
+        "elapsed_s": 99.4684859579429,
+        "entry_kinds": [
+         "pi.user"
+        ],
+        "final_ok": false,
+        "held_after_end": 0,
+        "max_progress_bytes": 0,
+        "outcome": {
+         "error": {
+          "message": "Durable generation is incompatible"
+         },
+         "status": "faulted"
         },
-        "status": "faulted"
+        "progress_bytes": 0,
+        "progress_commits": 0,
+        "provider_calls": 1,
+        "stored_bytes": 0,
+        "stored_commits": 0,
+        "tool_cpu_s": 0.0,
+        "usage_settlements": 0
        },
-       "progress_bytes": 0,
-       "progress_commits": 0,
-       "provider_calls": 1,
-       "stored_bytes": 0,
-       "stored_commits": 0,
-       "tool_cpu_s": 0.0,
-       "usage_settlements": 0
-      },
+       {
+        "audit_cpu_s": 0.0,
+        "chunks": 2000,
+        "cpu_s": 653.316868,
+        "elapsed_s": 662.3912866250612,
+        "entry_kinds": [
+         "pi.user"
+        ],
+        "final_ok": false,
+        "held_after_end": 0,
+        "max_progress_bytes": 0,
+        "outcome": {
+         "error": {
+          "message": "Durable generation is incompatible"
+         },
+         "status": "faulted"
+        },
+        "progress_bytes": 0,
+        "progress_commits": 0,
+        "provider_calls": 1,
+        "stored_bytes": 0,
+        "stored_commits": 0,
+        "tool_cpu_s": 0.0,
+        "usage_settlements": 0
+       }
+      ],
       "paths": {
        "generation": {
         "100": [
          {
+          "audit_cpu_s": 0.002042007999999992,
           "chunks": 100,
-          "cpu_s": 0.9483450000000033,
-          "elapsed_s": 1.3805917908903211,
+          "cpu_s": 0.7947349920000201,
+          "elapsed_s": 1.2425972500350326,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1168,
+          "max_progress_bytes": 1167,
           "outcome": {
            "result": {
-            "entryId": 28
+            "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 115371,
+          "progress_bytes": 115270,
           "progress_commits": 101,
           "provider_calls": 1,
-          "stored_bytes": 959211,
+          "stored_bytes": 959178,
           "stored_commits": 108,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
+          "audit_cpu_s": 0.002107745999999958,
           "chunks": 100,
-          "cpu_s": 1.1130649999999918,
-          "elapsed_s": 1.5935148338321596,
+          "cpu_s": 0.8108872540000008,
+          "elapsed_s": 1.2277332909870893,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1168,
+          "max_progress_bytes": 1167,
           "outcome": {
            "result": {
-            "entryId": 48
+            "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 115371,
+          "progress_bytes": 115270,
           "progress_commits": 101,
           "provider_calls": 1,
-          "stored_bytes": 959212,
+          "stored_bytes": 959179,
           "stored_commits": 108,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
+          "audit_cpu_s": 0.0020900799999999755,
           "chunks": 100,
-          "cpu_s": 1.24034300000001,
-          "elapsed_s": 1.6883455000352114,
+          "cpu_s": 0.8025869199999697,
+          "elapsed_s": 1.2157449161168188,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1168,
+          "max_progress_bytes": 1167,
           "outcome": {
            "result": {
-            "entryId": 68
+            "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 115371,
+          "progress_bytes": 115270,
           "progress_commits": 101,
           "provider_calls": 1,
-          "stored_bytes": 959206,
+          "stored_bytes": 959173,
           "stored_commits": 108,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
+          "audit_cpu_s": 0.0021035840000000507,
           "chunks": 100,
-          "cpu_s": 1.3250390000000039,
-          "elapsed_s": 1.8272598749026656,
+          "cpu_s": 0.809130416000013,
+          "elapsed_s": 1.2301489589735866,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1168,
+          "max_progress_bytes": 1167,
           "outcome": {
            "result": {
-            "entryId": 88
+            "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 115371,
+          "progress_bytes": 115270,
           "progress_commits": 101,
           "provider_calls": 1,
-          "stored_bytes": 959211,
+          "stored_bytes": 959183,
           "stored_commits": 108,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
+          "audit_cpu_s": 0.0020428359999999915,
           "chunks": 100,
-          "cpu_s": 1.5101449999999943,
-          "elapsed_s": 1.9775098338723183,
+          "cpu_s": 0.813316163999944,
+          "elapsed_s": 1.2322567498777062,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1169,
+          "max_progress_bytes": 1167,
           "outcome": {
            "result": {
-            "entryId": 108
+            "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 115472,
+          "progress_bytes": 115270,
           "progress_commits": 101,
           "provider_calls": 1,
-          "stored_bytes": 959334,
+          "stored_bytes": 959195,
           "stored_commits": 108,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
@@ -6835,126 +7441,131 @@
         ],
         "200": [
          {
+          "audit_cpu_s": 0.004062133999999999,
           "chunks": 200,
-          "cpu_s": 2.8428540000000027,
-          "elapsed_s": 3.7281830839347094,
+          "cpu_s": 2.4654628659999758,
+          "elapsed_s": 3.3293519588187337,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1168,
+          "max_progress_bytes": 1167,
           "outcome": {
            "result": {
-            "entryId": 38
+            "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 230671,
+          "progress_bytes": 230470,
           "progress_commits": 201,
           "provider_calls": 1,
-          "stored_bytes": 1893706,
+          "stored_bytes": 1893578,
           "stored_commits": 208,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
+          "audit_cpu_s": 0.0036660390000000076,
           "chunks": 200,
-          "cpu_s": 3.0292730000000034,
-          "elapsed_s": 3.9552780829835683,
+          "cpu_s": 2.39331596099998,
+          "elapsed_s": 3.2245341669768095,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1168,
+          "max_progress_bytes": 1167,
           "outcome": {
            "result": {
-            "entryId": 58
+            "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 230671,
+          "progress_bytes": 230470,
           "progress_commits": 201,
           "provider_calls": 1,
-          "stored_bytes": 1893706,
+          "stored_bytes": 1893578,
           "stored_commits": 208,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
+          "audit_cpu_s": 0.003485458000000008,
           "chunks": 200,
-          "cpu_s": 3.3348099999999903,
-          "elapsed_s": 4.2021837499924,
+          "cpu_s": 2.3203915420000385,
+          "elapsed_s": 3.159361499827355,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1168,
+          "max_progress_bytes": 1167,
           "outcome": {
            "result": {
-            "entryId": 78
+            "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 230671,
+          "progress_bytes": 230470,
           "progress_commits": 201,
           "provider_calls": 1,
-          "stored_bytes": 1893706,
+          "stored_bytes": 1893578,
           "stored_commits": 208,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
+          "audit_cpu_s": 0.003545989000000018,
           "chunks": 200,
-          "cpu_s": 3.684695000000005,
-          "elapsed_s": 4.589546624803916,
+          "cpu_s": 2.3753710110000013,
+          "elapsed_s": 3.248974457848817,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1168,
+          "max_progress_bytes": 1167,
           "outcome": {
            "result": {
-            "entryId": 98
+            "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 230671,
+          "progress_bytes": 230470,
           "progress_commits": 201,
           "provider_calls": 1,
-          "stored_bytes": 1893701,
+          "stored_bytes": 1893601,
           "stored_commits": 208,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
+          "audit_cpu_s": 0.0038037939999999754,
           "chunks": 200,
-          "cpu_s": 3.923521000000008,
-          "elapsed_s": 4.823479834012687,
+          "cpu_s": 2.3810162059999906,
+          "elapsed_s": 3.196173708885908,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1169,
+          "max_progress_bytes": 1167,
           "outcome": {
            "result": {
-            "entryId": 118
+            "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 230872,
+          "progress_bytes": 230470,
           "progress_commits": 201,
           "provider_calls": 1,
-          "stored_bytes": 1893947,
+          "stored_bytes": 1893596,
           "stored_commits": 208,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
@@ -6964,9 +7575,10 @@
        "tool": {
         "1000": [
          {
+          "audit_cpu_s": 0.10521646100000165,
           "chunks": 1000,
-          "cpu_s": 36.386379000000005,
-          "elapsed_s": 40.936214708024636,
+          "cpu_s": 26.09102853900009,
+          "elapsed_s": 30.645341249881312,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6975,25 +7587,26 @@
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 108363,
+          "max_progress_bytes": 108374,
           "outcome": {
            "result": {
-            "entryId": 150
+            "entryId": 17
            },
            "status": "completed"
           },
-          "progress_bytes": 51069936,
+          "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51661648,
+          "stored_bytes": 51659764,
           "stored_commits": 1020,
-          "tool_cpu_s": 35.829894000000024,
+          "tool_cpu_s": 25.939053999999942,
           "usage_settlements": 2
          },
          {
+          "audit_cpu_s": 0.1039871070000032,
           "chunks": 1000,
-          "cpu_s": 38.397793999999976,
-          "elapsed_s": 43.186683709034696,
+          "cpu_s": 25.831531892999998,
+          "elapsed_s": 30.610162124969065,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7002,25 +7615,26 @@
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 108363,
+          "max_progress_bytes": 108374,
           "outcome": {
            "result": {
-            "entryId": 182
+            "entryId": 17
            },
            "status": "completed"
           },
-          "progress_bytes": 51069936,
+          "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51661654,
+          "stored_bytes": 51659778,
           "stored_commits": 1020,
-          "tool_cpu_s": 37.81352700000002,
+          "tool_cpu_s": 25.673706999999922,
           "usage_settlements": 2
          },
          {
+          "audit_cpu_s": 0.10151032199999799,
           "chunks": 1000,
-          "cpu_s": 40.86916400000001,
-          "elapsed_s": 45.52293491689488,
+          "cpu_s": 25.246494678000058,
+          "elapsed_s": 30.089467749930918,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7029,25 +7643,26 @@
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 108363,
+          "max_progress_bytes": 108374,
           "outcome": {
            "result": {
-            "entryId": 214
+            "entryId": 17
            },
            "status": "completed"
           },
-          "progress_bytes": 51069936,
+          "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51661656,
+          "stored_bytes": 51659772,
           "stored_commits": 1020,
-          "tool_cpu_s": 40.19407800000005,
+          "tool_cpu_s": 25.08708899999999,
           "usage_settlements": 2
          },
          {
+          "audit_cpu_s": 0.10085182599999054,
           "chunks": 1000,
-          "cpu_s": 43.57496800000001,
-          "elapsed_s": 48.411780583206564,
+          "cpu_s": 25.152554174000052,
+          "elapsed_s": 29.9814826247748,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7056,25 +7671,26 @@
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 108363,
+          "max_progress_bytes": 108374,
           "outcome": {
            "result": {
-            "entryId": 246
+            "entryId": 17
            },
            "status": "completed"
           },
-          "progress_bytes": 51069936,
+          "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51661654,
+          "stored_bytes": 51659765,
           "stored_commits": 1020,
-          "tool_cpu_s": 42.780329999999935,
+          "tool_cpu_s": 24.97296900000015,
           "usage_settlements": 2
          },
          {
+          "audit_cpu_s": 0.10169049900000472,
           "chunks": 1000,
-          "cpu_s": 45.636622999999986,
-          "elapsed_s": 50.36615945911035,
+          "cpu_s": 25.396417501,
+          "elapsed_s": 30.388397082919255,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7083,27 +7699,28 @@
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 108363,
+          "max_progress_bytes": 108374,
           "outcome": {
            "result": {
-            "entryId": 278
+            "entryId": 17
            },
            "status": "completed"
           },
-          "progress_bytes": 51069936,
+          "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51661668,
+          "stored_bytes": 51659772,
           "stored_commits": 1020,
-          "tool_cpu_s": 44.83494099999996,
+          "tool_cpu_s": 25.24854399999981,
           "usage_settlements": 2
          }
         ],
         "2000": [
          {
+          "audit_cpu_s": 0.20938518700000724,
           "chunks": 2000,
-          "cpu_s": 74.245382,
-          "elapsed_s": 83.10428320802748,
+          "cpu_s": 52.18645081300002,
+          "elapsed_s": 61.130425250157714,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7112,25 +7729,26 @@
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 108365,
+          "max_progress_bytes": 108376,
           "outcome": {
            "result": {
-            "entryId": 166
+            "entryId": 17
            },
            "status": "completed"
           },
-          "progress_bytes": 103248914,
+          "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103840655,
+          "stored_bytes": 103836751,
           "stored_commits": 2020,
-          "tool_cpu_s": 73.67742799999999,
+          "tool_cpu_s": 52.14317200000005,
           "usage_settlements": 2
          },
          {
+          "audit_cpu_s": 0.2028388870000014,
           "chunks": 2000,
-          "cpu_s": 78.66965899999997,
-          "elapsed_s": 87.98613358289003,
+          "cpu_s": 51.00359811300005,
+          "elapsed_s": 60.294429917121306,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7139,25 +7757,26 @@
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 108365,
+          "max_progress_bytes": 108376,
           "outcome": {
            "result": {
-            "entryId": 198
+            "entryId": 17
            },
            "status": "completed"
           },
-          "progress_bytes": 103248914,
+          "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103840637,
+          "stored_bytes": 103836763,
           "stored_commits": 2020,
-          "tool_cpu_s": 78.054532,
+          "tool_cpu_s": 50.916376000000014,
           "usage_settlements": 2
          },
          {
+          "audit_cpu_s": 0.20180775900001957,
           "chunks": 2000,
-          "cpu_s": 83.22659199999998,
-          "elapsed_s": 92.89401533291675,
+          "cpu_s": 50.72681324099989,
+          "elapsed_s": 60.12048566620797,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7166,25 +7785,26 @@
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 108365,
+          "max_progress_bytes": 108376,
           "outcome": {
            "result": {
-            "entryId": 230
+            "entryId": 17
            },
            "status": "completed"
           },
-          "progress_bytes": 103248914,
+          "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103840641,
+          "stored_bytes": 103836760,
           "stored_commits": 2020,
-          "tool_cpu_s": 82.53670899999997,
+          "tool_cpu_s": 50.65842000000009,
           "usage_settlements": 2
          },
          {
+          "audit_cpu_s": 0.2024767389999803,
           "chunks": 2000,
-          "cpu_s": 89.10746000000006,
-          "elapsed_s": 98.71841129101813,
+          "cpu_s": 50.891109260999976,
+          "elapsed_s": 60.50862512504682,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7193,25 +7813,26 @@
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 108365,
+          "max_progress_bytes": 108376,
           "outcome": {
            "result": {
-            "entryId": 262
+            "entryId": 17
            },
            "status": "completed"
           },
-          "progress_bytes": 103248914,
+          "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103840641,
+          "stored_bytes": 103836770,
           "stored_commits": 2020,
-          "tool_cpu_s": 88.28958599999999,
+          "tool_cpu_s": 50.83782199999996,
           "usage_settlements": 2
          },
          {
+          "audit_cpu_s": 0.20478982700002596,
           "chunks": 2000,
-          "cpu_s": 94.59045800000001,
-          "elapsed_s": 104.17102841683663,
+          "cpu_s": 51.237785173000006,
+          "elapsed_s": 60.64785495796241,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7220,19 +7841,19 @@
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 108365,
+          "max_progress_bytes": 108376,
           "outcome": {
            "result": {
-            "entryId": 294
+            "entryId": 17
            },
            "status": "completed"
           },
-          "progress_bytes": 103248914,
+          "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103840642,
+          "stored_bytes": 103836757,
           "stored_commits": 2020,
-          "tool_cpu_s": 93.72499000000005,
+          "tool_cpu_s": 51.19851999999992,
           "usage_settlements": 2
          }
         ]
@@ -7252,16 +7873,20 @@
        100,
        200
       ],
-      "generation_probe_chunks": 1000,
+      "generation_probe_chunks": [
+       1000,
+       2000
+      ],
       "paths": [
        "generation",
        "tool"
-      ]
+      ],
+      "starting_state": "an empty store per run"
      },
      "status": "failed",
-     "wall_s": 865.084113,
+     "wall_s": 1273.307805,
      "warm": "warm",
-     "workload_digest": "sha256:b9847b43fa6094f78ab7a7f83193b1b0513eb1b357d8c96d53ad067dae6bfa7b"
+     "workload_digest": "sha256:9cf51edeccd81cc1856996c9c1a5d4fb1827eb7a3f2b7bc140d724f1ecd915e4"
     },
     {
      "backend": "none",
@@ -7273,125 +7898,277 @@
       {
        "kind": "count",
        "limit": 51200,
-       "name": "1 MiB head: text bytes on every append",
+       "name": "16-byte lines, 1 MiB head: text bytes on every append",
        "ok": true,
        "op": "<=",
-       "value": 51200
+       "value": 32000
       },
       {
        "kind": "count",
        "limit": 2000,
-       "name": "1 MiB head: lines on every append",
+       "name": "16-byte lines, 1 MiB head: lines on every append",
        "ok": true,
        "op": "<=",
-       "value": 800
-      },
-      {
-       "kind": "count",
-       "limit": 106496,
-       "name": "1 MiB head: stored bytes on every append",
-       "ok": true,
-       "op": "<=",
-       "value": 53248
+       "value": 2000
       },
       {
        "kind": "count",
        "limit": 51200,
-       "name": "1 MiB tail: text bytes on every append",
+       "name": "16-byte lines, 1 MiB tail: text bytes on every append",
        "ok": true,
        "op": "<=",
-       "value": 51200
+       "value": 32000
       },
       {
        "kind": "count",
        "limit": 2000,
-       "name": "1 MiB tail: lines on every append",
+       "name": "16-byte lines, 1 MiB tail: lines on every append",
        "ok": true,
        "op": "<=",
-       "value": 800
-      },
-      {
-       "kind": "count",
-       "limit": 106496,
-       "name": "1 MiB tail: stored bytes on every append",
-       "ok": true,
-       "op": "<=",
-       "value": 102400
+       "value": 2000
       },
       {
        "kind": "count",
        "limit": 51200,
-       "name": "1 MiB executor: retained text bytes on every append",
+       "name": "16-byte lines, 1 MiB executor: text bytes on every append",
        "ok": true,
        "op": "<=",
-       "value": 51199
-      },
-      {
-       "kind": "count",
-       "limit": 51200,
-       "name": "2 MiB head: text bytes on every append",
-       "ok": true,
-       "op": "<=",
-       "value": 51200
+       "value": 31999
       },
       {
        "kind": "count",
        "limit": 2000,
-       "name": "2 MiB head: lines on every append",
+       "name": "16-byte lines, 1 MiB executor: lines on every append",
        "ok": true,
        "op": "<=",
-       "value": 800
+       "value": 2000
       },
       {
        "kind": "count",
        "limit": 106496,
-       "name": "2 MiB head: stored bytes on every append",
+       "name": "16-byte lines, 1 MiB head: stored bytes on every append",
        "ok": true,
        "op": "<=",
-       "value": 53248
+       "value": 32768
+      },
+      {
+       "kind": "count",
+       "limit": 106496,
+       "name": "16-byte lines, 1 MiB tail: stored bytes on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 61440
       },
       {
        "kind": "count",
        "limit": 51200,
-       "name": "2 MiB tail: text bytes on every append",
+       "name": "16-byte lines, 2 MiB head: text bytes on every append",
        "ok": true,
        "op": "<=",
-       "value": 51200
+       "value": 32000
       },
       {
        "kind": "count",
        "limit": 2000,
-       "name": "2 MiB tail: lines on every append",
+       "name": "16-byte lines, 2 MiB head: lines on every append",
        "ok": true,
        "op": "<=",
-       "value": 800
-      },
-      {
-       "kind": "count",
-       "limit": 106496,
-       "name": "2 MiB tail: stored bytes on every append",
-       "ok": true,
-       "op": "<=",
-       "value": 102400
+       "value": 2000
       },
       {
        "kind": "count",
        "limit": 51200,
-       "name": "2 MiB executor: retained text bytes on every append",
+       "name": "16-byte lines, 2 MiB tail: text bytes on every append",
        "ok": true,
        "op": "<=",
-       "value": 51199
+       "value": 32000
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "16-byte lines, 2 MiB tail: lines on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "16-byte lines, 2 MiB executor: text bytes on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 31999
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "16-byte lines, 2 MiB executor: lines on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 106496,
+       "name": "16-byte lines, 2 MiB head: stored bytes on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 32768
+      },
+      {
+       "kind": "count",
+       "limit": 106496,
+       "name": "16-byte lines, 2 MiB tail: stored bytes on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 61440
       },
       {
        "kind": "count",
        "limit": 1.25,
-       "name": "executor: traced memory does not grow with the stream",
+       "name": "16-byte lines executor: traced memory does not grow with the stream",
+       "ok": true,
+       "op": "<=",
+       "value": 1.0
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "64-byte lines, 1 MiB head: text bytes on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 51200
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "64-byte lines, 1 MiB head: lines on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "64-byte lines, 1 MiB tail: text bytes on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 51200
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "64-byte lines, 1 MiB tail: lines on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "64-byte lines, 1 MiB executor: text bytes on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 51199
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "64-byte lines, 1 MiB executor: lines on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 106496,
+       "name": "64-byte lines, 1 MiB head: stored bytes on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 53248
+      },
+      {
+       "kind": "count",
+       "limit": 106496,
+       "name": "64-byte lines, 1 MiB tail: stored bytes on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 102400
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "64-byte lines, 2 MiB head: text bytes on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 51200
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "64-byte lines, 2 MiB head: lines on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "64-byte lines, 2 MiB tail: text bytes on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 51200
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "64-byte lines, 2 MiB tail: lines on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "64-byte lines, 2 MiB executor: text bytes on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 51199
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "64-byte lines, 2 MiB executor: lines on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 106496,
+       "name": "64-byte lines, 2 MiB head: stored bytes on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 53248
+      },
+      {
+       "kind": "count",
+       "limit": 106496,
+       "name": "64-byte lines, 2 MiB tail: stored bytes on every append",
+       "ok": true,
+       "op": "<=",
+       "value": 102400
+      },
+      {
+       "kind": "count",
+       "limit": 1.25,
+       "name": "64-byte lines executor: traced memory does not grow with the stream",
        "ok": true,
        "op": "<=",
        "value": 1.0
       }
      ],
-     "cpu_s": 0.844015,
+     "cpu_s": 2.737812,
      "heavy_slot": {
       "pool": null,
       "slot": null
@@ -7409,8 +8186,8 @@
       "window_lines": 2000
      },
      "load_1m": [
-      4.56,
-      4.56
+      4.35,
+      4.35
      ],
      "loaded": true,
      "machine": {
@@ -7425,48 +8202,98 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 47104000,
+     "peak_rss_bytes": 48857088,
      "raw": {
-      "streams": {
-       "1": {
-        "appends": 256,
-        "windows": {
-         "executor": {
-          "max_text_bytes": 51199,
-          "traced_peak_bytes": 652460
-         },
-         "head": {
-          "dropped_bytes": 997376,
-          "max_stored_bytes": 53248,
-          "max_text_bytes": 51200,
-          "max_text_lines": 800
-         },
-         "tail": {
-          "dropped_bytes": 997376,
-          "max_stored_bytes": 102400,
-          "max_text_bytes": 51200,
-          "max_text_lines": 800
+      "lines": {
+       "16": {
+        "1": {
+         "appends": 256,
+         "windows": {
+          "executor": {
+           "max_text_bytes": 31999,
+           "max_text_lines": 2000,
+           "traced_peak_bytes": 834852
+          },
+          "head": {
+           "dropped_bytes": 1016576,
+           "max_stored_bytes": 32768,
+           "max_text_bytes": 32000,
+           "max_text_lines": 2000
+          },
+          "tail": {
+           "dropped_bytes": 1016576,
+           "max_stored_bytes": 61440,
+           "max_text_bytes": 32000,
+           "max_text_lines": 2000
+          }
+         }
+        },
+        "2": {
+         "appends": 512,
+         "windows": {
+          "executor": {
+           "max_text_bytes": 31999,
+           "max_text_lines": 2000,
+           "traced_peak_bytes": 834812
+          },
+          "head": {
+           "dropped_bytes": 2065152,
+           "max_stored_bytes": 32768,
+           "max_text_bytes": 32000,
+           "max_text_lines": 2000
+          },
+          "tail": {
+           "dropped_bytes": 2065152,
+           "max_stored_bytes": 61440,
+           "max_text_bytes": 32000,
+           "max_text_lines": 2000
+          }
          }
         }
        },
-       "2": {
-        "appends": 512,
-        "windows": {
-         "executor": {
-          "max_text_bytes": 51199,
-          "traced_peak_bytes": 652428
-         },
-         "head": {
-          "dropped_bytes": 2045952,
-          "max_stored_bytes": 53248,
-          "max_text_bytes": 51200,
-          "max_text_lines": 800
-         },
-         "tail": {
-          "dropped_bytes": 2045952,
-          "max_stored_bytes": 102400,
-          "max_text_bytes": 51200,
-          "max_text_lines": 800
+       "64": {
+        "1": {
+         "appends": 256,
+         "windows": {
+          "executor": {
+           "max_text_bytes": 51199,
+           "max_text_lines": 800,
+           "traced_peak_bytes": 652460
+          },
+          "head": {
+           "dropped_bytes": 997376,
+           "max_stored_bytes": 53248,
+           "max_text_bytes": 51200,
+           "max_text_lines": 800
+          },
+          "tail": {
+           "dropped_bytes": 997376,
+           "max_stored_bytes": 102400,
+           "max_text_bytes": 51200,
+           "max_text_lines": 800
+          }
+         }
+        },
+        "2": {
+         "appends": 512,
+         "windows": {
+          "executor": {
+           "max_text_bytes": 51199,
+           "max_text_lines": 800,
+           "traced_peak_bytes": 652428
+          },
+          "head": {
+           "dropped_bytes": 2045952,
+           "max_stored_bytes": 53248,
+           "max_text_bytes": 51200,
+           "max_text_lines": 800
+          },
+          "tail": {
+           "dropped_bytes": 2045952,
+           "max_stored_bytes": 102400,
+           "max_text_bytes": 51200,
+           "max_text_lines": 800
+          }
          }
         }
        }
@@ -7476,15 +8303,19 @@
      "samples": 1,
      "size": {
       "chunk": 4096,
+      "line_bytes": [
+       64,
+       16
+      ],
       "streams_mib": [
        1,
        2
       ]
      },
      "status": "passed",
-     "wall_s": 0.858847,
+     "wall_s": 2.742286,
      "warm": "warm",
-     "workload_digest": "sha256:ac1dec9429e2cca3317554c45ea02bc48517210f586edd2bbd1ee88d093601e6"
+     "workload_digest": "sha256:d2674a2297cb8b1f55c8eac72383a8c48a99aad8c1459dcd1996935e69f72fb7"
     }
    ],
    "id": "progress-output",
@@ -7946,6 +8777,7 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
+     "candidate_build": null,
      "candidate_samples": 0,
      "id": "fanout-reopen/sqlite/32",
      "kind": "relative",
@@ -7953,7 +8785,8 @@
       "p95_s": 0.024480105057591572,
       "peak_rss_bytes": 75448320.0
      },
-     "needs": "5 quiet candidate samples on atlas",
+     "needs": "5 quiet candidate samples of one build on atlas",
+     "other_build": 0,
      "other_host": 0,
      "quiet": 0,
      "size": {
@@ -7975,6 +8808,7 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
+     "candidate_build": null,
      "candidate_samples": 0,
      "id": "fanout-reopen/sqlite/128",
      "kind": "relative",
@@ -7982,7 +8816,8 @@
       "p95_s": 0.07332224000492715,
       "peak_rss_bytes": 79667200.0
      },
-     "needs": "5 quiet candidate samples on atlas",
+     "needs": "5 quiet candidate samples of one build on atlas",
+     "other_build": 0,
      "other_host": 0,
      "quiet": 0,
      "size": {
@@ -8022,5 +8857,5 @@
   "passed": 15,
   "pending-quiet": 16
  },
- "workload_digest": "sha256:b2839e7efd45af2875e73a28de87b08e7d5c4766d765abd8307669bab86b88a7"
+ "workload_digest": "sha256:414172fc4cac1a344a98b32b28489cc9e6d2435c20bc8d0cbd615ed3f7ee2999"
 }

@@ -2657,9 +2657,10 @@ heavy-slot --exclusive -- timeout 600 \
 uv run python -I scripts/durable_budget_acceptance.py aggregate
 ```
 
-A relative cell is `pending-quiet` until its baseline exists and it has
-five quiet candidate samples on the baseline's host (samples of another
-host are counted, never used); the median p95 and peak RSS of the first
+A relative cell is `pending-quiet` until its baseline exists for the
+cell's current workload digest and it has five quiet candidate samples of
+one build on the baseline's host (samples of another host or an older
+build are counted, never used); the median p95 and peak RSS of the first
 five must stay within 1.25x the baseline, otherwise the cell is
 `repeat-due` until a second full set of five decides. The decisions,
 results and findings are in the

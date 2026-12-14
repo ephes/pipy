@@ -91,7 +91,8 @@ DE27F_APPENDS = 10
 RETENTION_ENTRIES = 40
 RETENTION_DEFAULT_MS = 600_000.0
 U18_CONVERSATIONS = (1, 4)
-U19_IDLE = (1, 100, 1_000)
+# 0 idle is the reference: any visit of an unrelated conversation adds to it.
+U19_IDLE = (0, 1, 100, 1_000)
 U19_KEPT = 16
 U19_ENDED_TASKS = 256
 DE28F_WATCHERS = (1, 16)
@@ -110,6 +111,8 @@ PROGRESS_PATHS = ("generation", "tool")
 PROGRESS_MAX_RATIO = 2.5
 OUTPUT_STREAMS_MIB = (1, 2)
 OUTPUT_CHUNK = 4_096
+# 64-byte lines meet the byte cap first, 16-byte lines the 2,000-line cap.
+OUTPUT_LINE_BYTES = (64, 16)
 FANOUT_TASKS = (32, 128)
 FANOUT_REOPENS = 3
 WAIT_S = 120.0
@@ -213,7 +216,8 @@ def _check_cells() -> dict[str, dict[str, Any]]:
                 "paths": list(PROGRESS_PATHS),
                 "chunks": list(PROGRESS_CHUNKS),
                 "generation_chunks": list(PROGRESS_GENERATION_CHUNKS),
-                "generation_probe_chunks": PROGRESS_CHUNKS[0],
+                "generation_probe_chunks": list(PROGRESS_CHUNKS),
+                "starting_state": "an empty store per run",
                 "chunk_bytes": PROGRESS_CHUNK_BYTES,
                 "content": "Pi tool-output bench line with a numbered prefix per chunk",
             },
@@ -264,7 +268,11 @@ def _check_cells() -> dict[str, dict[str, Any]]:
         "progress-output",
         "count",
         "none",
-        {"streams_mib": list(OUTPUT_STREAMS_MIB), "chunk": OUTPUT_CHUNK},
+        {
+            "streams_mib": list(OUTPUT_STREAMS_MIB),
+            "chunk": OUTPUT_CHUNK,
+            "line_bytes": list(OUTPUT_LINE_BYTES),
+        },
         {"appends": "every chunk"},
         "warm",
         {
@@ -342,6 +350,20 @@ class _Quiet:
         pass
 
 
+class _Counting:
+    """An observer that counts its deliveries and keeps its end."""
+
+    def __init__(self) -> None:
+        self.advances = 0
+        self.ended: Any = None
+
+    def advance(self, call: Any, context: Any) -> None:
+        self.advances += 1
+
+    def end(self, end: Any) -> None:
+        self.ended = end
+
+
 def _check(name: str, kind: str, value: float, op: str, limit: float) -> dict[str, Any]:
     ok = value <= limit if op == "<=" else value == limit
     return {
@@ -366,7 +388,12 @@ def de03d1(root: Path) -> dict[str, Any]:
         text=True,
         timeout=600,
     )
-    metrics: dict[str, Any] = {"exit": run.returncode, "modes": {}}
+    lines = run.stderr.strip().splitlines()
+    metrics: dict[str, Any] = {
+        "exit": run.returncode,
+        "verify_error": lines[-1] if lines else "",
+        "modes": {},
+    }
     for mode in ("clean", "unclean"):
         result = json.loads((out / mode / "result.json").read_text())
         expected = json.loads((out / mode / "expected.json").read_text())
@@ -384,11 +411,18 @@ def de03d1(root: Path) -> dict[str, Any]:
     return metrics
 
 
+# The verifier's messages for a practical ceiling that only timing missed. It
+# stops at the first mismatch, so such a run has not verified the readback
+# yet: it is a time failure (retry-quiet under load), never a pass.
+DE03D1_TIMING_ERRORS = ("Practical timing ceiling exceeded", "Write ceiling exceeded")
+
+
 def evaluate_de03d1(m: dict[str, Any], limits: dict[str, Any]) -> list[dict[str, Any]]:
+    timing_only = m["exit"] == 1 and m.get("verify_error") in DE03D1_TIMING_ERRORS
     checks = [
         _check(
             "verify exit (rows, seqs, clean and SIGKILL readback)",
-            "count",
+            "time" if timing_only else "count",
             m["exit"],
             "==",
             0,
@@ -803,6 +837,9 @@ def de27f_retention(backend: str, root: Path) -> dict[str, Any]:
             )
             rig.read(cid, key)
             result["kept_after_idle"][key] = idle_state(rig.scheduler)["contexts"]
+            if backend != "sqlite":
+                # Memory has no reopen: a third read of the same open store.
+                rig.read(cid, key)
         finally:
             rig.close()
         if backend == "sqlite":
@@ -811,9 +848,6 @@ def de27f_retention(backend: str, root: Path) -> dict[str, Any]:
                 again.read(cid, key)
             finally:
                 again.close()
-        else:
-            # Memory has no reopen: read the same store a third time.
-            _RETENTION_VIEWS[key].append(_RETENTION_VIEWS[key][-1])
         result["reads"][key] = len(_RETENTION_VIEWS[key])
     zero, default = (
         _RETENTION_VIEWS[f"retention-{int(r)}"] for r in (0.0, RETENTION_DEFAULT_MS)
@@ -949,39 +983,44 @@ def u18_reads(backend: str) -> dict[str, Any]:  # noqa: C901
 
 
 # Read classes of the warm run, by the call site that asked (DE45g accounting).
-U18_CLASSES = (
-    ("scheduler full scans", ("scheduler:_tasks", "scheduler:_conversations")),
-    ("conversation drain scans", ("conversation_drain:",)),
+U18_CLASSES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
+    # (class, storage methods, the asking frame's prefixes; empty = any frame).
+    # The first matching rule wins; only the asking (innermost) frame counts.
     (
-        "task point reads",
-        (
-            "scheduler:apply",
-            "scheduler:change",
-            "scheduler:_reserve",
-            "scheduler:_host",
-            "generation_request:withheld_names <",
-        ),
+        "input admission (the run's own submit commit)",
+        ("conversation", "task", "find_document"),
+        ("durable_group_commit_native:",),
     ),
-    ("tool graph entry reads", ("tool_graph:",)),
+    (
+        "scheduler full scans",
+        ("scan_tasks", "scan_conversations"),
+        ("scheduler:_tasks", "scheduler:_conversations"),
+    ),
+    ("conversation drain scans", ("scan_conversations",), ("conversation_drain:",)),
+    ("task point reads", ("task",), ()),
+    ("tool graph entry reads", ("entry",), ("tool_graph:",)),
     (
         "context reads (bounds and new entries, DE27f)",
-        ("scheduler:entries", "generation_context:_context_rows"),
+        ("scan_entries", "find_latest_head_marker"),
+        ("scheduler:entries", "generation_context:"),
     ),
     (
         "document reads past the Session cache",
-        (
-            "scheduler:doc",
-            "scheduler:peek_doc",
-            "inspection_read:peek_document",
-            "generation_request:withheld_names",
-        ),
+        ("find_document", "scan_documents"),
+        (),
     ),
-    ("conversation point reads", ("scheduler:append_entry", "scheduler:_host")),
-    (
-        "input admission (the run's own submit commit)",
-        ("durable_group_commit_native:",),
-    ),
+    ("conversation point reads", ("conversation",), ()),
 )
+
+
+def _u18_class(method: str, site: str) -> str:
+    asking = site.removeprefix("direct ").split(" < ")[0]
+    for label, methods, prefixes in U18_CLASSES:
+        if method in methods and (
+            not prefixes or any(asking.startswith(p) for p in prefixes)
+        ):
+            return label
+    return "unclassified"
 
 
 def _u18_classes(runs: dict[str, Any]) -> dict[str, Any]:
@@ -989,17 +1028,7 @@ def _u18_classes(runs: dict[str, Any]) -> dict[str, Any]:
     for key, run in runs.items():
         counts: collections.Counter[str] = collections.Counter()
         for method, site, count in run["by_site"]:
-            name = "unclassified"
-            for label, prefixes in U18_CLASSES:
-                if any(
-                    site.startswith(p)
-                    or (" " + p) in site
-                    or site.startswith("direct " + p)
-                    for p in prefixes
-                ):
-                    name = label
-                    break
-            counts[name] += count
+            counts[_u18_class(method, site)] += count
         classes[key] = dict(sorted(counts.items()))
     return classes
 
@@ -1020,7 +1049,25 @@ def evaluate_u18(m: dict[str, Any], limits: dict[str, Any]) -> list[dict[str, An
             _check(
                 f"{key} conversations: unclassified reads",
                 "count",
-                m["classes"][key].get("unclassified", 0),
+                _u18_classes({key: run})[key].get("unclassified", 0),
+                "==",
+                0,
+            )
+        )
+        checks.append(
+            _check(
+                f"{key} conversations: attributed reads minus the storage read total",
+                "count",
+                sum(c for _m, _s, c in run["by_site"]) - run["reads"],
+                "==",
+                0,
+            )
+        )
+        checks.append(
+            _check(
+                f"{key} conversations: classified reads minus the storage read total",
+                "count",
+                sum(_u18_classes({key: run})[key].values()) - run["reads"],
                 "==",
                 0,
             )
@@ -1201,7 +1248,7 @@ def evaluate_u19_idle(
         if key != str(U19_IDLE[0]):
             checks.append(
                 _check(
-                    f"{key} idle: added reads over 1 idle",
+                    f"{key} idle: added reads over 0 idle",
                     "count",
                     run["reads"] - first["reads"],
                     "==",
@@ -1210,7 +1257,7 @@ def evaluate_u19_idle(
             )
             checks.append(
                 _check(
-                    f"{key} idle: added rows over 1 idle",
+                    f"{key} idle: added rows over 0 idle",
                     "count",
                     run["rows"] - first["rows"],
                     "==",
@@ -1578,21 +1625,37 @@ def de28f_history(backend: str, root: Path) -> dict[str, Any]:  # noqa: C901
                     await asyncio.to_thread(session.commit, seed)
                 seed_s = time.perf_counter() - started
                 held = []
+                latest = [-1] * DE28F_SUPPORTED_WATCHERS
+                docs = [_Counting() for _ in range(DE28F_SUPPORTED_WATCHERS)]
+                views = [_Counting() for _ in range(DE28F_SUPPORTED_WATCHERS)]
                 started = time.perf_counter()
-                for _ in range(DE28F_SUPPORTED_WATCHERS):
+                for index in range(DE28F_SUPPORTED_WATCHERS):
                     watch = await observe_completed(session, watched)
 
-                    async def consume(_snapshot: Any) -> None:
-                        pass
+                    async def consume(snapshot: Any, index: int = index) -> None:
+                        seq = snapshot.publication_seq
+                        latest[index] = max(latest[index], -1 if seq is None else seq)
 
                     watch.start(consume)
                     held.append(watch)
-                    await session.aobserve_doc(note, _Quiet(), conversation_id=watched)
+                    await session.aobserve_doc(
+                        note, docs[index], conversation_id=watched
+                    )
                     await session.aobserve_conversation(
-                        watched, _Quiet(), window=ConversationWindow(min=2, max=4)
+                        watched, views[index], window=ConversationWindow(min=2, max=4)
                     )
                 await scheduler.aobserve_task_graph(_Quiet())
                 acquire_s = time.perf_counter() - started
+                # A delivery is the publication's when its snapshot is newer
+                # than every capture taken at mount.
+                mounted = max(
+                    -1
+                    if w.snapshot.publication_seq is None
+                    else w.snapshot.publication_seq
+                    for w in held
+                )
+                docs_before = [d.advances for d in docs]
+                views_before = [v.advances for v in views]
 
                 def publish() -> float:
                     def write(tx: Any) -> None:
@@ -1613,6 +1676,25 @@ def de28f_history(backend: str, root: Path) -> dict[str, Any]:  # noqa: C901
                     return time.perf_counter() - began
 
                 publish_s = await asyncio.to_thread(publish)
+
+                def delivered() -> int:
+                    return sum(seq > mounted for seq in latest)
+
+                deadline = time.monotonic() + WAIT_S
+                while delivered() < len(held) and time.monotonic() < deadline:
+                    await asyncio.sleep(0.05)
+                ended = sorted(
+                    str(w._reason) for w in held if w._reason is not None
+                ) + sorted(str(o.ended) for o in docs + views if o.ended is not None)
+                deliveries = {
+                    "completed": delivered(),
+                    "documents": sum(
+                        d.advances > b for d, b in zip(docs, docs_before, strict=True)
+                    ),
+                    "views": sum(
+                        v.advances > b for v, b in zip(views, views_before, strict=True)
+                    ),
+                }
                 for watch in held:
                     watch.stop()
 
@@ -1638,6 +1720,9 @@ def de28f_history(backend: str, root: Path) -> dict[str, Any]:  # noqa: C901
                     "line_read_methods": dict(counter["methods"]),
                     "entries_stored": stored,
                     "entries_expected": entries + 1,
+                    "watchers": len(held),
+                    "deliveries": deliveries,
+                    "ended_before_stop": ended,
                 }
 
             out[str(mib)] = asyncio.run(run())
@@ -1667,6 +1752,25 @@ def evaluate_de28f_history(
                 f"{key} MiB: entries lost",
                 "count",
                 run["entries_expected"] - run["entries_stored"],
+                "==",
+                0,
+            )
+        )
+        for kind, count in run["deliveries"].items():
+            checks.append(
+                _check(
+                    f"{key} MiB: {kind} watchers without the publication",
+                    "count",
+                    run["watchers"] - count,
+                    "==",
+                    0,
+                )
+            )
+        checks.append(
+            _check(
+                f"{key} MiB: watchers ended before stop",
+                "count",
+                len(run["ended_before_stop"]),
                 "==",
                 0,
             )
@@ -1706,8 +1810,11 @@ class _ProgressRig:
         )
         from pipy_harness.native.tools.base import ToolDefinition
 
+        self._environ = {}
         for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME"):
+            self._environ[name] = os.environ.get(name)
             os.environ[name] = str(root / name.lower())
+        root.mkdir(parents=True, exist_ok=True)
         self.root = root = root.resolve()
         self.generation_module = generation_module
         self.tool_progress = tool_progress
@@ -1715,12 +1822,15 @@ class _ProgressRig:
         self.partials = 0
         self.measuring = False
         self.stored = {"bytes": 0, "commits": 0, "progress": []}
+        self.audit_cpu = 0.0
         self.provider: Any = None
         self.store = _storage(backend, root)
         commit = self.store.commit
 
         def counting(batches: Any, receive: Any) -> Any:
             if self.measuring:
+                # This thread's CPU only, so concurrent work is not removed.
+                audit = time.thread_time()
                 self.stored["commits"] += 1
                 progress = 0
                 for batch in batches:
@@ -1731,6 +1841,7 @@ class _ProgressRig:
                         if tree.get("type") == "document.change":
                             progress += size
                 self.stored["progress"].append(progress)
+                self.audit_cpu += time.thread_time() - audit
             return commit(batches, receive)
 
         self.store.commit = counting
@@ -1831,6 +1942,11 @@ class _ProgressRig:
         finally:
             for owner, name, value in self._restore:
                 setattr(owner, name, value)
+            for key, previous in self._environ.items():
+                if previous is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = previous
             _close_store(self.store)
 
 
@@ -1921,13 +2037,16 @@ def _progress_run(
         return cid, int(task)
 
     rig.stored = {"bytes": 0, "commits": 0, "progress": []}
+    rig.audit_cpu = 0.0
     rig.measuring = measured
     cpu = time.process_time()
     began = time.perf_counter()
     cid, tid = rig.session.commit(change)
+    rig.last_cid = cid
     asyncio.run(rig.scheduler.await_task(tid))
     elapsed = time.perf_counter() - began
-    cpu = time.process_time() - cpu
+    # The audit's own byte counting is not the producer's work.
+    cpu = time.process_time() - cpu - rig.audit_cpu
     rig.session.read_on_line(lambda: None)
     rig.measuring = False
     entries = rig.session.commit(
@@ -1943,14 +2062,27 @@ def _progress_run(
         ]
         final_ok = [a.content.value for a in answers] == [provider.text]
     else:
+        from pipy_harness.native.agent.tools import _harness, truncated_diagnostic
+        from pipy_harness.native.tools.truncate import OutputTail
+
         results = [
-            json.dumps(tree) for tree in trees if tree.get("kind") == "pi.tool-result"
+            decode_canonical(tree["model"][0]).content.value
+            for tree in trees
+            if tree.get("kind") == "pi.tool-result"
         ]
-        last_line = bench_chunk(chunks - 1).splitlines()[0]
+        # The whole stored result: Pi's tail window over every streamed chunk
+        # (the end of the stream) and its truncation notice.
+        tail = OutputTail()
+        for index in range(chunks):
+            tail = tail.append(bench_chunk(index))
+        expected = tail.text
+        if tail.dropped_bytes:
+            notice = truncated_diagnostic(tail.dropped_lines, tail.dropped_bytes)
+            expected += "\n" + _harness([notice], False)
         final_ok = (
-            len(results) == 1
-            and last_line.encode().hex() in results[0]
-            or (len(results) == 1 and last_line in results[0])
+            results == [expected]
+            and provider.text.rstrip("\n").endswith(tail.text.rstrip("\n"))
+            and len(provider.text) == chunks * PROGRESS_CHUNK_BYTES
         )
     usage = rig.session.snapshot(USAGE_DOC, conversation_id=cid)
     settlements = {} if usage is None else usage.value.thaw()["settlements"]
@@ -1971,6 +2103,7 @@ def _progress_run(
         "stored_bytes": rig.stored["bytes"],
         "stored_commits": rig.stored["commits"],
         "cpu_s": cpu,
+        "audit_cpu_s": rig.audit_cpu,
         "tool_cpu_s": provider.tool_cpu,
         "elapsed_s": elapsed,
         "final_ok": bool(final_ok),
@@ -1986,29 +2119,32 @@ def progress_linearity(backend: str, root: Path) -> dict[str, Any]:
     """DE45a's progress/output workload: 1 KiB bench-line chunks, the base and
     the doubled count, one warm-up and five measured runs per path, each
     chunk committed before the next (one partial or progress commit each)."""
-    rig = _ProgressRig(backend, root)
+    counter = iter(range(1 << 30))
+
+    def fresh(path: str, chunks: int, measured: bool) -> dict[str, Any]:
+        # Each run starts from an empty store: equal starting state per size.
+        rig = _ProgressRig(backend, root / f"run-{next(counter)}")
+        try:
+            return _progress_run(rig, path, chunks, measured)
+        finally:
+            rig.close()
+
+    probes = [fresh("generation", chunks, False) for chunks in PROGRESS_CHUNKS]
     out: dict[str, Any] = {}
-    try:
-        probe = _progress_run(rig, "generation", PROGRESS_CHUNKS[0], False)
-        for path in PROGRESS_PATHS:
-            sizes = (
-                PROGRESS_GENERATION_CHUNKS if path == "generation" else PROGRESS_CHUNKS
-            )
-            _progress_run(rig, path, sizes[0], False)
-            runs: dict[str, list[dict[str, Any]]] = {str(c): [] for c in sizes}
-            for _ in range(PROGRESS_RUNS):
-                for chunks in sizes:
-                    runs[str(chunks)].append(_progress_run(rig, path, chunks, True))
-            out[path] = runs
-    finally:
-        rig.close()
-    return {"paths": out, "generation_probe": probe}
+    for path in PROGRESS_PATHS:
+        sizes = PROGRESS_GENERATION_CHUNKS if path == "generation" else PROGRESS_CHUNKS
+        fresh(path, sizes[0], False)
+        runs: dict[str, list[dict[str, Any]]] = {str(c): [] for c in sizes}
+        for _ in range(PROGRESS_RUNS):
+            for chunks in sizes:
+                runs[str(chunks)].append(fresh(path, chunks, True))
+        out[path] = runs
+    return {"paths": out, "generation_probes": probes}
 
 
 def evaluate_progress(
     m: dict[str, Any], limits: dict[str, Any]
 ) -> list[dict[str, Any]]:
-    probe = m["generation_probe"]
     checks = [
         _check(
             f"generation of {probe['chunks']} chunks (preregistered) completes",
@@ -2017,6 +2153,7 @@ def evaluate_progress(
             "==",
             1,
         )
+        for probe in m["generation_probes"]
     ]
     for path, runs in m["paths"].items():
         small_key, large_key = sorted(runs, key=int)
@@ -2098,7 +2235,21 @@ def output_caps() -> dict[str, Any]:
     from pipy_harness.native.agent.tools import RetainedOutputWindow
     from pipy_harness.native.durable.tool_output_window import OutputWindow
 
-    line = ("x" * 63 + "\n") * (OUTPUT_CHUNK // 64)
+    out: dict[str, Any] = {}
+    for width in OUTPUT_LINE_BYTES:
+        out[str(width)] = _output_streams(
+            ("x" * (width - 1) + "\n") * (OUTPUT_CHUNK // width),
+            RetainedOutputWindow,
+            OutputWindow,
+            tracemalloc,
+        )
+    return {"lines": out}
+
+
+def _output_streams(
+    line: str, executor_window: Any, output_window: Any, tracemalloc: Any
+) -> dict[str, Any]:
+    RetainedOutputWindow, OutputWindow = executor_window, output_window
     out: dict[str, Any] = {}
     for mib in OUTPUT_STREAMS_MIB:
         appends = (mib << 20) // OUTPUT_CHUNK
@@ -2118,10 +2269,12 @@ def output_caps() -> dict[str, Any]:
                 "dropped_bytes": window.dropped_bytes,
             }
         executor = RetainedOutputWindow(lambda _output: None)
-        worst = 0
+        worst = worst_lines = 0
         for _ in range(appends):
             executor(line)
-            worst = max(worst, len(executor.retained_output().text.encode()))
+            text = executor.retained_output().text
+            worst = max(worst, len(text.encode()))
+            worst_lines = max(worst_lines, text.count("\n") + 1)
         # A second pass traces the window alone: no snapshot per append.
         tracemalloc.start()
         executor = RetainedOutputWindow(lambda _output: None)
@@ -2129,62 +2282,63 @@ def output_caps() -> dict[str, Any]:
             executor(line)
         _current, peak = tracemalloc.get_traced_memory()
         tracemalloc.stop()
-        windows["executor"] = {"max_text_bytes": worst, "traced_peak_bytes": peak}
+        windows["executor"] = {
+            "max_text_bytes": worst,
+            "max_text_lines": worst_lines,
+            "traced_peak_bytes": peak,
+        }
         out[str(mib)] = {"appends": appends, "windows": windows}
-    return {"streams": out}
+    return out
 
 
 def evaluate_output(m: dict[str, Any], limits: dict[str, Any]) -> list[dict[str, Any]]:
     checks = []
-    cap = limits["window_bytes"]
-    for mib, run in m["streams"].items():
-        for retain in ("head", "tail"):
-            w = run["windows"][retain]
-            checks += [
-                _check(
-                    f"{mib} MiB {retain}: text bytes on every append",
-                    "count",
-                    w["max_text_bytes"],
-                    "<=",
-                    cap,
-                ),
-                _check(
-                    f"{mib} MiB {retain}: lines on every append",
-                    "count",
-                    w["max_text_lines"],
-                    "<=",
-                    limits["window_lines"],
-                ),
-                _check(
-                    f"{mib} MiB {retain}: stored bytes on every append",
-                    "count",
-                    w["max_stored_bytes"],
-                    "<=",
-                    limits["stored_factor"] * cap + OUTPUT_CHUNK,
-                ),
-            ]
+    cap, lines = limits["window_bytes"], limits["window_lines"]
+    for width, streams in m["lines"].items():
+        for mib, run in streams.items():
+            name = f"{width}-byte lines, {mib} MiB"
+            for window in ("head", "tail", "executor"):
+                w = run["windows"][window]
+                checks += [
+                    _check(
+                        f"{name} {window}: text bytes on every append",
+                        "count",
+                        w["max_text_bytes"],
+                        "<=",
+                        cap,
+                    ),
+                    _check(
+                        f"{name} {window}: lines on every append",
+                        "count",
+                        w["max_text_lines"],
+                        "<=",
+                        lines,
+                    ),
+                ]
+            for window in ("head", "tail"):
+                checks.append(
+                    _check(
+                        f"{name} {window}: stored bytes on every append",
+                        "count",
+                        run["windows"][window]["max_stored_bytes"],
+                        "<=",
+                        limits["stored_factor"] * cap + OUTPUT_CHUNK,
+                    )
+                )
+        peaks = [
+            run["windows"]["executor"]["traced_peak_bytes"]
+            for _mib, run in sorted(streams.items(), key=lambda item: int(item[0]))
+        ]
         checks.append(
             _check(
-                f"{mib} MiB executor: retained text bytes on every append",
+                f"{width}-byte lines executor: traced memory does not grow with "
+                "the stream",
                 "count",
-                run["windows"]["executor"]["max_text_bytes"],
+                max(peaks) / max(1, peaks[0]),
                 "<=",
-                cap,
+                limits["executor_peak_ratio"],
             )
         )
-    peaks = [
-        run["windows"]["executor"]["traced_peak_bytes"]
-        for _mib, run in sorted(m["streams"].items(), key=lambda item: int(item[0]))
-    ]
-    checks.append(
-        _check(
-            "executor: traced memory does not grow with the stream",
-            "count",
-            max(peaks) / max(1, peaks[0]),
-            "<=",
-            limits["executor_peak_ratio"],
-        )
-    )
     return checks
 
 
@@ -2442,12 +2596,22 @@ def sample_status(sample: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
     return "failed", checks
 
 
+def _superseded(cell_id: str, sample: dict[str, Any]) -> bool:
+    """A sample of an earlier workload revision, kept with its reason."""
+    if "superseded" not in sample:
+        return False
+    reason = sample["superseded"]
+    if not (isinstance(reason, str) and reason.strip()):
+        raise ValueError(f"{cell_id}: superseded sample without a reason")
+    return True
+
+
 def _check_cell_entry(cell_id: str, samples: list[dict[str, Any]]) -> dict[str, Any]:
     cell = CHECK_CELLS[cell_id]
     digest = cell_digest(cell_id)
     mine = []
     for s in samples:
-        if s["cell"] != cell_id or "superseded" in s:
+        if s["cell"] != cell_id or _superseded(cell_id, s):
             continue
         if s["workload_digest"] != digest:
             raise ValueError(f"{cell_id}: sample of another workload digest")
@@ -2504,13 +2668,18 @@ def _relative_entry(
     cell: dict[str, Any], baselines: dict[str, Any], candidates: list[dict[str, Any]]
 ) -> dict[str, Any]:
     recorded = (baselines.get("cells") or {}).get(cell["id"], {})
+    status = recorded.get("status", "missing")
+    if status == "baseline" and recorded.get("workload_digest") != base.cell_digest(
+        cell["id"]
+    ):
+        status = "stale-digest"
     entry: dict[str, Any] = {
         "id": cell["id"],
         "kind": "relative",
         "backend": cell["backend"],
         "size": cell["size"],
         "workload_digest": base.cell_digest(cell["id"]),
-        "baseline_status": recorded.get("status", "missing"),
+        "baseline_status": status,
         "baseline": recorded.get("baseline"),
         "limits": recorded.get("limits"),
         "baseline_build": baselines.get("build"),
@@ -2519,17 +2688,29 @@ def _relative_entry(
     host = entry["baseline_host"]
     mine = base._current(cell["id"], [s for s in candidates if s["cell"] == cell["id"]])
     same = [s for s in mine if s["machine"].get("host") == host]
-    quiet = [s for s in same if s["exit"] == 0 and not s["noisy"] and not s["overlap"]]
+    # One candidate build decides: the build of the newest same-host sample.
+    build = same[-1].get("build") if same else None
+    of_build = [
+        s for s in same if base.canonical(s.get("build")) == base.canonical(build)
+    ]
+    quiet = [
+        s for s in of_build if s["exit"] == 0 and not s["noisy"] and not s["overlap"]
+    ]
     entry.update(
-        candidate_samples=len(mine), other_host=len(mine) - len(same), quiet=len(quiet)
+        candidate_samples=len(mine),
+        other_host=len(mine) - len(same),
+        candidate_build=build,
+        other_build=len(same) - len(of_build),
+        quiet=len(quiet),
     )
     n = base.SAMPLES_PER_CELL
     if entry["baseline_status"] != "baseline" or len(quiet) < n:
         entry["status"] = "pending-quiet"
         entry["needs"] = (
-            "a DE45a2 baseline (five quiet samples on the pre-switch build)"
+            "a DE45a2 baseline (five quiet samples on the pre-switch build) "
+            "of the current workload digest"
             if entry["baseline_status"] != "baseline"
-            else f"{n} quiet candidate samples on {host}"
+            else f"{n} quiet candidate samples of one build on {host}"
         )
         return entry
     sets = []
@@ -2602,6 +2783,17 @@ FINDINGS: dict[str, dict[str, Any]] = {
             "262,144 characters (Pi has no such cap). The refusal is explicit "
             "but its reason is hidden and the streamed text is not kept; the "
             "linearity checks use 100 and 200 chunks."
+        ),
+    },
+    "DE45g-F4": {
+        "cells": ["progress-linearity/sqlite"],
+        "title": "SQLite generation partials cost superlinear CPU",
+        "detail": (
+            "On SQLite the producer CPU of a 200-chunk generation is about 2.9 "
+            "times that of 100 chunks (Memory: 1.9), steady over five runs "
+            "from an empty store each, while its stored bytes stay linear. "
+            "The ratio is a time check measured under load, so a quiet run "
+            "must confirm it before a repair slice takes it."
         ),
     },
 }

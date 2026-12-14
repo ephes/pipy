@@ -19,9 +19,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   watchers, output caps and fanout consume-once. U19 fails with findings
   DE45g-F1 (ended tasks stay in the scheduler mirror) and DE45g-F2 (idle
   reads grow with ended rows); both progress cells keep their linearity
-  checks but fail the preregistered 1 MiB generation, which faults on a
-  262,144-character message cap (DE45g-F3). The 16 baseline-relative cells
-  are `pending-quiet` for a quiet atlas window.
+  checks but fail the preregistered 1 and 2 MiB generations, which fault
+  on a 262,144-character message cap (DE45g-F3), and SQLite generation
+  CPU grows superlinearly under load (DE45g-F4, to confirm quiet). Spill
+  and nested-image caps are not driven yet (DE45g-G1). The 16
+  baseline-relative cells are `pending-quiet` for a quiet atlas window.
   `tests/durable/test_budget_acceptance.py` checks the status rules, the
   frozen digest and that the receipt is the aggregate of the samples. The
   supported load (16 watchers, 16 MiB per conversation, no silent history

@@ -17,6 +17,7 @@ from __future__ import annotations
 import copy
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -32,7 +33,7 @@ RECEIPT = FIXTURES / "budget-acceptance-v1.json"
 # The frozen DE45g workloads (cells, limits, the DE45a2 cell digests and the
 # pending items). A change needs a new spec decision and new samples.
 WORKLOAD_DIGEST = (
-    "sha256:b2839e7efd45af2875e73a28de87b08e7d5c4766d765abd8307669bab86b88a7"
+    "sha256:414172fc4cac1a344a98b32b28489cc9e6d2435c20bc8d0cbd615ed3f7ee2999"
 )
 
 
@@ -108,6 +109,28 @@ def test_a_ceiling_cell_that_fails_only_on_time_under_load_is_retry_quiet() -> N
     )
 
 
+def test_a_de03d1_timing_ceiling_under_load_is_retry_quiet_not_failed() -> None:
+    mode = {
+        "seed_s": 0.1,
+        "read_s": 9.0,
+        "open_s": 0.01,
+        "write_samples_s": [],
+        "database_bytes": 1,
+        "wal_bytes": 1,
+    }
+    timing = {
+        "exit": 1,
+        "verify_error": "Practical timing ceiling exceeded",
+        "modes": {"clean": mode},
+    }
+    cell = "de03d1/sqlite"
+    assert drv.sample_status(sample(cell, timing, 3.0))[0] == "retry-quiet"
+    assert drv.sample_status(sample(cell, timing, 0.5))[0] == "failed"
+    readback = {**timing, "verify_error": "Wrong process exit"}
+    readback["modes"] = {"clean": {**mode, "read_s": 0.01}}
+    assert drv.sample_status(sample(cell, readback, 3.0))[0] == "failed"
+
+
 def test_a_failure_stands_and_a_later_pass_clears_only_retry_quiet() -> None:
     cell = "de27f-reads/memory"
     loaded_slow = sample(cell, de27f_metrics(read_s=9.0), 3.0)
@@ -133,11 +156,19 @@ def test_checks_are_recomputed_from_raw_values_and_loaded_must_match_the_load() 
     other["workload_digest"] = "sha256:other"
     with pytest.raises(ValueError, match="workload digest"):
         drv._check_cell_entry(cell, [other])
+    # A sample of an earlier revision is skipped only with its reason.
+    old = {**other, "superseded": "workload revised"}
+    assert drv._check_cell_entry(cell, [old])["status"] == "not-run"
+    with pytest.raises(ValueError, match="without a reason"):
+        drv._check_cell_entry(cell, [{**other, "superseded": " "}])
 
 
-def relative_sample(cell: str, p95: float, rss: int, host: str = "atlas") -> Any:
+def relative_sample(
+    cell: str, p95: float, rss: int, host: str = "atlas", build: str = "c1"
+) -> Any:
     return {
         "cell": cell,
+        "build": {"commit": build},
         "workload_digest": base.cell_digest(cell),
         "noisy": False,
         "overlap": False,
@@ -157,6 +188,7 @@ BASE = {
     "cells": {
         "fanout-reopen/sqlite/32": {
             "status": "baseline",
+            "workload_digest": base.cell_digest("fanout-reopen/sqlite/32"),
             "baseline": {"p95_s": 1.0, "peak_rss_bytes": 100},
             "limits": {"p95_s": 1.25, "peak_rss_bytes": 125},
         },
@@ -185,6 +217,23 @@ def test_a_relative_cell_compares_five_quiet_candidate_samples_on_the_same_host(
     assert entry["status"] == "failed" and len(entry["sets"]) == 2
     rss = [relative_sample(cell["id"], 1.0, 200) for _ in range(10)]
     assert drv._relative_entry(cell, BASE, rss)["status"] == "failed"
+
+
+def test_a_relative_set_never_mixes_builds_or_uses_a_stale_baseline() -> None:
+    cell = next(c for c in base.CELLS if c["id"] == "fanout-reopen/sqlite/32")
+    old = [relative_sample(cell["id"], 1.1, 110, build="c0") for _ in range(3)]
+    new = [relative_sample(cell["id"], 1.1, 110, build="c1") for _ in range(2)]
+    entry = drv._relative_entry(cell, BASE, old + new)
+    assert entry["status"] == "pending-quiet"
+    assert (entry["quiet"], entry["other_build"]) == (2, 3)
+    assert entry["candidate_build"] == {"commit": "c1"}
+    new += [relative_sample(cell["id"], 1.1, 110, build="c1") for _ in range(3)]
+    assert drv._relative_entry(cell, BASE, old + new)["status"] == "passed"
+    stale: dict[str, Any] = copy.deepcopy(BASE)
+    stale["cells"][cell["id"]]["workload_digest"] = "sha256:obsolete"
+    entry = drv._relative_entry(cell, stale, new)
+    assert entry["status"] == "pending-quiet"
+    assert entry["baseline_status"] == "stale-digest"
 
 
 def test_a_relative_cell_without_a_baseline_stays_pending_quiet() -> None:
@@ -223,12 +272,14 @@ def test_the_receipt_has_one_row_per_workload_and_every_cell() -> None:
         assert entry["status"] in ("passed", "failed", "retry-quiet"), cell_id
         for key in ("host", "machine", "load_1m", "peak_rss_bytes", "raw", "checks"):
             assert key in entry, (cell_id, key)
-    # Nothing relative is measured on studio, and nothing is invented.
+    # A relative cell is decided only from its baseline host's samples; one
+    # without five quiet samples of one build there stays pending-quiet.
     for cell in base.CELLS:
         entry = cells[cell["id"]]
-        assert entry["status"] == "pending-quiet", cell["id"]
-        assert entry["candidate_samples"] == 0
         assert entry["baseline_host"] == "atlas"
+        assert entry["status"] in ("pending-quiet", "passed", "repeat-due", "failed")
+        if entry["status"] != "pending-quiet":
+            assert entry["quiet"] >= base.SAMPLES_PER_CELL, cell["id"]
     pending = {p["id"]: p for row in receipt["rows"] for p in row["pending"]}
     pending |= {p["id"]: p for p in receipt["pending"]}
     assert set(pending) == set(base.PENDING)
@@ -243,10 +294,12 @@ def test_each_named_finding_points_at_a_failed_cell() -> None:
 
 def test_a_changed_sample_fails_the_check(tmp_path: Path) -> None:
     lines = SAMPLES.read_text(encoding="utf-8").splitlines()
-    changed = json.loads(lines[0])
+    first = next(i for i, line in enumerate(lines) if '"superseded"' not in line)
+    changed = json.loads(lines[first])
     changed["peak_rss_bytes"] += 1
+    lines[first] = json.dumps(changed)
     altered = tmp_path / "samples.jsonl"
-    altered.write_text("\n".join([json.dumps(changed), *lines[1:]]) + "\n")
+    altered.write_text("\n".join(lines) + "\n")
     problems = drv.check(altered, CANDIDATES, BASELINES, RECEIPT)
     assert problems and all("differs" in p for p in problems)
 
@@ -262,17 +315,42 @@ def checkout_src() -> None:
 def test_the_idle_workload_counts_added_rows_and_releases_on_close(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, checkout_src: None
 ) -> None:
-    monkeypatch.setattr(drv, "U19_IDLE", (1, 9))
+    monkeypatch.setattr(drv, "U19_IDLE", (0, 1, 9))
     monkeypatch.setattr(drv, "U19_KEPT", 2)
     m = drv.u19_idle("memory", tmp_path)
     checks = {c["name"]: c for c in drv.evaluate_u19_idle(m, {})}
-    added = checks["9 idle: added rows over 1 idle"]
-    # Every scheduler transaction pages through every conversation (DE45g-F2).
-    assert added["value"] > 0 and not added["ok"]
+    # Every scheduler transaction pages through every conversation (DE45g-F2):
+    # even one idle conversation adds rows to the zero-idle reference.
     for key in ("1", "9"):
+        added = checks[f"{key} idle: added rows over 0 idle"]
+        assert added["value"] > 0 and not added["ok"], key
+    for key in ("0", "1", "9"):
         assert checks[f"{key} idle: contexts after expiry"]["ok"]
         for name in drv.RETAINED_AFTER_CLOSE:
             assert checks[f"{key} idle: {name} after close"]["ok"], name
+
+
+def test_the_history_workload_checks_every_watcher_got_the_publication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, checkout_src: None
+) -> None:
+    monkeypatch.setattr(drv, "DE28F_HISTORY_MIB", (1,))
+    monkeypatch.setattr(drv, "DE28F_SUPPORTED_WATCHERS", 2)
+    m = drv.de28f_history("memory", tmp_path)
+    limits = drv.CHECK_CELLS["de28f-history/memory"]["limits"]
+    checks = drv.evaluate_de28f_history(m, limits)
+    assert all(c["ok"] for c in checks), [c for c in checks if not c["ok"]]
+    run = m["history"]["1"]
+    assert run["deliveries"] == {"completed": 2, "documents": 2, "views": 2}
+    missed = copy.deepcopy(m)
+    missed["history"]["1"]["deliveries"]["views"] = 1
+    missed["history"]["1"]["ended_before_stop"] = ["capture_error"]
+    failed = [
+        c["name"] for c in drv.evaluate_de28f_history(missed, limits) if not c["ok"]
+    ]
+    assert failed == [
+        "1 MiB: views watchers without the publication",
+        "1 MiB: watchers ended before stop",
+    ]
 
 
 def test_the_retention_workload_compares_zero_and_default_views(
@@ -302,14 +380,24 @@ def test_the_output_windows_stay_within_their_caps(
     m = drv.output_caps()
     limits = drv.CHECK_CELLS["output-caps/none"]["limits"]
     assert all(c["ok"] for c in drv.evaluate_output(m, limits))
+    # Narrow lines reach the 2,000-line cap before the byte cap.
+    narrow = m["lines"]["16"]["1"]["windows"]
+    assert {w["max_text_lines"] for w in narrow.values()} == {2_000}
     over = copy.deepcopy(m)
-    over["streams"]["1"]["windows"]["tail"]["max_text_bytes"] = 50 * 1024 + 1
-    assert not all(c["ok"] for c in drv.evaluate_output(over, limits))
+    over["lines"]["16"]["2"]["windows"]["tail"]["max_text_lines"] = 2_001
+    over["lines"]["64"]["1"]["windows"]["executor"]["max_text_bytes"] = 50 * 1024 + 1
+    failed = [c["name"] for c in drv.evaluate_output(over, limits) if not c["ok"]]
+    assert failed == [
+        "64-byte lines, 1 MiB executor: text bytes on every append",
+        "16-byte lines, 2 MiB tail: lines on every append",
+    ]
     grows = copy.deepcopy(m)
-    first = grows["streams"]["1"]["windows"]["executor"]["traced_peak_bytes"]
-    grows["streams"]["2"]["windows"]["executor"]["traced_peak_bytes"] = 2 * first
+    first = grows["lines"]["64"]["1"]["windows"]["executor"]["traced_peak_bytes"]
+    grows["lines"]["64"]["2"]["windows"]["executor"]["traced_peak_bytes"] = 2 * first
     failed = [c["name"] for c in drv.evaluate_output(grows, limits) if not c["ok"]]
-    assert failed == ["executor: traced memory does not grow with the stream"]
+    assert failed == [
+        "64-byte lines executor: traced memory does not grow with the stream"
+    ]
 
 
 def test_the_progress_workload_commits_one_partial_per_chunk(
@@ -335,6 +423,44 @@ def test_the_progress_workload_commits_one_partial_per_chunk(
     ratio = checks["generation: encoded progress bytes ratio for 2x chunks (median)"]
     assert ratio["ok"], ratio
     assert checks["generation of 60 chunks (preregistered) completes"]["ok"]
+    assert checks["generation of 120 chunks (preregistered) completes"]["ok"]
+
+
+def test_the_tool_check_compares_the_whole_stored_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, checkout_src: None
+) -> None:
+    """A result that keeps the last line but lost an earlier chunk of the
+    window fails the final-bytes check."""
+    stream = drv._ProgressRig._stream_tool
+
+    class Lossy:
+        """The reporter's sink, dropping chunk 1 (the reporter's own wait
+        and lock stay the real ones)."""
+
+        def __init__(self, sink: Any) -> None:
+            self.sink, self.real = sink, getattr(sink, "__self__", sink)
+
+        def send(self, text: str) -> None:
+            if not text.startswith("Line 1:"):
+                self.sink(text)
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self.real, name)
+
+    class Context:
+        def __init__(self, context: Any) -> None:
+            self.output_sink = Lossy(context.output_sink).send
+
+    def lossy(rig: Any, request: Any, context: Any) -> Any:
+        return stream(rig, request, Context(context))
+
+    rig = drv._ProgressRig("memory", tmp_path)
+    try:
+        assert drv._progress_run(rig, "tool", 3, False)["final_ok"]
+        monkeypatch.setattr(drv._ProgressRig, "_stream_tool", lossy)
+        assert not drv._progress_run(rig, "tool", 3, False)["final_ok"]
+    finally:
+        rig.close()
 
 
 def test_a_generation_past_the_message_cap_faults_explicitly(
@@ -342,11 +468,14 @@ def test_a_generation_past_the_message_cap_faults_explicitly(
 ) -> None:
     """DE45g-F3: 300 KiB of streamed text passes the 262,144-character cap of
     an assistant message; the generation faults, no answer is invented."""
+    before = {k: os.environ.get(k) for k in ("HOME", "PIPY_AUTH_DIR", "XDG_STATE_HOME")}
     rig = drv._ProgressRig("memory", tmp_path)
     try:
         run = drv._progress_run(rig, "generation", 300, False)
     finally:
         rig.close()
+    # The rig's environment lasts only as long as the rig.
+    assert {k: os.environ.get(k) for k in before} == before
     assert run["outcome"]["status"] == "faulted"
     assert not run["final_ok"] and run["entry_kinds"] == ["pi.user"]
 
