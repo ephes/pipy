@@ -33,7 +33,7 @@ RECEIPT = FIXTURES / "budget-acceptance-v1.json"
 # The frozen DE45g workloads (cells, limits, the DE45a2 cell digests and the
 # pending items). A change needs a new spec decision and new samples.
 WORKLOAD_DIGEST = (
-    "sha256:414172fc4cac1a344a98b32b28489cc9e6d2435c20bc8d0cbd615ed3f7ee2999"
+    "sha256:10e00af9c2dfbed62b04005d80b51dfd4f3c7ba108d106e0429b52e507d4b8b2"
 )
 
 
@@ -117,6 +117,7 @@ def test_a_de03d1_timing_ceiling_under_load_is_retry_quiet_not_failed() -> None:
         "write_samples_s": [],
         "database_bytes": 1,
         "wal_bytes": 1,
+        "integrity": [["ok"]],
     }
     timing = {
         "exit": 1,
@@ -129,6 +130,9 @@ def test_a_de03d1_timing_ceiling_under_load_is_retry_quiet_not_failed() -> None:
     readback = {**timing, "verify_error": "Wrong process exit"}
     readback["modes"] = {"clean": {**mode, "read_s": 0.01}}
     assert drv.sample_status(sample(cell, readback, 3.0))[0] == "failed"
+    # A recorded integrity failure is a count failure even beside a slow read.
+    malformed = {**timing, "modes": {"clean": {**mode, "integrity": [["bad"]]}}}
+    assert drv.sample_status(sample(cell, malformed, 3.0))[0] == "failed"
 
 
 def test_a_failure_stands_and_a_later_pass_clears_only_retry_quiet() -> None:
@@ -156,11 +160,15 @@ def test_checks_are_recomputed_from_raw_values_and_loaded_must_match_the_load() 
     other["workload_digest"] = "sha256:other"
     with pytest.raises(ValueError, match="workload digest"):
         drv._check_cell_entry(cell, [other])
-    # A sample of an earlier revision is skipped only with its reason.
+    # A sample of an earlier revision is skipped only with its reason, and
+    # only when its digest is not the current one.
     old = {**other, "superseded": "workload revised"}
     assert drv._check_cell_entry(cell, [old])["status"] == "not-run"
     with pytest.raises(ValueError, match="without a reason"):
         drv._check_cell_entry(cell, [{**other, "superseded": " "}])
+    current = sample(cell, de27f_metrics(read_s=9.0), 0.5)
+    with pytest.raises(ValueError, match="current digest is superseded"):
+        drv._check_cell_entry(cell, [{**current, "superseded": "hide it"}])
 
 
 def relative_sample(
@@ -234,6 +242,10 @@ def test_a_relative_set_never_mixes_builds_or_uses_a_stale_baseline() -> None:
     entry = drv._relative_entry(cell, stale, new)
     assert entry["status"] == "pending-quiet"
     assert entry["baseline_status"] == "stale-digest"
+    # Samples that name no build never count.
+    unnamed = [{**s, "build": None} for s in new]
+    entry = drv._relative_entry(cell, BASE, unnamed)
+    assert entry["status"] == "pending-quiet" and entry["quiet"] == 0
 
 
 def test_a_relative_cell_without_a_baseline_stays_pending_quiet() -> None:
@@ -351,6 +363,13 @@ def test_the_history_workload_checks_every_watcher_got_the_publication(
         "1 MiB: views watchers without the publication",
         "1 MiB: watchers ended before stop",
     ]
+    # A kind missing from the sample counts as no delivery.
+    absent = copy.deepcopy(m)
+    del absent["history"]["1"]["deliveries"]["documents"]
+    failed = [
+        c["name"] for c in drv.evaluate_de28f_history(absent, limits) if not c["ok"]
+    ]
+    assert failed == ["1 MiB: documents watchers without the publication"]
 
 
 def test_the_retention_workload_compares_zero_and_default_views(

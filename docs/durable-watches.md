@@ -423,8 +423,9 @@ watch that cannot capture its snapshot ends with `capture_error`, and one
 assistant message above 262,144 characters is refused (the generation
 faults with a `pi.error`; DE45g-F3).
 
-DE45g measured the supported load once per backend on studio (M4 Max,
-Python 3.15.3, SQLite 3.55.0) under a 1-minute load of about 5. The times
+DE45g measured the supported load on studio (M4 Max, Python 3.15.3,
+SQLite 3.55.0) under a 1-minute load of 11 to 16 (the latest recording per
+backend). The times
 are single observations under that load, neither baselines nor bounds;
 the timed publication is one entry on the watched conversation plus an
 update of its observed document:
@@ -434,16 +435,18 @@ update of its observed document:
 | history reads on the publishing thread | 1 line (`conversation`) | 1 line (`conversation`) |
 | entries kept | 17 of 17 | 257 of 257 |
 | watchers that received the publication, each kind | 16 of 16 | 16 of 16 |
-| mounting all watchers, Memory / SQLite | 2.9 s / 4.9 s | 44.2 s / 74.4 s |
-| the publication, Memory / SQLite | 0.001 s / 0.006 s | 0.001 s / 0.006 s |
-| process peak RSS (both sizes), Memory / SQLite | | 3.54 GB / 4.05 GB |
+| mounting all watchers, Memory / SQLite | 2.9 s / 5.1 s | 43.6 s / 75.0 s |
+| the publication, Memory / SQLite | 0.001 s / 0.008 s | 0.001 s / 4.68 s |
+| process peak RSS (both sizes), Memory / SQLite | | 3.57 GB / 4.05 GB |
 
 Thawed tokens stay at DE28f's counts (at most 64 per watcher for a
 publication on another conversation, the new entry once on the watched
 one), and no watcher ended before it was stopped. Mounting grows with
-the history because each watcher captures its own snapshot; an earlier
-run, whose publication overlapped those captures on the SQLite store
-line, took 9.19 s at 16 MiB. The
+the history because each watcher captures its own snapshot. The timed
+publication starts after every mount has its first capture and spans the
+commit and the store-line barrier after it. At 16 MiB on SQLite it
+varied from 0.006 s to 9.19 s over three recordings; the cause was not
+isolated. The
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45g-budgets-and-acceptance)
 has every cell, and the [reference](durable-reference.md#budgets-and-acceptance-de45g)
 the commands.

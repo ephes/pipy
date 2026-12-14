@@ -292,9 +292,30 @@ def _check_cells() -> dict[str, dict[str, Any]]:
             "cold",
             {"runs_per_task_per_reopen": 1, "retained_after_close": 0},
         )
+    for cell_id in REVISED:
+        cells[cell_id]["revision"] = REVISED[cell_id]
     return cells
 
 
+# Cells whose workload or checks changed after their first samples; the
+# revision enters the cell digest, so an older sample can only be superseded.
+REVISED = {
+    cell_id: 2
+    for cell_id in (
+        "de03d1/sqlite",
+        "de27f-retention/memory",
+        "de27f-retention/sqlite",
+        "u18-reads/memory",
+        "u18-reads/sqlite",
+        "u19-idle/memory",
+        "u19-idle/sqlite",
+        "de28f-history/memory",
+        "de28f-history/sqlite",
+        "progress-linearity/memory",
+        "progress-linearity/sqlite",
+        "output-caps/none",
+    )
+}
 CHECK_CELLS = _check_cells()
 
 
@@ -430,6 +451,13 @@ def evaluate_de03d1(m: dict[str, Any], limits: dict[str, Any]) -> list[dict[str,
     ]
     for mode, v in m["modes"].items():
         checks += [
+            _check(
+                f"{mode} SQLite integrity check is ok",
+                "count",
+                int(v["integrity"] == [["ok"]]),
+                "==",
+                1,
+            ),
             _check(f"{mode} seed_s", "time", v["seed_s"], "<=", limits["seed_s"]),
             _check(f"{mode} read_s", "time", v["read_s"], "<=", limits["read_s"]),
             _check(f"{mode} open_s", "time", v["open_s"], "<=", limits["open_s"]),
@@ -1756,12 +1784,12 @@ def evaluate_de28f_history(
                 0,
             )
         )
-        for kind, count in run["deliveries"].items():
+        for kind in ("completed", "documents", "views"):
             checks.append(
                 _check(
                     f"{key} MiB: {kind} watchers without the publication",
                     "count",
-                    run["watchers"] - count,
+                    DE28F_SUPPORTED_WATCHERS - run["deliveries"].get(kind, 0),
                     "==",
                     0,
                 )
@@ -2597,12 +2625,15 @@ def sample_status(sample: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
 
 
 def _superseded(cell_id: str, sample: dict[str, Any]) -> bool:
-    """A sample of an earlier workload revision, kept with its reason."""
+    """A sample of an earlier workload revision (another cell digest), kept
+    with its reason; a sample of the current digest is never superseded."""
     if "superseded" not in sample:
         return False
     reason = sample["superseded"]
     if not (isinstance(reason, str) and reason.strip()):
         raise ValueError(f"{cell_id}: superseded sample without a reason")
+    if sample["workload_digest"] == cell_digest(cell_id):
+        raise ValueError(f"{cell_id}: a sample of the current digest is superseded")
     return True
 
 
@@ -2688,11 +2719,11 @@ def _relative_entry(
     host = entry["baseline_host"]
     mine = base._current(cell["id"], [s for s in candidates if s["cell"] == cell["id"]])
     same = [s for s in mine if s["machine"].get("host") == host]
-    # One candidate build decides: the build of the newest same-host sample.
-    build = same[-1].get("build") if same else None
-    of_build = [
-        s for s in same if base.canonical(s.get("build")) == base.canonical(build)
-    ]
+    # One candidate build decides: the build of the newest same-host sample
+    # that names one; a sample without a build never counts.
+    named = [s for s in same if s.get("build")]
+    build = named[-1]["build"] if named else None
+    of_build = [s for s in named if base.canonical(s["build"]) == base.canonical(build)]
     quiet = [
         s for s in of_build if s["exit"] == 0 and not s["noisy"] and not s["overlap"]
     ]

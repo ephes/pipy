@@ -1453,7 +1453,7 @@ SQLite observation is neither the measurement nor a release target.
 
 **Status: the driver, the receipt and every cell that needs no same-host
 baseline landed, measured on studio (macOS, arm64, M4 Max) on
-2026-12-14 under a 1-minute load of about 4.5 to 6.2. The 16 relative
+2026-12-14 under a 1-minute load of about 3.7 to 16. The 16 relative
 time/RSS cells are `pending-quiet`: atlas had no quiet window, and none
 of them is measured on another host. Of the 20 count and ceiling cells 15
 pass and 5 fail for real reasons (U19 idle on Memory and SQLite, U19 ended
@@ -1494,9 +1494,12 @@ Decisions taken in DE45g:
    verifier stops at its first mismatch, so a run it stops only on a
    practical timing or write ceiling has not verified readback yet: that
    exit is a time failure (`retry-quiet` under load, failed on a quiet
-   host), every other nonzero exit a count failure. A sample of an
-   earlier workload revision stays in the file, marked `superseded` with
-   its reason.
+   host), every other nonzero exit a count failure, and the recorded
+   SQLite integrity check is a count check of its own. A cell whose
+   workload or checks change gets a new revision in its digest; samples
+   of the earlier digest stay in the file, marked `superseded` with a
+   reason, and a sample of the current digest can never be superseded.
+   A relative candidate sample that names no build never counts.
 3. **Builds.** A sample records the `src` tree it ran and the main commit
    the driver was written on (`103581bb`), never a worker commit. The
    samples of this slice ran on the unchanged `src` of `103581bb`.
@@ -1525,9 +1528,10 @@ Decisions taken in DE45g:
    update of its observed document); every completed projection must
    deliver a snapshot newer than its mount capture, every document and
    view observer must advance, and none may end before it is stopped. The
-   timed publication does not wait for the mounts' first captures, so its
-   latency (recorded, not judged) includes line contention; DE45a2's
-   publication cell is the latency measurement.
+   timed publication starts after every mount has its first capture and
+   spans the commit and the line barrier after it; its latency is
+   recorded, not judged (DE45a2's publication cell is the latency
+   measurement).
 7. **Progress and output.** DE45a's preregistered workload: 1 KiB chunks
    of Pi's tool-output bench line with a numbered prefix, one warm-up and
    five measured runs, the median of the five 2x/1x ratios. Every run
@@ -1563,8 +1567,8 @@ receipt):
 | DE03d1 | passed | Seed 0.18 s, reads 0.02 s, clean/unclean open 0.001/0.009 s, slowest write sample 0.01 s, DB 0.7 MiB, WAL 1.7 MiB; clean and SIGKILL readback verified |
 | DE27f | reads and retention passed on Memory and SQLite | Slowest read 0.05 s (5 s ceiling); 2,000 rows read once, then one row per appended entry; zero and default retention give the same three views (SQLite with a reopen), zero retention keeps no idle context |
 | U18/U19 | U18 accounting passed; U19 idle and ended-task cache failed | 206 reads per warm run (Pi 0): 108 scheduler full scans, 38 task point reads, 22 tool graph entry reads, 20 document reads past the Session cache, 7 conversation point reads, 5 drain scans, 4 context reads, 2 for the run's own submit; with four conversations 237–238 per run, tool graph entry reads growing to 214 (53.5 per run); rows of one run and commit 31 → 47 → 959 → 8,159 (Memory) and 37 → 57 → 1,197 → 10,197 (SQLite) at 0/1/100/1,000 idle, reads 25 → 81 and 29 → 99; after expiry and close nothing retained; 256 ended tasks leave 256 mirror records and an empty idle index |
-| DE28f | passed | One relevant view: 3.0 H tokens (≤ 4); 0 tokens per further watcher; one Storage read (the conversation) on the publication line at both 1 and 16 MiB; all 257 entries kept; all 16 completed projections, document observers and views received the publication and none ended before stop; mounting 16 watchers of each kind 2.9/44 s (Memory) and 4.9/74 s (SQLite) at 1/16 MiB, peak RSS 3.5 and 4.1 GB |
-| Progress/output | output caps passed; progress failed on Memory and SQLite (F3, and F4 on SQLite) | Output: Pi's head and tail windows and the executor window stay at 51,200 bytes and 800 lines (64-byte lines) and at 32,000 bytes and 2,000 lines (16-byte lines) on every append of 1 and 2 MiB; the executor window's traced peak is 652 KB and 835 KB, flat with the stream. Progress, 2x/1x medians from an empty store per run (Memory / SQLite): tool path 1,000 → 2,000 chunks, bytes 2.02 / 2.02, CPU 2.03 / 2.01; generation 100 → 200 chunks, bytes 2.00 / 2.00, CPU 1.92 / 2.94; largest partial 1.0 everywhere; one progress commit per chunk (tool up to 4 more), the whole stored result as expected, usage settled once and nothing held after every run. Both cells fail the preregistered 1,000- and 2,000-chunk generations (F3); SQLite's generation CPU ratio fails too (F4, load 3.7 to 5.8). |
+| DE28f | passed | One relevant view: 3.0 H tokens (≤ 4); 0 tokens per further watcher; one Storage read (the conversation) on the publication line at both 1 and 16 MiB; all 257 entries kept; all 16 completed projections, document observers and views received the publication and none ended before stop; mounting 16 watchers of each kind 2.9/44 s (Memory) and 5.1/75 s (SQLite) at 1/16 MiB, peak RSS 3.6 and 4.1 GB; the 16 MiB SQLite publication took 0.006 to 9.2 s over three recordings (recorded, not judged) |
+| Progress/output | output caps passed; progress failed on Memory and SQLite (F3, and F4 on SQLite) | Output: Pi's head and tail windows and the executor window stay at 51,200 bytes and 800 lines (64-byte lines) and at 32,000 bytes and 2,000 lines (16-byte lines) on every append of 1 and 2 MiB; the executor window's traced peak is 652 KB and 835 KB, flat with the stream. Progress, 2x/1x medians from an empty store per run (Memory / SQLite): tool path 1,000 → 2,000 chunks, bytes 2.02 / 2.02, CPU 2.01 / 2.01; generation 100 → 200 chunks, bytes 2.00 / 2.00, CPU 1.97 / 2.93; largest partial 1.0 everywhere; one progress commit per chunk (tool up to 4 more), the whole stored result as expected, usage settled once and nothing held after every run. Both cells fail the preregistered 1,000- and 2,000-chunk generations (F3); SQLite's generation CPU ratio fails too (F4, 2.94 and 2.93 in two recordings under loads of 3.7 to 14.3). |
 | Fanout | counts passed | 32 and 128 tasks: each task runs once per reopen (three reopens), all complete, the idle index is empty and the phase thread stopped after close |
 
 Findings:
@@ -1597,11 +1601,12 @@ Findings:
   generation repair slice (raise or remove the cap, or end with a named
   reason).
 - **DE45g-F4: SQLite generation partials cost superlinear CPU.** From an
-  empty store per run, a 200-chunk generation costs 2.32 to 2.47 s of
-  producer CPU on SQLite against 0.79 to 0.81 s for 100 chunks (median
-  ratio 2.94, limit 2.5; Memory 1.92), while the stored progress bytes
+  empty store per run, a 200-chunk generation costs 2.29 to 2.43 s of
+  producer CPU on SQLite against 0.80 to 0.90 s for 100 chunks (median
+  ratio 2.93, limit 2.5; 2.94 in an earlier recording; Memory 1.97),
+  while the stored progress bytes
   stay linear (2.00). The ratio is a time check measured under a load of
-  3.7 to 5.8, so a quiet run confirms it first; owner: the generation
+  3.7 to 14.3, so a quiet run confirms it first; owner: the generation
   repair slice of F3, which re-runs the cell.
 - **DE45g-G1: spill and nested-image caps are not driven.** The output
   cell runs Pi's windows and the executor window; shell spill files and

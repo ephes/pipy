@@ -77,12 +77,20 @@
        "value": 0
       },
       {
+       "kind": "count",
+       "limit": 1,
+       "name": "clean SQLite integrity check is ok",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
        "kind": "time",
        "limit": 30,
        "name": "clean seed_s",
        "ok": true,
        "op": "<=",
-       "value": 0.16623241710476577
+       "value": 0.17399308388121426
       },
       {
        "kind": "time",
@@ -90,7 +98,7 @@
        "name": "clean read_s",
        "ok": true,
        "op": "<=",
-       "value": 0.02232141583226621
+       "value": 0.02144275000318885
       },
       {
        "kind": "time",
@@ -98,7 +106,7 @@
        "name": "clean open_s",
        "ok": true,
        "op": "<=",
-       "value": 0.000926624983549118
+       "value": 0.0009161250200122595
       },
       {
        "kind": "count",
@@ -122,7 +130,15 @@
        "name": "clean max write sample s",
        "ok": true,
        "op": "<=",
-       "value": 0.00891495798714459
+       "value": 0.01003054203465581
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "unclean SQLite integrity check is ok",
+       "ok": true,
+       "op": "==",
+       "value": 1
       },
       {
        "kind": "time",
@@ -130,7 +146,7 @@
        "name": "unclean seed_s",
        "ok": true,
        "op": "<=",
-       "value": 0.16297454107552767
+       "value": 0.16402737493626773
       },
       {
        "kind": "time",
@@ -138,7 +154,7 @@
        "name": "unclean read_s",
        "ok": true,
        "op": "<=",
-       "value": 0.022567917127162218
+       "value": 0.021968333050608635
       },
       {
        "kind": "time",
@@ -146,7 +162,7 @@
        "name": "unclean open_s",
        "ok": true,
        "op": "<=",
-       "value": 0.010817250004038215
+       "value": 0.00827712519094348
       },
       {
        "kind": "count",
@@ -165,7 +181,7 @@
        "value": 1260752
       }
      ],
-     "cpu_s": 2.148939,
+     "cpu_s": 2.032998,
      "heavy_slot": {
       "pool": null,
       "slot": null
@@ -191,8 +207,8 @@
       "write_sample_s": 15
      },
      "load_1m": [
-      4.64,
-      4.64
+      9.54,
+      9.54
      ],
      "loaded": true,
      "machine": {
@@ -207,7 +223,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 47644672,
+     "peak_rss_bytes": 47874048,
      "raw": {
       "exit": 0,
       "modes": {
@@ -218,26 +234,26 @@
           "ok"
          ]
         ],
-        "open_s": 0.000926624983549118,
-        "read_s": 0.02232141583226621,
+        "open_s": 0.0009161250200122595,
+        "read_s": 0.02144275000318885,
         "seed_counts": {
          "document": 300,
          "entry": 1000,
          "task": 300
         },
-        "seed_s": 0.16623241710476577,
+        "seed_s": 0.17399308388121426,
         "wal_after_close_bytes": 0,
         "wal_bytes": 1796352,
         "write_samples_s": [
-         0.00499375001527369,
-         0.004338250029832125,
-         0.004499291069805622,
-         0.00891495798714459,
-         0.00882149999961257,
-         0.008325790986418724,
-         0.00511595793068409,
-         0.005457417108118534,
-         0.004684166982769966
+         0.004378041019663215,
+         0.004251000005751848,
+         0.0039254589937627316,
+         0.008956416975706816,
+         0.01003054203465581,
+         0.008693250128999352,
+         0.005469291936606169,
+         0.005705374991521239,
+         0.004891875199973583
         ]
        },
        "unclean": {
@@ -247,14 +263,14 @@
           "ok"
          ]
         ],
-        "open_s": 0.010817250004038215,
-        "read_s": 0.022567917127162218,
+        "open_s": 0.00827712519094348,
+        "read_s": 0.021968333050608635,
         "seed_counts": {
          "document": 300,
          "entry": 1000,
          "task": 300
         },
-        "seed_s": 0.16297454107552767,
+        "seed_s": 0.16402737493626773,
         "wal_after_close_bytes": 0,
         "wal_bytes": 1260752,
         "write_samples_s": []
@@ -271,9 +287,9 @@
       "tasks": 300
      },
      "status": "passed",
-     "wall_s": 2.411567,
+     "wall_s": 2.324024,
      "warm": "cold",
-     "workload_digest": "sha256:afa766a9e0c1735394daed15288049b987ae244ed277881332a764b3400c8e40"
+     "workload_digest": "sha256:51a71a106109f028b1824ce6fe381aa99a033956be05619e9b0811ebf28e43c0"
     }
    ],
    "id": "de03d1",
@@ -662,7 +678,7 @@
        "value": 3
       }
      ],
-     "cpu_s": 0.233247,
+     "cpu_s": 0.262359,
      "heavy_slot": {
       "pool": null,
       "slot": null
@@ -679,8 +695,8 @@
       "zero_retention_kept": 0
      },
      "load_1m": [
-      4.64,
-      4.64
+      9.54,
+      9.54
      ],
      "loaded": true,
      "machine": {
@@ -695,7 +711,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 62734336,
+     "peak_rss_bytes": 62930944,
      "raw": {
       "kept_after_idle": {
        "retention-0": 0,
@@ -722,9 +738,9 @@
       ]
      },
      "status": "passed",
-     "wall_s": 0.239429,
+     "wall_s": 0.268501,
      "warm": "warm",
-     "workload_digest": "sha256:d54e10af04d954786d28917cee4d439c05a0085b7f5ed96046f36dfd414ca32b"
+     "workload_digest": "sha256:2fbbf678468d5473a2a8250bb6aec9a3464d35ec1386ee4217f2e79985bbe6de"
     },
     {
      "backend": "sqlite",
@@ -1103,7 +1119,7 @@
        "value": 3
       }
      ],
-     "cpu_s": 0.299901,
+     "cpu_s": 0.309801,
      "heavy_slot": {
       "pool": null,
       "slot": null
@@ -1120,8 +1136,8 @@
       "zero_retention_kept": 0
      },
      "load_1m": [
-      4.64,
-      4.64
+      9.54,
+      9.54
      ],
      "loaded": true,
      "machine": {
@@ -1136,7 +1152,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 65765376,
+     "peak_rss_bytes": 65830912,
      "raw": {
       "kept_after_idle": {
        "retention-0": 0,
@@ -1163,9 +1179,9 @@
       ]
      },
      "status": "passed",
-     "wall_s": 0.466011,
+     "wall_s": 0.483511,
      "warm": "warm",
-     "workload_digest": "sha256:694e3958c76eefe834f24f744bb3e1338da46a93b4456281f34fbd221e1f0ed3"
+     "workload_digest": "sha256:ccafc819c8e6aeb305f8b2237d144ab417b1df8ebfc7a91e56e8b0f31a7bda22"
     },
     {
      "backend": "memory",
@@ -1522,7 +1538,7 @@
        "value": 4
       }
      ],
-     "cpu_s": 1.90234,
+     "cpu_s": 1.901669,
      "heavy_slot": {
       "pool": null,
       "slot": null
@@ -1539,8 +1555,8 @@
       "unattributed_reads": 0
      },
      "load_1m": [
-      4.64,
-      4.51
+      10.29,
+      10.29
      ],
      "loaded": true,
      "machine": {
@@ -1555,1154 +1571,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 85311488,
-     "raw": {
-      "classes": {
-       "1": {
-        "context reads (bounds and new entries, DE27f)": 4,
-        "conversation drain scans": 5,
-        "conversation point reads": 7,
-        "document reads past the Session cache": 20,
-        "input admission (the run's own submit commit)": 2,
-        "scheduler full scans": 108,
-        "task point reads": 38,
-        "tool graph entry reads": 22
-       },
-       "4": {
-        "context reads (bounds and new entries, DE27f)": 16,
-        "conversation drain scans": 20,
-        "conversation point reads": 28,
-        "document reads past the Session cache": 80,
-        "input admission (the run's own submit commit)": 8,
-        "scheduler full scans": 432,
-        "task point reads": 151,
-        "tool graph entry reads": 214
-       }
-      },
-      "runs": {
-       "1": {
-        "by_method": {
-         "conversation": 9,
-         "entry": 22,
-         "find_document": 18,
-         "find_latest_head_marker": 2,
-         "scan_conversations": 58,
-         "scan_documents": 2,
-         "scan_entries": 2,
-         "scan_tasks": 55,
-         "task": 38
-        },
-        "by_site": [
-         [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:apply",
-          39
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:apply",
-          39
-         ],
-         [
-          "task",
-          "scheduler:apply < scheduler:_gated",
-          21
-         ],
-         [
-          "task",
-          "scheduler:change < scheduler:_step",
-          12
-         ],
-         [
-          "entry",
-          "tool_graph:entry < tool_graph:round_context",
-          11
-         ],
-         [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:change",
-          9
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:change",
-          9
-         ],
-         [
-          "entry",
-          "tool_graph:capture_entries < scheduler:apply",
-          7
-         ],
-         [
-          "scan_conversations",
-          "conversation_drain:_owns_conversation < conversation_drain:tool_capture",
-          5
-         ],
-         [
-          "conversation",
-          "scheduler:_host",
-          4
-         ],
-         [
-          "entry",
-          "tool_graph:capture_entries < scheduler:_next_candidate",
-          3
-         ],
-         [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:_next_candidate",
-          3
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:_next_candidate",
-          3
-         ],
-         [
-          "task",
-          "scheduler:_reserve < durable_group_commit_native:reserve_for_run",
-          3
-         ],
-         [
-          "conversation",
-          "durable_group_commit_native:change < durable_group_commit_native:submit",
-          2
-         ],
-         [
-          "conversation",
-          "scheduler:append_entry < generation:settlement",
-          2
-         ],
-         [
-          "find_document",
-          "direct inspection_read:peek_document < conversation_inputs:_binding",
-          2
-         ],
-         [
-          "find_document",
-          "direct inspection_read:peek_document < submissions:doc_stored",
-          2
-         ],
-         [
-          "find_document",
-          "scheduler:peek_doc < generation_request:keep_withheld",
-          2
-         ],
-         [
-          "find_document",
-          "scheduler:peek_doc < tool_stops:_stops",
-          2
-         ],
-         [
-          "find_latest_head_marker",
-          "generation_context:_context_rows < generation_context:_context",
-          2
-         ],
-         [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:model_tool_call",
-          2
-         ],
-         [
-          "scan_documents",
-          "scheduler:_host",
-          2
-         ],
-         [
-          "scan_entries",
-          "scheduler:entries < generation_context:_context_rows",
-          2
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:model_tool_call",
-          2
-         ],
-         [
-          "conversation",
-          "scheduler:append_entry < tool_execution:_append_saved",
-          1
-         ],
-         [
-          "entry",
-          "tool_graph:entry < tool_graph:result",
-          1
-         ],
-         [
-          "find_document",
-          "generation_request:withheld_names < tool_execution:attempt",
-          1
-         ],
-         [
-          "find_document",
-          "scheduler:doc < generation:_convert_partial",
-          1
-         ],
-         [
-          "find_document",
-          "scheduler:doc < generation:_provider_session",
-          1
-         ],
-         [
-          "find_document",
-          "scheduler:doc < generation:received",
-          1
-         ],
-         [
-          "find_document",
-          "scheduler:doc < generation:settlement",
-          1
-         ],
-         [
-          "find_document",
-          "scheduler:doc < generation_context:_context",
-          1
-         ],
-         [
-          "find_document",
-          "scheduler:doc < generation_context:_context_rows",
-          1
-         ],
-         [
-          "find_document",
-          "scheduler:doc < tool_execution:admit",
-          1
-         ],
-         [
-          "find_document",
-          "scheduler:doc < tool_execution:received",
-          1
-         ],
-         [
-          "find_document",
-          "scheduler:doc < tool_rounds:admit_round",
-          1
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:tool_round",
-          1
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < tool_nested:end_nested",
-          1
-         ],
-         [
-          "task",
-          "generation_request:withheld_names < tool_execution:attempt",
-          1
-         ],
-         [
-          "task",
-          "scheduler:_host",
-          1
-         ]
-        ],
-        "commits": 19,
-        "completed_runs": 1,
-        "reads": 206,
-        "reads_per_run": 206.0,
-        "unattributed": 0
-       },
-       "4": {
-        "by_method": {
-         "conversation": 36,
-         "entry": 214,
-         "find_document": 72,
-         "find_latest_head_marker": 8,
-         "scan_conversations": 232,
-         "scan_documents": 8,
-         "scan_entries": 8,
-         "scan_tasks": 220,
-         "task": 151
-        },
-        "by_site": [
-         [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:apply",
-          156
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:apply",
-          156
-         ],
-         [
-          "entry",
-          "tool_graph:capture_entries < scheduler:apply",
-          136
-         ],
-         [
-          "task",
-          "scheduler:apply < scheduler:_gated",
-          84
-         ],
-         [
-          "task",
-          "scheduler:change < scheduler:_step",
-          47
-         ],
-         [
-          "entry",
-          "tool_graph:entry < tool_graph:round_context",
-          44
-         ],
-         [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:change",
-          36
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:change",
-          36
-         ],
-         [
-          "entry",
-          "tool_graph:capture_entries < scheduler:_next_candidate",
-          30
-         ],
-         [
-          "scan_conversations",
-          "conversation_drain:_owns_conversation < conversation_drain:tool_capture",
-          20
-         ],
-         [
-          "conversation",
-          "scheduler:_host",
-          16
-         ],
-         [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:_next_candidate",
-          12
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:_next_candidate",
-          12
-         ],
-         [
-          "task",
-          "scheduler:_reserve < durable_group_commit_native:reserve_for_run",
-          12
-         ],
-         [
-          "conversation",
-          "durable_group_commit_native:change < durable_group_commit_native:submit",
-          8
-         ],
-         [
-          "conversation",
-          "scheduler:append_entry < generation:settlement",
-          8
-         ],
-         [
-          "find_document",
-          "direct inspection_read:peek_document < conversation_inputs:_binding",
-          8
-         ],
-         [
-          "find_document",
-          "direct inspection_read:peek_document < submissions:doc_stored",
-          8
-         ],
-         [
-          "find_document",
-          "scheduler:peek_doc < generation_request:keep_withheld",
-          8
-         ],
-         [
-          "find_document",
-          "scheduler:peek_doc < tool_stops:_stops",
-          8
-         ],
-         [
-          "find_latest_head_marker",
-          "generation_context:_context_rows < generation_context:_context",
-          8
-         ],
-         [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:model_tool_call",
-          8
-         ],
-         [
-          "scan_documents",
-          "scheduler:_host",
-          8
-         ],
-         [
-          "scan_entries",
-          "scheduler:entries < generation_context:_context_rows",
-          8
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:model_tool_call",
-          8
-         ],
-         [
-          "conversation",
-          "scheduler:append_entry < tool_execution:_append_saved",
-          4
-         ],
-         [
-          "entry",
-          "tool_graph:entry < tool_graph:result",
-          4
-         ],
-         [
-          "find_document",
-          "generation_request:withheld_names < tool_execution:attempt",
-          4
-         ],
-         [
-          "find_document",
-          "scheduler:doc < generation:_convert_partial",
-          4
-         ],
-         [
-          "find_document",
-          "scheduler:doc < generation:_provider_session",
-          4
-         ],
-         [
-          "find_document",
-          "scheduler:doc < generation:received",
-          4
-         ],
-         [
-          "find_document",
-          "scheduler:doc < generation:settlement",
-          4
-         ],
-         [
-          "find_document",
-          "scheduler:doc < generation_context:_context",
-          4
-         ],
-         [
-          "find_document",
-          "scheduler:doc < generation_context:_context_rows",
-          4
-         ],
-         [
-          "find_document",
-          "scheduler:doc < tool_execution:admit",
-          4
-         ],
-         [
-          "find_document",
-          "scheduler:doc < tool_execution:received",
-          4
-         ],
-         [
-          "find_document",
-          "scheduler:doc < tool_rounds:admit_round",
-          4
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:tool_round",
-          4
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < tool_nested:end_nested",
-          4
-         ],
-         [
-          "task",
-          "generation_request:withheld_names < tool_execution:attempt",
-          4
-         ],
-         [
-          "task",
-          "scheduler:_host",
-          4
-         ]
-        ],
-        "commits": 76,
-        "completed_runs": 4,
-        "reads": 949,
-        "reads_per_run": 237.25,
-        "unattributed": 0
-       }
-      }
-     },
-     "sample_index": 0,
-     "samples": 1,
-     "size": {
-      "conversations": [
-       1,
-       4
-      ],
-      "workload": "one-tool"
-     },
-     "status": "passed",
-     "wall_s": 1.951135,
-     "warm": "warm",
-     "workload_digest": "sha256:e77ac992ff3d54c163736f38ea725cf85fcd2b4425e63580797accaa6eeefbe8"
-    },
-    {
-     "backend": "memory",
-     "build": {
-      "based_on": "103581bb",
-      "src_tree": "9ebda4f36589645841b0e6744597c578877b05be"
-     },
-     "checks": [
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "0 idle: kept contexts before expiry",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "0 idle: contexts after expiry",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "0 idle: idle mismatches",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "0 idle: contexts after close",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "0 idle: owned_invocations after close",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "0 idle: running_invocation after close",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "0 idle: held_documents after close",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "0 idle: commit_listeners after close",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1 idle: added reads over 0 idle",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1 idle: added rows over 0 idle",
-       "ok": false,
-       "op": "==",
-       "value": 16
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "1 idle: kept contexts before expiry",
-       "ok": true,
-       "op": "==",
-       "value": 1
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1 idle: contexts after expiry",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1 idle: idle mismatches",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1 idle: contexts after close",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1 idle: owned_invocations after close",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1 idle: running_invocation after close",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1 idle: held_documents after close",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1 idle: commit_listeners after close",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "100 idle: added reads over 0 idle",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "100 idle: added rows over 0 idle",
-       "ok": false,
-       "op": "==",
-       "value": 928
-      },
-      {
-       "kind": "count",
-       "limit": 16,
-       "name": "100 idle: kept contexts before expiry",
-       "ok": true,
-       "op": "==",
-       "value": 16
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "100 idle: contexts after expiry",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "100 idle: idle mismatches",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "100 idle: contexts after close",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "100 idle: owned_invocations after close",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "100 idle: running_invocation after close",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "100 idle: held_documents after close",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "100 idle: commit_listeners after close",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1000 idle: added reads over 0 idle",
-       "ok": false,
-       "op": "==",
-       "value": 56
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1000 idle: added rows over 0 idle",
-       "ok": false,
-       "op": "==",
-       "value": 8128
-      },
-      {
-       "kind": "count",
-       "limit": 16,
-       "name": "1000 idle: kept contexts before expiry",
-       "ok": true,
-       "op": "==",
-       "value": 16
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1000 idle: contexts after expiry",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1000 idle: idle mismatches",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1000 idle: contexts after close",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1000 idle: owned_invocations after close",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1000 idle: running_invocation after close",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1000 idle: held_documents after close",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1000 idle: commit_listeners after close",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      }
-     ],
-     "cpu_s": 1.711844,
-     "heavy_slot": {
-      "pool": null,
-      "slot": null
-     },
-     "host": "studio",
-     "id": "u19-idle/memory",
-     "iterations": {
-      "timed": "one task run and one entry commit on the busy conversation"
-     },
-     "kind": "count",
-     "limits": {
-      "added_reads": 0,
-      "added_rows": 0,
-      "contexts_after_expiry": 0,
-      "retained_after_close": 0
-     },
-     "load_1m": [
-      4.51,
-      4.47
-     ],
-     "loaded": true,
-     "machine": {
-      "cpus": 16,
-      "host": "studio",
-      "hw.memsize": "137438953472",
-      "hw.model": "Mac16,9",
-      "machdep.cpu.brand_string": "Apple M4 Max",
-      "machine": "arm64",
-      "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
-      "python": "3.15.3",
-      "sqlite": "3.55.0",
-      "timer": "time.perf_counter"
-     },
-     "peak_rss_bytes": 74973184,
-     "raw": {
-      "idle": {
-       "0": {
-        "after_close": {
-         "commit_listeners": 0,
-         "contexts": 0,
-         "held_documents": 0,
-         "idle_contexts": 0,
-         "idle_mismatches": 0,
-         "index_busy": 0,
-         "index_live": 0,
-         "mirror_records": 2,
-         "owned_invocations": 0,
-         "running_invocation": 0
-        },
-        "after_expiry": {
-         "commit_listeners": 0,
-         "contexts": 0,
-         "held_documents": 0,
-         "idle_contexts": 0,
-         "idle_mismatches": 0,
-         "index_busy": 0,
-         "index_live": 0,
-         "mirror_records": 2,
-         "owned_invocations": 0,
-         "running_invocation": 0
-        },
-        "kept": {
-         "commit_listeners": 0,
-         "contexts": 0,
-         "held_documents": 0,
-         "idle_contexts": 0,
-         "idle_mismatches": 0,
-         "index_busy": 0,
-         "index_live": 0,
-         "mirror_records": 0,
-         "owned_invocations": 0,
-         "running_invocation": 0
-        },
-        "reads": 25,
-        "rows": 31,
-        "seed_s": 0.00043495791032910347,
-        "timed_s": 0.005248333094641566
-       },
-       "1": {
-        "after_close": {
-         "commit_listeners": 0,
-         "contexts": 0,
-         "held_documents": 0,
-         "idle_contexts": 0,
-         "idle_mismatches": 0,
-         "index_busy": 0,
-         "index_live": 0,
-         "mirror_records": 3,
-         "owned_invocations": 0,
-         "running_invocation": 0
-        },
-        "after_expiry": {
-         "commit_listeners": 0,
-         "contexts": 0,
-         "held_documents": 0,
-         "idle_contexts": 0,
-         "idle_mismatches": 0,
-         "index_busy": 0,
-         "index_live": 0,
-         "mirror_records": 3,
-         "owned_invocations": 0,
-         "running_invocation": 0
-        },
-        "kept": {
-         "commit_listeners": 0,
-         "contexts": 1,
-         "held_documents": 0,
-         "idle_contexts": 1,
-         "idle_mismatches": 0,
-         "index_busy": 0,
-         "index_live": 0,
-         "mirror_records": 1,
-         "owned_invocations": 0,
-         "running_invocation": 1
-        },
-        "reads": 25,
-        "rows": 47,
-        "seed_s": 0.0047134580090641975,
-        "timed_s": 0.004965041996911168
-       },
-       "100": {
-        "after_close": {
-         "commit_listeners": 0,
-         "contexts": 0,
-         "held_documents": 0,
-         "idle_contexts": 0,
-         "idle_mismatches": 0,
-         "index_busy": 0,
-         "index_live": 0,
-         "mirror_records": 18,
-         "owned_invocations": 0,
-         "running_invocation": 0
-        },
-        "after_expiry": {
-         "commit_listeners": 0,
-         "contexts": 0,
-         "held_documents": 0,
-         "idle_contexts": 0,
-         "idle_mismatches": 0,
-         "index_busy": 0,
-         "index_live": 0,
-         "mirror_records": 18,
-         "owned_invocations": 0,
-         "running_invocation": 0
-        },
-        "kept": {
-         "commit_listeners": 0,
-         "contexts": 16,
-         "held_documents": 0,
-         "idle_contexts": 16,
-         "idle_mismatches": 0,
-         "index_busy": 0,
-         "index_live": 0,
-         "mirror_records": 16,
-         "owned_invocations": 0,
-         "running_invocation": 1
-        },
-        "reads": 25,
-        "rows": 959,
-        "seed_s": 0.19461987516842782,
-        "timed_s": 0.014781792182475328
-       },
-       "1000": {
-        "after_close": {
-         "commit_listeners": 0,
-         "contexts": 0,
-         "held_documents": 0,
-         "idle_contexts": 0,
-         "idle_mismatches": 0,
-         "index_busy": 0,
-         "index_live": 0,
-         "mirror_records": 18,
-         "owned_invocations": 0,
-         "running_invocation": 0
-        },
-        "after_expiry": {
-         "commit_listeners": 0,
-         "contexts": 0,
-         "held_documents": 0,
-         "idle_contexts": 0,
-         "idle_mismatches": 0,
-         "index_busy": 0,
-         "index_live": 0,
-         "mirror_records": 18,
-         "owned_invocations": 0,
-         "running_invocation": 0
-        },
-        "kept": {
-         "commit_listeners": 0,
-         "contexts": 16,
-         "held_documents": 0,
-         "idle_contexts": 16,
-         "idle_mismatches": 0,
-         "index_busy": 0,
-         "index_live": 0,
-         "mirror_records": 16,
-         "owned_invocations": 0,
-         "running_invocation": 1
-        },
-        "reads": 81,
-        "rows": 8159,
-        "seed_s": 1.1002621250227094,
-        "timed_s": 0.06358033302240074
-       }
-      }
-     },
-     "sample_index": 0,
-     "samples": 1,
-     "size": {
-      "idle_conversations": [
-       0,
-       1,
-       100,
-       1000
-      ],
-      "kept_contexts": 16
-     },
-     "status": "failed",
-     "wall_s": 1.745349,
-     "warm": "warm",
-     "workload_digest": "sha256:7342c73836133389cedefe95d0972cfe0da9325837b8463d4f8ef2c23457d4dd"
-    },
-    {
-     "backend": "sqlite",
-     "build": {
-      "based_on": "103581bb",
-      "src_tree": "9ebda4f36589645841b0e6744597c578877b05be"
-     },
-     "checks": [
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1 conversations: unattributed reads",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1 conversations: unclassified reads",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1 conversations: attributed reads minus the storage read total",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "1 conversations: classified reads minus the storage read total",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "1 conversations: completed runs",
-       "ok": true,
-       "op": "==",
-       "value": 1
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "4 conversations: unattributed reads",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "4 conversations: unclassified reads",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "4 conversations: attributed reads minus the storage read total",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 0,
-       "name": "4 conversations: classified reads minus the storage read total",
-       "ok": true,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 4,
-       "name": "4 conversations: completed runs",
-       "ok": true,
-       "op": "==",
-       "value": 4
-      }
-     ],
-     "cpu_s": 3.057998,
-     "heavy_slot": {
-      "pool": null,
-      "slot": null
-     },
-     "host": "studio",
-     "id": "u18-reads/sqlite",
-     "iterations": {
-      "measured_runs": "one per conversation",
-      "warmup_runs": 1
-     },
-     "kind": "count",
-     "limits": {
-      "pi_reads_per_run": 0,
-      "unattributed_reads": 0
-     },
-     "load_1m": [
-      4.51,
-      4.51
-     ],
-     "loaded": true,
-     "machine": {
-      "cpus": 16,
-      "host": "studio",
-      "hw.memsize": "137438953472",
-      "hw.model": "Mac16,9",
-      "machdep.cpu.brand_string": "Apple M4 Max",
-      "machine": "arm64",
-      "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
-      "python": "3.15.3",
-      "sqlite": "3.55.0",
-      "timer": "time.perf_counter"
-     },
-     "peak_rss_bytes": 92061696,
+     "peak_rss_bytes": 86966272,
      "raw": {
       "classes": {
        "1": {
@@ -3189,9 +2058,1156 @@
       "workload": "one-tool"
      },
      "status": "passed",
-     "wall_s": 3.120792,
+     "wall_s": 1.9473,
      "warm": "warm",
-     "workload_digest": "sha256:7249eac0541497b9215fbfa44bb669439226e1a721bec15703e9d32093142bab"
+     "workload_digest": "sha256:b2f32a3439b70739b204d612d29745ee37fe5bdb02b5f44b5ff7e4ce33218fcd"
+    },
+    {
+     "backend": "memory",
+     "build": {
+      "based_on": "103581bb",
+      "src_tree": "9ebda4f36589645841b0e6744597c578877b05be"
+     },
+     "checks": [
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: kept contexts before expiry",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: contexts after expiry",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: idle mismatches",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: contexts after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: owned_invocations after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: running_invocation after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: held_documents after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: commit_listeners after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: added reads over 0 idle",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: added rows over 0 idle",
+       "ok": false,
+       "op": "==",
+       "value": 16
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "1 idle: kept contexts before expiry",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: contexts after expiry",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: idle mismatches",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: contexts after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: owned_invocations after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: running_invocation after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: held_documents after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: commit_listeners after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "100 idle: added reads over 0 idle",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "100 idle: added rows over 0 idle",
+       "ok": false,
+       "op": "==",
+       "value": 928
+      },
+      {
+       "kind": "count",
+       "limit": 16,
+       "name": "100 idle: kept contexts before expiry",
+       "ok": true,
+       "op": "==",
+       "value": 16
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "100 idle: contexts after expiry",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "100 idle: idle mismatches",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "100 idle: contexts after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "100 idle: owned_invocations after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "100 idle: running_invocation after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "100 idle: held_documents after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "100 idle: commit_listeners after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: added reads over 0 idle",
+       "ok": false,
+       "op": "==",
+       "value": 56
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: added rows over 0 idle",
+       "ok": false,
+       "op": "==",
+       "value": 8128
+      },
+      {
+       "kind": "count",
+       "limit": 16,
+       "name": "1000 idle: kept contexts before expiry",
+       "ok": true,
+       "op": "==",
+       "value": 16
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: contexts after expiry",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: idle mismatches",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: contexts after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: owned_invocations after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: running_invocation after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: held_documents after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: commit_listeners after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      }
+     ],
+     "cpu_s": 1.558167,
+     "heavy_slot": {
+      "pool": null,
+      "slot": null
+     },
+     "host": "studio",
+     "id": "u19-idle/memory",
+     "iterations": {
+      "timed": "one task run and one entry commit on the busy conversation"
+     },
+     "kind": "count",
+     "limits": {
+      "added_reads": 0,
+      "added_rows": 0,
+      "contexts_after_expiry": 0,
+      "retained_after_close": 0
+     },
+     "load_1m": [
+      11.47,
+      11.47
+     ],
+     "loaded": true,
+     "machine": {
+      "cpus": 16,
+      "host": "studio",
+      "hw.memsize": "137438953472",
+      "hw.model": "Mac16,9",
+      "machdep.cpu.brand_string": "Apple M4 Max",
+      "machine": "arm64",
+      "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+      "python": "3.15.3",
+      "sqlite": "3.55.0",
+      "timer": "time.perf_counter"
+     },
+     "peak_rss_bytes": 75087872,
+     "raw": {
+      "idle": {
+       "0": {
+        "after_close": {
+         "commit_listeners": 0,
+         "contexts": 0,
+         "held_documents": 0,
+         "idle_contexts": 0,
+         "idle_mismatches": 0,
+         "index_busy": 0,
+         "index_live": 0,
+         "mirror_records": 2,
+         "owned_invocations": 0,
+         "running_invocation": 0
+        },
+        "after_expiry": {
+         "commit_listeners": 0,
+         "contexts": 0,
+         "held_documents": 0,
+         "idle_contexts": 0,
+         "idle_mismatches": 0,
+         "index_busy": 0,
+         "index_live": 0,
+         "mirror_records": 2,
+         "owned_invocations": 0,
+         "running_invocation": 0
+        },
+        "kept": {
+         "commit_listeners": 0,
+         "contexts": 0,
+         "held_documents": 0,
+         "idle_contexts": 0,
+         "idle_mismatches": 0,
+         "index_busy": 0,
+         "index_live": 0,
+         "mirror_records": 0,
+         "owned_invocations": 0,
+         "running_invocation": 0
+        },
+        "reads": 25,
+        "rows": 31,
+        "seed_s": 0.0004112499300390482,
+        "timed_s": 0.004667208064347506
+       },
+       "1": {
+        "after_close": {
+         "commit_listeners": 0,
+         "contexts": 0,
+         "held_documents": 0,
+         "idle_contexts": 0,
+         "idle_mismatches": 0,
+         "index_busy": 0,
+         "index_live": 0,
+         "mirror_records": 3,
+         "owned_invocations": 0,
+         "running_invocation": 0
+        },
+        "after_expiry": {
+         "commit_listeners": 0,
+         "contexts": 0,
+         "held_documents": 0,
+         "idle_contexts": 0,
+         "idle_mismatches": 0,
+         "index_busy": 0,
+         "index_live": 0,
+         "mirror_records": 3,
+         "owned_invocations": 0,
+         "running_invocation": 0
+        },
+        "kept": {
+         "commit_listeners": 0,
+         "contexts": 1,
+         "held_documents": 0,
+         "idle_contexts": 1,
+         "idle_mismatches": 0,
+         "index_busy": 0,
+         "index_live": 0,
+         "mirror_records": 1,
+         "owned_invocations": 0,
+         "running_invocation": 1
+        },
+        "reads": 25,
+        "rows": 47,
+        "seed_s": 0.004170665983110666,
+        "timed_s": 0.004818167071789503
+       },
+       "100": {
+        "after_close": {
+         "commit_listeners": 0,
+         "contexts": 0,
+         "held_documents": 0,
+         "idle_contexts": 0,
+         "idle_mismatches": 0,
+         "index_busy": 0,
+         "index_live": 0,
+         "mirror_records": 18,
+         "owned_invocations": 0,
+         "running_invocation": 0
+        },
+        "after_expiry": {
+         "commit_listeners": 0,
+         "contexts": 0,
+         "held_documents": 0,
+         "idle_contexts": 0,
+         "idle_mismatches": 0,
+         "index_busy": 0,
+         "index_live": 0,
+         "mirror_records": 18,
+         "owned_invocations": 0,
+         "running_invocation": 0
+        },
+        "kept": {
+         "commit_listeners": 0,
+         "contexts": 16,
+         "held_documents": 0,
+         "idle_contexts": 16,
+         "idle_mismatches": 0,
+         "index_busy": 0,
+         "index_live": 0,
+         "mirror_records": 16,
+         "owned_invocations": 0,
+         "running_invocation": 1
+        },
+        "reads": 25,
+        "rows": 959,
+        "seed_s": 0.18520708405412734,
+        "timed_s": 0.014365582959726453
+       },
+       "1000": {
+        "after_close": {
+         "commit_listeners": 0,
+         "contexts": 0,
+         "held_documents": 0,
+         "idle_contexts": 0,
+         "idle_mismatches": 0,
+         "index_busy": 0,
+         "index_live": 0,
+         "mirror_records": 18,
+         "owned_invocations": 0,
+         "running_invocation": 0
+        },
+        "after_expiry": {
+         "commit_listeners": 0,
+         "contexts": 0,
+         "held_documents": 0,
+         "idle_contexts": 0,
+         "idle_mismatches": 0,
+         "index_busy": 0,
+         "index_live": 0,
+         "mirror_records": 18,
+         "owned_invocations": 0,
+         "running_invocation": 0
+        },
+        "kept": {
+         "commit_listeners": 0,
+         "contexts": 16,
+         "held_documents": 0,
+         "idle_contexts": 16,
+         "idle_mismatches": 0,
+         "index_busy": 0,
+         "index_live": 0,
+         "mirror_records": 16,
+         "owned_invocations": 0,
+         "running_invocation": 1
+        },
+        "reads": 81,
+        "rows": 8159,
+        "seed_s": 0.9772641249001026,
+        "timed_s": 0.057590374955907464
+       }
+      }
+     },
+     "sample_index": 0,
+     "samples": 1,
+     "size": {
+      "idle_conversations": [
+       0,
+       1,
+       100,
+       1000
+      ],
+      "kept_contexts": 16
+     },
+     "status": "failed",
+     "wall_s": 1.594566,
+     "warm": "warm",
+     "workload_digest": "sha256:34b3ffaf5d81a4f91ede31017f7f381726b9612fd2000858d50b7a3a49d1999e"
+    },
+    {
+     "backend": "sqlite",
+     "build": {
+      "based_on": "103581bb",
+      "src_tree": "9ebda4f36589645841b0e6744597c578877b05be"
+     },
+     "checks": [
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 conversations: unattributed reads",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 conversations: unclassified reads",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 conversations: attributed reads minus the storage read total",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 conversations: classified reads minus the storage read total",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "1 conversations: completed runs",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "4 conversations: unattributed reads",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "4 conversations: unclassified reads",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "4 conversations: attributed reads minus the storage read total",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "4 conversations: classified reads minus the storage read total",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 4,
+       "name": "4 conversations: completed runs",
+       "ok": true,
+       "op": "==",
+       "value": 4
+      }
+     ],
+     "cpu_s": 2.992446,
+     "heavy_slot": {
+      "pool": null,
+      "slot": null
+     },
+     "host": "studio",
+     "id": "u18-reads/sqlite",
+     "iterations": {
+      "measured_runs": "one per conversation",
+      "warmup_runs": 1
+     },
+     "kind": "count",
+     "limits": {
+      "pi_reads_per_run": 0,
+      "unattributed_reads": 0
+     },
+     "load_1m": [
+      10.29,
+      11.47
+     ],
+     "loaded": true,
+     "machine": {
+      "cpus": 16,
+      "host": "studio",
+      "hw.memsize": "137438953472",
+      "hw.model": "Mac16,9",
+      "machdep.cpu.brand_string": "Apple M4 Max",
+      "machine": "arm64",
+      "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+      "python": "3.15.3",
+      "sqlite": "3.55.0",
+      "timer": "time.perf_counter"
+     },
+     "peak_rss_bytes": 92536832,
+     "raw": {
+      "classes": {
+       "1": {
+        "context reads (bounds and new entries, DE27f)": 4,
+        "conversation drain scans": 5,
+        "conversation point reads": 7,
+        "document reads past the Session cache": 20,
+        "input admission (the run's own submit commit)": 2,
+        "scheduler full scans": 108,
+        "task point reads": 38,
+        "tool graph entry reads": 22
+       },
+       "4": {
+        "context reads (bounds and new entries, DE27f)": 16,
+        "conversation drain scans": 20,
+        "conversation point reads": 28,
+        "document reads past the Session cache": 80,
+        "input admission (the run's own submit commit)": 8,
+        "scheduler full scans": 434,
+        "task point reads": 151,
+        "tool graph entry reads": 214
+       }
+      },
+      "runs": {
+       "1": {
+        "by_method": {
+         "conversation": 9,
+         "entry": 22,
+         "find_document": 18,
+         "find_latest_head_marker": 2,
+         "scan_conversations": 58,
+         "scan_documents": 2,
+         "scan_entries": 2,
+         "scan_tasks": 55,
+         "task": 38
+        },
+        "by_site": [
+         [
+          "scan_conversations",
+          "scheduler:_conversations < scheduler:apply",
+          39
+         ],
+         [
+          "scan_tasks",
+          "scheduler:_tasks < scheduler:apply",
+          39
+         ],
+         [
+          "task",
+          "scheduler:apply < scheduler:_gated",
+          21
+         ],
+         [
+          "task",
+          "scheduler:change < scheduler:_step",
+          12
+         ],
+         [
+          "entry",
+          "tool_graph:entry < tool_graph:round_context",
+          11
+         ],
+         [
+          "scan_conversations",
+          "scheduler:_conversations < scheduler:change",
+          9
+         ],
+         [
+          "scan_tasks",
+          "scheduler:_tasks < scheduler:change",
+          9
+         ],
+         [
+          "entry",
+          "tool_graph:capture_entries < scheduler:apply",
+          7
+         ],
+         [
+          "scan_conversations",
+          "conversation_drain:_owns_conversation < conversation_drain:tool_capture",
+          5
+         ],
+         [
+          "conversation",
+          "scheduler:_host",
+          4
+         ],
+         [
+          "entry",
+          "tool_graph:capture_entries < scheduler:_next_candidate",
+          3
+         ],
+         [
+          "scan_conversations",
+          "scheduler:_conversations < scheduler:_next_candidate",
+          3
+         ],
+         [
+          "scan_tasks",
+          "scheduler:_tasks < scheduler:_next_candidate",
+          3
+         ],
+         [
+          "task",
+          "scheduler:_reserve < durable_group_commit_native:reserve_for_run",
+          3
+         ],
+         [
+          "conversation",
+          "durable_group_commit_native:change < durable_group_commit_native:submit",
+          2
+         ],
+         [
+          "conversation",
+          "scheduler:append_entry < generation:settlement",
+          2
+         ],
+         [
+          "find_document",
+          "direct inspection_read:peek_document < conversation_inputs:_binding",
+          2
+         ],
+         [
+          "find_document",
+          "direct inspection_read:peek_document < submissions:doc_stored",
+          2
+         ],
+         [
+          "find_document",
+          "scheduler:peek_doc < generation_request:keep_withheld",
+          2
+         ],
+         [
+          "find_document",
+          "scheduler:peek_doc < tool_stops:_stops",
+          2
+         ],
+         [
+          "find_latest_head_marker",
+          "generation_context:_context_rows < generation_context:_context",
+          2
+         ],
+         [
+          "scan_conversations",
+          "scheduler:_conversations < scheduler:model_tool_call",
+          2
+         ],
+         [
+          "scan_documents",
+          "scheduler:_host",
+          2
+         ],
+         [
+          "scan_entries",
+          "scheduler:entries < generation_context:_context_rows",
+          2
+         ],
+         [
+          "scan_tasks",
+          "scheduler:_tasks < scheduler:model_tool_call",
+          2
+         ],
+         [
+          "conversation",
+          "scheduler:append_entry < tool_execution:_append_saved",
+          1
+         ],
+         [
+          "entry",
+          "tool_graph:entry < tool_graph:result",
+          1
+         ],
+         [
+          "find_document",
+          "generation_request:withheld_names < tool_execution:attempt",
+          1
+         ],
+         [
+          "find_document",
+          "scheduler:doc < generation:_convert_partial",
+          1
+         ],
+         [
+          "find_document",
+          "scheduler:doc < generation:_provider_session",
+          1
+         ],
+         [
+          "find_document",
+          "scheduler:doc < generation:received",
+          1
+         ],
+         [
+          "find_document",
+          "scheduler:doc < generation:settlement",
+          1
+         ],
+         [
+          "find_document",
+          "scheduler:doc < generation_context:_context",
+          1
+         ],
+         [
+          "find_document",
+          "scheduler:doc < generation_context:_context_rows",
+          1
+         ],
+         [
+          "find_document",
+          "scheduler:doc < tool_execution:admit",
+          1
+         ],
+         [
+          "find_document",
+          "scheduler:doc < tool_execution:received",
+          1
+         ],
+         [
+          "find_document",
+          "scheduler:doc < tool_rounds:admit_round",
+          1
+         ],
+         [
+          "scan_tasks",
+          "scheduler:_tasks < scheduler:tool_round",
+          1
+         ],
+         [
+          "scan_tasks",
+          "scheduler:_tasks < tool_nested:end_nested",
+          1
+         ],
+         [
+          "task",
+          "generation_request:withheld_names < tool_execution:attempt",
+          1
+         ],
+         [
+          "task",
+          "scheduler:_host",
+          1
+         ]
+        ],
+        "commits": 19,
+        "completed_runs": 1,
+        "reads": 206,
+        "reads_per_run": 206.0,
+        "unattributed": 0
+       },
+       "4": {
+        "by_method": {
+         "conversation": 36,
+         "entry": 214,
+         "find_document": 72,
+         "find_latest_head_marker": 8,
+         "scan_conversations": 233,
+         "scan_documents": 8,
+         "scan_entries": 8,
+         "scan_tasks": 221,
+         "task": 151
+        },
+        "by_site": [
+         [
+          "scan_conversations",
+          "scheduler:_conversations < scheduler:apply",
+          156
+         ],
+         [
+          "scan_tasks",
+          "scheduler:_tasks < scheduler:apply",
+          156
+         ],
+         [
+          "entry",
+          "tool_graph:capture_entries < scheduler:apply",
+          136
+         ],
+         [
+          "task",
+          "scheduler:apply < scheduler:_gated",
+          84
+         ],
+         [
+          "task",
+          "scheduler:change < scheduler:_step",
+          47
+         ],
+         [
+          "entry",
+          "tool_graph:entry < tool_graph:round_context",
+          44
+         ],
+         [
+          "scan_conversations",
+          "scheduler:_conversations < scheduler:change",
+          36
+         ],
+         [
+          "scan_tasks",
+          "scheduler:_tasks < scheduler:change",
+          36
+         ],
+         [
+          "entry",
+          "tool_graph:capture_entries < scheduler:_next_candidate",
+          30
+         ],
+         [
+          "scan_conversations",
+          "conversation_drain:_owns_conversation < conversation_drain:tool_capture",
+          20
+         ],
+         [
+          "conversation",
+          "scheduler:_host",
+          16
+         ],
+         [
+          "scan_conversations",
+          "scheduler:_conversations < scheduler:_next_candidate",
+          13
+         ],
+         [
+          "scan_tasks",
+          "scheduler:_tasks < scheduler:_next_candidate",
+          13
+         ],
+         [
+          "task",
+          "scheduler:_reserve < durable_group_commit_native:reserve_for_run",
+          12
+         ],
+         [
+          "conversation",
+          "durable_group_commit_native:change < durable_group_commit_native:submit",
+          8
+         ],
+         [
+          "conversation",
+          "scheduler:append_entry < generation:settlement",
+          8
+         ],
+         [
+          "find_document",
+          "direct inspection_read:peek_document < conversation_inputs:_binding",
+          8
+         ],
+         [
+          "find_document",
+          "direct inspection_read:peek_document < submissions:doc_stored",
+          8
+         ],
+         [
+          "find_document",
+          "scheduler:peek_doc < generation_request:keep_withheld",
+          8
+         ],
+         [
+          "find_document",
+          "scheduler:peek_doc < tool_stops:_stops",
+          8
+         ],
+         [
+          "find_latest_head_marker",
+          "generation_context:_context_rows < generation_context:_context",
+          8
+         ],
+         [
+          "scan_conversations",
+          "scheduler:_conversations < scheduler:model_tool_call",
+          8
+         ],
+         [
+          "scan_documents",
+          "scheduler:_host",
+          8
+         ],
+         [
+          "scan_entries",
+          "scheduler:entries < generation_context:_context_rows",
+          8
+         ],
+         [
+          "scan_tasks",
+          "scheduler:_tasks < scheduler:model_tool_call",
+          8
+         ],
+         [
+          "conversation",
+          "scheduler:append_entry < tool_execution:_append_saved",
+          4
+         ],
+         [
+          "entry",
+          "tool_graph:entry < tool_graph:result",
+          4
+         ],
+         [
+          "find_document",
+          "generation_request:withheld_names < tool_execution:attempt",
+          4
+         ],
+         [
+          "find_document",
+          "scheduler:doc < generation:_convert_partial",
+          4
+         ],
+         [
+          "find_document",
+          "scheduler:doc < generation:_provider_session",
+          4
+         ],
+         [
+          "find_document",
+          "scheduler:doc < generation:received",
+          4
+         ],
+         [
+          "find_document",
+          "scheduler:doc < generation:settlement",
+          4
+         ],
+         [
+          "find_document",
+          "scheduler:doc < generation_context:_context",
+          4
+         ],
+         [
+          "find_document",
+          "scheduler:doc < generation_context:_context_rows",
+          4
+         ],
+         [
+          "find_document",
+          "scheduler:doc < tool_execution:admit",
+          4
+         ],
+         [
+          "find_document",
+          "scheduler:doc < tool_execution:received",
+          4
+         ],
+         [
+          "find_document",
+          "scheduler:doc < tool_rounds:admit_round",
+          4
+         ],
+         [
+          "scan_tasks",
+          "scheduler:_tasks < scheduler:tool_round",
+          4
+         ],
+         [
+          "scan_tasks",
+          "scheduler:_tasks < tool_nested:end_nested",
+          4
+         ],
+         [
+          "task",
+          "generation_request:withheld_names < tool_execution:attempt",
+          4
+         ],
+         [
+          "task",
+          "scheduler:_host",
+          4
+         ]
+        ],
+        "commits": 76,
+        "completed_runs": 4,
+        "reads": 951,
+        "reads_per_run": 237.75,
+        "unattributed": 0
+       }
+      }
+     },
+     "sample_index": 0,
+     "samples": 1,
+     "size": {
+      "conversations": [
+       1,
+       4
+      ],
+      "workload": "one-tool"
+     },
+     "status": "passed",
+     "wall_s": 3.052935,
+     "warm": "warm",
+     "workload_digest": "sha256:c821fe66ab832f738520f5aff22de01a5b607063db8ad68869f06cb7f6fcf39e"
     },
     {
      "backend": "sqlite",
@@ -3505,7 +3521,7 @@
        "value": 0
       }
      ],
-     "cpu_s": 3.324943,
+     "cpu_s": 3.25889,
      "heavy_slot": {
       "pool": null,
       "slot": null
@@ -3523,8 +3539,8 @@
       "retained_after_close": 0
      },
      "load_1m": [
-      4.47,
-      4.35
+      11.47,
+      11.59
      ],
      "loaded": true,
      "machine": {
@@ -3539,7 +3555,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 73072640,
+     "peak_rss_bytes": 73252864,
      "raw": {
       "idle": {
        "0": {
@@ -3581,8 +3597,8 @@
         },
         "reads": 29,
         "rows": 37,
-        "seed_s": 0.0051482911221683025,
-        "timed_s": 0.025855124928057194
+        "seed_s": 0.00448195799253881,
+        "timed_s": 0.024727291893213987
        },
        "1": {
         "after_close": {
@@ -3623,8 +3639,8 @@
         },
         "reads": 29,
         "rows": 57,
-        "seed_s": 0.02782754204235971,
-        "timed_s": 0.02598287514410913
+        "seed_s": 0.02903700014576316,
+        "timed_s": 0.024608749896287918
        },
        "100": {
         "after_close": {
@@ -3665,8 +3681,8 @@
         },
         "reads": 29,
         "rows": 1197,
-        "seed_s": 0.5576150000561029,
-        "timed_s": 0.05087862513028085
+        "seed_s": 0.5824689581058919,
+        "timed_s": 0.05524383392184973
        },
        "1000": {
         "after_close": {
@@ -3707,8 +3723,8 @@
         },
         "reads": 99,
         "rows": 10197,
-        "seed_s": 2.4215818338561803,
-        "timed_s": 0.17604079190641642
+        "seed_s": 2.3508865830954164,
+        "timed_s": 0.19064237480051816
        }
       }
      },
@@ -3724,9 +3740,9 @@
       "kept_contexts": 16
      },
      "status": "failed",
-     "wall_s": 4.024361,
+     "wall_s": 4.013276,
      "warm": "warm",
-     "workload_digest": "sha256:00c2ca256b105387d0bbd75023390374f8cf38b02f4b9372f7ad94b06d903098"
+     "workload_digest": "sha256:cad3fa4def43d21d6a4dfbd0f06dc67bbfc63f1a9db40613b56a8c9354eafecb"
     },
     {
      "backend": "memory",
@@ -3938,7 +3954,7 @@
        "value": 0
       }
      ],
-     "cpu_s": 97.715238,
+     "cpu_s": 96.477361,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
       "slot": "slot-0.lock"
@@ -3954,8 +3970,8 @@
       "lost_entries": 0
      },
      "load_1m": [
-      4.56,
-      4.81
+      11.3,
+      12.6
      ],
      "loaded": true,
      "machine": {
@@ -3970,11 +3986,11 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 3542679552,
+     "peak_rss_bytes": 3567452160,
      "raw": {
       "history": {
        "1": {
-        "acquire_s": 2.8858216661028564,
+        "acquire_s": 2.857122665969655,
         "deliveries": {
          "completed": 16,
          "documents": 16,
@@ -3989,12 +4005,12 @@
         },
         "line_reads": 1,
         "payload_bytes": 1048336,
-        "publish_s": 0.0010832499247044325,
-        "seed_s": 0.12738595786504447,
+        "publish_s": 0.0009366669692099094,
+        "seed_s": 0.12696516700088978,
         "watchers": 16
        },
        "16": {
-        "acquire_s": 44.197164125042036,
+        "acquire_s": 43.56568062491715,
         "deliveries": {
          "completed": 16,
          "documents": 16,
@@ -4009,8 +4025,8 @@
         },
         "line_reads": 1,
         "payload_bytes": 16773376,
-        "publish_s": 0.0011239589657634497,
-        "seed_s": 2.113503291970119,
+        "publish_s": 0.0012673749588429928,
+        "seed_s": 2.006688167108223,
         "watchers": 16
        }
       }
@@ -4026,9 +4042,9 @@
       "watchers": 16
      },
      "status": "passed",
-     "wall_s": 97.802129,
+     "wall_s": 96.585479,
      "warm": "warm",
-     "workload_digest": "sha256:e7e0bf1f339a4206528469b49687557dc4321385c00ebe1d84acd2ba5d70e8b7"
+     "workload_digest": "sha256:ee4fd6c2b5dc3d38f6e443c4daf8a3921ed1cdd366cbbab837f0f66fef892ae7"
     },
     {
      "backend": "sqlite",
@@ -4126,7 +4142,7 @@
        "value": 0
       }
      ],
-     "cpu_s": 164.050282,
+     "cpu_s": 164.102881,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
       "slot": "slot-0.lock"
@@ -4142,8 +4158,8 @@
       "lost_entries": 0
      },
      "load_1m": [
-      4.81,
-      4.22
+      12.6,
+      16.25
      ],
      "loaded": true,
      "machine": {
@@ -4158,11 +4174,11 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 4050698240,
+     "peak_rss_bytes": 4051075072,
      "raw": {
       "history": {
        "1": {
-        "acquire_s": 4.931196165969595,
+        "acquire_s": 5.053428499959409,
         "deliveries": {
          "completed": 16,
          "documents": 16,
@@ -4177,12 +4193,12 @@
         },
         "line_reads": 1,
         "payload_bytes": 1048336,
-        "publish_s": 0.005687332944944501,
-        "seed_s": 0.19312570802867413,
+        "publish_s": 0.007852250011637807,
+        "seed_s": 0.18781479191966355,
         "watchers": 16
        },
        "16": {
-        "acquire_s": 74.35760262492113,
+        "acquire_s": 74.9973077501636,
         "deliveries": {
          "completed": 16,
          "documents": 16,
@@ -4197,8 +4213,8 @@
         },
         "line_reads": 1,
         "payload_bytes": 16773376,
-        "publish_s": 0.0058897079434245825,
-        "seed_s": 2.989779750118032,
+        "publish_s": 4.678783999988809,
+        "seed_s": 3.0353429580572993,
         "watchers": 16
        }
       }
@@ -4214,9 +4230,9 @@
       "watchers": 16
      },
      "status": "passed",
-     "wall_s": 164.603746,
+     "wall_s": 164.621342,
      "warm": "warm",
-     "workload_digest": "sha256:dbd8103cdfb11066bdf4d71001f90288867b5d84b36f63b8a31151b548309549"
+     "workload_digest": "sha256:b147689581e55f2058ab052d8b7bafb31b5fdc6bd223c5c8e8b920fdd0b85928"
     },
     {
      "backend": "memory",
@@ -4833,7 +4849,7 @@
        "name": "generation: producer CPU ratio for 2x chunks (median)",
        "ok": true,
        "op": "<=",
-       "value": 1.9205919527494586
+       "value": 1.9718803794026285
       },
       {
        "kind": "count",
@@ -5257,7 +5273,7 @@
        "name": "tool: producer CPU ratio for 2x chunks (median)",
        "ok": true,
        "op": "<=",
-       "value": 2.0279882578379853
+       "value": 2.0121584654811344
       },
       {
        "kind": "count",
@@ -5668,7 +5684,7 @@
        "value": 0
       }
      ],
-     "cpu_s": 382.44983,
+     "cpu_s": 375.692267,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
       "slot": "slot-0.lock"
@@ -5689,8 +5705,8 @@
       "usage_settlements": 1
      },
      "load_1m": [
-      4.22,
-      3.66
+      16.25,
+      13.15
      ],
      "loaded": true,
      "machine": {
@@ -5705,14 +5721,14 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 115687424,
+     "peak_rss_bytes": 115720192,
      "raw": {
       "generation_probes": [
        {
         "audit_cpu_s": 0.0,
         "chunks": 1000,
-        "cpu_s": 4.028039,
-        "elapsed_s": 4.122460916871205,
+        "cpu_s": 3.717499,
+        "elapsed_s": 3.812020249897614,
         "entry_kinds": [
          "pi.user"
         ],
@@ -5736,8 +5752,8 @@
        {
         "audit_cpu_s": 0.0,
         "chunks": 2000,
-        "cpu_s": 10.171829,
-        "elapsed_s": 10.351134541910142,
+        "cpu_s": 9.961588,
+        "elapsed_s": 10.130309040891007,
         "entry_kinds": [
          "pi.user"
         ],
@@ -5763,36 +5779,10 @@
        "generation": {
         "100": [
          {
-          "audit_cpu_s": 0.0020967080000000114,
+          "audit_cpu_s": 0.0018402520000000047,
           "chunks": 100,
-          "cpu_s": 0.33427929200000134,
-          "elapsed_s": 0.34604512504301965,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 1167,
-          "outcome": {
-           "result": {
-            "entryId": 11
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 115270,
-          "progress_commits": 101,
-          "provider_calls": 1,
-          "stored_bytes": 959184,
-          "stored_commits": 108,
-          "tool_cpu_s": 0.0,
-          "usage_settlements": 1
-         },
-         {
-          "audit_cpu_s": 0.002091914999999993,
-          "chunks": 100,
-          "cpu_s": 0.3363000849999989,
-          "elapsed_s": 0.34943366702646017,
+          "cpu_s": 0.29443274799999936,
+          "elapsed_s": 0.30713579105213284,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -5815,10 +5805,10 @@
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.002072668000000012,
+          "audit_cpu_s": 0.001829039000000008,
           "chunks": 100,
-          "cpu_s": 0.3238173320000011,
-          "elapsed_s": 0.3367590408306569,
+          "cpu_s": 0.31383896100000047,
+          "elapsed_s": 0.3269072910770774,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -5835,16 +5825,16 @@
           "progress_bytes": 115270,
           "progress_commits": 101,
           "provider_calls": 1,
-          "stored_bytes": 959178,
+          "stored_bytes": 959179,
           "stored_commits": 108,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.0018169209999999785,
+          "audit_cpu_s": 0.0017342949999999717,
           "chunks": 100,
-          "cpu_s": 0.29311307900000083,
-          "elapsed_s": 0.30675854184664786,
+          "cpu_s": 0.29638570500000083,
+          "elapsed_s": 0.3091029168572277,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -5861,16 +5851,16 @@
           "progress_bytes": 115270,
           "progress_commits": 101,
           "provider_calls": 1,
-          "stored_bytes": 959177,
+          "stored_bytes": 959179,
           "stored_commits": 108,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.0018605039999999953,
+          "audit_cpu_s": 0.0019602430000000034,
           "chunks": 100,
-          "cpu_s": 0.30251349599999927,
-          "elapsed_s": 0.3157693340908736,
+          "cpu_s": 0.32415075699999735,
+          "elapsed_s": 0.3371810410171747,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -5887,7 +5877,33 @@
           "progress_bytes": 115270,
           "progress_commits": 101,
           "provider_calls": 1,
-          "stored_bytes": 959197,
+          "stored_bytes": 959184,
+          "stored_commits": 108,
+          "tool_cpu_s": 0.0,
+          "usage_settlements": 1
+         },
+         {
+          "audit_cpu_s": 0.0019532500000000036,
+          "chunks": 100,
+          "cpu_s": 0.3167347500000016,
+          "elapsed_s": 0.3299856670200825,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 1167,
+          "outcome": {
+           "result": {
+            "entryId": 11
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 115270,
+          "progress_commits": 101,
+          "provider_calls": 1,
+          "stored_bytes": 959196,
           "stored_commits": 108,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
@@ -5895,10 +5911,10 @@
         ],
         "200": [
          {
-          "audit_cpu_s": 0.0035671230000000193,
+          "audit_cpu_s": 0.0036075849999999987,
           "chunks": 200,
-          "cpu_s": 0.6307698770000003,
-          "elapsed_s": 0.6534992919769138,
+          "cpu_s": 0.6361024150000009,
+          "elapsed_s": 0.659486334072426,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -5915,16 +5931,16 @@
           "progress_bytes": 230470,
           "progress_commits": 201,
           "provider_calls": 1,
-          "stored_bytes": 1893583,
+          "stored_bytes": 1893579,
           "stored_commits": 208,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.0034482930000000176,
+          "audit_cpu_s": 0.003267923999999996,
           "chunks": 200,
-          "cpu_s": 0.6050397070000012,
-          "elapsed_s": 0.6294182501733303,
+          "cpu_s": 0.5812060759999984,
+          "elapsed_s": 0.6049469579011202,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -5941,16 +5957,16 @@
           "progress_bytes": 230470,
           "progress_commits": 201,
           "provider_calls": 1,
-          "stored_bytes": 1893584,
+          "stored_bytes": 1893579,
           "stored_commits": 208,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.0033090379999999946,
+          "audit_cpu_s": 0.00332224999999998,
           "chunks": 200,
-          "cpu_s": 0.6219209620000019,
-          "elapsed_s": 0.6466218749992549,
+          "cpu_s": 0.5990197500000002,
+          "elapsed_s": 0.6231531670782715,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -5973,10 +5989,10 @@
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.0032421240000000003,
+          "audit_cpu_s": 0.003336752000000006,
           "chunks": 200,
-          "cpu_s": 0.5872828759999995,
-          "elapsed_s": 0.612269583158195,
+          "cpu_s": 0.6274272480000027,
+          "elapsed_s": 0.6517577909398824,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -5999,10 +6015,10 @@
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.0037494600000000005,
+          "audit_cpu_s": 0.003263961000000035,
           "chunks": 200,
-          "cpu_s": 0.6628115400000015,
-          "elapsed_s": 0.6875489170197397,
+          "cpu_s": 0.6245630389999999,
+          "elapsed_s": 0.6484808342065662,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -6029,10 +6045,10 @@
        "tool": {
         "1000": [
          {
-          "audit_cpu_s": 0.10144040600000032,
+          "audit_cpu_s": 0.10127737299999831,
           "chunks": 1000,
-          "cpu_s": 22.46048859399999,
-          "elapsed_s": 22.750213333172724,
+          "cpu_s": 22.381591627000002,
+          "elapsed_s": 22.68132537510246,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6051,16 +6067,16 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659757,
+          "stored_bytes": 51659772,
           "stored_commits": 1020,
-          "tool_cpu_s": 22.382133000000003,
+          "tool_cpu_s": 22.291519,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.10167071500000338,
+          "audit_cpu_s": 0.09814708699999841,
           "chunks": 1000,
-          "cpu_s": 22.02687628499998,
-          "elapsed_s": 22.34646979207173,
+          "cpu_s": 21.53600791300001,
+          "elapsed_s": 21.819141458021477,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6079,72 +6095,16 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659782,
+          "stored_bytes": 51659765,
           "stored_commits": 1020,
-          "tool_cpu_s": 21.953953,
+          "tool_cpu_s": 21.470115000000007,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.10102209700000095,
+          "audit_cpu_s": 0.10030680199999836,
           "chunks": 1000,
-          "cpu_s": 22.09773790299999,
-          "elapsed_s": 22.384126167045906,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108374,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 51067951,
-          "progress_commits": 1004,
-          "provider_calls": 2,
-          "stored_bytes": 51659755,
-          "stored_commits": 1020,
-          "tool_cpu_s": 22.02199200000001,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.10382738699999791,
-          "chunks": 1000,
-          "cpu_s": 22.566941613000008,
-          "elapsed_s": 22.876839041011408,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108374,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 51067951,
-          "progress_commits": 1004,
-          "provider_calls": 2,
-          "stored_bytes": 51659763,
-          "stored_commits": 1020,
-          "tool_cpu_s": 22.497310999999996,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.10336259300000178,
-          "chunks": 1000,
-          "cpu_s": 22.46795740700001,
-          "elapsed_s": 22.767973124980927,
+          "cpu_s": 22.005694197999993,
+          "elapsed_s": 22.297527624992654,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6165,16 +6125,128 @@
           "provider_calls": 2,
           "stored_bytes": 51659767,
           "stored_commits": 1020,
-          "tool_cpu_s": 22.393558999999982,
+          "tool_cpu_s": 21.941320999999988,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.10190104199999939,
+          "chunks": 1000,
+          "cpu_s": 21.87344195800001,
+          "elapsed_s": 22.191844542045146,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108374,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 51067951,
+          "progress_commits": 1004,
+          "provider_calls": 2,
+          "stored_bytes": 51659767,
+          "stored_commits": 1020,
+          "tool_cpu_s": 21.79906600000001,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.10012562599999927,
+          "chunks": 1000,
+          "cpu_s": 21.86785437400001,
+          "elapsed_s": 22.15868587512523,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108374,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 51067951,
+          "progress_commits": 1004,
+          "provider_calls": 2,
+          "stored_bytes": 51659760,
+          "stored_commits": 1020,
+          "tool_cpu_s": 21.799218999999994,
           "usage_settlements": 2
          }
         ],
         "2000": [
          {
-          "audit_cpu_s": 0.2018049520000051,
+          "audit_cpu_s": 0.19985027400000205,
           "chunks": 2000,
-          "cpu_s": 44.39392804799999,
-          "elapsed_s": 44.9654049591627,
+          "cpu_s": 44.463422726,
+          "elapsed_s": 45.03685437492095,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108376,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 103244929,
+          "progress_commits": 2004,
+          "provider_calls": 2,
+          "stored_bytes": 103836751,
+          "stored_commits": 2020,
+          "tool_cpu_s": 44.491733999999994,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.19991232499999462,
+          "chunks": 2000,
+          "cpu_s": 44.253236675000004,
+          "elapsed_s": 44.86388724995777,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108376,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 103244929,
+          "progress_commits": 2004,
+          "provider_calls": 2,
+          "stored_bytes": 103836757,
+          "stored_commits": 2020,
+          "tool_cpu_s": 44.27102500000001,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.20029489000000195,
+          "chunks": 2000,
+          "cpu_s": 44.21445710999999,
+          "elapsed_s": 44.81786216702312,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6195,14 +6267,14 @@
           "provider_calls": 2,
           "stored_bytes": 103836753,
           "stored_commits": 2020,
-          "tool_cpu_s": 44.413039999999995,
+          "tool_cpu_s": 44.24753100000001,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.20375687200001036,
+          "audit_cpu_s": 0.2010045949999969,
           "chunks": 2000,
-          "cpu_s": 45.323455128000006,
-          "elapsed_s": 45.89998474996537,
+          "cpu_s": 44.012831404999964,
+          "elapsed_s": 44.58844270906411,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6221,16 +6293,16 @@
           "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103836756,
+          "stored_bytes": 103836753,
           "stored_commits": 2020,
-          "tool_cpu_s": 45.34509700000001,
+          "tool_cpu_s": 44.04872300000005,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.20418435600000115,
+          "audit_cpu_s": 0.2015044140000002,
           "chunks": 2000,
-          "cpu_s": 45.051611644000005,
-          "elapsed_s": 45.64359504217282,
+          "cpu_s": 44.529942586000004,
+          "elapsed_s": 45.109031999949366,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6249,65 +6321,9 @@
           "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103836764,
+          "stored_bytes": 103836755,
           "stored_commits": 2020,
-          "tool_cpu_s": 45.081042,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.20665197000000785,
-          "chunks": 2000,
-          "cpu_s": 45.36913503000004,
-          "elapsed_s": 45.959773958195,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108376,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 103244929,
-          "progress_commits": 2004,
-          "provider_calls": 2,
-          "stored_bytes": 103836754,
-          "stored_commits": 2020,
-          "tool_cpu_s": 45.40547099999998,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.2072122010000089,
-          "chunks": 2000,
-          "cpu_s": 45.56475379900001,
-          "elapsed_s": 46.15933508309536,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108376,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 103244929,
-          "progress_commits": 2004,
-          "provider_calls": 2,
-          "stored_bytes": 103836764,
-          "stored_commits": 2020,
-          "tool_cpu_s": 45.59956399999999,
+          "tool_cpu_s": 44.564892999999984,
           "usage_settlements": 2
          }
         ]
@@ -6338,9 +6354,9 @@
       "starting_state": "an empty store per run"
      },
      "status": "failed",
-     "wall_s": 386.003444,
+     "wall_s": 379.276569,
      "warm": "warm",
-     "workload_digest": "sha256:ac620dcb2cb8f0df93f272346777c2f48e266c543e65de9bc47d444d95478fad"
+     "workload_digest": "sha256:c7e4e2ca5f15036a959e54399fbeb242d8bea61ecb12557005396ceefd3593eb"
     },
     {
      "backend": "sqlite",
@@ -6379,7 +6395,7 @@
        "name": "generation: producer CPU ratio for 2x chunks (median)",
        "ok": false,
        "op": "<=",
-       "value": 2.935708464332359
+       "value": 2.9245976184753806
       },
       {
        "kind": "count",
@@ -6803,7 +6819,7 @@
        "name": "tool: producer CPU ratio for 2x chunks (median)",
        "ok": true,
        "op": "<=",
-       "value": 2.0092616376246295
+       "value": 2.007226062573992
       },
       {
        "kind": "count",
@@ -7214,7 +7230,7 @@
        "value": 0
       }
      ],
-     "cpu_s": 1178.538314,
+     "cpu_s": 1163.721407,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
       "slot": "slot-0.lock"
@@ -7235,8 +7251,8 @@
       "usage_settlements": 1
      },
      "load_1m": [
-      3.66,
-      5.84
+      13.15,
+      14.28
      ],
      "loaded": true,
      "machine": {
@@ -7251,14 +7267,14 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 122650624,
+     "peak_rss_bytes": 125321216,
      "raw": {
       "generation_probes": [
        {
         "audit_cpu_s": 0.0,
         "chunks": 1000,
-        "cpu_s": 95.07003300000001,
-        "elapsed_s": 99.4684859579429,
+        "cpu_s": 92.993691,
+        "elapsed_s": 97.6915568341501,
         "entry_kinds": [
          "pi.user"
         ],
@@ -7282,8 +7298,8 @@
        {
         "audit_cpu_s": 0.0,
         "chunks": 2000,
-        "cpu_s": 653.316868,
-        "elapsed_s": 662.3912866250612,
+        "cpu_s": 644.1009409999999,
+        "elapsed_s": 654.4419053751044,
         "entry_kinds": [
          "pi.user"
         ],
@@ -7309,10 +7325,10 @@
        "generation": {
         "100": [
          {
-          "audit_cpu_s": 0.002042007999999992,
+          "audit_cpu_s": 0.002150091000000017,
           "chunks": 100,
-          "cpu_s": 0.7947349920000201,
-          "elapsed_s": 1.2425972500350326,
+          "cpu_s": 0.8066519090000143,
+          "elapsed_s": 1.282724583055824,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7335,36 +7351,10 @@
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.002107745999999958,
+          "audit_cpu_s": 0.0022331270000000066,
           "chunks": 100,
-          "cpu_s": 0.8108872540000008,
-          "elapsed_s": 1.2277332909870893,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 1167,
-          "outcome": {
-           "result": {
-            "entryId": 11
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 115270,
-          "progress_commits": 101,
-          "provider_calls": 1,
-          "stored_bytes": 959179,
-          "stored_commits": 108,
-          "tool_cpu_s": 0.0,
-          "usage_settlements": 1
-         },
-         {
-          "audit_cpu_s": 0.0020900799999999755,
-          "chunks": 100,
-          "cpu_s": 0.8025869199999697,
-          "elapsed_s": 1.2157449161168188,
+          "cpu_s": 0.8113408730000169,
+          "elapsed_s": 1.2721970828715712,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7387,10 +7377,10 @@
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.0021035840000000507,
+          "audit_cpu_s": 0.0027706319999999986,
           "chunks": 100,
-          "cpu_s": 0.809130416000013,
-          "elapsed_s": 1.2301489589735866,
+          "cpu_s": 0.9013303679999687,
+          "elapsed_s": 1.3622264580335468,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7407,16 +7397,16 @@
           "progress_bytes": 115270,
           "progress_commits": 101,
           "provider_calls": 1,
-          "stored_bytes": 959183,
+          "stored_bytes": 959179,
           "stored_commits": 108,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.0020428359999999915,
+          "audit_cpu_s": 0.0020673319999999565,
           "chunks": 100,
-          "cpu_s": 0.813316163999944,
-          "elapsed_s": 1.2322567498777062,
+          "cpu_s": 0.8141216680000085,
+          "elapsed_s": 1.3213919999543577,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7433,7 +7423,33 @@
           "progress_bytes": 115270,
           "progress_commits": 101,
           "provider_calls": 1,
-          "stored_bytes": 959195,
+          "stored_bytes": 959178,
+          "stored_commits": 108,
+          "tool_cpu_s": 0.0,
+          "usage_settlements": 1
+         },
+         {
+          "audit_cpu_s": 0.0019370870000000044,
+          "chunks": 100,
+          "cpu_s": 0.8034479130000011,
+          "elapsed_s": 1.24791254196316,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 1167,
+          "outcome": {
+           "result": {
+            "entryId": 11
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 115270,
+          "progress_commits": 101,
+          "provider_calls": 1,
+          "stored_bytes": 959191,
           "stored_commits": 108,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
@@ -7441,10 +7457,10 @@
         ],
         "200": [
          {
-          "audit_cpu_s": 0.004062133999999999,
+          "audit_cpu_s": 0.0037757480000000384,
           "chunks": 200,
-          "cpu_s": 2.4654628659999758,
-          "elapsed_s": 3.3293519588187337,
+          "cpu_s": 2.359132252000061,
+          "elapsed_s": 3.287348084151745,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7461,16 +7477,16 @@
           "progress_bytes": 230470,
           "progress_commits": 201,
           "provider_calls": 1,
-          "stored_bytes": 1893578,
+          "stored_bytes": 1893584,
           "stored_commits": 208,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.0036660390000000076,
+          "audit_cpu_s": 0.004110961999999975,
           "chunks": 200,
-          "cpu_s": 2.39331596099998,
-          "elapsed_s": 3.2245341669768095,
+          "cpu_s": 2.427241038000061,
+          "elapsed_s": 3.343170000007376,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7487,16 +7503,16 @@
           "progress_bytes": 230470,
           "progress_commits": 201,
           "provider_calls": 1,
-          "stored_bytes": 1893578,
+          "stored_bytes": 1893579,
           "stored_commits": 208,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.003485458000000008,
+          "audit_cpu_s": 0.004226253999999966,
           "chunks": 200,
-          "cpu_s": 2.3203915420000385,
-          "elapsed_s": 3.159361499827355,
+          "cpu_s": 2.381651746000048,
+          "elapsed_s": 3.425568041857332,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7513,16 +7529,16 @@
           "progress_bytes": 230470,
           "progress_commits": 201,
           "provider_calls": 1,
-          "stored_bytes": 1893578,
+          "stored_bytes": 1893584,
           "stored_commits": 208,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.003545989000000018,
+          "audit_cpu_s": 0.0037281260000000148,
           "chunks": 200,
-          "cpu_s": 2.3753710110000013,
-          "elapsed_s": 3.248974457848817,
+          "cpu_s": 2.294416873999977,
+          "elapsed_s": 3.1593109171371907,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7539,16 +7555,16 @@
           "progress_bytes": 230470,
           "progress_commits": 201,
           "provider_calls": 1,
-          "stored_bytes": 1893601,
+          "stored_bytes": 1893597,
           "stored_commits": 208,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.0038037939999999754,
+          "audit_cpu_s": 0.00393679800000003,
           "chunks": 200,
-          "cpu_s": 2.3810162059999906,
-          "elapsed_s": 3.196173708885908,
+          "cpu_s": 2.4096692019999586,
+          "elapsed_s": 3.2989319171756506,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7575,10 +7591,10 @@
        "tool": {
         "1000": [
          {
-          "audit_cpu_s": 0.10521646100000165,
+          "audit_cpu_s": 0.10119587900000013,
           "chunks": 1000,
-          "cpu_s": 26.09102853900009,
-          "elapsed_s": 30.645341249881312,
+          "cpu_s": 25.377598120999995,
+          "elapsed_s": 30.356190375052392,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7597,16 +7613,16 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659764,
+          "stored_bytes": 51659766,
           "stored_commits": 1020,
-          "tool_cpu_s": 25.939053999999942,
+          "tool_cpu_s": 25.223686000000043,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.1039871070000032,
+          "audit_cpu_s": 0.10090203899998917,
           "chunks": 1000,
-          "cpu_s": 25.831531892999998,
-          "elapsed_s": 30.610162124969065,
+          "cpu_s": 25.331949961000035,
+          "elapsed_s": 30.5589874999132,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7625,16 +7641,16 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659778,
+          "stored_bytes": 51659779,
           "stored_commits": 1020,
-          "tool_cpu_s": 25.673706999999922,
+          "tool_cpu_s": 25.170699000000013,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.10151032199999799,
+          "audit_cpu_s": 0.10110154299999681,
           "chunks": 1000,
-          "cpu_s": 25.246494678000058,
-          "elapsed_s": 30.089467749930918,
+          "cpu_s": 25.20137845699995,
+          "elapsed_s": 30.40886608301662,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7653,16 +7669,16 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659772,
+          "stored_bytes": 51659779,
           "stored_commits": 1020,
-          "tool_cpu_s": 25.08708899999999,
+          "tool_cpu_s": 25.028974000000062,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.10085182599999054,
+          "audit_cpu_s": 0.10268629799999586,
           "chunks": 1000,
-          "cpu_s": 25.152554174000052,
-          "elapsed_s": 29.9814826247748,
+          "cpu_s": 25.336411702000063,
+          "elapsed_s": 30.541048499988392,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7681,16 +7697,16 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659765,
+          "stored_bytes": 51659763,
           "stored_commits": 1020,
-          "tool_cpu_s": 24.97296900000015,
+          "tool_cpu_s": 25.17556999999988,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.10169049900000472,
+          "audit_cpu_s": 0.10131848499999765,
           "chunks": 1000,
-          "cpu_s": 25.396417501,
-          "elapsed_s": 30.388397082919255,
+          "cpu_s": 25.404176514999886,
+          "elapsed_s": 30.541275958064944,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7709,130 +7725,18 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659772,
+          "stored_bytes": 51659779,
           "stored_commits": 1020,
-          "tool_cpu_s": 25.24854399999981,
+          "tool_cpu_s": 25.23151400000006,
           "usage_settlements": 2
          }
         ],
         "2000": [
          {
-          "audit_cpu_s": 0.20938518700000724,
+          "audit_cpu_s": 0.20094064599999742,
           "chunks": 2000,
-          "cpu_s": 52.18645081300002,
-          "elapsed_s": 61.130425250157714,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108376,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 103244929,
-          "progress_commits": 2004,
-          "provider_calls": 2,
-          "stored_bytes": 103836751,
-          "stored_commits": 2020,
-          "tool_cpu_s": 52.14317200000005,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.2028388870000014,
-          "chunks": 2000,
-          "cpu_s": 51.00359811300005,
-          "elapsed_s": 60.294429917121306,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108376,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 103244929,
-          "progress_commits": 2004,
-          "provider_calls": 2,
-          "stored_bytes": 103836763,
-          "stored_commits": 2020,
-          "tool_cpu_s": 50.916376000000014,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.20180775900001957,
-          "chunks": 2000,
-          "cpu_s": 50.72681324099989,
-          "elapsed_s": 60.12048566620797,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108376,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 103244929,
-          "progress_commits": 2004,
-          "provider_calls": 2,
-          "stored_bytes": 103836760,
-          "stored_commits": 2020,
-          "tool_cpu_s": 50.65842000000009,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.2024767389999803,
-          "chunks": 2000,
-          "cpu_s": 50.891109260999976,
-          "elapsed_s": 60.50862512504682,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108376,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 103244929,
-          "progress_commits": 2004,
-          "provider_calls": 2,
-          "stored_bytes": 103836770,
-          "stored_commits": 2020,
-          "tool_cpu_s": 50.83782199999996,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.20478982700002596,
-          "chunks": 2000,
-          "cpu_s": 51.237785173000006,
-          "elapsed_s": 60.64785495796241,
+          "cpu_s": 50.938576353999956,
+          "elapsed_s": 60.76444483292289,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7853,7 +7757,119 @@
           "provider_calls": 2,
           "stored_bytes": 103836757,
           "stored_commits": 2020,
-          "tool_cpu_s": 51.19851999999992,
+          "tool_cpu_s": 50.894723,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.20256248000000432,
+          "chunks": 2000,
+          "cpu_s": 51.23657751999995,
+          "elapsed_s": 61.2402427920606,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108376,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 103244929,
+          "progress_commits": 2004,
+          "provider_calls": 2,
+          "stored_bytes": 103836753,
+          "stored_commits": 2020,
+          "tool_cpu_s": 51.186304000000064,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.20246403599996649,
+          "chunks": 2000,
+          "cpu_s": 50.627565964,
+          "elapsed_s": 61.069735375000164,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108376,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 103244929,
+          "progress_commits": 2004,
+          "provider_calls": 2,
+          "stored_bytes": 103836753,
+          "stored_commits": 2020,
+          "tool_cpu_s": 50.56318299999998,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.20121194799999464,
+          "chunks": 2000,
+          "cpu_s": 50.505191051999915,
+          "elapsed_s": 60.62238866603002,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108376,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 103244929,
+          "progress_commits": 2004,
+          "provider_calls": 2,
+          "stored_bytes": 103836750,
+          "stored_commits": 2020,
+          "tool_cpu_s": 50.41911600000003,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.20184614000002168,
+          "chunks": 2000,
+          "cpu_s": 50.87948886000006,
+          "elapsed_s": 61.02645100001246,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108376,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 103244929,
+          "progress_commits": 2004,
+          "provider_calls": 2,
+          "stored_bytes": 103836759,
+          "stored_commits": 2020,
+          "tool_cpu_s": 50.8213760000001,
           "usage_settlements": 2
          }
         ]
@@ -7884,9 +7900,9 @@
       "starting_state": "an empty store per run"
      },
      "status": "failed",
-     "wall_s": 1273.307805,
+     "wall_s": 1266.537146,
      "warm": "warm",
-     "workload_digest": "sha256:9cf51edeccd81cc1856996c9c1a5d4fb1827eb7a3f2b7bc140d724f1ecd915e4"
+     "workload_digest": "sha256:2ba2dbdce0a20af0fd7085abf9f1c9ebf56c40637f62d179eb2e06937822bd6b"
     },
     {
      "backend": "none",
@@ -8168,7 +8184,7 @@
        "value": 1.0
       }
      ],
-     "cpu_s": 2.737812,
+     "cpu_s": 2.64797,
      "heavy_slot": {
       "pool": null,
       "slot": null
@@ -8186,8 +8202,8 @@
       "window_lines": 2000
      },
      "load_1m": [
-      4.35,
-      4.35
+      11.59,
+      11.59
      ],
      "loaded": true,
      "machine": {
@@ -8202,7 +8218,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 48857088,
+     "peak_rss_bytes": 47955968,
      "raw": {
       "lines": {
        "16": {
@@ -8313,9 +8329,9 @@
       ]
      },
      "status": "passed",
-     "wall_s": 2.742286,
+     "wall_s": 2.656633,
      "warm": "warm",
-     "workload_digest": "sha256:d2674a2297cb8b1f55c8eac72383a8c48a99aad8c1459dcd1996935e69f72fb7"
+     "workload_digest": "sha256:7e5eeee5e013d3caf380aeb729a4a4c0a4d36cdeb5577f775e09834ae39c009e"
     }
    ],
    "id": "progress-output",
@@ -8857,5 +8873,5 @@
   "passed": 15,
   "pending-quiet": 16
  },
- "workload_digest": "sha256:414172fc4cac1a344a98b32b28489cc9e6d2435c20bc8d0cbd615ed3f7ee2999"
+ "workload_digest": "sha256:10e00af9c2dfbed62b04005d80b51dfd4f3c7ba108d106e0429b52e507d4b8b2"
 }
