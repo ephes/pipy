@@ -1988,7 +1988,7 @@
      "backend": "memory",
      "build": {
       "based_on": "103581bb",
-      "src_tree": "319c9736a07777d77225faacdd46d206ee087bb9"
+      "src_tree": "1b7c1d334b17b49158b50f3283660d4f75afeadb"
      },
      "checks": [
       {
@@ -2059,6 +2059,30 @@
        "kind": "count",
        "limit": 0,
        "name": "0 idle: commit_listeners after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: mirror_records after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: mirror_edges after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: mirror_projections after close",
        "ok": true,
        "op": "==",
        "value": 0
@@ -2154,6 +2178,30 @@
       {
        "kind": "count",
        "limit": 0,
+       "name": "1 idle: mirror_records after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: mirror_edges after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: mirror_projections after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
        "name": "100 idle: added reads over 0 idle",
        "ok": true,
        "op": "==",
@@ -2235,6 +2283,30 @@
        "kind": "count",
        "limit": 0,
        "name": "100 idle: commit_listeners after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "100 idle: mirror_records after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "100 idle: mirror_edges after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "100 idle: mirror_projections after close",
        "ok": true,
        "op": "==",
        "value": 0
@@ -2326,9 +2398,33 @@
        "ok": true,
        "op": "==",
        "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: mirror_records after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: mirror_edges after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: mirror_projections after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
       }
      ],
-     "cpu_s": 0.422199,
+     "cpu_s": 0.423779,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
       "slot": "slot-0.lock"
@@ -2346,8 +2442,8 @@
       "retained_after_close": 0
      },
      "load_1m": [
-      7.73,
-      7.73
+      17.99,
+      17.99
      ],
      "loaded": true,
      "machine": {
@@ -2362,7 +2458,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 75186176,
+     "peak_rss_bytes": 74973184,
      "raw": {
       "idle": {
        "0": {
@@ -2413,8 +2509,8 @@
         },
         "reads": 9,
         "rows": 7,
-        "seed_s": 0.00041787512600421906,
-        "timed_s": 0.002470916835591197,
+        "seed_s": 0.00047204107977449894,
+        "timed_s": 0.0026065828278660774,
         "whole_table_scans": 0
        },
        "1": {
@@ -2465,8 +2561,8 @@
         },
         "reads": 9,
         "rows": 7,
-        "seed_s": 0.00258012511767447,
-        "timed_s": 0.002320291940122843,
+        "seed_s": 0.0027382499538362026,
+        "timed_s": 0.00222933292388916,
         "whole_table_scans": 0
        },
        "100": {
@@ -2517,8 +2613,8 @@
         },
         "reads": 9,
         "rows": 7,
-        "seed_s": 0.0499679590575397,
-        "timed_s": 0.0028510000556707382,
+        "seed_s": 0.042675709119066596,
+        "timed_s": 0.0022931250277906656,
         "whole_table_scans": 0
        },
        "1000": {
@@ -2569,8 +2665,8 @@
         },
         "reads": 9,
         "rows": 7,
-        "seed_s": 0.1343453750014305,
-        "timed_s": 0.0036207500379532576,
+        "seed_s": 0.13908362505026162,
+        "timed_s": 0.003956249915063381,
         "whole_table_scans": 0
        }
       }
@@ -2587,9 +2683,9 @@
       "kept_contexts": 16
      },
      "status": "passed",
-     "wall_s": 0.431399,
+     "wall_s": 0.43306,
      "warm": "warm",
-     "workload_digest": "sha256:c7544e7521d37de046fb5154266759475feccb1b9f42f159fc5b2a12956d0200"
+     "workload_digest": "sha256:8042090f0803e251fe78fafdbfe2caff62e2e84b0127dad7777499a7e5c026fc"
     },
     {
      "backend": "sqlite",
@@ -3119,7 +3215,7 @@
      "backend": "sqlite",
      "build": {
       "based_on": "103581bb",
-      "src_tree": "319c9736a07777d77225faacdd46d206ee087bb9"
+      "src_tree": "1b7c1d334b17b49158b50f3283660d4f75afeadb"
      },
      "checks": [
       {
@@ -3190,6 +3286,30 @@
        "kind": "count",
        "limit": 0,
        "name": "0 idle: commit_listeners after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: mirror_records after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: mirror_edges after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: mirror_projections after close",
        "ok": true,
        "op": "==",
        "value": 0
@@ -3285,6 +3405,30 @@
       {
        "kind": "count",
        "limit": 0,
+       "name": "1 idle: mirror_records after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: mirror_edges after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: mirror_projections after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
        "name": "100 idle: added reads over 0 idle",
        "ok": true,
        "op": "==",
@@ -3366,6 +3510,30 @@
        "kind": "count",
        "limit": 0,
        "name": "100 idle: commit_listeners after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "100 idle: mirror_records after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "100 idle: mirror_edges after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "100 idle: mirror_projections after close",
        "ok": true,
        "op": "==",
        "value": 0
@@ -3457,9 +3625,33 @@
        "ok": true,
        "op": "==",
        "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: mirror_records after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: mirror_edges after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: mirror_projections after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
       }
      ],
-     "cpu_s": 0.562555,
+     "cpu_s": 0.509058,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
       "slot": "slot-0.lock"
@@ -3477,8 +3669,8 @@
       "retained_after_close": 0
      },
      "load_1m": [
-      7.73,
-      7.73
+      17.99,
+      17.99
      ],
      "loaded": true,
      "machine": {
@@ -3493,7 +3685,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 73482240,
+     "peak_rss_bytes": 73400320,
      "raw": {
       "idle": {
        "0": {
@@ -3544,8 +3736,8 @@
         },
         "reads": 9,
         "rows": 7,
-        "seed_s": 0.005199040984734893,
-        "timed_s": 0.01945045799948275,
+        "seed_s": 0.0043744591530412436,
+        "timed_s": 0.02061574999243021,
         "whole_table_scans": 0
        },
        "1": {
@@ -3596,8 +3788,8 @@
         },
         "reads": 9,
         "rows": 7,
-        "seed_s": 0.02397804195061326,
-        "timed_s": 0.018687708070501685,
+        "seed_s": 0.023975499905645847,
+        "timed_s": 0.01877579209394753,
         "whole_table_scans": 0
        },
        "100": {
@@ -3648,8 +3840,8 @@
         },
         "reads": 9,
         "rows": 7,
-        "seed_s": 0.2898027920164168,
-        "timed_s": 0.02397466590628028,
+        "seed_s": 0.2679068751167506,
+        "timed_s": 0.018629875034093857,
         "whole_table_scans": 0
        },
        "1000": {
@@ -3700,8 +3892,8 @@
         },
         "reads": 9,
         "rows": 7,
-        "seed_s": 0.3562890419270843,
-        "timed_s": 0.0238540000282228,
+        "seed_s": 0.3604649589397013,
+        "timed_s": 0.021500459173694253,
         "whole_table_scans": 0
        }
       }
@@ -3718,9 +3910,9 @@
       "kept_contexts": 16
      },
      "status": "passed",
-     "wall_s": 1.195837,
+     "wall_s": 1.160337,
      "warm": "warm",
-     "workload_digest": "sha256:80f610334e6a1b58a8eef32dbb2d3e3b64413650311ab503fb9c4cf2ea5ac3d7"
+     "workload_digest": "sha256:b16fc761b580799406257108d7e9d96fbbd7a613244e98d0cccc7dcddd2a982f"
     },
     {
      "backend": "memory",
@@ -9057,5 +9249,5 @@
   "passed": 18,
   "pending-quiet": 16
  },
- "workload_digest": "sha256:5662804d4f6a952d5edbf541fa6c719b0d545b631097ff97fbcd9d7b78d0bc8f"
+ "workload_digest": "sha256:84132199dcd014e3190633f1dca802306cceaca0678434ab6fd170a1fa1298a1"
 }

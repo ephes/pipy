@@ -1759,7 +1759,10 @@ samples of the revised cells are kept, marked `superseded`, as are the
 first DE45g2 samples of the U19 and fanout cells, whose checks the review
 extended to the projections cache; those cells were recorded again on the
 repaired source under a 1-minute load of 7.1 to 7.7, U18 was sampled
-again with the same counts):
+again with the same counts; after review round 2 the U19 idle cells were
+recorded once more (revision 5, load 18.0) and the ended-task, fanout and
+U18 cells re-sampled on the final source with the same results: 0.85 s,
+catch-up 0.37–0.38 s and 1.49–1.69 s, 98 and 517 reads):
 
 | Cell | Before (DE45g) | After (DE45g2) |
 | --- | --- | --- |
