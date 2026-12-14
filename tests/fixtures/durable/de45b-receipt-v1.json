@@ -1446,6 +1446,14 @@
             "sqlite",
             "sqlite-reopen"
           ]
+        },
+        {
+          "module": "test_scheduler_graph",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
         }
       ],
       "checks": [
@@ -1468,6 +1476,15 @@
           "tests": [
             "test_idle_scopes::test_zero_retention_drops_every_idle_range_also_one_idle_after_now"
           ]
+        },
+        {
+          "item": "bounded record mirror and scan-free scheduler transactions (DE45g2)",
+          "tests": [
+            "test_scheduler_graph::test_a_run_reads_the_same_rows_amid_idle_and_ended_work",
+            "test_scheduler_graph::test_ended_chains_leave_the_mirror_and_stay_inspectable",
+            "test_scheduler_graph::test_new_work_below_an_ended_chain_loads_its_path",
+            "test_scheduler_graph::test_reopen_rebuilds_the_bounded_mirror"
+          ]
         }
       ],
       "bridge": [
@@ -1476,12 +1493,7 @@
         "U29"
       ],
       "differences": [],
-      "deferred": [
-        {
-          "item": "U18/U19 read and retention budgets",
-          "slice": "DE45g"
-        }
-      ]
+      "deferred": []
     }
   ]
 }

@@ -326,6 +326,8 @@ class PhaseTracer:
         ``next=<phase>`` when the invocation goes on, else how it ended."""
         with scheduler._guard:
             record = scheduler._index.get(invocation.task_id)
+        if record is None:  # its chain ended and left the mirror (DE45g2)
+            record = scheduler._ended(invocation.task_id)
         state = cast(Tree, record.to_tree()["state"]) if record is not None else {}
         status = state.get("status")
         if status in ("terminal", "completing"):

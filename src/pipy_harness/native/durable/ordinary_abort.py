@@ -205,7 +205,7 @@ async def public_mark(
         raise UnsupportedTaskExecution("Public task abort requires an ordinary target")
 
     records: dict[int, TaskRecord] = {}
-    ownership = await _capture_async(tx, records=records)
+    ownership = await _capture_async(tx, records=records, targets=(task_id,))
     descendants = ownership.owned_targets(task_id) or ()
     records.update((r.id, r) for r in tx.staged_tasks())
     row = cast(Tree, records[task_id].to_tree())
@@ -232,7 +232,7 @@ async def _mark(
 
     async def change(tx: AsyncTx) -> tuple[str, _Invocation | None]:
         records: dict[int, TaskRecord] = {}
-        ownership = await _capture_async(tx, records=records)
+        ownership = await _capture_async(tx, records=records, targets=(task_id,))
         descendants = ownership.owned_targets(task_id)
         records.update((r.id, r) for r in tx.staged_tasks())
         rows = [

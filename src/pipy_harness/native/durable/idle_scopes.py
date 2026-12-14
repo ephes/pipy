@@ -29,8 +29,10 @@ Native spelling (DE31g decisions in the DE31 work order):
   one commit costs one step per task and no recursion. An ended chain
   leaves nothing behind: the index holds only counted tasks and the
   conversations with counted work below them (Pi's forgotten chains). The
-  walk up an ended chain reads the scheduler's record mirror, which native
-  keeps for every task (``inspect``), so no Storage read is needed.
+  walk up an ended chain reads the scheduler's graph edges, which keep
+  every task that connects a conversation to its root even after its
+  chain left the record mirror (DE45g2, ``scheduler_graph``), so no
+  Storage read is needed.
 * ``changed`` names, per publication, the conversations whose idleness
   flipped; kept contexts settle only those (``context_retention.py``).
 """
@@ -40,7 +42,12 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any, Final, cast
 
-from .ordinary_ownership import _Conversation, idle_conversations, ordinary_idle
+from .ordinary_ownership import (
+    _Conversation,
+    _Task,
+    idle_conversations,
+    ordinary_idle,
+)
 from .records import TaskRecord
 
 if TYPE_CHECKING:
@@ -79,6 +86,7 @@ class IdleScopes:
     def rebuild(
         self,
         records: Mapping[int, TaskRecord],
+        edges: Mapping[int, _Task],
         conversations: Mapping[int, _Conversation],
     ) -> None:
         """Count every record again (open): the one check of every scope."""
@@ -89,13 +97,13 @@ class IdleScopes:
         for id in sorted(records):
             row = cast(dict[str, Any], records[id].to_tree())
             if _counts(row):
-                self._add(id, row, records, conversations)
+                self._add(id, row, edges, conversations)
 
     def apply(
         self,
         seq: int,
         updates: Iterable[TaskRecord],
-        records: Mapping[int, TaskRecord],
+        edges: Mapping[int, _Task],
         conversations: Mapping[int, _Conversation],
     ) -> None:
         """One publication's task rows, after the mirror installed them."""
@@ -121,17 +129,17 @@ class IdleScopes:
                         flipped.add(cid)
                 self._rooted -= rooted
             else:
-                flipped.update(self._add(id, row, records, conversations))
+                flipped.update(self._add(id, row, edges, conversations))
         self.changed = (seq, frozenset(flipped))
 
     def _add(
         self,
         id: int,
         row: Mapping[str, Any],
-        records: Mapping[int, TaskRecord],
+        edges: Mapping[int, _Task],
         conversations: Mapping[int, _Conversation],
     ) -> list[int]:
-        above, rooted = path = self._path(row, records, conversations)
+        above, rooted = path = self._path(row, edges, conversations)
         self._paths[id] = path
         flipped = []
         for cid in above:
@@ -145,18 +153,16 @@ class IdleScopes:
     def _path(
         self,
         row: Mapping[str, Any],
-        records: Mapping[int, TaskRecord],
+        edges: Mapping[int, _Task],
         conversations: Mapping[int, _Conversation],
     ) -> _Path:
         """The conversations above a task, iteratively (an ended chain may be
         deeper than the recursion limit); a counted ancestor's path ends the walk."""
         found: list[int] = []
         base = _NOWHERE
-        current = row
+        owner, cid = row.get("owner"), row["conversationId"]
         while True:
-            owner = current.get("owner")
             if owner is None:
-                cid = current["conversationId"]
                 found.append(cid)
                 conversation = conversations.get(cid)
                 if conversation is None:
@@ -169,12 +175,10 @@ class IdleScopes:
             if known is not None:
                 base = known
                 break
-            record = records.get(owner)
-            if record is None:
-                break
-            current = cast(dict[str, Any], record.to_tree())
-            if current["background"]:
+            edge = edges.get(owner)
+            if edge is None or edge.background:
                 break  # work below a background task is outside every scope
+            owner, cid = edge.owner, edge.conversation
         return (*found, *base[0]), base[1]
 
     def sizes(self) -> dict[str, int]:
@@ -202,10 +206,13 @@ def idle_state(scheduler: TaskScheduler) -> dict[str, int]:
     with kept._lock, scheduler._guard:
         records = tuple(scheduler._index.values())
         conversations = scheduler._conversation_scopes.copy()
+        edges = scheduler._chains.edges.copy() if scheduler._chains.ready else None
         scopes = scheduler._scopes
-        full = idle_conversations(records, conversations, set(conversations))
+        full = idle_conversations(records, conversations, set(conversations), edges)
         mismatches = sum(scopes.idle(cid) != (cid in full) for cid in conversations)
-        mismatches += scopes.idle(None) != ordinary_idle(records, conversations, None)
+        mismatches += scopes.idle(None) != ordinary_idle(
+            records, conversations, None, edges
+        )
         idle = 0
         for cid, entry in kept._kept.items():
             if entry.idle_since is not None:

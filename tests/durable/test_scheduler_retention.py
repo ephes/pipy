@@ -9,9 +9,12 @@ Plus the DE28e task graph over a subagent route (Pi's subagent cycle).
 
 Native differences (DE31g decisions in the DE31 work order): native holds
 and cascades read the ownership graph inside each scheduler transaction
-(DE15) and the scheduler mirrors every task record, so no chain is loaded
-from Storage and nothing waits for such a read ("loads the chain … before
-admitting it" is checked as its outcome, the scope staying busy). Pi's
+(DE15), from the scheduler's line-coherent mirror since DE45g2. An ended
+chain leaves the mirror but keeps the edges that connect its
+conversations, so a walk up it never waits for a Storage read; work
+created below it loads its path back on the publishing line ("loads the
+chain … before admitting it" is checked as its outcome, the scope staying
+busy; the loads are counted in ``test_scheduler_graph``). Pi's
 spawner and rejected cases create a task in another conversation from a
 task's terminal commit, which a native ``TaskTx`` cannot (it creates only
 its own children); the rejected case keeps its point (a rejected commit

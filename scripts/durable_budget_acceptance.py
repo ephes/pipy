@@ -262,7 +262,7 @@ def _check_cells() -> dict[str, dict[str, Any]]:
         {"tasks": U19_ENDED_TASKS},
         {"runs": U19_ENDED_TASKS},
         "warm",
-        {"index_after_end": 0, "mirror_after_end": 0},
+        {"index_after_end": 0, "mirror_after_end": 0, "recent_ended_max": 64},
     )
     cells["output-caps/none"] = _cell(
         "progress-output",
@@ -316,6 +316,18 @@ REVISED = {
         "output-caps/none",
     )
 }
+# DE45g2 (the scheduler repair of F1/F2) records the mirror's sizes and
+# whole-table scans and checks them, so its cells take a new revision.
+REVISED.update(
+    {
+        "u18-reads/memory": 3,
+        "u18-reads/sqlite": 3,
+        "u19-idle/memory": 3,
+        "u19-idle/sqlite": 3,
+        "u19-ended-tasks/memory": 2,
+        **{f"fanout-counts/sqlite/{tasks}": 2 for tasks in FANOUT_TASKS},
+    }
+)
 CHECK_CELLS = _check_cells()
 
 
@@ -1111,6 +1123,15 @@ def evaluate_u18(m: dict[str, Any], limits: dict[str, Any]) -> list[dict[str, An
         )
         checks.append(
             _check(
+                f"{key} conversations: scheduler whole-table scans (F2)",
+                "count",
+                _u18_classes({key: run})[key].get("scheduler full scans", 0),
+                "==",
+                0,
+            )
+        )
+        checks.append(
+            _check(
                 f"{key} conversations: completed runs",
                 "count",
                 run["completed_runs"],
@@ -1163,7 +1184,34 @@ def _retained(rig: _Rig) -> dict[str, int]:
         "held_documents": len(rig.session._holds),
         "commit_listeners": len(rig.session._commit_listeners),
         "mirror_records": len(scheduler._index),
+        # DE45g2: connecting edges of ended chains and the last ended records.
+        "mirror_edges": scheduler._chains.sizes(scheduler._index)["edges"],
+        "mirror_recent": len(scheduler._chains.recent),
     }
+
+
+def _count_reads(store: Any, counted: dict[str, Any]) -> None:
+    """Count every Storage read and row while ``counted["on"]``, and the
+    scans of a whole task or conversation table."""
+    for name in base_reads():
+        read = getattr(store, name)
+
+        def call(
+            *args: Any, _read: Any = read, _name: str = name, **kwargs: Any
+        ) -> Any:
+            found = _read(*args, **kwargs)
+            if counted["on"]:
+                if _name in ("scan_tasks", "scan_conversations"):
+                    query = set(args[0].to_tree()) - {"order"}
+                    counted["scans"] += not query  # a whole table
+                counted["reads"] += 1
+                items = getattr(found, "items", None)
+                counted["rows"] += (
+                    len(items) if items is not None else int(found is not None)
+                )
+            return found
+
+        setattr(store, name, call)
 
 
 def u19_idle(backend: str, root: Path) -> dict[str, Any]:
@@ -1174,21 +1222,8 @@ def u19_idle(backend: str, root: Path) -> dict[str, Any]:
         folder = root / f"idle-{idle}"
         folder.mkdir()
         store = _storage(backend, folder)
-        counted = {"reads": 0, "rows": 0, "on": False}
-        for name in base_reads():
-            read = getattr(store, name)
-
-            def call(*args: Any, _read: Any = read, **kwargs: Any) -> Any:
-                found = _read(*args, **kwargs)
-                if counted["on"]:
-                    counted["reads"] += 1
-                    items = getattr(found, "items", None)
-                    counted["rows"] += (
-                        len(items) if items is not None else int(found is not None)
-                    )
-                return found
-
-            setattr(store, name, call)
+        counted = {"reads": 0, "rows": 0, "scans": 0, "on": False}
+        _count_reads(store, counted)
         rig = _Rig(store, RETENTION_DEFAULT_MS, (task,))
         try:
             started = time.perf_counter()
@@ -1223,7 +1258,7 @@ def u19_idle(backend: str, root: Path) -> dict[str, Any]:
                 asyncio.run(rig.scheduler.await_task(id))
 
             run_task()  # warm-up
-            counted.update(reads=0, rows=0, on=True)
+            counted.update(reads=0, rows=0, scans=0, on=True)
             began = time.perf_counter()
             run_task()
             rig.session.commit(
@@ -1232,7 +1267,7 @@ def u19_idle(backend: str, root: Path) -> dict[str, Any]:
             rig.session.read_on_line(lambda: None)
             timed_s = time.perf_counter() - began
             counted["on"] = False
-            reads, rows = counted["reads"], counted["rows"]
+            reads, rows, scans = counted["reads"], counted["rows"], counted["scans"]
             rig.clock += RETENTION_DEFAULT_MS + 1
             asyncio.run(rig.scheduler.await_idle(busy))
             expired = _retained(rig)
@@ -1243,6 +1278,7 @@ def u19_idle(backend: str, root: Path) -> dict[str, Any]:
         out[str(idle)] = {
             "reads": reads,
             "rows": rows,
+            "whole_table_scans": scans,
             "timed_s": timed_s,
             "seed_s": seed_s,
             "kept": kept,
@@ -1301,6 +1337,15 @@ def evaluate_u19_idle(
                     0,
                 )
             )
+        checks.append(
+            _check(
+                f"{key} idle: whole-table task and conversation scans (F2)",
+                "count",
+                run["whole_table_scans"],
+                "==",
+                0,
+            )
+        )
         checks.append(
             _check(
                 f"{key} idle: kept contexts before expiry",
@@ -1401,6 +1446,20 @@ def evaluate_u19_ended(
             after["mirror_records"] - m["before"]["mirror_records"],
             "==",
             0,
+        ),
+        _check(
+            "connecting edges of ended tasks (none own a conversation)",
+            "count",
+            after["mirror_edges"],
+            "==",
+            0,
+        ),
+        _check(
+            "last ended records kept (bounded, F1)",
+            "count",
+            after["mirror_recent"],
+            "<=",
+            limits["recent_ended_max"],
         ),
     ]
 
@@ -2437,9 +2496,13 @@ def fanout_counts(tasks: int, root: Path) -> dict[str, Any]:
         try:
             scheduler = TaskScheduler(session, [definition_counted], restart_limit=1000)
             scheduler.open()
+            began = time.perf_counter()
             scheduler.resume()
             asyncio.run(scheduler.await_idle())
+            catch_up_s = time.perf_counter() - began
             sizes = index_sizes(scheduler)
+            with scheduler._guard:
+                mirror = scheduler._chains.sizes(scheduler._index)
             thread = scheduler._thread
         finally:
             session.close(timeout=WAIT_S)
@@ -2451,6 +2514,8 @@ def fanout_counts(tasks: int, root: Path) -> dict[str, Any]:
                 "max_runs_per_task": max(runs.values()) if runs else 0,
                 "statuses": statuses,
                 "index_after_idle": sizes,
+                "mirror_after_idle": mirror,
+                "catch_up_s": round(catch_up_s, 6),
                 "phase_thread_alive_after_close": int(thread.is_alive()),
             }
         )
@@ -2493,6 +2558,13 @@ def evaluate_fanout(m: dict[str, Any], limits: dict[str, Any]) -> list[dict[str,
                 f"reopen {index}: idle index live after catch-up",
                 "count",
                 r["index_after_idle"]["live"],
+                "==",
+                0,
+            ),
+            _check(
+                f"reopen {index}: mirror records after catch-up (F1)",
+                "count",
+                r["mirror_after_idle"]["records"],
                 "==",
                 0,
             ),
@@ -2831,6 +2903,11 @@ FINDINGS: dict[str, dict[str, Any]] = {
             "P29 stays open). Bounding it changes ``inspect()`` and the wake "
             "projection and is larger than this slice."
         ),
+        "closed": (
+            "DE45g2: ended chains leave the mirror (connecting edges and the "
+            "last 64 ended records stay); inspect() and the wake projection "
+            "read ended tasks from Storage or the edges."
+        ),
     },
     "DE45g-F2": {
         "cells": [
@@ -2849,6 +2926,11 @@ FINDINGS: dict[str, dict[str, Any]] = {
             "of reads where Pi makes none (U18). Replacing the scans with the "
             "scheduler's own indexes touches DE15's in-transaction ownership "
             "reads and is larger than this slice."
+        ),
+        "closed": (
+            "DE45g2: scheduler transactions and DE15's capture read the "
+            "line-coherent mirror; no whole-table scan remains, and a run "
+            "reads the same rows amid 1,000 idle conversations as amid none."
         ),
     },
     "DE45g-F3": {

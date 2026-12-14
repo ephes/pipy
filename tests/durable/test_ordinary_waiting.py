@@ -21,7 +21,7 @@ from definition_publication_live_support import (
     successful_waking_install,
 )
 from ordinary_abort_support import ABORTED, mark
-from ordinary_owned_live_support import complete_task_pages, reopen
+from ordinary_owned_live_support import reopen
 from ordinary_waiting_support import (
     DONE,
     PhaseGate,
@@ -167,7 +167,10 @@ def test_deep_terminal_owned_conversation_cycle_and_background_neighbor(
         gate.release.set()
         assert gate.refused.wait(10)
         rig.assert_silent(before)
-        complete_task_pages(scans)
+        # The refusal saw the whole retained graph, more than a scan page,
+        # from the scheduler's record mirror without paging Storage (DE45g2).
+        assert not [page for page in scans.pages if page[0] == "scan_tasks"]
+        assert len(scheduler._index) > 128
         assert calls == [] and rig.record(waiter)["state"]["status"] == "running"
         if not background:
             rig.change(leaf, lambda row: row.update(state=DONE))

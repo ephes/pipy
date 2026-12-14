@@ -48,10 +48,24 @@ from .ordinary_ownership import (
     _capture_async,
     _Conversation,
     _conversation,
+    with_ended_targets,
 )
-from .records import OMITTED, ConversationRecord, EntryRecord, TaskRecord, safe_integer
+from .records import (
+    OMITTED,
+    ConversationRecord,
+    EntryRecord,
+    TaskId,
+    TaskRecord,
+    safe_integer,
+)
 from .reports import Report, ReportFrom, safe_now
 from .restart_policy import RestartPolicy
+from .scheduler_graph import (
+    ChainMirror,
+    graph_conversations,
+    graph_tasks,
+    installed,
+)
 from .scheduler_nested import (
     marked_callers,
     nested_candidate,
@@ -86,14 +100,7 @@ from .session_core import (
     SyncTx,
     _observer_tasks,
 )
-from .storage import (
-    ConversationQuery,
-    Cursor,
-    EntryQuery,
-    Page,
-    StorageWrite,
-    TaskQuery,
-)
+from .storage import Cursor, EntryQuery, Page, StorageWrite
 from .task_graph import TaskGraphViewing
 from .task_signal import TaskSignal as TaskSignal
 from .task_values import identity, json_equal
@@ -185,26 +192,8 @@ def _state(record: Tree, state: Tree, *, progress: bool = False) -> Tree:
     return result
 
 
-async def _tasks(tx: AsyncTx) -> list[Tree]:
-    result: list[Tree] = []
-    cursor = None
-    while True:
-        page = await tx.scan_tasks(TaskQuery({}), 128, cursor)
-        result.extend(row.to_tree() for row in page.items)
-        cursor = page.next
-        if cursor is None:
-            return result
-
-
-async def _conversations(tx: AsyncTx) -> list[Tree]:
-    result: list[Tree] = []
-    cursor = None
-    while True:
-        page = await tx.scan_conversations(ConversationQuery({}), 128, cursor)
-        result.extend(row.to_tree() for row in page.items)
-        cursor = page.next
-        if cursor is None:
-            return result
+# The committed graph of scheduler transactions, from the mirror (DE45g2).
+_tasks, _conversations = graph_tasks, graph_conversations
 
 
 def _ordinary(record: Tree) -> bool:
@@ -485,6 +474,7 @@ class TaskRuntime(TaskWatching, TaskConversations):
                 assert ownership is not None
                 if ownership.refuses(current["id"]):
                     raise InvocationEnded("Foreground owner cancellation intent")
+                ownership = await with_ended_targets(ownership, state)
                 waiting = _ordinary_wait(current, state, ownership)
             elif (
                 not waiting
@@ -720,7 +710,8 @@ class TaskScheduler(TaskGraphViewing):
         # Document-dependent round checks are learned on the Session line.
         # Any publication may change a receipt or a predecessor's authority.
         self._refused_rounds: set[int] = set()
-        self._index: dict[int, TaskRecord] = {}
+        self._index: dict[int, TaskRecord] = {}  # retained chains (DE45g2)
+        self._chains = ChainMirror()
         self._conversation_scopes: dict[int, _Conversation] = {}
         self._scopes = IdleScopes()  # guarded; applied in _observe (DE31g)
         self._invocation: _Invocation | None = None
@@ -763,6 +754,7 @@ class TaskScheduler(TaskGraphViewing):
             refused = self._owner._line_sealed or self._owner._join_close is not None
             if not refused:
                 self._owner._join_close = self._join
+                self._owner._graph = self
                 self._owner._join_done = False
                 session._close_change = self._rewrite_stopped
                 session._phase_loop = self._loop
@@ -880,7 +872,11 @@ class TaskScheduler(TaskGraphViewing):
             with self._guard:
                 old, self._index = self._index, captured
                 self._conversation_scopes = scopes
-                self._scopes.rebuild(captured, scopes)
+                self._chains = ChainMirror()
+                self._chains.rebuild(
+                    captured, map(ConversationRecord, conversations), scopes
+                )
+                self._scopes.rebuild(captured, self._chains.edges, scopes)
                 self._abandoned_at_open = frozenset(
                     row["id"]
                     for row in rows
@@ -947,7 +943,7 @@ class TaskScheduler(TaskGraphViewing):
                 self._check(owner)
             with self._guard:
                 record = self._index.get(target)
-            if record is None:
+            if record is None and (record := self._ended(target)) is None:
                 raise ValueError(f"Task {target} does not exist")
             row = cast(Tree, record.to_tree())
             if owner is not None and row.get("owner") != owner.task_id:
@@ -1260,9 +1256,23 @@ class TaskScheduler(TaskGraphViewing):
         return await owned_call(lambda: orphan(self, owned_id, "missing_migration"))
 
     def inspect(self) -> tuple[TaskRecord, ...]:
-        """One immutable committed revision; record trees detach on access."""
+        """One immutable committed revision; record trees detach on access.
+        Ended chains left the mirror: read from Storage while it is usable."""
+        from .scheduler_graph import with_ended
+
+        return with_ended(self)
+
+    def _ended(self, id: int) -> TaskRecord | None:
+        """A task that left the mirror with its ended chain (DE45g2)."""
         with self._guard:
-            return tuple(self._index[id] for id in sorted(self._index))
+            known = self._chains.ready and id <= self._chains.seen
+            recent = self._chains.recent.get(id)
+        if recent is not None or not known:
+            return recent
+        try:
+            return self._owner._storage.task(TaskId(id))
+        except (SessionClosedError, SessionFailed):
+            return None
 
     def inspect_task(self, task_id: int) -> TaskInspection | None:
         """Read committed metadata with this owner's observed migration failures."""
@@ -1314,6 +1324,7 @@ class TaskScheduler(TaskGraphViewing):
     def _observe(self, publication: CommitPublication) -> Callable[[], None]:
         updates = []
         scopes = {}
+        owned = []
         retired = []
         terminal = set()
         marks: set[int] = set()
@@ -1334,6 +1345,7 @@ class TaskScheduler(TaskGraphViewing):
                 elif tree["type"] == "conversation":
                     conversation = ConversationRecord(tree["value"])
                     scopes[conversation.id] = _conversation(conversation)
+                    owned.append(conversation)
         with self._guard:
             self._refused_rounds.clear()
             self._conversation_scopes.update(scopes)
@@ -1344,9 +1356,7 @@ class TaskScheduler(TaskGraphViewing):
                 self._index[row.id] = row
                 if row.id in terminal:
                     retired.append(self._migration_failures.pop(row.id, None))
-            self._scopes.apply(
-                publication.seq, updates, self._index, self._conversation_scopes
-            )
+            installed(self, publication.seq, updates, owned)  # DE45g2
             watching = run_slots.watched(self)
         # A failure or a new wait can publish while any phase holds the slot.
         # Reconcile marks independently of that phase's physical retirement.
@@ -1377,6 +1387,7 @@ class TaskScheduler(TaskGraphViewing):
         with self._guard:
             records = self._index.copy()
             scopes = self._conversation_scopes.copy()
+            edges = self._chains.edges.copy() if self._chains.ready else None
             generation = self._definition_generation
             failed = self._migration_failures.copy()
             active = self._invocation is not None or bool(self._owned_invocations)
@@ -1394,6 +1405,7 @@ class TaskScheduler(TaskGraphViewing):
             active=active,
             abandoned_at_open=abandoned,
             migrates_marks=self._agent is not None,
+            edges=edges,
         )
 
     async def _report_wakes(self, on_wake: Callable[[Wake], None]) -> None:
@@ -1441,7 +1453,11 @@ class TaskScheduler(TaskGraphViewing):
                 return
             self._sleep_timer = None
             disarm()
-        if at is not None:
+        if at is not None and at <= self._now():
+            # A drain that read its deadline before the timer fired: the
+            # sleeper is due now, so drain again instead of re-arming it.
+            self._wake.set()
+        elif at is not None:
 
             def fire() -> None:
                 self._sleep_timer = None

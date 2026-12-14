@@ -188,7 +188,7 @@ async def _settled_or_held(scheduler: Any, task_id: int, owner: Any) -> Tree:
         scheduler._check(owner)
         with scheduler._guard:
             record = scheduler._index.get(task_id)
-        if record is None:
+        if record is None and (record := scheduler._ended(task_id)) is None:
             raise ValueError(f"Task {task_id} does not exist")
         row = cast(Tree, record.to_tree())
         if row.get("owner") != owner.task_id:
