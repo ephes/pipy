@@ -168,8 +168,8 @@ class ChainMirror:
         moved = False
         for record in updates:
             if record.id not in fresh:
-                old, now = self._change(record, records, scopes, load)
-                moved = moved or old != now
+                old, now, relinked = self._change(record, records, scopes, load)
+                moved = moved or relinked
                 touched.update((old, now))
         for record in updates:  # after every new task of the publication
             touched.update(self._wait(record, records, scopes, load))
@@ -190,23 +190,24 @@ class ChainMirror:
         edges = {id: _task(record) for id, record in fresh.items()}
         roots = []
         for start in sorted(fresh):
-            stack = [start]
+            stack, on_stack = [start], {start}
             while stack:
                 id = stack[-1]
                 if id in self._root:
-                    stack.pop()
+                    on_stack.discard(stack.pop())
                     continue
                 anchor = self._anchor(edges[id], scopes)
                 if anchor is not None and anchor in fresh and anchor not in self._root:
-                    if anchor in stack:
+                    if anchor in on_stack:
                         raise RuntimeError(f"Task {id} is below itself")
                     stack.append(anchor)
+                    on_stack.add(anchor)
                     continue
                 if anchor is not None and anchor not in records:
                     # Below an ended chain: its path comes back first.
                     self._restore(anchor, records, scopes, load)
                 roots.append(self._add(id, edges[id], anchor))
-                stack.pop()
+                on_stack.discard(stack.pop())
         return roots
 
     def _change(
@@ -215,8 +216,9 @@ class ChainMirror:
         records: dict[int, TaskRecord],
         scopes: Mapping[int, _Conversation],
         load: Callable[[int], TaskRecord | None],
-    ) -> tuple[int, int]:
-        """An installed task's new row: its root before and after."""
+    ) -> tuple[int, int, bool]:
+        """An installed task's new row: its root before and after, and
+        whether it moved below another owner (anchor)."""
         id = record.id
         root = self._root[id]
         if id not in self._members.get(root, ()):
@@ -231,25 +233,29 @@ class ChainMirror:
         self.edges[id] = edge
         anchor = self._anchor(edge, scopes)
         if anchor == self._anchors[id]:
-            return root, root
+            return root, root, False
         if anchor is not None and anchor not in records:
             self._restore(anchor, records, scopes, load)
         self._unlink(id)
         self._link(id, anchor)
         now = id if anchor is None else self._root[anchor]
         if now != root:
+            # A stored ownership cycle keeps the task's root (``now`` is its
+            # own root then): DE15's capture refuses that graph.
             self._move(id, root, now)
-        return root, now
+        return root, now, True
 
     def _move(self, top: int, old: int, new: int) -> None:
         """``top`` and every edge below it leave chain ``old`` for ``new``."""
         members = self._members.get(old, set())
         joined = self._members.setdefault(new, set())
         self._live.setdefault(new, 0)
-        pending = [top]
+        pending, seen = [top], {top}
         while pending:
             id = pending.pop()
-            pending.extend(self._kids.get(id, ()))
+            below = self._kids.get(id, set()) - seen
+            seen.update(below)
+            pending.extend(below)
             self._root[id] = new
             if id in members:
                 members.discard(id)
@@ -348,7 +354,9 @@ class ChainMirror:
         task Storage does not have."""
         path: list[TaskRecord] = []
         node: int | None = id
-        while node is not None and node not in records:
+        walked: set[int] = set()
+        while node is not None and node not in records and node not in walked:
+            walked.add(node)  # a stored ownership cycle ends the walk
             found = load(node)
             if found is None:
                 if node == id and id not in self.edges:

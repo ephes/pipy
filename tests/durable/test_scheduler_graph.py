@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, cast
 
@@ -490,3 +491,48 @@ def test_a_record_loaded_back_keeps_its_place_among_the_recent(
     recent = rig.scheduler._chains.recent
     assert first not in recent
     assert set(later[1:]) <= set(recent)
+
+
+@KINDS
+def test_a_move_within_one_chain_counts_again(
+    kind: str, tmp_path: Path, rigs: list[Rig]
+) -> None:
+    rig, _ = make(rigs, kind, tmp_path)
+    root = rig.conversation(0)
+
+    def tree(tx: Any) -> dict[str, int]:
+        t = tx.create_task(WORK, {"name": "t"}, ownership=CONV, conversation_id=root)
+        c = tx.create_conversation(owned(t)).id
+        b = tx.create_task(
+            WORK, {"name": "b"}, ownership=CONV, conversation_id=c, background=True
+        )
+        x = tx.create_task(WORK, {"name": "x"}, ownership=owned(b), conversation_id=c)
+        return {"t": t, "c": c, "b": b, "x": x}
+
+    ids = rig.commit(tree)
+    sleeping(rig, ids["t"], ids["b"], ids["x"])
+    assert rig.scheduler._scopes.idle(ids["c"])  # X is below background work
+    # X moves below C itself: the same chain (T's), a new path.
+    rig.commit(lambda tx: tx.set_task(moved(tx.task(ids["x"]), None)))
+    assert not rig.scheduler._scopes.idle(ids["c"])
+    connected(rig)
+
+
+@KINDS
+def test_a_stored_ownership_cycle_does_not_hang_publication(
+    kind: str, tmp_path: Path, rigs: list[Rig]
+) -> None:
+    rig, _ = make(rigs, kind, tmp_path)
+    root = rig.conversation(0)
+    a = rig.work("a", root)
+    b = rig.work("b", root)
+    sleeping(rig, a, b)
+
+    def cycle(tx: Any) -> None:
+        rows = tx.task(a), tx.task(b)
+        tx.set_task(moved(rows[0], b))
+        tx.set_task(moved(rows[1], a))
+
+    with ThreadPoolExecutor(1) as pool:
+        pool.submit(rig.commit, cycle).result(10)
+        assert pool.submit(rig.sizes).result(10)["live"] == 2  # under the guard

@@ -1698,8 +1698,11 @@ Decisions (the follow-up DE31g decision 30 left open):
    when `set_task` moves a task below another owner, the task and every
    task below it move to that owner's chain (a task the move leaves behind
    ends with its own chain), and the idle scopes count every live record
-   again, since the cached paths below the task changed. Reopen places
-   each task once, owners first.
+   again, since the cached paths below the task changed (any owner change,
+   also one within a chain). Reopen places each task once, owners first.
+   An ownership cycle that `set_task` stores is refused by DE15's capture,
+   as before; the mirror and the idle scopes stop their walks on it, so
+   the publication step never hangs.
 3. **Loading back.** New work below an ended chain loads that chain's path
    from Storage by keyed reads before the publication installs it (Pi's
    "loads the chain before admitting it"); a wait that names a task of an
@@ -1752,17 +1755,25 @@ Decisions (the follow-up DE31g decision 30 left open):
    `set_task`); a move now recounts them. Reopen no longer decodes the
    unresolved records once per pass, and the U19 idle cells check the
    mirror (records, edges, projections) after close.
+9. **Review round 3.** A move within one chain (below a background owner
+   in a task-owned conversation) did not recount the idle scopes, and a
+   stored ownership cycle hung the publication in the new recount; both
+   fixed with regression tests (decision 2). Reopen's placement checks its
+   stack with a set.
 
 Results on studio (samples in
 `tests/fixtures/durable/budget-acceptance-v1.samples.jsonl`; the DE45g
 samples of the revised cells are kept, marked `superseded`, as are the
 first DE45g2 samples of the U19 and fanout cells, whose checks the review
 extended to the projections cache; those cells were recorded again on the
-repaired source under a 1-minute load of 7.1 to 7.7, U18 was sampled
-again with the same counts; after review round 2 the U19 idle cells were
-recorded once more (revision 5, load 18.0) and the ended-task, fanout and
-U18 cells re-sampled on the final source with the same results: 0.85 s,
-catch-up 0.37–0.38 s and 1.49–1.69 s, 98 and 517 reads):
+repaired source under a 1-minute load of 7.1 to 7.7. The checked-in
+samples cover three builds: U18 the first DE45g2 source, the ended-task
+and fanout cells the round-1 repair (2688f175), the U19 idle cells the
+round-2 repair (224d70db, revision 5, load 18.0). The later repairs were
+checked with the driver's unrecorded `sample` command on their source,
+with the same counts and timings within noise (U18 98 and 517 reads,
+ended tasks 0.85 s, catch-up 0.37–0.38 s and 1.49–1.69 s, U19 idle 9
+reads of 7 rows); the table gives the checked-in samples):
 
 | Cell | Before (DE45g) | After (DE45g2) |
 | --- | --- | --- |

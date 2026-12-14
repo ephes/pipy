@@ -19,11 +19,14 @@ Native spelling (DE31g decisions in the DE31 work order):
   conversation (the Session-wide scope). A query is a dictionary lookup.
 * The scheduler applies each publication's task rows in its own
   publication step, under its guard, with the rows the index held before
-  (``apply``); ``rebuild`` runs once at open over every record (the only
-  check of every scope, ``full_builds``). A task's owner, conversation,
+  (``apply``); ``rebuild`` runs at open over every record (a check of
+  every scope, counted in ``full_builds``). A task's conversation,
   ``background`` flag and a conversation's owner never change, so a task
   changes the counts only when it starts or stops counting, and then only
-  for the conversations above it.
+  for the conversations above it. Its owner can change (``set_task``,
+  DE45g2): that changes the paths of every task below it, so a
+  publication that moves a task counts every record again (``recount``,
+  also counted in ``full_builds``); moves are rare.
 * Each counted task keeps the conversations above it (``_paths``); a task
   owned by a counted task shares its owner's path, so a chain created in
   one commit costs one step per task and no recursion. An ended chain
@@ -175,6 +178,7 @@ class IdleScopes:
         found: list[int] = []
         base = _NOWHERE
         owner, cid = row.get("owner"), row["conversationId"]
+        seen: set[int] = set()
         while True:
             if owner is None:
                 found.append(cid)
@@ -190,8 +194,12 @@ class IdleScopes:
                 base = known
                 break
             edge = edges.get(owner)
-            if edge is None or edge.background:
-                break  # work below a background task is outside every scope
+            if edge is None or edge.background or owner in seen:
+                # Work below a background task is outside every scope; so is
+                # work in an ownership cycle a ``set_task`` stored (DE15's
+                # capture refuses that graph, the publication never hangs).
+                break
+            seen.add(owner)
             owner, cid = edge.owner, edge.conversation
         return (*found, *base[0]), base[1]
 

@@ -3,7 +3,7 @@
   "phase": "normal-details-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "headless": "e9c781b05aad2c1eb532adfe99cb52eb9a1c93326714d3d9f7c3be2a9c439f23"
+    "headless": "07fa531e711a3e35caa24c214a1b30cdafee36a7b72f7c9115648e4b1c738e2e"
   },
   "closure": {
     "CHANGELOG.md": "b62dcd9fc7902ed33d291afb2f588f55e3d261ef38f78a5c02ddb2222b0d0c17",
@@ -768,7 +768,7 @@
     "src/pipy_harness/native/durable/write_admission.py": "fc6ccd52ecf2d125fa7071cff06cea6fb15af23dda21f343298ddd12dd030bf1",
     "src/pipy_harness/native/durable/coding_tools/edit.py": "8a0c8d47f35e5cc4acbf820921747965e607640038bfbb9fe4ec912c56379f9f",
     "src/pipy_harness/native/durable/coding_tools/edit_diff.py": "e0c33dc2005079198e744fb9628ba72350cc39523983c87772de82188a3d59ed",
-    "src/pipy_harness/native/durable/idle_scopes.py": "8d98ca88f733af975e358f5558d595c04e6cd7f7579e76a13f7c0fb1174fb662",
+    "src/pipy_harness/native/durable/idle_scopes.py": "055cdaeeda703d2ada832354bc3445776965c8e2d9571d1aa01b56fbe14b485c",
     "src/pipy_harness/native/durable/tool_conversations.py": "88df723c0eff35e5cdeb75206e9c882b5bc12e1d6616487654b6c21def193083",
     "src/pipy_harness/native/durable/conversation_host.py": "31c958dfc79f7c22fc3c2893461361a2131f30344e94f3d700aa61cac8b34142",
     "src/pipy_harness/native/durable/env/decode.py": "46f8881fc588d52f08daca093e3c2c960b689efbf609be5d285b4e3f2f223136",
@@ -875,7 +875,7 @@
     "src/pipy_harness/durable_tui_transfer.py": "9eb03d4ce994f8c6fec9f12dd08f51066bf83dbf470183e3e4b3a1b7b0469a01",
     "src/pipy_harness/durable_tui_builtins.py": "50a00d8add2d241b0cea5d96e49cf510ccdd9d803ba0118327f9fb089275e5d4",
     "src/pipy_harness/durable_tui_shell.py": "719d8f89ef16f2eaa4e91050485f56a92ba7764e4af402a785333cc832d5d04b",
-    "src/pipy_harness/native/durable/scheduler_graph.py": "31f254b34988061b6dd214d59809c99c08da06e0e4172815d4d532340c5b90fa"
+    "src/pipy_harness/native/durable/scheduler_graph.py": "0cdc64acd9c71d816cabce00e94f6265928975f684c7a787f53492ae0c679a0a"
   },
   "reference_sources": {
     "packages/ai/src/api/openai-codex-responses.ts": "2c9c21a87387e3547ab1095eed73ff3b8cfe43fc26c5964128eb65de9162fdc5",
