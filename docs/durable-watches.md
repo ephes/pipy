@@ -418,10 +418,11 @@ projections, document observers and conversation views, plus a task-graph
 observer) and 16 MiB of history per conversation. pipy enforces no limit
 on watchers or stored history: beyond the supported load it keeps working,
 but the budgets below are not promised. History is never dropped to stay
-within a limit. A store write either lands whole or fails explicitly, a
-watch that cannot capture its snapshot ends with `capture_error`, and one
-assistant message above 262,144 characters is refused (the generation
-faults with a `pi.error`; DE45g-F3).
+within a limit. A store write either lands whole or fails explicitly, and
+a watch that cannot capture its snapshot ends with `capture_error`. An
+answer has no length cap, as in Pi: a generation streaming more than
+262,144 characters completes with the whole answer (DE45g3 closed
+DE45g-F3, where it faulted).
 
 DE45g measured the supported load on studio (M4 Max, Python 3.15.3,
 SQLite 3.55.0) under a 1-minute load of 11 to 16 (the latest recording per

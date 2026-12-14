@@ -2679,6 +2679,18 @@ ended task a wait or an abort request names (an abort reads that task's
 conversation once to tell a leaf from an owner), and by `inspect()`
 ([decisions](specs/2026-12-09-durable-de45-slices.md#de45g2-scheduler-repair-of-f1-and-f2)).
 
+DE45g3 revised the progress cells (revision 3): with the assistant
+message's length cap gone (DE45g-F3, as in Pi), the generation path runs
+the preregistered 1,000 and 2,000 chunks like the tool path and checks the
+whole answer of every run, without the probes. A SQLite store applies a
+generation partial to the committed current state it kept instead of
+replaying every delta since the base
+([current deltas](durable-current-deltas.md)). The generation's CPU ratio
+stays above 2.5 on both backends (`retry-quiet` under load): each partial
+still materializes the whole partial document, one block per 4,096
+characters (DE45g-F4, open;
+[decisions](specs/2026-12-09-durable-de45-slices.md#de45g3-generation-repair-of-f3-and-f4)).
+
 ## DE45b audit receipt
 
 `tests/fixtures/durable/de45b-receipt-v1.json` is the DE45b receipt for

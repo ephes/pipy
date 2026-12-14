@@ -2963,16 +2963,32 @@ FINDINGS: dict[str, dict[str, Any]] = {
             "but its reason is hidden and the streamed text is not kept; the "
             "linearity checks use 100 and 200 chunks."
         ),
+        "closed": (
+            "DE45g3: an assistant message has no length cap, as in Pi; the "
+            "1,000- and 2,000-chunk generations (revision 3) complete with the "
+            "whole answer on Memory and SQLite, and a reopened SQLite store "
+            "reads it back."
+        ),
     },
     "DE45g-F4": {
-        "cells": ["progress-linearity/sqlite"],
-        "title": "SQLite generation partials cost superlinear CPU",
+        "cells": ["progress-linearity/memory", "progress-linearity/sqlite"],
+        "title": "Generation partials cost superlinear CPU",
         "detail": (
-            "On SQLite the producer CPU of a 200-chunk generation is about 2.9 "
-            "times that of 100 chunks (Memory: 1.9), steady over five runs "
-            "from an empty store each, while its stored bytes stay linear. "
-            "The ratio is a time check measured under load, so a quiet run "
-            "must confirm it before a repair slice takes it."
+            "DE45g: on SQLite the producer CPU of a 200-chunk generation is "
+            "about 2.9 times that of 100 chunks (Memory: 1.9), steady over "
+            "five runs from an empty store each, while its stored bytes stay "
+            "linear. DE45g3 found and removed the SQLite term: each partial "
+            "replayed every delta since the document's base (one revision "
+            "read per earlier partial); the store now applies a delta to the "
+            "committed current state it wrote last (one revision read per "
+            "write). At the preregistered 1,000 and 2,000 chunks a shared "
+            "term remains on both backends: each partial materializes the "
+            "whole partial document again (thaw, validate, apply, freeze), "
+            "whose node count grows by one block per 4,096 characters, so "
+            "the generation's CPU ratio stays above 2.5 while its bytes and "
+            "its largest commit stay linear. Making it constant needs "
+            "document values that share unchanged structure (a later "
+            "document-values slice)."
         ),
     },
 }

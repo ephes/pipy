@@ -320,10 +320,14 @@ def test_the_receipt_has_one_row_per_workload_and_every_cell() -> None:
 def test_each_named_finding_points_at_a_failed_cell_until_closed() -> None:
     receipt = json.loads(RECEIPT.read_text(encoding="utf-8"))
     for name, finding in receipt["findings"].items():
+        statuses = set(finding["statuses"].values())
         if "closed" in finding:  # a repair slice re-ran its cells (DE45g2)
-            assert set(finding["statuses"].values()) == {"passed"}, name
+            # Its cells pass, or fail only on time under load (DE45g3: F3's
+            # cells carry F4's open time ratio).
+            assert statuses <= {"passed", "retry-quiet"}, name
         else:
-            assert "failed" in finding["statuses"].values(), name
+            # An open finding is a failure, or a time failure under load.
+            assert statuses & {"failed", "retry-quiet"}, name
 
 
 def test_a_changed_sample_fails_the_check(tmp_path: Path) -> None:

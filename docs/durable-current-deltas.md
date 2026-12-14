@@ -72,12 +72,21 @@ external deletion or rewriting of otherwise-valid history.
 
 A cold read and delta preparation replay the required current tail, so their
 cost grows with that tail and the values/operations it touches. Across N repeated
-deltas, repeated cold reconstruction can accumulate quadratic replay work.
-There is no hidden forced base, count cap or new cache. SQL appends only the new
-revision; it does not rewrite the retained base/tail or read older irrelevant
-rewindable revisions. Measurements must report current-tail replay separately
-from retained-history size; no O(1) reconstruction or performance-parity claim
-is made.
+deltas, repeated cold reconstruction would accumulate quadratic replay work, so
+since DE45g3 (DE45g-F4) a `SqliteStorage` keeps the newest committed state of
+up to 16 documents it wrote (the least recently written or used goes first). A current read or a delta applies to
+that state, reading only the newest revision row, while three things hold: no
+other connection committed since (`PRAGMA data_version`), the document record is
+the one the state was kept with, and the newest revision row is byte for byte
+the row this instance wrote. Otherwise it replays the tail as above. A state is
+kept only after `COMMIT` returned, so a rolled-back or refused batch leaves
+none, and a fresh instance (a reopen) starts with none. An in-place change of an
+older revision through the instance's own connection is not read again while a
+state is kept; it is found on the next reopen. There is no hidden forced base or
+count cap. SQL appends only the new revision; it does not rewrite the retained
+base/tail or read older irrelevant rewindable revisions. Historical reads (`at`
+a seq) always replay. Measurements must report current-tail replay separately
+from retained-history size.
 
 ## Pinned direct-storage comparison
 

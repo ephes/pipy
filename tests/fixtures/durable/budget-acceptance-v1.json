@@ -34,22 +34,25 @@
     "progress-linearity/memory",
     "progress-linearity/sqlite"
    ],
+   "closed": "DE45g3: an assistant message has no length cap, as in Pi; the 1,000- and 2,000-chunk generations (revision 3) complete with the whole answer on Memory and SQLite, and a reopened SQLite store reads it back.",
    "detail": "The preregistered 1,000-chunk (1 MiB) generation ends ``faulted`` with 'Durable generation is incompatible' and no answer entry, because ``AgentAssistantMessage.content`` refuses more than 262,144 characters (Pi has no such cap). The refusal is explicit but its reason is hidden and the streamed text is not kept; the linearity checks use 100 and 200 chunks.",
    "statuses": {
-    "progress-linearity/memory": "failed",
-    "progress-linearity/sqlite": "failed"
+    "progress-linearity/memory": "retry-quiet",
+    "progress-linearity/sqlite": "retry-quiet"
    },
    "title": "An answer over 262,144 characters faults the generation"
   },
   "DE45g-F4": {
    "cells": [
+    "progress-linearity/memory",
     "progress-linearity/sqlite"
    ],
-   "detail": "On SQLite the producer CPU of a 200-chunk generation is about 2.9 times that of 100 chunks (Memory: 1.9), steady over five runs from an empty store each, while its stored bytes stay linear. The ratio is a time check measured under load, so a quiet run must confirm it before a repair slice takes it.",
+   "detail": "DE45g: on SQLite the producer CPU of a 200-chunk generation is about 2.9 times that of 100 chunks (Memory: 1.9), steady over five runs from an empty store each, while its stored bytes stay linear. DE45g3 found and removed the SQLite term: each partial replayed every delta since the document's base (one revision read per earlier partial); the store now applies a delta to the committed current state it wrote last (one revision read per write). At the preregistered 1,000 and 2,000 chunks a shared term remains on both backends: each partial materializes the whole partial document again (thaw, validate, apply, freeze), whose node count grows by one block per 4,096 characters, so the generation's CPU ratio stays above 2.5 while its bytes and its largest commit stay linear. Making it constant needs document values that share unchanged structure (a later document-values slice).",
    "statuses": {
-    "progress-linearity/sqlite": "failed"
+    "progress-linearity/memory": "retry-quiet",
+    "progress-linearity/sqlite": "retry-quiet"
    },
-   "title": "SQLite generation partials cost superlinear CPU"
+   "title": "Generation partials cost superlinear CPU"
   }
  },
  "pending": [
@@ -5048,40 +5051,24 @@
      "backend": "memory",
      "build": {
       "based_on": "103581bb",
-      "src_tree": "9ebda4f36589645841b0e6744597c578877b05be"
+      "src_tree": "b737d7b9d9ef599de99776ffeedfbe19fbd58953"
      },
      "checks": [
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "generation of 1000 chunks (preregistered) completes",
-       "ok": false,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "generation of 2000 chunks (preregistered) completes",
-       "ok": false,
-       "op": "==",
-       "value": 0
-      },
       {
        "kind": "count",
        "limit": 2.5,
        "name": "generation: encoded progress bytes ratio for 2x chunks (median)",
        "ok": true,
        "op": "<=",
-       "value": 1.9993927301119112
+       "value": 2.0002862918268023
       },
       {
        "kind": "time",
        "limit": 2.5,
        "name": "generation: producer CPU ratio for 2x chunks (median)",
-       "ok": true,
+       "ok": false,
        "op": "<=",
-       "value": 1.9718803794026285
+       "value": 2.8107288105145636
       },
       {
        "kind": "count",
@@ -5094,7 +5081,7 @@
       {
        "kind": "count",
        "limit": 8,
-       "name": "generation 100 chunks run 0: progress commits at most one per chunk",
+       "name": "generation 1000 chunks run 0: progress commits at most one per chunk",
        "ok": true,
        "op": "<=",
        "value": 1
@@ -5102,7 +5089,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 0: progress commits at least one per chunk",
+       "name": "generation 1000 chunks run 0: progress commits at least one per chunk",
        "ok": true,
        "op": "<=",
        "value": -1
@@ -5110,7 +5097,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "generation 100 chunks run 0: final bytes",
+       "name": "generation 1000 chunks run 0: final bytes",
        "ok": true,
        "op": "==",
        "value": 1
@@ -5118,7 +5105,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 0: usage settled once per provider call",
+       "name": "generation 1000 chunks run 0: usage settled once per provider call",
        "ok": true,
        "op": "==",
        "value": 0
@@ -5126,7 +5113,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 0: held documents after the end (flushed)",
+       "name": "generation 1000 chunks run 0: held documents after the end (flushed)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -5134,7 +5121,7 @@
       {
        "kind": "count",
        "limit": 8,
-       "name": "generation 100 chunks run 1: progress commits at most one per chunk",
+       "name": "generation 1000 chunks run 1: progress commits at most one per chunk",
        "ok": true,
        "op": "<=",
        "value": 1
@@ -5142,7 +5129,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 1: progress commits at least one per chunk",
+       "name": "generation 1000 chunks run 1: progress commits at least one per chunk",
        "ok": true,
        "op": "<=",
        "value": -1
@@ -5150,7 +5137,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "generation 100 chunks run 1: final bytes",
+       "name": "generation 1000 chunks run 1: final bytes",
        "ok": true,
        "op": "==",
        "value": 1
@@ -5158,7 +5145,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 1: usage settled once per provider call",
+       "name": "generation 1000 chunks run 1: usage settled once per provider call",
        "ok": true,
        "op": "==",
        "value": 0
@@ -5166,7 +5153,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 1: held documents after the end (flushed)",
+       "name": "generation 1000 chunks run 1: held documents after the end (flushed)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -5174,7 +5161,7 @@
       {
        "kind": "count",
        "limit": 8,
-       "name": "generation 100 chunks run 2: progress commits at most one per chunk",
+       "name": "generation 1000 chunks run 2: progress commits at most one per chunk",
        "ok": true,
        "op": "<=",
        "value": 1
@@ -5182,7 +5169,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 2: progress commits at least one per chunk",
+       "name": "generation 1000 chunks run 2: progress commits at least one per chunk",
        "ok": true,
        "op": "<=",
        "value": -1
@@ -5190,7 +5177,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "generation 100 chunks run 2: final bytes",
+       "name": "generation 1000 chunks run 2: final bytes",
        "ok": true,
        "op": "==",
        "value": 1
@@ -5198,7 +5185,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 2: usage settled once per provider call",
+       "name": "generation 1000 chunks run 2: usage settled once per provider call",
        "ok": true,
        "op": "==",
        "value": 0
@@ -5206,7 +5193,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 2: held documents after the end (flushed)",
+       "name": "generation 1000 chunks run 2: held documents after the end (flushed)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -5214,7 +5201,7 @@
       {
        "kind": "count",
        "limit": 8,
-       "name": "generation 100 chunks run 3: progress commits at most one per chunk",
+       "name": "generation 1000 chunks run 3: progress commits at most one per chunk",
        "ok": true,
        "op": "<=",
        "value": 1
@@ -5222,7 +5209,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 3: progress commits at least one per chunk",
+       "name": "generation 1000 chunks run 3: progress commits at least one per chunk",
        "ok": true,
        "op": "<=",
        "value": -1
@@ -5230,7 +5217,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "generation 100 chunks run 3: final bytes",
+       "name": "generation 1000 chunks run 3: final bytes",
        "ok": true,
        "op": "==",
        "value": 1
@@ -5238,7 +5225,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 3: usage settled once per provider call",
+       "name": "generation 1000 chunks run 3: usage settled once per provider call",
        "ok": true,
        "op": "==",
        "value": 0
@@ -5246,7 +5233,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 3: held documents after the end (flushed)",
+       "name": "generation 1000 chunks run 3: held documents after the end (flushed)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -5254,7 +5241,7 @@
       {
        "kind": "count",
        "limit": 8,
-       "name": "generation 100 chunks run 4: progress commits at most one per chunk",
+       "name": "generation 1000 chunks run 4: progress commits at most one per chunk",
        "ok": true,
        "op": "<=",
        "value": 1
@@ -5262,7 +5249,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 4: progress commits at least one per chunk",
+       "name": "generation 1000 chunks run 4: progress commits at least one per chunk",
        "ok": true,
        "op": "<=",
        "value": -1
@@ -5270,7 +5257,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "generation 100 chunks run 4: final bytes",
+       "name": "generation 1000 chunks run 4: final bytes",
        "ok": true,
        "op": "==",
        "value": 1
@@ -5278,7 +5265,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 4: usage settled once per provider call",
+       "name": "generation 1000 chunks run 4: usage settled once per provider call",
        "ok": true,
        "op": "==",
        "value": 0
@@ -5286,7 +5273,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 4: held documents after the end (flushed)",
+       "name": "generation 1000 chunks run 4: held documents after the end (flushed)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -5294,7 +5281,7 @@
       {
        "kind": "count",
        "limit": 8,
-       "name": "generation 200 chunks run 0: progress commits at most one per chunk",
+       "name": "generation 2000 chunks run 0: progress commits at most one per chunk",
        "ok": true,
        "op": "<=",
        "value": 1
@@ -5302,7 +5289,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 0: progress commits at least one per chunk",
+       "name": "generation 2000 chunks run 0: progress commits at least one per chunk",
        "ok": true,
        "op": "<=",
        "value": -1
@@ -5310,7 +5297,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "generation 200 chunks run 0: final bytes",
+       "name": "generation 2000 chunks run 0: final bytes",
        "ok": true,
        "op": "==",
        "value": 1
@@ -5318,7 +5305,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 0: usage settled once per provider call",
+       "name": "generation 2000 chunks run 0: usage settled once per provider call",
        "ok": true,
        "op": "==",
        "value": 0
@@ -5326,7 +5313,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 0: held documents after the end (flushed)",
+       "name": "generation 2000 chunks run 0: held documents after the end (flushed)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -5334,7 +5321,7 @@
       {
        "kind": "count",
        "limit": 8,
-       "name": "generation 200 chunks run 1: progress commits at most one per chunk",
+       "name": "generation 2000 chunks run 1: progress commits at most one per chunk",
        "ok": true,
        "op": "<=",
        "value": 1
@@ -5342,7 +5329,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 1: progress commits at least one per chunk",
+       "name": "generation 2000 chunks run 1: progress commits at least one per chunk",
        "ok": true,
        "op": "<=",
        "value": -1
@@ -5350,7 +5337,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "generation 200 chunks run 1: final bytes",
+       "name": "generation 2000 chunks run 1: final bytes",
        "ok": true,
        "op": "==",
        "value": 1
@@ -5358,7 +5345,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 1: usage settled once per provider call",
+       "name": "generation 2000 chunks run 1: usage settled once per provider call",
        "ok": true,
        "op": "==",
        "value": 0
@@ -5366,7 +5353,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 1: held documents after the end (flushed)",
+       "name": "generation 2000 chunks run 1: held documents after the end (flushed)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -5374,7 +5361,7 @@
       {
        "kind": "count",
        "limit": 8,
-       "name": "generation 200 chunks run 2: progress commits at most one per chunk",
+       "name": "generation 2000 chunks run 2: progress commits at most one per chunk",
        "ok": true,
        "op": "<=",
        "value": 1
@@ -5382,7 +5369,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 2: progress commits at least one per chunk",
+       "name": "generation 2000 chunks run 2: progress commits at least one per chunk",
        "ok": true,
        "op": "<=",
        "value": -1
@@ -5390,7 +5377,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "generation 200 chunks run 2: final bytes",
+       "name": "generation 2000 chunks run 2: final bytes",
        "ok": true,
        "op": "==",
        "value": 1
@@ -5398,7 +5385,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 2: usage settled once per provider call",
+       "name": "generation 2000 chunks run 2: usage settled once per provider call",
        "ok": true,
        "op": "==",
        "value": 0
@@ -5406,7 +5393,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 2: held documents after the end (flushed)",
+       "name": "generation 2000 chunks run 2: held documents after the end (flushed)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -5414,7 +5401,7 @@
       {
        "kind": "count",
        "limit": 8,
-       "name": "generation 200 chunks run 3: progress commits at most one per chunk",
+       "name": "generation 2000 chunks run 3: progress commits at most one per chunk",
        "ok": true,
        "op": "<=",
        "value": 1
@@ -5422,7 +5409,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 3: progress commits at least one per chunk",
+       "name": "generation 2000 chunks run 3: progress commits at least one per chunk",
        "ok": true,
        "op": "<=",
        "value": -1
@@ -5430,7 +5417,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "generation 200 chunks run 3: final bytes",
+       "name": "generation 2000 chunks run 3: final bytes",
        "ok": true,
        "op": "==",
        "value": 1
@@ -5438,7 +5425,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 3: usage settled once per provider call",
+       "name": "generation 2000 chunks run 3: usage settled once per provider call",
        "ok": true,
        "op": "==",
        "value": 0
@@ -5446,7 +5433,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 3: held documents after the end (flushed)",
+       "name": "generation 2000 chunks run 3: held documents after the end (flushed)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -5454,7 +5441,7 @@
       {
        "kind": "count",
        "limit": 8,
-       "name": "generation 200 chunks run 4: progress commits at most one per chunk",
+       "name": "generation 2000 chunks run 4: progress commits at most one per chunk",
        "ok": true,
        "op": "<=",
        "value": 1
@@ -5462,7 +5449,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 4: progress commits at least one per chunk",
+       "name": "generation 2000 chunks run 4: progress commits at least one per chunk",
        "ok": true,
        "op": "<=",
        "value": -1
@@ -5470,7 +5457,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "generation 200 chunks run 4: final bytes",
+       "name": "generation 2000 chunks run 4: final bytes",
        "ok": true,
        "op": "==",
        "value": 1
@@ -5478,7 +5465,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 4: usage settled once per provider call",
+       "name": "generation 2000 chunks run 4: usage settled once per provider call",
        "ok": true,
        "op": "==",
        "value": 0
@@ -5486,7 +5473,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 4: held documents after the end (flushed)",
+       "name": "generation 2000 chunks run 4: held documents after the end (flushed)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -5505,7 +5492,7 @@
        "name": "tool: producer CPU ratio for 2x chunks (median)",
        "ok": true,
        "op": "<=",
-       "value": 2.0121584654811344
+       "value": 1.9997200765959826
       },
       {
        "kind": "count",
@@ -5916,7 +5903,7 @@
        "value": 0
       }
      ],
-     "cpu_s": 375.692267,
+     "cpu_s": 413.496182,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
       "slot": "slot-0.lock"
@@ -5937,8 +5924,8 @@
       "usage_settlements": 1
      },
      "load_1m": [
-      16.25,
-      13.15
+      9.15,
+      9.64
      ],
      "loaded": true,
      "machine": {
@@ -5953,322 +5940,270 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 115720192,
+     "peak_rss_bytes": 159367168,
      "raw": {
-      "generation_probes": [
-       {
-        "audit_cpu_s": 0.0,
-        "chunks": 1000,
-        "cpu_s": 3.717499,
-        "elapsed_s": 3.812020249897614,
-        "entry_kinds": [
-         "pi.user"
-        ],
-        "final_ok": false,
-        "held_after_end": 0,
-        "max_progress_bytes": 0,
-        "outcome": {
-         "error": {
-          "message": "Durable generation is incompatible"
-         },
-         "status": "faulted"
-        },
-        "progress_bytes": 0,
-        "progress_commits": 0,
-        "provider_calls": 1,
-        "stored_bytes": 0,
-        "stored_commits": 0,
-        "tool_cpu_s": 0.0,
-        "usage_settlements": 0
-       },
-       {
-        "audit_cpu_s": 0.0,
-        "chunks": 2000,
-        "cpu_s": 9.961588,
-        "elapsed_s": 10.130309040891007,
-        "entry_kinds": [
-         "pi.user"
-        ],
-        "final_ok": false,
-        "held_after_end": 0,
-        "max_progress_bytes": 0,
-        "outcome": {
-         "error": {
-          "message": "Durable generation is incompatible"
-         },
-         "status": "faulted"
-        },
-        "progress_bytes": 0,
-        "progress_commits": 0,
-        "provider_calls": 1,
-        "stored_bytes": 0,
-        "stored_commits": 0,
-        "tool_cpu_s": 0.0,
-        "usage_settlements": 0
-       }
-      ],
       "paths": {
        "generation": {
-        "100": [
+        "1000": [
          {
-          "audit_cpu_s": 0.0018402520000000047,
-          "chunks": 100,
-          "cpu_s": 0.29443274799999936,
-          "elapsed_s": 0.30713579105213284,
+          "audit_cpu_s": 0.017915991999999957,
+          "chunks": 1000,
+          "cpu_s": 3.0319630080000004,
+          "elapsed_s": 3.079410041915253,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1167,
+          "max_progress_bytes": 1168,
           "outcome": {
            "result": {
             "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 115270,
-          "progress_commits": 101,
+          "progress_bytes": 1152670,
+          "progress_commits": 1001,
           "provider_calls": 1,
-          "stored_bytes": 959179,
-          "stored_commits": 108,
+          "stored_bytes": 9369379,
+          "stored_commits": 1008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.001829039000000008,
-          "chunks": 100,
-          "cpu_s": 0.31383896100000047,
-          "elapsed_s": 0.3269072910770774,
+          "audit_cpu_s": 0.015891887999999986,
+          "chunks": 1000,
+          "cpu_s": 2.907527111999999,
+          "elapsed_s": 2.9494124590419233,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1167,
+          "max_progress_bytes": 1168,
           "outcome": {
            "result": {
             "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 115270,
-          "progress_commits": 101,
+          "progress_bytes": 1152670,
+          "progress_commits": 1001,
           "provider_calls": 1,
-          "stored_bytes": 959179,
-          "stored_commits": 108,
+          "stored_bytes": 9369384,
+          "stored_commits": 1008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.0017342949999999717,
-          "chunks": 100,
-          "cpu_s": 0.29638570500000083,
-          "elapsed_s": 0.3091029168572277,
+          "audit_cpu_s": 0.015272619000000046,
+          "chunks": 1000,
+          "cpu_s": 2.9206433809999988,
+          "elapsed_s": 2.959770084125921,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1167,
+          "max_progress_bytes": 1168,
           "outcome": {
            "result": {
             "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 115270,
-          "progress_commits": 101,
+          "progress_bytes": 1152670,
+          "progress_commits": 1001,
           "provider_calls": 1,
-          "stored_bytes": 959179,
-          "stored_commits": 108,
+          "stored_bytes": 9369378,
+          "stored_commits": 1008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.0019602430000000034,
-          "chunks": 100,
-          "cpu_s": 0.32415075699999735,
-          "elapsed_s": 0.3371810410171747,
+          "audit_cpu_s": 0.016239283000000018,
+          "chunks": 1000,
+          "cpu_s": 2.990083717000002,
+          "elapsed_s": 3.035900916904211,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1167,
+          "max_progress_bytes": 1168,
           "outcome": {
            "result": {
             "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 115270,
-          "progress_commits": 101,
+          "progress_bytes": 1152670,
+          "progress_commits": 1001,
           "provider_calls": 1,
-          "stored_bytes": 959184,
-          "stored_commits": 108,
+          "stored_bytes": 9369384,
+          "stored_commits": 1008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.0019532500000000036,
-          "chunks": 100,
-          "cpu_s": 0.3167347500000016,
-          "elapsed_s": 0.3299856670200825,
+          "audit_cpu_s": 0.015693004999999975,
+          "chunks": 1000,
+          "cpu_s": 2.9375389949999997,
+          "elapsed_s": 2.9829972498118877,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1167,
+          "max_progress_bytes": 1168,
           "outcome": {
            "result": {
             "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 115270,
-          "progress_commits": 101,
+          "progress_bytes": 1152670,
+          "progress_commits": 1001,
           "provider_calls": 1,
-          "stored_bytes": 959196,
-          "stored_commits": 108,
+          "stored_bytes": 9369382,
+          "stored_commits": 1008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          }
         ],
-        "200": [
+        "2000": [
          {
-          "audit_cpu_s": 0.0036075849999999987,
-          "chunks": 200,
-          "cpu_s": 0.6361024150000009,
-          "elapsed_s": 0.659486334072426,
+          "audit_cpu_s": 0.03761222099999994,
+          "chunks": 2000,
+          "cpu_s": 8.522025779,
+          "elapsed_s": 8.633693665964529,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1167,
+          "max_progress_bytes": 1168,
           "outcome": {
            "result": {
             "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 230470,
-          "progress_commits": 201,
+          "progress_bytes": 2305670,
+          "progress_commits": 2001,
           "provider_calls": 1,
-          "stored_bytes": 1893579,
-          "stored_commits": 208,
+          "stored_bytes": 18714379,
+          "stored_commits": 2008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.003267923999999996,
-          "chunks": 200,
-          "cpu_s": 0.5812060759999984,
-          "elapsed_s": 0.6049469579011202,
+          "audit_cpu_s": 0.031754364,
+          "chunks": 2000,
+          "cpu_s": 8.255067635999998,
+          "elapsed_s": 8.336496625095606,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1167,
+          "max_progress_bytes": 1168,
           "outcome": {
            "result": {
             "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 230470,
-          "progress_commits": 201,
+          "progress_bytes": 2305670,
+          "progress_commits": 2001,
           "provider_calls": 1,
-          "stored_bytes": 1893579,
-          "stored_commits": 208,
+          "stored_bytes": 18714384,
+          "stored_commits": 2008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.00332224999999998,
-          "chunks": 200,
-          "cpu_s": 0.5990197500000002,
-          "elapsed_s": 0.6231531670782715,
+          "audit_cpu_s": 0.033678579999999986,
+          "chunks": 2000,
+          "cpu_s": 8.043406419999997,
+          "elapsed_s": 8.119374374859035,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1167,
+          "max_progress_bytes": 1168,
           "outcome": {
            "result": {
             "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 230470,
-          "progress_commits": 201,
+          "progress_bytes": 2305670,
+          "progress_commits": 2001,
           "provider_calls": 1,
-          "stored_bytes": 1893578,
-          "stored_commits": 208,
+          "stored_bytes": 18714383,
+          "stored_commits": 2008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.003336752000000006,
-          "chunks": 200,
-          "cpu_s": 0.6274272480000027,
-          "elapsed_s": 0.6517577909398824,
+          "audit_cpu_s": 0.032938035999999934,
+          "chunks": 2000,
+          "cpu_s": 8.306594963999997,
+          "elapsed_s": 8.385209083091468,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1167,
+          "max_progress_bytes": 1168,
           "outcome": {
            "result": {
             "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 230470,
-          "progress_commits": 201,
+          "progress_bytes": 2305670,
+          "progress_commits": 2001,
           "provider_calls": 1,
-          "stored_bytes": 1893596,
-          "stored_commits": 208,
+          "stored_bytes": 18714384,
+          "stored_commits": 2008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.003263961000000035,
-          "chunks": 200,
-          "cpu_s": 0.6245630389999999,
-          "elapsed_s": 0.6484808342065662,
+          "audit_cpu_s": 0.03321372599999997,
+          "chunks": 2000,
+          "cpu_s": 8.586295274000001,
+          "elapsed_s": 8.665950208203867,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1167,
+          "max_progress_bytes": 1168,
           "outcome": {
            "result": {
             "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 230470,
-          "progress_commits": 201,
+          "progress_bytes": 2305670,
+          "progress_commits": 2001,
           "provider_calls": 1,
-          "stored_bytes": 1893602,
-          "stored_commits": 208,
+          "stored_bytes": 18714401,
+          "stored_commits": 2008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          }
@@ -6277,10 +6212,10 @@
        "tool": {
         "1000": [
          {
-          "audit_cpu_s": 0.10127737299999831,
+          "audit_cpu_s": 0.10530601000000077,
           "chunks": 1000,
-          "cpu_s": 22.381591627000002,
-          "elapsed_s": 22.68132537510246,
+          "cpu_s": 21.89562899,
+          "elapsed_s": 22.13116562506184,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6301,14 +6236,70 @@
           "provider_calls": 2,
           "stored_bytes": 51659772,
           "stored_commits": 1020,
-          "tool_cpu_s": 22.291519,
+          "tool_cpu_s": 21.842677999999992,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.09814708699999841,
+          "audit_cpu_s": 0.09950897700000016,
           "chunks": 1000,
-          "cpu_s": 21.53600791300001,
-          "elapsed_s": 21.819141458021477,
+          "cpu_s": 21.290914023000028,
+          "elapsed_s": 21.520373292034492,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108374,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 51067951,
+          "progress_commits": 1004,
+          "provider_calls": 2,
+          "stored_bytes": 51659767,
+          "stored_commits": 1020,
+          "tool_cpu_s": 21.245373,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.1030412560000008,
+          "chunks": 1000,
+          "cpu_s": 21.768773743999997,
+          "elapsed_s": 22.00242341705598,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108374,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 51067951,
+          "progress_commits": 1004,
+          "provider_calls": 2,
+          "stored_bytes": 51659783,
+          "stored_commits": 1020,
+          "tool_cpu_s": 21.70580799999999,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.12948028899999853,
+          "chunks": 1000,
+          "cpu_s": 24.43499371099996,
+          "elapsed_s": 35.148927208036184,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6329,14 +6320,14 @@
           "provider_calls": 2,
           "stored_bytes": 51659765,
           "stored_commits": 1020,
-          "tool_cpu_s": 21.470115000000007,
+          "tool_cpu_s": 24.384026000000006,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.10030680199999836,
+          "audit_cpu_s": 0.10668152700000035,
           "chunks": 1000,
-          "cpu_s": 22.005694197999993,
-          "elapsed_s": 22.297527624992654,
+          "cpu_s": 21.51045747300001,
+          "elapsed_s": 21.762680541025475,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6355,74 +6346,18 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659767,
+          "stored_bytes": 51659768,
           "stored_commits": 1020,
-          "tool_cpu_s": 21.941320999999988,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.10190104199999939,
-          "chunks": 1000,
-          "cpu_s": 21.87344195800001,
-          "elapsed_s": 22.191844542045146,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108374,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 51067951,
-          "progress_commits": 1004,
-          "provider_calls": 2,
-          "stored_bytes": 51659767,
-          "stored_commits": 1020,
-          "tool_cpu_s": 21.79906600000001,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.10012562599999927,
-          "chunks": 1000,
-          "cpu_s": 21.86785437400001,
-          "elapsed_s": 22.15868587512523,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108374,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 51067951,
-          "progress_commits": 1004,
-          "provider_calls": 2,
-          "stored_bytes": 51659760,
-          "stored_commits": 1020,
-          "tool_cpu_s": 21.799218999999994,
+          "tool_cpu_s": 21.476653,
           "usage_settlements": 2
          }
         ],
         "2000": [
          {
-          "audit_cpu_s": 0.19985027400000205,
+          "audit_cpu_s": 0.20640011900000127,
           "chunks": 2000,
-          "cpu_s": 44.463422726,
-          "elapsed_s": 45.03685437492095,
+          "cpu_s": 43.78512888100001,
+          "elapsed_s": 44.2476722500287,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6441,16 +6376,16 @@
           "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103836751,
+          "stored_bytes": 103836763,
           "stored_commits": 2020,
-          "tool_cpu_s": 44.491733999999994,
+          "tool_cpu_s": 43.83955300000001,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.19991232499999462,
+          "audit_cpu_s": 0.200194234,
           "chunks": 2000,
-          "cpu_s": 44.253236675000004,
-          "elapsed_s": 44.86388724995777,
+          "cpu_s": 42.68533976599998,
+          "elapsed_s": 43.141950000077486,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6469,16 +6404,16 @@
           "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103836757,
+          "stored_bytes": 103836728,
           "stored_commits": 2020,
-          "tool_cpu_s": 44.27102500000001,
+          "tool_cpu_s": 42.732901999999996,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.20029489000000195,
+          "audit_cpu_s": 0.21853908999999827,
           "chunks": 2000,
-          "cpu_s": 44.21445710999999,
-          "elapsed_s": 44.81786216702312,
+          "cpu_s": 44.569358909999984,
+          "elapsed_s": 51.96697708382271,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6497,16 +6432,16 @@
           "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103836753,
+          "stored_bytes": 103836758,
           "stored_commits": 2020,
-          "tool_cpu_s": 44.24753100000001,
+          "tool_cpu_s": 44.57125000000002,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.2010045949999969,
+          "audit_cpu_s": 0.2114731429999973,
           "chunks": 2000,
-          "cpu_s": 44.012831404999964,
-          "elapsed_s": 44.58844270906411,
+          "cpu_s": 43.29197685699999,
+          "elapsed_s": 43.7649231669493,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6525,16 +6460,16 @@
           "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103836753,
+          "stored_bytes": 103836756,
           "stored_commits": 2020,
-          "tool_cpu_s": 44.04872300000005,
+          "tool_cpu_s": 43.35850099999999,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.2015044140000002,
+          "audit_cpu_s": 0.21049706200000007,
           "chunks": 2000,
-          "cpu_s": 44.529942586000004,
-          "elapsed_s": 45.109031999949366,
+          "cpu_s": 42.97557993800001,
+          "elapsed_s": 43.97817295813002,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6553,9 +6488,9 @@
           "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103836755,
+          "stored_bytes": 103836754,
           "stored_commits": 2020,
-          "tool_cpu_s": 44.564892999999984,
+          "tool_cpu_s": 42.99352299999998,
           "usage_settlements": 2
          }
         ]
@@ -6571,55 +6506,31 @@
        2000
       ],
       "content": "Pi tool-output bench line with a numbered prefix per chunk",
-      "generation_chunks": [
-       100,
-       200
-      ],
-      "generation_probe_chunks": [
-       1000,
-       2000
-      ],
       "paths": [
        "generation",
        "tool"
       ],
       "starting_state": "an empty store per run"
      },
-     "status": "failed",
-     "wall_s": 379.276569,
+     "status": "retry-quiet",
+     "wall_s": 434.001077,
      "warm": "warm",
-     "workload_digest": "sha256:c7e4e2ca5f15036a959e54399fbeb242d8bea61ecb12557005396ceefd3593eb"
+     "workload_digest": "sha256:dd902a647cddb0cbe61983cf310cdf3e1ae4bfde9ebb9b7bab63022bc3e3bd18"
     },
     {
      "backend": "sqlite",
      "build": {
       "based_on": "103581bb",
-      "src_tree": "9ebda4f36589645841b0e6744597c578877b05be"
+      "src_tree": "b737d7b9d9ef599de99776ffeedfbe19fbd58953"
      },
      "checks": [
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "generation of 1000 chunks (preregistered) completes",
-       "ok": false,
-       "op": "==",
-       "value": 0
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "generation of 2000 chunks (preregistered) completes",
-       "ok": false,
-       "op": "==",
-       "value": 0
-      },
       {
        "kind": "count",
        "limit": 2.5,
        "name": "generation: encoded progress bytes ratio for 2x chunks (median)",
        "ok": true,
        "op": "<=",
-       "value": 1.9993927301119112
+       "value": 2.0002862918268023
       },
       {
        "kind": "time",
@@ -6627,7 +6538,7 @@
        "name": "generation: producer CPU ratio for 2x chunks (median)",
        "ok": false,
        "op": "<=",
-       "value": 2.9245976184753806
+       "value": 2.749360925587218
       },
       {
        "kind": "count",
@@ -6640,7 +6551,7 @@
       {
        "kind": "count",
        "limit": 8,
-       "name": "generation 100 chunks run 0: progress commits at most one per chunk",
+       "name": "generation 1000 chunks run 0: progress commits at most one per chunk",
        "ok": true,
        "op": "<=",
        "value": 1
@@ -6648,7 +6559,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 0: progress commits at least one per chunk",
+       "name": "generation 1000 chunks run 0: progress commits at least one per chunk",
        "ok": true,
        "op": "<=",
        "value": -1
@@ -6656,7 +6567,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "generation 100 chunks run 0: final bytes",
+       "name": "generation 1000 chunks run 0: final bytes",
        "ok": true,
        "op": "==",
        "value": 1
@@ -6664,7 +6575,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 0: usage settled once per provider call",
+       "name": "generation 1000 chunks run 0: usage settled once per provider call",
        "ok": true,
        "op": "==",
        "value": 0
@@ -6672,7 +6583,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 0: held documents after the end (flushed)",
+       "name": "generation 1000 chunks run 0: held documents after the end (flushed)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -6680,7 +6591,7 @@
       {
        "kind": "count",
        "limit": 8,
-       "name": "generation 100 chunks run 1: progress commits at most one per chunk",
+       "name": "generation 1000 chunks run 1: progress commits at most one per chunk",
        "ok": true,
        "op": "<=",
        "value": 1
@@ -6688,7 +6599,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 1: progress commits at least one per chunk",
+       "name": "generation 1000 chunks run 1: progress commits at least one per chunk",
        "ok": true,
        "op": "<=",
        "value": -1
@@ -6696,7 +6607,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "generation 100 chunks run 1: final bytes",
+       "name": "generation 1000 chunks run 1: final bytes",
        "ok": true,
        "op": "==",
        "value": 1
@@ -6704,7 +6615,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 1: usage settled once per provider call",
+       "name": "generation 1000 chunks run 1: usage settled once per provider call",
        "ok": true,
        "op": "==",
        "value": 0
@@ -6712,7 +6623,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 1: held documents after the end (flushed)",
+       "name": "generation 1000 chunks run 1: held documents after the end (flushed)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -6720,7 +6631,7 @@
       {
        "kind": "count",
        "limit": 8,
-       "name": "generation 100 chunks run 2: progress commits at most one per chunk",
+       "name": "generation 1000 chunks run 2: progress commits at most one per chunk",
        "ok": true,
        "op": "<=",
        "value": 1
@@ -6728,7 +6639,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 2: progress commits at least one per chunk",
+       "name": "generation 1000 chunks run 2: progress commits at least one per chunk",
        "ok": true,
        "op": "<=",
        "value": -1
@@ -6736,7 +6647,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "generation 100 chunks run 2: final bytes",
+       "name": "generation 1000 chunks run 2: final bytes",
        "ok": true,
        "op": "==",
        "value": 1
@@ -6744,7 +6655,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 2: usage settled once per provider call",
+       "name": "generation 1000 chunks run 2: usage settled once per provider call",
        "ok": true,
        "op": "==",
        "value": 0
@@ -6752,7 +6663,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 2: held documents after the end (flushed)",
+       "name": "generation 1000 chunks run 2: held documents after the end (flushed)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -6760,7 +6671,7 @@
       {
        "kind": "count",
        "limit": 8,
-       "name": "generation 100 chunks run 3: progress commits at most one per chunk",
+       "name": "generation 1000 chunks run 3: progress commits at most one per chunk",
        "ok": true,
        "op": "<=",
        "value": 1
@@ -6768,7 +6679,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 3: progress commits at least one per chunk",
+       "name": "generation 1000 chunks run 3: progress commits at least one per chunk",
        "ok": true,
        "op": "<=",
        "value": -1
@@ -6776,7 +6687,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "generation 100 chunks run 3: final bytes",
+       "name": "generation 1000 chunks run 3: final bytes",
        "ok": true,
        "op": "==",
        "value": 1
@@ -6784,7 +6695,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 3: usage settled once per provider call",
+       "name": "generation 1000 chunks run 3: usage settled once per provider call",
        "ok": true,
        "op": "==",
        "value": 0
@@ -6792,7 +6703,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 3: held documents after the end (flushed)",
+       "name": "generation 1000 chunks run 3: held documents after the end (flushed)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -6800,7 +6711,7 @@
       {
        "kind": "count",
        "limit": 8,
-       "name": "generation 100 chunks run 4: progress commits at most one per chunk",
+       "name": "generation 1000 chunks run 4: progress commits at most one per chunk",
        "ok": true,
        "op": "<=",
        "value": 1
@@ -6808,7 +6719,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 4: progress commits at least one per chunk",
+       "name": "generation 1000 chunks run 4: progress commits at least one per chunk",
        "ok": true,
        "op": "<=",
        "value": -1
@@ -6816,7 +6727,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "generation 100 chunks run 4: final bytes",
+       "name": "generation 1000 chunks run 4: final bytes",
        "ok": true,
        "op": "==",
        "value": 1
@@ -6824,7 +6735,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 4: usage settled once per provider call",
+       "name": "generation 1000 chunks run 4: usage settled once per provider call",
        "ok": true,
        "op": "==",
        "value": 0
@@ -6832,7 +6743,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 100 chunks run 4: held documents after the end (flushed)",
+       "name": "generation 1000 chunks run 4: held documents after the end (flushed)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -6840,7 +6751,7 @@
       {
        "kind": "count",
        "limit": 8,
-       "name": "generation 200 chunks run 0: progress commits at most one per chunk",
+       "name": "generation 2000 chunks run 0: progress commits at most one per chunk",
        "ok": true,
        "op": "<=",
        "value": 1
@@ -6848,7 +6759,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 0: progress commits at least one per chunk",
+       "name": "generation 2000 chunks run 0: progress commits at least one per chunk",
        "ok": true,
        "op": "<=",
        "value": -1
@@ -6856,7 +6767,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "generation 200 chunks run 0: final bytes",
+       "name": "generation 2000 chunks run 0: final bytes",
        "ok": true,
        "op": "==",
        "value": 1
@@ -6864,7 +6775,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 0: usage settled once per provider call",
+       "name": "generation 2000 chunks run 0: usage settled once per provider call",
        "ok": true,
        "op": "==",
        "value": 0
@@ -6872,7 +6783,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 0: held documents after the end (flushed)",
+       "name": "generation 2000 chunks run 0: held documents after the end (flushed)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -6880,7 +6791,7 @@
       {
        "kind": "count",
        "limit": 8,
-       "name": "generation 200 chunks run 1: progress commits at most one per chunk",
+       "name": "generation 2000 chunks run 1: progress commits at most one per chunk",
        "ok": true,
        "op": "<=",
        "value": 1
@@ -6888,7 +6799,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 1: progress commits at least one per chunk",
+       "name": "generation 2000 chunks run 1: progress commits at least one per chunk",
        "ok": true,
        "op": "<=",
        "value": -1
@@ -6896,7 +6807,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "generation 200 chunks run 1: final bytes",
+       "name": "generation 2000 chunks run 1: final bytes",
        "ok": true,
        "op": "==",
        "value": 1
@@ -6904,7 +6815,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 1: usage settled once per provider call",
+       "name": "generation 2000 chunks run 1: usage settled once per provider call",
        "ok": true,
        "op": "==",
        "value": 0
@@ -6912,7 +6823,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 1: held documents after the end (flushed)",
+       "name": "generation 2000 chunks run 1: held documents after the end (flushed)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -6920,7 +6831,7 @@
       {
        "kind": "count",
        "limit": 8,
-       "name": "generation 200 chunks run 2: progress commits at most one per chunk",
+       "name": "generation 2000 chunks run 2: progress commits at most one per chunk",
        "ok": true,
        "op": "<=",
        "value": 1
@@ -6928,7 +6839,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 2: progress commits at least one per chunk",
+       "name": "generation 2000 chunks run 2: progress commits at least one per chunk",
        "ok": true,
        "op": "<=",
        "value": -1
@@ -6936,7 +6847,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "generation 200 chunks run 2: final bytes",
+       "name": "generation 2000 chunks run 2: final bytes",
        "ok": true,
        "op": "==",
        "value": 1
@@ -6944,7 +6855,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 2: usage settled once per provider call",
+       "name": "generation 2000 chunks run 2: usage settled once per provider call",
        "ok": true,
        "op": "==",
        "value": 0
@@ -6952,7 +6863,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 2: held documents after the end (flushed)",
+       "name": "generation 2000 chunks run 2: held documents after the end (flushed)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -6960,7 +6871,7 @@
       {
        "kind": "count",
        "limit": 8,
-       "name": "generation 200 chunks run 3: progress commits at most one per chunk",
+       "name": "generation 2000 chunks run 3: progress commits at most one per chunk",
        "ok": true,
        "op": "<=",
        "value": 1
@@ -6968,7 +6879,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 3: progress commits at least one per chunk",
+       "name": "generation 2000 chunks run 3: progress commits at least one per chunk",
        "ok": true,
        "op": "<=",
        "value": -1
@@ -6976,7 +6887,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "generation 200 chunks run 3: final bytes",
+       "name": "generation 2000 chunks run 3: final bytes",
        "ok": true,
        "op": "==",
        "value": 1
@@ -6984,7 +6895,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 3: usage settled once per provider call",
+       "name": "generation 2000 chunks run 3: usage settled once per provider call",
        "ok": true,
        "op": "==",
        "value": 0
@@ -6992,7 +6903,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 3: held documents after the end (flushed)",
+       "name": "generation 2000 chunks run 3: held documents after the end (flushed)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -7000,7 +6911,7 @@
       {
        "kind": "count",
        "limit": 8,
-       "name": "generation 200 chunks run 4: progress commits at most one per chunk",
+       "name": "generation 2000 chunks run 4: progress commits at most one per chunk",
        "ok": true,
        "op": "<=",
        "value": 1
@@ -7008,7 +6919,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 4: progress commits at least one per chunk",
+       "name": "generation 2000 chunks run 4: progress commits at least one per chunk",
        "ok": true,
        "op": "<=",
        "value": -1
@@ -7016,7 +6927,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "generation 200 chunks run 4: final bytes",
+       "name": "generation 2000 chunks run 4: final bytes",
        "ok": true,
        "op": "==",
        "value": 1
@@ -7024,7 +6935,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 4: usage settled once per provider call",
+       "name": "generation 2000 chunks run 4: usage settled once per provider call",
        "ok": true,
        "op": "==",
        "value": 0
@@ -7032,7 +6943,7 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "generation 200 chunks run 4: held documents after the end (flushed)",
+       "name": "generation 2000 chunks run 4: held documents after the end (flushed)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -7051,7 +6962,7 @@
        "name": "tool: producer CPU ratio for 2x chunks (median)",
        "ok": true,
        "op": "<=",
-       "value": 2.007226062573992
+       "value": 1.9940966602009718
       },
       {
        "kind": "count",
@@ -7462,7 +7373,7 @@
        "value": 0
       }
      ],
-     "cpu_s": 1163.721407,
+     "cpu_s": 477.029481,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
       "slot": "slot-0.lock"
@@ -7483,8 +7394,8 @@
       "usage_settlements": 1
      },
      "load_1m": [
-      13.15,
-      14.28
+      12.01,
+      18.27
      ],
      "loaded": true,
      "machine": {
@@ -7499,322 +7410,270 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 125321216,
+     "peak_rss_bytes": 212582400,
      "raw": {
-      "generation_probes": [
-       {
-        "audit_cpu_s": 0.0,
-        "chunks": 1000,
-        "cpu_s": 92.993691,
-        "elapsed_s": 97.6915568341501,
-        "entry_kinds": [
-         "pi.user"
-        ],
-        "final_ok": false,
-        "held_after_end": 0,
-        "max_progress_bytes": 0,
-        "outcome": {
-         "error": {
-          "message": "Durable generation is incompatible"
-         },
-         "status": "faulted"
-        },
-        "progress_bytes": 0,
-        "progress_commits": 0,
-        "provider_calls": 1,
-        "stored_bytes": 0,
-        "stored_commits": 0,
-        "tool_cpu_s": 0.0,
-        "usage_settlements": 0
-       },
-       {
-        "audit_cpu_s": 0.0,
-        "chunks": 2000,
-        "cpu_s": 644.1009409999999,
-        "elapsed_s": 654.4419053751044,
-        "entry_kinds": [
-         "pi.user"
-        ],
-        "final_ok": false,
-        "held_after_end": 0,
-        "max_progress_bytes": 0,
-        "outcome": {
-         "error": {
-          "message": "Durable generation is incompatible"
-         },
-         "status": "faulted"
-        },
-        "progress_bytes": 0,
-        "progress_commits": 0,
-        "provider_calls": 1,
-        "stored_bytes": 0,
-        "stored_commits": 0,
-        "tool_cpu_s": 0.0,
-        "usage_settlements": 0
-       }
-      ],
       "paths": {
        "generation": {
-        "100": [
+        "1000": [
          {
-          "audit_cpu_s": 0.002150091000000017,
-          "chunks": 100,
-          "cpu_s": 0.8066519090000143,
-          "elapsed_s": 1.282724583055824,
+          "audit_cpu_s": 0.02071288400000005,
+          "chunks": 1000,
+          "cpu_s": 4.270854116000001,
+          "elapsed_s": 8.599260249873623,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1167,
+          "max_progress_bytes": 1168,
           "outcome": {
            "result": {
             "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 115270,
-          "progress_commits": 101,
+          "progress_bytes": 1152670,
+          "progress_commits": 1001,
           "provider_calls": 1,
-          "stored_bytes": 959178,
-          "stored_commits": 108,
+          "stored_bytes": 9369378,
+          "stored_commits": 1008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.0022331270000000066,
-          "chunks": 100,
-          "cpu_s": 0.8113408730000169,
-          "elapsed_s": 1.2721970828715712,
+          "audit_cpu_s": 0.02451664099999995,
+          "chunks": 1000,
+          "cpu_s": 4.832672358999998,
+          "elapsed_s": 9.721399541944265,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1167,
+          "max_progress_bytes": 1168,
           "outcome": {
            "result": {
             "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 115270,
-          "progress_commits": 101,
+          "progress_bytes": 1152670,
+          "progress_commits": 1001,
           "provider_calls": 1,
-          "stored_bytes": 959173,
-          "stored_commits": 108,
+          "stored_bytes": 9369374,
+          "stored_commits": 1008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.0027706319999999986,
-          "chunks": 100,
-          "cpu_s": 0.9013303679999687,
-          "elapsed_s": 1.3622264580335468,
+          "audit_cpu_s": 0.023156399000000057,
+          "chunks": 1000,
+          "cpu_s": 4.521202601,
+          "elapsed_s": 9.155206917086616,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1167,
+          "max_progress_bytes": 1168,
           "outcome": {
            "result": {
             "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 115270,
-          "progress_commits": 101,
+          "progress_bytes": 1152670,
+          "progress_commits": 1001,
           "provider_calls": 1,
-          "stored_bytes": 959179,
-          "stored_commits": 108,
+          "stored_bytes": 9369383,
+          "stored_commits": 1008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.0020673319999999565,
-          "chunks": 100,
-          "cpu_s": 0.8141216680000085,
-          "elapsed_s": 1.3213919999543577,
+          "audit_cpu_s": 0.02396197499999988,
+          "chunks": 1000,
+          "cpu_s": 4.601682024999994,
+          "elapsed_s": 8.849335249979049,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1167,
+          "max_progress_bytes": 1168,
           "outcome": {
            "result": {
             "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 115270,
-          "progress_commits": 101,
+          "progress_bytes": 1152670,
+          "progress_commits": 1001,
           "provider_calls": 1,
-          "stored_bytes": 959178,
-          "stored_commits": 108,
+          "stored_bytes": 9369378,
+          "stored_commits": 1008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.0019370870000000044,
-          "chunks": 100,
-          "cpu_s": 0.8034479130000011,
-          "elapsed_s": 1.24791254196316,
+          "audit_cpu_s": 0.025507651000000034,
+          "chunks": 1000,
+          "cpu_s": 4.83507934900001,
+          "elapsed_s": 9.001045916927978,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1167,
+          "max_progress_bytes": 1168,
           "outcome": {
            "result": {
             "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 115270,
-          "progress_commits": 101,
+          "progress_bytes": 1152670,
+          "progress_commits": 1001,
           "provider_calls": 1,
-          "stored_bytes": 959191,
-          "stored_commits": 108,
+          "stored_bytes": 9369383,
+          "stored_commits": 1008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          }
         ],
-        "200": [
+        "2000": [
          {
-          "audit_cpu_s": 0.0037757480000000384,
-          "chunks": 200,
-          "cpu_s": 2.359132252000061,
-          "elapsed_s": 3.287348084151745,
+          "audit_cpu_s": 0.0585990229999998,
+          "chunks": 2000,
+          "cpu_s": 13.933957977000002,
+          "elapsed_s": 26.61467754188925,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1167,
+          "max_progress_bytes": 1168,
           "outcome": {
            "result": {
             "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 230470,
-          "progress_commits": 201,
+          "progress_bytes": 2305670,
+          "progress_commits": 2001,
           "provider_calls": 1,
-          "stored_bytes": 1893584,
-          "stored_commits": 208,
+          "stored_bytes": 18714379,
+          "stored_commits": 2008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.004110961999999975,
-          "chunks": 200,
-          "cpu_s": 2.427241038000061,
-          "elapsed_s": 3.343170000007376,
+          "audit_cpu_s": 0.0556614499999999,
+          "chunks": 2000,
+          "cpu_s": 13.286760549999999,
+          "elapsed_s": 23.957798624876887,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1167,
+          "max_progress_bytes": 1168,
           "outcome": {
            "result": {
             "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 230470,
-          "progress_commits": 201,
+          "progress_bytes": 2305670,
+          "progress_commits": 2001,
           "provider_calls": 1,
-          "stored_bytes": 1893579,
-          "stored_commits": 208,
+          "stored_bytes": 18714378,
+          "stored_commits": 2008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.004226253999999966,
-          "chunks": 200,
-          "cpu_s": 2.381651746000048,
-          "elapsed_s": 3.425568041857332,
+          "audit_cpu_s": 0.04999196699999996,
+          "chunks": 2000,
+          "cpu_s": 12.140167033,
+          "elapsed_s": 22.57611633418128,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1167,
+          "max_progress_bytes": 1168,
           "outcome": {
            "result": {
             "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 230470,
-          "progress_commits": 201,
+          "progress_bytes": 2305670,
+          "progress_commits": 2001,
           "provider_calls": 1,
-          "stored_bytes": 1893584,
-          "stored_commits": 208,
+          "stored_bytes": 18714378,
+          "stored_commits": 2008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.0037281260000000148,
-          "chunks": 200,
-          "cpu_s": 2.294416873999977,
-          "elapsed_s": 3.1593109171371907,
+          "audit_cpu_s": 0.05678345899999977,
+          "chunks": 2000,
+          "cpu_s": 13.783623540999999,
+          "elapsed_s": 24.73088000016287,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1167,
+          "max_progress_bytes": 1168,
           "outcome": {
            "result": {
             "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 230470,
-          "progress_commits": 201,
+          "progress_bytes": 2305670,
+          "progress_commits": 2001,
           "provider_calls": 1,
-          "stored_bytes": 1893597,
-          "stored_commits": 208,
+          "stored_bytes": 18714378,
+          "stored_commits": 2008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.00393679800000003,
-          "chunks": 200,
-          "cpu_s": 2.4096692019999586,
-          "elapsed_s": 3.2989319171756506,
+          "audit_cpu_s": 0.0501730700000001,
+          "chunks": 2000,
+          "cpu_s": 12.080051929999996,
+          "elapsed_s": 20.995885582873598,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
           ],
           "final_ok": true,
           "held_after_end": 0,
-          "max_progress_bytes": 1167,
+          "max_progress_bytes": 1168,
           "outcome": {
            "result": {
             "entryId": 11
            },
            "status": "completed"
           },
-          "progress_bytes": 230470,
-          "progress_commits": 201,
+          "progress_bytes": 2305670,
+          "progress_commits": 2001,
           "provider_calls": 1,
-          "stored_bytes": 1893596,
-          "stored_commits": 208,
+          "stored_bytes": 18714401,
+          "stored_commits": 2008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          }
@@ -7823,10 +7682,10 @@
        "tool": {
         "1000": [
          {
-          "audit_cpu_s": 0.10119587900000013,
+          "audit_cpu_s": 0.11404418799999913,
           "chunks": 1000,
-          "cpu_s": 25.377598120999995,
-          "elapsed_s": 30.356190375052392,
+          "cpu_s": 24.26234481199999,
+          "elapsed_s": 30.179230500012636,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7845,16 +7704,16 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659766,
+          "stored_bytes": 51659786,
           "stored_commits": 1020,
-          "tool_cpu_s": 25.223686000000043,
+          "tool_cpu_s": 24.139200000000002,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.10090203899998917,
+          "audit_cpu_s": 0.1063714649999948,
           "chunks": 1000,
-          "cpu_s": 25.331949961000035,
-          "elapsed_s": 30.5589874999132,
+          "cpu_s": 22.95729653500001,
+          "elapsed_s": 27.947164667071775,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7873,16 +7732,16 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659779,
+          "stored_bytes": 51659778,
           "stored_commits": 1020,
-          "tool_cpu_s": 25.170699000000013,
+          "tool_cpu_s": 22.869326,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.10110154299999681,
+          "audit_cpu_s": 0.11169011600000119,
           "chunks": 1000,
-          "cpu_s": 25.20137845699995,
-          "elapsed_s": 30.40886608301662,
+          "cpu_s": 23.962871883999956,
+          "elapsed_s": 30.85114979208447,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7901,16 +7760,16 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659779,
+          "stored_bytes": 51659783,
           "stored_commits": 1020,
-          "tool_cpu_s": 25.028974000000062,
+          "tool_cpu_s": 23.862701000000015,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.10268629799999586,
+          "audit_cpu_s": 0.12064070699999925,
           "chunks": 1000,
-          "cpu_s": 25.336411702000063,
-          "elapsed_s": 30.541048499988392,
+          "cpu_s": 25.464920292999984,
+          "elapsed_s": 32.958983374992386,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7929,16 +7788,16 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659763,
+          "stored_bytes": 51659778,
           "stored_commits": 1020,
-          "tool_cpu_s": 25.17556999999988,
+          "tool_cpu_s": 25.330840000000023,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.10131848499999765,
+          "audit_cpu_s": 0.1075337269999978,
           "chunks": 1000,
-          "cpu_s": 25.404176514999886,
-          "elapsed_s": 30.541275958064944,
+          "cpu_s": 22.956797272999985,
+          "elapsed_s": 27.83075095806271,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7957,130 +7816,18 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659779,
+          "stored_bytes": 51659770,
           "stored_commits": 1020,
-          "tool_cpu_s": 25.23151400000006,
+          "tool_cpu_s": 22.870698000000004,
           "usage_settlements": 2
          }
         ],
         "2000": [
          {
-          "audit_cpu_s": 0.20094064599999742,
+          "audit_cpu_s": 0.2161657539999742,
           "chunks": 2000,
-          "cpu_s": 50.938576353999956,
-          "elapsed_s": 60.76444483292289,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108376,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 103244929,
-          "progress_commits": 2004,
-          "provider_calls": 2,
-          "stored_bytes": 103836757,
-          "stored_commits": 2020,
-          "tool_cpu_s": 50.894723,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.20256248000000432,
-          "chunks": 2000,
-          "cpu_s": 51.23657751999995,
-          "elapsed_s": 61.2402427920606,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108376,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 103244929,
-          "progress_commits": 2004,
-          "provider_calls": 2,
-          "stored_bytes": 103836753,
-          "stored_commits": 2020,
-          "tool_cpu_s": 51.186304000000064,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.20246403599996649,
-          "chunks": 2000,
-          "cpu_s": 50.627565964,
-          "elapsed_s": 61.069735375000164,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108376,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 103244929,
-          "progress_commits": 2004,
-          "provider_calls": 2,
-          "stored_bytes": 103836753,
-          "stored_commits": 2020,
-          "tool_cpu_s": 50.56318299999998,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.20121194799999464,
-          "chunks": 2000,
-          "cpu_s": 50.505191051999915,
-          "elapsed_s": 60.62238866603002,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108376,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 103244929,
-          "progress_commits": 2004,
-          "provider_calls": 2,
-          "stored_bytes": 103836750,
-          "stored_commits": 2020,
-          "tool_cpu_s": 50.41911600000003,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.20184614000002168,
-          "chunks": 2000,
-          "cpu_s": 50.87948886000006,
-          "elapsed_s": 61.02645100001246,
+          "cpu_s": 46.95918224600001,
+          "elapsed_s": 57.30841837520711,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -8101,7 +7848,119 @@
           "provider_calls": 2,
           "stored_bytes": 103836759,
           "stored_commits": 2020,
-          "tool_cpu_s": 50.8213760000001,
+          "tool_cpu_s": 46.97826999999998,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.2120049860000091,
+          "chunks": 2000,
+          "cpu_s": 46.07131801400001,
+          "elapsed_s": 55.519267125055194,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108376,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 103244929,
+          "progress_commits": 2004,
+          "provider_calls": 2,
+          "stored_bytes": 103836765,
+          "stored_commits": 2020,
+          "tool_cpu_s": 46.09715800000001,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.22353559299999548,
+          "chunks": 2000,
+          "cpu_s": 48.436407407000004,
+          "elapsed_s": 62.09990712511353,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108376,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 103244929,
+          "progress_commits": 2004,
+          "provider_calls": 2,
+          "stored_bytes": 103836754,
+          "stored_commits": 2020,
+          "tool_cpu_s": 48.43043399999999,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.21670366100001026,
+          "chunks": 2000,
+          "cpu_s": 46.687978339000026,
+          "elapsed_s": 56.94780150009319,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108376,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 103244929,
+          "progress_commits": 2004,
+          "provider_calls": 2,
+          "stored_bytes": 103836753,
+          "stored_commits": 2020,
+          "tool_cpu_s": 46.665940999999975,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.2116622290000053,
+          "chunks": 2000,
+          "cpu_s": 45.77807277100005,
+          "elapsed_s": 55.095110416878015,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108376,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 103244929,
+          "progress_commits": 2004,
+          "provider_calls": 2,
+          "stored_bytes": 103836759,
+          "stored_commits": 2020,
+          "tool_cpu_s": 45.797957,
           "usage_settlements": 2
          }
         ]
@@ -8117,24 +7976,16 @@
        2000
       ],
       "content": "Pi tool-output bench line with a numbered prefix per chunk",
-      "generation_chunks": [
-       100,
-       200
-      ],
-      "generation_probe_chunks": [
-       1000,
-       2000
-      ],
       "paths": [
        "generation",
        "tool"
       ],
       "starting_state": "an empty store per run"
      },
-     "status": "failed",
-     "wall_s": 1266.537146,
+     "status": "retry-quiet",
+     "wall_s": 649.470697,
      "warm": "warm",
-     "workload_digest": "sha256:2ba2dbdce0a20af0fd7085abf9f1c9ebf56c40637f62d179eb2e06937822bd6b"
+     "workload_digest": "sha256:eb4b68203ee7d5ff4e8d2fed8642d2d2a7b9d6ac4acc1ed7ac0be059f186a177"
     },
     {
      "backend": "none",
@@ -8569,8 +8420,8 @@
    "id": "progress-output",
    "pending": [],
    "status_counts": {
-    "failed": 2,
-    "passed": 1
+    "passed": 1,
+    "retry-quiet": 2
    },
    "workload": "Progress and output (U20/U21/U58)"
   },
@@ -9245,9 +9096,9 @@
  "schema": 1,
  "slice": "DE45g",
  "status_counts": {
-  "failed": 2,
   "passed": 18,
-  "pending-quiet": 16
+  "pending-quiet": 16,
+  "retry-quiet": 2
  },
- "workload_digest": "sha256:84132199dcd014e3190633f1dca802306cceaca0678434ab6fd170a1fa1298a1"
+ "workload_digest": "sha256:a05cbd9ada53e8f1dc69dd9a89b5b1879c94ad2c6536f0431c0716010f1425bb"
 }

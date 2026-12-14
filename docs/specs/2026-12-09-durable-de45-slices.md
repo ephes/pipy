@@ -71,6 +71,7 @@ the actual DE44 candidate. Earlier green opt-in runs are baselines.
 | DE45f | D1 comparison, measurements and retain/replace disposition. Deliver raw samples, aggregate and correctness receipts for the same workload. **Driver, control and correctness receipts landed; measurement `pending-quiet`** (no quiet start in the window of 2026-12-13/14), so D1 is undecided ([status](#de45f-measure-group-commit-and-decide-d1)). | a, R15-3/4, DE16 invocation/close cuts, DE44. |
 | DE45g | P43 operational budgets, watcher/history limits and read/cache/partial scaling. Verify on supported Linux and macOS with fixed input sizes. **Driver, receipt and the host-independent cells landed (macOS, studio); the 16 relative time/RSS cells are `pending-quiet`**; findings DE45g-F1 to F4, gap G1 ([status](#de45g-budgets-and-acceptance)). | a, DE45a2 baselines before any candidate sample of a relative cell; b–e workload manifests, DE36–40, DE41 long imports, DE42 views, DE44. Can run independently of f. |
 | DE45g2 | DE45g-F1 and F2: a bounded scheduler record mirror and scheduler transactions without whole-table scans (P29, P43). **Landed**: both findings closed, U18 and U19 pass; ending many live tasks at once stays superlinear in the live tasks (measured remainder) ([receipt](#de45g2-scheduler-repair-of-f1-and-f2)). | DE45g, DE15, DE31g. |
+| DE45g3 | DE45g-F3 and F4: answers of any length and SQLite partials without a tail replay (P43). **Landed**: F3 closed; F4 narrowed to a shared per-partial document term that keeps the generation's CPU ratio above 2.5 at 1,000/2,000 chunks (open, `retry-quiet` under load) ([receipt](#de45g3-generation-repair-of-f3-and-f4)). | DE45g, DE04b1b2 (current deltas). |
 | DE45h | Reconcile every row against receipts and the bridge. Record local full gates, final independent Opus review, tested revision and coordinator confirmation of the delivered main ref. | b–g, including any D1/other corrective slice and reruns, on one delivered revision. |
 
 ## Capability checklist
@@ -124,7 +125,7 @@ in the plan row as well as the cases named here.
 | P40 | Submit-root/phase/entry/replay traces, tagged reports, gauges and failing exporter isolation | R15-4 `test_reporting_comparison` is partial. DE39 required for U03, U34–36, exporter failures, sentinel checks and gauges after terminal/close. |
 | P41 | Ordinary native CLI/TUI/RPC/SDK recovery and queue/abort/compaction/config/tree workflows | `test_cross_mode_process` covers opt-in handovers. Require DE44c–h receipts from the same **ordinary** commands/factories. **DE45e: holds, declared differences** — `test_adoption_rehearsal` (absent), `test_default_entry_point_audit` (SIGKILL table, `--no-session`, legacy output); [receipt](#de45e-ordinary-entry-points-under-the-released-default). |
 | P42 | Private storage lifecycle, viewer without recovery/writes, explicit migration/export, sole writer | `test_legacy_activation`, `test_legacy_reverse_export`, `test_durable_viewer_modes`, DE40/41/44. Include deletion, backup, startup with old data, switch-0 and damaged route. **DE45e: holds** — busy per entry point, viewer beside the writer, switch-0 rollback and reopen, damaged route and deletion fence; [receipt](#de45e-ordinary-entry-points-under-the-released-default). |
-| P43 | Storage/env registrars, negative controls, performance bounds and reproducible integrated evidence | `test_pi_comparison_coverage`, native SQLite workload, DE27f/28f budgets, DE45f/g and h. Budgets cannot substitute for correct output. **DE45f:** `test_group_commit_probe` (driver, rule and receipt; measurement `pending-quiet`). **DE45g:** `test_budget_acceptance` (driver, status rules and receipt; relative cells `pending-quiet`, findings F1–F4, gap G1; F1 and F2 closed by DE45g2). |
+| P43 | Storage/env registrars, negative controls, performance bounds and reproducible integrated evidence | `test_pi_comparison_coverage`, native SQLite workload, DE27f/28f budgets, DE45f/g and h. Budgets cannot substitute for correct output. **DE45f:** `test_group_commit_probe` (driver, rule and receipt; measurement `pending-quiet`). **DE45g:** `test_budget_acceptance` (driver, status rules and receipt; relative cells `pending-quiet`, findings F1–F4, gap G1; F1 and F2 closed by DE45g2; F3 closed and F4 narrowed by DE45g3 with `test_generation` and `test_current_deltas`). |
 
 **Export coverage for a.** Start at `packages/durable/package.json#exports`
 and follow re-exports at the pin. The root Session/Harness/document/task,
@@ -1461,7 +1462,10 @@ passed and 5 failed for real reasons (U19 idle on Memory and SQLite, U19
 ended tasks, progress on Memory and SQLite; findings DE45g-F1 to F4
 below); none is `retry-quiet`. [DE45g2](#de45g2-scheduler-repair-of-f1-and-f2)
 closed F1 and F2 and revised the U18, U19 and fanout cells: 18 pass and
-the two progress cells fail (F3, F4). Spill and nested-image caps are not
+the two progress cells fail (F3, F4). [DE45g3](#de45g3-generation-repair-of-f3-and-f4)
+closed F3, removed F4's SQLite term and revised the progress cells: both
+are `retry-quiet` on the generation's CPU ratio (F4's remaining shared
+term). Spill and nested-image caps are not
 driven yet (gap DE45g-G1). P43 stays open.**
 [Reproduction](../durable-reference.md#budgets-and-acceptance-de45g) ·
 raw samples `tests/fixtures/durable/budget-acceptance-v1.samples.jsonl` ·
@@ -1556,7 +1560,8 @@ Decisions taken in DE45g:
    tool path runs 1,000 and 2,000 chunks. The generation path cannot: an
    assistant message holds at most 262,144 characters, so it runs 100 and
    200 chunks and probes the preregistered 1,000 and 2,000 once each
-   (finding F3). Encoded bytes are the canonical JSON of the stored
+   (finding F3; since DE45g3's revision 3 it runs 1,000 and 2,000 like
+   the tool path). Encoded bytes are the canonical JSON of the stored
    document changes. A tool run's final bytes are its whole stored
    result, compared with Pi's tail window over every streamed chunk and
    its truncation notice. Output caps run 1 and 2 MiB of 64-byte lines
@@ -1616,7 +1621,8 @@ Findings:
   (Pi has no such cap). The failure is explicit, but its reason is
   hidden and the streamed text is not kept as an answer. Owner: a
   generation repair slice (raise or remove the cap, or end with a named
-  reason).
+  reason). **Closed by DE45g3**: the cap is gone, as in Pi; the 1,000-
+  and 2,000-chunk generations complete with the whole answer.
 - **DE45g-F4: SQLite generation partials cost superlinear CPU.** From an
   empty store per run, a 200-chunk generation costs 2.29 to 2.43 s of
   producer CPU on SQLite against 0.80 to 0.90 s for 100 chunks (median
@@ -1624,7 +1630,10 @@ Findings:
   while the stored progress bytes
   stay linear (2.00). The ratio is a time check measured under a load of
   3.7 to 14.3, so a quiet run confirms it first; owner: the generation
-  repair slice of F3, which re-runs the cell.
+  repair slice of F3, which re-runs the cell. **Narrowed by DE45g3**: the
+  SQLite term was a replay of every delta since the base per partial
+  (removed, constant now); a term shared by both backends remains at
+  1,000/2,000 chunks (numbers there).
 - **DE45g-G1: spill and nested-image caps are not driven.** The output
   cell runs Pi's windows and the executor window; shell spill files and
   nested image outputs need a spill and an image tool in the driver.
@@ -1806,6 +1815,104 @@ longer adds to it. The four-run U18 total grows with the other live runs
 through the tool graph's entry reads (214 for four runs), which reconcile
 every live round. Both are owned by a later scheduler slice if a budget
 needs them.
+
+## DE45g3 — generation repair of F3 and F4
+
+**Status: landed on branch evidence (2026-12-14), measured on studio
+(macOS, arm64, M4 Max). DE45g-F3 is closed: an answer has no length cap.
+DE45g-F4 is narrowed: its SQLite term (a replay of every delta since the
+base per partial) is gone, and a term shared by Memory and SQLite remains
+at the preregistered 1,000/2,000 chunks; both progress cells are
+`retry-quiet` on the generation's CPU ratio only. P43 stays open.** Code:
+`agent/messages.py`, `agent/assistant_blocks.py`, `coding/state.py`
+(F3), `durable/sqlite.py` (F4); regression tests in
+`tests/durable/test_generation.py` (Memory, SQLite and a reopen),
+`tests/durable/test_current_deltas.py`, `tests/test_native_agent_loop.py`
+and `tests/test_native_agent_messages.py`.
+
+Decisions:
+
+1. **No cap on an assistant message (F3).** Pi's `AssistantMessage` has
+   none, and no storage or protocol limit sits at 262,144 characters: the
+   stored entry is one JSON value in a SQLite `BLOB` (SQLite's own limit is
+   1,000,000,000 bytes per value, beyond any model's output) or a Memory
+   tree. The cap goes from `AgentAssistantMessage`, from the canonical
+   transcript check of `coding/state.py`, and from the stopped-turn
+   truncation of `assistant_blocks.py` (a stopped answer keeps all its
+   streamed text, as in Pi). So the ordinary loop, the durable generation
+   and a stopped turn keep an answer whole; the compaction summary already
+   split a stopped answer into as many user-sized excerpts as it needs. A
+   user message and a tool result keep their caps (inputs, not answers);
+   `HANDOFF_MAX_LENGTH` and the RPC input limit derive from the user cap.
+2. **The SQLite term of F4.** cProfile call counts (deterministic) of the
+   DE45g generation workload from an empty SQLite store, 100 → 200 chunks,
+   one run each: revision rows read 5,255 → 20,505 (3.90x), JSON container
+   visits 147,964 → 670,039 (4.53x), while `_materialized` ran once per
+   commit (104 → 204). Each partial is a delta of the partial document,
+   and the SQLite store rebuilt the document's current value before
+   applying it by replaying every delta since the base (the partial
+   document never takes a base: Pi's `checkpointWhen` is false), so the
+   k-th partial read k revisions. Memory holds the current value and did
+   not. After the repair: 104 → 204 revision rows (one per commit), 42,122
+   → 87,397 container visits (2.07x).
+3. **The repair: the committed current state, kept.** `SqliteStorage`
+   keeps the newest committed state of up to 16 documents it wrote, with
+   the revision row it wrote last and the record. A current read and a
+   delta use it when no other connection committed since (`PRAGMA
+   data_version`), the record is equal and the newest revision row is byte
+   for byte that row; otherwise the tail is replayed as before. States are
+   kept only after `COMMIT` returned (a rolled-back call or a refused batch
+   keeps none; a reopen starts empty). Historical reads always replay. An
+   in-place change of an older revision through the instance's own
+   connection is not seen while a state is kept (a reopen finds it); a
+   foreign writer's change is (`data_version`). This revises DE04b1b2's "no
+   new cache" ([current deltas](../durable-current-deltas.md)); the stored
+   rows, the replay and its corruption checks are unchanged.
+4. **The progress cells take revision 3.** The generation path runs the
+   preregistered 1,000 and 2,000 chunks (five pairs and a warm-up, like the
+   tool path) and the probes go: every measured run checks its whole answer.
+   The revision-2 samples stay, marked `superseded`. An open finding may now
+   point at `retry-quiet` cells (a time failure under load) and a closed
+   one at cells that pass or are `retry-quiet` on another finding's time
+   check (`test_budget_acceptance`).
+5. **What remains of F4 (open).** At 1,000/2,000 chunks the generation's
+   CPU ratio stays above 2.5 on both backends while its bytes (2.00) and
+   its largest commit (1.0) stay linear. cProfile on Memory, 1,000 → 2,000
+   chunks: JSON container visits 805,405 → 2,604,155 (805 → 1,302 per
+   partial) at a linear count of value constructions (16,468 → 32,468).
+   Every partial materializes the whole partial document again (the
+   Session's draft, the storage's thaw, apply and freeze, the scheduler's
+   publication), and the document grows by one block per 4,096 characters
+   (`PARTIAL_BLOCK_CHARS`, which keeps each append's text constant). The
+   term is O(blocks) per partial, about one node per 4 KiB streamed, so it
+   is invisible at 100/200 chunks and measurable at 1 to 2 MiB answers.
+   Making it constant needs document values that share unchanged
+   structure (or a partial document in bounded pages, which departs from
+   Pi's layout); that is larger than this slice. Owner: a later
+   document-values slice; P43 keeps it open.
+
+Results on studio (samples in
+`tests/fixtures/durable/budget-acceptance-v1.samples.jsonl`, revision 3,
+one recording per backend, medians of five runs from an empty store each):
+
+| Cell | Memory | SQLite |
+| --- | --- | --- |
+| load (1-minute, before/after) | 9.15 / 9.64 | 12.01 / 18.27 |
+| generation 1,000 → 2,000 chunks: whole answer, every run | yes | yes |
+| generation: bytes ratio / largest commit ratio | 2.00 / 1.0 | 2.00 / 1.0 |
+| generation: producer CPU 1,000 / 2,000 chunks | 2.91–3.03 s / 8.04–8.59 s | 4.27–4.84 s / 12.08–13.93 s |
+| generation: CPU ratio (limit 2.5) | 2.81 | 2.75 |
+| tool 1,000 → 2,000 chunks: bytes / CPU ratio | 2.02 / 2.00 | 2.02 / 1.99 |
+| status | `retry-quiet` (generation CPU ratio only) | `retry-quiet` (generation CPU ratio only) |
+
+DE45g's SQLite generation ratio at 100/200 chunks, 2.93, came from the
+replay term: with the repair a single run of the same workload measured
+2.01 under the profiler (3.68 before). The `retry-quiet` status is the
+driver's rule for a time check under load; the profile above shows the
+remaining term is real, so a quiet re-run is expected to confirm it, not
+to pass.
+
+Review: pending (Codex `gpt-6.2-sol`, high).
 
 ## DE45h — close on the delivered revision
 
