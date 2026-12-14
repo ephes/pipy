@@ -1772,8 +1772,9 @@ and fanout cells the round-1 repair (2688f175), the U19 idle cells the
 round-2 repair (224d70db, revision 5, load 18.0). The later repairs were
 checked with the driver's unrecorded `sample` command on their source,
 with the same counts and timings within noise (U18 98 and 517 reads,
-ended tasks 0.85 s, catch-up 0.37–0.38 s and 1.49–1.69 s, U19 idle 9
-reads of 7 rows); the table gives the checked-in samples):
+ended tasks 0.85–0.88 s, catch-up 0.36–0.40 s and 1.49–1.69 s, U19 idle
+9 reads of 7 rows; the last check on 173eccd8 under a load of 5.9 to
+6.1); the table gives the checked-in samples):
 
 | Cell | Before (DE45g) | After (DE45g2) |
 | --- | --- | --- |
