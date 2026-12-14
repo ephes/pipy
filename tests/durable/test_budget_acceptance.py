@@ -34,7 +34,7 @@ RECEIPT = FIXTURES / "budget-acceptance-v1.json"
 # DE45a2 cell digests and the pending items). A change needs a new spec
 # decision and new samples.
 WORKLOAD_DIGEST = (
-    "sha256:fc2c991e39f23a1f132ee879ee1a4a84c2108abdc4c3caff6e472bf00073f8e3"
+    "sha256:78bd25ee974edc2d5bff226e95339665be0013058486649c10c38799740b1259"
 )
 
 
@@ -473,12 +473,16 @@ def test_the_spill_workload_keeps_windows_and_releases_spills(
     output, closed when the call returns; nested results keep their two
     images and a bounded text; a close, also while a call spills, leaves
     nothing open."""
-    monkeypatch.setattr(drv, "SPILL_CALLS", ((64, 100), (64, 2_000), (16, 3_000)))
+    monkeypatch.setattr(
+        drv, "SPILL_CALLS", ((64, 800), (64, 801), (16, 2_000), (16, 2_001))
+    )
     m = drv.output_spill(backend, tmp_path)
     limits = drv.CHECK_CELLS[f"output-spill/{backend}"]["limits"]
     checks = drv.evaluate_spill(m, limits)
     assert [c["name"] for c in checks if not c["ok"]] == []
-    assert [call["spilled"] for call in m["shell"]] == [False, True, True]
+    # Exactly at a threshold the output is kept whole; one line more spills.
+    assert [call["spilled"] for call in m["shell"]] == [False, True, False, True]
+    assert [call["stored_whole"] for call in m["shell"]] == [True, False, True, False]
     assert m["spill_files_opened"] == 2
     assert {n["images"] for n in m["nested"]} == {2}
     # The cut nested results reach the byte and the line window.
@@ -486,20 +490,25 @@ def test_the_spill_workload_keeps_windows_and_releases_spills(
     assert cut[(64, 960)]["bytes"] == 50 * 1024
     assert cut[(16, 4_000)]["lines"] == 2_000
     assert m["closed_while_spilling"]["before_close"]["command_groups"] == 1
-    # The checks see a window past its cap, a spill left open, a lost image
-    # and a spill file that is not the whole output.
+    # The checks see a window past its cap, a spill left open, a lost image,
+    # a spill file of the right size but other bytes, an error result, an
+    # emptied text and a command group alive after the close.
     bad = copy.deepcopy(m)
     bad["shell"][1]["max_window_bytes"] = 50 * 1024 + 1
-    bad["shell"][2]["spill_bytes"] -= 1
+    bad["shell"][3]["spill_matches"] = False
+    bad["shell"][0]["is_error"] = True
+    bad["nested"][0]["content_whole"] = False
     bad["nested"][1]["images"] = 1
     bad["after_close"]["open_spill_files"] = 1
-    bad["closed_while_spilling"]["after_close"]["live_command_groups"] = 1
+    bad["closed_while_spilling"]["after_close"]["groups_alive"] = 1
     failed = [c["name"] for c in drv.evaluate_spill(bad, limits) if not c["ok"]]
     assert failed == [
         "after close: open spill files",
-        "closed while spilling, after close: live command groups",
-        "bash 64-byte lines x 2000: retained window bytes after every chunk",
-        "bash 16-byte lines x 3000: spill file holds the complete output",
+        "closed while spilling, after close: groups alive",
+        "bash 64-byte lines x 800: succeeded",
+        "bash 64-byte lines x 801: retained window bytes after every chunk",
+        "bash 16-byte lines x 2001: spill file holds the complete output",
+        "nested picture 64-byte lines x 100: text whole exactly when within the window",
         "nested picture 64-byte lines x 960: images kept",
     ]
 

@@ -9,11 +9,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
 ### Tests
 
 - DE45g4 adds the DE45g `output-spill` cells on Memory and SQLite (gap
-  DE45g-G1, closed): the durable `bash` tool streams 1 and 2 MiB past the
-  spill thresholds and once below them, and nested calls return text
+  DE45g-G1, closed): the durable `bash` tool streams below, exactly at,
+  one line past and 1 and 2 MiB past the spill thresholds, and nested
+  calls return text
   around two images; the retained window and the stored result stay within
   51,200 bytes and 2,000 lines after every chunk, a call spills exactly
-  past a threshold into one file with the complete output, both images
+  past a threshold into one file holding the complete output byte for
+  byte, both images
   stay, and finishing, closing and closing while a call spills leave no
   spill file open and no command running. No cap needed a fix. DE45g-F4 is
   closed as an accepted limit: the per-partial service envelope (about 4

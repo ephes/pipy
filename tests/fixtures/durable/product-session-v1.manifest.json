@@ -3,10 +3,10 @@
   "phase": "product-session-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "inspection": "fd8197aa6c3203d833be1e677b0725882e9903b6bb23ffdbdd45d33f00bcd71c"
+    "inspection": "cc1fc248e8203753a78f963a9236cbd90d0f22fb982ec247fcd0f7e83b811e54"
   },
   "closure": {
-    "CHANGELOG.md": "df14e56a9c4fe36bbdd3b3ba413d6d4ae438ce18ba958bc8e2f88b2d9e7b257a",
+    "CHANGELOG.md": "4cbb09a62b65d63df3b0ed7a008e15010eda1c1228c6b8539e8206560a3474b4",
     "docs/architecture.md": "d2acd9f23e461357ec21d185ccf199703b348cdc14afc8174c3bedc642299cd1",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -15,7 +15,7 @@
     "docs/durable-generation.md": "015d2e473da0363c26f0ebcb8aef3ff56cead72639b78fb2360ddc4f47b5e50c",
     "docs/durable-inspection.md": "8326e239f64c7708ca323c7314b789f820a48ce9b8d91d6d72b894c1f868bd77",
     "docs/durable-product-session.md": "8e12c064c51510a95d6400c7eaf5a6ae536fb2c484a06b92b9081265105498ef",
-    "docs/durable-reference.md": "03cda278e5d65409a0321e14c639dc472726c98661f46d54372199885a024787",
+    "docs/durable-reference.md": "ff28e427b72eafe567335b4494054282ad3b63409374871f541c6d9425cf799b",
     "docs/durable-restart-parking.md": "7a18102f2f39b9c5f74c4a66f4d76f59b4e03441525672c01efe5dc051f3a511",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",

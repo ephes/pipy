@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import collections
+import contextlib
 import hashlib
 import json
 import os
@@ -119,10 +120,16 @@ SPILL_IMAGE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQD
 # or the 2,000-line threshold first (16-byte lines) at 1 and 2 MiB.
 SPILL_CALLS = (
     (64, 100),
+    # Exactly at each threshold (kept, no spill) and one line past it.
+    (64, 800),
+    (64, 801),
+    (16, 2_000),
+    (16, 2_001),
     *((width, (mib << 20) // width) for width in OUTPUT_LINE_BYTES for mib in (1, 2)),
 )
-# A spilling command that then waits: the Session closes while it runs.
-SPILL_INTERRUPTED = f"yes {'x' * 63} | head -n 16384; sleep 60"
+# A spilling command that then runs until it is signalled: the Session
+# closes while it runs.
+SPILL_INTERRUPTED = f"yes {'x' * 63} | head -n 16384; while :; do sleep 1; done"
 # The nested image calls: (line bytes, lines) of text around two images. A
 # tool's own result text holds at most 65,536 characters
 # (``ToolExecutionResult``), so the cut cases stay below it: 60 KiB of
@@ -2504,6 +2511,17 @@ def _spill_command(width: int, lines: int) -> str:
     return f"yes {'x' * (width - 1)} | head -n {lines}"
 
 
+def _spill_output(width: int, lines: int) -> str:
+    """What ``_spill_command(width, lines)`` prints."""
+    return ("x" * (width - 1) + "\n") * lines
+
+
+def _nested_text(width: int, lines: int) -> str:
+    """The text of a nested picture result: two halves around the images."""
+    half = _spill_output(width, lines // 2)
+    return half + "\n" + half
+
+
 def _retained_text(text: str) -> str:
     """A result's text without the Harness's notices after it."""
     cut = text.rfind("<harness>\n")
@@ -2511,7 +2529,10 @@ def _retained_text(text: str) -> str:
 
 
 def _measure(text: str) -> dict[str, int]:
-    return {"bytes": len(text.encode()), "lines": text.count("\n") + 1}
+    """Bytes and lines as the windows count them: a last line without a
+    newline counts, an empty one after the last newline does not."""
+    ends = text == "" or text.endswith("\n")
+    return {"bytes": len(text.encode()), "lines": text.count("\n") + (0 if ends else 1)}
 
 
 class _SpillAudit:
@@ -2527,6 +2548,7 @@ class _SpillAudit:
         self.max_prefix = 0
         self.opened = 0
         self.closed = 0
+        self.paths: list[str] = []
         self.alive: Any = weakref.WeakSet()
         self._restore = [
             (local_shell._Spill, "feed", local_shell._Spill.feed),
@@ -2545,6 +2567,7 @@ class _SpillAudit:
         def counted_open(file: Any, path: str) -> None:
             opened(file, path)
             audit.opened += 1
+            audit.paths.append(path)
 
         def counted_close(file: Any) -> None:
             closed(file)
@@ -2653,7 +2676,7 @@ class _SpillRig:
 
             def invoke(self, request: Any, context: Any) -> Any:
                 width, lines = request.arguments["width"], request.arguments["lines"]
-                half = ("x" * (width - 1) + "\n") * (lines // 2)
+                half = _spill_output(width, lines // 2)
                 blocks = (
                     TextContent(half),
                     ImageContent(SPILL_IMAGE, "image/png"),
@@ -2692,6 +2715,12 @@ class _SpillRig:
                             "lines": lines,
                             "is_error": got.is_error,
                             "content": _measure(_retained_text(got.content)),
+                            "content_whole": _retained_text(got.content)
+                            == _nested_text(width, lines),
+                            "content_is_tail": bool(_retained_text(got.content))
+                            and _nested_text(width, lines)
+                            .rstrip("\n")
+                            .endswith(_retained_text(got.content).rstrip("\n")),
                             "script_text": _measure(got.script_text or ""),
                             "text_blocks": _measure("\n".join(texts)),
                             "images": sum(
@@ -2758,6 +2787,12 @@ class _SpillRig:
             }
         finally:
             self.audit.restore()
+            # Spill files stay after a call, as in Pi; the sample removes its
+            # own from the system temporary directory.
+            for path in self.audit.paths:
+                with contextlib.suppress(OSError):
+                    os.unlink(path)
+                    os.rmdir(os.path.dirname(path))
             self.generation_module.reconstruct_provider = self._reconstruct
             for key, previous in self._environ.items():
                 if previous is None:
@@ -2845,20 +2880,39 @@ def _closed_while_spilling(backend: str, root: Path) -> dict[str, Any]:
     """A Session close while a ``bash`` call that already spilled still runs:
     the close kills its command and releases its spill."""
     rig = _SpillRig(backend, root)
+    groups: list[int] = []
     try:
         rig.provider = _spill_provider([SPILL_INTERRUPTED], images=False)
         _spill_admit(rig)
         deadline = time.monotonic() + WAIT_S
         while rig.audit.opened < 1 and time.monotonic() < deadline:
             time.sleep(0.02)
+        groups = [pgid for env in rig.envs for pgid in env._groups._live]
         running = {
             "spill_files_opened": rig.audit.opened,
             "open_spill_files": rig.audit.opened - rig.audit.closed,
-            "command_groups": sum(len(env._groups._live) for env in rig.envs),
+            "command_groups": len(groups),
         }
     finally:
         closed = rig.close()
-    return {"before_close": running, "after_close": closed}
+    alive = [pgid for pgid in groups if _group_alive(pgid)]
+    for pgid in alive:  # only the group this sample started
+        with contextlib.suppress(OSError):
+            os.killpg(pgid, signal.SIGKILL)
+    return {
+        "before_close": running,
+        "after_close": {**closed, "groups_alive": len(alive)},
+    }
+
+
+def _group_alive(pgid: int) -> bool:
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 def output_spill(backend: str, root: Path) -> dict[str, Any]:
@@ -2895,9 +2949,13 @@ def output_spill(backend: str, root: Path) -> dict[str, Any]:
             seen = rig.calls.get(_spill_command(width, lines), {})
             message = results.get(f"call-{index}")
             path = seen.get("spill_path")
-            spill_bytes = None
+            output = _spill_output(width, lines)
+            spill_bytes = spill_matches = None
             if path is not None and os.path.exists(path):
                 spill_bytes = os.path.getsize(path)
+                with open(path, "rb") as spilled:
+                    spill_matches = spilled.read() == output.encode()
+            kept = None if message is None else _retained_text(message.content.value)
             shell.append(
                 {
                     "line_bytes": width,
@@ -2907,11 +2965,14 @@ def output_spill(backend: str, root: Path) -> dict[str, Any]:
                     "is_error": None if message is None else message.is_error,
                     "max_window_bytes": seen.get("max_bytes"),
                     "max_window_lines": seen.get("max_lines"),
-                    "stored": None
-                    if message is None
-                    else _measure(_retained_text(message.content.value)),
+                    "stored": None if kept is None else _measure(kept),
+                    "stored_whole": kept in (output, output[:-1]),
+                    "stored_is_tail": kept is not None
+                    and kept != ""
+                    and output.rstrip("\n").endswith(kept.rstrip("\n")),
                     "spilled": path is not None,
                     "spill_bytes": spill_bytes,
+                    "spill_matches": spill_matches,
                     "open_spill_files_on_return": seen.get("open_spill_files"),
                 }
             )
@@ -2985,6 +3046,13 @@ def evaluate_spill(m: dict[str, Any], limits: dict[str, Any]) -> list[dict[str, 
             "==",
             1,
         ),
+        _check(
+            "closed while spilling: its command ran when the Session closed",
+            "count",
+            interrupted["before_close"]["command_groups"],
+            "==",
+            1,
+        ),
         *(
             _check(
                 f"closed while spilling, after close: {key.replace('_', ' ')}",
@@ -3005,6 +3073,23 @@ def evaluate_spill(m: dict[str, Any], limits: dict[str, Any]) -> list[dict[str, 
         stored = call["stored"] or {"bytes": cap + 1, "lines": lines + 1}
         checks += [
             _check(f"{name}: ran", "count", int(call["ran"]), "==", 1),
+            _check(
+                f"{name}: succeeded", "count", int(call["is_error"] is False), "==", 1
+            ),
+            _check(
+                f"{name}: stored result is the output's end",
+                "count",
+                int(call["stored_is_tail"]),
+                "==",
+                1,
+            ),
+            _check(
+                f"{name}: stored result whole exactly when below the thresholds",
+                "count",
+                int(call["stored_whole"] != over),
+                "==",
+                1,
+            ),
             _check(
                 f"{name}: retained window bytes after every chunk",
                 "count",
@@ -3033,7 +3118,10 @@ def evaluate_spill(m: dict[str, Any], limits: dict[str, Any]) -> list[dict[str, 
             _check(
                 f"{name}: spill file holds the complete output",
                 "count",
-                int(call["spill_bytes"] == (call["raw_bytes"] if over else None)),
+                int(
+                    call["spill_bytes"] == (call["raw_bytes"] if over else None)
+                    and call["spill_matches"] == (True if over else None)
+                ),
                 "==",
                 1,
             ),
@@ -3059,6 +3147,27 @@ def evaluate_spill(m: dict[str, Any], limits: dict[str, Any]) -> list[dict[str, 
     )
     for nested in m["nested"]:
         name = f"nested picture {nested['width']}-byte lines x {nested['lines']}"
+        full = _measure(_nested_text(nested["width"], nested["lines"]))
+        fits = full["bytes"] <= cap and full["lines"] <= lines
+        checks += [
+            _check(
+                f"{name}: succeeded", "count", int(nested["is_error"] is False), "==", 1
+            ),
+            _check(
+                f"{name}: text is the result's end",
+                "count",
+                int(nested["content_is_tail"]),
+                "==",
+                1,
+            ),
+            _check(
+                f"{name}: text whole exactly when within the window",
+                "count",
+                int(nested["content_whole"] == fits),
+                "==",
+                1,
+            ),
+        ]
         checks.append(
             _check(
                 f"{name}: images kept",
@@ -3639,8 +3748,8 @@ FINDINGS: dict[str, dict[str, Any]] = {
         ),
         "closed": (
             "DE45g4: the output-spill cells drive the durable bash tool on a "
-            "local environment (1 and 2 MiB past the byte and the line "
-            "threshold, and one call below both) and nested calls whose "
+            "local environment (below both thresholds, exactly at and one "
+            "line past each, and 1 and 2 MiB past each) and nested calls whose "
             "results carry text around two images, on Memory and SQLite; "
             "every cap holds and a finished call, a Session close and a close "
             "while a call spills leave no spill file open, no spill alive and "

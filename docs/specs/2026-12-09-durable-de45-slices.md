@@ -1951,31 +1951,38 @@ Decisions:
    digest and samples; `output-spill/memory` and `output-spill/sqlite`
    are new count cells of the progress/output row (the workload digest
    changes for them). One model turn on a fresh store calls the durable
-   `bash` tool (DE33e) on a `LocalExecutionEnv` five times, 100 lines of
-   64 bytes (below both thresholds) and 1 and 2 MiB of 64-byte lines
-   (past the 51,200-byte threshold first) and of 16-byte lines (past the
-   2,000-line threshold first), and a tool whose nested calls (DE24b)
+   `bash` tool (DE33e) on a `LocalExecutionEnv` nine times: 100 lines of
+   64 bytes (below both thresholds); 800 lines of 64 bytes and 2,000 of 16
+   bytes (exactly at the byte and the line threshold) and one line more
+   each; and 1 and 2 MiB of 64-byte lines (past the 51,200-byte threshold
+   first) and of 16-byte lines (past the 2,000-line threshold first). And
+   a tool whose nested calls (DE24b)
    return text around two images: 100 and 960 lines of 64 bytes and 4,000
    lines of 16 bytes. A tool's own result text holds at most 65,536
    characters (`ToolExecutionResult`), so the nested sizes stay below it
    and still pass the byte or the line window.
 2. **What a shell call checks.** The call's retained output
    (`context.retained_output()`) after every streamed chunk and its stored
-   result against 51,200 bytes and 2,000 lines; that it spills exactly
-   when its output passes a threshold; that the spill file holds the
-   complete raw output (its size is the command's byte count); the spill's
+   result against 51,200 bytes and 2,000 lines (lines as the windows count
+   them: newline-terminated, plus a last unterminated one); that it
+   succeeds; that the stored result is the end of the output and whole
+   exactly when the output is below both thresholds; that it spills
+   exactly when its output passes a threshold; that the spill file holds
+   the complete raw output (byte for byte); the spill's
    in-memory prefix (at most the byte threshold); one spill file per
    spilling call; and no spill file open when the call returns.
 3. **What a nested image call checks.** The caller's text (without the
    Harness notices), the script text and the text blocks against the
-   window, and that both image blocks stay (Pi passes images through; no
-   image cap exists to check).
+   window, that it succeeds and its text is the end of the result's text,
+   whole exactly when within the window, and that both image blocks stay
+   (Pi passes images through; no image cap exists to check).
 4. **Release.** After the Session closes: no spill file open, no spill
    object alive (after a collection), no command group running and no held
    document. A second phase closes the Session while a `bash` call has
-   spilled and still runs (`sleep 60` after the output): the close kills
-   its group and closes its spill. Spill files stay on disk, as in Pi (the
-   caller owns them; the result names the path).
+   spilled and still runs (a loop that ends only when signalled): the
+   close kills its group (the recorded process group is gone afterwards)
+   and closes its spill. Spill files stay on disk, as in Pi (the caller
+   owns them; the result names the path); the sample removes its own.
 5. **F4 closed as an accepted limit.** A constant per-partial cost needs
    document values that share unchanged structure across the Session's
    draft, the storage's apply and its materialized document
@@ -2001,14 +2008,15 @@ Per partial that is about 308 fixed visits plus 4 per 4,096-character
 block of the answer so far (four whole-value materializations), while the
 stored bytes and the value constructions stay linear.
 
-Results on studio: every check of both `output-spill` cells passes (74
+Results on studio: every check of both `output-spill` cells passes (144
 each): retained windows 51,199 bytes and 800 lines (64-byte lines) and
 31,999 bytes and 2,000 lines (16-byte lines) after every chunk and in the
-stored result, 6,400 bytes kept whole below the thresholds; four spill
-files of 1,048,576 and 2,097,152 bytes, each the complete output; the
-largest in-memory prefix 49,152 bytes; nested results of 51,200 bytes /
-801 lines and 31,999 bytes / 2,000 lines with both images; nothing open,
-alive, running or held after either close.
+stored result once past a threshold; 6,400, 51,200 and 32,000 bytes kept
+whole below or exactly at the thresholds, with no spill; six spill files
+of 51,264 to 2,097,152 bytes, each byte for byte the complete output; the
+largest in-memory prefix 49,152 bytes; nested results of 6,401 bytes
+(whole), 51,200 bytes / 800 lines and 31,999 bytes / 2,000 lines with
+both images; nothing open, alive, running or held after either close.
 
 The output and progress cells re-run on the same `src` (load recorded per
 sample in `tests/fixtures/durable/budget-acceptance-v1.samples.jsonl`):
@@ -2016,8 +2024,8 @@ sample in `tests/fixtures/durable/budget-acceptance-v1.samples.jsonl`):
 | Cell | Load (1-minute, before/after) | Status | Key numbers |
 | --- | --- | --- | --- |
 | `output-caps/none` | 15.97 / 15.82 | passed | unchanged windows |
-| `output-spill/memory` | 15.82 / 15.82 | passed | 74 checks |
-| `output-spill/sqlite` | 15.82 / 16.87 | passed | 74 checks |
+| `output-spill/memory` | 143.28 / 132.37 | passed | 144 checks |
+| `output-spill/sqlite` | 132.37 / 125.21 | passed | 144 checks |
 | `progress-linearity/memory` | 16.87 / 30.18 | `retry-quiet` (generation CPU ratio only) | generation 1,000 / 2,000 chunks 2.98–5.48 s / 8.47–10.05 s, ratio 2.82, bytes 2.00; tool ratio 2.01, bytes 2.02 |
 | `progress-linearity/sqlite` | 30.18 / 16.98 | `retry-quiet` (generation CPU ratio only) | generation 3.93–4.27 s / 10.21–10.38 s, ratio 2.54, bytes 2.00; tool ratio 2.01, bytes 2.02 |
 

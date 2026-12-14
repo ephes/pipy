@@ -146,8 +146,9 @@ answer, 1,302 over 2 MiB). On studio (macOS, M4 Max, 1-minute load 17
 to 30, DE45g4), one partial per 1 KiB chunk costs 3.0 to 5.5 s of
 producer CPU for a 1 MiB answer and 8.5 to 10.1 s for 2 MiB on Memory
 (median ratio 2.82), 3.9 to 4.3 s and 10.2 to 10.4 s on SQLite (2.54),
-so about 3 to 5 ms per partial at the end of a 2 MiB answer; the tool
-output path stays at 2.01. Partials commit at most every
+that is 4.2 to 5.2 ms per partial averaged over a 2 MiB answer (later
+partials cost more than earlier ones); the tool output path stays at
+2.01. Partials commit at most every
 `partial_interval_ms` (100 ms by default), so their number follows the
 stream's duration, not its length: a 2 MiB answer streamed over one minute
 makes at most 600 partials. A constant cost needs document values that

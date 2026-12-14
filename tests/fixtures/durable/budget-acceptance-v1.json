@@ -61,7 +61,7 @@
     "output-spill/memory",
     "output-spill/sqlite"
    ],
-   "closed": "DE45g4: the output-spill cells drive the durable bash tool on a local environment (1 and 2 MiB past the byte and the line threshold, and one call below both) and nested calls whose results carry text around two images, on Memory and SQLite; every cap holds and a finished call, a Session close and a close while a call spills leave no spill file open, no spill alive and no command group running. No source change was needed.",
+   "closed": "DE45g4: the output-spill cells drive the durable bash tool on a local environment (below both thresholds, exactly at and one line past each, and 1 and 2 MiB past each) and nested calls whose results carry text around two images, on Memory and SQLite; every cap holds and a finished call, a Session close and a close while a call spills leave no spill file open, no spill alive and no command group running. No source change was needed.",
    "detail": "The output cell runs Pi's windows and the executor window only; shell spill files and nested image outputs need a spill and an image tool in the driver (P43).",
    "statuses": {
     "output-spill/memory": "passed",
@@ -8023,7 +8023,7 @@
        "name": "spill prefix held in memory",
        "ok": true,
        "op": "<=",
-       "value": 16384
+       "value": 51200
       },
       {
        "kind": "count",
@@ -8075,6 +8075,22 @@
       },
       {
        "kind": "count",
+       "limit": 1,
+       "name": "closed while spilling: its command ran when the Session closed",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "closed while spilling, after close: groups alive",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
        "limit": 0,
        "name": "closed while spilling, after close: held documents",
        "ok": true,
@@ -8115,6 +8131,30 @@
       },
       {
        "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 100: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 100: stored result is the output's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 100: stored result whole exactly when below the thresholds",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
        "limit": 51200,
        "name": "bash 64-byte lines x 100: retained window bytes after every chunk",
        "ok": true,
@@ -8127,7 +8167,7 @@
        "name": "bash 64-byte lines x 100: retained window lines after every chunk",
        "ok": true,
        "op": "<=",
-       "value": 101
+       "value": 100
       },
       {
        "kind": "count",
@@ -8143,7 +8183,7 @@
        "name": "bash 64-byte lines x 100: stored result lines",
        "ok": true,
        "op": "<=",
-       "value": 101
+       "value": 100
       },
       {
        "kind": "count",
@@ -8172,7 +8212,383 @@
       {
        "kind": "count",
        "limit": 1,
+       "name": "bash 64-byte lines x 800: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 800: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 800: stored result is the output's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 800: stored result whole exactly when below the thresholds",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 64-byte lines x 800: retained window bytes after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 51200
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 64-byte lines x 800: retained window lines after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 64-byte lines x 800: stored result bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 51200
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 64-byte lines x 800: stored result lines",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 800: spills exactly when past a threshold",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 800: spill file holds the complete output",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "bash 64-byte lines x 800: spill files open when the call returned",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 801: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 801: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 801: stored result is the output's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 801: stored result whole exactly when below the thresholds",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 64-byte lines x 801: retained window bytes after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 51199
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 64-byte lines x 801: retained window lines after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 64-byte lines x 801: stored result bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 51199
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 64-byte lines x 801: stored result lines",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 801: spills exactly when past a threshold",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 801: spill file holds the complete output",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "bash 64-byte lines x 801: spill files open when the call returned",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2000: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2000: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2000: stored result is the output's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2000: stored result whole exactly when below the thresholds",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 16-byte lines x 2000: retained window bytes after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 32000
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 16-byte lines x 2000: retained window lines after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 16-byte lines x 2000: stored result bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 32000
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 16-byte lines x 2000: stored result lines",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2000: spills exactly when past a threshold",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2000: spill file holds the complete output",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "bash 16-byte lines x 2000: spill files open when the call returned",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2001: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2001: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2001: stored result is the output's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2001: stored result whole exactly when below the thresholds",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 16-byte lines x 2001: retained window bytes after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 31999
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 16-byte lines x 2001: retained window lines after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 16-byte lines x 2001: stored result bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 31999
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 16-byte lines x 2001: stored result lines",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2001: spills exactly when past a threshold",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2001: spill file holds the complete output",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "bash 16-byte lines x 2001: spill files open when the call returned",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 1,
        "name": "bash 64-byte lines x 16384: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 16384: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 16384: stored result is the output's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 16384: stored result whole exactly when below the thresholds",
        "ok": true,
        "op": "==",
        "value": 1
@@ -8243,6 +8659,30 @@
       },
       {
        "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 32768: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 32768: stored result is the output's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 32768: stored result whole exactly when below the thresholds",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
        "limit": 51200,
        "name": "bash 64-byte lines x 32768: retained window bytes after every chunk",
        "ok": true,
@@ -8301,6 +8741,30 @@
        "kind": "count",
        "limit": 1,
        "name": "bash 16-byte lines x 65536: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 65536: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 65536: stored result is the output's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 65536: stored result whole exactly when below the thresholds",
        "ok": true,
        "op": "==",
        "value": 1
@@ -8371,6 +8835,30 @@
       },
       {
        "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 131072: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 131072: stored result is the output's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 131072: stored result whole exactly when below the thresholds",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
        "limit": 51200,
        "name": "bash 16-byte lines x 131072: retained window bytes after every chunk",
        "ok": true,
@@ -8435,6 +8923,30 @@
       },
       {
        "kind": "count",
+       "limit": 1,
+       "name": "nested picture 64-byte lines x 100: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "nested picture 64-byte lines x 100: text is the result's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "nested picture 64-byte lines x 100: text whole exactly when within the window",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
        "limit": 2,
        "name": "nested picture 64-byte lines x 100: images kept",
        "ok": true,
@@ -8455,7 +8967,7 @@
        "name": "nested picture 64-byte lines x 100: content lines",
        "ok": true,
        "op": "<=",
-       "value": 102
+       "value": 101
       },
       {
        "kind": "count",
@@ -8471,7 +8983,7 @@
        "name": "nested picture 64-byte lines x 100: script_text lines",
        "ok": true,
        "op": "<=",
-       "value": 102
+       "value": 101
       },
       {
        "kind": "count",
@@ -8487,7 +8999,31 @@
        "name": "nested picture 64-byte lines x 100: text_blocks lines",
        "ok": true,
        "op": "<=",
-       "value": 102
+       "value": 101
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "nested picture 64-byte lines x 960: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "nested picture 64-byte lines x 960: text is the result's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "nested picture 64-byte lines x 960: text whole exactly when within the window",
+       "ok": true,
+       "op": "==",
+       "value": 1
       },
       {
        "kind": "count",
@@ -8547,6 +9083,30 @@
       },
       {
        "kind": "count",
+       "limit": 1,
+       "name": "nested picture 16-byte lines x 4000: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "nested picture 16-byte lines x 4000: text is the result's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "nested picture 16-byte lines x 4000: text whole exactly when within the window",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
        "limit": 2,
        "name": "nested picture 16-byte lines x 4000: images kept",
        "ok": true,
@@ -8602,10 +9162,10 @@
        "value": 2000
       }
      ],
-     "cpu_s": 2.759323,
+     "cpu_s": 3.96767,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
-      "slot": "slot-2.lock"
+      "slot": "slot-0.lock"
      },
      "host": "studio",
      "id": "output-spill/memory",
@@ -8623,8 +9183,8 @@
       "window_lines": 2000
      },
      "load_1m": [
-      15.82,
-      15.82
+      143.28,
+      132.37
      ],
      "loaded": true,
      "machine": {
@@ -8639,7 +9199,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 104235008,
+     "peak_rss_bytes": 112001024,
      "raw": {
       "after_close": {
        "held_documents": 0,
@@ -8649,6 +9209,7 @@
       },
       "closed_while_spilling": {
        "after_close": {
+        "groups_alive": 0,
         "held_documents": 0,
         "live_command_groups": 0,
         "live_spills": 0,
@@ -8660,23 +9221,25 @@
         "spill_files_opened": 1
        }
       },
-      "max_spill_prefix_bytes": 16384,
+      "max_spill_prefix_bytes": 51200,
       "nested": [
        {
         "content": {
          "bytes": 6401,
-         "lines": 102
+         "lines": 101
         },
+        "content_is_tail": true,
+        "content_whole": true,
         "images": 2,
         "is_error": false,
         "lines": 100,
         "script_text": {
          "bytes": 6401,
-         "lines": 102
+         "lines": 101
         },
         "text_blocks": {
          "bytes": 6401,
-         "lines": 102
+         "lines": 101
         },
         "width": 64
        },
@@ -8685,6 +9248,8 @@
          "bytes": 51200,
          "lines": 801
         },
+        "content_is_tail": true,
+        "content_whole": false,
         "images": 2,
         "is_error": false,
         "lines": 960,
@@ -8703,6 +9268,8 @@
          "bytes": 31999,
          "lines": 2000
         },
+        "content_is_tail": true,
+        "content_whole": false,
         "images": 2,
         "is_error": false,
         "lines": 4000,
@@ -8719,7 +9286,7 @@
       ],
       "outcome": {
        "result": {
-        "entryId": 52
+        "entryId": 68
        },
        "status": "completed"
       },
@@ -8729,16 +9296,95 @@
         "line_bytes": 64,
         "lines": 100,
         "max_window_bytes": 6400,
-        "max_window_lines": 101,
+        "max_window_lines": 100,
         "open_spill_files_on_return": 0,
         "ran": true,
         "raw_bytes": 6400,
         "spill_bytes": null,
+        "spill_matches": null,
         "spilled": false,
         "stored": {
          "bytes": 6400,
-         "lines": 101
-        }
+         "lines": 100
+        },
+        "stored_is_tail": true,
+        "stored_whole": true
+       },
+       {
+        "is_error": false,
+        "line_bytes": 64,
+        "lines": 800,
+        "max_window_bytes": 51200,
+        "max_window_lines": 800,
+        "open_spill_files_on_return": 0,
+        "ran": true,
+        "raw_bytes": 51200,
+        "spill_bytes": null,
+        "spill_matches": null,
+        "spilled": false,
+        "stored": {
+         "bytes": 51200,
+         "lines": 800
+        },
+        "stored_is_tail": true,
+        "stored_whole": true
+       },
+       {
+        "is_error": false,
+        "line_bytes": 64,
+        "lines": 801,
+        "max_window_bytes": 51199,
+        "max_window_lines": 800,
+        "open_spill_files_on_return": 0,
+        "ran": true,
+        "raw_bytes": 51264,
+        "spill_bytes": 51264,
+        "spill_matches": true,
+        "spilled": true,
+        "stored": {
+         "bytes": 51199,
+         "lines": 800
+        },
+        "stored_is_tail": true,
+        "stored_whole": false
+       },
+       {
+        "is_error": false,
+        "line_bytes": 16,
+        "lines": 2000,
+        "max_window_bytes": 32000,
+        "max_window_lines": 2000,
+        "open_spill_files_on_return": 0,
+        "ran": true,
+        "raw_bytes": 32000,
+        "spill_bytes": null,
+        "spill_matches": null,
+        "spilled": false,
+        "stored": {
+         "bytes": 32000,
+         "lines": 2000
+        },
+        "stored_is_tail": true,
+        "stored_whole": true
+       },
+       {
+        "is_error": false,
+        "line_bytes": 16,
+        "lines": 2001,
+        "max_window_bytes": 31999,
+        "max_window_lines": 2000,
+        "open_spill_files_on_return": 0,
+        "ran": true,
+        "raw_bytes": 32016,
+        "spill_bytes": 32016,
+        "spill_matches": true,
+        "spilled": true,
+        "stored": {
+         "bytes": 31999,
+         "lines": 2000
+        },
+        "stored_is_tail": true,
+        "stored_whole": false
        },
        {
         "is_error": false,
@@ -8750,11 +9396,14 @@
         "ran": true,
         "raw_bytes": 1048576,
         "spill_bytes": 1048576,
+        "spill_matches": true,
         "spilled": true,
         "stored": {
          "bytes": 51199,
          "lines": 800
-        }
+        },
+        "stored_is_tail": true,
+        "stored_whole": false
        },
        {
         "is_error": false,
@@ -8766,11 +9415,14 @@
         "ran": true,
         "raw_bytes": 2097152,
         "spill_bytes": 2097152,
+        "spill_matches": true,
         "spilled": true,
         "stored": {
          "bytes": 51199,
          "lines": 800
-        }
+        },
+        "stored_is_tail": true,
+        "stored_whole": false
        },
        {
         "is_error": false,
@@ -8782,11 +9434,14 @@
         "ran": true,
         "raw_bytes": 1048576,
         "spill_bytes": 1048576,
+        "spill_matches": true,
         "spilled": true,
         "stored": {
          "bytes": 31999,
          "lines": 2000
-        }
+        },
+        "stored_is_tail": true,
+        "stored_whole": false
        },
        {
         "is_error": false,
@@ -8798,14 +9453,17 @@
         "ran": true,
         "raw_bytes": 2097152,
         "spill_bytes": 2097152,
+        "spill_matches": true,
         "spilled": true,
         "stored": {
          "bytes": 31999,
          "lines": 2000
-        }
+        },
+        "stored_is_tail": true,
+        "stored_whole": false
        }
       ],
-      "spill_files_opened": 4
+      "spill_files_opened": 6
      },
      "sample_index": 0,
      "samples": 1,
@@ -8832,6 +9490,22 @@
        ],
        [
         64,
+        800
+       ],
+       [
+        64,
+        801
+       ],
+       [
+        16,
+        2000
+       ],
+       [
+        16,
+        2001
+       ],
+       [
+        64,
         16384
        ],
        [
@@ -8849,9 +9523,9 @@
       ]
      },
      "status": "passed",
-     "wall_s": 2.907601,
+     "wall_s": 4.04491,
      "warm": "warm",
-     "workload_digest": "sha256:d35028b1a73fd41ad61b323e8b9d5d045a6463131153d3bdce67e3e0eab4c187"
+     "workload_digest": "sha256:2f558653324c3b0746209a2c96774468a66ab5b2b54f56face6080d44a821115"
     },
     {
      "backend": "sqlite",
@@ -8874,7 +9548,7 @@
        "name": "spill prefix held in memory",
        "ok": true,
        "op": "<=",
-       "value": 49152
+       "value": 51200
       },
       {
        "kind": "count",
@@ -8926,6 +9600,22 @@
       },
       {
        "kind": "count",
+       "limit": 1,
+       "name": "closed while spilling: its command ran when the Session closed",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "closed while spilling, after close: groups alive",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
        "limit": 0,
        "name": "closed while spilling, after close: held documents",
        "ok": true,
@@ -8966,6 +9656,30 @@
       },
       {
        "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 100: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 100: stored result is the output's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 100: stored result whole exactly when below the thresholds",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
        "limit": 51200,
        "name": "bash 64-byte lines x 100: retained window bytes after every chunk",
        "ok": true,
@@ -8978,7 +9692,7 @@
        "name": "bash 64-byte lines x 100: retained window lines after every chunk",
        "ok": true,
        "op": "<=",
-       "value": 101
+       "value": 100
       },
       {
        "kind": "count",
@@ -8994,7 +9708,7 @@
        "name": "bash 64-byte lines x 100: stored result lines",
        "ok": true,
        "op": "<=",
-       "value": 101
+       "value": 100
       },
       {
        "kind": "count",
@@ -9023,7 +9737,383 @@
       {
        "kind": "count",
        "limit": 1,
+       "name": "bash 64-byte lines x 800: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 800: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 800: stored result is the output's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 800: stored result whole exactly when below the thresholds",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 64-byte lines x 800: retained window bytes after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 51200
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 64-byte lines x 800: retained window lines after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 64-byte lines x 800: stored result bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 51200
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 64-byte lines x 800: stored result lines",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 800: spills exactly when past a threshold",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 800: spill file holds the complete output",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "bash 64-byte lines x 800: spill files open when the call returned",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 801: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 801: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 801: stored result is the output's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 801: stored result whole exactly when below the thresholds",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 64-byte lines x 801: retained window bytes after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 51199
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 64-byte lines x 801: retained window lines after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 64-byte lines x 801: stored result bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 51199
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 64-byte lines x 801: stored result lines",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 801: spills exactly when past a threshold",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 801: spill file holds the complete output",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "bash 64-byte lines x 801: spill files open when the call returned",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2000: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2000: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2000: stored result is the output's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2000: stored result whole exactly when below the thresholds",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 16-byte lines x 2000: retained window bytes after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 32000
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 16-byte lines x 2000: retained window lines after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 16-byte lines x 2000: stored result bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 32000
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 16-byte lines x 2000: stored result lines",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2000: spills exactly when past a threshold",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2000: spill file holds the complete output",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "bash 16-byte lines x 2000: spill files open when the call returned",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2001: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2001: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2001: stored result is the output's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2001: stored result whole exactly when below the thresholds",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 16-byte lines x 2001: retained window bytes after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 31999
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 16-byte lines x 2001: retained window lines after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 16-byte lines x 2001: stored result bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 31999
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 16-byte lines x 2001: stored result lines",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2001: spills exactly when past a threshold",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 2001: spill file holds the complete output",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "bash 16-byte lines x 2001: spill files open when the call returned",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 1,
        "name": "bash 64-byte lines x 16384: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 16384: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 16384: stored result is the output's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 16384: stored result whole exactly when below the thresholds",
        "ok": true,
        "op": "==",
        "value": 1
@@ -9094,6 +10184,30 @@
       },
       {
        "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 32768: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 32768: stored result is the output's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 32768: stored result whole exactly when below the thresholds",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
        "limit": 51200,
        "name": "bash 64-byte lines x 32768: retained window bytes after every chunk",
        "ok": true,
@@ -9152,6 +10266,30 @@
        "kind": "count",
        "limit": 1,
        "name": "bash 16-byte lines x 65536: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 65536: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 65536: stored result is the output's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 65536: stored result whole exactly when below the thresholds",
        "ok": true,
        "op": "==",
        "value": 1
@@ -9222,6 +10360,30 @@
       },
       {
        "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 131072: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 131072: stored result is the output's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 131072: stored result whole exactly when below the thresholds",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
        "limit": 51200,
        "name": "bash 16-byte lines x 131072: retained window bytes after every chunk",
        "ok": true,
@@ -9286,6 +10448,30 @@
       },
       {
        "kind": "count",
+       "limit": 1,
+       "name": "nested picture 64-byte lines x 100: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "nested picture 64-byte lines x 100: text is the result's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "nested picture 64-byte lines x 100: text whole exactly when within the window",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
        "limit": 2,
        "name": "nested picture 64-byte lines x 100: images kept",
        "ok": true,
@@ -9306,7 +10492,7 @@
        "name": "nested picture 64-byte lines x 100: content lines",
        "ok": true,
        "op": "<=",
-       "value": 102
+       "value": 101
       },
       {
        "kind": "count",
@@ -9322,7 +10508,7 @@
        "name": "nested picture 64-byte lines x 100: script_text lines",
        "ok": true,
        "op": "<=",
-       "value": 102
+       "value": 101
       },
       {
        "kind": "count",
@@ -9338,7 +10524,31 @@
        "name": "nested picture 64-byte lines x 100: text_blocks lines",
        "ok": true,
        "op": "<=",
-       "value": 102
+       "value": 101
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "nested picture 64-byte lines x 960: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "nested picture 64-byte lines x 960: text is the result's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "nested picture 64-byte lines x 960: text whole exactly when within the window",
+       "ok": true,
+       "op": "==",
+       "value": 1
       },
       {
        "kind": "count",
@@ -9398,6 +10608,30 @@
       },
       {
        "kind": "count",
+       "limit": 1,
+       "name": "nested picture 16-byte lines x 4000: succeeded",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "nested picture 16-byte lines x 4000: text is the result's end",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "nested picture 16-byte lines x 4000: text whole exactly when within the window",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
        "limit": 2,
        "name": "nested picture 16-byte lines x 4000: images kept",
        "ok": true,
@@ -9453,10 +10687,10 @@
        "value": 2000
       }
      ],
-     "cpu_s": 3.797982,
+     "cpu_s": 6.028414,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
-      "slot": "slot-2.lock"
+      "slot": "slot-0.lock"
      },
      "host": "studio",
      "id": "output-spill/sqlite",
@@ -9474,8 +10708,8 @@
       "window_lines": 2000
      },
      "load_1m": [
-      15.82,
-      16.87
+      132.37,
+      125.21
      ],
      "loaded": true,
      "machine": {
@@ -9490,7 +10724,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 151846912,
+     "peak_rss_bytes": 252477440,
      "raw": {
       "after_close": {
        "held_documents": 0,
@@ -9500,6 +10734,7 @@
       },
       "closed_while_spilling": {
        "after_close": {
+        "groups_alive": 0,
         "held_documents": 0,
         "live_command_groups": 0,
         "live_spills": 0,
@@ -9511,23 +10746,25 @@
         "spill_files_opened": 1
        }
       },
-      "max_spill_prefix_bytes": 49152,
+      "max_spill_prefix_bytes": 51200,
       "nested": [
        {
         "content": {
          "bytes": 6401,
-         "lines": 102
+         "lines": 101
         },
+        "content_is_tail": true,
+        "content_whole": true,
         "images": 2,
         "is_error": false,
         "lines": 100,
         "script_text": {
          "bytes": 6401,
-         "lines": 102
+         "lines": 101
         },
         "text_blocks": {
          "bytes": 6401,
-         "lines": 102
+         "lines": 101
         },
         "width": 64
        },
@@ -9536,6 +10773,8 @@
          "bytes": 51200,
          "lines": 801
         },
+        "content_is_tail": true,
+        "content_whole": false,
         "images": 2,
         "is_error": false,
         "lines": 960,
@@ -9554,6 +10793,8 @@
          "bytes": 31999,
          "lines": 2000
         },
+        "content_is_tail": true,
+        "content_whole": false,
         "images": 2,
         "is_error": false,
         "lines": 4000,
@@ -9570,7 +10811,7 @@
       ],
       "outcome": {
        "result": {
-        "entryId": 52
+        "entryId": 68
        },
        "status": "completed"
       },
@@ -9580,16 +10821,95 @@
         "line_bytes": 64,
         "lines": 100,
         "max_window_bytes": 6400,
-        "max_window_lines": 101,
+        "max_window_lines": 100,
         "open_spill_files_on_return": 0,
         "ran": true,
         "raw_bytes": 6400,
         "spill_bytes": null,
+        "spill_matches": null,
         "spilled": false,
         "stored": {
          "bytes": 6400,
-         "lines": 101
-        }
+         "lines": 100
+        },
+        "stored_is_tail": true,
+        "stored_whole": true
+       },
+       {
+        "is_error": false,
+        "line_bytes": 64,
+        "lines": 800,
+        "max_window_bytes": 51200,
+        "max_window_lines": 800,
+        "open_spill_files_on_return": 0,
+        "ran": true,
+        "raw_bytes": 51200,
+        "spill_bytes": null,
+        "spill_matches": null,
+        "spilled": false,
+        "stored": {
+         "bytes": 51200,
+         "lines": 800
+        },
+        "stored_is_tail": true,
+        "stored_whole": true
+       },
+       {
+        "is_error": false,
+        "line_bytes": 64,
+        "lines": 801,
+        "max_window_bytes": 51199,
+        "max_window_lines": 800,
+        "open_spill_files_on_return": 0,
+        "ran": true,
+        "raw_bytes": 51264,
+        "spill_bytes": 51264,
+        "spill_matches": true,
+        "spilled": true,
+        "stored": {
+         "bytes": 51199,
+         "lines": 800
+        },
+        "stored_is_tail": true,
+        "stored_whole": false
+       },
+       {
+        "is_error": false,
+        "line_bytes": 16,
+        "lines": 2000,
+        "max_window_bytes": 32000,
+        "max_window_lines": 2000,
+        "open_spill_files_on_return": 0,
+        "ran": true,
+        "raw_bytes": 32000,
+        "spill_bytes": null,
+        "spill_matches": null,
+        "spilled": false,
+        "stored": {
+         "bytes": 32000,
+         "lines": 2000
+        },
+        "stored_is_tail": true,
+        "stored_whole": true
+       },
+       {
+        "is_error": false,
+        "line_bytes": 16,
+        "lines": 2001,
+        "max_window_bytes": 31999,
+        "max_window_lines": 2000,
+        "open_spill_files_on_return": 0,
+        "ran": true,
+        "raw_bytes": 32016,
+        "spill_bytes": 32016,
+        "spill_matches": true,
+        "spilled": true,
+        "stored": {
+         "bytes": 31999,
+         "lines": 2000
+        },
+        "stored_is_tail": true,
+        "stored_whole": false
        },
        {
         "is_error": false,
@@ -9601,11 +10921,14 @@
         "ran": true,
         "raw_bytes": 1048576,
         "spill_bytes": 1048576,
+        "spill_matches": true,
         "spilled": true,
         "stored": {
          "bytes": 51199,
          "lines": 800
-        }
+        },
+        "stored_is_tail": true,
+        "stored_whole": false
        },
        {
         "is_error": false,
@@ -9617,11 +10940,14 @@
         "ran": true,
         "raw_bytes": 2097152,
         "spill_bytes": 2097152,
+        "spill_matches": true,
         "spilled": true,
         "stored": {
          "bytes": 51199,
          "lines": 800
-        }
+        },
+        "stored_is_tail": true,
+        "stored_whole": false
        },
        {
         "is_error": false,
@@ -9633,11 +10959,14 @@
         "ran": true,
         "raw_bytes": 1048576,
         "spill_bytes": 1048576,
+        "spill_matches": true,
         "spilled": true,
         "stored": {
          "bytes": 31999,
          "lines": 2000
-        }
+        },
+        "stored_is_tail": true,
+        "stored_whole": false
        },
        {
         "is_error": false,
@@ -9649,14 +10978,17 @@
         "ran": true,
         "raw_bytes": 2097152,
         "spill_bytes": 2097152,
+        "spill_matches": true,
         "spilled": true,
         "stored": {
          "bytes": 31999,
          "lines": 2000
-        }
+        },
+        "stored_is_tail": true,
+        "stored_whole": false
        }
       ],
-      "spill_files_opened": 4
+      "spill_files_opened": 6
      },
      "sample_index": 0,
      "samples": 1,
@@ -9683,6 +11015,22 @@
        ],
        [
         64,
+        800
+       ],
+       [
+        64,
+        801
+       ],
+       [
+        16,
+        2000
+       ],
+       [
+        16,
+        2001
+       ],
+       [
+        64,
         16384
        ],
        [
@@ -9700,9 +11048,9 @@
       ]
      },
      "status": "passed",
-     "wall_s": 5.269576,
+     "wall_s": 6.68075,
      "warm": "warm",
-     "workload_digest": "sha256:6977eb463c7754c2c7a60a22bc2636588b5cc0b881c600250456591570452d47"
+     "workload_digest": "sha256:e384448a7b41aa724965ee3a4ffaf0626589951860e9c1014cd163b5f915deb6"
     },
     {
      "backend": "none",
@@ -10817,5 +12165,5 @@
   "pending-quiet": 16,
   "retry-quiet": 2
  },
- "workload_digest": "sha256:fc2c991e39f23a1f132ee879ee1a4a84c2108abdc4c3caff6e472bf00073f8e3"
+ "workload_digest": "sha256:78bd25ee974edc2d5bff226e95339665be0013058486649c10c38799740b1259"
 }
