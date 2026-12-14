@@ -14,10 +14,12 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
-from idle_scopes_support import WORK, Rig, reset, storage
+from idle_scopes_support import WAITER, WORK, Rig, reset, storage
+
+from pipy_harness.native.durable.scheduler_graph import RECENT
 
 KINDS = pytest.mark.parametrize("kind", ["memory", "sqlite"])
 CONV = {"kind": "conversation"}
@@ -136,6 +138,7 @@ def test_ended_chains_leave_the_mirror_and_stay_inspectable(
         "edges": 0,
         "owned": 0,
         "chains": 0,
+        "projections": 0,  # no DE15 projection outlives its record
     }
     # The ended records stay readable: inspect and a terminal wait.
     seen: dict[int, Any] = {r.id: r.to_tree()["state"] for r in rig.scheduler.inspect()}
@@ -197,3 +200,166 @@ def test_reopen_rebuilds_the_bounded_mirror(tmp_path: Path, rigs: list[Rig]) -> 
     assert rig.end("live", live)["state"]["outcome"]["status"] == "completed"
     assert len(rig.scheduler._index) == 0
     assert {r.id for r in rig.scheduler.inspect()} >= {ended, live}
+
+
+def connected(rig: Rig) -> set[int]:
+    """Every edge's owner and every task-owned conversation's owner is an
+    edge of the mirror (the DE15 graph misses no owner); the edge IDs."""
+    with rig.scheduler._guard:
+        chains = rig.scheduler._chains
+        edges = dict(chains.edges)
+        owners = [
+            cast(Any, c.to_tree())["owner"]["taskId"] for c in chains.owned.values()
+        ]
+    for id, edge in edges.items():
+        assert edge.owner is None or edge.owner in edges, (id, edge)
+    assert all(owner in edges for owner in owners)
+    return set(edges)
+
+
+def waiter(rig: Rig, cid: int, on: list[int]) -> int:
+    id: int = rig.commit(
+        lambda tx: tx.create_task(
+            WAITER, {"on": on}, ownership=CONV, conversation_id=cid
+        )
+    )
+    return id
+
+
+def ended_tree(rig: Rig) -> dict[str, int]:
+    """P owns T in the root conversation; T owns conversation C. Ended."""
+    root = rig.conversation(0)
+
+    def tree(tx: Any) -> dict[str, int]:
+        p = tx.create_task(WORK, {"name": "p"}, ownership=CONV, conversation_id=root)
+        t = tx.create_task(
+            WORK, {"name": "t"}, ownership=owned(p), conversation_id=root
+        )
+        c = tx.create_conversation(owned(t)).id
+        return {"root": root, "p": p, "t": t, "c": c}
+
+    ids: dict[str, int] = rig.commit(tree)
+    rig.open(("t", ids["t"]), ("p", ids["p"]))
+    rig.wait_task(ids["p"])
+    rig.eventually(lambda: len(rig.scheduler._index) == 0)
+    return ids
+
+
+@KINDS
+def test_a_wait_on_a_connecting_task_keeps_the_edges_below_it(
+    kind: str, tmp_path: Path, rigs: list[Rig]
+) -> None:
+    rig, _ = make(rigs, kind, tmp_path)
+    ids = ended_tree(rig)
+    assert connected(rig) == {ids["p"], ids["t"]}
+    # A wait loads P back alone; when it ends P still connects T (and C).
+    done = rig.wait_task(waiter(rig, rig.conversation(0), [ids["p"]]))
+    assert done["state"]["outcome"]["status"] == "completed"
+    rig.eventually(lambda: len(rig.scheduler._index) == 0)
+    assert connected(rig) == {ids["p"], ids["t"]}
+    d = rig.work("d", ids["c"])
+    assert rig.sizes() == {"live": 1, "busy": 2, "rooted": 1}
+    assert rig.end("d", d)["state"]["outcome"]["status"] == "completed"
+    assert connected(rig) == {ids["p"], ids["t"]}
+
+
+@KINDS
+def test_a_task_moved_below_another_owner_moves_its_chain(
+    kind: str, tmp_path: Path, rigs: list[Rig]
+) -> None:
+    rig, _ = make(rigs, kind, tmp_path)
+    root = rig.conversation(0)
+
+    def tree(tx: Any) -> dict[str, int]:
+        a = tx.create_task(WORK, {"name": "a"}, ownership=CONV, conversation_id=root)
+        b = tx.create_task(WORK, {"name": "b"}, ownership=CONV, conversation_id=root)
+        x = tx.create_task(
+            WORK, {"name": "x"}, ownership=owned(a), conversation_id=root
+        )
+        return {"a": a, "b": b, "x": x}
+
+    ids = rig.commit(tree)
+    rig.eventually(lambda: all(rig.status(id) == "sleeping" for id in ids.values()))
+
+    def move(tx: Any) -> None:
+        tx.set_task({**tx.task(ids["x"]).to_tree(), "owner": ids["b"]})
+
+    rig.commit(move)
+    rig.end("x", ids["x"])
+    rig.end("b", ids["b"])
+    # B ended below no live task, but A's chain is live and X hangs on B.
+    assert {ids["b"], ids["x"]} <= connected(rig)
+    rig.end("a", ids["a"])
+    rig.eventually(lambda: len(rig.scheduler._index) == 0)
+    assert connected(rig) == set()
+
+
+@KINDS
+def test_an_unsafe_wait_target_reads_nothing(
+    kind: str, tmp_path: Path, rigs: list[Rig]
+) -> None:
+    rig, counter = make(rigs, kind, tmp_path)
+    cid = rig.conversation(0)
+    counter.on = True
+    record = rig.wait_task(waiter(rig, cid, [2**53]))
+    counter.on = False
+    assert record["state"]["status"] == "terminal"
+    run_once(rig, cid, "after")  # the Session stays healthy
+
+
+@KINDS
+def test_aborting_an_ended_task_reads_only_its_conversation(
+    kind: str, tmp_path: Path, rigs: list[Rig]
+) -> None:
+    rig, counter = make(rigs, kind, tmp_path)
+    ids = ended_tree(rig)
+    for n in range(30):  # ended work below T, in C
+        run_once(rig, ids["c"], f"c{n}")
+
+    def abort(id: int) -> str:
+        result: str = rig.spawn(rig.scheduler.aabort_leaf(id)).result(10)
+        return result
+
+    def pair(tx: Any) -> dict[str, int]:
+        q = tx.create_task(
+            WORK, {"name": "q"}, ownership=CONV, conversation_id=ids["root"]
+        )
+        y = tx.create_task(
+            WORK, {"name": "y"}, ownership=owned(q), conversation_id=ids["root"]
+        )
+        return {"q": q, "y": y}
+
+    more = rig.commit(pair)
+    rig.open(("y", more["y"]), ("q", more["q"]))
+    rig.wait_task(more["q"])
+    rig.eventually(lambda: len(rig.scheduler._index) == 0)
+    # T and P are connecting edges without a record; Q and Y left the
+    # mirror entirely, so Q is told an owner (Y) from the root conversation.
+    counter.on = True
+    assert abort(ids["t"]) == "terminal"
+    assert abort(ids["p"]) == "terminal"
+    assert abort(more["q"]) == "terminal"
+    counter.on = False
+    # The root conversation's four tasks at most; C's 30 are never paged.
+    assert counter.rows <= 8
+    assert connected(rig) == {ids["p"], ids["t"]}
+
+
+@KINDS
+def test_a_record_loaded_back_keeps_its_place_among_the_recent(
+    kind: str, tmp_path: Path, rigs: list[Rig]
+) -> None:
+    rig, _ = make(rigs, kind, tmp_path)
+    cid = rig.conversation(0)
+    first = rig.work("first", cid)
+    rig.end("first", first)
+    later = [rig.work(f"n{n}", cid) for n in range(RECENT)]
+    for n, id in enumerate(later):
+        rig.end(f"n{n}", id)
+    assert first not in rig.scheduler._chains.recent
+    rig.wait_task(waiter(rig, cid, [first]))  # loads ``first`` back
+    rig.eventually(lambda: len(rig.scheduler._index) == 0)
+    # ``first`` left again but did not end again: the newer records stay.
+    recent = rig.scheduler._chains.recent
+    assert first not in recent
+    assert set(later[1:]) <= set(recent)

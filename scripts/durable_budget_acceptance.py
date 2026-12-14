@@ -317,15 +317,16 @@ REVISED = {
     )
 }
 # DE45g2 (the scheduler repair of F1/F2) records the mirror's sizes and
-# whole-table scans and checks them, so its cells take a new revision.
+# whole-table scans and checks them, so its cells take a new revision; its
+# review added the DE15 projection cache to the U19 and fanout cells.
 REVISED.update(
     {
         "u18-reads/memory": 3,
         "u18-reads/sqlite": 3,
-        "u19-idle/memory": 3,
-        "u19-idle/sqlite": 3,
-        "u19-ended-tasks/memory": 2,
-        **{f"fanout-counts/sqlite/{tasks}": 2 for tasks in FANOUT_TASKS},
+        "u19-idle/memory": 4,
+        "u19-idle/sqlite": 4,
+        "u19-ended-tasks/memory": 3,
+        **{f"fanout-counts/sqlite/{tasks}": 3 for tasks in FANOUT_TASKS},
     }
 )
 CHECK_CELLS = _check_cells()
@@ -1187,6 +1188,7 @@ def _retained(rig: _Rig) -> dict[str, int]:
         # DE45g2: connecting edges of ended chains and the last ended records.
         "mirror_edges": scheduler._chains.sizes(scheduler._index)["edges"],
         "mirror_recent": len(scheduler._chains.recent),
+        "mirror_projections": len(scheduler._chains.projections),
     }
 
 
@@ -1460,6 +1462,13 @@ def evaluate_u19_ended(
             after["mirror_recent"],
             "<=",
             limits["recent_ended_max"],
+        ),
+        _check(
+            "DE15 projections of ended records kept",
+            "count",
+            after["mirror_projections"],
+            "==",
+            0,
         ),
     ]
 
@@ -2565,6 +2574,13 @@ def evaluate_fanout(m: dict[str, Any], limits: dict[str, Any]) -> list[dict[str,
                 f"reopen {index}: mirror records after catch-up (F1)",
                 "count",
                 r["mirror_after_idle"]["records"],
+                "==",
+                0,
+            ),
+            _check(
+                f"reopen {index}: DE15 projections after catch-up",
+                "count",
+                r["mirror_after_idle"]["projections"],
                 "==",
                 0,
             ),

@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 from .codec import OwnedJson
 from .definition_generation import DefinitionGeneration
 from .generation_tasks import generation_migrates, migrated_generation
-from .ordinary_ownership import _AsyncOwnedLive, _capture_async
+from .ordinary_ownership import _AsyncOwnedLive, _capture_async, ended_owner
 from .records import TaskRecord
 from .restart_policy import RestartPolicy
 from .session import SessionClosedError, SessionFailed
@@ -205,7 +205,7 @@ async def public_mark(
         raise UnsupportedTaskExecution("Public task abort requires an ordinary target")
 
     records: dict[int, TaskRecord] = {}
-    ownership = await _capture_async(tx, records=records, targets=(task_id,))
+    ownership = await _capture_async(tx, records=records)
     descendants = ownership.owned_targets(task_id) or ()
     records.update((r.id, r) for r in tx.staged_tasks())
     row = cast(Tree, records[task_id].to_tree())
@@ -231,17 +231,28 @@ async def _mark(
     from .scheduler import UnsupportedTaskExecution, _ordinary
 
     async def change(tx: AsyncTx) -> tuple[str, _Invocation | None]:
+        found = await tx.task(task_id)
+        if found is None:
+            raise ValueError("Unknown task")
         records: dict[int, TaskRecord] = {}
-        ownership = await _capture_async(tx, records=records, targets=(task_id,))
+        ownership = await _capture_async(tx, records=records)
+        current = cast(Tree, found.to_tree())
+        if current["state"]["status"] == "terminal":
+            # Nothing to mark. An ended chain left the scheduler's mirror
+            # (DE45g2): its tasks are all terminal, so a leaf is told from
+            # an owner by one conversation read.
+            if task_id in ownership.tasks:
+                ended = ownership.owned_targets(task_id)
+            else:
+                ended = () if await ended_owner(tx, found) else None
+            _admission(scheduler, current, ended)
+            return "terminal", None
         descendants = ownership.owned_targets(task_id)
         records.update((r.id, r) for r in tx.staged_tasks())
         rows = [
             cast(Tree, records[id].to_tree()) for id in (task_id, *(descendants or ()))
         ]
         row = rows[0]
-        if row["state"]["status"] == "terminal":
-            _admission(scheduler, row, descendants)
-            return "terminal", None
         if _ordinary(row) and _restart_marked(row):
             # A request upgrades an existing abandonment, including on an
             # owned leaf whose cleanup is waiting for its definition.

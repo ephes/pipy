@@ -683,13 +683,11 @@ def _projections(
 
 
 async def _capture_async(
-    tx: AsyncTx,
-    *,
-    records: dict[int, TaskRecord] | None = None,
-    targets: tuple[int, ...] = (),
+    tx: AsyncTx, *, records: dict[int, TaskRecord] | None = None
 ) -> _AsyncOwnedLive:
-    """``targets``: tasks the caller asks about that may have ended and left
-    the scheduler's mirror (DE45g2); their path is read in the transaction."""
+    """With an open scheduler the graph is its record mirror (DE45g2): every
+    non-terminal task and every task that connects one, never a task of an
+    ended chain."""
     if type(tx) is not AsyncTx:
         raise TypeError("Expected an AsyncTx")
     tx._core._enter()
@@ -748,7 +746,6 @@ async def _capture_async(
         cache.clear()  # only retained records keep a projection
         cache.update(fresh)
         conversations = {id: scopes[id] for id in sorted(scopes)}
-        await _ended_paths(tx, targets, tasks, conversations, project)
     _graph(tasks, conversations)
     return _AsyncOwnedLive(
         tx,
@@ -759,6 +756,9 @@ async def _capture_async(
         MappingProxyType(all_waits),
         MappingProxyType(wait_facts),
     )
+
+
+_MAX_SAFE = 2**53 - 1
 
 
 async def with_ended_targets(
@@ -780,8 +780,8 @@ async def with_ended_targets(
         return await _op(core._run(core._committed(id)))  # on the tx driver
 
     for target in on if type(on) is list else ():
-        if type(target) is not int or target <= 0 or target in tasks:
-            continue
+        if type(target) is not int or not 0 < target <= _MAX_SAFE or target in tasks:
+            continue  # the typed state check refuses what is not an ID
         record = await committed(target)
         if record is None or not _task(record).terminal:
             continue  # unknown, or created by this change: refused as before
@@ -800,70 +800,21 @@ async def with_ended_targets(
     return replace(ownership, tasks=MappingProxyType(dict(sorted(tasks.items()))))
 
 
-async def _ended_paths(
-    tx: AsyncTx,
-    targets: tuple[int, ...],
-    tasks: dict[int, _Task],
-    conversations: Mapping[int, _Conversation],
-    project: Callable[[TaskRecord], _Task],
-) -> None:
-    """Read an asked-about ended task and its ended ancestors (keyed reads
-    in the transaction) until the walk meets the mirror's graph, and the
-    tasks of the conversations its ended subtree can reach (an owner's leaf
-    status decides an abort request)."""
-    for target in targets:
-        if target not in tasks:
-            await _ended_below(tx, target, tasks, conversations, project)
-        node: int | None = target
-        while node is not None and node not in tasks:
-            record = await tx.task(node)
-            if record is None:
-                break  # an unknown task stays unknown
-            task = tasks[node] = project(record)
-            node = task.owner
-            if node is None:
-                scope = conversations.get(task.conversation)
-                node = None if scope is None else scope.owner
-    ordered = dict(sorted(tasks.items()))
-    tasks.clear()
-    tasks.update(ordered)
-
-
-async def _ended_below(
-    tx: AsyncTx,
-    target: int,
-    tasks: dict[int, _Task],
-    conversations: Mapping[int, _Conversation],
-    project: Callable[[TaskRecord], _Task],
-) -> None:
-    """An ended task's descendants share its conversation or live in
-    conversations owned below it: read the tasks of those conversations
-    (over-approximated: every task read may own the next conversation)."""
-    record = await tx.task(target)
-    if record is None:
-        return
-    reached, pending, read = {target}, [project(record).conversation], set()
-    while pending:
-        scope = pending.pop()
-        if scope in read:
-            continue
-        read.add(scope)
-        cursor: Cursor | None = None
-        while True:
-            page = await tx.scan_tasks(
-                TaskQuery({"conversationId": scope}), 128, cursor
-            )
-            for row in page.items:
-                tasks.setdefault(row.id, project(row))
-                reached.add(row.id)
-            cursor = page.next
-            if cursor is None:
-                break
-        pending.extend(
-            id
-            for id, conversation in conversations.items()
-            if conversation.owner in reached and id not in read
-        )
+async def ended_owner(tx: AsyncTx, record: TaskRecord) -> bool:
+    """Whether an ended task that left the scheduler's mirror owned a task
+    (DE45g2): an abort request's admission tells a leaf from an owner. Its
+    whole chain has ended, so it has no live descendants; a child task lives
+    in its owner's conversation, so only that conversation is read, up to
+    the first child."""
+    cursor: Cursor | None = None
+    scope = _task(record).conversation
+    while True:
+        page = await tx.scan_tasks(TaskQuery({"conversationId": scope}), 128, cursor)
+        if any(_task(row).owner == record.id for row in page.items):
+            return True
+        cursor = page.next
+        if cursor is None:
+            return False
 
 
 def idle_conversations(

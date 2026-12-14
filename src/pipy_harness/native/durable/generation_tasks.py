@@ -303,7 +303,7 @@ async def abort_provider_leaf(
             not provider_phase(row)
             or row.get("abandonOnRestart")
             or "abortReason" in row
-            or not (await _capture_async(tx, targets=(task_id,))).root_leaf(task_id)
+            or not (await _capture_async(tx)).root_leaf(task_id)
         ):
             raise UnsupportedTaskExecution(
                 "Provider abort requires a standalone request, retry or poll"

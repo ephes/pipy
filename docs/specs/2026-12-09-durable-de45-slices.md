@@ -1686,23 +1686,30 @@ Decisions (the follow-up DE31g decision 30 left open):
 2. **Ended chains leave the mirror.** A chain is the tasks below one root
    (a task's owner, else its conversation's owner task). When every task
    of a chain is terminal and no live wait names one of them, its records
-   leave the mirror. A task that owns a conversation, and its ancestors,
-   stay as graph edges (conversation, owner, background, terminal) with
-   their wait facts, so later work below them keeps DE15's shape; the 64
-   most recently ended records stay in a bounded cache for a waiter or a
-   telemetry sample that just lost the race. Projections of the retained
-   records are kept between transactions, keyed by the record they came
-   from.
+   leave the mirror. A task that owns a conversation, or that another
+   kept edge hangs on, stays as a graph edge (conversation, owner,
+   background, terminal) with its wait facts, so later work below it keeps
+   DE15's shape; the records that left the mirror last (64) stay in a
+   bounded cache for a waiter or a telemetry sample that just lost the
+   race, in the order they ended (a record loaded back and dropped again
+   does not move up). Projections of the retained records are kept between
+   transactions, keyed by the record they came from, and leave with their
+   record. A task that `set_task` moves below another owner joins that
+   owner's chain (the two chains become one), so no chain can end while a
+   task hangs on it.
 3. **Loading back.** New work below an ended chain loads that chain's path
    from Storage by keyed reads before the publication installs it (Pi's
    "loads the chain before admitting it"); a wait that names a task of an
    ended chain loads that task's path and keeps its chain while the wait
-   lives. A
-   transaction asked about an ended task (an abort request, a wait's
-   validation) reads it, its ancestors and the tasks of the conversations
-   it reaches by keyed reads in the transaction; after the change's writes
-   such a read goes to committed state, which for a terminal record is what
-   a read before the writes returns.
+   lives. A wait's validation reads a terminal target that left the mirror,
+   and its ancestors, by keyed reads in the transaction (after the change's
+   writes such a read goes to committed state, which for a terminal record
+   is what a read before the writes returns); a target that is not a safe
+   integer is left to the state check and never reaches Storage. An abort
+   request for an ended task reads the task; if it left the mirror, its
+   whole chain has ended, so it has no live descendants, and one read of
+   its own conversation (a child task lives in its owner's conversation)
+   tells a leaf from an owner for the admission check.
 4. **`inspect()`, `await_task()` and `wake()`.** `inspect()` returns the
    retained records plus every terminal task of Storage up to the mirror's
    revision (one status query while the Session is usable); after close it
@@ -1721,6 +1728,15 @@ Decisions (the follow-up DE31g decision 30 left open):
    marked-target cycle case waits for the orphaned target to settle the
    root (it used to rely on the pause winning a race); the parked-pause
    test creates its other task after the pause began.
+7. **Review round 1.** The first review found four graph defects, all
+   fixed with regression tests in `test_scheduler_graph.py`: a wait that
+   loaded back one connecting task dropped it when the wait ended (the
+   edges below it lost their owner); a task moved below another owner kept
+   its old chain; a wait target beyond the safe integers reached Storage
+   and failed the Session; an abort request for a connecting edge without
+   a record failed. It also bounded the cost of an abort request for an
+   ended task (one conversation, not every conversation its subtree
+   reaches), the projections cache and the recent order (decisions 2, 3).
 
 Results on studio (samples in
 `tests/fixtures/durable/budget-acceptance-v1.samples.jsonl`; the DE45g

@@ -16,7 +16,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   marked `superseded`. All seven pass on studio, so findings DE45g-F1 and
   F2 are closed. `tests/durable/test_scheduler_graph.py` counts Storage
   reads of a run amid idle and ended work (Memory, SQLite), the mirror
-  after ended chains, the path load below an ended chain and the reopen.
+  after ended chains, the path load below an ended chain and the reopen,
+  plus the review's cases: a wait on a connecting task, a task moved below
+  another owner, an unsafe wait target, abort requests for ended tasks
+  (one conversation read) and the order of the recent cache.
 - DE45g adds the budget acceptance audit:
   `scripts/durable_budget_acceptance.py` freezes the DE45g workloads
   (digest), runs every count and ceiling cell in a fresh child and records
@@ -3301,8 +3304,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   amid 1,000 idle conversations reads 7 rows instead of 8,159, and 256
   ended tasks leave nothing in the mirror and end in 0.85 s instead of
   20 s. `TaskScheduler.inspect()` reads ended tasks from Storage while the
-  Session is open; after close it returns the live chains and the 64 most
-  recently ended tasks.
+  Session is open; after close it returns the live chains and the 64 tasks
+  that left the mirror last.
 - New sessions are durable by default (DE44h). With `PIPY_DURABLE_DEFAULT`
   unset, `pipy`, `pipy -p`, `--mode json` and `--mode rpc` create a durable
   session: a private SQLite store `<timestamp>_<id>.sqlite` in the
