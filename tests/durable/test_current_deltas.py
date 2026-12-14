@@ -390,6 +390,78 @@ def test_a_rolled_back_or_refused_write_leaves_no_kept_state(tmp_path, monkeypat
     _integrity(path)
 
 
+def test_a_call_keeps_the_states_it_wrote_last(tmp_path, monkeypatch):
+    """One call writes 17 documents, then the first again in its last batch:
+    that document is the one written last, so its state is kept (review)."""
+    from pipy_harness.native.durable.storage import StorageWrite
+
+    store, path = _store(tmp_path)
+    first = tuple(
+        StorageWrite(create_document(id, key=f"k{id}", value={"n": 0}))
+        for id in range(2, 19)
+    )
+    again = (StorageWrite(delta(2, [["s", ["n"], 1]])),)
+    result = store.commit((first, again), lambda _index, _seq: None)
+    assert result.stored == 2 and result.refused is None
+    reads = _revision_reads(monkeypatch)
+    assert store.document(2).to_tree()["value"] == {"n": 1}
+    assert len(reads) == 1  # the kept state: only the newest row is read
+    reads.clear()
+    assert store.document(3).to_tree()["value"] == {"n": 0}
+    assert len(reads) == 1  # the oldest of the call: replayed from its base
+    store.close()
+    _integrity(path)
+
+
+def test_a_foreign_commit_right_after_commit_drops_the_kept_state(tmp_path):
+    """A commit of another connection in the gap after this instance's COMMIT
+    (it holds no lock there) changes an older revision: the kept state must
+    not be tagged as current with that commit's data version (review)."""
+    from test_sqlite_storage import _FOREIGN_WRITER
+
+    store, path = _store(tmp_path)
+    commit(store, create_document(2, value={"n": 0}))
+    connection = store._database.connection()
+    with Child(_FOREIGN_WRITER, path, home=tmp_path) as writer:
+        writer.expect("ready")
+        state = {"committed": False, "written": False}
+
+        def after_commit(sql):
+            if sql.strip().upper() == "COMMIT":
+                state["committed"] = True
+            elif state["committed"] and not state["written"]:
+                state["written"] = True
+                base = sqlite._encode({"n": 7})
+                writer.send(
+                    json.dumps(
+                        [
+                            [
+                                "UPDATE document_revisions SET content = ?"
+                                " WHERE document_id = 2 AND kind = 'base'",
+                                [{"hex": base.hex()}],
+                            ]
+                        ]
+                    )
+                )
+                writer.expect("written")
+
+        # The foreign commit lands before the first statement after COMMIT,
+        # whichever it is (inside the call or the next read's).
+        connection.set_trace_callback(after_commit)
+        try:
+            commit(store, delta(2, [["s", ["m"], 1]]))
+            value = store.document(2).to_tree()["value"]
+        finally:
+            connection.set_trace_callback(None)
+        assert state["written"]
+        assert value == {"n": 7, "m": 1}
+        writer.send("done")
+        writer.expect("closed")
+        assert writer.wait() == 0
+    store.close()
+    _integrity(path)
+
+
 def test_current_base_plus_tail_uses_one_read_snapshot(tmp_path):
     from test_sqlite_storage import _FOREIGN_WRITER
 

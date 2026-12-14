@@ -582,6 +582,15 @@ class _Current(NamedTuple):
     stored: StoredDocument
 
 
+class _Written(NamedTuple):
+    """The documents one commit call's stored batches wrote: every ID, and
+    the newest state of the last ``_CURRENT_DOCUMENTS`` of them that hold
+    one, written last at the end."""
+
+    ids: set[int]
+    held: OrderedDict[int, _Current]
+
+
 class _Checked(NamedTuple):
     """What one batch that passed Durable's checks writes."""
 
@@ -852,6 +861,9 @@ class SqliteStorage:
         try:
             connection.execute("BEGIN IMMEDIATE")
             seqs, refused, next_id, current = self._batches(connection, admitted)
+            # Read under the write lock: a commit of another connection after
+            # COMMIT must change it again, or its effect could be kept as ours.
+            version = self._data_version(connection) if current.ids else None
             if seqs:
                 _before_commit(connection)
         except BaseException as error:
@@ -871,23 +883,24 @@ class SqliteStorage:
             raise
         # Durable from here: adopt the persisted counter before anything else.
         self._next_id = max(self._next_id, next_id)
-        self._keep_current(connection, current)
+        if version is not None:
+            self._keep_current(version, current)
         _after_commit(connection)
         return seqs, refused
 
     def _batches(
         self, connection: sqlite3.Connection, admitted: list[list[dict[str, object]]]
-    ) -> tuple[list[Seq], Exception | None, int, dict[int, _Current | None]]:
+    ) -> tuple[list[Seq], Exception | None, int, _Written]:
         """Check, then write, each batch in the open transaction; stop at a refusal.
 
         Returns the stored seqs, the refusal, the ID counter written last and
-        the newest state of each document the stored batches wrote (``None``:
-        not kept), for ``_keep_current`` once the transaction committed.
+        the documents the stored batches wrote, for ``_keep_current`` once the
+        transaction committed.
         """
         next_id, seq = read_metadata(connection)
         candidate = self._next_id
         seqs: list[Seq] = []
-        current: dict[int, _Current | None] = {}
+        current = _Written(set(), OrderedDict())
         for trees in admitted:
             checked = self._checked(connection, trees, seq)
             if isinstance(checked, Exception):
@@ -902,11 +915,12 @@ class SqliteStorage:
             for id, stored in checked.prepared.items():
                 row = rows.get(id)
                 record = cast(dict[str, object], stored.to_tree()["record"])
-                current[id] = (
-                    None
-                    if row is None or "retiredAt" in record
-                    else _Current(row, record, stored)
-                )
+                current.ids.add(id)
+                current.held.pop(id, None)
+                if row is not None and "retiredAt" not in record:
+                    current.held[id] = _Current(row, record, stored)
+                    if len(current.held) > _CURRENT_DOCUMENTS:
+                        current.held.popitem(last=False)
             candidate = max(candidate, _next_id_after(trees))
             next_id = max(next_id, candidate)
             # Per batch, so the next batch's reads see this one's bounds.
@@ -921,22 +935,20 @@ class SqliteStorage:
         row = connection.execute("PRAGMA data_version").fetchone()
         return cast(int, row[0])
 
-    def _keep_current(
-        self, connection: sqlite3.Connection, current: dict[int, _Current | None]
-    ) -> None:
-        """Keep the newest state of the documents a committed call wrote."""
+    def _keep_current(self, version: int, current: _Written) -> None:
+        """Keep the newest state of the documents a committed call wrote.
 
-        if not current:
-            return
-        version = self._data_version(connection)
+        ``version`` is ``data_version`` read before ``COMMIT``, under the
+        write lock: a later commit of another connection changes it again.
+        """
+
         if version != self._current_version:
             # Another connection committed since the entries were kept.
             self._current.clear()
             self._current_version = version
-        for id, entry in current.items():
+        for id in current.ids:
             self._current.pop(id, None)
-            if entry is not None:
-                self._current[id] = entry
+        self._current.update(current.held)
         while len(self._current) > _CURRENT_DOCUMENTS:
             self._current.popitem(last=False)
 

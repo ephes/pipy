@@ -76,7 +76,8 @@ deltas, repeated cold reconstruction would accumulate quadratic replay work, so
 since DE45g3 (DE45g-F4) a `SqliteStorage` keeps the newest committed state of
 up to 16 documents it wrote (the least recently written or used goes first). A current read or a delta applies to
 that state, reading only the newest revision row, while three things hold: no
-other connection committed since (`PRAGMA data_version`), the document record is
+other connection committed since (`PRAGMA data_version`, read before `COMMIT`
+under the write lock), the document record is
 the one the state was kept with, and the newest revision row is byte for byte
 the row this instance wrote. Otherwise it replays the tail as above. A state is
 kept only after `COMMIT` returned, so a rolled-back or refused batch leaves

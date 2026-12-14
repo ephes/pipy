@@ -1859,7 +1859,7 @@ Decisions:
    keeps the newest committed state of up to 16 documents it wrote, with
    the revision row it wrote last and the record. A current read and a
    delta use it when no other connection committed since (`PRAGMA
-   data_version`), the record is equal and the newest revision row is byte
+   data_version`, read before `COMMIT` under the write lock), the record is equal and the newest revision row is byte
    for byte that row; otherwise the tail is replayed as before. States are
    kept only after `COMMIT` returned (a rolled-back call or a refused batch
    keeps none; a reopen starts empty). Historical reads always replay. An
@@ -1912,7 +1912,19 @@ driver's rule for a time check under load; the profile above shows the
 remaining term is real, so a quiet re-run is expected to confirm it, not
 to pass.
 
-Review: pending (Codex `gpt-6.2-sol`, high).
+Review (Codex `gpt-6.2-sol`, high). Round 1 found three issues, all fixed:
+the data version was read after `COMMIT`, so another connection's commit
+in that gap could be kept as this instance's state (now read before
+`COMMIT`, under the write lock; regression test with a foreign writer);
+a call that wrote many documents staged every state in first-write order
+(now at most 16, the ones written last; regression test); and the
+changelog claimed F4's CPU growth gone. Round 2 left one Warning, not
+fixed: a call that writes more than 16 documents and then retires one of
+the 16 written last keeps 15 states, so one survivor replays its tail on
+reads until it is written again (a cost, never a wrong value); the review
+ended there. The recorded samples ran on the round-1 source (`f1e80fe9`'s
+`src`); the repairs change only which states are kept and when the data
+version is read, not the measured work.
 
 ## DE45h — close on the delivered revision
 

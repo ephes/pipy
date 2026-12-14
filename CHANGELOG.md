@@ -3695,8 +3695,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   message now has no length cap, as in Pi.
 - A durable SQLite store applies a document delta to the committed current
   state it kept instead of replaying every delta since the document's base
-  (DE45g-F4): a long generation's partials no longer cost CPU that grows
-  with the partials before them (100 → 200 chunks: 2.0x instead of 2.9x).
+  (DE45g-F4): a partial no longer reads every partial before it (100 →
+  200 chunks: 2.0x CPU instead of 2.9x). Each partial still materializes
+  the whole partial document, which grows by one block per 4,096
+  characters, so at 1,000 → 2,000 chunks the CPU still grows 2.75x (F4
+  stays open for that term).
 - JSON lines (RPC and `--mode json`, ordinary and durable) write an
   unpaired surrogate as its `\uXXXX` escape, as `JSON.stringify` does: a
   prompt with one no longer ended the ordinary RPC session with
