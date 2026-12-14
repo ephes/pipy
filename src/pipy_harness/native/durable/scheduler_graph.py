@@ -69,6 +69,7 @@ class ChainMirror:
         "edges",
         "facts",
         "owned",
+        "projections",
         "ready",
         "recent",
         "seen",
@@ -96,6 +97,9 @@ class ChainMirror:
         # targets): the chains it waits on stay while it waits.
         self._waits: dict[int, tuple[int, ...]] = {}  # waiter -> target roots
         self._pins: dict[int, int] = {}  # root -> waits on its tasks
+        # DE15's per-record projections of the retained records, keyed by
+        # the record they came from; the line's captures refresh them.
+        self.projections: dict[int, tuple[Any, ...]] = {}
         self.ready = False
         self.seen = 0  # highest task ID the mirror has installed
         # The last ended records, for a wait or telemetry sample right after
@@ -347,12 +351,14 @@ def committed_graph(
         dict[int, _Task],
         dict[int, _WaitFacts],
         dict[int, _Conversation],
+        dict[int, tuple[Any, ...]],
     ]
     | None
 ):
     """DE15's committed graph from the mirror, or ``None`` without one:
     retained records, edges of ended connecting tasks with their wait
-    facts, and every conversation scope."""
+    facts, every conversation scope, and the projection cache that only
+    the Session line's captures use."""
     scheduler = mirror_of(tx)
     if scheduler is None:
         return None
@@ -361,7 +367,8 @@ def committed_graph(
         chains = scheduler._chains
         records = dict(scheduler._index)
         ended = {id: e for id, e in chains.edges.items() if id not in records}
-        return records, ended, dict(chains.facts), dict(scheduler._conversation_scopes)
+        scopes = dict(scheduler._conversation_scopes)
+        return records, ended, dict(chains.facts), scopes, chains.projections
 
 
 def installed(

@@ -3,7 +3,7 @@
   "phase": "task-orphan-task-too-old-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_definition": "f7ef668a3ba13ab119d118bdeba5794fd11198bc265237ef6e5fb44451b48555"
+    "orphan_missing_definition": "ea6b48016ec98f53a5606eba03c250c528e7056536cd8e17077d8f488fb50a89"
   },
   "closure": {
     "CHANGELOG.md": "3d42cb941af265d7931e1a43540ccec48f6d6ecda8ce3c29fcd4b943b2e5133f",
@@ -761,7 +761,7 @@
     "tests/test_native_ui_transcript.py": "054ed7f41f99e67598f1540a15a3e952dae291d88e5bffd482a3cf83e2442033",
     "tests/test_sdk.py": "d0c80282750d2925ad5db4622908b31d46595115bc8d54b7db7a3573d8e8368a",
     "zensical.toml": "286c1037788d6f955c939eb24d9ee1467c0904571fb63b8f47aa322c687271a7",
-    "src/pipy_harness/native/durable/ordinary_ownership.py": "17977242c0511d2566ac183c892f2de27659c0608a20ff6f19f0ce2981e06feb",
+    "src/pipy_harness/native/durable/ordinary_ownership.py": "0f5a580fa0e66815a051c55b6f41a16bee7bf67dbf30c0cf4a39051f260ccc35",
     "src/pipy_harness/native/durable/product_operation.py": "dc191dc0cf9d0e916bc23dc5f392ff184a619369e334c6226adffcd7d0dd6dc4",
     "src/pipy_harness/native/client_identity.py": "9080b7896d7fe8da753fbb0d2043161e4cd6c5bb70196012e26df0682f0cb5ec",
     "tests/durable/test_owned_completing.py": "d6ce565ed7e05ccb0955a2cc409d41c5f18d06f0ba38ab5baee649e167c286cc",
@@ -963,7 +963,7 @@
     "src/pipy_harness/durable_tui_transfer.py": "9eb03d4ce994f8c6fec9f12dd08f51066bf83dbf470183e3e4b3a1b7b0469a01",
     "src/pipy_harness/durable_tui_builtins.py": "50a00d8add2d241b0cea5d96e49cf510ccdd9d803ba0118327f9fb089275e5d4",
     "src/pipy_harness/durable_tui_shell.py": "719d8f89ef16f2eaa4e91050485f56a92ba7764e4af402a785333cc832d5d04b",
-    "src/pipy_harness/native/durable/scheduler_graph.py": "9ba3f2d77f0a1cc0d0fecd00eb0a094bad1796811d61477c6a49d18dda5c4120"
+    "src/pipy_harness/native/durable/scheduler_graph.py": "63995fa34c25de63d65949c7727dc40123a7dd6d3b3b7e2e640448aebe5f08d2"
   },
   "reference_sources": {
     "packages/agent/src/types.ts": "6ad1a3e1ea6cfa0770421aca9a23726061d8d31fdeb5c17c8acd5d7cea0e74b1",

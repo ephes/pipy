@@ -668,6 +668,20 @@ class _AsyncOwnedLive:
         return False
 
 
+def _projections(
+    record: TaskRecord,
+) -> tuple[_Task, Intent | None, tuple[int, ...], tuple[int, ...], _WaitFacts]:
+    """What DE15's capture projects of one record; a committed record never
+    changes, so the mirror keeps it until the record is replaced."""
+    return (
+        _task(record),
+        _cancellation_intent(record),
+        _wait_on(record),
+        _all_wait_on(record),
+        _wait_facts(record),
+    )
+
+
 async def _capture_async(
     tx: AsyncTx,
     *,
@@ -687,11 +701,11 @@ async def _capture_async(
     def project(record: TaskRecord) -> _Task:
         if records is not None:
             records[record.id] = record
-        intentions[record.id] = _cancellation_intent(record)
-        waits[record.id] = _wait_on(record)
-        all_waits[record.id] = _all_wait_on(record)
-        wait_facts[record.id] = _wait_facts(record)
-        return _task(record)
+        id = record.id
+        task, intentions[id], waits[id], all_waits[id], wait_facts[id] = _projections(
+            record
+        )
+        return task
 
     from .scheduler_graph import committed_graph
 
@@ -712,16 +726,27 @@ async def _capture_async(
             _conversation,
         )
     else:
-        retained, ended, facts, scopes = graph
+        retained, ended, facts, scopes, cache = graph
         tasks = {}
+        fresh: dict[int, tuple[Any, ...]] = {}
         for id in sorted({*retained, *ended}):
             if id in retained:
-                tasks[id] = project(retained[id])
+                record = retained[id]
+                hit = cache.get(id)
+                if hit is None or hit[0] is not record:
+                    hit = (record, *_projections(record))
+                fresh[id] = hit
+                if records is not None:
+                    records[id] = record
+                _, tasks[id], intentions[id], waits[id], all_waits[id] = hit[:5]
+                wait_facts[id] = hit[5]
                 continue
             # An ended task only connects: no intent, no wait (DE15 facts).
             tasks[id] = ended[id]
             intentions[id], waits[id], all_waits[id] = None, (), ()
             wait_facts[id] = facts[id]
+        cache.clear()  # only retained records keep a projection
+        cache.update(fresh)
         conversations = {id: scopes[id] for id in sorted(scopes)}
         await _ended_paths(tx, targets, tasks, conversations, project)
     _graph(tasks, conversations)

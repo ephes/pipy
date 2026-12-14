@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "2471c99574f3182a5c917e0e18ae7f78ca7591d89de26186db61ae45db40df0f"
+    "definition_publication": "a51748c1c2ce0f6e045dc49c1e2e9f0e0bea0d382e1ba57210eeeccc3c2a773c"
   },
   "closure": {
     "CHANGELOG.md": "3d42cb941af265d7931e1a43540ccec48f6d6ecda8ce3c29fcd4b943b2e5133f",
@@ -748,7 +748,7 @@
     "zensical.toml": "286c1037788d6f955c939eb24d9ee1467c0904571fb63b8f47aa322c687271a7",
     "tests/durable/orphan_refusal_support.py": "a7f5e1658c0081780e1bd66000f2aff883e0d6d572f9afec4b77693c6750fedb",
     "tests/durable/test_orphan_refusals.py": "32cb01ccbb807556073923b3b0bbe5d2b10f936502068d6731dec86991148a82",
-    "src/pipy_harness/native/durable/ordinary_ownership.py": "17977242c0511d2566ac183c892f2de27659c0608a20ff6f19f0ce2981e06feb",
+    "src/pipy_harness/native/durable/ordinary_ownership.py": "0f5a580fa0e66815a051c55b6f41a16bee7bf67dbf30c0cf4a39051f260ccc35",
     "src/pipy_harness/native/durable/product_operation.py": "dc191dc0cf9d0e916bc23dc5f392ff184a619369e334c6226adffcd7d0dd6dc4",
     "src/pipy_harness/native/client_identity.py": "9080b7896d7fe8da753fbb0d2043161e4cd6c5bb70196012e26df0682f0cb5ec",
     "tests/durable/test_owned_completing.py": "d6ce565ed7e05ccb0955a2cc409d41c5f18d06f0ba38ab5baee649e167c286cc",
@@ -950,7 +950,7 @@
     "src/pipy_harness/durable_tui_transfer.py": "9eb03d4ce994f8c6fec9f12dd08f51066bf83dbf470183e3e4b3a1b7b0469a01",
     "src/pipy_harness/durable_tui_builtins.py": "50a00d8add2d241b0cea5d96e49cf510ccdd9d803ba0118327f9fb089275e5d4",
     "src/pipy_harness/durable_tui_shell.py": "719d8f89ef16f2eaa4e91050485f56a92ba7764e4af402a785333cc832d5d04b",
-    "src/pipy_harness/native/durable/scheduler_graph.py": "9ba3f2d77f0a1cc0d0fecd00eb0a094bad1796811d61477c6a49d18dda5c4120"
+    "src/pipy_harness/native/durable/scheduler_graph.py": "63995fa34c25de63d65949c7727dc40123a7dd6d3b3b7e2e640448aebe5f08d2"
   },
   "reference_sources": {
     "packages/durable/src/harness/tool.ts": "4f9e3f815cc02ff377fdfff3bc1192d7563a0ccf79bada390cd8b20d2b757852",

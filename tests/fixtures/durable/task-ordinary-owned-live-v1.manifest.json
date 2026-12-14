@@ -3,7 +3,7 @@
   "phase": "task-ordinary-owned-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_migration": "e7a302e4d64997ca3ffbcdc5bef66827aeb6c6699aed8650f4b5cb7c2622db4c"
+    "orphan_missing_migration": "998dabf02bdb5d08498cb73ce22c78911609be2f8c45765bff7960ab136d8ab5"
   },
   "closure": {
     "CHANGELOG.md": "3d42cb941af265d7931e1a43540ccec48f6d6ecda8ce3c29fcd4b943b2e5133f",
@@ -794,7 +794,7 @@
     "scripts/durable_reference/cases/pi_ordinary_owned_live_reference.mts": "ade4ffe417306d881438e645061691d434597ebb43efa39448bd41a393963942",
     "scripts/durable_reference/ordinary_owned_live_native.py": "c7a382df197f9f92a526a16e8a4130472761ab4f04df01a090d27b05360e100b",
     "scripts/durable_reference/ordinary_owned_live_values.py": "e7a6516a48aa8555cdfc9066967f7f341afed3158b8a44bed80fa513cfe581c1",
-    "src/pipy_harness/native/durable/ordinary_ownership.py": "17977242c0511d2566ac183c892f2de27659c0608a20ff6f19f0ce2981e06feb",
+    "src/pipy_harness/native/durable/ordinary_ownership.py": "0f5a580fa0e66815a051c55b6f41a16bee7bf67dbf30c0cf4a39051f260ccc35",
     "tests/durable/ordinary_owned_live_reference_support.py": "7107598a7fbcf0e14d2402909a8037fe8bf80ad439028ce699a343281d8adba6",
     "tests/durable/ordinary_owned_live_support.py": "0753f3f34116bc0b164fa6cb401a2cd9a0559c498a8c89ff009e238bb3005119",
     "tests/durable/test_ordinary_owned_live.py": "bb11f8a44171f971f33bf29899e642602cdc220c8b27664d9c07eb4cff19380c",
@@ -1002,7 +1002,7 @@
     "src/pipy_harness/durable_tui_transfer.py": "9eb03d4ce994f8c6fec9f12dd08f51066bf83dbf470183e3e4b3a1b7b0469a01",
     "src/pipy_harness/durable_tui_builtins.py": "50a00d8add2d241b0cea5d96e49cf510ccdd9d803ba0118327f9fb089275e5d4",
     "src/pipy_harness/durable_tui_shell.py": "719d8f89ef16f2eaa4e91050485f56a92ba7764e4af402a785333cc832d5d04b",
-    "src/pipy_harness/native/durable/scheduler_graph.py": "9ba3f2d77f0a1cc0d0fecd00eb0a094bad1796811d61477c6a49d18dda5c4120"
+    "src/pipy_harness/native/durable/scheduler_graph.py": "63995fa34c25de63d65949c7727dc40123a7dd6d3b3b7e2e640448aebe5f08d2"
   },
   "reference_sources": {
     "packages/durable/src/errors.ts": "69e92283781e2cccbb0d5f567b3b2213c862a429a1ca2e9a3c991344a492b52b",
