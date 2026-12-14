@@ -135,7 +135,35 @@ def snapshot(pi_source: Path, out: Path) -> dict[str, Any]:
     if out.exists():
         raise SystemExit(f"{out} exists")
     out.mkdir(mode=0o700, parents=True)
-    git = ["git", "-C", str(pi_source), "-c", "core.useReplaceObjects=false"]
+    git = [
+        "git",
+        "-C",
+        str(pi_source),
+        "-c",
+        "core.useReplaceObjects=false",
+        "-c",
+        "core.attributesFile=/dev/null",
+    ]
+    # Only the pin's own attributes: no system, global or repository-local ones.
+    env = {**os.environ, "GIT_ATTR_NOSYSTEM": "1"}
+    local = Path(
+        subprocess.run(
+            [
+                *git,
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-path",
+                "info/attributes",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    )
+    if local.exists() and local.read_bytes().strip():
+        raise SystemExit(
+            f"{local} sets attributes; the archive must use the pin's only"
+        )
     tree = subprocess.run(
         [*git, "rev-parse", f"{PIN}^{{tree}}"],
         capture_output=True,
@@ -147,7 +175,7 @@ def snapshot(pi_source: Path, out: Path) -> dict[str, Any]:
     grouped = out / "grouped"
     grouped.mkdir()
     archive = subprocess.run(
-        [*git, "archive", PIN], capture_output=True, check=True
+        [*git, "archive", PIN], capture_output=True, check=True, env=env
     ).stdout
     subprocess.run(["tar", "-x", "-C", str(grouped)], input=archive, check=True)
     # The archived bytes are the reference (git archive applies the pin's
@@ -158,6 +186,24 @@ def snapshot(pi_source: Path, out: Path) -> dict[str, Any]:
     if set(archived) != set(tree_paths):
         raise SystemExit("archive paths differ from the pinned tree")
     converted = sorted(k for k in archived if archived[k] != tree_paths[k])
+    for path in converted:
+        # A difference is allowed only where the pin declares eol=crlf and
+        # the archived bytes are the blob with CRLF line ends.
+        eol = subprocess.run(
+            [*git, "check-attr", "--source", PIN, "eol", "--", path],
+            capture_output=True,
+            text=True,
+            check=True,
+            env=env,
+        ).stdout.strip()
+        blob = subprocess.run(
+            [*git, "cat-file", "blob", tree_paths[path]],
+            capture_output=True,
+            check=True,
+        ).stdout
+        crlf = blob.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+        if not eol.endswith(": eol: crlf") or (grouped / path).read_bytes() != crlf:
+            raise SystemExit(f"{path}: archived bytes differ from the pinned blob")
     # Offline: only what the local npm cache already holds.
     subprocess.run(
         ["npm", "ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund"],
@@ -172,10 +218,10 @@ def snapshot(pi_source: Path, out: Path) -> dict[str, Any]:
     serial = out / "serial"
     shutil.copytree(grouped, serial, symlinks=True)
     source = serial / SESSION_TS
-    text = source.read_text(encoding="utf-8")
-    if text.count(CONTROL_FROM) != 1:
+    data = source.read_bytes()
+    if data.count(CONTROL_FROM.encode()) != 1:
         raise SystemExit("control line not found exactly once")
-    source.write_text(text.replace(CONTROL_FROM, CONTROL_TO), encoding="utf-8")
+    source.write_bytes(data.replace(CONTROL_FROM.encode(), CONTROL_TO.encode()))
     return verify_snapshots(out)
 
 
@@ -337,8 +383,6 @@ def measure(
     """One cell sample, or None (nothing run or written) when the 1-minute
     load is above ``START_LOAD`` at the start."""
     parse_cell(cell)
-    if base.host_load()["load_1m"] > START_LOAD:
-        return None
     snapshot_ids = verify_snapshots(snapshots)
     own_slot = os.environ.get("HEAVY_SLOT_HELD") or None
     if own_slot == "none":
@@ -347,6 +391,9 @@ def measure(
     since = time.time()
     pool_status = base._pool_status(pool) if own_slot else None
     before = base.host_load()
+    # The gate reads the recorded start load, right before the first child.
+    if before["load_1m"] > START_LOAD:
+        return None
     runs = []
     for engine in order(0):
         runs.append({"k": 0, **run_child(engine, cell, snapshots, timeout)})
@@ -529,6 +576,9 @@ def decide(cell: str, sets: list[dict[str, Any]]) -> dict[str, Any]:
     """The fixed rule for one decisive workload: the first quiet set, or the
     second when the first's median reaches 25% with three or fewer pairs."""
     first = sets[0]
+    if not (first["control_one_batch_per_call"] and first["same_useful_work"]):
+        # An invalid control's gains can neither decide nor trigger a repeat.
+        return {"cell": cell, "status": "invalid-control", "set": 1}
     deciding = first
     repeat = (
         first.get("median_gain", 0) >= THRESHOLD

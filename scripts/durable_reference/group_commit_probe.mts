@@ -94,6 +94,12 @@ async function interaction(conversation: any) {
 
 let result: any;
 const observed: {id: any, entries: string[], durable: number}[] = [];
+// An entry as Storage holds it: the whole record and its commit seq.
+const storedRecord = async (storage: any, id: any) => {
+	const found: any = await storage.entry(id, context);
+	assert.ok(found !== undefined, `entry ${id} not stored`);
+	return JSON.stringify(found);
+};
 try {
 	// Cold: open, one warm-up interaction, then the measured conversations' creation.
 	faux.setResponses(Array.from({length: 2}, () => respond));
@@ -119,7 +125,9 @@ try {
 		assert.equal(page.next, undefined);
 		const history = [...page.items].reverse();
 		histories.push(history.map((e: any) => e.kind));
-		observed.push({id: conversation.id, entries: history.map((e: any) => `${e.id}:${e.kind}`), durable: runs[index].durable});
+		const records: string[] = [];
+		for (const e of history) records.push(await storedRecord(raw, e.id));
+		observed.push({id: conversation.id, entries: records, durable: runs[index].durable});
 		const answers = history.filter((e: any) => e.kind === 'pi.assistant');
 		const text = (answers[answers.length - 1].model[0] as any).content.map((b: any) => b.text ?? '').join('');
 		assert.equal(text, ANSWER);
@@ -161,11 +169,11 @@ if (backend === 'sqlite') {
 	for (const run of observed) {
 		const page: any = await reopened.scanEntries({conversationId: run.id, order: 'ascending'} as any, 1000, undefined, context);
 		assert.equal(page.next, undefined);
-		assert.deepEqual(page.items.map((e: any) => `${e.id}:${e.kind}`), run.entries, 'reopened entries differ');
-		for (const e of page.items) {
-			const stored: any = await reopened.entry(e.id, context);
-			assert.ok(stored !== undefined && stored.commitSeq <= run.durable, 'an entry stored after its run ended');
-		}
+		const again: string[] = [];
+		for (const e of page.items) again.push(await storedRecord(reopened, e.id));
+		// The full records and their exact seqs survive reopen.
+		assert.deepEqual(again, run.entries, 'reopened entries differ');
+		for (const record of again) assert.ok(JSON.parse(record).commitSeq <= run.durable, 'an entry stored after its run ended');
 		entries += page.items.length;
 	}
 	await reopened.close(context);

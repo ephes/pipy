@@ -198,3 +198,14 @@ def test_the_native_probe_completes_one_interaction_per_conversation(backend):
     )
     assert set(metrics["batch_sizes"]) == {1}  # D1: one batch per call
     assert metrics["line_tickets"] > 0
+
+
+def test_an_invalid_first_control_cannot_trigger_a_deciding_repeat():
+    first = sample(
+        probe.DECISIVE[0], [0.3, 0.3, 0.3, 0.1, 0.1], wait=0.3, serial_batch="2"
+    )
+    second = sample(probe.DECISIVE[0], [0.5] * 5, wait=0.3)
+    other = sample(probe.DECISIVE[1], [0.0] * 5, wait=0.3)
+    result = probe.aggregate([first, other, second])
+    assert result["decisions"][0]["status"] == "invalid-control"
+    assert result["verdict"] == "open"

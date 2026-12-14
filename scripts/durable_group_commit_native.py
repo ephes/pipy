@@ -109,7 +109,11 @@ class Probe:
         self.batches: list[int] = []
         self.storage: list[tuple[float, float]] = []
         self.seqs: list[int] = []
-        self.tickets: dict[int, list[Any]] = {}
+        # Timing records [run, entered, granted]; ``waiting`` finds the record
+        # of a queued ticket by id only until its grant, so neither a reused
+        # id nor a retained ticket (and the tasks it holds) can distort them.
+        self.records: list[list[Any]] = []
+        self.waiting: dict[int, list[Any]] = {}
 
     def call(self, start: float, end: float, batch: int | None) -> None:
         if not self.measuring:
@@ -161,6 +165,14 @@ def wrap_storage(raw: Any, delay_s: float, probe: Probe) -> Any:
     return raw
 
 
+def stored_record(storage: Any, entry_id: int) -> tuple[int, str, int]:
+    """An entry as Storage holds it: id, the whole record and its commit seq."""
+    found = storage.entry(entry_id)
+    if found is None:
+        raise AssertionError(f"entry {entry_id} not stored")
+    return entry_id, json.dumps(found.entry.to_tree(), sort_keys=True), found.commit_seq
+
+
 def instrument_line(probe: Probe) -> None:  # noqa: C901
     """Record each line ticket's queue entry and grant, by run (measuring only)."""
     from pipy_harness.native.durable import scheduler as scheduler_module
@@ -171,9 +183,9 @@ def instrument_line(probe: Probe) -> None:  # noqa: C901
 
     def line_enter(self: Any, ticket: Any) -> None:
         if probe.measuring:
-            # The record keeps the ticket alive, so its id is never reused.
-            record = [RUN.get(), time.perf_counter(), None, ticket]
-            probe.tickets[id(ticket)] = record
+            record = [RUN.get(), time.perf_counter(), None]
+            probe.records.append(record)
+            probe.waiting[id(ticket)] = record
             reserving = RESERVING.get()
             if record[0] is None and reserving is not None:
                 reserving.append(record)
@@ -182,7 +194,7 @@ def instrument_line(probe: Probe) -> None:  # noqa: C901
     def grant_next(self: Any) -> Any:
         ticket = grant(self)
         if ticket is not None:
-            found = probe.tickets.get(id(ticket))
+            found = probe.waiting.pop(id(ticket), None)
             if found is not None and found[2] is None:
                 found[2] = time.perf_counter()
         return ticket
@@ -437,7 +449,7 @@ def run(  # noqa: C901
             probe.measuring = False
             # Correctness first.
             tool_results = answers = 0
-            observed: dict[int, list[tuple[int, str]]] = {}
+            observed: dict[int, list[tuple[int, str, int]]] = {}
             for cid in cids:
                 items = sorted(
                     session.commit(
@@ -448,7 +460,7 @@ def run(  # noqa: C901
                     key=lambda e: e.id,
                 )
                 kinds = [e.to_tree()["kind"] for e in items]
-                observed[cid] = [(e.id, e.to_tree()["kind"]) for e in items]
+                observed[cid] = [stored_record(raw, e.id) for e in items]
                 tool_results += kinds.count("pi.tool-result")
                 if kinds and kinds[-1] == "pi.assistant":
                     answers += 1
@@ -474,7 +486,7 @@ def run(  # noqa: C901
             per_run: dict[int | None, list[tuple[float, float]]] = {}
             unattributed = 0
             waits = 0
-            for owner, entered, granted, _ticket in probe.tickets.values():
+            for owner, entered, granted in probe.records:
                 if granted is None:
                     granted = entered
                 if owner is None:
@@ -527,13 +539,13 @@ def run(  # noqa: C901
                     stored = reopened.scan_entries(
                         EntryQuery({"conversationId": cid}), 100
                     ).items
-                    if sorted((e.id, e.to_tree()["kind"]) for e in stored) != entries:
+                    again = sorted(stored_record(reopened, e.id) for e in stored)
+                    # The full records and their exact seqs survive reopen.
+                    if again != entries:
                         raise AssertionError("reopened entries differ")
                     task_id = out[cid][0]
-                    for e in stored:
-                        found = reopened.entry(e.id)
-                        if found is None or found.commit_seq > durable_at_end[task_id]:
-                            raise AssertionError("an entry stored after its run ended")
+                    if any(seq > durable_at_end[task_id] for _, _, seq in again):
+                        raise AssertionError("an entry stored after its run ended")
                 result["reopened_entries"] = sum(len(v) for v in observed.values())
             finally:
                 reopened.close()

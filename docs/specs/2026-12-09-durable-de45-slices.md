@@ -1292,10 +1292,11 @@ Decisions taken in DE45f:
    from the local npm cache: no network install) on the host's Node 26.15.0;
    the reference chain's 26.13.0 is not on atlas and the probe uses no
    runtime-pinned output (recorded per sample). `snapshot` keeps the
-   archived bytes of every file of the pinned tree (its paths checked
-   against the tree; the pin's export attributes convert two Windows
-   scripts to CRLF), and every `measure` checks both snapshots against
-   them, outside `node_modules`.
+   archived bytes of every file of the pinned tree (paths equal to the
+   tree's, bytes equal to the pinned blobs except where the pin itself
+   declares `eol=crlf`, its two Windows scripts; system, global and
+   repository-local attributes are refused), and every `measure` checks
+   both snapshots against them, outside `node_modules`.
 2. **Serial-admission control.** The control is the same snapshot with
    `const MAX_OUTSTANDING = 1;` in `session/session.ts`, nothing else
    (`snapshot` and every `measure` check the one-line difference). Pi's
@@ -1322,7 +1323,8 @@ Decisions taken in DE45f:
    ticket in the timed phase, its queue entry and grant and the run whose
    job it is (a context variable set around each scheduler invocation and
    in each admitting thread; a reservation pass's tickets go to the run it
-   selects; each record keeps its ticket, so no id is reused). Per run, the waits are merged (parallel tool
+   selects; a ticket is looked up by id only until its grant, so neither a
+   reused id nor retained tickets distort the timings or the RSS). Per run, the waits are merged (parallel tool
    jobs waiting at once count once) and intersected with the union of
    storage-call intervals: the time that run waited for the line while the
    holder was in storage, the part group commit would remove. The decisive
@@ -1337,8 +1339,10 @@ Decisions taken in DE45f:
    start rule: the slot checks the 1-minute load again and leaves without a
    sample above 0.9. A cell is decided on its first quiet sample (the
    second when the repeat rule applies); a cell with none is
-   `pending-quiet`. A sample counts only with exactly one warm-up and five
-   measured runs per engine; a decisive set whose control is not one batch
+   `pending-quiet`. The start rule reads the load recorded right before the
+   first child. A sample counts only with exactly one warm-up and five
+   measured runs per engine; a decisive set (the first one before any
+   repeat, too) whose control is not one batch
    per call with the oracle's completed runs and tool results is
    `invalid-control`, an open measurement. The workload digest covers the
    frozen counts and both probe sources.
@@ -1350,8 +1354,9 @@ Decisions taken in DE45f:
    completed with one tool result per call and the streamed answer, that
    the received seqs are strictly increasing (separate sequences), that a
    run's last entry was stored before its wait ended (causal publication)
-   and, on SQLite, that the reopened file holds every measured entry, each
-   at a seq its run had received when its wait ended (stored prefix).
+   and, on SQLite, that the reopened file holds every measured entry as the
+   same full record at the same commit seq, each at most the seq its run
+   had received when its wait ended (stored prefix).
    `tests/durable/test_de45f_inflight_d1.py` rechecks the bridge under D1
    on Memory and SQLite with a storage call held open: a job cancelled
    while queued behind it never starts and stores nothing (cancellation is
