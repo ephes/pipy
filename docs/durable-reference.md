@@ -2619,6 +2619,52 @@ cell is pending, needs its repeat set or has an invalid control);
 is the aggregate of the samples. The result and its reasons are in the
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45f-measure-group-commit-and-decide-d1).
 
+## Budgets and acceptance (DE45g)
+
+`scripts/durable_budget_acceptance.py` runs the DE45g cells that need no
+same-host baseline and writes the receipt with one row per DE45g workload.
+Count cells check counts, reads, tokens, bytes and ratios within one run;
+ceiling cells check DE03d1's limits and DE27f's 5-second reads. Each `run`
+is a fresh child process; it records the `src` tree, the machine, the host
+load before and after, peak RSS (`wait4`), CPU and wall time, and the raw
+values. Long cells (DE28f history at 16 MiB, progress, ended tasks) run
+in a heavy slot:
+
+```sh
+uv run python -I scripts/durable_budget_acceptance.py cells
+.venv/bin/python -I scripts/durable_budget_acceptance.py run --cell u19-idle/sqlite
+heavy-slot -- timeout 3000 .venv/bin/python -I scripts/durable_budget_acceptance.py \
+  run --cell progress-linearity/sqlite --timeout 2900
+uv run python -I scripts/durable_budget_acceptance.py aggregate
+uv run python -I scripts/durable_budget_acceptance.py check
+uv run pytest -q tests/durable/test_budget_acceptance.py
+```
+
+`aggregate` recomputes every check from the raw values and the frozen
+limits. A cell's status is `passed`, `failed`, or `retry-quiet` for a
+ceiling cell that failed only on time while the 1-minute load was above 2;
+a count failure or a failure on a quiet host stands even after a later
+pass. The relative time/RSS cells stay DE45a2's: on the baseline host
+(atlas), in a quiet window, run DE45a2's `measure` for each cell with the
+candidate build and the candidate samples file, then `aggregate`:
+
+```sh
+heavy-slot --exclusive -- timeout 600 \
+  .venv/bin/python -I scripts/durable_budget_baselines.py measure \
+  --cell de27f-write-tail/sqlite/512 --build <candidate> \
+  --samples tests/fixtures/durable/budget-acceptance-v1.candidate.samples.jsonl \
+  --timeout 540
+uv run python -I scripts/durable_budget_acceptance.py aggregate
+```
+
+A relative cell is `pending-quiet` until its baseline exists and it has
+five quiet candidate samples on the baseline's host (samples of another
+host are counted, never used); the median p95 and peak RSS of the first
+five must stay within 1.25x the baseline, otherwise the cell is
+`repeat-due` until a second full set of five decides. The decisions,
+results and findings are in the
+[DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45g-budgets-and-acceptance).
+
 ## DE45b audit receipt
 
 `tests/fixtures/durable/de45b-receipt-v1.json` is the DE45b receipt for

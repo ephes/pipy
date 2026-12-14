@@ -8,6 +8,24 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- DE45g adds the budget acceptance audit:
+  `scripts/durable_budget_acceptance.py` freezes the DE45g workloads
+  (digest), runs every count and ceiling cell in a fresh child and records
+  host, load, peak RSS and raw values; `aggregate` writes
+  `tests/fixtures/durable/budget-acceptance-v1.json` with one row per
+  workload. On studio (loaded) 15 of 20 cells pass: DE03d1's limits,
+  DE27f reads under 5 s and retention equality, U18's read attribution,
+  DE28f's thawed tokens and one history read from 1 to 16 MiB with 16
+  watchers, output caps and fanout consume-once. U19 fails with findings
+  DE45g-F1 (ended tasks stay in the scheduler mirror) and DE45g-F2 (idle
+  reads grow with ended rows); both progress cells keep their linearity
+  checks but fail the preregistered 1 MiB generation, which faults on a
+  262,144-character message cap (DE45g-F3). The 16 baseline-relative cells
+  are `pending-quiet` for a quiet atlas window.
+  `tests/durable/test_budget_acceptance.py` checks the status rules, the
+  frozen digest and that the receipt is the aggregate of the samples. The
+  supported load (16 watchers, 16 MiB per conversation, no silent history
+  loss) is documented in `docs/durable-watches.md`.
 - DE45f adds the group-commit comparison that decides deviation D1:
   `scripts/durable_group_commit_probe.py` runs Pi's conc probe
   (`scripts/durable_reference/group_commit_probe.mts`) on the pinned
