@@ -17,9 +17,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   F2 are closed. `tests/durable/test_scheduler_graph.py` counts Storage
   reads of a run amid idle and ended work (Memory, SQLite), the mirror
   after ended chains, the path load below an ended chain and the reopen,
-  plus the review's cases: a wait on a connecting task, a task moved below
-  another owner, an unsafe wait target, abort requests for ended tasks
-  (one conversation read) and the order of the recent cache.
+  plus the review's cases: a wait on a connecting task, tasks moved below
+  other owners (new, ending, successive, detached from background work),
+  an unsafe wait target, abort requests for ended tasks (one conversation
+  read), the recent cache's order and a reopen that places each record
+  once.
 - DE45g adds the budget acceptance audit:
   `scripts/durable_budget_acceptance.py` freezes the DE45g workloads
   (digest), runs every count and ceiling cell in a fresh child and records

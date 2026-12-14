@@ -318,13 +318,14 @@ REVISED = {
 }
 # DE45g2 (the scheduler repair of F1/F2) records the mirror's sizes and
 # whole-table scans and checks them, so its cells take a new revision; its
-# review added the DE15 projection cache to the U19 and fanout cells.
+# review added the DE15 projection cache to the U19 and fanout cells, and
+# its second round the mirror checks after close to the U19 idle cells.
 REVISED.update(
     {
         "u18-reads/memory": 3,
         "u18-reads/sqlite": 3,
-        "u19-idle/memory": 4,
-        "u19-idle/sqlite": 4,
+        "u19-idle/memory": 5,
+        "u19-idle/sqlite": 5,
         "u19-ended-tasks/memory": 3,
         **{f"fanout-counts/sqlite/{tasks}": 3 for tasks in FANOUT_TASKS},
     }
@@ -1312,6 +1313,8 @@ RETAINED_AFTER_CLOSE = (
     "held_documents",
     "commit_listeners",
 )
+# DE45g2 (F1): no ended record, connecting edge or DE15 projection stays.
+MIRROR_AFTER_CLOSE = ("mirror_records", "mirror_edges", "mirror_projections")
 
 
 def evaluate_u19_idle(
@@ -1375,7 +1378,7 @@ def evaluate_u19_idle(
                 0,
             )
         )
-        for name in RETAINED_AFTER_CLOSE:
+        for name in RETAINED_AFTER_CLOSE + MIRROR_AFTER_CLOSE:
             checks.append(
                 _check(
                     f"{key} idle: {name} after close",

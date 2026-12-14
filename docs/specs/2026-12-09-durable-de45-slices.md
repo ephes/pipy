@@ -1694,9 +1694,12 @@ Decisions (the follow-up DE31g decision 30 left open):
    race, in the order they ended (a record loaded back and dropped again
    does not move up). Projections of the retained records are kept between
    transactions, keyed by the record they came from, and leave with their
-   record. A task that `set_task` moves below another owner joins that
-   owner's chain (the two chains become one), so no chain can end while a
-   task hangs on it.
+   record. Every task's chain is always the root its owner walk reaches:
+   when `set_task` moves a task below another owner, the task and every
+   task below it move to that owner's chain (a task the move leaves behind
+   ends with its own chain), and the idle scopes count every live record
+   again, since the cached paths below the task changed. Reopen places
+   each task once, owners first.
 3. **Loading back.** New work below an ended chain loads that chain's path
    from Storage by keyed reads before the publication installs it (Pi's
    "loads the chain before admitting it"); a wait that names a task of an
@@ -1737,6 +1740,18 @@ Decisions (the follow-up DE31g decision 30 left open):
    a record failed. It also bounded the cost of an abort request for an
    ended task (one conversation, not every conversation its subtree
    reaches), the projections cache and the recent order (decisions 2, 3).
+8. **Review round 2.** Round 1's chain merge for a moved task was wrong in
+   four ways, all fixed with regression tests: a move below an owner
+   created in the same commit failed, a move that also ended the task kept
+   its chain live, a stale chain key kept ended records, and merged chains
+   grew with every move. Moves now carry the moved subtree to the new
+   chain (decision 2); waits pin their target tasks, so a pin moves with
+   its target. The idle scopes skipped a moved task whose flags stayed the
+   same, so a child detached from a background owner left its
+   conversation idle (pre-existing since DE31g, reachable by any
+   `set_task`); a move now recounts them. Reopen no longer decodes the
+   unresolved records once per pass, and the U19 idle cells check the
+   mirror (records, edges, projections) after close.
 
 Results on studio (samples in
 `tests/fixtures/durable/budget-acceptance-v1.samples.jsonl`; the DE45g

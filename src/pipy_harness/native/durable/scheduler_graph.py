@@ -63,7 +63,12 @@ RECENT = 64  # ended records kept after their chain left the mirror
 
 class ChainMirror:
     """Chain bookkeeping for the scheduler's record mirror; every method
-    runs under the scheduler's guard."""
+    runs under the scheduler's guard.
+
+    A chain is keyed by its root task. Every edge's ``_root`` is the root
+    its anchor walk reaches, at all times: when ``set_task`` moves a task
+    below another owner, the task and every edge below it move to that
+    owner's chain (never a merge of whole chains)."""
 
     __slots__ = (
         "edges",
@@ -78,6 +83,7 @@ class ChainMirror:
         "_live",
         "_members",
         "_owns",
+        "_pinned",
         "_pins",
         "_reloaded",
         "_root",
@@ -89,21 +95,22 @@ class ChainMirror:
         # background, terminal), the DE15 graph projection.
         self.edges: dict[int, _Task] = {}
         # Each edge's anchor (owner task, else its conversation's owner task)
-        # and how many edges hang on each task: an ended task stays an edge
-        # while any edge hangs on it or it owns a conversation.
+        # and the edges hanging on each task: an ended task stays an edge
+        # while an edge hangs on it or it owns a conversation.
         self._anchors: dict[int, int | None] = {}
-        self._kids: dict[int, int] = {}
+        self._kids: dict[int, set[int]] = {}
         # Wait facts of ended connecting tasks (DE15 capture needs one per node).
         self.facts: dict[int, _WaitFacts] = {}
         # Every task-owned conversation, and the conversations each task owns.
         self.owned: dict[int, ConversationRecord] = {}
         self._owns: dict[int, set[int]] = {}
-        self._root: dict[int, int] = {}
+        self._root: dict[int, int] = {}  # every edge -> its chain's root
         self._members: dict[int, set[int]] = {}  # root -> ids with records
         self._live: dict[int, int] = {}  # root -> non-terminal members
         # A waiting task may wait on any task (an ordinary wait names its
-        # targets): the chains it waits on stay while it waits.
-        self._waits: dict[int, tuple[int, ...]] = {}  # waiter -> target roots
+        # targets): the chains of its targets stay while it waits.
+        self._waits: dict[int, tuple[int, ...]] = {}  # waiter -> targets
+        self._pinned: dict[int, int] = {}  # target -> waits naming it
         self._pins: dict[int, int] = {}  # root -> waits on its tasks
         # DE15's per-record projections of the retained records, keyed by
         # the record they came from; the line's captures refresh them.
@@ -125,24 +132,15 @@ class ChainMirror:
         """Open: chain every committed task, then drop the ended chains."""
         for record in conversations:
             self.conversation(record)
-        pending = sorted(records)
-        while pending:
-            # An owner normally precedes its tasks, but ``set_task`` may
-            # move a task below a later one: add anchors first.
-            later = []
-            for id in pending:
-                anchor = self._anchor(_task(records[id]), scopes)
-                if anchor is None or anchor in self._root:
-                    self._add(id, records[id], scopes)
-                else:
-                    later.append(id)
-            if len(later) == len(pending):
-                raise RuntimeError(f"Task {later[0]} is below a task the store lacks")
-            pending = later
-        for id in sorted(records):
+
+        def lacking(id: int) -> TaskRecord | None:
+            raise RuntimeError(f"A task is below task {id} the store lacks")
+
+        self._place(records, records, scopes, lacking)
+        for id in sorted(records):  # a target the store lacks pins nothing
             self._wait(records[id], records, scopes, lambda _id: None)
-        for root in list(self._live):
-            self._settle(root, records, scopes)
+        for root in list(self._members):
+            self._settle(root, records)
         self.ready = True
 
     def conversation(self, record: ConversationRecord) -> None:
@@ -158,44 +156,114 @@ class ChainMirror:
         records: dict[int, TaskRecord],
         scopes: Mapping[int, _Conversation],
         load: Callable[[int], TaskRecord | None],
-    ) -> None:
+    ) -> bool:
         """One publication's rows, after ``records`` and ``scopes`` installed
-        them; ``load`` reads an ended task back from Storage."""
+        them; ``load`` reads an ended task back from Storage. True when a
+        task moved below another owner."""
         for conversation in conversations:
             self.conversation(conversation)
-        touched = set()
         updates = sorted(updates, key=lambda r: r.id)
+        fresh = {r.id: r for r in updates if r.id not in self._root}
+        touched = set(self._place(fresh, records, scopes, load))
+        moved = False
         for record in updates:
-            id = record.id
-            edge = _task(record)
-            anchor = self._anchor(edge, scopes)
-            if anchor is not None and anchor not in records:
-                self._restore(anchor, records, scopes, load)
-            known = self._root.get(id)
-            if known is None:
-                touched.add(self._add(id, record, scopes))
-                continue
-            if id not in self._members.get(known, ()):
-                # A connecting edge's record changed: it rejoins its chain
-                # until the chain settles again.
-                self._members.setdefault(known, set()).add(id)
-                self._live.setdefault(known, 0)
-                self.facts.pop(id, None)
-            if anchor != self._anchors[id]:
-                # ``set_task`` moved the task below another owner: relink it
-                # and keep both chains as one (a superset never drops work).
-                self._unlink(id)
-                self._link(id, edge, anchor)
-                if anchor is not None and self._root[anchor] != known:
-                    known = self._merge(known, self._root[anchor])
-            was = not self.edges[id].terminal
-            self.edges[id] = edge
-            self._live[known] += int(not edge.terminal) - int(was)
-            touched.add(known)
+            if record.id not in fresh:
+                old, now = self._change(record, records, scopes, load)
+                moved = moved or old != now
+                touched.update((old, now))
         for record in updates:  # after every new task of the publication
             touched.update(self._wait(record, records, scopes, load))
         for root in touched:
-            self._settle(self._root.get(root, root), records, scopes)
+            self._settle(root, records)
+        return moved
+
+    def _place(
+        self,
+        fresh: Mapping[int, TaskRecord],
+        records: dict[int, TaskRecord],
+        scopes: Mapping[int, _Conversation],
+        load: Callable[[int], TaskRecord | None],
+    ) -> list[int]:
+        """Chain new tasks, each anchor before its tasks (``set_task`` may
+        move a task below a later one); each record is projected once.
+        Returns their roots."""
+        edges = {id: _task(record) for id, record in fresh.items()}
+        roots = []
+        for start in sorted(fresh):
+            stack = [start]
+            while stack:
+                id = stack[-1]
+                if id in self._root:
+                    stack.pop()
+                    continue
+                anchor = self._anchor(edges[id], scopes)
+                if anchor is not None and anchor in fresh and anchor not in self._root:
+                    if anchor in stack:
+                        raise RuntimeError(f"Task {id} is below itself")
+                    stack.append(anchor)
+                    continue
+                if anchor is not None and anchor not in records:
+                    # Below an ended chain: its path comes back first.
+                    self._restore(anchor, records, scopes, load)
+                roots.append(self._add(id, edges[id], anchor))
+                stack.pop()
+        return roots
+
+    def _change(
+        self,
+        record: TaskRecord,
+        records: dict[int, TaskRecord],
+        scopes: Mapping[int, _Conversation],
+        load: Callable[[int], TaskRecord | None],
+    ) -> tuple[int, int]:
+        """An installed task's new row: its root before and after."""
+        id = record.id
+        root = self._root[id]
+        if id not in self._members.get(root, ()):
+            # A connecting edge's record changed: it rejoins its chain
+            # until the chain settles again.
+            self._members.setdefault(root, set()).add(id)
+            self._live.setdefault(root, 0)
+            self.facts.pop(id, None)
+        edge = _task(record)
+        was = self.edges[id]
+        self._live[root] += int(not edge.terminal) - int(not was.terminal)
+        self.edges[id] = edge
+        anchor = self._anchor(edge, scopes)
+        if anchor == self._anchors[id]:
+            return root, root
+        if anchor is not None and anchor not in records:
+            self._restore(anchor, records, scopes, load)
+        self._unlink(id)
+        self._link(id, anchor)
+        now = id if anchor is None else self._root[anchor]
+        if now != root:
+            self._move(id, root, now)
+        return root, now
+
+    def _move(self, top: int, old: int, new: int) -> None:
+        """``top`` and every edge below it leave chain ``old`` for ``new``."""
+        members = self._members.get(old, set())
+        joined = self._members.setdefault(new, set())
+        self._live.setdefault(new, 0)
+        pending = [top]
+        while pending:
+            id = pending.pop()
+            pending.extend(self._kids.get(id, ()))
+            self._root[id] = new
+            if id in members:
+                members.discard(id)
+                joined.add(id)
+                if not self.edges[id].terminal:
+                    self._live[old] -= 1
+                    self._live[new] += 1
+            pins = self._pinned.get(id, 0)
+            if pins:
+                self._unpin_root(old, pins)
+                self._pins[new] = self._pins.get(new, 0) + pins
+        if not members and old in self._members:
+            del self._members[old]
+            self._live.pop(old, None)
 
     def _wait(
         self,
@@ -203,30 +271,41 @@ class ChainMirror:
         records: dict[int, TaskRecord],
         scopes: Mapping[int, _Conversation],
         load: Callable[[int], TaskRecord | None],
-    ) -> tuple[int, ...]:
+    ) -> list[int]:
         """Pin the chains a waiting task waits on; returns the unpinned roots."""
         state = cast(Tree, record.to_tree())["state"]
         on = tuple(state["on"]) if state["status"] == "waiting" else ()
         old = self._waits.pop(record.id, ())
-        roots = []
+        targets = []
         for target in on:
-            root = (
-                self._root[target]
-                if target in records
-                else self._restore(target, records, scopes, load)
-            )
-            if root is not None:
-                roots.append(root)
-                self._pins[root] = self._pins.get(root, 0) + 1
-        if roots:
-            self._waits[record.id] = tuple(roots)
-        for root in old:
-            left = self._pins[root] - 1
+            if target not in records and (
+                self._restore(target, records, scopes, load) is None
+            ):
+                continue
+            targets.append(target)
+            self._pinned[target] = self._pinned.get(target, 0) + 1
+            root = self._root[target]
+            self._pins[root] = self._pins.get(root, 0) + 1
+        if targets:
+            self._waits[record.id] = tuple(targets)
+        freed = []
+        for target in old:
+            left = self._pinned[target] - 1
             if left:
-                self._pins[root] = left
+                self._pinned[target] = left
             else:
-                del self._pins[root]
-        return old
+                del self._pinned[target]
+            root = self._root[target]
+            self._unpin_root(root, 1)
+            freed.append(root)
+        return freed
+
+    def _unpin_root(self, root: int, count: int) -> None:
+        left = self._pins[root] - count
+        if left:
+            self._pins[root] = left
+        else:
+            del self._pins[root]
 
     def _anchor(self, edge: _Task, scopes: Mapping[int, _Conversation]) -> int | None:
         if edge.owner is not None:
@@ -234,53 +313,28 @@ class ChainMirror:
         scope = scopes.get(edge.conversation)
         return None if scope is None else scope.owner
 
-    def _link(self, id: int, edge: _Task, anchor: int | None) -> None:
-        self.edges[id] = edge
+    def _link(self, id: int, anchor: int | None) -> None:
         self._anchors[id] = anchor
         if anchor is not None:
-            self._kids[anchor] = self._kids.get(anchor, 0) + 1
+            self._kids.setdefault(anchor, set()).add(id)
 
     def _unlink(self, id: int) -> None:
         anchor = self._anchors.pop(id)
         if anchor is not None:
-            left = self._kids[anchor] - 1
-            if left:
-                self._kids[anchor] = left
-            else:
+            kids = self._kids[anchor]
+            kids.discard(id)
+            if not kids:
                 del self._kids[anchor]
 
-    def _add(
-        self, id: int, record: TaskRecord, scopes: Mapping[int, _Conversation]
-    ) -> int:
-        edge = _task(record)
-        anchor = self._anchor(edge, scopes)
-        if anchor is None:
-            root = id
-        elif anchor in self._root:
-            root = self._root[anchor]
-        else:
-            raise RuntimeError(f"Task {id} is below task {anchor} the mirror lost")
-        self._link(id, edge, anchor)
+    def _add(self, id: int, edge: _Task, anchor: int | None) -> int:
+        root = id if anchor is None else self._root[anchor]
+        self.edges[id] = edge
+        self._link(id, anchor)
         self._root[id] = root
         self._members.setdefault(root, set()).add(id)
         self._live[root] = self._live.get(root, 0) + int(not edge.terminal)
         self.seen = max(self.seen, id)
         return root
-
-    def _merge(self, source: int, into: int) -> int:
-        """Two chains became one (a task moved below another owner)."""
-        for id, root in self._root.items():
-            if root == source:
-                self._root[id] = into
-        members = self._members.pop(source, set())
-        self._members.setdefault(into, set()).update(members)
-        self._live[into] = self._live.get(into, 0) + self._live.pop(source, 0)
-        pins = self._pins.pop(source, 0)
-        if pins:
-            self._pins[into] = self._pins.get(into, 0) + pins
-            for waiter, roots in self._waits.items():
-                self._waits[waiter] = tuple(into if r == source else r for r in roots)
-        return into
 
     def _restore(
         self,
@@ -303,13 +357,14 @@ class ChainMirror:
             path.append(found)
             node = self._anchor(_task(found), scopes)
         for found in reversed(path):
-            edge = _task(found)
-            anchor = self._anchor(edge, scopes)
             root = self._root.get(found.id)
             if root is None:
+                edge = _task(found)
+                anchor = self._anchor(edge, scopes)
                 root = found.id if anchor is None else self._root[anchor]
+                self.edges[found.id] = edge
+                self._link(found.id, anchor)
                 self._root[found.id] = root
-                self._link(found.id, edge, anchor)
             records[found.id] = found
             self._reloaded.add(found.id)
             self._members.setdefault(root, set()).add(found.id)
@@ -317,18 +372,13 @@ class ChainMirror:
             self.facts.pop(found.id, None)
         return self._root[id]
 
-    def _settle(
-        self,
-        root: int,
-        records: dict[int, TaskRecord],
-        scopes: Mapping[int, _Conversation],
-    ) -> None:
+    def _settle(self, root: int, records: dict[int, TaskRecord]) -> None:
         """Drop an ended chain no wait names; keep the edges that connect
         conversations or that another edge hangs on."""
-        if self._live.get(root, 0) or root in self._pins:
+        if root not in self._members or self._live.get(root) or root in self._pins:
             return
         self._live.pop(root, None)
-        members = self._members.pop(root, set())
+        members = self._members.pop(root)
         # Peel the leaves: a member that owns no conversation and has no
         # edge below it leaves, which may free its anchor in turn.
         free = [id for id in members if id not in self._owns and id not in self._kids]
@@ -469,14 +519,18 @@ def installed(
     if not chains.ready:
         return
     backend = scheduler._owner._backend
-    chains.apply(
+    moved = chains.apply(
         updates,
         conversations,
         scheduler._index,
         scheduler._conversation_scopes,
         lambda id: backend.task(TaskId(id)),
     )
-    scheduler._scopes.apply(seq, updates, chains.edges, scheduler._conversation_scopes)
+    scopes = scheduler._conversation_scopes
+    if moved:  # a moved owner changes the paths below it: count again
+        scheduler._scopes.recount(seq, scheduler._index, chains.edges, scopes)
+    else:
+        scheduler._scopes.apply(seq, updates, chains.edges, scopes)
 
 
 def with_ended(scheduler: TaskScheduler) -> tuple[TaskRecord, ...]:

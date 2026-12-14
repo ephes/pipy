@@ -19,6 +19,7 @@ from typing import Any, cast
 import pytest
 from idle_scopes_support import WAITER, WORK, Rig, reset, storage
 
+from pipy_harness.native.durable import ordinary_ownership, scheduler_graph
 from pipy_harness.native.durable.scheduler_graph import RECENT
 
 KINDS = pytest.mark.parametrize("kind", ["memory", "sqlite"])
@@ -208,11 +209,16 @@ def connected(rig: Rig) -> set[int]:
     with rig.scheduler._guard:
         chains = rig.scheduler._chains
         edges = dict(chains.edges)
+        anchors, roots = dict(chains._anchors), dict(chains._root)
         owners = [
             cast(Any, c.to_tree())["owner"]["taskId"] for c in chains.owned.values()
         ]
     for id, edge in edges.items():
         assert edge.owner is None or edge.owner in edges, (id, edge)
+        top = id  # each edge's chain is the root its anchor walk reaches
+        while anchors[top] is not None:
+            top = cast(int, anchors[top])
+        assert roots[id] == top, (id, roots[id], top)
     assert all(owner in edges for owner in owners)
     return set(edges)
 
@@ -285,13 +291,134 @@ def test_a_task_moved_below_another_owner_moves_its_chain(
         tx.set_task({**tx.task(ids["x"]).to_tree(), "owner": ids["b"]})
 
     rig.commit(move)
+    assert connected(rig) == set(ids.values())
     rig.end("x", ids["x"])
     rig.end("b", ids["b"])
-    # B ended below no live task, but A's chain is live and X hangs on B.
-    assert {ids["b"], ids["x"]} <= connected(rig)
+    # X and B form their own chain now; A's live chain does not hold them.
+    rig.eventually(lambda: set(rig.scheduler._index) == {ids["a"]})
+    assert connected(rig) == {ids["a"]}
     rig.end("a", ids["a"])
     rig.eventually(lambda: len(rig.scheduler._index) == 0)
     assert connected(rig) == set()
+
+
+def sleeping(rig: Rig, *ids: int) -> None:
+    rig.eventually(lambda: all(rig.status(id) == "sleeping" for id in ids))
+
+
+def moved(row: Any, owner: int | None, **changes: Any) -> dict[str, Any]:
+    """A task row below ``owner`` (``None``: its conversation)."""
+    tree = {k: v for k, v in row.to_tree().items() if k != "owner"}
+    return {**tree, **({} if owner is None else {"owner": owner}), **changes}
+
+
+@KINDS
+def test_moves_to_new_owners_and_terminal_moves_keep_the_counts(
+    kind: str, tmp_path: Path, rigs: list[Rig]
+) -> None:
+    rig, _ = make(rigs, kind, tmp_path)
+    root = rig.conversation(0)
+    x = rig.work("x", root)
+    y = rig.work("y", root)
+    sleeping(rig, x, y)
+
+    def below_new(tx: Any) -> int:  # the new owner has the higher ID
+        row = tx.task(x)
+        n: int = tx.create_task(
+            WORK, {"name": "n"}, ownership=CONV, conversation_id=root
+        )
+        tx.set_task(moved(row, n))
+        return n
+
+    n = rig.commit(below_new)
+    assert connected(rig) == {x, y, n}
+    done = {"status": "terminal", "outcome": {"status": "completed", "result": None}}
+    rig.commit(lambda tx: tx.set_task(moved(tx.task(y), x, state=done)))  # at once
+    rig.end("x", x)
+    rig.end("n", n)
+    rig.eventually(lambda: len(rig.scheduler._index) == 0)
+    assert connected(rig) == set()
+    assert rig.sizes() == {"live": 0, "busy": 0, "rooted": 0}
+
+
+@KINDS
+def test_successive_moves_leave_no_previous_owner(
+    kind: str, tmp_path: Path, rigs: list[Rig]
+) -> None:
+    rig, _ = make(rigs, kind, tmp_path)
+    root = rig.conversation(0)
+    x = rig.work("x", root)
+    owners = [rig.work(f"o{n}", root) for n in range(6)]
+    sleeping(rig, x, *owners)
+    for n, owner in enumerate(owners):
+        rig.commit(
+            lambda tx, o=owner: tx.set_task(moved(tx.task(x), o))  # type: ignore[misc]
+        )
+        if n:
+            rig.end(f"o{n - 1}", owners[n - 1])
+        assert set(rig.scheduler._index) == {x, *owners[n:]}
+        connected(rig)
+    rig.end("x", x)
+    rig.end("o5", owners[-1])
+    rig.eventually(lambda: len(rig.scheduler._index) == 0)
+
+
+@KINDS
+def test_a_child_detached_from_a_background_owner_counts_in_its_conversation(
+    kind: str, tmp_path: Path, rigs: list[Rig]
+) -> None:
+    rig, _ = make(rigs, kind, tmp_path)
+    root = rig.conversation(0)
+
+    def tree(tx: Any) -> dict[str, int]:
+        b = tx.create_task(
+            WORK, {"name": "b"}, ownership=CONV, conversation_id=root, background=True
+        )
+        x = tx.create_task(
+            WORK, {"name": "x"}, ownership=owned(b), conversation_id=root
+        )
+        return {"b": b, "x": x}
+
+    ids = rig.commit(tree)
+    sleeping(rig, *ids.values())
+    assert rig.scheduler._scopes.idle(root)  # work below background work
+    rig.commit(lambda tx: tx.set_task(moved(tx.task(ids["x"]), None)))
+    assert not rig.scheduler._scopes.idle(root)
+    rig.end("x", ids["x"])
+    assert rig.scheduler._scopes.idle(root)
+    rig.end("b", ids["b"])
+
+
+def test_reopen_places_each_record_once(
+    tmp_path: Path, rigs: list[Rig], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig, _ = make(rigs, "sqlite", tmp_path)
+    root = rig.conversation(0)
+    ids = [rig.work(f"t{n}", root) for n in range(40)]
+    sleeping(rig, *ids)
+
+    def ascending(tx: Any) -> None:  # each task below the next, later one
+        rows = [tx.task(id) for id in ids]
+        for row, owner in zip(rows, ids[1:], strict=False):
+            tx.set_task(moved(row, owner))
+
+    rig.commit(ascending)
+    connected(rig)
+    rigs.remove(rig)
+    rig.close()
+    calls: list[int] = []
+    real = ordinary_ownership._task
+
+    def counted(record: Any) -> Any:
+        calls.append(record.id)
+        return real(record)
+
+    monkeypatch.setattr(scheduler_graph, "_task", counted)
+    rig, _ = make(rigs, "sqlite", tmp_path)
+    monkeypatch.undo()
+    assert set(rig.scheduler._index) == set(ids)
+    assert len(calls) <= 2 * len(ids)  # not once per pass over the rest
+    connected(rig)
 
 
 @KINDS

@@ -618,7 +618,7 @@
     "src/pipy_harness/native/durable/coding_tools/read_image.py": "b27e3d1996796c7e22d81555f8400571d3d32856260a198793647384b2a9936b",
     "src/pipy_harness/native/durable/conversation_children.py": "b822700192cd0f21a390808307af954cea78b9684e6c9ca612e6d9a638200d7e",
     "src/pipy_harness/native/durable/write_admission.py": "fc6ccd52ecf2d125fa7071cff06cea6fb15af23dda21f343298ddd12dd030bf1",
-    "src/pipy_harness/native/durable/idle_scopes.py": "22091ea94670ace051d6a1cd6e7f9c1a603dec345c1e0c68887114fe1bcd9dfd",
+    "src/pipy_harness/native/durable/idle_scopes.py": "8d98ca88f733af975e358f5558d595c04e6cd7f7579e76a13f7c0fb1174fb662",
     "src/pipy_harness/native/durable/tool_conversations.py": "88df723c0eff35e5cdeb75206e9c882b5bc12e1d6616487654b6c21def193083",
     "src/pipy_harness/native/durable/conversation_host.py": "31c958dfc79f7c22fc3c2893461361a2131f30344e94f3d700aa61cac8b34142",
     "src/pipy_harness/native/durable/subagent_tool.py": "b19fb142e665eac9698fe610207f090f66e79a379480ae51b466f7bd80b16f17",
@@ -710,7 +710,7 @@
     "src/pipy_harness/durable_tui_transfer.py": "9eb03d4ce994f8c6fec9f12dd08f51066bf83dbf470183e3e4b3a1b7b0469a01",
     "src/pipy_harness/durable_tui_builtins.py": "50a00d8add2d241b0cea5d96e49cf510ccdd9d803ba0118327f9fb089275e5d4",
     "src/pipy_harness/durable_tui_shell.py": "719d8f89ef16f2eaa4e91050485f56a92ba7764e4af402a785333cc832d5d04b",
-    "src/pipy_harness/native/durable/scheduler_graph.py": "82708d1d95cc5f73941528dfaca9b9b4dd40b3f1af29ea2475066f5b74a96a33"
+    "src/pipy_harness/native/durable/scheduler_graph.py": "31f254b34988061b6dd214d59809c99c08da06e0e4172815d4d532340c5b90fa"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

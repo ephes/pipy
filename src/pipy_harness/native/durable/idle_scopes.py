@@ -99,6 +99,20 @@ class IdleScopes:
             if _counts(row):
                 self._add(id, row, edges, conversations)
 
+    def recount(
+        self,
+        seq: int,
+        records: Mapping[int, TaskRecord],
+        edges: Mapping[int, _Task],
+        conversations: Mapping[int, _Conversation],
+    ) -> None:
+        """A publication that moved a task below another owner (DE45g2):
+        every cached path below it may change, so count every record again;
+        the conversations whose idleness flipped are the change."""
+        before = set(self._busy)
+        self.rebuild(records, edges, conversations)
+        self.changed = (seq, frozenset(before.symmetric_difference(self._busy)))
+
     def apply(
         self,
         seq: int,
