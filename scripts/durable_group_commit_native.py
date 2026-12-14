@@ -43,6 +43,10 @@ READS = (
     "document",
     "scan_documents",
 )
+# Tickets a reservation pass entered before it knew its conversation.
+RESERVING: contextvars.ContextVar[list[list[Any]] | None] = contextvars.ContextVar(
+    "de45f_reserving", default=None
+)
 RUN: contextvars.ContextVar[int | None] = contextvars.ContextVar(
     "de45f_run", default=None
 )
@@ -157,7 +161,7 @@ def wrap_storage(raw: Any, delay_s: float, probe: Probe) -> Any:
     return raw
 
 
-def instrument_line(probe: Probe) -> None:
+def instrument_line(probe: Probe) -> None:  # noqa: C901
     """Record each line ticket's queue entry and grant, by run (measuring only)."""
     from pipy_harness.native.durable import scheduler as scheduler_module
     from pipy_harness.native.durable import session as session_module
@@ -167,7 +171,12 @@ def instrument_line(probe: Probe) -> None:
 
     def line_enter(self: Any, ticket: Any) -> None:
         if probe.measuring:
-            probe.tickets[id(ticket)] = [RUN.get(), time.perf_counter(), None]
+            # The record keeps the ticket alive, so its id is never reused.
+            record = [RUN.get(), time.perf_counter(), None, ticket]
+            probe.tickets[id(ticket)] = record
+            reserving = RESERVING.get()
+            if record[0] is None and reserving is not None:
+                reserving.append(record)
         return enter(self, ticket)
 
     def grant_next(self: Any) -> Any:
@@ -191,6 +200,23 @@ def instrument_line(probe: Probe) -> None:
             RUN.reset(token)
 
     scheduler_module.TaskScheduler._execute = execute_as_run  # type: ignore[method-assign]
+
+    reserve = scheduler_module.TaskScheduler._reserve
+
+    async def reserve_for_run(self: Any, *args: Any, **kwargs: Any) -> Any:
+        # A reservation's line wait is on the path of the run it selects.
+        entered: list[list[Any]] = []
+        token = RESERVING.set(entered)
+        try:
+            selected = await reserve(self, *args, **kwargs)
+        finally:
+            RESERVING.reset(token)
+        if selected is not None:
+            for record in entered:
+                record[0] = selected.conversation_id
+        return selected
+
+    scheduler_module.TaskScheduler._reserve = reserve_for_run  # type: ignore[method-assign]
 
 
 def run(  # noqa: C901
@@ -411,6 +437,7 @@ def run(  # noqa: C901
             probe.measuring = False
             # Correctness first.
             tool_results = answers = 0
+            observed: dict[int, list[tuple[int, str]]] = {}
             for cid in cids:
                 items = sorted(
                     session.commit(
@@ -421,6 +448,7 @@ def run(  # noqa: C901
                     key=lambda e: e.id,
                 )
                 kinds = [e.to_tree()["kind"] for e in items]
+                observed[cid] = [(e.id, e.to_tree()["kind"]) for e in items]
                 tool_results += kinds.count("pi.tool-result")
                 if kinds and kinds[-1] == "pi.assistant":
                     answers += 1
@@ -446,7 +474,7 @@ def run(  # noqa: C901
             per_run: dict[int | None, list[tuple[float, float]]] = {}
             unattributed = 0
             waits = 0
-            for owner, entered, granted in probe.tickets.values():
+            for owner, entered, granted, _ticket in probe.tickets.values():
                 if granted is None:
                     granted = entered
                 if owner is None:
@@ -489,10 +517,24 @@ def run(  # noqa: C901
         finally:
             session.close(timeout=60)
         if backend == "sqlite":
+            # Stored-prefix recovery: the reopened file holds every measured
+            # entry, each at a seq the run received before its wait ended.
             reopened = open_sqlite_storage(str(path), mode="open")
             try:
                 page = reopened.scan_conversations(ConversationQuery({}), 1000)
                 result["reopened_conversations"] = len(page.items)
+                for cid, entries in observed.items():
+                    stored = reopened.scan_entries(
+                        EntryQuery({"conversationId": cid}), 100
+                    ).items
+                    if sorted((e.id, e.to_tree()["kind"]) for e in stored) != entries:
+                        raise AssertionError("reopened entries differ")
+                    task_id = out[cid][0]
+                    for e in stored:
+                        found = reopened.entry(e.id)
+                        if found is None or found.commit_seq > durable_at_end[task_id]:
+                            raise AssertionError("an entry stored after its run ended")
+                result["reopened_entries"] = sum(len(v) for v in observed.values())
             finally:
                 reopened.close()
             if result["reopened_conversations"] != conversations + 1:

@@ -1291,7 +1291,11 @@ Decisions taken in DE45f:
    snapshot (`git archive` of `f9a26365`, tree checked, `npm ci --offline`
    from the local npm cache: no network install) on the host's Node 26.15.0;
    the reference chain's 26.13.0 is not on atlas and the probe uses no
-   runtime-pinned output (recorded per sample).
+   runtime-pinned output (recorded per sample). `snapshot` keeps the
+   archived bytes of every file of the pinned tree (its paths checked
+   against the tree; the pin's export attributes convert two Windows
+   scripts to CRLF), and every `measure` checks both snapshots against
+   them, outside `node_modules`.
 2. **Serial-admission control.** The control is the same snapshot with
    `const MAX_OUTSTANDING = 1;` in `session/session.ts`, nothing else
    (`snapshot` and every `measure` check the one-line difference). Pi's
@@ -1317,7 +1321,8 @@ Decisions taken in DE45f:
 4. **pipy's storage-line wait.** The probe records, for every Session line
    ticket in the timed phase, its queue entry and grant and the run whose
    job it is (a context variable set around each scheduler invocation and
-   in each admitting thread). Per run, the waits are merged (parallel tool
+   in each admitting thread; a reservation pass's tickets go to the run it
+   selects; each record keeps its ticket, so no id is reused). Per run, the waits are merged (parallel tool
    jobs waiting at once count once) and intersected with the union of
    storage-call intervals: the time that run waited for the line while the
    holder was in storage, the part group commit would remove. The decisive
@@ -1332,8 +1337,11 @@ Decisions taken in DE45f:
    start rule: the slot checks the 1-minute load again and leaves without a
    sample above 0.9. A cell is decided on its first quiet sample (the
    second when the repeat rule applies); a cell with none is
-   `pending-quiet`. The workload digest covers the frozen counts and both
-   probe sources.
+   `pending-quiet`. A sample counts only with exactly one warm-up and five
+   measured runs per engine; a decisive set whose control is not one batch
+   per call with the oracle's completed runs and tool results is
+   `invalid-control`, an open measurement. The workload digest covers the
+   frozen counts and both probe sources.
 6. **Order.** The two decisive cells (local SQLite, no injected delay, 32
    conversations) run first, then the grid by conversation count and
    delay, so an interrupted window leaves the most decisive cells
@@ -1342,22 +1350,30 @@ Decisions taken in DE45f:
    completed with one tool result per call and the streamed answer, that
    the received seqs are strictly increasing (separate sequences), that a
    run's last entry was stored before its wait ended (causal publication)
-   and, on SQLite, that every conversation is present after reopen
-   (stored prefix). `tests/durable/test_de45f_inflight_d1.py` rechecks the
-   bridge under D1 on Memory and SQLite with a storage call held open: a
-   job cancelled while queued behind it never starts and stores nothing
-   (U14: cancellation is checked at job start); a failing host observer is
-   contained and the queued job still stores; a failing internal listener
-   fails the Session, the queued job gets `SessionFailed` and the stored
-   prefix is the first commit; close during the held call refuses new
-   jobs and stores and publishes exactly the commits that resolved (U17).
+   and, on SQLite, that the reopened file holds every measured entry, each
+   at a seq its run had received when its wait ended (stored prefix).
+   `tests/durable/test_de45f_inflight_d1.py` rechecks the bridge under D1
+   on Memory and SQLite with a storage call held open: a job cancelled
+   while queued behind it never starts and stores nothing (cancellation is
+   checked at job start); a failing host observer is contained and the
+   queued job still stores; a failing internal listener fails the Session,
+   the queued job gets `SessionFailed` and the stored prefix is the first
+   commit; close during the held call refuses new jobs and stores and
+   publishes exactly the commits that resolved. The bridge's own cases
+   stay with DE16 and ran again here:
+   `test_conversation_handles.py::test_held_mark_fences_a_queued_handle_submit`
+   (U14: an invocation-bound submit queued behind the held abort mark is
+   rejected at grant, nothing reaches the destination) and
+   `test_session_batch_writer.py::test_close_drains_admitted_commit_and_joins_running_callback`
+   (U17: close drains the admitted commit and joins the running callback).
 8. **What the result cannot show.** Pi's gates per run and fence delay
    are internal to the unmodified Session; measuring them would modify
    the oracle, so the result reports storage calls, batches and storage
    time instead and leaves gates and fence delay unmeasured for Pi. pipy
    has no gates (D1); its line tickets per run stand in for them.
-9. **Budgets.** The rule's "if g's budgets pass" is DE45g's; a retained
-   D1 stays subject to them.
+9. **Budgets.** The rule's "if g's budgets pass" is DE45g's: when no
+   workload qualifies, the result says `retain-d1-if-budgets-pass`, and
+   DE45g's budgets complete the decision.
 
 Use the pinned conc probe design in
 [Pi group commit §9](https://github.com/earendil-works/pi/blob/f9a26365568127461c47a07a37dcb42c140a3ac5/packages/durable/docs/group-commit.md).

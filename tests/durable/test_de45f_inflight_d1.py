@@ -6,6 +6,9 @@ commit inside its storage call, queue a second job behind it and then cancel
 the queued job, fail an observer or close the Session, on Memory and SQLite.
 The stored prefix after the cut (reopened for SQLite) must equal exactly the
 commits that resolved, and each of them was published once, in seq order.
+The bridge's U14 (invocation-bound submit behind a held abort mark) and U17
+(close drains an admitted commit) stay with DE16:
+``test_conversation_handles.py`` and ``test_session_batch_writer.py``.
 """
 
 from __future__ import annotations

@@ -93,6 +93,7 @@ async function interaction(conversation: any) {
 }
 
 let result: any;
+const observed: {id: any, entries: string[], durable: number}[] = [];
 try {
 	// Cold: open, one warm-up interaction, then the measured conversations' creation.
 	faux.setResponses(Array.from({length: 2}, () => respond));
@@ -118,6 +119,7 @@ try {
 		assert.equal(page.next, undefined);
 		const history = [...page.items].reverse();
 		histories.push(history.map((e: any) => e.kind));
+		observed.push({id: conversation.id, entries: history.map((e: any) => `${e.id}:${e.kind}`), durable: runs[index].durable});
 		const answers = history.filter((e: any) => e.kind === 'pi.assistant');
 		const text = (answers[answers.length - 1].model[0] as any).content.map((b: any) => b.text ?? '').join('');
 		assert.equal(text, ANSWER);
@@ -147,16 +149,28 @@ try {
 	await harness.close(context);
 	await harness.closed;
 }
-// Stored-prefix recovery: a reopened SQLite file holds every stored seq.
+// Stored-prefix recovery: the reopened file holds every measured entry, each at
+// a seq the run received before its wait ended.
 if (backend === 'sqlite') {
 	const reopened = await openNodeSqliteStorage(join(dir, 'probe.sqlite'));
-	let found = 0, cursor: any = undefined;
+	let found = 0, cursor: any = undefined, entries = 0;
 	do {
 		const page: any = await reopened.scanConversations({}, 1000, cursor, context);
 		found += page.items.length; cursor = page.next;
 	} while (cursor !== undefined);
+	for (const run of observed) {
+		const page: any = await reopened.scanEntries({conversationId: run.id, order: 'ascending'} as any, 1000, undefined, context);
+		assert.equal(page.next, undefined);
+		assert.deepEqual(page.items.map((e: any) => `${e.id}:${e.kind}`), run.entries, 'reopened entries differ');
+		for (const e of page.items) {
+			const stored: any = await reopened.entry(e.id, context);
+			assert.ok(stored !== undefined && stored.commitSeq <= run.durable, 'an entry stored after its run ended');
+		}
+		entries += page.items.length;
+	}
 	await reopened.close(context);
 	result.reopened_conversations = found;
+	result.reopened_entries = entries;
 	assert.equal(found, conversations + 1);
 }
 rmSync(dir, {recursive: true, force: true});

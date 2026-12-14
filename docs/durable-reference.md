@@ -2579,7 +2579,7 @@ each cell:
   (Session, TaskScheduler, the generation and tool tasks, the
   provider fake of `test_deferred_progress.py`). It records each Session
   line ticket's queue entry and grant and the run (conversation) whose job
-  it is.
+  it is; a reservation pass's tickets go to the run it selects.
 
 ```sh
 ws=$(mktemp -d /tmp/pipy-de45f.XXXXXX)
@@ -2598,8 +2598,10 @@ uv run pytest -q tests/durable/test_group_commit_probe.py tests/durable/test_de4
 
 `snapshot` takes `git archive` of the pin (tree checked), installs it with
 `npm ci --offline --ignore-scripts` from the local npm cache only, and
-copies it with the control line; `measure` checks again that the two
-snapshots differ in that line only. Node is the host's (`node --version` is
+copies it with the control line; `snapshot` records the archived bytes of
+every file of the pinned tree and `measure` checks both snapshots against
+them (outside `node_modules`; the serial one differs in the control line
+only). Node is the host's (`node --version` is
 in each sample). One `measure` is one cell sample: one warm-up run per
 engine, then five measured runs per engine in alternating order, each a
 fresh process with a private store; peak RSS and CPU come from `wait4`.
@@ -2607,9 +2609,12 @@ Each run asserts the correctness checks first (every run done, one tool
 result per call, the streamed answer, received seqs strictly increasing, a
 run's last entry stored before its wait ended, and for SQLite every
 conversation present after reopen). The host load, the heavy-slot overlap
-evidence and the noisy flag are DE45a2's; a sample also counts only when
-the 1-minute load was at most 0.9 when it started. `aggregate` writes the
-per-engine medians, the gains g_k and the decision of the fixed rule;
+evidence and the noisy flag are DE45a2's; `measure` exits 99 without a
+sample when the 1-minute load is above 0.9 at its start, and a sample
+counts only with every run of every engine present and successful. `aggregate` writes the
+per-engine medians, the gains g_k and the decision of the fixed rule
+(`retain-d1-if-budgets-pass`, `replace-d1`, or `open` while a decisive
+cell is pending, needs its repeat set or has an invalid control);
 `tests/durable/test_group_commit_probe.py` checks that the recorded result
 is the aggregate of the samples. The result and its reasons are in the
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45f-measure-group-commit-and-decide-d1).

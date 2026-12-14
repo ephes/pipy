@@ -150,12 +150,24 @@ def snapshot(pi_source: Path, out: Path) -> dict[str, Any]:
         [*git, "archive", PIN], capture_output=True, check=True
     ).stdout
     subprocess.run(["tar", "-x", "-C", str(grouped)], input=archive, check=True)
+    # The archived bytes are the reference (git archive applies the pin's
+    # export attributes, such as CRLF for its .bat/.ps1 files); the paths
+    # must be exactly the pinned tree's.
+    archived = snapshot_listing(grouped)
+    tree_paths = pin_listing(pi_source)
+    if set(archived) != set(tree_paths):
+        raise SystemExit("archive paths differ from the pinned tree")
+    converted = sorted(k for k in archived if archived[k] != tree_paths[k])
     # Offline: only what the local npm cache already holds.
     subprocess.run(
         ["npm", "ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund"],
         cwd=grouped,
         check=True,
         timeout=900,
+    )
+    (out / "pin-tree.json").write_text(
+        json.dumps({"files": archived, "converted": converted}, sort_keys=True),
+        encoding="utf-8",
     )
     serial = out / "serial"
     shutil.copytree(grouped, serial, symlinks=True)
@@ -167,20 +179,78 @@ def snapshot(pi_source: Path, out: Path) -> dict[str, Any]:
     return verify_snapshots(out)
 
 
+def git_blob(path: Path) -> str:
+    """The git blob id of a file (or of a symlink's target)."""
+    data = os.readlink(path).encode() if path.is_symlink() else path.read_bytes()
+    return hashlib.sha1(
+        b"blob %d\0" % len(data) + data, usedforsecurity=False
+    ).hexdigest()
+
+
+def pin_listing(pi_source: Path) -> dict[str, str]:
+    """Every blob path of the pinned tree with its blob id."""
+    out = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(pi_source),
+            "-c",
+            "core.useReplaceObjects=false",
+            "ls-tree",
+            "-r",
+            "-z",
+            PIN_TREE,
+        ],
+        capture_output=True,
+        check=True,
+    ).stdout.decode()
+    listing = {}
+    for record in filter(None, out.split("\0")):
+        meta, path = record.split("\t", 1)
+        _mode, kind, blob = meta.split()
+        if kind == "blob":
+            listing[path] = blob
+    return listing
+
+
+def snapshot_listing(root: Path) -> dict[str, str]:
+    """Every source file of a snapshot (installed node_modules and the probe aside)."""
+    found = {}
+    for path in root.rglob("*"):
+        rel = path.relative_to(root)
+        if "node_modules" in rel.parts or str(rel) == SNAPSHOT_PROBE:
+            continue
+        if path.is_symlink() or path.is_file():
+            found[str(rel)] = git_blob(path)
+    return found
+
+
 def verify_snapshots(out: Path) -> dict[str, Any]:
-    """Both snapshots differ in the control line only; the probe is current."""
+    """The grouped snapshot is the pinned tree; the serial one differs from it
+    in the control line of session.ts only; the probe is current."""
+    recorded = json.loads((out / "pin-tree.json").read_text(encoding="utf-8"))
+    pinned = recorded["files"]
+    grouped = snapshot_listing(out / "grouped")
+    if grouped != pinned:
+        raise SystemExit("grouped snapshot differs from the pinned tree")
+    text = (out / "grouped" / SESSION_TS).read_bytes()
+    if text.count(CONTROL_FROM.encode()) != 1:
+        raise SystemExit("control line not found exactly once")
+    control = text.replace(CONTROL_FROM.encode(), CONTROL_TO.encode())
+    expected = {
+        **pinned,
+        SESSION_TS: hashlib.sha1(
+            b"blob %d\0" % len(control) + control, usedforsecurity=False
+        ).hexdigest(),
+    }
+    if snapshot_listing(out / "serial") != expected:
+        raise SystemExit("serial snapshot is not the pinned tree plus the control line")
     found: dict[str, Any] = {}
     for name in ("grouped", "serial"):
-        root = out / name
-        shutil.copyfile(PROBE_MTS, root / SNAPSHOT_PROBE)
-        found[name] = {"session_ts": sha256(root / SESSION_TS)}
-    grouped = (out / "grouped" / SESSION_TS).read_text(encoding="utf-8")
-    serial = (out / "serial" / SESSION_TS).read_text(encoding="utf-8")
-    if (
-        grouped.replace(CONTROL_FROM, CONTROL_TO) != serial
-        or CONTROL_FROM not in grouped
-    ):
-        raise SystemExit("serial snapshot is not the grouped one plus the control line")
+        shutil.copyfile(PROBE_MTS, out / name / SNAPSHOT_PROBE)
+        found[name] = {"session_ts": sha256(out / name / SESSION_TS)}
+    found["source_files"] = len(pinned)
+    found["export_converted"] = recorded["converted"]
     found["probe_mts"] = sha256(PROBE_MTS)
     return found
 
@@ -258,10 +328,17 @@ def order(k: int) -> tuple[str, ...]:
     return ENGINES if k % 2 == 1 else tuple(reversed(ENGINES))
 
 
+START_LOAD = 0.9
+
+
 def measure(
     cell: str, snapshots: Path, samples: Path, timeout: float
-) -> dict[str, Any]:
+) -> dict[str, Any] | None:
+    """One cell sample, or None (nothing run or written) when the 1-minute
+    load is above ``START_LOAD`` at the start."""
     parse_cell(cell)
+    if base.host_load()["load_1m"] > START_LOAD:
+        return None
     snapshot_ids = verify_snapshots(snapshots)
     own_slot = os.environ.get("HEAVY_SLOT_HELD") or None
     if own_slot == "none":
@@ -316,7 +393,7 @@ def measure(
         "overlap": base.overlapped(heavy),
         "load_before": before,
         "load_after": after,
-        "start_load_ok": before["load_1m"] <= 0.9,
+        "start_load_ok": before["load_1m"] <= START_LOAD,
         "noisy": base.noisy(before, after),
         "runs": runs,
     }
@@ -432,11 +509,18 @@ def summarize(sample: dict[str, Any]) -> dict[str, Any]:
     return summary
 
 
+def complete(sample: dict[str, Any]) -> bool:
+    """One warm-up and the measured runs, exactly once per engine and k."""
+    found = sorted((r["engine"], r["k"]) for r in sample["runs"])
+    return found == sorted((e, k) for e in ENGINES for k in range(MEASURED + 1))
+
+
 def quiet(sample: dict[str, Any]) -> bool:
     return (
         not sample["noisy"]
         and not sample["overlap"]
         and sample["start_load_ok"]
+        and complete(sample)
         and all(r["exit"] == 0 for r in sample["runs"])
     )
 
@@ -454,13 +538,16 @@ def decide(cell: str, sets: list[dict[str, Any]]) -> dict[str, Any]:
         if len(sets) < 2:
             return {"cell": cell, "status": "repeat-pending"}
         deciding = sets[1]
-    pipy = deciding["engines"]["pipy-d1"].get("median_storage_line_wait_fraction", 0.0)
+    valid = deciding["control_one_batch_per_call"] and deciding["same_useful_work"]
+    if not valid or "median_gain" not in deciding:
+        # A control that cannot reproduce D1's schedule and useful work
+        # invalidates the attribution: an open measurement, not a decision.
+        return {"cell": cell, "status": "invalid-control", "set": 2 if repeat else 1}
+    pipy = deciding["engines"]["pipy-d1"]["median_storage_line_wait_fraction"]
     qualifies = (
-        deciding.get("median_gain", 0) >= THRESHOLD
-        and deciding.get("qualifying_pairs", 0) >= QUALIFYING_PAIRS
+        deciding["median_gain"] >= THRESHOLD
+        and deciding["qualifying_pairs"] >= QUALIFYING_PAIRS
         and pipy >= THRESHOLD
-        and deciding["control_one_batch_per_call"]
-        and deciding["same_useful_work"]
     )
     return {
         "cell": cell,
@@ -469,8 +556,6 @@ def decide(cell: str, sets: list[dict[str, Any]]) -> dict[str, Any]:
         "median_gain": deciding.get("median_gain"),
         "qualifying_pairs": deciding.get("qualifying_pairs"),
         "pipy_storage_line_wait_fraction": pipy,
-        "control_valid": deciding["control_one_batch_per_call"]
-        and deciding["same_useful_work"],
         "qualifies": qualifies,
     }
 
@@ -487,7 +572,7 @@ def aggregate(samples: list[dict[str, Any]]) -> dict[str, Any]:  # noqa: C901
                 raise ValueError(f"{cell}: noisy flag contradicts the load")
             if s["overlap"] != base.overlapped(s["heavy_slot"]):
                 raise ValueError(f"{cell}: overlap flag contradicts the pool")
-            if s["start_load_ok"] != (s["load_before"]["load_1m"] <= 0.9):
+            if s["start_load_ok"] != (s["load_before"]["load_1m"] <= START_LOAD):
                 raise ValueError(f"{cell}: start-load flag contradicts the load")
         good = [s for s in mine if quiet(s)]
         entry: dict[str, Any] = {
@@ -524,7 +609,8 @@ def aggregate(samples: list[dict[str, Any]]) -> dict[str, Any]:  # noqa: C901
     elif any(d["qualifies"] for d in decisions):
         verdict = "replace-d1"
     else:
-        verdict = "retain-d1"
+        # The rule retains D1 only if DE45g's budgets pass as well.
+        verdict = "retain-d1-if-budgets-pass"
     return {
         "schema": SCHEMA,
         "slice": "DE45f",
@@ -587,6 +673,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "measure":
         record = measure(args.cell, args.snapshots, args.samples, args.timeout)
+        if record is None:
+            print(f"{args.cell}: 1-minute load above {START_LOAD}, no sample")
+            return 99
         summary = summarize(record)
         print(
             base.canonical(

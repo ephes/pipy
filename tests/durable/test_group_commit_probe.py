@@ -123,7 +123,7 @@ def test_the_rule_retains_d1_when_pipy_waits_little_whatever_pis_gain():
     cells = [sample(c, [0.5] * 5, wait=0.01) for c in probe.DECISIVE]
     result = probe.aggregate(cells)
     assert [d["qualifies"] for d in result["decisions"]] == [False, False]
-    assert result["verdict"] == "retain-d1"
+    assert result["verdict"] == "retain-d1-if-budgets-pass"
 
 
 def test_one_qualifying_workload_replaces_d1():
@@ -148,9 +148,17 @@ def test_a_median_gain_with_three_pairs_needs_a_second_set_which_decides():
 
 def test_a_control_with_grouped_batches_cannot_qualify():
     cells = [sample(c, [0.5] * 5, wait=0.3, serial_batch="2") for c in probe.DECISIVE]
-    found = decisions(cells)
-    assert [d["control_valid"] for d in found] == [False, False]
-    assert not any(d["qualifies"] for d in found)
+    result = probe.aggregate(cells)
+    assert [d["status"] for d in result["decisions"]] == ["invalid-control"] * 2
+    assert result["verdict"] == "open"
+
+
+def test_an_incomplete_sample_does_not_count():
+    cells = [sample(c, [0.5] * 5, wait=0.01) for c in probe.DECISIVE]
+    cells[0]["runs"] = [r for r in cells[0]["runs"] if r["engine"] != "pipy-d1"]
+    result = probe.aggregate(cells)
+    assert result["cells"][probe.DECISIVE[0]]["status"] == "pending-quiet"
+    assert result["verdict"] == "open"
 
 
 def test_samples_that_do_not_count_leave_the_cell_pending():

@@ -495,5 +495,5 @@
  "slice": "DE45f",
  "statistic": "per cell the first quiet sample (start at a 1-minute load of at most 0.9, at most 2 before and after, no other heavy-slot command, no failed run); g_k = grouped runs/s / serial runs/s - 1 over five alternating pairs; a decisive workload qualifies with median g >= 25%, g_k >= 25% in four of five pairs, pipy storage-line wait >= 25% of run time and a valid control",
  "verdict": "open",
- "workload_digest": "sha256:b17c757d1918dddb1d0b147521220e99c6e436f88e301a98821fb1144db90647"
+ "workload_digest": "sha256:f2a3d2bb4f21029a7a75cdcab8d828828b704e8c928d1f875d685449629c7fef"
 }
