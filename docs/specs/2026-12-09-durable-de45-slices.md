@@ -1699,10 +1699,13 @@ Decisions (the follow-up DE31g decision 30 left open):
    task below it move to that owner's chain (a task the move leaves behind
    ends with its own chain), and the idle scopes count every live record
    again, since the cached paths below the task changed (any owner change,
-   also one within a chain). Reopen places each task once, owners first.
-   An ownership cycle that `set_task` stores is refused by DE15's capture,
-   as before; the mirror and the idle scopes stop their walks on it, so
-   the publication step never hangs.
+   also one within a chain, and any change of a `background` flag). Reopen
+   places each task once, owners first. An ownership cycle that `set_task`
+   stores, also between tasks new in that commit, is refused by DE15's
+   capture as on the base (the next scheduler transaction fails the
+   Session); the mirror places it under its first task and the idle
+   scopes count every task in or below it in no scope, so the publication
+   step neither hangs nor fails.
 3. **Loading back.** New work below an ended chain loads that chain's path
    from Storage by keyed reads before the publication installs it (Pi's
    "loads the chain before admitting it"); a wait that names a task of an
@@ -1760,6 +1763,12 @@ Decisions (the follow-up DE31g decision 30 left open):
    stored ownership cycle hung the publication in the new recount; both
    fixed with regression tests (decision 2). Reopen's placement checks its
    stack with a set.
+10. **Review round 4.** A `set_task` that cleared an owner's `background`
+    flag left the paths below it stale, a cycle among new tasks raised in
+    the publication step (failing the Session there instead of in DE15's
+    capture), and a cycle through an owned conversation counted that
+    conversation; all fixed with regression tests (decision 2), and the
+    cycle tests run the commit in a daemon thread, so a hang fails them.
 
 Results on studio (samples in
 `tests/fixtures/durable/budget-acceptance-v1.samples.jsonl`; the DE45g

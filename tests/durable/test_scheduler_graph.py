@@ -12,8 +12,8 @@ counts reads, rows or records, never time.
 from __future__ import annotations
 
 import asyncio
+import threading
 from collections.abc import Iterator
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, cast
 
@@ -518,21 +518,115 @@ def test_a_move_within_one_chain_counts_again(
     connected(rig)
 
 
+def within(rigs: list[Rig], rig: Rig, call: Any, timeout: float = 10) -> Any:
+    """``call()`` in a daemon thread: a hung publication fails the test and
+    leaves the rig unclosed instead of hanging the runner."""
+    done: list[Any] = []
+
+    def run() -> None:
+        try:
+            done.append((call(), None))
+        except Exception as error:  # noqa: BLE001 - re-raised in the test's thread
+            done.append((None, error))
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(timeout)
+    if thread.is_alive():
+        rigs.remove(rig)
+        pytest.fail("the publication hung")
+    result, error = done[0]
+    if error is not None:
+        raise error
+    return result
+
+
 @KINDS
-def test_a_stored_ownership_cycle_does_not_hang_publication(
+@pytest.mark.parametrize("fresh", [False, True])
+def test_stored_ownership_cycles_count_nowhere_and_never_hang(
+    kind: str, fresh: bool, tmp_path: Path, rigs: list[Rig]
+) -> None:
+    """The publication step stores the cycle without hanging or failing;
+    as on the base, DE15's capture then refuses the graph (the next
+    scheduler transaction fails the Session)."""
+    rig, _ = make(rigs, kind, tmp_path)
+    root = rig.conversation(0)
+    pair: list[int] = []
+    if not fresh:
+        pair += [rig.work("a", root), rig.work("b", root)]
+        sleeping(rig, *pair)
+
+    def cycle(tx: Any) -> None:
+        if fresh:  # two new tasks that own each other in one commit
+            pair.extend(
+                tx.create_task(WORK, {"name": n}, ownership=CONV, conversation_id=root)
+                for n in "ab"
+            )
+            rows = {row.id: row for row in tx.staged_tasks()}
+        else:
+            rows = {id: tx.task(id) for id in pair}
+        tx.set_task(moved(rows[pair[0]], pair[1]))
+        tx.set_task(moved(rows[pair[1]], pair[0]))
+
+    within(rigs, rig, lambda: rig.commit(cycle))
+    assert within(rigs, rig, rig.sizes)["busy"] == 0
+    rig.eventually(lambda: rig.scheduler._owner._failure is not None)
+    failure = rig.scheduler._owner._failure
+    causes = []
+    while failure is not None:
+        causes.append(repr(failure))
+        failure = failure.__cause__ or failure.__context__
+    # DE15's refusal, not the publication step.
+    assert any("Invalid ordinary ownership graph" in c for c in causes), causes
+
+
+@KINDS
+def test_a_cycle_through_an_owned_conversation_counts_nowhere(
     kind: str, tmp_path: Path, rigs: list[Rig]
 ) -> None:
     rig, _ = make(rigs, kind, tmp_path)
     root = rig.conversation(0)
-    a = rig.work("a", root)
-    b = rig.work("b", root)
-    sleeping(rig, a, b)
 
-    def cycle(tx: Any) -> None:
-        rows = tx.task(a), tx.task(b)
-        tx.set_task(moved(rows[0], b))
-        tx.set_task(moved(rows[1], a))
+    def tree(tx: Any) -> dict[str, int]:
+        a = tx.create_task(WORK, {"name": "a"}, ownership=CONV, conversation_id=root)
+        c = tx.create_conversation(owned(a)).id
+        b = tx.create_task(WORK, {"name": "b"}, ownership=CONV, conversation_id=c)
+        return {"a": a, "c": c, "b": b}
 
-    with ThreadPoolExecutor(1) as pool:
-        pool.submit(rig.commit, cycle).result(10)
-        assert pool.submit(rig.sizes).result(10)["live"] == 2  # under the guard
+    ids = rig.commit(tree)
+    sleeping(rig, ids["a"], ids["b"])
+    # A moves below B, which runs in A's conversation C.
+    within(
+        rigs,
+        rig,
+        lambda: rig.commit(lambda tx: tx.set_task(moved(tx.task(ids["a"]), ids["b"]))),
+    )
+    assert within(rigs, rig, rig.sizes) == {"live": 2, "busy": 0, "rooted": 0}
+
+
+@KINDS
+def test_an_owner_that_stops_being_background_counts_its_children(
+    kind: str, tmp_path: Path, rigs: list[Rig]
+) -> None:
+    rig, _ = make(rigs, kind, tmp_path)
+    root = rig.conversation(0)
+
+    def tree(tx: Any) -> dict[str, int]:
+        p = tx.create_task(
+            WORK, {"name": "p"}, ownership=CONV, conversation_id=root, background=True
+        )
+        x = tx.create_task(
+            WORK, {"name": "x"}, ownership=owned(p), conversation_id=root
+        )
+        return {"p": p, "x": x}
+
+    ids = rig.commit(tree)
+    sleeping(rig, *ids.values())
+    assert rig.scheduler._scopes.idle(root)
+    done = {"status": "terminal", "outcome": {"status": "completed", "result": None}}
+    rig.commit(
+        lambda tx: tx.set_task(
+            {**tx.task(ids["p"]).to_tree(), "background": False, "state": done}
+        )
+    )
+    assert not rig.scheduler._scopes.idle(root)  # X is foreground work in it now

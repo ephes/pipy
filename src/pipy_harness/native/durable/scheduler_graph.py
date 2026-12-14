@@ -159,7 +159,7 @@ class ChainMirror:
     ) -> bool:
         """One publication's rows, after ``records`` and ``scopes`` installed
         them; ``load`` reads an ended task back from Storage. True when a
-        task moved below another owner."""
+        task moved below another owner or changed its ``background`` flag."""
         for conversation in conversations:
             self.conversation(conversation)
         updates = sorted(updates, key=lambda r: r.id)
@@ -199,7 +199,12 @@ class ChainMirror:
                 anchor = self._anchor(edges[id], scopes)
                 if anchor is not None and anchor in fresh and anchor not in self._root:
                     if anchor in on_stack:
-                        raise RuntimeError(f"Task {id} is below itself")
+                        # New tasks that own each other (``set_task``): the
+                        # cycle's first task roots it; DE15's capture
+                        # refuses that graph, the publication goes on.
+                        roots.append(self._add(id, edges[id], anchor, id))
+                        on_stack.discard(stack.pop())
+                        continue
                     stack.append(anchor)
                     on_stack.add(anchor)
                     continue
@@ -218,7 +223,8 @@ class ChainMirror:
         load: Callable[[int], TaskRecord | None],
     ) -> tuple[int, int, bool]:
         """An installed task's new row: its root before and after, and
-        whether it moved below another owner (anchor)."""
+        whether the idle paths below it changed (another owner or anchor, or
+        another ``background`` flag)."""
         id = record.id
         root = self._root[id]
         if id not in self._members.get(root, ()):
@@ -233,7 +239,8 @@ class ChainMirror:
         self.edges[id] = edge
         anchor = self._anchor(edge, scopes)
         if anchor == self._anchors[id]:
-            return root, root, False
+            # A changed ``background`` flag changes the idle paths below.
+            return root, root, edge.background != was.background
         if anchor is not None and anchor not in records:
             self._restore(anchor, records, scopes, load)
         self._unlink(id)
@@ -332,8 +339,11 @@ class ChainMirror:
             if not kids:
                 del self._kids[anchor]
 
-    def _add(self, id: int, edge: _Task, anchor: int | None) -> int:
-        root = id if anchor is None else self._root[anchor]
+    def _add(
+        self, id: int, edge: _Task, anchor: int | None, root: int | None = None
+    ) -> int:
+        if root is None:
+            root = id if anchor is None else self._root[anchor]
         self.edges[id] = edge
         self._link(id, anchor)
         self._root[id] = root
@@ -535,7 +545,7 @@ def installed(
         lambda id: backend.task(TaskId(id)),
     )
     scopes = scheduler._conversation_scopes
-    if moved:  # a moved owner changes the paths below it: count again
+    if moved:  # the paths below a moved task changed: count again
         scheduler._scopes.recount(seq, scheduler._index, chains.edges, scopes)
     else:
         scheduler._scopes.apply(seq, updates, chains.edges, scopes)
