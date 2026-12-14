@@ -307,6 +307,13 @@
             "sqlite-reopen",
             "jsonl"
           ]
+        },
+        {
+          "module": "test_de45f_inflight_d1",
+          "backends": [
+            "memory",
+            "sqlite"
+          ]
         }
       ],
       "checks": [
@@ -334,6 +341,14 @@
           "item": "SIGKILL before the first receipt returns",
           "tests": [
             "test_session_sqlite::test_mixed_session_sigkill_before_receipt_returns"
+          ]
+        },
+        {
+          "item": "storage calls held in flight under D1: a failing host observer is contained, a failing internal listener fails only the queued job and keeps the prefix, close stores and publishes admitted work (DE45f)",
+          "tests": [
+            "test_de45f_inflight_d1::test_a_failing_host_observer_during_a_held_call_is_contained",
+            "test_de45f_inflight_d1::test_a_failing_internal_listener_fails_the_queued_job_and_keeps_the_prefix",
+            "test_de45f_inflight_d1::test_close_during_a_held_call_stores_and_publishes_admitted_work"
           ]
         }
       ],
@@ -1128,6 +1143,13 @@
             "sqlite",
             "sqlite-reopen"
           ]
+        },
+        {
+          "module": "test_de45f_inflight_d1",
+          "backends": [
+            "memory",
+            "sqlite"
+          ]
         }
       ],
       "checks": [
@@ -1162,6 +1184,12 @@
           "item": "abort mark killed before and after its COMMIT, recovered in a fresh writer process (nothing runs at open; leaf, child and parent drain once each) and reopened by a fresh reader process (DE45e2)",
           "tests": [
             "test_de45e2_progress_cuts::test_fresh_writer_and_reader_after_the_cut"
+          ]
+        },
+        {
+          "item": "a job cancelled while an earlier commit is held in storage never starts under D1 (DE45f)",
+          "tests": [
+            "test_de45f_inflight_d1::test_a_job_cancelled_while_an_earlier_commit_is_stored_never_starts"
           ]
         }
       ],
