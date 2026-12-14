@@ -1071,8 +1071,6 @@ def _require_assistant_message(
     field_name: str,
 ) -> None:
     _require_product_content(message.content, f"{field_name}.content")
-    if len(message.content.value) > message.CONTENT_MAX_LENGTH:
-        raise ValueError(f"{field_name}.content exceeds its maximum length")
     if type(message.tool_calls) is not tuple:
         raise TypeError(f"{field_name}.tool_calls must be an exact tuple")
     for index, call in enumerate(message.tool_calls):

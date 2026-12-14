@@ -124,10 +124,6 @@ def test_canonical_messages_preserve_legacy_content_bounds() -> None:
         AgentUserMessage(
             ProductContent("x" * (AgentUserMessage.CONTENT_MAX_LENGTH + 1))
         )
-    with pytest.raises(ValueError, match="AgentAssistantMessage.content exceeds"):
-        AgentAssistantMessage(
-            ProductContent("x" * (AgentAssistantMessage.CONTENT_MAX_LENGTH + 1))
-        )
     with pytest.raises(ValueError, match="AgentToolResultMessage.content exceeds"):
         AgentToolResultMessage(
             tool_request_id=make_tool_request_id(),
@@ -137,6 +133,14 @@ def test_canonical_messages_preserve_legacy_content_bounds() -> None:
             ),
             provider_correlation_id="call_abc",
         )
+
+
+def test_an_assistant_message_has_no_length_cap() -> None:
+    """As Pi's ``AssistantMessage``: an answer past the former 256 KiB cap is
+    kept whole (DE45g-F3)."""
+    text = "x" * (4 * 256 * 1024 + 1)
+    assert AgentAssistantMessage(ProductContent(text)).content.value == text
+    assert not hasattr(AgentAssistantMessage, "CONTENT_MAX_LENGTH")
 
 
 def test_tool_result_message_requires_pipy_owned_request_id() -> None:

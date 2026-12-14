@@ -296,6 +296,9 @@ def test_current_replay_does_not_decode_irrelevant_retained_history(
     for n in range(30):
         commit(store, change_document(2, {"n": n}))
     commit(store, delta(2, [["s", ["tail"], 1]]))
+    # A fresh instance: the one that wrote keeps the current state (DE45g3).
+    store.close()
+    store = open_sqlite_storage(path, mode="open")
     decoded = []
     original = sqlite._decode
 
@@ -308,6 +311,82 @@ def test_current_replay_does_not_decode_irrelevant_retained_history(
     # One document, two versions and two payloads; older bases are never decoded.
     assert len(decoded) == 5
     store.close()
+    _integrity(path)
+
+
+def _revision_reads(monkeypatch):
+    reads = []
+    original = sqlite._revision_values
+
+    def counted(row, label):
+        reads.append(row)
+        return original(row, label)
+
+    monkeypatch.setattr(sqlite, "_revision_values", counted)
+    return reads
+
+
+def test_a_current_delta_write_reads_a_constant_number_of_revisions(
+    tmp_path, monkeypatch
+):
+    """DE45g-F4: a delta applies to the state this instance wrote last, so its
+    cost does not grow with the deltas since the base (a generation partial
+    is one delta per chunk); a fresh instance replays the tail once."""
+    store, path = _store(tmp_path)
+    commit(store, create_document(2, value={"text": ""}))
+    reads = _revision_reads(monkeypatch)
+    per_write = []
+    for n in range(60):
+        reads.clear()
+        commit(store, delta(2, [["a", ["text"], f"chunk {n};"]]))
+        per_write.append(len(reads))
+    assert set(per_write) == {1}, per_write
+    expected = "".join(f"chunk {n};" for n in range(60))
+    reads.clear()
+    assert store.document(2).to_tree()["value"] == {"text": expected}
+    assert len(reads) == 1
+    store.close()
+    store = open_sqlite_storage(path, mode="open")
+    try:
+        reads.clear()
+        commit(store, delta(2, [["a", ["text"], "more"]]))
+        assert len(reads) == 61  # the base and 60 deltas, once
+        reads.clear()
+        commit(store, delta(2, [["a", ["text"], "!"]]))
+        assert len(reads) == 1
+        current = store.document(2).to_tree()
+        assert current["value"] == {"text": expected + "more!"}
+        assert current["deltasSinceBase"] == 62
+    finally:
+        store.close()
+    _integrity(path)
+
+
+def test_a_rolled_back_or_refused_write_leaves_no_kept_state(tmp_path, monkeypatch):
+    """The kept current state is the committed one: a write that rolls back
+    or a refused batch changes nothing a later write applies to."""
+    store, path = _store(tmp_path)
+    commit(store, create_document(2, value={"n": 0}))
+    commit(store, delta(2, [["s", ["n"], 1]]))
+
+    def fail(connection):
+        raise RuntimeError("fixture rollback")
+
+    monkeypatch.setattr(sqlite, "_before_commit", fail)
+    with pytest.raises(RuntimeError, match="fixture rollback"):
+        commit(store, delta(2, [["s", ["n"], 99]]))
+    monkeypatch.undo()
+    with pytest.raises(DeltaPathError):
+        commit(store, delta(2, [["s", ["n"], 98], ["s", ["missing", "x"], 1]]))
+    commit(store, delta(2, [["s", ["n"], 2]]))
+    current = store.document(2).to_tree()
+    assert current["value"] == {"n": 2} and current["deltasSinceBase"] == 2
+    store.close()
+    store = open_sqlite_storage(path, mode="open")
+    try:
+        assert store.document(2).to_tree() == current
+    finally:
+        store.close()
     _integrity(path)
 
 

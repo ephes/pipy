@@ -146,7 +146,7 @@ def assistant_message(
             *agent_blocks(result.tool_calls),
         )
     return AgentAssistantMessage.from_blocks(
-        _bounded(blocks),
+        blocks,
         usage=usage,
         provider=request.provider_name or None,
         api=result.api or None,
@@ -178,7 +178,7 @@ def stopped_assistant(
         for block in blocks
     )
     return AgentAssistantMessage.from_blocks(
-        _bounded(normalized),
+        normalized,
         stop_reason=stop_reason,
         error_message=error_message,
         usage=usage,
@@ -186,20 +186,6 @@ def stopped_assistant(
         model=request.model_id or None if request is not None else None,
         provider_thinking_level=provider_thinking_level,
     )
-
-
-def _bounded(blocks: Sequence[AgentContentBlock]) -> tuple[AgentContentBlock, ...]:
-    """Keep the joined text within ``AgentAssistantMessage.CONTENT_MAX_LENGTH``."""
-
-    room = AgentAssistantMessage.CONTENT_MAX_LENGTH
-    bounded: list[AgentContentBlock] = []
-    for block in blocks:
-        if isinstance(block, TextContent):
-            if len(block.text) > room:
-                block = TextContent(block.text[:room], block.signature)
-            room -= len(block.text)
-        bounded.append(block)
-    return tuple(bounded)
 
 
 def failed_provider_blocks(

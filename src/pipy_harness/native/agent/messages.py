@@ -179,6 +179,10 @@ class AgentAssistantMessage:
     the content streamed so far (partial tool calls included, which are never
     executed) and is transcript state that providers never see again.
 
+    As Pi's ``AssistantMessage``, the content has no length cap: an answer of
+    any length is kept whole (DE45g3 closes DE45g-F3; a user message and a
+    tool result keep their caps).
+
     ``blocks`` is Pi's ordered ``content`` (text, thinking and tool-call
     blocks with their provider signatures) whenever it holds more than
     ``content`` followed by ``tool_calls``: its text blocks joined are
@@ -211,7 +215,6 @@ class AgentAssistantMessage:
     api: str | None = field(default=None, compare=False)
     # Pi ``AssistantMessage.thinkingLevel``: the requested level (U50).
     thinking_level: str | None = field(default=None, compare=False)
-    CONTENT_MAX_LENGTH: ClassVar[int] = 256 * 1024
 
     @classmethod
     def from_blocks(
@@ -255,11 +258,6 @@ class AgentAssistantMessage:
                 )
         if not isinstance(self.content, ProductContent):
             raise TypeError("AgentAssistantMessage.content must be ProductContent")
-        if len(self.content.value) > self.CONTENT_MAX_LENGTH:
-            raise ValueError(
-                "AgentAssistantMessage.content exceeds "
-                f"{self.CONTENT_MAX_LENGTH} characters"
-            )
         if not isinstance(self.tool_calls, tuple):
             raise TypeError("AgentAssistantMessage.tool_calls must be a tuple")
         if any(not isinstance(call, AgentToolCall) for call in self.tool_calls):

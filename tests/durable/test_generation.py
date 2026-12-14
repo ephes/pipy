@@ -374,3 +374,46 @@ def test_rich_original_receipt_and_saved_tier_usage_are_committed_once(
     assert len(
         [row for row in scheduler.inspect() if row.to_tree()["kind"] == "pi.tool"]
     ) == int(not failed and not fallback)
+
+
+# DE45g-F3: the former assistant message cap (262,144 characters).
+_LONG_ANSWER = "".join(f"line {i:07d} of a long answer\n" for i in range(12_000))
+
+
+def test_an_answer_past_the_former_cap_is_stored_whole_and_survives_reopen(
+    tmp_path, rig
+):
+    """As Pi, an answer of any length completes as an answer (DE45g-F3): it is
+    not refused as "Durable generation is incompatible", it is stored whole
+    and a reopened SQLite store reads it back unchanged."""
+    assert len(_LONG_ANSWER) > 262_144
+    session, path = rig
+    wire = Wire(content=_LONG_ANSWER)
+    task = definition(tmp_path, wire)
+    conversation, _, task_id = admit(session, task, seed(tmp_path))
+    done, _ = completion(session, task_id)
+    scheduler = TaskScheduler(session, [task])
+    scheduler.open()
+    scheduler.resume()
+    assert done.wait(10)
+    record = next(
+        t for t in (r.to_tree() for r in scheduler.inspect()) if t["id"] == task_id
+    )
+    assert record["state"]["status"] == "terminal"
+    assert record["state"]["outcome"]["status"] == "completed", record
+
+    def answers(on):
+        return [
+            decode_canonical(e.to_tree()["model"][0]).content.value
+            for e in entries(on, conversation)
+            if e.to_tree()["kind"] == "pi.assistant"
+        ]
+
+    assert answers(session) == [_LONG_ANSWER]
+    session.close(timeout=10)
+    if path is not None:
+        reopened = Session(open_sqlite_storage(str(path), mode="open"))
+        try:
+            assert answers(reopened) == [_LONG_ANSWER]
+        finally:
+            reopened.close(timeout=10)

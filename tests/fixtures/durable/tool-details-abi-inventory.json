@@ -2032,7 +2032,7 @@
     },
     {
       "path": "src/pipy_harness/native/agent/messages.py",
-      "current_sha256": "adfecb22f8ae963c82637190c78e3546cd16afddad646f2379724030cdb8dd0c",
+      "current_sha256": "02871fee096c227c811ced710e2b9e99ad7c5665fcce4cd9c53a994d9836f36e",
       "disposition": "AgentToolResultMessage owns generic details and one optional validated finite nested evidence field."
     },
     {

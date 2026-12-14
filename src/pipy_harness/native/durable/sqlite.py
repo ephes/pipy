@@ -83,6 +83,7 @@ import json
 import re
 import sqlite3
 import threading
+from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from typing import NamedTuple, TypeVar, cast
 
@@ -564,6 +565,23 @@ def _filter(key: str, value: object) -> object:
     return int(value) if type(value) is bool else value
 
 
+# DE45g3 (DE45g-F4): how many documents' newest committed state one store
+# keeps (``SqliteStorage._current``), most recently written or read first.
+_CURRENT_DOCUMENTS = 16
+
+
+class _Current(NamedTuple):
+    """The newest committed state of one document this instance wrote.
+
+    ``row`` is the newest revision row as written (seq, kind, version and
+    content bytes), ``record`` the document record it belongs to.
+    """
+
+    row: tuple[object, ...]
+    record: dict[str, object]
+    stored: StoredDocument
+
+
 class _Checked(NamedTuple):
     """What one batch that passed Durable's checks writes."""
 
@@ -761,6 +779,14 @@ class SqliteStorage:
         self.before_release: Callable[[], None] | None = None
         with damage_as_corruption(self._label):
             self._next_id = read_metadata(database.connection())[0]
+        # DE45g3 (DE45g-F4): the newest committed state of the documents this
+        # instance wrote last, so writing (or reading) a current document
+        # applies to it instead of replaying every revision since its base;
+        # without it a document of N deltas costs N replays per write.
+        # ``_current_version`` is the connection's ``PRAGMA data_version`` the
+        # entries hold for: a commit of another connection empties it.
+        self._current: OrderedDict[int, _Current] = OrderedDict()
+        self._current_version: int | None = None
 
     @contextlib.contextmanager
     def _authority(self) -> Iterator[sqlite3.Connection]:
@@ -825,7 +851,7 @@ class SqliteStorage:
     ) -> tuple[list[Seq], Exception | None]:
         try:
             connection.execute("BEGIN IMMEDIATE")
-            seqs, refused, next_id = self._batches(connection, admitted)
+            seqs, refused, next_id, current = self._batches(connection, admitted)
             if seqs:
                 _before_commit(connection)
         except BaseException as error:
@@ -845,35 +871,102 @@ class SqliteStorage:
             raise
         # Durable from here: adopt the persisted counter before anything else.
         self._next_id = max(self._next_id, next_id)
+        self._keep_current(connection, current)
         _after_commit(connection)
         return seqs, refused
 
     def _batches(
         self, connection: sqlite3.Connection, admitted: list[list[dict[str, object]]]
-    ) -> tuple[list[Seq], Exception | None, int]:
+    ) -> tuple[list[Seq], Exception | None, int, dict[int, _Current | None]]:
         """Check, then write, each batch in the open transaction; stop at a refusal.
 
-        Returns the stored seqs, the refusal and the ID counter written last.
+        Returns the stored seqs, the refusal, the ID counter written last and
+        the newest state of each document the stored batches wrote (``None``:
+        not kept), for ``_keep_current`` once the transaction committed.
         """
         next_id, seq = read_metadata(connection)
         candidate = self._next_id
         seqs: list[Seq] = []
+        current: dict[int, _Current | None] = {}
         for trees in admitted:
             checked = self._checked(connection, trees, seq)
             if isinstance(checked, Exception):
-                return seqs, checked, next_id
+                return seqs, checked, next_id, current
             trees = checked.trees
             for tree in trees:
                 if not cast(str, tree["type"]).startswith("document."):
                     _write(connection, tree, seq)
-            self._write_documents(connection, checked.prepared, checked.actions, seq)
+            rows = self._write_documents(
+                connection, checked.prepared, checked.actions, seq
+            )
+            for id, stored in checked.prepared.items():
+                row = rows.get(id)
+                record = cast(dict[str, object], stored.to_tree()["record"])
+                current[id] = (
+                    None
+                    if row is None or "retiredAt" in record
+                    else _Current(row, record, stored)
+                )
             candidate = max(candidate, _next_id_after(trees))
             next_id = max(next_id, candidate)
             # Per batch, so the next batch's reads see this one's bounds.
             connection.execute(_METADATA, (next_id, seq + 1))
             seqs.append(Seq(seq))
             seq += 1
-        return seqs, None, next_id
+        return seqs, None, next_id, current
+
+    def _data_version(self, connection: sqlite3.Connection) -> int:
+        """``PRAGMA data_version``: changes when another connection commits."""
+
+        row = connection.execute("PRAGMA data_version").fetchone()
+        return cast(int, row[0])
+
+    def _keep_current(
+        self, connection: sqlite3.Connection, current: dict[int, _Current | None]
+    ) -> None:
+        """Keep the newest state of the documents a committed call wrote."""
+
+        if not current:
+            return
+        version = self._data_version(connection)
+        if version != self._current_version:
+            # Another connection committed since the entries were kept.
+            self._current.clear()
+            self._current_version = version
+        for id, entry in current.items():
+            self._current.pop(id, None)
+            if entry is not None:
+                self._current[id] = entry
+        while len(self._current) > _CURRENT_DOCUMENTS:
+            self._current.popitem(last=False)
+
+    def _kept_current(
+        self,
+        connection: sqlite3.Connection,
+        record: DocumentRecord,
+        newest: tuple[object, ...],
+    ) -> StoredDocument | None:
+        """The kept current state of ``record``'s document, when it still holds.
+
+        It holds while no other connection committed (``data_version``), the
+        record is the one it was kept with and the newest revision row is the
+        one this instance wrote, byte for byte (an in-place change of that
+        row is damage the full replay reports). Older revisions it does not
+        read again: they were checked when this instance wrote over them.
+        """
+
+        if not self._current:
+            return None
+        version = self._data_version(connection)
+        if version != self._current_version:
+            self._current.clear()
+            self._current_version = version
+            return None
+        entry = self._current.get(record.id)
+        if entry is None or entry.row != newest[1:] or entry.record != record.to_tree():
+            return None
+        self._current.move_to_end(record.id)
+        return entry.stored
 
     def _checked(
         self, connection: sqlite3.Connection, trees: list[dict[str, object]], seq: int
@@ -1208,6 +1301,10 @@ class SqliteStorage:
                     raise StorageCorruption(
                         f"The {self._label} holds an invalid document revision"
                     )
+                if at is None and not tail:
+                    kept = self._kept_current(connection, record, values)
+                    if kept is not None:
+                        return kept
                 upper = cast(int, seq)
                 tail.append(values)
                 if kind == "base":
@@ -1307,7 +1404,10 @@ class SqliteStorage:
         prepared: dict[int, StoredDocument],
         actions: dict[int, dict[str, object]],
         seq: int,
-    ) -> None:
+    ) -> dict[int, tuple[object, ...]]:
+        """Write the batch's documents; return each newest revision row written
+        (seq, kind, version and content bytes)."""
+        rows: dict[int, tuple[object, ...]] = {}
         for id, stored in prepared.items():
             value = stored.to_tree()
             record = cast(dict[str, object], value["record"])
@@ -1331,20 +1431,22 @@ class SqliteStorage:
                     (id,),
                 )
             if "content" in action and not (current_only and action.get("retire")):
-                connection.execute(
-                    f"INSERT INTO {TABLES['document_revisions']} (document_id, seq, kind, version, content) VALUES (?, ?, ?, ?, ?)",
-                    (
-                        id,
-                        seq,
-                        content["kind"],
-                        _encode(content["version"]),
-                        _encode(
-                            content["value"]
-                            if content["kind"] == "base"
-                            else content["ops"]
-                        ),
+                row = (
+                    seq,
+                    content["kind"],
+                    _encode(content["version"]),
+                    _encode(
+                        content["value"]
+                        if content["kind"] == "base"
+                        else content["ops"]
                     ),
                 )
+                connection.execute(
+                    f"INSERT INTO {TABLES['document_revisions']} (document_id, seq, kind, version, content) VALUES (?, ?, ?, ?, ?)",
+                    (id, *row),
+                )
+                rows[id] = row
+        return rows
 
     def document(
         self, id: DocumentId, at: DocumentPoint = "current"

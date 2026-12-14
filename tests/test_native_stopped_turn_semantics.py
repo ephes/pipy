@@ -81,6 +81,11 @@ class PartialProvider:
         )
 
 
+# The assistant message's former 256 KiB cap (removed by DE45g3, as Pi has
+# none): the sizes around it stay covered.
+_FORMER_ASSISTANT_CAP = 256 * 1024
+
+
 @pytest.mark.parametrize("failure", [False, True])
 @pytest.mark.parametrize(
     ("arguments", "expected"),
@@ -381,7 +386,7 @@ def test_local_command_tool_interruption_records_terminal_assistant() -> None:
     ]
 
 
-@pytest.mark.parametrize("length", [24000, AgentAssistantMessage.CONTENT_MAX_LENGTH])
+@pytest.mark.parametrize("length", [24000, _FORMER_ASSISTANT_CAP])
 def test_stopped_text_under_automatic_summary_pressure_remains_budgeted(
     tmp_path: Path,
     length: int,
@@ -438,9 +443,11 @@ def test_stopped_text_under_automatic_summary_pressure_remains_budgeted(
 @pytest.mark.parametrize(
     "length",
     [
-        AgentAssistantMessage.CONTENT_MAX_LENGTH - 200,
-        AgentAssistantMessage.CONTENT_MAX_LENGTH - 80,
-        AgentAssistantMessage.CONTENT_MAX_LENGTH,
+        _FORMER_ASSISTANT_CAP - 200,
+        _FORMER_ASSISTANT_CAP - 80,
+        _FORMER_ASSISTANT_CAP,
+        # Past it (DE45g-F3): a stopped answer has no cap, as in Pi.
+        3 * _FORMER_ASSISTANT_CAP + 5,
     ],
 )
 def test_private_summary_preserves_stopped_text_at_canonical_cap(
@@ -469,7 +476,9 @@ def test_private_summary_preserves_stopped_text_at_canonical_cap(
     assert request.messages[0].content.value == "before"
     assert request.messages[-1].content.value == "after"
     excerpts = request.messages[1:-1]
-    assert 1 <= len(excerpts) <= 2
+    assert (
+        1 <= len(excerpts) <= length // (AgentUserMessage.CONTENT_MAX_LENGTH - 100) + 1
+    )
     assert all(
         isinstance(m, AgentUserMessage)
         and len(m.content.value) <= AgentUserMessage.CONTENT_MAX_LENGTH
