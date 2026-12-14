@@ -34,7 +34,7 @@ RECEIPT = FIXTURES / "budget-acceptance-v1.json"
 # DE45a2 cell digests and the pending items). A change needs a new spec
 # decision and new samples.
 WORKLOAD_DIGEST = (
-    "sha256:78bd25ee974edc2d5bff226e95339665be0013058486649c10c38799740b1259"
+    "sha256:bb0d46b2f34c5e7ef7420bb68977e929be069dcc68af52804a7c3dd93b8dfcd0"
 )
 
 
@@ -482,7 +482,7 @@ def test_the_spill_workload_keeps_windows_and_releases_spills(
     assert [c["name"] for c in checks if not c["ok"]] == []
     # Exactly at a threshold the output is kept whole; one line more spills.
     assert [call["spilled"] for call in m["shell"]] == [False, True, False, True]
-    assert [call["stored_whole"] for call in m["shell"]] == [True, False, True, False]
+    assert all(call["stored_exact"] for call in m["shell"])
     assert m["spill_files_opened"] == 2
     assert {n["images"] for n in m["nested"]} == {2}
     # The cut nested results reach the byte and the line window.
@@ -491,13 +491,15 @@ def test_the_spill_workload_keeps_windows_and_releases_spills(
     assert cut[(16, 4_000)]["lines"] == 2_000
     assert m["closed_while_spilling"]["before_close"]["command_groups"] == 1
     # The checks see a window past its cap, a spill left open, a lost image,
-    # a spill file of the right size but other bytes, an error result, an
-    # emptied text and a command group alive after the close.
+    # a spill file of the right size but other bytes, an error result, a
+    # stored or nested text other than the window (two newlines, say) and a
+    # command group alive after the close.
     bad = copy.deepcopy(m)
     bad["shell"][1]["max_window_bytes"] = 50 * 1024 + 1
     bad["shell"][3]["spill_matches"] = False
     bad["shell"][0]["is_error"] = True
-    bad["nested"][0]["content_whole"] = False
+    bad["shell"][2]["stored_exact"] = False
+    bad["nested"][0]["content_exact"] = False
     bad["nested"][1]["images"] = 1
     bad["after_close"]["open_spill_files"] = 1
     bad["closed_while_spilling"]["after_close"]["groups_alive"] = 1
@@ -507,8 +509,9 @@ def test_the_spill_workload_keeps_windows_and_releases_spills(
         "closed while spilling, after close: groups alive",
         "bash 64-byte lines x 800: succeeded",
         "bash 64-byte lines x 801: retained window bytes after every chunk",
+        "bash 16-byte lines x 2000: stored result is the window over the whole output",
         "bash 16-byte lines x 2001: spill file holds the complete output",
-        "nested picture 64-byte lines x 100: text whole exactly when within the window",
+        "nested picture 64-byte lines x 100: text is the bound over the whole result",
         "nested picture 64-byte lines x 960: images kept",
     ]
 

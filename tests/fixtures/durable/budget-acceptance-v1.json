@@ -8140,15 +8140,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "bash 64-byte lines x 100: stored result is the output's end",
-       "ok": true,
-       "op": "==",
-       "value": 1
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "bash 64-byte lines x 100: stored result whole exactly when below the thresholds",
+       "name": "bash 64-byte lines x 100: stored result is the window over the whole output",
        "ok": true,
        "op": "==",
        "value": 1
@@ -8228,15 +8220,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "bash 64-byte lines x 800: stored result is the output's end",
-       "ok": true,
-       "op": "==",
-       "value": 1
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "bash 64-byte lines x 800: stored result whole exactly when below the thresholds",
+       "name": "bash 64-byte lines x 800: stored result is the window over the whole output",
        "ok": true,
        "op": "==",
        "value": 1
@@ -8316,15 +8300,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "bash 64-byte lines x 801: stored result is the output's end",
-       "ok": true,
-       "op": "==",
-       "value": 1
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "bash 64-byte lines x 801: stored result whole exactly when below the thresholds",
+       "name": "bash 64-byte lines x 801: stored result is the window over the whole output",
        "ok": true,
        "op": "==",
        "value": 1
@@ -8404,15 +8380,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "bash 16-byte lines x 2000: stored result is the output's end",
-       "ok": true,
-       "op": "==",
-       "value": 1
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "bash 16-byte lines x 2000: stored result whole exactly when below the thresholds",
+       "name": "bash 16-byte lines x 2000: stored result is the window over the whole output",
        "ok": true,
        "op": "==",
        "value": 1
@@ -8492,15 +8460,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "bash 16-byte lines x 2001: stored result is the output's end",
-       "ok": true,
-       "op": "==",
-       "value": 1
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "bash 16-byte lines x 2001: stored result whole exactly when below the thresholds",
+       "name": "bash 16-byte lines x 2001: stored result is the window over the whole output",
        "ok": true,
        "op": "==",
        "value": 1
@@ -8580,15 +8540,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "bash 64-byte lines x 16384: stored result is the output's end",
-       "ok": true,
-       "op": "==",
-       "value": 1
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "bash 64-byte lines x 16384: stored result whole exactly when below the thresholds",
+       "name": "bash 64-byte lines x 16384: stored result is the window over the whole output",
        "ok": true,
        "op": "==",
        "value": 1
@@ -8668,15 +8620,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "bash 64-byte lines x 32768: stored result is the output's end",
-       "ok": true,
-       "op": "==",
-       "value": 1
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "bash 64-byte lines x 32768: stored result whole exactly when below the thresholds",
+       "name": "bash 64-byte lines x 32768: stored result is the window over the whole output",
        "ok": true,
        "op": "==",
        "value": 1
@@ -8756,15 +8700,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "bash 16-byte lines x 65536: stored result is the output's end",
-       "ok": true,
-       "op": "==",
-       "value": 1
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "bash 16-byte lines x 65536: stored result whole exactly when below the thresholds",
+       "name": "bash 16-byte lines x 65536: stored result is the window over the whole output",
        "ok": true,
        "op": "==",
        "value": 1
@@ -8844,15 +8780,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "bash 16-byte lines x 131072: stored result is the output's end",
-       "ok": true,
-       "op": "==",
-       "value": 1
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "bash 16-byte lines x 131072: stored result whole exactly when below the thresholds",
+       "name": "bash 16-byte lines x 131072: stored result is the window over the whole output",
        "ok": true,
        "op": "==",
        "value": 1
@@ -8932,7 +8860,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "nested picture 64-byte lines x 100: text is the result's end",
+       "name": "nested picture 64-byte lines x 100: text is the bound over the whole result",
        "ok": true,
        "op": "==",
        "value": 1
@@ -8940,7 +8868,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "nested picture 64-byte lines x 100: text whole exactly when within the window",
+       "name": "nested picture 64-byte lines x 100: script text is the bound over the whole result",
        "ok": true,
        "op": "==",
        "value": 1
@@ -9012,7 +8940,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "nested picture 64-byte lines x 960: text is the result's end",
+       "name": "nested picture 64-byte lines x 960: text is the bound over the whole result",
        "ok": true,
        "op": "==",
        "value": 1
@@ -9020,7 +8948,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "nested picture 64-byte lines x 960: text whole exactly when within the window",
+       "name": "nested picture 64-byte lines x 960: script text is the bound over the whole result",
        "ok": true,
        "op": "==",
        "value": 1
@@ -9092,7 +9020,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "nested picture 16-byte lines x 4000: text is the result's end",
+       "name": "nested picture 16-byte lines x 4000: text is the bound over the whole result",
        "ok": true,
        "op": "==",
        "value": 1
@@ -9100,7 +9028,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "nested picture 16-byte lines x 4000: text whole exactly when within the window",
+       "name": "nested picture 16-byte lines x 4000: script text is the bound over the whole result",
        "ok": true,
        "op": "==",
        "value": 1
@@ -9162,7 +9090,7 @@
        "value": 2000
       }
      ],
-     "cpu_s": 3.96767,
+     "cpu_s": 4.038799,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
       "slot": "slot-0.lock"
@@ -9183,8 +9111,8 @@
       "window_lines": 2000
      },
      "load_1m": [
-      143.28,
-      132.37
+      20.44,
+      19.36
      ],
      "loaded": true,
      "machine": {
@@ -9199,7 +9127,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 112001024,
+     "peak_rss_bytes": 111542272,
      "raw": {
       "after_close": {
        "held_documents": 0,
@@ -9228,8 +9156,7 @@
          "bytes": 6401,
          "lines": 101
         },
-        "content_is_tail": true,
-        "content_whole": true,
+        "content_exact": true,
         "images": 2,
         "is_error": false,
         "lines": 100,
@@ -9237,6 +9164,7 @@
          "bytes": 6401,
          "lines": 101
         },
+        "script_text_exact": true,
         "text_blocks": {
          "bytes": 6401,
          "lines": 101
@@ -9248,8 +9176,7 @@
          "bytes": 51200,
          "lines": 801
         },
-        "content_is_tail": true,
-        "content_whole": false,
+        "content_exact": true,
         "images": 2,
         "is_error": false,
         "lines": 960,
@@ -9257,6 +9184,7 @@
          "bytes": 51200,
          "lines": 801
         },
+        "script_text_exact": true,
         "text_blocks": {
          "bytes": 51200,
          "lines": 801
@@ -9268,8 +9196,7 @@
          "bytes": 31999,
          "lines": 2000
         },
-        "content_is_tail": true,
-        "content_whole": false,
+        "content_exact": true,
         "images": 2,
         "is_error": false,
         "lines": 4000,
@@ -9277,6 +9204,7 @@
          "bytes": 31999,
          "lines": 2000
         },
+        "script_text_exact": true,
         "text_blocks": {
          "bytes": 31999,
          "lines": 2000
@@ -9307,8 +9235,7 @@
          "bytes": 6400,
          "lines": 100
         },
-        "stored_is_tail": true,
-        "stored_whole": true
+        "stored_exact": true
        },
        {
         "is_error": false,
@@ -9326,8 +9253,7 @@
          "bytes": 51200,
          "lines": 800
         },
-        "stored_is_tail": true,
-        "stored_whole": true
+        "stored_exact": true
        },
        {
         "is_error": false,
@@ -9345,8 +9271,7 @@
          "bytes": 51199,
          "lines": 800
         },
-        "stored_is_tail": true,
-        "stored_whole": false
+        "stored_exact": true
        },
        {
         "is_error": false,
@@ -9364,8 +9289,7 @@
          "bytes": 32000,
          "lines": 2000
         },
-        "stored_is_tail": true,
-        "stored_whole": true
+        "stored_exact": true
        },
        {
         "is_error": false,
@@ -9383,8 +9307,7 @@
          "bytes": 31999,
          "lines": 2000
         },
-        "stored_is_tail": true,
-        "stored_whole": false
+        "stored_exact": true
        },
        {
         "is_error": false,
@@ -9402,8 +9325,7 @@
          "bytes": 51199,
          "lines": 800
         },
-        "stored_is_tail": true,
-        "stored_whole": false
+        "stored_exact": true
        },
        {
         "is_error": false,
@@ -9421,8 +9343,7 @@
          "bytes": 51199,
          "lines": 800
         },
-        "stored_is_tail": true,
-        "stored_whole": false
+        "stored_exact": true
        },
        {
         "is_error": false,
@@ -9440,8 +9361,7 @@
          "bytes": 31999,
          "lines": 2000
         },
-        "stored_is_tail": true,
-        "stored_whole": false
+        "stored_exact": true
        },
        {
         "is_error": false,
@@ -9459,8 +9379,7 @@
          "bytes": 31999,
          "lines": 2000
         },
-        "stored_is_tail": true,
-        "stored_whole": false
+        "stored_exact": true
        }
       ],
       "spill_files_opened": 6
@@ -9523,9 +9442,9 @@
       ]
      },
      "status": "passed",
-     "wall_s": 4.04491,
+     "wall_s": 4.127056,
      "warm": "warm",
-     "workload_digest": "sha256:2f558653324c3b0746209a2c96774468a66ab5b2b54f56face6080d44a821115"
+     "workload_digest": "sha256:f028a8a97bd5a957c6a402870fb55ce744a14e094d721f2a4e6f40d10bd51573"
     },
     {
      "backend": "sqlite",
@@ -9665,15 +9584,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "bash 64-byte lines x 100: stored result is the output's end",
-       "ok": true,
-       "op": "==",
-       "value": 1
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "bash 64-byte lines x 100: stored result whole exactly when below the thresholds",
+       "name": "bash 64-byte lines x 100: stored result is the window over the whole output",
        "ok": true,
        "op": "==",
        "value": 1
@@ -9753,15 +9664,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "bash 64-byte lines x 800: stored result is the output's end",
-       "ok": true,
-       "op": "==",
-       "value": 1
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "bash 64-byte lines x 800: stored result whole exactly when below the thresholds",
+       "name": "bash 64-byte lines x 800: stored result is the window over the whole output",
        "ok": true,
        "op": "==",
        "value": 1
@@ -9841,15 +9744,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "bash 64-byte lines x 801: stored result is the output's end",
-       "ok": true,
-       "op": "==",
-       "value": 1
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "bash 64-byte lines x 801: stored result whole exactly when below the thresholds",
+       "name": "bash 64-byte lines x 801: stored result is the window over the whole output",
        "ok": true,
        "op": "==",
        "value": 1
@@ -9929,15 +9824,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "bash 16-byte lines x 2000: stored result is the output's end",
-       "ok": true,
-       "op": "==",
-       "value": 1
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "bash 16-byte lines x 2000: stored result whole exactly when below the thresholds",
+       "name": "bash 16-byte lines x 2000: stored result is the window over the whole output",
        "ok": true,
        "op": "==",
        "value": 1
@@ -10017,15 +9904,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "bash 16-byte lines x 2001: stored result is the output's end",
-       "ok": true,
-       "op": "==",
-       "value": 1
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "bash 16-byte lines x 2001: stored result whole exactly when below the thresholds",
+       "name": "bash 16-byte lines x 2001: stored result is the window over the whole output",
        "ok": true,
        "op": "==",
        "value": 1
@@ -10105,15 +9984,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "bash 64-byte lines x 16384: stored result is the output's end",
-       "ok": true,
-       "op": "==",
-       "value": 1
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "bash 64-byte lines x 16384: stored result whole exactly when below the thresholds",
+       "name": "bash 64-byte lines x 16384: stored result is the window over the whole output",
        "ok": true,
        "op": "==",
        "value": 1
@@ -10193,15 +10064,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "bash 64-byte lines x 32768: stored result is the output's end",
-       "ok": true,
-       "op": "==",
-       "value": 1
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "bash 64-byte lines x 32768: stored result whole exactly when below the thresholds",
+       "name": "bash 64-byte lines x 32768: stored result is the window over the whole output",
        "ok": true,
        "op": "==",
        "value": 1
@@ -10281,15 +10144,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "bash 16-byte lines x 65536: stored result is the output's end",
-       "ok": true,
-       "op": "==",
-       "value": 1
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "bash 16-byte lines x 65536: stored result whole exactly when below the thresholds",
+       "name": "bash 16-byte lines x 65536: stored result is the window over the whole output",
        "ok": true,
        "op": "==",
        "value": 1
@@ -10369,15 +10224,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "bash 16-byte lines x 131072: stored result is the output's end",
-       "ok": true,
-       "op": "==",
-       "value": 1
-      },
-      {
-       "kind": "count",
-       "limit": 1,
-       "name": "bash 16-byte lines x 131072: stored result whole exactly when below the thresholds",
+       "name": "bash 16-byte lines x 131072: stored result is the window over the whole output",
        "ok": true,
        "op": "==",
        "value": 1
@@ -10457,7 +10304,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "nested picture 64-byte lines x 100: text is the result's end",
+       "name": "nested picture 64-byte lines x 100: text is the bound over the whole result",
        "ok": true,
        "op": "==",
        "value": 1
@@ -10465,7 +10312,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "nested picture 64-byte lines x 100: text whole exactly when within the window",
+       "name": "nested picture 64-byte lines x 100: script text is the bound over the whole result",
        "ok": true,
        "op": "==",
        "value": 1
@@ -10537,7 +10384,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "nested picture 64-byte lines x 960: text is the result's end",
+       "name": "nested picture 64-byte lines x 960: text is the bound over the whole result",
        "ok": true,
        "op": "==",
        "value": 1
@@ -10545,7 +10392,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "nested picture 64-byte lines x 960: text whole exactly when within the window",
+       "name": "nested picture 64-byte lines x 960: script text is the bound over the whole result",
        "ok": true,
        "op": "==",
        "value": 1
@@ -10617,7 +10464,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "nested picture 16-byte lines x 4000: text is the result's end",
+       "name": "nested picture 16-byte lines x 4000: text is the bound over the whole result",
        "ok": true,
        "op": "==",
        "value": 1
@@ -10625,7 +10472,7 @@
       {
        "kind": "count",
        "limit": 1,
-       "name": "nested picture 16-byte lines x 4000: text whole exactly when within the window",
+       "name": "nested picture 16-byte lines x 4000: script text is the bound over the whole result",
        "ok": true,
        "op": "==",
        "value": 1
@@ -10687,7 +10534,7 @@
        "value": 2000
       }
      ],
-     "cpu_s": 6.028414,
+     "cpu_s": 6.103565,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
       "slot": "slot-0.lock"
@@ -10708,8 +10555,8 @@
       "window_lines": 2000
      },
      "load_1m": [
-      132.37,
-      125.21
+      19.36,
+      18.77
      ],
      "loaded": true,
      "machine": {
@@ -10724,7 +10571,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 252477440,
+     "peak_rss_bytes": 230014976,
      "raw": {
       "after_close": {
        "held_documents": 0,
@@ -10753,8 +10600,7 @@
          "bytes": 6401,
          "lines": 101
         },
-        "content_is_tail": true,
-        "content_whole": true,
+        "content_exact": true,
         "images": 2,
         "is_error": false,
         "lines": 100,
@@ -10762,6 +10608,7 @@
          "bytes": 6401,
          "lines": 101
         },
+        "script_text_exact": true,
         "text_blocks": {
          "bytes": 6401,
          "lines": 101
@@ -10773,8 +10620,7 @@
          "bytes": 51200,
          "lines": 801
         },
-        "content_is_tail": true,
-        "content_whole": false,
+        "content_exact": true,
         "images": 2,
         "is_error": false,
         "lines": 960,
@@ -10782,6 +10628,7 @@
          "bytes": 51200,
          "lines": 801
         },
+        "script_text_exact": true,
         "text_blocks": {
          "bytes": 51200,
          "lines": 801
@@ -10793,8 +10640,7 @@
          "bytes": 31999,
          "lines": 2000
         },
-        "content_is_tail": true,
-        "content_whole": false,
+        "content_exact": true,
         "images": 2,
         "is_error": false,
         "lines": 4000,
@@ -10802,6 +10648,7 @@
          "bytes": 31999,
          "lines": 2000
         },
+        "script_text_exact": true,
         "text_blocks": {
          "bytes": 31999,
          "lines": 2000
@@ -10832,8 +10679,7 @@
          "bytes": 6400,
          "lines": 100
         },
-        "stored_is_tail": true,
-        "stored_whole": true
+        "stored_exact": true
        },
        {
         "is_error": false,
@@ -10851,8 +10697,7 @@
          "bytes": 51200,
          "lines": 800
         },
-        "stored_is_tail": true,
-        "stored_whole": true
+        "stored_exact": true
        },
        {
         "is_error": false,
@@ -10870,8 +10715,7 @@
          "bytes": 51199,
          "lines": 800
         },
-        "stored_is_tail": true,
-        "stored_whole": false
+        "stored_exact": true
        },
        {
         "is_error": false,
@@ -10889,8 +10733,7 @@
          "bytes": 32000,
          "lines": 2000
         },
-        "stored_is_tail": true,
-        "stored_whole": true
+        "stored_exact": true
        },
        {
         "is_error": false,
@@ -10908,8 +10751,7 @@
          "bytes": 31999,
          "lines": 2000
         },
-        "stored_is_tail": true,
-        "stored_whole": false
+        "stored_exact": true
        },
        {
         "is_error": false,
@@ -10927,8 +10769,7 @@
          "bytes": 51199,
          "lines": 800
         },
-        "stored_is_tail": true,
-        "stored_whole": false
+        "stored_exact": true
        },
        {
         "is_error": false,
@@ -10946,8 +10787,7 @@
          "bytes": 51199,
          "lines": 800
         },
-        "stored_is_tail": true,
-        "stored_whole": false
+        "stored_exact": true
        },
        {
         "is_error": false,
@@ -10965,8 +10805,7 @@
          "bytes": 31999,
          "lines": 2000
         },
-        "stored_is_tail": true,
-        "stored_whole": false
+        "stored_exact": true
        },
        {
         "is_error": false,
@@ -10984,8 +10823,7 @@
          "bytes": 31999,
          "lines": 2000
         },
-        "stored_is_tail": true,
-        "stored_whole": false
+        "stored_exact": true
        }
       ],
       "spill_files_opened": 6
@@ -11048,9 +10886,9 @@
       ]
      },
      "status": "passed",
-     "wall_s": 6.68075,
+     "wall_s": 6.739496,
      "warm": "warm",
-     "workload_digest": "sha256:e384448a7b41aa724965ee3a4ffaf0626589951860e9c1014cd163b5f915deb6"
+     "workload_digest": "sha256:ed97d08215116c13a61c34be8e34037742b80bb2038c65b509d7cc874d9cf9dc"
     },
     {
      "backend": "none",
@@ -12165,5 +12003,5 @@
   "pending-quiet": 16,
   "retry-quiet": 2
  },
- "workload_digest": "sha256:78bd25ee974edc2d5bff226e95339665be0013058486649c10c38799740b1259"
+ "workload_digest": "sha256:bb0d46b2f34c5e7ef7420bb68977e929be069dcc68af52804a7c3dd93b8dfcd0"
 }

@@ -127,9 +127,14 @@ SPILL_CALLS = (
     (16, 2_001),
     *((width, (mib << 20) // width) for width in OUTPUT_LINE_BYTES for mib in (1, 2)),
 )
-# A spilling command that then runs until it is signalled: the Session
-# closes while it runs.
-SPILL_INTERRUPTED = f"yes {'x' * 63} | head -n 16384; while :; do sleep 1; done"
+# A spilling command that then waits until it is signalled, or ends on its
+# own after 300 s (longer than the close and the probe after it, so it
+# never ends by itself inside the measured window): the Session closes
+# while it runs.
+SPILL_INTERRUPTED = (
+    f"yes {'x' * 63} | head -n 16384; "
+    "end=$((SECONDS + 300)); while [ $SECONDS -lt $end ]; do sleep 1; done"
+)
 # The nested image calls: (line bytes, lines) of text around two images. A
 # tool's own result text holds at most 65,536 characters
 # (``ToolExecutionResult``), so the cut cases stay below it: 60 KiB of
@@ -375,6 +380,10 @@ REVISED.update(
 # DE45g3 (the generation repair of F3/F4): the generation path runs the
 # preregistered 1,000 and 2,000 chunks, without the probes.
 REVISED.update({"progress-linearity/memory": 3, "progress-linearity/sqlite": 3})
+# DE45g4: the output-spill cells took calls at and one line past each spill
+# threshold (revision 2, its review's first round) and exact window and
+# process-group checks (revision 3, its second round).
+REVISED.update({"output-spill/memory": 3, "output-spill/sqlite": 3})
 CHECK_CELLS = _check_cells()
 
 
@@ -2603,6 +2612,7 @@ class _SpillRig:
             ToolRegistration,
             define_tool_task,
         )
+        from pipy_harness.native.durable.tool_output_values import bound_text as bound
         from pipy_harness.native.durable.tool_resolution import executable_tool
         from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
 
@@ -2715,12 +2725,13 @@ class _SpillRig:
                             "lines": lines,
                             "is_error": got.is_error,
                             "content": _measure(_retained_text(got.content)),
-                            "content_whole": _retained_text(got.content)
-                            == _nested_text(width, lines),
-                            "content_is_tail": bool(_retained_text(got.content))
-                            and _nested_text(width, lines)
-                            .rstrip("\n")
-                            .endswith(_retained_text(got.content).rstrip("\n")),
+                            # The native bound over the result's whole text
+                            # (no limits of its own), for the caller and its
+                            # script alike.
+                            "content_exact": _retained_text(got.content)
+                            == bound(_nested_text(width, lines), None).content,
+                            "script_text_exact": got.script_text
+                            == bound(_nested_text(width, lines), None).content,
                             "script_text": _measure(got.script_text or ""),
                             "text_blocks": _measure("\n".join(texts)),
                             "images": sum(
@@ -2895,14 +2906,22 @@ def _closed_while_spilling(backend: str, root: Path) -> dict[str, Any]:
         }
     finally:
         closed = rig.close()
-    alive = [pgid for pgid in groups if _group_alive(pgid)]
-    for pgid in alive:  # only the group this sample started
-        with contextlib.suppress(OSError):
-            os.killpg(pgid, signal.SIGKILL)
+    # Killed members may wait for their reaper for a moment; the probe only
+    # asks (signal 0) and never signals a group after the close.
+    deadline = time.monotonic() + GROUP_GONE_S
+    alive = groups
+    while alive and time.monotonic() < deadline:
+        alive = [pgid for pgid in alive if _group_alive(pgid)]
+        if alive:
+            time.sleep(0.05)
     return {
         "before_close": running,
         "after_close": {**closed, "groups_alive": len(alive)},
     }
+
+
+# How long a closed command's process group may take to disappear.
+GROUP_GONE_S = 10.0
 
 
 def _group_alive(pgid: int) -> bool:
@@ -2924,6 +2943,7 @@ def output_spill(backend: str, root: Path) -> dict[str, Any]:
     call: what the caller and its script read and the images kept."""
     from pipy_harness.native.durable.canonical_codec import decode_canonical
     from pipy_harness.native.durable.storage import EntryQuery
+    from pipy_harness.native.tools.truncate import OutputTail
 
     rig = _SpillRig(backend, root / "finished")
     closed: dict[str, int] | None = None
@@ -2966,10 +2986,8 @@ def output_spill(backend: str, root: Path) -> dict[str, Any]:
                     "max_window_bytes": seen.get("max_bytes"),
                     "max_window_lines": seen.get("max_lines"),
                     "stored": None if kept is None else _measure(kept),
-                    "stored_whole": kept in (output, output[:-1]),
-                    "stored_is_tail": kept is not None
-                    and kept != ""
-                    and output.rstrip("\n").endswith(kept.rstrip("\n")),
+                    # The tool's window over the whole output (Pi's tail).
+                    "stored_exact": kept == OutputTail().append(output).text,
                     "spilled": path is not None,
                     "spill_bytes": spill_bytes,
                     "spill_matches": spill_matches,
@@ -3077,16 +3095,9 @@ def evaluate_spill(m: dict[str, Any], limits: dict[str, Any]) -> list[dict[str, 
                 f"{name}: succeeded", "count", int(call["is_error"] is False), "==", 1
             ),
             _check(
-                f"{name}: stored result is the output's end",
+                f"{name}: stored result is the window over the whole output",
                 "count",
-                int(call["stored_is_tail"]),
-                "==",
-                1,
-            ),
-            _check(
-                f"{name}: stored result whole exactly when below the thresholds",
-                "count",
-                int(call["stored_whole"] != over),
+                int(call["stored_exact"]),
                 "==",
                 1,
             ),
@@ -3147,23 +3158,21 @@ def evaluate_spill(m: dict[str, Any], limits: dict[str, Any]) -> list[dict[str, 
     )
     for nested in m["nested"]:
         name = f"nested picture {nested['width']}-byte lines x {nested['lines']}"
-        full = _measure(_nested_text(nested["width"], nested["lines"]))
-        fits = full["bytes"] <= cap and full["lines"] <= lines
         checks += [
             _check(
                 f"{name}: succeeded", "count", int(nested["is_error"] is False), "==", 1
             ),
             _check(
-                f"{name}: text is the result's end",
+                f"{name}: text is the bound over the whole result",
                 "count",
-                int(nested["content_is_tail"]),
+                int(nested["content_exact"]),
                 "==",
                 1,
             ),
             _check(
-                f"{name}: text whole exactly when within the window",
+                f"{name}: script text is the bound over the whole result",
                 "count",
-                int(nested["content_whole"] == fits),
+                int(nested["script_text_exact"]),
                 "==",
                 1,
             ),

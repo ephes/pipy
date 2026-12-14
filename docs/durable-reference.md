@@ -2699,13 +2699,14 @@ one line past each; 1 and 2 MiB of 64-byte and 16-byte lines) and a tool whose n
 return text around two images (100 and 960 lines of 64 bytes, 4,000
 lines of 16 bytes). Per shell call the cell checks the retained window
 after every chunk and the stored result against 51,200 bytes and 2,000
-lines, that the call succeeds and its stored result is the output's end
-(whole below the thresholds), that it spills exactly when past a
+lines, that the call succeeds and its stored result is exactly the
+window over the whole output, that it spills exactly when past a
 threshold into one file holding the complete output byte for byte, the
 spill's in-memory prefix, and that no spill file is open when the call
 returns; per nested call it checks the caller's text, the script text and
-the text blocks against the window, that the text is the result's end
-(whole within the window) and that both images stay. A Session close, and a close while a call has
+the text blocks against the window, that the caller's and the script's
+text are exactly the native bound over the whole result and that both
+images stay. A Session close, and a close while a call has
 spilled and still runs until signalled, leaves no spill file open, no
 spill alive, no command group running or alive and nothing held. Every cap holds; DE45g-F4 is
 closed as an accepted limit with the service envelope in
