@@ -1271,9 +1271,11 @@ landed; the measurement is `pending-quiet`, so D1 is neither retained nor
 replaced yet (an open measurement, as the rule below requires).** The
 quiet window of the night of 2026-12-13/14 on atlas opened no start: after
 the batch gate ended (about 21:35 UTC) the 1-minute load never fell to
-0.9 before the last start time (04:20 UTC); a scheduled host job held one
-core at 100% from about 23:45 UTC (lowest load seen 0.99). No DE45f cell
-and no DE45a2 sample was taken. The coordinator schedules the next window
+0.9 before the last start time (04:20 UTC; the runner paused for a few
+minutes three times while review repairs changed the probe sources); a
+scheduled host job held one core at 100% from about 23:15 UTC (lowest
+1-minute load seen 0.99, at about 23:14 UTC). No DE45f cell and no DE45a2
+sample was taken. The coordinator schedules the next window
 and runs the reproduction there; nothing else is missing.
 [Reproduction](../durable-reference.md#group-commit-comparison-and-d1-de45f)
 · raw samples `tests/fixtures/durable/group-commit-d1-v1.samples.jsonl` ·
@@ -1379,6 +1381,21 @@ Decisions taken in DE45f:
 9. **Budgets.** The rule's "if g's budgets pass" is DE45g's: when no
    workload qualifies, the result says `retain-d1-if-budgets-pass`, and
    DE45g's budgets complete the decision.
+
+**Review (Codex `gpt-6.2-sol`, high).** Round 1 (ISSUES, 8) found ticket
+records lost to reused ids, reservation waits left unattributed, decisions
+on incomplete sets or invalid controls, unverified snapshots, a start load
+checked too late, a retain verdict without DE45g, a stored-prefix check by
+conversation count only and U14/U17 left to the Session-level cases; all
+were repaired (U14/U17 by naming and running DE16's own cases). Round 2
+(ISSUES, 5: an invalid first control could trigger a deciding repeat, the
+start reading, archive attributes, record-level reopen comparison, retained
+tickets) was repaired with a regression test for the repeat. Round 3
+(ISSUES, 4) was repaired without another round: its two Criticals are
+cases that do not occur here (replacement refs, of which the pinned
+checkout has none, and two load readings milliseconds apart), its two
+Warnings strict record equality and correctness reads outside the timed
+workload.
 
 Use the pinned conc probe design in
 [Pi group commit §9](https://github.com/earendil-works/pi/blob/f9a26365568127461c47a07a37dcb42c140a3ac5/packages/durable/docs/group-commit.md).
