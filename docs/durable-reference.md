@@ -2557,6 +2557,63 @@ their owners and reasons (`PENDING` in the driver); `check` exits 1 when the agg
 differs from the samples. Decisions and the pending items are in the
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45a2-same-host-baselines-and-candidate-re-read).
 
+## Group-commit comparison and D1 (DE45f)
+
+`scripts/durable_group_commit_probe.py` runs the conc probe of Pi's
+`group-commit.md` §9 for the D1 decision: two faux workloads (one tool;
+three parallel tools; each ends in an answer streamed in 16-character
+chunks) on 1, 8, 32, 64 and 128 independent conversations in one Session,
+0/1/4/20 ms slept before every storage call (commit or read), on Memory and
+local SQLite (WAL, `synchronous` NORMAL on both sides). Three engines run
+each cell:
+
+- `pi-grouped`: unmodified Pi `f9a26365`, run by
+  `scripts/durable_reference/group_commit_probe.mts` (one Harness, the faux
+  provider, a Storage proxy that sleeps and records each call's batches);
+- `pi-serial`: the same snapshot with `const MAX_OUTSTANDING = 1;` in
+  `packages/durable/src/session/session.ts`, the only change. A Session
+  job then starts only after the previous job's outcome was delivered, which
+  for a writing job is after its publication: D1's schedule, one batch per
+  call (the batch histogram shows it);
+- `pipy-d1`: unmodified pipy, run by `scripts/durable_group_commit_native.py`
+  (Session, TaskScheduler, the generation and tool tasks, the
+  provider fake of `test_deferred_progress.py`). It records each Session
+  line ticket's queue entry and grant and the run (conversation) whose job
+  it is.
+
+```sh
+ws=$(mktemp -d /tmp/pipy-de45f.XXXXXX)
+uv run python -I scripts/durable_group_commit_probe.py snapshot \
+  --pi-source /Users/jochen/src/pi-mono --out "$ws/snapshots"
+uv run python -I scripts/durable_group_commit_probe.py cells
+heavy-slot --exclusive -- timeout 3600 \
+  .venv/bin/python -I scripts/durable_group_commit_probe.py measure \
+  --cell one-tool/sqlite/0ms/32 --snapshots "$ws/snapshots" \
+  --samples tests/fixtures/durable/group-commit-d1-v1.samples.jsonl --timeout 900
+uv run python -I scripts/durable_group_commit_probe.py aggregate \
+  --samples tests/fixtures/durable/group-commit-d1-v1.samples.jsonl \
+  --out tests/fixtures/durable/group-commit-d1-v1.json
+uv run pytest -q tests/durable/test_group_commit_probe.py tests/durable/test_de45f_inflight_d1.py
+```
+
+`snapshot` takes `git archive` of the pin (tree checked), installs it with
+`npm ci --offline --ignore-scripts` from the local npm cache only, and
+copies it with the control line; `measure` checks again that the two
+snapshots differ in that line only. Node is the host's (`node --version` is
+in each sample). One `measure` is one cell sample: one warm-up run per
+engine, then five measured runs per engine in alternating order, each a
+fresh process with a private store; peak RSS and CPU come from `wait4`.
+Each run asserts the correctness checks first (every run done, one tool
+result per call, the streamed answer, received seqs strictly increasing, a
+run's last entry stored before its wait ended, and for SQLite every
+conversation present after reopen). The host load, the heavy-slot overlap
+evidence and the noisy flag are DE45a2's; a sample also counts only when
+the 1-minute load was at most 0.9 when it started. `aggregate` writes the
+per-engine medians, the gains g_k and the decision of the fixed rule;
+`tests/durable/test_group_commit_probe.py` checks that the recorded result
+is the aggregate of the samples. The result and its reasons are in the
+[DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45f-measure-group-commit-and-decide-d1).
+
 ## DE45b audit receipt
 
 `tests/fixtures/durable/de45b-receipt-v1.json` is the DE45b receipt for

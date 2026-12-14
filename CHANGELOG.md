@@ -8,6 +8,19 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- DE45f adds the group-commit comparison that decides deviation D1:
+  `scripts/durable_group_commit_probe.py` runs Pi's conc probe
+  (`scripts/durable_reference/group_commit_probe.mts`) on the pinned
+  source, the same snapshot with a serial-admission control
+  (`MAX_OUTSTANDING` 1, one batch per storage call) and pipy's kernel run
+  (`scripts/durable_group_commit_native.py`, which records the Session line
+  waits per run) over the frozen grid, under DE45a2's quiet-sample rules,
+  and applies the fixed rule. `tests/durable/test_de45f_inflight_d1.py`
+  rechecks cancel, observer failure and close during a held storage call
+  on Memory and SQLite; `tests/durable/test_group_commit_probe.py` checks
+  the rule and that the recorded result is the aggregate of the samples.
+  No quiet window opened on 2026-12-13/14, so every cell is
+  `pending-quiet` and D1 is undecided.
 - DE45e2 closes DE45e-F1: the new
   `tests/durable/test_de45e2_progress_cuts.py` kills each DE45c
   `progress-and-ownership` point (partial/flush, retry deadline,

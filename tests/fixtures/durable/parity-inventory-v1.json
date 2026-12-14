@@ -194,7 +194,7 @@
 }
  },
  "parity": [
-  {"id": "P01", "slice": "DE45b", "evidence": ["test_observer_failure_reopen", "test_session_commit_comparison", "test_session_guard_comparison"]},
+  {"id": "P01", "slice": "DE45b", "evidence": ["test_de45f_inflight_d1", "test_observer_failure_reopen", "test_session_commit_comparison", "test_session_guard_comparison"]},
   {"id": "P02", "slice": "DE45b", "evidence": ["test_document_history", "test_sqlite_comparison"]},
   {"id": "P03", "slice": "DE45b", "evidence": ["test_memory_comparison"]},
   {"id": "P04", "slice": "DE45b", "evidence": ["test_document_incarnations", "test_documents_comparison", "test_session_checkpoints_comparison"]},
@@ -203,7 +203,7 @@
   {"id": "P07", "slice": "DE45b", "evidence": ["test_definition_publication_comparison", "test_orphan_failed_migration_comparison", "test_restart_policy_live_comparison"]},
   {"id": "P08", "slice": "DE45b", "evidence": ["test_de17_scheduler_sleep", "test_sleep_parked_owners"]},
   {"id": "P09", "slice": "DE45b", "evidence": ["test_background_waits", "test_ordinary_owned_live_comparison"]},
-  {"id": "P10", "slice": "DE45b", "evidence": ["test_abort_queued_inbox", "test_de45e2_progress_cuts", "test_owned_abort_cascade"]},
+  {"id": "P10", "slice": "DE45b", "evidence": ["test_abort_queued_inbox", "test_de45e2_progress_cuts", "test_de45f_inflight_d1", "test_owned_abort_cascade"]},
   {"id": "P11", "slice": "DE45b", "evidence": ["test_host_commit", "test_initial_submission_identity", "test_submission_admission"]},
   {"id": "P12", "slice": "DE45b", "evidence": ["test_inbox_boundaries", "test_product_after_run"]},
   {"id": "P13", "slice": "DE45b", "evidence": ["test_abort_queued_inbox", "test_continue_failed_run"]},
@@ -236,7 +236,7 @@
   {"id": "P40", "slice": "DE45d", "evidence": ["test_reporting_comparison"]},
   {"id": "P41", "slice": "DE45e", "evidence": ["test_adoption_rehearsal", "test_cross_mode_process", "test_default_entry_point_audit"]},
   {"id": "P42", "slice": "DE45e", "evidence": ["test_durable_viewer_modes", "test_legacy_activation", "test_legacy_reverse_export"]},
-  {"id": "P43", "slice": "DE45g", "evidence": ["test_pi_comparison_coverage"]}
+  {"id": "P43", "slice": "DE45g", "evidence": ["test_group_commit_probe", "test_pi_comparison_coverage"]}
  ],
  "bridge": [
   {"id": "U01", "class": "R: R15-2", "disposition": "included", "p": ["P07", "P21"]},
@@ -251,8 +251,8 @@
   {"id": "U10", "class": "X", "disposition": "excluded", "p": [], "reason": "Bridge class X: Chord/Node SQLite executor binding; pipy owns its SQLite backend (DE45 decision 5)."},
   {"id": "U11", "class": "X", "disposition": "excluded", "p": [], "reason": "Bridge class X: Chord v2 StoreStorage host adapter, excluded by owner decision (DE45 decision 5)."},
   {"id": "U12", "class": "X", "disposition": "excluded", "p": [], "reason": "Bridge class X: IndexedDB browser host (DE45 decision 5)."},
-  {"id": "U13", "class": "V: D1", "disposition": "included", "p": ["P01", "P43"], "note": "Deviation D1: measured and decided by DE45f."},
-  {"id": "U14", "class": "V: D1; A: DE16", "disposition": "included", "p": ["P10"], "note": "Deviation D1: measured and decided by DE45f."},
+  {"id": "U13", "class": "V: D1", "disposition": "included", "p": ["P01", "P43"], "note": "Deviation D1: DE45f's driver, control and receipts landed; measurement pending-quiet, D1 undecided."},
+  {"id": "U14", "class": "V: D1; A: DE16", "disposition": "included", "p": ["P10"], "note": "Deviation D1: cancellation at job start rechecked under D1 by DE45f (test_de45f_inflight_d1); measurement pending-quiet."},
   {"id": "U15", "class": "R: R15-4; A: DE17", "disposition": "included", "p": ["P08", "P10", "P28"]},
   {"id": "U16", "class": "R: R15-4", "disposition": "included", "p": ["P01"]},
   {"id": "U17", "class": "A: DE16", "disposition": "included", "p": ["P10"]},
