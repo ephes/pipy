@@ -133,7 +133,7 @@ SPILL_CALLS = (
 # while it runs.
 SPILL_INTERRUPTED = (
     f"yes {'x' * 63} | head -n 16384; "
-    "end=$((SECONDS + 300)); while [ $SECONDS -lt $end ]; do sleep 1; done"
+    "i=0; while [ $i -lt 300 ]; do sleep 1; i=$((i + 1)); done"
 )
 # The nested image calls: (line bytes, lines) of text around two images. A
 # tool's own result text holds at most 65,536 characters
@@ -382,8 +382,9 @@ REVISED.update(
 REVISED.update({"progress-linearity/memory": 3, "progress-linearity/sqlite": 3})
 # DE45g4: the output-spill cells took calls at and one line past each spill
 # threshold (revision 2, its review's first round) and exact window and
-# process-group checks (revision 3, its second round).
-REVISED.update({"output-spill/memory": 3, "output-spill/sqlite": 3})
+# process-group checks (revision 3, its second round) and a shell-portable
+# wait in the interrupted command (revision 4, its third round).
+REVISED.update({"output-spill/memory": 4, "output-spill/sqlite": 4})
 CHECK_CELLS = _check_cells()
 
 
@@ -3101,6 +3102,18 @@ def evaluate_spill(m: dict[str, Any], limits: dict[str, Any]) -> list[dict[str, 
                 "==",
                 1,
             ),
+            # Independent of the window's code: below both thresholds the
+            # stored result is the whole output.
+            _check(
+                f"{name}: stored result whole below the thresholds",
+                "count",
+                int(
+                    over
+                    or stored == {"bytes": call["raw_bytes"], "lines": call["lines"]}
+                ),
+                "==",
+                1,
+            ),
             _check(
                 f"{name}: retained window bytes after every chunk",
                 "count",
@@ -3158,7 +3171,16 @@ def evaluate_spill(m: dict[str, Any], limits: dict[str, Any]) -> list[dict[str, 
     )
     for nested in m["nested"]:
         name = f"nested picture {nested['width']}-byte lines x {nested['lines']}"
+        full = _measure(_nested_text(nested["width"], nested["lines"]))
+        fits = full["bytes"] <= cap and full["lines"] <= lines
         checks += [
+            _check(
+                f"{name}: text whole within the window",
+                "count",
+                int(not fits or nested["content"] == full),
+                "==",
+                1,
+            ),
             _check(
                 f"{name}: succeeded", "count", int(nested["is_error"] is False), "==", 1
             ),

@@ -34,7 +34,7 @@ RECEIPT = FIXTURES / "budget-acceptance-v1.json"
 # DE45a2 cell digests and the pending items). A change needs a new spec
 # decision and new samples.
 WORKLOAD_DIGEST = (
-    "sha256:bb0d46b2f34c5e7ef7420bb68977e929be069dcc68af52804a7c3dd93b8dfcd0"
+    "sha256:8ea15ceeb96abe4b6f2ebc5b8e3836680e32dc63af0fbcf629fc17508bbda30c"
 )
 
 
@@ -499,6 +499,8 @@ def test_the_spill_workload_keeps_windows_and_releases_spills(
     bad["shell"][3]["spill_matches"] = False
     bad["shell"][0]["is_error"] = True
     bad["shell"][2]["stored_exact"] = False
+    # A result the window cut although it was below both thresholds.
+    bad["shell"][0]["stored"]["bytes"] -= 65
     bad["nested"][0]["content_exact"] = False
     bad["nested"][1]["images"] = 1
     bad["after_close"]["open_spill_files"] = 1
@@ -508,6 +510,7 @@ def test_the_spill_workload_keeps_windows_and_releases_spills(
         "after close: open spill files",
         "closed while spilling, after close: groups alive",
         "bash 64-byte lines x 800: succeeded",
+        "bash 64-byte lines x 800: stored result whole below the thresholds",
         "bash 64-byte lines x 801: retained window bytes after every chunk",
         "bash 16-byte lines x 2000: stored result is the window over the whole output",
         "bash 16-byte lines x 2001: spill file holds the complete output",

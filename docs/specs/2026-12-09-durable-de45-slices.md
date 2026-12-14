@@ -1966,8 +1966,8 @@ Decisions:
    result against 51,200 bytes and 2,000 lines (lines as the windows count
    them: newline-terminated, plus a last unterminated one); that it
    succeeds; that the stored result is exactly the tool's window over the
-   whole output (`OutputTail`, Pi's tail: the whole output below both
-   thresholds); that it spills
+   whole output (`OutputTail`, Pi's tail) and, checked apart from that
+   code, the whole output below both thresholds; that it spills
    exactly when its output passes a threshold; that the spill file holds
    the complete raw output (byte for byte); the spill's
    in-memory prefix (at most the byte threshold); one spill file per
@@ -1975,14 +1975,15 @@ Decisions:
 3. **What a nested image call checks.** The caller's text (without the
    Harness notices), the script text and the text blocks against the
    window, that it succeeds, that the caller's text and the script text are
-   exactly the native bound over the whole result text (`bound_text`), and
-   that both image blocks stay
+   exactly the native bound over the whole result text (`bound_text`) and
+   the whole text within the window, and that both image blocks stay
    (Pi passes images through; no image cap exists to check).
 4. **Release.** After the Session closes: no spill file open, no spill
    object alive (after a collection), no command group running and no held
    document. A second phase closes the Session while a `bash` call has
-   spilled and still runs (a loop that ends when signalled, or by itself
-   after 300 s, longer than the close and the probe): the close kills its
+   spilled and still runs (a POSIX shell loop that ends when signalled, or
+   by itself after 300 one-second sleeps, longer than the close and the
+   probe): the close kills its
    group (the recorded process group is gone within 10 s, probed with
    signal 0 only; the sample never signals a group after the close) and
    closes its spill. Spill files stay on disk, as in Pi (the caller
@@ -2012,8 +2013,8 @@ Per partial that is about 308 fixed visits plus 4 per 4,096-character
 block of the answer so far (four whole-value materializations), while the
 stored bytes and the value constructions stay linear.
 
-Results on studio: every check of both `output-spill` cells passes (135
-each, revision 3; the revision 1 and 2 samples of the review rounds stay,
+Results on studio: every check of both `output-spill` cells passes (147
+each, revision 4; the revision 1 to 3 samples of the review rounds stay,
 marked `superseded`): retained windows 51,199 bytes and 800 lines (64-byte lines) and
 31,999 bytes and 2,000 lines (16-byte lines) after every chunk and in the
 stored result once past a threshold; 6,400, 51,200 and 32,000 bytes kept
@@ -2030,13 +2031,30 @@ sample in `tests/fixtures/durable/budget-acceptance-v1.samples.jsonl`):
 | Cell | Load (1-minute, before/after) | Status | Key numbers |
 | --- | --- | --- | --- |
 | `output-caps/none` | 15.97 / 15.82 | passed | unchanged windows |
-| `output-spill/memory` | 20.44 / 19.36 | passed | 135 checks |
-| `output-spill/sqlite` | 19.36 / 18.77 | passed | 135 checks |
+| `output-spill/memory` | 15.75 / 15.21 | passed | 147 checks |
+| `output-spill/sqlite` | 15.21 / 14.71 | passed | 147 checks |
 | `progress-linearity/memory` | 16.87 / 30.18 | `retry-quiet` (generation CPU ratio only) | generation 1,000 / 2,000 chunks 2.98–5.48 s / 8.47–10.05 s, ratio 2.82, bytes 2.00; tool ratio 2.01, bytes 2.02 |
 | `progress-linearity/sqlite` | 30.18 / 16.98 | `retry-quiet` (generation CPU ratio only) | generation 3.93–4.27 s / 10.21–10.38 s, ratio 2.54, bytes 2.00; tool ratio 2.01, bytes 2.02 |
 
 The receipt counts 20 passed, 2 `retry-quiet` (the progress cells, F4's
 accepted limit) and 16 `pending-quiet` relative cells.
+
+Review (Codex `gpt-6.2-sol`, high). Every finding concerned the driver's
+checks, not the product (`src` is unchanged), and all were fixed. Round 1
+(one Critical, five Warnings): the spill was compared by size only (now
+byte for byte), the thresholds were not pinned (calls exactly at and one
+line past each), the interrupted command could end by itself, results
+could be errors or empty, spill files stayed in the system temporary
+directory, and the per-partial figure was an end-of-answer estimate (now
+the run average). Round 2 (one Critical, five Warnings): the post-close
+cleanup signalled a recorded process group whose ID the OS may reuse (no
+signal after the close now, a bounded signal-0 probe), the fixture had no
+deadline of its own, the tail checks stripped newlines (now exact window
+texts), the earlier samples were deleted (restored, `superseded`), and
+the result numbers were stale. Round 3 (two Warnings, no behaviour
+finding, so the last round): the stored-window check reused the window's
+own code (an independent whole-output check below the thresholds is
+added) and the interrupted wait used Bash's `SECONDS` (now POSIX).
 
 ## DE45h — close on the delivered revision
 
