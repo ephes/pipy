@@ -8,6 +8,19 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- DE45g4 adds the DE45g `output-spill` cells on Memory and SQLite (gap
+  DE45g-G1, closed): the durable `bash` tool streams 1 and 2 MiB past the
+  spill thresholds and once below them, and nested calls return text
+  around two images; the retained window and the stored result stay within
+  51,200 bytes and 2,000 lines after every chunk, a call spills exactly
+  past a threshold into one file with the complete output, both images
+  stay, and finishing, closing and closing while a call spills leave no
+  spill file open and no command running. No cap needed a fix. DE45g-F4 is
+  closed as an accepted limit: the per-partial service envelope (about 4
+  JSON container visits per 4,096-character block of the answer so far)
+  is documented in `docs/durable-deferred-progress.md`; the re-run
+  progress cells stay `retry-quiet` (generation CPU ratio 2.82 on Memory,
+  2.54 on SQLite, tool path 2.01, under loads of 17 to 30).
 - DE45g3 revises the DE45g progress cells (revision 3): the generation
   path runs the preregistered 1,000 and 2,000 chunks and checks every
   run's whole answer; the revision-2 samples stay, marked `superseded`.

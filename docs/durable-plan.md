@@ -297,6 +297,11 @@ and narrowed F4: SQLite no longer replays a document's deltas per partial;
 a shared per-partial document term keeps the 1,000/2,000-chunk generation
 ratio above 2.5 (open, later document-values slice).
 [Generation repair](specs/2026-12-09-durable-de45-slices.md#de45g3-generation-repair-of-f3-and-f4)
+DE45g4 closed gap DE45g-G1: shell spill files and nested image results
+are driven on Memory and SQLite, every cap holds, and finishing or closing
+releases the spill. F4 is closed as an accepted limit: a documented
+per-partial service envelope (about 4 container visits per 4 KiB block).
+[Spill caps and F4 envelope](specs/2026-12-09-durable-de45-slices.md#de45g4-spill-and-nested-image-caps-and-the-f4-envelope)
 DE42 has started: `pipy durable tui` drives one store from the ordinary
 terminal UI, painting committed facts through the existing reducer and
 renderer. Killing it during a tool call and reopening shows one result on

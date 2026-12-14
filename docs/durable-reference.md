@@ -2688,8 +2688,31 @@ replaying every delta since the base
 ([current deltas](durable-current-deltas.md)). The generation's CPU ratio
 stays above 2.5 on both backends (`retry-quiet` under load): each partial
 still materializes the whole partial document, one block per 4,096
-characters (DE45g-F4, open;
+characters (DE45g-F4;
 [decisions](specs/2026-12-09-durable-de45-slices.md#de45g3-generation-repair-of-f3-and-f4)).
+
+DE45g4 added the `output-spill/memory` and `output-spill/sqlite` cells
+(gap DE45g-G1): one model turn calls the durable `bash` tool on a local
+environment five times (100 lines of 64 bytes, below both spill
+thresholds, and 1 and 2 MiB of 64-byte and 16-byte lines, past the
+51,200-byte and the 2,000-line threshold) and a tool whose nested calls
+return text around two images (100 and 960 lines of 64 bytes, 4,000
+lines of 16 bytes). Per shell call the cell checks the retained window
+after every chunk and the stored result against 51,200 bytes and 2,000
+lines, that the call spills exactly when past a threshold into one file
+holding the complete output, the spill's in-memory prefix, and that no
+spill file is open when the call returns; per nested call it checks the
+caller's text, the script text and the text blocks against the window and
+that both images stay. A Session close, and a close while a call has
+spilled and still runs, leaves no spill file open, no spill alive, no
+command group running and nothing held. Every cap holds; DE45g-F4 is
+closed as an accepted limit with the service envelope in
+[deferred progress](durable-deferred-progress.md)
+([decisions](specs/2026-12-09-durable-de45-slices.md#de45g4-spill-and-nested-image-caps-and-the-f4-envelope)):
+
+```sh
+uv run python -I scripts/durable_budget_acceptance.py run --cell output-spill/sqlite
+```
 
 ## DE45b audit receipt
 

@@ -134,10 +134,26 @@ therefore make a block longer than that. Appending re-reads only the last
 block. Conversion and readers join adjacent blocks of one kind once per run
 (`partial_blocks`), in linear time.
 
-Open (U58): every commit still prepares and replays through the generic draft
-Tracker, whose cost grows with the whole partial document, not only with the
-new text. Coordinator decision (2026-12-01): making Tracker preparation
-proportional to the change is a separate later slice, outside DE26.
+Service envelope (U58; DE45g-F4, an accepted limit since DE45g4): a
+partial's stored bytes follow the new text, but its CPU has a part that
+grows with the answer streamed so far. The Session's draft, the storage's
+apply and its stored document, and the scheduler's publication each
+materialize the whole partial document, which grows by one block per 4,096
+characters: about 4 JSON container visits per block on top of about 308
+fixed ones per partial, on Memory and SQLite alike (count profile, one
+partial per 1 KiB chunk: 805 visits per partial averaged over a 1 MiB
+answer, 1,302 over 2 MiB). On studio (macOS, M4 Max, 1-minute load 17
+to 30, DE45g4), one partial per 1 KiB chunk costs 3.0 to 5.5 s of
+producer CPU for a 1 MiB answer and 8.5 to 10.1 s for 2 MiB on Memory
+(median ratio 2.82), 3.9 to 4.3 s and 10.2 to 10.4 s on SQLite (2.54),
+so about 3 to 5 ms per partial at the end of a 2 MiB answer; the tool
+output path stays at 2.01. Partials commit at most every
+`partial_interval_ms` (100 ms by default), so their number follows the
+stream's duration, not its length: a 2 MiB answer streamed over one minute
+makes at most 600 partials. A constant cost needs document values that
+share unchanged structure across the Storage contract's materialized
+document and the publication's value; both carry the whole value, so the
+stored format and these contracts stay as they are.
 
 Every commit that consumes or clears the partial reads it in a writing
 commit, so it stores the held text with its own changes. This covers the

@@ -43,16 +43,31 @@
    "title": "An answer over 262,144 characters faults the generation"
   },
   "DE45g-F4": {
+   "accepted": true,
    "cells": [
     "progress-linearity/memory",
     "progress-linearity/sqlite"
    ],
+   "closed": "DE45g4, accepted limit: the remaining term is about 4 JSON container visits per 4,096-character block per partial (count profile, 1,000 -> 2,000 chunks: 805 -> 1,302 visits per partial on Memory, 810 -> 1,306 on SQLite; about 308 fixed plus 4 per block): the Session's draft, the storage's apply and its stored document and the scheduler's publication each hold the whole partial value. Making it constant changes the Storage contract's materialized document or the publication's value (both carry the whole value), so the stored format and the contracts stay and the term is a documented service envelope (docs/durable-deferred-progress.md); the progress cells keep their preregistered CPU limit.",
    "detail": "DE45g: on SQLite the producer CPU of a 200-chunk generation is about 2.9 times that of 100 chunks (Memory: 1.9), steady over five runs from an empty store each, while its stored bytes stay linear. DE45g3 found and removed the SQLite term: each partial replayed every delta since the document's base (one revision read per earlier partial); the store now applies a delta to the committed current state it wrote last (one revision read per write). At the preregistered 1,000 and 2,000 chunks a shared term remains on both backends: each partial materializes the whole partial document again (thaw, validate, apply, freeze), whose node count grows by one block per 4,096 characters, so the generation's CPU ratio stays above 2.5 while its bytes and its largest commit stay linear. Making it constant needs document values that share unchanged structure (a later document-values slice).",
    "statuses": {
     "progress-linearity/memory": "retry-quiet",
     "progress-linearity/sqlite": "retry-quiet"
    },
    "title": "Generation partials cost superlinear CPU"
+  },
+  "DE45g-G1": {
+   "cells": [
+    "output-spill/memory",
+    "output-spill/sqlite"
+   ],
+   "closed": "DE45g4: the output-spill cells drive the durable bash tool on a local environment (1 and 2 MiB past the byte and the line threshold, and one call below both) and nested calls whose results carry text around two images, on Memory and SQLite; every cap holds and a finished call, a Session close and a close while a call spills leave no spill file open, no spill alive and no command group running. No source change was needed.",
+   "detail": "The output cell runs Pi's windows and the executor window only; shell spill files and nested image outputs need a spill and an image tool in the driver (P43).",
+   "statuses": {
+    "output-spill/memory": "passed",
+    "output-spill/sqlite": "passed"
+   },
+   "title": "Spill and nested-image caps are not driven"
   }
  },
  "pending": [
@@ -5051,7 +5066,7 @@
      "backend": "memory",
      "build": {
       "based_on": "103581bb",
-      "src_tree": "b737d7b9d9ef599de99776ffeedfbe19fbd58953"
+      "src_tree": "927e8c470b886ab024e0313e7154e90dcc7102ad"
      },
      "checks": [
       {
@@ -5068,7 +5083,7 @@
        "name": "generation: producer CPU ratio for 2x chunks (median)",
        "ok": false,
        "op": "<=",
-       "value": 2.8107288105145636
+       "value": 2.823508088320585
       },
       {
        "kind": "count",
@@ -5492,7 +5507,7 @@
        "name": "tool: producer CPU ratio for 2x chunks (median)",
        "ok": true,
        "op": "<=",
-       "value": 1.9997200765959826
+       "value": 2.005363365246696
       },
       {
        "kind": "count",
@@ -5903,10 +5918,10 @@
        "value": 0
       }
      ],
-     "cpu_s": 413.496182,
+     "cpu_s": 417.029132,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
-      "slot": "slot-0.lock"
+      "slot": "slot-2.lock"
      },
      "host": "studio",
      "id": "progress-linearity/memory",
@@ -5924,12 +5939,12 @@
       "usage_settlements": 1
      },
      "load_1m": [
-      9.15,
-      9.64
+      16.87,
+      30.18
      ],
      "loaded": true,
      "machine": {
-      "cpus": 16,
+      "cpus": 4,
       "host": "studio",
       "hw.memsize": "137438953472",
       "hw.model": "Mac16,9",
@@ -5940,16 +5955,68 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 159367168,
+     "peak_rss_bytes": 148307968,
      "raw": {
       "paths": {
        "generation": {
         "1000": [
          {
-          "audit_cpu_s": 0.017915991999999957,
+          "audit_cpu_s": 0.03774197500000002,
           "chunks": 1000,
-          "cpu_s": 3.0319630080000004,
-          "elapsed_s": 3.079410041915253,
+          "cpu_s": 5.479436025,
+          "elapsed_s": 7.584995292127132,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 1168,
+          "outcome": {
+           "result": {
+            "entryId": 11
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 1152670,
+          "progress_commits": 1001,
+          "provider_calls": 1,
+          "stored_bytes": 9369378,
+          "stored_commits": 1008,
+          "tool_cpu_s": 0.0,
+          "usage_settlements": 1
+         },
+         {
+          "audit_cpu_s": 0.02069984300000003,
+          "chunks": 1000,
+          "cpu_s": 3.3128251570000016,
+          "elapsed_s": 3.3903174579609185,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 1168,
+          "outcome": {
+           "result": {
+            "entryId": 11
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 1152670,
+          "progress_commits": 1001,
+          "provider_calls": 1,
+          "stored_bytes": 9369378,
+          "stored_commits": 1008,
+          "tool_cpu_s": 0.0,
+          "usage_settlements": 1
+         },
+         {
+          "audit_cpu_s": 0.016296179999999966,
+          "chunks": 1000,
+          "cpu_s": 2.998116820000005,
+          "elapsed_s": 3.049272916978225,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -5972,10 +6039,10 @@
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.015891887999999986,
+          "audit_cpu_s": 0.017221353000000005,
           "chunks": 1000,
-          "cpu_s": 2.907527111999999,
-          "elapsed_s": 2.9494124590419233,
+          "cpu_s": 3.057299646999997,
+          "elapsed_s": 3.0989970420487225,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -5998,10 +6065,10 @@
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.015272619000000046,
+          "audit_cpu_s": 0.01559151300000001,
           "chunks": 1000,
-          "cpu_s": 2.9206433809999988,
-          "elapsed_s": 2.959770084125921,
+          "cpu_s": 2.983031486999995,
+          "elapsed_s": 3.026831916999072,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -6018,59 +6085,7 @@
           "progress_bytes": 1152670,
           "progress_commits": 1001,
           "provider_calls": 1,
-          "stored_bytes": 9369378,
-          "stored_commits": 1008,
-          "tool_cpu_s": 0.0,
-          "usage_settlements": 1
-         },
-         {
-          "audit_cpu_s": 0.016239283000000018,
-          "chunks": 1000,
-          "cpu_s": 2.990083717000002,
-          "elapsed_s": 3.035900916904211,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 1168,
-          "outcome": {
-           "result": {
-            "entryId": 11
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 1152670,
-          "progress_commits": 1001,
-          "provider_calls": 1,
-          "stored_bytes": 9369384,
-          "stored_commits": 1008,
-          "tool_cpu_s": 0.0,
-          "usage_settlements": 1
-         },
-         {
-          "audit_cpu_s": 0.015693004999999975,
-          "chunks": 1000,
-          "cpu_s": 2.9375389949999997,
-          "elapsed_s": 2.9829972498118877,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 1168,
-          "outcome": {
-           "result": {
-            "entryId": 11
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 1152670,
-          "progress_commits": 1001,
-          "provider_calls": 1,
-          "stored_bytes": 9369382,
+          "stored_bytes": 9369377,
           "stored_commits": 1008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
@@ -6078,10 +6093,10 @@
         ],
         "2000": [
          {
-          "audit_cpu_s": 0.03761222099999994,
+          "audit_cpu_s": 0.05182963899999997,
           "chunks": 2000,
-          "cpu_s": 8.522025779,
-          "elapsed_s": 8.633693665964529,
+          "cpu_s": 10.051190361000002,
+          "elapsed_s": 12.422749208984897,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -6098,16 +6113,16 @@
           "progress_bytes": 2305670,
           "progress_commits": 2001,
           "provider_calls": 1,
-          "stored_bytes": 18714379,
+          "stored_bytes": 18714378,
           "stored_commits": 2008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.031754364,
+          "audit_cpu_s": 0.04286200999999999,
           "chunks": 2000,
-          "cpu_s": 8.255067635999998,
-          "elapsed_s": 8.336496625095606,
+          "cpu_s": 9.090432989999996,
+          "elapsed_s": 9.48237600014545,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -6124,16 +6139,16 @@
           "progress_bytes": 2305670,
           "progress_commits": 2001,
           "provider_calls": 1,
-          "stored_bytes": 18714384,
+          "stored_bytes": 18714378,
           "stored_commits": 2008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.033678579999999986,
+          "audit_cpu_s": 0.036073909,
           "chunks": 2000,
-          "cpu_s": 8.043406419999997,
-          "elapsed_s": 8.119374374859035,
+          "cpu_s": 8.465207091000005,
+          "elapsed_s": 8.544734667055309,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -6156,10 +6171,10 @@
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.032938035999999934,
+          "audit_cpu_s": 0.038820929000000004,
           "chunks": 2000,
-          "cpu_s": 8.306594963999997,
-          "elapsed_s": 8.385209083091468,
+          "cpu_s": 8.729715070999998,
+          "elapsed_s": 8.820708209183067,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -6176,16 +6191,16 @@
           "progress_bytes": 2305670,
           "progress_commits": 2001,
           "provider_calls": 1,
-          "stored_bytes": 18714384,
+          "stored_bytes": 18714373,
           "stored_commits": 2008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.03321372599999997,
+          "audit_cpu_s": 0.039907166999999966,
           "chunks": 2000,
-          "cpu_s": 8.586295274000001,
-          "elapsed_s": 8.665950208203867,
+          "cpu_s": 8.750040832999996,
+          "elapsed_s": 8.839939250145108,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -6212,10 +6227,38 @@
        "tool": {
         "1000": [
          {
-          "audit_cpu_s": 0.10530601000000077,
+          "audit_cpu_s": 0.10755525800000043,
           "chunks": 1000,
-          "cpu_s": 21.89562899,
-          "elapsed_s": 22.13116562506184,
+          "cpu_s": 21.496241742,
+          "elapsed_s": 21.79350154194981,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108374,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 51067951,
+          "progress_commits": 1004,
+          "provider_calls": 2,
+          "stored_bytes": 51659770,
+          "stored_commits": 1020,
+          "tool_cpu_s": 21.444789,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.10703179900000119,
+          "chunks": 1000,
+          "cpu_s": 21.602506201000008,
+          "elapsed_s": 21.841647083172575,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6236,14 +6279,42 @@
           "provider_calls": 2,
           "stored_bytes": 51659772,
           "stored_commits": 1020,
-          "tool_cpu_s": 21.842677999999992,
+          "tool_cpu_s": 21.556512999999995,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.09950897700000016,
+          "audit_cpu_s": 0.10299044999999897,
           "chunks": 1000,
-          "cpu_s": 21.290914023000028,
-          "elapsed_s": 21.520373292034492,
+          "cpu_s": 21.10734254999999,
+          "elapsed_s": 21.336692332988605,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108374,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 51067951,
+          "progress_commits": 1004,
+          "provider_calls": 2,
+          "stored_bytes": 51659766,
+          "stored_commits": 1020,
+          "tool_cpu_s": 21.04729999999998,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.10889613799999918,
+          "chunks": 1000,
+          "cpu_s": 21.62646186200002,
+          "elapsed_s": 21.881893166108057,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6264,14 +6335,14 @@
           "provider_calls": 2,
           "stored_bytes": 51659767,
           "stored_commits": 1020,
-          "tool_cpu_s": 21.245373,
+          "tool_cpu_s": 21.585484000000008,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.1030412560000008,
+          "audit_cpu_s": 0.10619808200000014,
           "chunks": 1000,
-          "cpu_s": 21.768773743999997,
-          "elapsed_s": 22.00242341705598,
+          "cpu_s": 21.380503918000038,
+          "elapsed_s": 21.785425332840532,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6290,74 +6361,18 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659783,
+          "stored_bytes": 51659771,
           "stored_commits": 1020,
-          "tool_cpu_s": 21.70580799999999,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.12948028899999853,
-          "chunks": 1000,
-          "cpu_s": 24.43499371099996,
-          "elapsed_s": 35.148927208036184,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108374,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 51067951,
-          "progress_commits": 1004,
-          "provider_calls": 2,
-          "stored_bytes": 51659765,
-          "stored_commits": 1020,
-          "tool_cpu_s": 24.384026000000006,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.10668152700000035,
-          "chunks": 1000,
-          "cpu_s": 21.51045747300001,
-          "elapsed_s": 21.762680541025475,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108374,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 51067951,
-          "progress_commits": 1004,
-          "provider_calls": 2,
-          "stored_bytes": 51659768,
-          "stored_commits": 1020,
-          "tool_cpu_s": 21.476653,
+          "tool_cpu_s": 21.324371999999983,
           "usage_settlements": 2
          }
         ],
         "2000": [
          {
-          "audit_cpu_s": 0.20640011900000127,
+          "audit_cpu_s": 0.21270736299999693,
           "chunks": 2000,
-          "cpu_s": 43.78512888100001,
-          "elapsed_s": 44.2476722500287,
+          "cpu_s": 43.107046637,
+          "elapsed_s": 43.714233624981716,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6376,16 +6391,16 @@
           "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103836763,
+          "stored_bytes": 103836747,
           "stored_commits": 2020,
-          "tool_cpu_s": 43.83955300000001,
+          "tool_cpu_s": 43.17197,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.200194234,
+          "audit_cpu_s": 0.21271946699999889,
           "chunks": 2000,
-          "cpu_s": 42.68533976599998,
-          "elapsed_s": 43.141950000077486,
+          "cpu_s": 43.320874532999994,
+          "elapsed_s": 43.80971216596663,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6404,16 +6419,16 @@
           "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103836728,
+          "stored_bytes": 103836757,
           "stored_commits": 2020,
-          "tool_cpu_s": 42.732901999999996,
+          "tool_cpu_s": 43.37473700000001,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.21853908999999827,
+          "audit_cpu_s": 0.21371405199999804,
           "chunks": 2000,
-          "cpu_s": 44.569358909999984,
-          "elapsed_s": 51.96697708382271,
+          "cpu_s": 43.61910494799997,
+          "elapsed_s": 45.89907424990088,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6432,16 +6447,16 @@
           "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103836758,
+          "stored_bytes": 103836769,
           "stored_commits": 2020,
-          "tool_cpu_s": 44.57125000000002,
+          "tool_cpu_s": 43.625787,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.2114731429999973,
+          "audit_cpu_s": 0.21940474200000323,
           "chunks": 2000,
-          "cpu_s": 43.29197685699999,
-          "elapsed_s": 43.7649231669493,
+          "cpu_s": 43.57648625800004,
+          "elapsed_s": 44.23153900005855,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6462,14 +6477,14 @@
           "provider_calls": 2,
           "stored_bytes": 103836756,
           "stored_commits": 2020,
-          "tool_cpu_s": 43.35850099999999,
+          "tool_cpu_s": 43.645872999999995,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.21049706200000007,
+          "audit_cpu_s": 0.20440298000000107,
           "chunks": 2000,
-          "cpu_s": 42.97557993800001,
-          "elapsed_s": 43.97817295813002,
+          "cpu_s": 42.04732502000002,
+          "elapsed_s": 42.49753199983388,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6488,17 +6503,17 @@
           "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103836754,
+          "stored_bytes": 103836769,
           "stored_commits": 2020,
-          "tool_cpu_s": 42.99352299999998,
+          "tool_cpu_s": 42.105646999999976,
           "usage_settlements": 2
          }
         ]
        }
       }
      },
-     "sample_index": 0,
-     "samples": 1,
+     "sample_index": 1,
+     "samples": 2,
      "size": {
       "chunk_bytes": 1024,
       "chunks": [
@@ -6513,7 +6528,7 @@
       "starting_state": "an empty store per run"
      },
      "status": "retry-quiet",
-     "wall_s": 434.001077,
+     "wall_s": 428.539409,
      "warm": "warm",
      "workload_digest": "sha256:dd902a647cddb0cbe61983cf310cdf3e1ae4bfde9ebb9b7bab63022bc3e3bd18"
     },
@@ -6521,7 +6536,7 @@
      "backend": "sqlite",
      "build": {
       "based_on": "103581bb",
-      "src_tree": "b737d7b9d9ef599de99776ffeedfbe19fbd58953"
+      "src_tree": "927e8c470b886ab024e0313e7154e90dcc7102ad"
      },
      "checks": [
       {
@@ -6538,7 +6553,7 @@
        "name": "generation: producer CPU ratio for 2x chunks (median)",
        "ok": false,
        "op": "<=",
-       "value": 2.749360925587218
+       "value": 2.5412577790484376
       },
       {
        "kind": "count",
@@ -6962,7 +6977,7 @@
        "name": "tool: producer CPU ratio for 2x chunks (median)",
        "ok": true,
        "op": "<=",
-       "value": 1.9940966602009718
+       "value": 2.0140137474650337
       },
       {
        "kind": "count",
@@ -7373,10 +7388,10 @@
        "value": 0
       }
      ],
-     "cpu_s": 477.029481,
+     "cpu_s": 441.049626,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
-      "slot": "slot-0.lock"
+      "slot": "slot-2.lock"
      },
      "host": "studio",
      "id": "progress-linearity/sqlite",
@@ -7394,12 +7409,12 @@
       "usage_settlements": 1
      },
      "load_1m": [
-      12.01,
-      18.27
+      30.18,
+      16.98
      ],
      "loaded": true,
      "machine": {
-      "cpus": 16,
+      "cpus": 4,
       "host": "studio",
       "hw.memsize": "137438953472",
       "hw.model": "Mac16,9",
@@ -7410,16 +7425,16 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 212582400,
+     "peak_rss_bytes": 201474048,
      "raw": {
       "paths": {
        "generation": {
         "1000": [
          {
-          "audit_cpu_s": 0.02071288400000005,
+          "audit_cpu_s": 0.017295752000000025,
           "chunks": 1000,
-          "cpu_s": 4.270854116000001,
-          "elapsed_s": 8.599260249873623,
+          "cpu_s": 3.9334852479999993,
+          "elapsed_s": 8.198305833153427,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7442,62 +7457,10 @@
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.02451664099999995,
+          "audit_cpu_s": 0.019053040999999916,
           "chunks": 1000,
-          "cpu_s": 4.832672358999998,
-          "elapsed_s": 9.721399541944265,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 1168,
-          "outcome": {
-           "result": {
-            "entryId": 11
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 1152670,
-          "progress_commits": 1001,
-          "provider_calls": 1,
-          "stored_bytes": 9369374,
-          "stored_commits": 1008,
-          "tool_cpu_s": 0.0,
-          "usage_settlements": 1
-         },
-         {
-          "audit_cpu_s": 0.023156399000000057,
-          "chunks": 1000,
-          "cpu_s": 4.521202601,
-          "elapsed_s": 9.155206917086616,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 1168,
-          "outcome": {
-           "result": {
-            "entryId": 11
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 1152670,
-          "progress_commits": 1001,
-          "provider_calls": 1,
-          "stored_bytes": 9369383,
-          "stored_commits": 1008,
-          "tool_cpu_s": 0.0,
-          "usage_settlements": 1
-         },
-         {
-          "audit_cpu_s": 0.02396197499999988,
-          "chunks": 1000,
-          "cpu_s": 4.601682024999994,
-          "elapsed_s": 8.849335249979049,
+          "cpu_s": 4.050744959000002,
+          "elapsed_s": 8.10732450010255,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7520,10 +7483,10 @@
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.025507651000000034,
+          "audit_cpu_s": 0.016702515000000005,
           "chunks": 1000,
-          "cpu_s": 4.83507934900001,
-          "elapsed_s": 9.001045916927978,
+          "cpu_s": 3.9547144849999953,
+          "elapsed_s": 8.12491420796141,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7540,7 +7503,59 @@
           "progress_bytes": 1152670,
           "progress_commits": 1001,
           "provider_calls": 1,
-          "stored_bytes": 9369383,
+          "stored_bytes": 9369378,
+          "stored_commits": 1008,
+          "tool_cpu_s": 0.0,
+          "usage_settlements": 1
+         },
+         {
+          "audit_cpu_s": 0.016963133000000068,
+          "chunks": 1000,
+          "cpu_s": 4.075358867000003,
+          "elapsed_s": 8.288297082995996,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 1168,
+          "outcome": {
+           "result": {
+            "entryId": 11
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 1152670,
+          "progress_commits": 1001,
+          "provider_calls": 1,
+          "stored_bytes": 9369378,
+          "stored_commits": 1008,
+          "tool_cpu_s": 0.0,
+          "usage_settlements": 1
+         },
+         {
+          "audit_cpu_s": 0.020326048999999933,
+          "chunks": 1000,
+          "cpu_s": 4.267468950999995,
+          "elapsed_s": 9.045748624950647,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 1168,
+          "outcome": {
+           "result": {
+            "entryId": 11
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 1152670,
+          "progress_commits": 1001,
+          "provider_calls": 1,
+          "stored_bytes": 9369378,
           "stored_commits": 1008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
@@ -7548,10 +7563,36 @@
         ],
         "2000": [
          {
-          "audit_cpu_s": 0.0585990229999998,
+          "audit_cpu_s": 0.03490492899999985,
           "chunks": 2000,
-          "cpu_s": 13.933957977000002,
-          "elapsed_s": 26.61467754188925,
+          "cpu_s": 10.309197071000002,
+          "elapsed_s": 18.834373499965295,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 1168,
+          "outcome": {
+           "result": {
+            "entryId": 11
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 2305670,
+          "progress_commits": 2001,
+          "provider_calls": 1,
+          "stored_bytes": 18714384,
+          "stored_commits": 2008,
+          "tool_cpu_s": 0.0,
+          "usage_settlements": 1
+         },
+         {
+          "audit_cpu_s": 0.04122986200000005,
+          "chunks": 2000,
+          "cpu_s": 10.293987138,
+          "elapsed_s": 18.85189541708678,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7574,10 +7615,10 @@
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.0556614499999999,
+          "audit_cpu_s": 0.032329248000000047,
           "chunks": 2000,
-          "cpu_s": 13.286760549999999,
-          "elapsed_s": 23.957798624876887,
+          "cpu_s": 10.207067752000004,
+          "elapsed_s": 18.829122666968033,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7594,16 +7635,16 @@
           "progress_bytes": 2305670,
           "progress_commits": 2001,
           "provider_calls": 1,
-          "stored_bytes": 18714378,
+          "stored_bytes": 18714383,
           "stored_commits": 2008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.04999196699999996,
+          "audit_cpu_s": 0.03697866300000002,
           "chunks": 2000,
-          "cpu_s": 12.140167033,
-          "elapsed_s": 22.57611633418128,
+          "cpu_s": 10.344370337,
+          "elapsed_s": 18.787267375038937,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7620,16 +7661,16 @@
           "progress_bytes": 2305670,
           "progress_commits": 2001,
           "provider_calls": 1,
-          "stored_bytes": 18714378,
+          "stored_bytes": 18714374,
           "stored_commits": 2008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.05678345899999977,
+          "audit_cpu_s": 0.03541569600000008,
           "chunks": 2000,
-          "cpu_s": 13.783623540999999,
-          "elapsed_s": 24.73088000016287,
+          "cpu_s": 10.375141303999998,
+          "elapsed_s": 18.96896154107526,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7646,33 +7687,7 @@
           "progress_bytes": 2305670,
           "progress_commits": 2001,
           "provider_calls": 1,
-          "stored_bytes": 18714378,
-          "stored_commits": 2008,
-          "tool_cpu_s": 0.0,
-          "usage_settlements": 1
-         },
-         {
-          "audit_cpu_s": 0.0501730700000001,
-          "chunks": 2000,
-          "cpu_s": 12.080051929999996,
-          "elapsed_s": 20.995885582873598,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 1168,
-          "outcome": {
-           "result": {
-            "entryId": 11
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 2305670,
-          "progress_commits": 2001,
-          "provider_calls": 1,
-          "stored_bytes": 18714401,
+          "stored_bytes": 18714396,
           "stored_commits": 2008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
@@ -7682,10 +7697,10 @@
        "tool": {
         "1000": [
          {
-          "audit_cpu_s": 0.11404418799999913,
+          "audit_cpu_s": 0.10262409100000001,
           "chunks": 1000,
-          "cpu_s": 24.26234481199999,
-          "elapsed_s": 30.179230500012636,
+          "cpu_s": 22.557973908999994,
+          "elapsed_s": 27.48381645907648,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7704,16 +7719,16 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659786,
+          "stored_bytes": 51659756,
           "stored_commits": 1020,
-          "tool_cpu_s": 24.139200000000002,
+          "tool_cpu_s": 22.466324999999998,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.1063714649999948,
+          "audit_cpu_s": 0.11397317299999574,
           "chunks": 1000,
-          "cpu_s": 22.95729653500001,
-          "elapsed_s": 27.947164667071775,
+          "cpu_s": 24.34894082699999,
+          "elapsed_s": 32.98655808297917,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7732,16 +7747,16 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659778,
+          "stored_bytes": 51659767,
           "stored_commits": 1020,
-          "tool_cpu_s": 22.869326,
+          "tool_cpu_s": 24.274459000000007,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.11169011600000119,
+          "audit_cpu_s": 0.10180627600000176,
           "chunks": 1000,
-          "cpu_s": 23.962871883999956,
-          "elapsed_s": 30.85114979208447,
+          "cpu_s": 22.359040724,
+          "elapsed_s": 27.102978124981746,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7760,16 +7775,16 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659783,
+          "stored_bytes": 51659768,
           "stored_commits": 1020,
-          "tool_cpu_s": 23.862701000000015,
+          "tool_cpu_s": 22.260543000000013,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.12064070699999925,
+          "audit_cpu_s": 0.10107046600000669,
           "chunks": 1000,
-          "cpu_s": 25.464920292999984,
-          "elapsed_s": 32.958983374992386,
+          "cpu_s": 22.192918534000004,
+          "elapsed_s": 27.137830667197704,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7788,16 +7803,16 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659778,
+          "stored_bytes": 51659767,
           "stored_commits": 1020,
-          "tool_cpu_s": 25.330840000000023,
+          "tool_cpu_s": 22.089567999999986,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.1075337269999978,
+          "audit_cpu_s": 0.10188645700000198,
           "chunks": 1000,
-          "cpu_s": 22.956797272999985,
-          "elapsed_s": 27.83075095806271,
+          "cpu_s": 22.360078543000018,
+          "elapsed_s": 27.588875124929473,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7816,18 +7831,18 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659770,
+          "stored_bytes": 51659766,
           "stored_commits": 1020,
-          "tool_cpu_s": 22.870698000000004,
+          "tool_cpu_s": 22.282505000000015,
           "usage_settlements": 2
          }
         ],
         "2000": [
          {
-          "audit_cpu_s": 0.2161657539999742,
+          "audit_cpu_s": 0.1978322110000168,
           "chunks": 2000,
-          "cpu_s": 46.95918224600001,
-          "elapsed_s": 57.30841837520711,
+          "cpu_s": 44.263114789,
+          "elapsed_s": 54.20760229090229,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7846,44 +7861,16 @@
           "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103836759,
+          "stored_bytes": 103836750,
           "stored_commits": 2020,
-          "tool_cpu_s": 46.97826999999998,
+          "tool_cpu_s": 44.272214000000005,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.2120049860000091,
+          "audit_cpu_s": 0.2026772170000038,
           "chunks": 2000,
-          "cpu_s": 46.07131801400001,
-          "elapsed_s": 55.519267125055194,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108376,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 103244929,
-          "progress_commits": 2004,
-          "provider_calls": 2,
-          "stored_bytes": 103836765,
-          "stored_commits": 2020,
-          "tool_cpu_s": 46.09715800000001,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.22353559299999548,
-          "chunks": 2000,
-          "cpu_s": 48.436407407000004,
-          "elapsed_s": 62.09990712511353,
+          "cpu_s": 45.099504782999986,
+          "elapsed_s": 55.14819266600534,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7904,14 +7891,14 @@
           "provider_calls": 2,
           "stored_bytes": 103836754,
           "stored_commits": 2020,
-          "tool_cpu_s": 48.43043399999999,
+          "tool_cpu_s": 45.10852800000001,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.21670366100001026,
+          "audit_cpu_s": 0.20673483799998404,
           "chunks": 2000,
-          "cpu_s": 46.687978339000026,
-          "elapsed_s": 56.94780150009319,
+          "cpu_s": 45.297421161999985,
+          "elapsed_s": 54.58747083321214,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7930,16 +7917,16 @@
           "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103836753,
+          "stored_bytes": 103836762,
           "stored_commits": 2020,
-          "tool_cpu_s": 46.665940999999975,
+          "tool_cpu_s": 45.30683299999998,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.2116622290000053,
+          "audit_cpu_s": 0.20258263199998144,
           "chunks": 2000,
-          "cpu_s": 45.77807277100005,
-          "elapsed_s": 55.095110416878015,
+          "cpu_s": 44.70817036800002,
+          "elapsed_s": 53.92751920805313,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7958,17 +7945,45 @@
           "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103836759,
+          "stored_bytes": 103836743,
           "stored_commits": 2020,
-          "tool_cpu_s": 45.797957,
+          "tool_cpu_s": 44.715716999999984,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.20365441999999875,
+          "chunks": 2000,
+          "cpu_s": 45.03350557999996,
+          "elapsed_s": 55.09250849997625,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108376,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 103244929,
+          "progress_commits": 2004,
+          "provider_calls": 2,
+          "stored_bytes": 103836751,
+          "stored_commits": 2020,
+          "tool_cpu_s": 45.04245100000003,
           "usage_settlements": 2
          }
         ]
        }
       }
      },
-     "sample_index": 0,
-     "samples": 1,
+     "sample_index": 1,
+     "samples": 2,
      "size": {
       "chunk_bytes": 1024,
       "chunks": [
@@ -7983,9 +7998,1711 @@
       "starting_state": "an empty store per run"
      },
      "status": "retry-quiet",
-     "wall_s": 649.470697,
+     "wall_s": 590.399383,
      "warm": "warm",
      "workload_digest": "sha256:eb4b68203ee7d5ff4e8d2fed8642d2d2a7b9d6ac4acc1ed7ac0be059f186a177"
+    },
+    {
+     "backend": "memory",
+     "build": {
+      "based_on": "103581bb",
+      "src_tree": "927e8c470b886ab024e0313e7154e90dcc7102ad"
+     },
+     "checks": [
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "the turn completes",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "spill prefix held in memory",
+       "ok": true,
+       "op": "<=",
+       "value": 16384
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "spill files opened: one per spilling call",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "after close: open spill files",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "after close: live spills",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "after close: live command groups",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "after close: held documents",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "closed while spilling: the call spilled before the close",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "closed while spilling, after close: held documents",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "closed while spilling, after close: live command groups",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "closed while spilling, after close: live spills",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "closed while spilling, after close: open spill files",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 100: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 64-byte lines x 100: retained window bytes after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 6400
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 64-byte lines x 100: retained window lines after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 101
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 64-byte lines x 100: stored result bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 6400
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 64-byte lines x 100: stored result lines",
+       "ok": true,
+       "op": "<=",
+       "value": 101
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 100: spills exactly when past a threshold",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 100: spill file holds the complete output",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "bash 64-byte lines x 100: spill files open when the call returned",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 16384: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 64-byte lines x 16384: retained window bytes after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 51199
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 64-byte lines x 16384: retained window lines after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 64-byte lines x 16384: stored result bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 51199
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 64-byte lines x 16384: stored result lines",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 16384: spills exactly when past a threshold",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 16384: spill file holds the complete output",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "bash 64-byte lines x 16384: spill files open when the call returned",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 32768: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 64-byte lines x 32768: retained window bytes after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 51199
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 64-byte lines x 32768: retained window lines after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 64-byte lines x 32768: stored result bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 51199
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 64-byte lines x 32768: stored result lines",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 32768: spills exactly when past a threshold",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 32768: spill file holds the complete output",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "bash 64-byte lines x 32768: spill files open when the call returned",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 65536: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 16-byte lines x 65536: retained window bytes after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 31999
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 16-byte lines x 65536: retained window lines after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 16-byte lines x 65536: stored result bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 31999
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 16-byte lines x 65536: stored result lines",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 65536: spills exactly when past a threshold",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 65536: spill file holds the complete output",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "bash 16-byte lines x 65536: spill files open when the call returned",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 131072: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 16-byte lines x 131072: retained window bytes after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 31999
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 16-byte lines x 131072: retained window lines after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 16-byte lines x 131072: stored result bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 31999
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 16-byte lines x 131072: stored result lines",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 131072: spills exactly when past a threshold",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 131072: spill file holds the complete output",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "bash 16-byte lines x 131072: spill files open when the call returned",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "nested image calls returned",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 2,
+       "name": "nested picture 64-byte lines x 100: images kept",
+       "ok": true,
+       "op": "==",
+       "value": 2
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "nested picture 64-byte lines x 100: content bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 6401
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "nested picture 64-byte lines x 100: content lines",
+       "ok": true,
+       "op": "<=",
+       "value": 102
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "nested picture 64-byte lines x 100: script_text bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 6401
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "nested picture 64-byte lines x 100: script_text lines",
+       "ok": true,
+       "op": "<=",
+       "value": 102
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "nested picture 64-byte lines x 100: text_blocks bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 6401
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "nested picture 64-byte lines x 100: text_blocks lines",
+       "ok": true,
+       "op": "<=",
+       "value": 102
+      },
+      {
+       "kind": "count",
+       "limit": 2,
+       "name": "nested picture 64-byte lines x 960: images kept",
+       "ok": true,
+       "op": "==",
+       "value": 2
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "nested picture 64-byte lines x 960: content bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 51200
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "nested picture 64-byte lines x 960: content lines",
+       "ok": true,
+       "op": "<=",
+       "value": 801
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "nested picture 64-byte lines x 960: script_text bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 51200
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "nested picture 64-byte lines x 960: script_text lines",
+       "ok": true,
+       "op": "<=",
+       "value": 801
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "nested picture 64-byte lines x 960: text_blocks bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 51200
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "nested picture 64-byte lines x 960: text_blocks lines",
+       "ok": true,
+       "op": "<=",
+       "value": 801
+      },
+      {
+       "kind": "count",
+       "limit": 2,
+       "name": "nested picture 16-byte lines x 4000: images kept",
+       "ok": true,
+       "op": "==",
+       "value": 2
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "nested picture 16-byte lines x 4000: content bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 31999
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "nested picture 16-byte lines x 4000: content lines",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "nested picture 16-byte lines x 4000: script_text bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 31999
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "nested picture 16-byte lines x 4000: script_text lines",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "nested picture 16-byte lines x 4000: text_blocks bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 31999
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "nested picture 16-byte lines x 4000: text_blocks lines",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      }
+     ],
+     "cpu_s": 2.759323,
+     "heavy_slot": {
+      "pool": "/Users/jochen/.cache/heavy-slot",
+      "slot": "slot-2.lock"
+     },
+     "host": "studio",
+     "id": "output-spill/memory",
+     "iterations": {
+      "then": "close",
+      "turns": 1
+     },
+     "kind": "count",
+     "limits": {
+      "after_close": 0,
+      "images_per_result": 2,
+      "spill_after_bytes": 51200,
+      "spill_after_lines": 2000,
+      "window_bytes": 51200,
+      "window_lines": 2000
+     },
+     "load_1m": [
+      15.82,
+      15.82
+     ],
+     "loaded": true,
+     "machine": {
+      "cpus": 4,
+      "host": "studio",
+      "hw.memsize": "137438953472",
+      "hw.model": "Mac16,9",
+      "machdep.cpu.brand_string": "Apple M4 Max",
+      "machine": "arm64",
+      "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+      "python": "3.15.3",
+      "sqlite": "3.55.0",
+      "timer": "time.perf_counter"
+     },
+     "peak_rss_bytes": 104235008,
+     "raw": {
+      "after_close": {
+       "held_documents": 0,
+       "live_command_groups": 0,
+       "live_spills": 0,
+       "open_spill_files": 0
+      },
+      "closed_while_spilling": {
+       "after_close": {
+        "held_documents": 0,
+        "live_command_groups": 0,
+        "live_spills": 0,
+        "open_spill_files": 0
+       },
+       "before_close": {
+        "command_groups": 1,
+        "open_spill_files": 1,
+        "spill_files_opened": 1
+       }
+      },
+      "max_spill_prefix_bytes": 16384,
+      "nested": [
+       {
+        "content": {
+         "bytes": 6401,
+         "lines": 102
+        },
+        "images": 2,
+        "is_error": false,
+        "lines": 100,
+        "script_text": {
+         "bytes": 6401,
+         "lines": 102
+        },
+        "text_blocks": {
+         "bytes": 6401,
+         "lines": 102
+        },
+        "width": 64
+       },
+       {
+        "content": {
+         "bytes": 51200,
+         "lines": 801
+        },
+        "images": 2,
+        "is_error": false,
+        "lines": 960,
+        "script_text": {
+         "bytes": 51200,
+         "lines": 801
+        },
+        "text_blocks": {
+         "bytes": 51200,
+         "lines": 801
+        },
+        "width": 64
+       },
+       {
+        "content": {
+         "bytes": 31999,
+         "lines": 2000
+        },
+        "images": 2,
+        "is_error": false,
+        "lines": 4000,
+        "script_text": {
+         "bytes": 31999,
+         "lines": 2000
+        },
+        "text_blocks": {
+         "bytes": 31999,
+         "lines": 2000
+        },
+        "width": 16
+       }
+      ],
+      "outcome": {
+       "result": {
+        "entryId": 52
+       },
+       "status": "completed"
+      },
+      "shell": [
+       {
+        "is_error": false,
+        "line_bytes": 64,
+        "lines": 100,
+        "max_window_bytes": 6400,
+        "max_window_lines": 101,
+        "open_spill_files_on_return": 0,
+        "ran": true,
+        "raw_bytes": 6400,
+        "spill_bytes": null,
+        "spilled": false,
+        "stored": {
+         "bytes": 6400,
+         "lines": 101
+        }
+       },
+       {
+        "is_error": false,
+        "line_bytes": 64,
+        "lines": 16384,
+        "max_window_bytes": 51199,
+        "max_window_lines": 800,
+        "open_spill_files_on_return": 0,
+        "ran": true,
+        "raw_bytes": 1048576,
+        "spill_bytes": 1048576,
+        "spilled": true,
+        "stored": {
+         "bytes": 51199,
+         "lines": 800
+        }
+       },
+       {
+        "is_error": false,
+        "line_bytes": 64,
+        "lines": 32768,
+        "max_window_bytes": 51199,
+        "max_window_lines": 800,
+        "open_spill_files_on_return": 0,
+        "ran": true,
+        "raw_bytes": 2097152,
+        "spill_bytes": 2097152,
+        "spilled": true,
+        "stored": {
+         "bytes": 51199,
+         "lines": 800
+        }
+       },
+       {
+        "is_error": false,
+        "line_bytes": 16,
+        "lines": 65536,
+        "max_window_bytes": 31999,
+        "max_window_lines": 2000,
+        "open_spill_files_on_return": 0,
+        "ran": true,
+        "raw_bytes": 1048576,
+        "spill_bytes": 1048576,
+        "spilled": true,
+        "stored": {
+         "bytes": 31999,
+         "lines": 2000
+        }
+       },
+       {
+        "is_error": false,
+        "line_bytes": 16,
+        "lines": 131072,
+        "max_window_bytes": 31999,
+        "max_window_lines": 2000,
+        "open_spill_files_on_return": 0,
+        "ran": true,
+        "raw_bytes": 2097152,
+        "spill_bytes": 2097152,
+        "spilled": true,
+        "stored": {
+         "bytes": 31999,
+         "lines": 2000
+        }
+       }
+      ],
+      "spill_files_opened": 4
+     },
+     "sample_index": 0,
+     "samples": 1,
+     "size": {
+      "images_per_result": 2,
+      "nested_image_calls": [
+       [
+        64,
+        100
+       ],
+       [
+        64,
+        960
+       ],
+       [
+        16,
+        4000
+       ]
+      ],
+      "shell_calls": [
+       [
+        64,
+        100
+       ],
+       [
+        64,
+        16384
+       ],
+       [
+        64,
+        32768
+       ],
+       [
+        16,
+        65536
+       ],
+       [
+        16,
+        131072
+       ]
+      ]
+     },
+     "status": "passed",
+     "wall_s": 2.907601,
+     "warm": "warm",
+     "workload_digest": "sha256:d35028b1a73fd41ad61b323e8b9d5d045a6463131153d3bdce67e3e0eab4c187"
+    },
+    {
+     "backend": "sqlite",
+     "build": {
+      "based_on": "103581bb",
+      "src_tree": "927e8c470b886ab024e0313e7154e90dcc7102ad"
+     },
+     "checks": [
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "the turn completes",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "spill prefix held in memory",
+       "ok": true,
+       "op": "<=",
+       "value": 49152
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "spill files opened: one per spilling call",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "after close: open spill files",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "after close: live spills",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "after close: live command groups",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "after close: held documents",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "closed while spilling: the call spilled before the close",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "closed while spilling, after close: held documents",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "closed while spilling, after close: live command groups",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "closed while spilling, after close: live spills",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "closed while spilling, after close: open spill files",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 100: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 64-byte lines x 100: retained window bytes after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 6400
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 64-byte lines x 100: retained window lines after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 101
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 64-byte lines x 100: stored result bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 6400
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 64-byte lines x 100: stored result lines",
+       "ok": true,
+       "op": "<=",
+       "value": 101
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 100: spills exactly when past a threshold",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 100: spill file holds the complete output",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "bash 64-byte lines x 100: spill files open when the call returned",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 16384: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 64-byte lines x 16384: retained window bytes after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 51199
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 64-byte lines x 16384: retained window lines after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 64-byte lines x 16384: stored result bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 51199
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 64-byte lines x 16384: stored result lines",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 16384: spills exactly when past a threshold",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 16384: spill file holds the complete output",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "bash 64-byte lines x 16384: spill files open when the call returned",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 32768: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 64-byte lines x 32768: retained window bytes after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 51199
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 64-byte lines x 32768: retained window lines after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 64-byte lines x 32768: stored result bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 51199
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 64-byte lines x 32768: stored result lines",
+       "ok": true,
+       "op": "<=",
+       "value": 800
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 32768: spills exactly when past a threshold",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 64-byte lines x 32768: spill file holds the complete output",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "bash 64-byte lines x 32768: spill files open when the call returned",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 65536: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 16-byte lines x 65536: retained window bytes after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 31999
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 16-byte lines x 65536: retained window lines after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 16-byte lines x 65536: stored result bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 31999
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 16-byte lines x 65536: stored result lines",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 65536: spills exactly when past a threshold",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 65536: spill file holds the complete output",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "bash 16-byte lines x 65536: spill files open when the call returned",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 131072: ran",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 16-byte lines x 131072: retained window bytes after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 31999
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 16-byte lines x 131072: retained window lines after every chunk",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "bash 16-byte lines x 131072: stored result bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 31999
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "bash 16-byte lines x 131072: stored result lines",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 131072: spills exactly when past a threshold",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 1,
+       "name": "bash 16-byte lines x 131072: spill file holds the complete output",
+       "ok": true,
+       "op": "==",
+       "value": 1
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "bash 16-byte lines x 131072: spill files open when the call returned",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "nested image calls returned",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 2,
+       "name": "nested picture 64-byte lines x 100: images kept",
+       "ok": true,
+       "op": "==",
+       "value": 2
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "nested picture 64-byte lines x 100: content bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 6401
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "nested picture 64-byte lines x 100: content lines",
+       "ok": true,
+       "op": "<=",
+       "value": 102
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "nested picture 64-byte lines x 100: script_text bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 6401
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "nested picture 64-byte lines x 100: script_text lines",
+       "ok": true,
+       "op": "<=",
+       "value": 102
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "nested picture 64-byte lines x 100: text_blocks bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 6401
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "nested picture 64-byte lines x 100: text_blocks lines",
+       "ok": true,
+       "op": "<=",
+       "value": 102
+      },
+      {
+       "kind": "count",
+       "limit": 2,
+       "name": "nested picture 64-byte lines x 960: images kept",
+       "ok": true,
+       "op": "==",
+       "value": 2
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "nested picture 64-byte lines x 960: content bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 51200
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "nested picture 64-byte lines x 960: content lines",
+       "ok": true,
+       "op": "<=",
+       "value": 801
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "nested picture 64-byte lines x 960: script_text bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 51200
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "nested picture 64-byte lines x 960: script_text lines",
+       "ok": true,
+       "op": "<=",
+       "value": 801
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "nested picture 64-byte lines x 960: text_blocks bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 51200
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "nested picture 64-byte lines x 960: text_blocks lines",
+       "ok": true,
+       "op": "<=",
+       "value": 801
+      },
+      {
+       "kind": "count",
+       "limit": 2,
+       "name": "nested picture 16-byte lines x 4000: images kept",
+       "ok": true,
+       "op": "==",
+       "value": 2
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "nested picture 16-byte lines x 4000: content bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 31999
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "nested picture 16-byte lines x 4000: content lines",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "nested picture 16-byte lines x 4000: script_text bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 31999
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "nested picture 16-byte lines x 4000: script_text lines",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      },
+      {
+       "kind": "count",
+       "limit": 51200,
+       "name": "nested picture 16-byte lines x 4000: text_blocks bytes",
+       "ok": true,
+       "op": "<=",
+       "value": 31999
+      },
+      {
+       "kind": "count",
+       "limit": 2000,
+       "name": "nested picture 16-byte lines x 4000: text_blocks lines",
+       "ok": true,
+       "op": "<=",
+       "value": 2000
+      }
+     ],
+     "cpu_s": 3.797982,
+     "heavy_slot": {
+      "pool": "/Users/jochen/.cache/heavy-slot",
+      "slot": "slot-2.lock"
+     },
+     "host": "studio",
+     "id": "output-spill/sqlite",
+     "iterations": {
+      "then": "close",
+      "turns": 1
+     },
+     "kind": "count",
+     "limits": {
+      "after_close": 0,
+      "images_per_result": 2,
+      "spill_after_bytes": 51200,
+      "spill_after_lines": 2000,
+      "window_bytes": 51200,
+      "window_lines": 2000
+     },
+     "load_1m": [
+      15.82,
+      16.87
+     ],
+     "loaded": true,
+     "machine": {
+      "cpus": 4,
+      "host": "studio",
+      "hw.memsize": "137438953472",
+      "hw.model": "Mac16,9",
+      "machdep.cpu.brand_string": "Apple M4 Max",
+      "machine": "arm64",
+      "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+      "python": "3.15.3",
+      "sqlite": "3.55.0",
+      "timer": "time.perf_counter"
+     },
+     "peak_rss_bytes": 151846912,
+     "raw": {
+      "after_close": {
+       "held_documents": 0,
+       "live_command_groups": 0,
+       "live_spills": 0,
+       "open_spill_files": 0
+      },
+      "closed_while_spilling": {
+       "after_close": {
+        "held_documents": 0,
+        "live_command_groups": 0,
+        "live_spills": 0,
+        "open_spill_files": 0
+       },
+       "before_close": {
+        "command_groups": 1,
+        "open_spill_files": 1,
+        "spill_files_opened": 1
+       }
+      },
+      "max_spill_prefix_bytes": 49152,
+      "nested": [
+       {
+        "content": {
+         "bytes": 6401,
+         "lines": 102
+        },
+        "images": 2,
+        "is_error": false,
+        "lines": 100,
+        "script_text": {
+         "bytes": 6401,
+         "lines": 102
+        },
+        "text_blocks": {
+         "bytes": 6401,
+         "lines": 102
+        },
+        "width": 64
+       },
+       {
+        "content": {
+         "bytes": 51200,
+         "lines": 801
+        },
+        "images": 2,
+        "is_error": false,
+        "lines": 960,
+        "script_text": {
+         "bytes": 51200,
+         "lines": 801
+        },
+        "text_blocks": {
+         "bytes": 51200,
+         "lines": 801
+        },
+        "width": 64
+       },
+       {
+        "content": {
+         "bytes": 31999,
+         "lines": 2000
+        },
+        "images": 2,
+        "is_error": false,
+        "lines": 4000,
+        "script_text": {
+         "bytes": 31999,
+         "lines": 2000
+        },
+        "text_blocks": {
+         "bytes": 31999,
+         "lines": 2000
+        },
+        "width": 16
+       }
+      ],
+      "outcome": {
+       "result": {
+        "entryId": 52
+       },
+       "status": "completed"
+      },
+      "shell": [
+       {
+        "is_error": false,
+        "line_bytes": 64,
+        "lines": 100,
+        "max_window_bytes": 6400,
+        "max_window_lines": 101,
+        "open_spill_files_on_return": 0,
+        "ran": true,
+        "raw_bytes": 6400,
+        "spill_bytes": null,
+        "spilled": false,
+        "stored": {
+         "bytes": 6400,
+         "lines": 101
+        }
+       },
+       {
+        "is_error": false,
+        "line_bytes": 64,
+        "lines": 16384,
+        "max_window_bytes": 51199,
+        "max_window_lines": 800,
+        "open_spill_files_on_return": 0,
+        "ran": true,
+        "raw_bytes": 1048576,
+        "spill_bytes": 1048576,
+        "spilled": true,
+        "stored": {
+         "bytes": 51199,
+         "lines": 800
+        }
+       },
+       {
+        "is_error": false,
+        "line_bytes": 64,
+        "lines": 32768,
+        "max_window_bytes": 51199,
+        "max_window_lines": 800,
+        "open_spill_files_on_return": 0,
+        "ran": true,
+        "raw_bytes": 2097152,
+        "spill_bytes": 2097152,
+        "spilled": true,
+        "stored": {
+         "bytes": 51199,
+         "lines": 800
+        }
+       },
+       {
+        "is_error": false,
+        "line_bytes": 16,
+        "lines": 65536,
+        "max_window_bytes": 31999,
+        "max_window_lines": 2000,
+        "open_spill_files_on_return": 0,
+        "ran": true,
+        "raw_bytes": 1048576,
+        "spill_bytes": 1048576,
+        "spilled": true,
+        "stored": {
+         "bytes": 31999,
+         "lines": 2000
+        }
+       },
+       {
+        "is_error": false,
+        "line_bytes": 16,
+        "lines": 131072,
+        "max_window_bytes": 31999,
+        "max_window_lines": 2000,
+        "open_spill_files_on_return": 0,
+        "ran": true,
+        "raw_bytes": 2097152,
+        "spill_bytes": 2097152,
+        "spilled": true,
+        "stored": {
+         "bytes": 31999,
+         "lines": 2000
+        }
+       }
+      ],
+      "spill_files_opened": 4
+     },
+     "sample_index": 0,
+     "samples": 1,
+     "size": {
+      "images_per_result": 2,
+      "nested_image_calls": [
+       [
+        64,
+        100
+       ],
+       [
+        64,
+        960
+       ],
+       [
+        16,
+        4000
+       ]
+      ],
+      "shell_calls": [
+       [
+        64,
+        100
+       ],
+       [
+        64,
+        16384
+       ],
+       [
+        64,
+        32768
+       ],
+       [
+        16,
+        65536
+       ],
+       [
+        16,
+        131072
+       ]
+      ]
+     },
+     "status": "passed",
+     "wall_s": 5.269576,
+     "warm": "warm",
+     "workload_digest": "sha256:6977eb463c7754c2c7a60a22bc2636588b5cc0b881c600250456591570452d47"
     },
     {
      "backend": "none",
@@ -8399,7 +10116,7 @@
       }
      },
      "sample_index": 0,
-     "samples": 1,
+     "samples": 2,
      "size": {
       "chunk": 4096,
       "line_bytes": [
@@ -8420,7 +10137,7 @@
    "id": "progress-output",
    "pending": [],
    "status_counts": {
-    "passed": 1,
+    "passed": 3,
     "retry-quiet": 2
    },
    "workload": "Progress and output (U20/U21/U58)"
@@ -9096,9 +10813,9 @@
  "schema": 1,
  "slice": "DE45g",
  "status_counts": {
-  "passed": 18,
+  "passed": 20,
   "pending-quiet": 16,
   "retry-quiet": 2
  },
- "workload_digest": "sha256:a05cbd9ada53e8f1dc69dd9a89b5b1879c94ad2c6536f0431c0716010f1425bb"
+ "workload_digest": "sha256:fc2c991e39f23a1f132ee879ee1a4a84c2108abdc4c3caff6e472bf00073f8e3"
 }
