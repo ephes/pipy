@@ -274,6 +274,13 @@ heavy-slot command beside them: 15 of 16 cells are baselines, the SQLite
 16 MiB publication cell stays pending-quiet, and the WASI journal cells,
 DE38 and DE44h are pending with their owners.
 [Baselines](durable-reference.md#same-host-budget-baselines-de45a2)
+DE45f added the D1 comparison: a conc probe on the pinned Pi source, the
+same snapshot with a serial-admission control (`MAX_OUTSTANDING` 1) and
+pipy's kernel run, with the fixed decision rule and correctness checks;
+abort, observer failure and close during a held storage call hold under
+D1. The measurement is pending-quiet (no quiet start on 2026-12-13/14), so
+D1 stays as it is and undecided.
+[Group commit](durable-reference.md#group-commit-comparison-and-d1-de45f)
 DE42 has started: `pipy durable tui` drives one store from the ordinary
 terminal UI, painting committed facts through the existing reducer and
 renderer. Killing it during a tool call and reopening shows one result on

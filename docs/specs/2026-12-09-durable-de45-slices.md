@@ -68,7 +68,7 @@ the actual DE44 candidate. Earlier green opt-in runs are baselines.
 | DE45d | P33–P40 plus P27–P28. Compare env/tool/search results, real WASI replay, views and content-free telemetry. Audit hidden inputs and privacy by planted synthetic sentinels. **Landed**: all ten rows hold with declared differences ([receipt](#de45d-environment-tool-search-code-mode-view-and-telemetry-receipt)). | a, DE32–35, DE36 catch-up, DE37 store/output, DE38 models/installation, DE39 reports. |
 | DE45e | P41–P42 and cross-cutting SIGKILL table. Drive the ordinary entry points through the DE44 rehearsal with the default unset. Confirm single writer, rollback, output and repeat-open evidence. **Landed**: P41 and P42 hold with declared differences; the fresh-process protocol of the six DE45c `progress-and-ownership` points was finding DE45e-F1 ([receipt](#de45e-ordinary-entry-points-under-the-released-default)). | DE40, completed DE41 migration, DE42 PTY, DE43 and DE44h. |
 | DE45e2 | DE45e-F1: the six `progress-and-ownership` cut points and P27's deferred kills in a cut child, a fresh writer and a fresh reader process. **Landed**: all six cells and the P27 item hold ([receipt](#de45e2-fresh-process-progress-and-ownership-cuts)). | DE45c cuts, DE45e. |
-| DE45f | D1 comparison, measurements and retain/replace disposition. Deliver raw samples, aggregate and correctness receipts for the same workload. | a, R15-3/4, DE16 invocation/close cuts, DE44. |
+| DE45f | D1 comparison, measurements and retain/replace disposition. Deliver raw samples, aggregate and correctness receipts for the same workload. **Driver, control and correctness receipts landed; measurement `pending-quiet`** (no quiet start in the window of 2026-12-13/14), so D1 is undecided ([status](#de45f-measure-group-commit-and-decide-d1)). | a, R15-3/4, DE16 invocation/close cuts, DE44. |
 | DE45g | P43 operational budgets, watcher/history limits and read/cache/partial scaling. Verify on supported Linux and macOS with fixed input sizes. | a, DE45a2 baselines before any candidate sample of a relative cell; b–e workload manifests, DE36–40, DE41 long imports, DE42 views, DE44. Can run independently of f. |
 | DE45h | Reconcile every row against receipts and the bridge. Record local full gates, final independent Opus review, tested revision and coordinator confirmation of the delivered main ref. | b–g, including any D1/other corrective slice and reruns, on one delivered revision. |
 
@@ -81,7 +81,7 @@ in the plan row as well as the cases named here.
 
 | ID | Pinned capability and decisive observation | Pipy evidence to verify or difference to resolve |
 | --- | --- | --- |
-| P01 | Session transaction, immutable IDs, detached reads/drafts, batch stored prefix and receipt, adoption, poisoning and publication order | `test_session_commit_comparison`, `test_session_guard_comparison`, `test_observer_failure_reopen`; R15-3/4, U07–09 and U13–17. Recheck lost-ack plus observer-failure precedence; D1 below. |
+| P01 | Session transaction, immutable IDs, detached reads/drafts, batch stored prefix and receipt, adoption, poisoning and publication order | `test_session_commit_comparison`, `test_session_guard_comparison`, `test_observer_failure_reopen`; R15-3/4, U07–09 and U13–17. Recheck lost-ack plus observer-failure precedence; D1 below. **DE45f:** `test_de45f_inflight_d1` (held storage call: cancel, observer failure, close); D1 measurement `pending-quiet`. |
 | P02 | SQLite schema versions, cursor/index and as-of queries, retained bases/tails after reopen | `test_sqlite_comparison`, `test_document_history`, DE03d workload. Include migration interruption, newer refusal and historical reconstruction. |
 | P03 | Memory and portable JSONL batch conformance, sidecars before markers, torn tail versus confirmed corruption | `test_memory_comparison` plus DE40's three-backend suite and marker/reclaim cuts. Legacy tree import does not exercise this backend. |
 | P04 | Scoped typed singleton/family docs, strict JSON, retirement/recreation, checkpoints | `test_documents_comparison`, `test_document_incarnations`, `test_session_checkpoints_comparison`. Compare latest and rewindable policies including required checkpoint policy. |
@@ -90,7 +90,7 @@ in the plan row as well as the cases named here.
 | P07 | Changed/missing/newer definitions, handover, failed migration, restart-limit endings and abort/orphan choice | `test_definition_publication_comparison`, `test_orphan_failed_migration_comparison`, `test_restart_policy_live_comparison`; R15-2 replaces retry/park. |
 | P08 | Absolute sleep, early/late alarms, paused scheduling and wake(active/at) on reopen | `test_de17_scheduler_sleep`, `test_sleep_parked_owners`; disposition of Pi startup transient/native repeated wake in gap inventory. |
 | P09 | Task and conversation ownership, completing holds, background boundary, wait-cycle checks, allSettled/failFast | `test_ordinary_owned_live_comparison`, `test_background_waits`, DE16m and DE31; compare sibling marks and terminal drains. |
-| P10 | Mark before signal, bottom-up handlers, wait cancellation and close with admitted commit | `test_owned_abort_cascade`, `test_abort_queued_inbox`, DE16 checklist. Under D1 the queued handle rejects before admission; verify the admitted-child cascade separately. Include host-death guard limit. **DE45e2:** `test_de45e2_progress_cuts` (abort mark in fresh processes). |
+| P10 | Mark before signal, bottom-up handlers, wait cancellation and close with admitted commit | `test_owned_abort_cascade`, `test_abort_queued_inbox`, DE16 checklist. Under D1 the queued handle rejects before admission; verify the admitted-child cascade separately. Include host-death guard limit. **DE45e2:** `test_de45e2_progress_cuts` (abort mark in fresh processes). **DE45f:** `test_de45f_inflight_d1` (a queued job cancelled behind a held storage call never starts). |
 | P11 | Input/write/idle-only continue, request-key conflict/dedupe, in-commit admission and settlement | `test_initial_submission_identity`, `test_submission_admission`, `test_host_commit`; caller commit and admission share the cut. |
 | P12 | Inbox order, all/one steer/follow-up, postTools/final selection, passive writes, reset/handoff and after-run holds | `test_inbox_boundaries`, `test_product_after_run`, DE19/25/30. Compare selected IDs on reopen through a stale head. |
 | P13 | Failed-run reason and keep/continue/withdraw policy, abort settles each placed input once | `test_continue_failed_run`, `test_abort_queued_inbox`; exercise passive writes and every run-failure reason. |
@@ -123,7 +123,7 @@ in the plan row as well as the cases named here.
 | P40 | Submit-root/phase/entry/replay traces, tagged reports, gauges and failing exporter isolation | R15-4 `test_reporting_comparison` is partial. DE39 required for U03, U34–36, exporter failures, sentinel checks and gauges after terminal/close. |
 | P41 | Ordinary native CLI/TUI/RPC/SDK recovery and queue/abort/compaction/config/tree workflows | `test_cross_mode_process` covers opt-in handovers. Require DE44c–h receipts from the same **ordinary** commands/factories. **DE45e: holds, declared differences** — `test_adoption_rehearsal` (absent), `test_default_entry_point_audit` (SIGKILL table, `--no-session`, legacy output); [receipt](#de45e-ordinary-entry-points-under-the-released-default). |
 | P42 | Private storage lifecycle, viewer without recovery/writes, explicit migration/export, sole writer | `test_legacy_activation`, `test_legacy_reverse_export`, `test_durable_viewer_modes`, DE40/41/44. Include deletion, backup, startup with old data, switch-0 and damaged route. **DE45e: holds** — busy per entry point, viewer beside the writer, switch-0 rollback and reopen, damaged route and deletion fence; [receipt](#de45e-ordinary-entry-points-under-the-released-default). |
-| P43 | Storage/env registrars, negative controls, performance bounds and reproducible integrated evidence | `test_pi_comparison_coverage`, native SQLite workload, DE27f/28f budgets, DE45f/g and h. Budgets cannot substitute for correct output. |
+| P43 | Storage/env registrars, negative controls, performance bounds and reproducible integrated evidence | `test_pi_comparison_coverage`, native SQLite workload, DE27f/28f budgets, DE45f/g and h. Budgets cannot substitute for correct output. **DE45f:** `test_group_commit_probe` (driver, rule and receipt; measurement `pending-quiet`). |
 
 **Export coverage for a.** Start at `packages/durable/package.json#exports`
 and follow re-exports at the pin. The root Session/Harness/document/task,
@@ -358,7 +358,7 @@ Decisions taken in DE45a2:
 
 | Cell | Attempts | Why it has no baseline yet |
 | --- | --- | --- |
-| `de28f-publication/sqlite/16mib` | 0 (evening of 2026-12-10, night of 2026-12-11/12) | A sample of several minutes keeps one core busy throughout, so it needs a start at a 1-minute load of 0.9 or below. The night run took the Memory 16 MiB cell first (same threshold, listed first) and used each window at or below 0.9 (00:09, 01:11, 02:44, 02:57 and 03:42 UTC) for its five quiet samples; the load did not fall to 0.9 again before the run's last start time (05:20 local). |
+| `de28f-publication/sqlite/16mib` | 0 (evening of 2026-12-10, night of 2026-12-11/12, night of 2026-12-13/14) | A sample of several minutes keeps one core busy throughout, so it needs a start at a 1-minute load of 0.9 or below. The night run took the Memory 16 MiB cell first (same threshold, listed first) and used each window at or below 0.9 (00:09, 01:11, 02:44, 02:57 and 03:42 UTC) for its five quiet samples; the load did not fall to 0.9 again before the run's last start time (05:20 local). The DE45f window of 2026-12-13/14 (after the batch gate, about 21:35–04:20 UTC) took this cell first and never started it: the load stayed between 0.99 and about 3.6 while a scheduled host job held one core. |
 
 Measured since the evening run (night of 2026-12-11/12, 23:48–03:48 UTC,
 build `ae866625`, each sample in its own `heavy-slot --exclusive` slot with
@@ -1265,6 +1265,137 @@ behaviour): the killed owners now log any cancel, and the restart-limit
 recovery checks their exact effects first. No product code changed.
 
 ## DE45f — measure group commit and decide D1
+
+**Status: the comparison driver, the control and the correctness receipts
+landed; the measurement is `pending-quiet`, so D1 is neither retained nor
+replaced yet (an open measurement, as the rule below requires).** The
+quiet window of the night of 2026-12-13/14 on atlas opened no start: after
+the batch gate ended (about 21:35 UTC) the 1-minute load never fell to
+0.9 before the last start time (04:20 UTC; the runner paused for a few
+minutes three times while review repairs changed the probe sources); a
+scheduled host job held one core at 100% from about 23:15 UTC (lowest
+1-minute load seen 0.99, at about 23:14 UTC). No DE45f cell and no DE45a2
+sample was taken. The coordinator schedules the next window
+and runs the reproduction there; nothing else is missing.
+[Reproduction](../durable-reference.md#group-commit-comparison-and-d1-de45f)
+· raw samples `tests/fixtures/durable/group-commit-d1-v1.samples.jsonl` ·
+result `tests/fixtures/durable/group-commit-d1-v1.json`
+
+Decisions taken in DE45f:
+
+1. **Pi side.** No conc probe file exists at the pin (§9 is a design), so
+   `scripts/durable_reference/group_commit_probe.mts` builds it on the
+   pinned source: one Harness, Pi's faux provider (16-character chunks),
+   N conversations created with `createConversation` before the timed
+   phase, each submitting one input at once, and a Storage proxy that
+   sleeps the delay before every promise-returning Storage call except
+   `close` and records each call's batch count. It runs in a private
+   snapshot (`git archive` of `f9a26365`, tree checked, `npm ci --offline`
+   from the local npm cache: no network install) on the host's Node 26.15.0;
+   the reference chain's 26.13.0 is not on atlas and the probe uses no
+   runtime-pinned output (recorded per sample). `snapshot` keeps the
+   archived bytes of every file of the pinned tree (paths equal to the
+   tree's, bytes equal to the pinned blobs except where the pin itself
+   declares `eol=crlf`, its two Windows scripts; system, global and
+   repository-local attributes are refused), and every `measure` checks
+   both snapshots against them, outside `node_modules`.
+2. **Serial-admission control.** The control is the same snapshot with
+   `const MAX_OUTSTANDING = 1;` in `session/session.ts`, nothing else
+   (`snapshot` and every `measure` check the one-line difference). Pi's
+   line then admits a job only after the previous job's outcome is
+   delivered, which for a writing job is after its commit is stored and
+   published: D1's schedule. It gates operation submissions on the line,
+   never whole runs, and adds no delay. The control is valid for a cell
+   only when its batch histogram is all ones and its completed runs and
+   tool results equal the oracle's. Trial runs on a loaded host
+   (not recorded) showed both: one-batch calls throughout, the same
+   interactions, and fewer commits per run than the oracle (deferred
+   progress coalesces differently), which the result reports per engine.
+3. **pipy side.** pipy's ordinary product binds one conversation per
+   Session, so `scripts/durable_group_commit_native.py` drives the same
+   interaction at the kernel level the product uses: one Session, one
+   TaskScheduler, the ordinary generation and tool tasks, N ownerless
+   conversations, each admitting its input entry and generation task in
+   one commit, and the provider fake of `test_deferred_progress.py`
+   streaming the same answer. Storage is unmodified (SQLite
+   `durability="normal"`: WAL and `synchronous` NORMAL like Pi's; the
+   product default is `full`). Delays wrap the same storage calls (commits
+   and reads).
+4. **pipy's storage-line wait.** The probe records, for every Session line
+   ticket in the timed phase, its queue entry and grant and the run whose
+   job it is (a context variable set around each scheduler invocation and
+   in each admitting thread; a reservation pass's tickets go to the run it
+   selects; a ticket is looked up by id only until its grant, so neither a
+   reused id nor retained tickets distort the timings or the RSS). Per run, the waits are merged (parallel tool
+   jobs waiting at once count once) and intersected with the union of
+   storage-call intervals: the time that run waited for the line while the
+   holder was in storage, the part group commit would remove. The decisive
+   fraction is the sum over runs divided by the sum of run latencies; the
+   whole line wait is reported beside it.
+5. **Sample rules.** One cell sample is one warm-up run and five measured
+   runs per engine, alternating (k odd: grouped, serial, pipy; k even:
+   reversed), each a fresh process and private store, inside one
+   `heavy-slot --exclusive` slot. DE45a2's rules apply per cell sample
+   (load above 2 before or after: noisy; another heavy-slot command or an
+   unproven slot: overlapped; a failed run: does not count), plus the
+   start rule: the slot checks the 1-minute load again and leaves without a
+   sample above 0.9. A cell is decided on its first quiet sample (the
+   second when the repeat rule applies); a cell with none is
+   `pending-quiet`. The start rule reads the load recorded right before the
+   first child. A sample counts only with exactly one warm-up and five
+   measured runs per engine; a decisive set (the first one before any
+   repeat, too) whose control is not one batch
+   per call with the oracle's completed runs and tool results is
+   `invalid-control`, an open measurement. The workload digest covers the
+   frozen counts and both probe sources.
+6. **Order.** The two decisive cells (local SQLite, no injected delay, 32
+   conversations) run first, then the grid by conversation count and
+   delay, so an interrupted window leaves the most decisive cells
+   measured.
+7. **Correctness first.** Every run asserts that each interaction
+   completed with one tool result per call and the streamed answer, that
+   the received seqs are strictly increasing (separate sequences), that a
+   run's last entry was stored before its wait ended (causal publication)
+   and, on SQLite, that the reopened file holds every measured entry as the
+   same full record at the same commit seq, each at most the seq its run
+   had received when its wait ended (stored prefix).
+   `tests/durable/test_de45f_inflight_d1.py` rechecks the bridge under D1
+   on Memory and SQLite with a storage call held open: a job cancelled
+   while queued behind it never starts and stores nothing (cancellation is
+   checked at job start); a failing host observer is contained and the
+   queued job still stores; a failing internal listener fails the Session,
+   the queued job gets `SessionFailed` and the stored prefix is the first
+   commit; close during the held call refuses new jobs and stores and
+   publishes exactly the commits that resolved. The bridge's own cases
+   stay with DE16 and ran again here:
+   `test_conversation_handles.py::test_held_mark_fences_a_queued_handle_submit`
+   (U14: an invocation-bound submit queued behind the held abort mark is
+   rejected at grant, nothing reaches the destination) and
+   `test_session_batch_writer.py::test_close_drains_admitted_commit_and_joins_running_callback`
+   (U17: close drains the admitted commit and joins the running callback).
+8. **What the result cannot show.** Pi's gates per run and fence delay
+   are internal to the unmodified Session; measuring them would modify
+   the oracle, so the result reports storage calls, batches and storage
+   time instead and leaves gates and fence delay unmeasured for Pi. pipy
+   has no gates (D1); its line tickets per run stand in for them.
+9. **Budgets.** The rule's "if g's budgets pass" is DE45g's: when no
+   workload qualifies, the result says `retain-d1-if-budgets-pass`, and
+   DE45g's budgets complete the decision.
+
+**Review (Codex `gpt-6.2-sol`, high).** Round 1 (ISSUES, 8) found ticket
+records lost to reused ids, reservation waits left unattributed, decisions
+on incomplete sets or invalid controls, unverified snapshots, a start load
+checked too late, a retain verdict without DE45g, a stored-prefix check by
+conversation count only and U14/U17 left to the Session-level cases; all
+were repaired (U14/U17 by naming and running DE16's own cases). Round 2
+(ISSUES, 5: an invalid first control could trigger a deciding repeat, the
+start reading, archive attributes, record-level reopen comparison, retained
+tickets) was repaired with a regression test for the repeat. Round 3
+(ISSUES, 4) was repaired without another round: its two Criticals are
+cases that do not occur here (replacement refs, of which the pinned
+checkout has none, and two load readings milliseconds apart), its two
+Warnings strict record equality and correctness reads outside the timed
+workload.
 
 Use the pinned conc probe design in
 [Pi group commit §9](https://github.com/earendil-works/pi/blob/f9a26365568127461c47a07a37dcb42c140a3ac5/packages/durable/docs/group-commit.md).
