@@ -69,7 +69,7 @@ the actual DE44 candidate. Earlier green opt-in runs are baselines.
 | DE45e | P41–P42 and cross-cutting SIGKILL table. Drive the ordinary entry points through the DE44 rehearsal with the default unset. Confirm single writer, rollback, output and repeat-open evidence. **Landed**: P41 and P42 hold with declared differences; the fresh-process protocol of the six DE45c `progress-and-ownership` points was finding DE45e-F1 ([receipt](#de45e-ordinary-entry-points-under-the-released-default)). | DE40, completed DE41 migration, DE42 PTY, DE43 and DE44h. |
 | DE45e2 | DE45e-F1: the six `progress-and-ownership` cut points and P27's deferred kills in a cut child, a fresh writer and a fresh reader process. **Landed**: all six cells and the P27 item hold ([receipt](#de45e2-fresh-process-progress-and-ownership-cuts)). | DE45c cuts, DE45e. |
 | DE45f | D1 comparison, measurements and retain/replace disposition. Deliver raw samples, aggregate and correctness receipts for the same workload. **Driver, control and correctness receipts landed; measurement `pending-quiet`** (no quiet start in the window of 2026-12-13/14), so D1 is undecided ([status](#de45f-measure-group-commit-and-decide-d1)). | a, R15-3/4, DE16 invocation/close cuts, DE44. |
-| DE45g | P43 operational budgets, watcher/history limits and read/cache/partial scaling. Verify on supported Linux and macOS with fixed input sizes. | a, DE45a2 baselines before any candidate sample of a relative cell; b–e workload manifests, DE36–40, DE41 long imports, DE42 views, DE44. Can run independently of f. |
+| DE45g | P43 operational budgets, watcher/history limits and read/cache/partial scaling. Verify on supported Linux and macOS with fixed input sizes. **Driver, receipt and the host-independent cells landed (macOS, studio); the 16 relative time/RSS cells are `pending-quiet`**; findings DE45g-F1 to F4, gap G1 ([status](#de45g-budgets-and-acceptance)). | a, DE45a2 baselines before any candidate sample of a relative cell; b–e workload manifests, DE36–40, DE41 long imports, DE42 views, DE44. Can run independently of f. |
 | DE45h | Reconcile every row against receipts and the bridge. Record local full gates, final independent Opus review, tested revision and coordinator confirmation of the delivered main ref. | b–g, including any D1/other corrective slice and reruns, on one delivered revision. |
 
 ## Capability checklist
@@ -123,7 +123,7 @@ in the plan row as well as the cases named here.
 | P40 | Submit-root/phase/entry/replay traces, tagged reports, gauges and failing exporter isolation | R15-4 `test_reporting_comparison` is partial. DE39 required for U03, U34–36, exporter failures, sentinel checks and gauges after terminal/close. |
 | P41 | Ordinary native CLI/TUI/RPC/SDK recovery and queue/abort/compaction/config/tree workflows | `test_cross_mode_process` covers opt-in handovers. Require DE44c–h receipts from the same **ordinary** commands/factories. **DE45e: holds, declared differences** — `test_adoption_rehearsal` (absent), `test_default_entry_point_audit` (SIGKILL table, `--no-session`, legacy output); [receipt](#de45e-ordinary-entry-points-under-the-released-default). |
 | P42 | Private storage lifecycle, viewer without recovery/writes, explicit migration/export, sole writer | `test_legacy_activation`, `test_legacy_reverse_export`, `test_durable_viewer_modes`, DE40/41/44. Include deletion, backup, startup with old data, switch-0 and damaged route. **DE45e: holds** — busy per entry point, viewer beside the writer, switch-0 rollback and reopen, damaged route and deletion fence; [receipt](#de45e-ordinary-entry-points-under-the-released-default). |
-| P43 | Storage/env registrars, negative controls, performance bounds and reproducible integrated evidence | `test_pi_comparison_coverage`, native SQLite workload, DE27f/28f budgets, DE45f/g and h. Budgets cannot substitute for correct output. **DE45f:** `test_group_commit_probe` (driver, rule and receipt; measurement `pending-quiet`). |
+| P43 | Storage/env registrars, negative controls, performance bounds and reproducible integrated evidence | `test_pi_comparison_coverage`, native SQLite workload, DE27f/28f budgets, DE45f/g and h. Budgets cannot substitute for correct output. **DE45f:** `test_group_commit_probe` (driver, rule and receipt; measurement `pending-quiet`). **DE45g:** `test_budget_acceptance` (driver, status rules and receipt; relative cells `pending-quiet`, findings F1–F4, gap G1). |
 
 **Export coverage for a.** Start at `packages/durable/package.json#exports`
 and follow re-exports at the pin. The root Session/Harness/document/task,
@@ -1450,6 +1450,176 @@ results even when the local case keeps D1. The bridge's historical ~30%
 SQLite observation is neither the measurement nor a release target.
 
 ## DE45g — budgets and acceptance
+
+**Status: the driver, the receipt and every cell that needs no same-host
+baseline landed, measured on studio (macOS, arm64, M4 Max) on
+2026-12-14 under a 1-minute load of about 3.7 to 16. The 16 relative
+time/RSS cells are `pending-quiet`: atlas had no quiet window, and none
+of them is measured on another host. Of the 20 count and ceiling cells 15
+pass and 5 fail for real reasons (U19 idle on Memory and SQLite, U19 ended
+tasks, progress on Memory and SQLite; findings DE45g-F1 to F4 below);
+none is `retry-quiet`. Spill and nested-image caps are not driven yet
+(gap DE45g-G1). P43 stays open.**
+[Reproduction](../durable-reference.md#budgets-and-acceptance-de45g) ·
+raw samples `tests/fixtures/durable/budget-acceptance-v1.samples.jsonl` ·
+candidate samples of the relative cells
+`tests/fixtures/durable/budget-acceptance-v1.candidate.samples.jsonl`
+(empty) · receipt `tests/fixtures/durable/budget-acceptance-v1.json`
+
+Decisions taken in DE45g:
+
+1. **One driver beside DE45a2's.** `scripts/durable_budget_acceptance.py`
+   runs the count and ceiling cells and aggregates the receipt. The
+   relative cells keep DE45a2's workloads, digests and sample rules: a
+   candidate sample is `durable_budget_baselines.py measure` with
+   `--build` naming the candidate and the candidate samples file, so a
+   quiet window on atlas only runs `measure` and DE45g's `aggregate`.
+   Candidate samples of another host than the baseline's are counted and
+   never used, and only one candidate build decides: the build of the
+   newest same-host sample (samples of other builds are counted, never
+   pooled). A baseline whose recorded workload digest is not the cell's
+   current digest counts as missing. The first five quiet samples decide
+   (median p95 and peak RSS at most 1.25x the baseline); a failed set
+   makes the cell `repeat-due` until a second full set of five, which
+   decides, and both stay in the file.
+2. **Cell kinds and statuses.** A count cell checks counts, reads,
+   tokens, bytes and ratios within one run and is `passed` or `failed`. A
+   ceiling cell (DE03d1, DE27f reads) passes under any load; one that
+   fails only on time checks while the 1-minute load was above 2 is
+   `retry-quiet`. The aggregate recomputes every check from the recorded
+   raw values and the frozen limits; a failure of a count, or on a quiet
+   host, stands, and a later pass does not hide it. A cell digest covers
+   the cell's sizes, iterations and limits; the workload digest also
+   covers the DE45a2 cell digests and the pending items. DE03d1's
+   verifier stops at its first mismatch, so a run it stops only on a
+   practical timing or write ceiling has not verified readback yet: that
+   exit is a time failure (`retry-quiet` under load, failed on a quiet
+   host), every other nonzero exit a count failure, and the recorded
+   SQLite integrity check is a count check of its own. The aggregate
+   recomputes every check from the recorded raw values, so a stricter
+   check applies to the samples already in the file; a cell whose
+   workload (what a sample runs or records) changes gets a new revision
+   in its digest instead, and samples
+   of the earlier digest stay in the file, marked `superseded` with a
+   reason. A sample of the current digest can never be superseded, in
+   the count and ceiling samples and in the relative candidate samples
+   alike (DE45a2's own baseline file keeps its rules). A relative
+   candidate sample counts only when it names its build (a non-empty
+   commit, or a mapping of non-empty strings). DE03d1 needs both its
+   clean and unclean results, and DE28f's recorded mounts must be the
+   supported 16 of each kind.
+3. **Builds.** A sample records the `src` tree it ran and the main commit
+   the driver was written on (`103581bb`), never a worker commit. The
+   samples of this slice ran on the unchanged `src` of `103581bb`.
+4. **U18 accounting.** The warm run is DE45f's kernel interaction (one
+   tool, then a streamed answer) after one warm-up run; every Storage read
+   is attributed to the native call site that created the Session read
+   (the `_Io` the transaction awaited) and classified by the storage
+   method and the asking frame only. The cell passes when no read is
+   unattributed or unclassified and the attributed and classified reads
+   each equal the storage read total; the reads per run are
+   recorded against Pi's zero and explained by class (finding F2).
+5. **U19 visits** are Storage reads and rows (scanned items and point
+   reads) of one task run plus one entry commit on a busy conversation
+   amid 1, 100 and 1,000 idle ownerless conversations, 16 of them with a
+   kept context, each compared with the same run amid none (so even a
+   constant visit of one unrelated conversation fails). Retention expiry runs by the scheduler clock; after it
+   and after close the cell checks kept and idle contexts, owned and
+   running invocations, held documents and commit listeners. The ended
+   task cache cell ends 256 tasks and compares the idle index (Pi's
+   retention test) and the scheduler's record mirror.
+6. **DE28f history reads** count Storage reads on the publishing thread
+   during one publication with the supported 16 watchers of each kind,
+   while only older history of the watched conversation grows from 1 to
+   16 MiB; a paged scan afterwards must return every entry. The
+   publication is relevant (an entry on the watched conversation and an
+   update of its observed document); every completed projection must
+   deliver a snapshot newer than its mount capture, every document and
+   view observer must advance, and none may end before it is stopped. The
+   timed publication starts after every mount has its first capture and
+   spans the commit and the line barrier after it; its latency is
+   recorded, not judged (DE45a2's publication cell is the latency
+   measurement).
+7. **Progress and output.** DE45a's preregistered workload: 1 KiB chunks
+   of Pi's tool-output bench line with a numbered prefix, one warm-up and
+   five measured runs, the median of the five 2x/1x ratios. Every run
+   starts from an empty store (equal starting state for both sizes), and
+   the producer CPU leaves out the audit's own byte counting (that
+   thread's CPU while it encodes the stored writes). The native
+   tool writer waits in real time (0.2 s period, 128 KiB/s), so instead of
+   a fake clock each chunk waits for its own commit, with the writer's
+   rate limit lifted in the sample process; the generation path uses a
+   zero partial interval and a zero persistence window the same way. The
+   tool path runs 1,000 and 2,000 chunks. The generation path cannot: an
+   assistant message holds at most 262,144 characters, so it runs 100 and
+   200 chunks and probes the preregistered 1,000 and 2,000 once each
+   (finding F3). Encoded bytes are the canonical JSON of the stored
+   document changes. A tool run's final bytes are its whole stored
+   result, compared with Pi's tail window over every streamed chunk and
+   its truncation notice. Output caps run 1 and 2 MiB of 64-byte lines
+   (the 51,200-byte cap binds) and of 16-byte lines (the 2,000-line cap
+   binds) through Pi's head and tail windows and the executor window.
+   Shell spill files and nested images are not driven by this audit;
+   their caps stay open in P43 (gap DE45g-G1, owner: the DE45g
+   follow-up that adds a spill and an image tool to the driver).
+8. **Not re-measured here.** Long imported histories and fork replay at
+   their owning fixtures' sizes stay with DE41 and DE45b's receipts; the
+   WASI journal deliveries, DE38 and DE44h stay pending with the owners
+   DE45a2 lists.
+
+Results on studio (raw values, checks and machine per cell in the
+receipt):
+
+| Row | Cells | Key numbers |
+| --- | --- | --- |
+| DE03d1 | passed | Seed 0.18 s, reads 0.02 s, clean/unclean open 0.001/0.009 s, slowest write sample 0.01 s, DB 0.7 MiB, WAL 1.7 MiB; clean and SIGKILL readback verified |
+| DE27f | reads and retention passed on Memory and SQLite | Slowest read 0.05 s (5 s ceiling); 2,000 rows read once, then one row per appended entry; zero and default retention give the same three views (SQLite with a reopen), zero retention keeps no idle context |
+| U18/U19 | U18 accounting passed; U19 idle and ended-task cache failed | 206 reads per warm run (Pi 0): 108 scheduler full scans, 38 task point reads, 22 tool graph entry reads, 20 document reads past the Session cache, 7 conversation point reads, 5 drain scans, 4 context reads, 2 for the run's own submit; with four conversations 237–238 per run, tool graph entry reads growing to 214 (53.5 per run); rows of one run and commit 31 → 47 → 959 → 8,159 (Memory) and 37 → 57 → 1,197 → 10,197 (SQLite) at 0/1/100/1,000 idle, reads 25 → 81 and 29 → 99; after expiry and close nothing retained; 256 ended tasks leave 256 mirror records and an empty idle index |
+| DE28f | passed | One relevant view: 3.0 H tokens (≤ 4); 0 tokens per further watcher; one Storage read (the conversation) on the publication line at both 1 and 16 MiB; all 257 entries kept; all 16 completed projections, document observers and views received the publication and none ended before stop; mounting 16 watchers of each kind 2.9/44 s (Memory) and 5.1/75 s (SQLite) at 1/16 MiB, peak RSS 3.6 and 4.1 GB; the 16 MiB SQLite publication took 0.006 to 9.2 s over three recordings (recorded, not judged) |
+| Progress/output | output caps passed; progress failed on Memory and SQLite (F3, and F4 on SQLite) | Output: Pi's head and tail windows and the executor window stay at 51,200 bytes and 800 lines (64-byte lines) and at 32,000 bytes and 2,000 lines (16-byte lines) on every append of 1 and 2 MiB; the executor window's traced peak is 652 KB and 835 KB, flat with the stream. Progress, 2x/1x medians from an empty store per run (Memory / SQLite): tool path 1,000 → 2,000 chunks, bytes 2.02 / 2.02, CPU 2.01 / 2.01; generation 100 → 200 chunks, bytes 2.00 / 2.00, CPU 1.97 / 2.93; largest partial 1.0 everywhere; one progress commit per chunk (tool up to 4 more), the whole stored result as expected, usage settled once and nothing held after every run. Both cells fail the preregistered 1,000- and 2,000-chunk generations (F3); SQLite's generation CPU ratio fails too (F4, 2.94 and 2.93 in two recordings under loads of 3.7 to 14.3). |
+| Fanout | counts passed | 32 and 128 tasks: each task runs once per reopen (three reopens), all complete, the idle index is empty and the phase thread stopped after close |
+
+Findings:
+
+- **DE45g-F1: the record mirror keeps every ended task.** The idle index
+  forgets ended chains as Pi's retention tests require, but the
+  scheduler's record mirror (`inspect()`, `wake()`) holds every task
+  record for the scheduler's lifetime: 256 ended tasks leave 256 records.
+  DE31g decision 30 left bounding it open (P29). It changes `inspect()`
+  and the wake projection, so it is larger than this slice; owner: a
+  scheduler repair slice before DE45h.
+- **DE45g-F2: scheduler transactions scan every task and conversation.**
+  `scheduler._tasks` and `_conversations` page through the whole tables
+  in each scheduler transaction (apply, change, candidate selection,
+  drains, nested calls). A warm one-tool run makes 206 Storage reads, 108
+  of them these scans (U18), and one run plus one commit reads 8,159 rows
+  amid 1,000 idle conversations where it reads 31 amid none (U19); the
+  tool graph's entry reads grow with the store's other conversations too
+  (22 for one run, 214 for four); ending
+  256 tasks takes 20 s and 1,000 took 310 s in a trial run, and the
+  128-task fanout catch-up grows the same way. Replacing the scans with
+  the scheduler's own indexes touches DE15's in-transaction ownership
+  reads; owner: the same repair slice.
+- **DE45g-F3: an answer over 262,144 characters faults.** The
+  preregistered 1,000-chunk (1 MiB) generation ends `faulted` with
+  "Durable generation is incompatible" and no answer entry, because
+  `AgentAssistantMessage.content` refuses more than 262,144 characters
+  (Pi has no such cap). The failure is explicit, but its reason is
+  hidden and the streamed text is not kept as an answer. Owner: a
+  generation repair slice (raise or remove the cap, or end with a named
+  reason).
+- **DE45g-F4: SQLite generation partials cost superlinear CPU.** From an
+  empty store per run, a 200-chunk generation costs 2.29 to 2.43 s of
+  producer CPU on SQLite against 0.80 to 0.90 s for 100 chunks (median
+  ratio 2.93, limit 2.5; 2.94 in an earlier recording; Memory 1.97),
+  while the stored progress bytes
+  stay linear (2.00). The ratio is a time check measured under a load of
+  3.7 to 14.3, so a quiet run confirms it first; owner: the generation
+  repair slice of F3, which re-runs the cell.
+- **DE45g-G1: spill and nested-image caps are not driven.** The output
+  cell runs Pi's windows and the executor window; shell spill files and
+  nested image outputs need a spill and an image tool in the driver.
+  P43 keeps them open; owner: a DE45g follow-up.
 
 Carry forward measured native budgets. The extra workload sizes and
 decision thresholds below are proposed audit gates, not results measured

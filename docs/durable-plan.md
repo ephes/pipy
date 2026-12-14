@@ -281,6 +281,12 @@ abort, observer failure and close during a held storage call hold under
 D1. The measurement is pending-quiet (no quiet start on 2026-12-13/14), so
 D1 stays as it is and undecided.
 [Group commit](durable-reference.md#group-commit-comparison-and-d1-de45f)
+DE45g added the budget acceptance audit: count and ceiling cells run on
+any host with load recorded, 15 of 20 pass; U19 (DE45g-F1, F2) and
+progress (F3 message cap, F4 SQLite generation CPU) fail, and the 16
+baseline-relative cells wait for a quiet atlas window. The supported load
+is 16 watchers and 16 MiB per conversation.
+[Budgets](durable-reference.md#budgets-and-acceptance-de45g)
 DE42 has started: `pipy durable tui` drives one store from the ordinary
 terminal UI, painting committed facts through the existing reducer and
 renderer. Killing it during a tool call and reopening shows one result on

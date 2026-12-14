@@ -399,8 +399,8 @@ made, and thaw only the records they use. A watcher adds a constant to a
 publication, not a share of its size: counted on the publishing thread, a
 publication on another conversation costs each of 16 completed projections,
 document observers and view observers at most 64 thawed tokens, and one on
-the watched conversation costs the view mount its new entry once. Default
-limits on watcher counts and history bytes are DE45's. Reproduce the Pi
+the watched conversation costs the view mount its new entry once. The
+supported load is DE45g's (below). Reproduce the Pi
 capture from the pipy root, with `snapshot` the verified Pi 1.5.0 snapshot
 ([reference runner](durable-reference.md#reproduction)):
 
@@ -410,3 +410,43 @@ cp scripts/durable_reference/cases/watches-views.mts "$snapshot/"
   watches-views.mts) > "$snapshot/watches-views.json"
 diff -u tests/fixtures/durable/watches-views.expected.json "$snapshot/watches-views.json"
 ```
+
+### Supported load (DE45g)
+
+The default supported load is 16 watchers on one conversation (completed
+projections, document observers and conversation views, plus a task-graph
+observer) and 16 MiB of history per conversation. pipy enforces no limit
+on watchers or stored history: beyond the supported load it keeps working,
+but the budgets below are not promised. History is never dropped to stay
+within a limit. A store write either lands whole or fails explicitly, a
+watch that cannot capture its snapshot ends with `capture_error`, and one
+assistant message above 262,144 characters is refused (the generation
+faults with a `pi.error`; DE45g-F3).
+
+DE45g measured the supported load on studio (M4 Max, Python 3.15.3,
+SQLite 3.55.0) under a 1-minute load of 11 to 16 (the latest recording per
+backend). The times
+are single observations under that load, neither baselines nor bounds;
+the timed publication is one entry on the watched conversation plus an
+update of its observed document:
+
+| Measure (16 watchers) | 1 MiB history | 16 MiB history |
+| --- | --- | --- |
+| history reads on the publishing thread | 1 line (`conversation`) | 1 line (`conversation`) |
+| entries kept | 17 of 17 | 257 of 257 |
+| watchers that received the publication, each kind | 16 of 16 | 16 of 16 |
+| mounting all watchers, Memory / SQLite | 2.9 s / 5.1 s | 43.6 s / 75.0 s |
+| the publication, Memory / SQLite | 0.001 s / 0.008 s | 0.001 s / 4.68 s |
+| process peak RSS (both sizes), Memory / SQLite | | 3.57 GB / 4.05 GB |
+
+Thawed tokens stay at DE28f's counts (at most 64 per watcher for a
+publication on another conversation, the new entry once on the watched
+one), and no watcher ended before it was stopped. Mounting grows with
+the history because each watcher captures its own snapshot. The timed
+publication starts after every mount has its first capture and spans the
+commit and the store-line barrier after it. At 16 MiB on SQLite it
+varied from 0.006 s to 9.19 s over three recordings; the cause was not
+isolated. The
+[DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45g-budgets-and-acceptance)
+has every cell, and the [reference](durable-reference.md#budgets-and-acceptance-de45g)
+the commands.

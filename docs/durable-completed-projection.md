@@ -161,8 +161,9 @@ publication on another conversation, where one watch used to add about
 20,000. A relevant publication still makes each watch capture its snapshot
 off the line (consumer work, O(conversation) per watch). See [watch
 evidence and budgets](durable-watches.md#evidence-and-publication-budgets-de28f).
-DE45 owns default limits on watcher counts and history bytes and any
-latency budget; DE27/28 keep the request-history format, migration and
+The supported load (16 watchers, 16 MiB of history per conversation, no
+silent history loss) and its measured values are DE45g's: see [supported
+load](durable-watches.md#supported-load-de45g). DE27/28 keep the request-history format, migration and
 storage-byte obligations.
 
 DE28f also checked the end reasons against a DE28 conversation watch side by
