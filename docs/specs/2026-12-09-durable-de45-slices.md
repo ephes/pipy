@@ -1580,7 +1580,7 @@ receipt):
 | U18/U19 | DE45g: U18 accounting passed; U19 idle and ended-task cache failed. DE45g2: all pass (numbers [there](#de45g2-scheduler-repair-of-f1-and-f2)) | DE45g, before the repair: 206 reads per warm run (Pi 0): 108 scheduler full scans, 38 task point reads, 22 tool graph entry reads, 20 document reads past the Session cache, 7 conversation point reads, 5 drain scans, 4 context reads, 2 for the run's own submit; with four conversations 237–238 per run, tool graph entry reads growing to 214 (53.5 per run); rows of one run and commit 31 → 47 → 959 → 8,159 (Memory) and 37 → 57 → 1,197 → 10,197 (SQLite) at 0/1/100/1,000 idle, reads 25 → 81 and 29 → 99; after expiry and close nothing retained; 256 ended tasks leave 256 mirror records and an empty idle index |
 | DE28f | passed | One relevant view: 3.0 H tokens (≤ 4); 0 tokens per further watcher; one Storage read (the conversation) on the publication line at both 1 and 16 MiB; all 257 entries kept; all 16 completed projections, document observers and views received the publication and none ended before stop; mounting 16 watchers of each kind 2.9/44 s (Memory) and 5.1/75 s (SQLite) at 1/16 MiB, peak RSS 3.6 and 4.1 GB; the 16 MiB SQLite publication took 0.006 to 9.2 s over three recordings (recorded, not judged) |
 | Progress/output | output caps passed; progress failed on Memory and SQLite (F3, and F4 on SQLite) | Output: Pi's head and tail windows and the executor window stay at 51,200 bytes and 800 lines (64-byte lines) and at 32,000 bytes and 2,000 lines (16-byte lines) on every append of 1 and 2 MiB; the executor window's traced peak is 652 KB and 835 KB, flat with the stream. Progress, 2x/1x medians from an empty store per run (Memory / SQLite): tool path 1,000 → 2,000 chunks, bytes 2.02 / 2.02, CPU 2.01 / 2.01; generation 100 → 200 chunks, bytes 2.00 / 2.00, CPU 1.97 / 2.93; largest partial 1.0 everywhere; one progress commit per chunk (tool up to 4 more), the whole stored result as expected, usage settled once and nothing held after every run. Both cells fail the preregistered 1,000- and 2,000-chunk generations (F3); SQLite's generation CPU ratio fails too (F4, 2.94 and 2.93 in two recordings under loads of 3.7 to 14.3). |
-| Fanout | counts passed | 32 and 128 tasks: each task runs once per reopen (three reopens), all complete, the idle index is empty and the phase thread stopped after close; since DE45g2 the record mirror is empty too, catch-up 0.34–0.36 s and 1.67–1.71 s |
+| Fanout | counts passed | 32 and 128 tasks: each task runs once per reopen (three reopens), all complete, the idle index is empty and the phase thread stopped after close; since DE45g2 the record mirror is empty too, catch-up 0.36–0.38 s and 1.47–1.65 s |
 
 Findings:
 
@@ -1607,7 +1607,7 @@ Findings:
   reads; owner: the same repair slice. **Closed by DE45g2**: no
   scheduler transaction pages a table, a warm run makes 98 reads, and a
   run and a commit make 9 reads of 7 rows amid 0 to 1,000 idle
-  conversations; 256 tasks end in 0.85 s. Ending many live tasks at once
+  conversations; 256 tasks end in 0.88 s. Ending many live tasks at once
   still grows superlinearly in the live tasks (DE45g2 remainder).
 - **DE45g-F3: an answer over 262,144 characters faults.** The
   preregistered 1,000-chunk (1 MiB) generation ends `faulted` with
@@ -1740,15 +1740,19 @@ Decisions (the follow-up DE31g decision 30 left open):
 
 Results on studio (samples in
 `tests/fixtures/durable/budget-acceptance-v1.samples.jsonl`; the DE45g
-samples of the revised cells are kept, marked `superseded`):
+samples of the revised cells are kept, marked `superseded`, as are the
+first DE45g2 samples of the U19 and fanout cells, whose checks the review
+extended to the projections cache; those cells were recorded again on the
+repaired source under a 1-minute load of 7.1 to 7.7, U18 was sampled
+again with the same counts):
 
 | Cell | Before (DE45g) | After (DE45g2) |
 | --- | --- | --- |
 | U18 reads per warm run (Memory and SQLite) | 206, 108 of them scheduler full scans; 951 for four runs | 98, no full scan: 38 task point reads, 22 tool graph entry reads, 20 document reads, 7 conversation point reads, 5 drain scans, 4 context reads, 2 for the run's own submit; 517 for four runs |
 | U19 idle, reads / rows at 0, 1, 100, 1,000 idle (Memory) | 25/31, 25/47, 25/959, 81/8,159 | 9/7 at every size, no whole-table scan |
 | U19 idle (SQLite) | 29/37, 29/57, 29/1,197, 99/10,197 | 9/7 at every size, no whole-table scan |
-| U19 ended tasks (256, Memory) | 256 mirror records, 20.4 s | 0 records, 0 edges, 64 cached; 0.85 s |
-| Fanout 32 / 128 (SQLite, three reopens) | counts passed | counts passed, mirror empty after idle, catch-up 0.34–0.36 s / 1.67–1.71 s |
+| U19 ended tasks (256, Memory) | 256 mirror records, 20.4 s | 0 records, 0 edges, 0 projections, 64 cached; 0.88 s |
+| Fanout 32 / 128 (SQLite, three reopens) | counts passed | counts passed, mirror and projections empty after idle, catch-up 0.36–0.38 s / 1.47–1.65 s |
 
 Remainder (measured, not a failed cell): every scheduler transaction still
 walks the live graph once (candidate rows, DE15's cycle and owner

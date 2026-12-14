@@ -3302,7 +3302,7 @@ entries oldest-first, and a version bump shows the new entries at startup.
   work below an ended chain, or an ended task a caller names, is read back
   by key. A warm one-tool run makes 98 Storage reads instead of 206, a run
   amid 1,000 idle conversations reads 7 rows instead of 8,159, and 256
-  ended tasks leave nothing in the mirror and end in 0.85 s instead of
+  ended tasks leave nothing in the mirror and end in 0.88 s instead of
   20 s. `TaskScheduler.inspect()` reads ended tasks from Storage while the
   Session is open; after close it returns the live chains and the 64 tasks
   that left the mirror last.

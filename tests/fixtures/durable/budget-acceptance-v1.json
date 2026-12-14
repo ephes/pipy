@@ -1988,7 +1988,7 @@
      "backend": "memory",
      "build": {
       "based_on": "103581bb",
-      "src_tree": "faea75f9d3f94c9687ec142534d5bf486755f9b9"
+      "src_tree": "319c9736a07777d77225faacdd46d206ee087bb9"
      },
      "checks": [
       {
@@ -2328,7 +2328,7 @@
        "value": 0
       }
      ],
-     "cpu_s": 0.422297,
+     "cpu_s": 0.422199,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
       "slot": "slot-0.lock"
@@ -2346,8 +2346,8 @@
       "retained_after_close": 0
      },
      "load_1m": [
-      8.18,
-      8.18
+      7.73,
+      7.73
      ],
      "loaded": true,
      "machine": {
@@ -2362,7 +2362,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 75169792,
+     "peak_rss_bytes": 75186176,
      "raw": {
       "idle": {
        "0": {
@@ -2375,6 +2375,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 2,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -2389,6 +2390,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 2,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -2403,6 +2405,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 0,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -2410,8 +2413,8 @@
         },
         "reads": 9,
         "rows": 7,
-        "seed_s": 0.00038708304055035114,
-        "timed_s": 0.002863916801288724,
+        "seed_s": 0.00041787512600421906,
+        "timed_s": 0.002470916835591197,
         "whole_table_scans": 0
        },
        "1": {
@@ -2424,6 +2427,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 3,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -2438,6 +2442,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 3,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -2452,6 +2457,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 1,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -2459,8 +2465,8 @@
         },
         "reads": 9,
         "rows": 7,
-        "seed_s": 0.0033331660088151693,
-        "timed_s": 0.0022382079623639584,
+        "seed_s": 0.00258012511767447,
+        "timed_s": 0.002320291940122843,
         "whole_table_scans": 0
        },
        "100": {
@@ -2473,6 +2479,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 18,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -2487,6 +2494,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 18,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -2501,6 +2509,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 16,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -2508,8 +2517,8 @@
         },
         "reads": 9,
         "rows": 7,
-        "seed_s": 0.042139625176787376,
-        "timed_s": 0.002162792021408677,
+        "seed_s": 0.0499679590575397,
+        "timed_s": 0.0028510000556707382,
         "whole_table_scans": 0
        },
        "1000": {
@@ -2522,6 +2531,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 18,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -2536,6 +2546,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 18,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -2550,6 +2561,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 16,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -2557,8 +2569,8 @@
         },
         "reads": 9,
         "rows": 7,
-        "seed_s": 0.13585720816627145,
-        "timed_s": 0.0033332500606775284,
+        "seed_s": 0.1343453750014305,
+        "timed_s": 0.0036207500379532576,
         "whole_table_scans": 0
        }
       }
@@ -2575,9 +2587,9 @@
       "kept_contexts": 16
      },
      "status": "passed",
-     "wall_s": 0.43251,
+     "wall_s": 0.431399,
      "warm": "warm",
-     "workload_digest": "sha256:fa7492e8f2830fbb3a88161130f9d8e0ade5e2d256780e2fa3d2b986cf0ea4f7"
+     "workload_digest": "sha256:c7544e7521d37de046fb5154266759475feccb1b9f42f159fc5b2a12956d0200"
     },
     {
      "backend": "sqlite",
@@ -3107,7 +3119,7 @@
      "backend": "sqlite",
      "build": {
       "based_on": "103581bb",
-      "src_tree": "faea75f9d3f94c9687ec142534d5bf486755f9b9"
+      "src_tree": "319c9736a07777d77225faacdd46d206ee087bb9"
      },
      "checks": [
       {
@@ -3447,7 +3459,7 @@
        "value": 0
       }
      ],
-     "cpu_s": 0.520656,
+     "cpu_s": 0.562555,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
       "slot": "slot-0.lock"
@@ -3465,8 +3477,8 @@
       "retained_after_close": 0
      },
      "load_1m": [
-      8.18,
-      8.18
+      7.73,
+      7.73
      ],
      "loaded": true,
      "machine": {
@@ -3481,7 +3493,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 73580544,
+     "peak_rss_bytes": 73482240,
      "raw": {
       "idle": {
        "0": {
@@ -3494,6 +3506,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 2,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -3508,6 +3521,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 2,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -3522,6 +3536,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 0,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -3529,8 +3544,8 @@
         },
         "reads": 9,
         "rows": 7,
-        "seed_s": 0.004407665925100446,
-        "timed_s": 0.023761624936014414,
+        "seed_s": 0.005199040984734893,
+        "timed_s": 0.01945045799948275,
         "whole_table_scans": 0
        },
        "1": {
@@ -3543,6 +3558,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 3,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -3557,6 +3573,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 3,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -3571,6 +3588,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 1,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -3578,8 +3596,8 @@
         },
         "reads": 9,
         "rows": 7,
-        "seed_s": 0.02416383381932974,
-        "timed_s": 0.02182349981740117,
+        "seed_s": 0.02397804195061326,
+        "timed_s": 0.018687708070501685,
         "whole_table_scans": 0
        },
        "100": {
@@ -3592,6 +3610,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 18,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -3606,6 +3625,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 18,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -3620,6 +3640,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 16,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -3627,8 +3648,8 @@
         },
         "reads": 9,
         "rows": 7,
-        "seed_s": 0.2883348751347512,
-        "timed_s": 0.019589166855439544,
+        "seed_s": 0.2898027920164168,
+        "timed_s": 0.02397466590628028,
         "whole_table_scans": 0
        },
        "1000": {
@@ -3641,6 +3662,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 18,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -3655,6 +3677,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 18,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -3669,6 +3692,7 @@
          "index_busy": 0,
          "index_live": 0,
          "mirror_edges": 0,
+         "mirror_projections": 0,
          "mirror_recent": 16,
          "mirror_records": 0,
          "owned_invocations": 0,
@@ -3676,8 +3700,8 @@
         },
         "reads": 9,
         "rows": 7,
-        "seed_s": 0.37248041690327227,
-        "timed_s": 0.023376083001494408,
+        "seed_s": 0.3562890419270843,
+        "timed_s": 0.0238540000282228,
         "whole_table_scans": 0
        }
       }
@@ -3694,15 +3718,15 @@
       "kept_contexts": 16
      },
      "status": "passed",
-     "wall_s": 1.218402,
+     "wall_s": 1.195837,
      "warm": "warm",
-     "workload_digest": "sha256:77cf809ff7bd2dde4e7bc6a2cc7884c50679eb0248f07c0608ec46711a956af2"
+     "workload_digest": "sha256:80f610334e6a1b58a8eef32dbb2d3e3b64413650311ab503fb9c4cf2ea5ac3d7"
     },
     {
      "backend": "memory",
      "build": {
       "based_on": "103581bb",
-      "src_tree": "faea75f9d3f94c9687ec142534d5bf486755f9b9"
+      "src_tree": "319c9736a07777d77225faacdd46d206ee087bb9"
      },
      "checks": [
       {
@@ -3744,9 +3768,17 @@
        "ok": true,
        "op": "<=",
        "value": 64
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "DE15 projections of ended records kept",
+       "ok": true,
+       "op": "==",
+       "value": 0
       }
      ],
-     "cpu_s": 1.000028,
+     "cpu_s": 1.042695,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
       "slot": "slot-0.lock"
@@ -3763,8 +3795,8 @@
       "recent_ended_max": 64
      },
      "load_1m": [
-      8.18,
-      8.18
+      7.73,
+      7.73
      ],
      "loaded": true,
      "machine": {
@@ -3779,7 +3811,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 66142208,
+     "peak_rss_bytes": 65781760,
      "raw": {
       "after_end": {
        "commit_listeners": 0,
@@ -3790,6 +3822,7 @@
        "index_busy": 0,
        "index_live": 0,
        "mirror_edges": 0,
+       "mirror_projections": 0,
        "mirror_recent": 64,
        "mirror_records": 0,
        "owned_invocations": 0,
@@ -3804,12 +3837,13 @@
        "index_busy": 0,
        "index_live": 0,
        "mirror_edges": 0,
+       "mirror_projections": 0,
        "mirror_recent": 0,
        "mirror_records": 0,
        "owned_invocations": 0,
        "running_invocation": 0
       },
-      "run_s": 0.845497207948938,
+      "run_s": 0.8833481250330806,
       "tasks": 256
      },
      "sample_index": 0,
@@ -3818,9 +3852,9 @@
       "tasks": 256
      },
      "status": "passed",
-     "wall_s": 1.04647,
+     "wall_s": 1.091325,
      "warm": "warm",
-     "workload_digest": "sha256:1d1124421bdbdd421e782f2b335df0b22b56703245c949fb242c6bec0466dbbf"
+     "workload_digest": "sha256:0623bcf83f5db15dade4458c44fa4a96a7e2825da700615e7ecd799e4e2148be"
     }
    ],
    "id": "u18-u19",
@@ -8354,7 +8388,7 @@
      "backend": "sqlite",
      "build": {
       "based_on": "103581bb",
-      "src_tree": "faea75f9d3f94c9687ec142534d5bf486755f9b9"
+      "src_tree": "319c9736a07777d77225faacdd46d206ee087bb9"
      },
      "checks": [
       {
@@ -8393,6 +8427,14 @@
        "kind": "count",
        "limit": 0,
        "name": "reopen 0: mirror records after catch-up (F1)",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "reopen 0: DE15 projections after catch-up",
        "ok": true,
        "op": "==",
        "value": 0
@@ -8448,6 +8490,14 @@
       {
        "kind": "count",
        "limit": 0,
+       "name": "reopen 1: DE15 projections after catch-up",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
        "name": "reopen 1: phase thread after close",
        "ok": true,
        "op": "==",
@@ -8496,13 +8546,21 @@
       {
        "kind": "count",
        "limit": 0,
+       "name": "reopen 2: DE15 projections after catch-up",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
        "name": "reopen 2: phase thread after close",
        "ok": true,
        "op": "==",
        "value": 0
       }
      ],
-     "cpu_s": 0.553322,
+     "cpu_s": 0.716293,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
       "slot": "slot-0.lock"
@@ -8518,8 +8576,8 @@
       "runs_per_task_per_reopen": 1
      },
      "load_1m": [
-      8.16,
-      8.16
+      7.73,
+      7.43
      ],
      "loaded": true,
      "machine": {
@@ -8534,11 +8592,11 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 66453504,
+     "peak_rss_bytes": 66519040,
      "raw": {
       "reopens": [
        {
-        "catch_up_s": 0.360252,
+        "catch_up_s": 0.361438,
         "index_after_idle": {
          "busy": 0,
          "live": 0,
@@ -8549,6 +8607,7 @@
          "chains": 0,
          "edges": 0,
          "owned": 0,
+         "projections": 0,
          "records": 0
         },
         "phase_thread_alive_after_close": 0,
@@ -8559,7 +8618,7 @@
         "tasks_run": 32
        },
        {
-        "catch_up_s": 0.343806,
+        "catch_up_s": 0.371125,
         "index_after_idle": {
          "busy": 0,
          "live": 0,
@@ -8570,6 +8629,7 @@
          "chains": 0,
          "edges": 0,
          "owned": 0,
+         "projections": 0,
          "records": 0
         },
         "phase_thread_alive_after_close": 0,
@@ -8580,7 +8640,7 @@
         "tasks_run": 32
        },
        {
-        "catch_up_s": 0.336031,
+        "catch_up_s": 0.381542,
         "index_after_idle": {
          "busy": 0,
          "live": 0,
@@ -8591,6 +8651,7 @@
          "chains": 0,
          "edges": 0,
          "owned": 0,
+         "projections": 0,
          "records": 0
         },
         "phase_thread_alive_after_close": 0,
@@ -8609,15 +8670,15 @@
       "tasks": 32
      },
      "status": "passed",
-     "wall_s": 1.421743,
+     "wall_s": 1.530633,
      "warm": "cold",
-     "workload_digest": "sha256:378a293ef7a4c09dc47e9ebe4e1df6565eebc830df729c0bd11b36fec0c23408"
+     "workload_digest": "sha256:dd9ec09579a8d1a36e6b3ab970686ccc5d86a145924f1e918b90819fb49b1ee3"
     },
     {
      "backend": "sqlite",
      "build": {
       "based_on": "103581bb",
-      "src_tree": "faea75f9d3f94c9687ec142534d5bf486755f9b9"
+      "src_tree": "319c9736a07777d77225faacdd46d206ee087bb9"
      },
      "checks": [
       {
@@ -8656,6 +8717,14 @@
        "kind": "count",
        "limit": 0,
        "name": "reopen 0: mirror records after catch-up (F1)",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "reopen 0: DE15 projections after catch-up",
        "ok": true,
        "op": "==",
        "value": 0
@@ -8711,6 +8780,14 @@
       {
        "kind": "count",
        "limit": 0,
+       "name": "reopen 1: DE15 projections after catch-up",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
        "name": "reopen 1: phase thread after close",
        "ok": true,
        "op": "==",
@@ -8759,13 +8836,21 @@
       {
        "kind": "count",
        "limit": 0,
+       "name": "reopen 2: DE15 projections after catch-up",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
        "name": "reopen 2: phase thread after close",
        "ok": true,
        "op": "==",
        "value": 0
       }
      ],
-     "cpu_s": 2.108485,
+     "cpu_s": 1.993421,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
       "slot": "slot-0.lock"
@@ -8781,8 +8866,8 @@
       "runs_per_task_per_reopen": 1
      },
      "load_1m": [
-      8.16,
-      7.91
+      7.43,
+      7.07
      ],
      "loaded": true,
      "machine": {
@@ -8797,11 +8882,11 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 69025792,
+     "peak_rss_bytes": 69091328,
      "raw": {
       "reopens": [
        {
-        "catch_up_s": 1.714757,
+        "catch_up_s": 1.650131,
         "index_after_idle": {
          "busy": 0,
          "live": 0,
@@ -8812,6 +8897,7 @@
          "chains": 0,
          "edges": 0,
          "owned": 0,
+         "projections": 0,
          "records": 0
         },
         "phase_thread_alive_after_close": 0,
@@ -8822,7 +8908,7 @@
         "tasks_run": 128
        },
        {
-        "catch_up_s": 1.688431,
+        "catch_up_s": 1.472572,
         "index_after_idle": {
          "busy": 0,
          "live": 0,
@@ -8833,6 +8919,7 @@
          "chains": 0,
          "edges": 0,
          "owned": 0,
+         "projections": 0,
          "records": 0
         },
         "phase_thread_alive_after_close": 0,
@@ -8843,7 +8930,7 @@
         "tasks_run": 128
        },
        {
-        "catch_up_s": 1.665894,
+        "catch_up_s": 1.642011,
         "index_after_idle": {
          "busy": 0,
          "live": 0,
@@ -8854,6 +8941,7 @@
          "chains": 0,
          "edges": 0,
          "owned": 0,
+         "projections": 0,
          "records": 0
         },
         "phase_thread_alive_after_close": 0,
@@ -8872,9 +8960,9 @@
       "tasks": 128
      },
      "status": "passed",
-     "wall_s": 5.570675,
+     "wall_s": 5.267242,
      "warm": "cold",
-     "workload_digest": "sha256:965b5887baee728de72c267e4ae71a457c55b2cd8938ab9f35325643bdc472ae"
+     "workload_digest": "sha256:39a67b3569d1857c29d2a20e7eaf7d17e0d13358e52070158df4e5e919b8974d"
     },
     {
      "backend": "sqlite",
@@ -8969,5 +9057,5 @@
   "passed": 18,
   "pending-quiet": 16
  },
- "workload_digest": "sha256:2233dc8853ada6f9c9538da49e8713595e219f17c7abdc8eb2b4066bcd51a631"
+ "workload_digest": "sha256:5662804d4f6a952d5edbf541fa6c719b0d545b631097ff97fbcd9d7b78d0bc8f"
 }
