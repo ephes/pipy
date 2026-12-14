@@ -8,6 +8,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- DE45g2 revises the DE45g U18, U19 and fanout cells for the scheduler
+  repair: U18 and U19 count whole-table scans of scheduler transactions
+  (none allowed), the ended-task cell checks the scheduler mirror keeps no
+  record or edge of 256 ended tasks, and fanout records the mirror after
+  idle and the catch-up time; the DE45g samples of those cells stay,
+  marked `superseded`. All seven pass on studio, so findings DE45g-F1 and
+  F2 are closed. `tests/durable/test_scheduler_graph.py` counts Storage
+  reads of a run amid idle and ended work (Memory, SQLite), the mirror
+  after ended chains, the path load below an ended chain and the reopen.
 - DE45g adds the budget acceptance audit:
   `scripts/durable_budget_acceptance.py` freezes the DE45g workloads
   (digest), runs every count and ceiling cell in a fresh child and records
@@ -3284,6 +3293,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Changed
 
+- Durable scheduler transactions no longer page through the whole task and
+  conversation tables (DE45g2). The scheduler reads its record mirror, the
+  committed task graph of the Session line; ended task chains leave it, and
+  work below an ended chain, or an ended task a caller names, is read back
+  by key. A warm one-tool run makes 98 Storage reads instead of 206, a run
+  amid 1,000 idle conversations reads 7 rows instead of 8,159, and 256
+  ended tasks leave nothing in the mirror and end in 0.85 s instead of
+  20 s. `TaskScheduler.inspect()` reads ended tasks from Storage while the
+  Session is open; after close it returns the live chains and the 64 most
+  recently ended tasks.
 - New sessions are durable by default (DE44h). With `PIPY_DURABLE_DEFAULT`
   unset, `pipy`, `pipy -p`, `--mode json` and `--mode rpc` create a durable
   session: a private SQLite store `<timestamp>_<id>.sqlite` in the

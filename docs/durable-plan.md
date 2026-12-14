@@ -287,6 +287,11 @@ progress (F3 message cap, F4 SQLite generation CPU) fail, and the 16
 baseline-relative cells wait for a quiet atlas window. The supported load
 is 16 watchers and 16 MiB per conversation.
 [Budgets](durable-reference.md#budgets-and-acceptance-de45g)
+DE45g2 closed DE45g-F1 and F2: scheduler transactions read the scheduler's
+record mirror instead of scanning tables, ended chains leave it, and U18,
+U19 and fanout pass (98 reads per warm run, the same 7 rows amid 0 to
+1,000 idle conversations).
+[Scheduler repair](specs/2026-12-09-durable-de45-slices.md#de45g2-scheduler-repair-of-f1-and-f2)
 DE42 has started: `pipy durable tui` drives one store from the ordinary
 terminal UI, painting committed facts through the existing reducer and
 renderer. Killing it during a tool call and reopening shows one result on

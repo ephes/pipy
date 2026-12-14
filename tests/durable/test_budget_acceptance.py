@@ -30,10 +30,11 @@ SAMPLES = FIXTURES / "budget-acceptance-v1.samples.jsonl"
 CANDIDATES = FIXTURES / "budget-acceptance-v1.candidate.samples.jsonl"
 BASELINES = FIXTURES / "budget-baselines-v1.json"
 RECEIPT = FIXTURES / "budget-acceptance-v1.json"
-# The frozen DE45g workloads (cells, limits, the DE45a2 cell digests and the
-# pending items). A change needs a new spec decision and new samples.
+# The frozen DE45g workloads as DE45g2 revised them (cells, limits, the
+# DE45a2 cell digests and the pending items). A change needs a new spec
+# decision and new samples.
 WORKLOAD_DIGEST = (
-    "sha256:10e00af9c2dfbed62b04005d80b51dfd4f3c7ba108d106e0429b52e507d4b8b2"
+    "sha256:2233dc8853ada6f9c9538da49e8713595e219f17c7abdc8eb2b4066bcd51a631"
 )
 
 

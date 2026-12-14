@@ -3,20 +3,20 @@
   "phase": "completed-projection-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "tools": "03f5266415c585195892f3c50c0dca80cd4f28fd29a36e91392ceb8b51c50978"
+    "tools": "8c28c7ef36c51cbe99863d7c9568c2e4fd81dd51fe08b15b00e61894b0f55b93"
   },
   "closure": {
-    "CHANGELOG.md": "3d42cb941af265d7931e1a43540ccec48f6d6ecda8ce3c29fcd4b943b2e5133f",
+    "CHANGELOG.md": "c2954858097f2c2f756a085882506cc07a4e9391e549d20c468c4800a95d6347",
     "docs/architecture.md": "d2acd9f23e461357ec21d185ccf199703b348cdc14afc8174c3bedc642299cd1",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-canonical-codec.md": "7e016596798068ea59717bf64c4a90da4ec97272f6ec3888edb1f523ea163353",
     "docs/durable-completed-projection.md": "ccbe2abcd127b7eb42111ec9dd45ff248bc67fa76a359568c3ee45732339b82d",
     "docs/durable-generation.md": "015d2e473da0363c26f0ebcb8aef3ff56cead72639b78fb2360ddc4f47b5e50c",
-    "docs/durable-reference.md": "3b08d47f811366f1c4b50a3de16818f538ff8457ff55465058370c4a5204701e",
+    "docs/durable-reference.md": "e2af329e88719cbfa2f114b3c8f1a8c6feca59a212996eaf8035fa6b6375f2ce",
     "docs/durable-restart-parking.md": "7a18102f2f39b9c5f74c4a66f4d76f59b4e03441525672c01efe5dc051f3a511",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
-    "docs/durable-task-runtime.md": "51fa86fe7e74878e62e5d5c43c60907d58608d458ae07c6a6d458beaa2967629",
+    "docs/durable-task-runtime.md": "ba13803493e9bcc792294c4fb07b5a81221a428cb057a4d9fdacde309107f56e",
     "docs/durable-tools.md": "d4cde60e4aa1e1f592f3779c02266174b526d8b754b213a7c90e74e3071c9c73",
     "docs/harness-spec.md": "5e7754a5e86d8f98c2b281aea8fb16194f3ef15d6c07d6f1cb533961e3093bd6",
     "docs/providers.md": "ff75cb8e3bb6afef8e180a255f489bd56c6c0e3cd7aed21dd50781ed8a4a3512",

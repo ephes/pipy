@@ -380,6 +380,9 @@ records why.
    before admitting it" hold trivially and are tested as their outcomes.
    Bounding the mirror itself is open (P29 stays OPEN): it changes
    `inspect()` and the wake projection, which read it, beyond this slice.
+   Follow-up: DE45g2 bounded it (ended chains leave the mirror, new work
+   below one loads its path back first; see the
+   [DE45 work order](2026-12-09-durable-de45-slices.md#de45g2-scheduler-repair-of-f1-and-f2)).
 31. **Kept contexts settle by flips.** The index records, per publication,
    the conversations whose idleness flipped; a task (or conversation)
    publication drops expired kept ranges first, oldest idle first from an
