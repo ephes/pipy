@@ -8,6 +8,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- DE45g3 revises the DE45g progress cells (revision 3): the generation
+  path runs the preregistered 1,000 and 2,000 chunks and checks every
+  run's whole answer; the revision-2 samples stay, marked `superseded`.
+  DE45g-F3 is closed; F4 stays open for a per-partial document term shared
+  by Memory and SQLite (generation CPU ratio 2.81 on Memory and
+  2.75 on SQLite at 1,000/2,000 chunks, `retry-quiet` under
+  load). `tests/durable/test_generation.py` stores and reopens an answer
+  past the former cap (Memory, SQLite); `tests/durable/test_current_deltas.py`
+  counts one revision read per delta write and checks that a rolled-back
+  or refused write keeps no state.
 - DE45g2 revises the DE45g U18, U19 and fanout cells for the scheduler
   repair: U18 and U19 count whole-table scans of scheduler transactions
   (none allowed), the ended-task cell checks the scheduler mirror keeps no
@@ -3678,6 +3688,18 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- An answer longer than 262,144 characters completes with the whole text
+  (DE45g-F3). A durable generation used to end `faulted` with "Durable
+  generation is incompatible" and no answer, the ordinary loop refused the
+  provider result, and a stopped turn cut its streamed text; an assistant
+  message now has no length cap, as in Pi.
+- A durable SQLite store applies a document delta to the committed current
+  state it kept instead of replaying every delta since the document's base
+  (DE45g-F4): a partial no longer reads every partial before it (100 →
+  200 chunks: 2.0x CPU instead of 2.9x). Each partial still materializes
+  the whole partial document, which grows by one block per 4,096
+  characters, so at 1,000 → 2,000 chunks the CPU still grows 2.75x (F4
+  stays open for that term).
 - JSON lines (RPC and `--mode json`, ordinary and durable) write an
   unpaired surrogate as its `\uXXXX` escape, as `JSON.stringify` does: a
   prompt with one no longer ended the ordinary RPC session with

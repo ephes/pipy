@@ -34,7 +34,7 @@ RECEIPT = FIXTURES / "budget-acceptance-v1.json"
 # DE45a2 cell digests and the pending items). A change needs a new spec
 # decision and new samples.
 WORKLOAD_DIGEST = (
-    "sha256:84132199dcd014e3190633f1dca802306cceaca0678434ab6fd170a1fa1298a1"
+    "sha256:a05cbd9ada53e8f1dc69dd9a89b5b1879c94ad2c6536f0431c0716010f1425bb"
 )
 
 
@@ -320,10 +320,14 @@ def test_the_receipt_has_one_row_per_workload_and_every_cell() -> None:
 def test_each_named_finding_points_at_a_failed_cell_until_closed() -> None:
     receipt = json.loads(RECEIPT.read_text(encoding="utf-8"))
     for name, finding in receipt["findings"].items():
+        statuses = set(finding["statuses"].values())
         if "closed" in finding:  # a repair slice re-ran its cells (DE45g2)
-            assert set(finding["statuses"].values()) == {"passed"}, name
+            # Its cells pass, or fail only on time under load (DE45g3: F3's
+            # cells carry F4's open time ratio).
+            assert statuses <= {"passed", "retry-quiet"}, name
         else:
-            assert "failed" in finding["statuses"].values(), name
+            # An open finding is a failure, or a time failure under load.
+            assert statuses & {"failed", "retry-quiet"}, name
 
 
 def test_a_changed_sample_fails_the_check(tmp_path: Path) -> None:
@@ -459,7 +463,6 @@ def test_the_progress_workload_commits_one_partial_per_chunk(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, checkout_src: None
 ) -> None:
     monkeypatch.setattr(drv, "PROGRESS_CHUNKS", (60, 120))
-    monkeypatch.setattr(drv, "PROGRESS_GENERATION_CHUNKS", (4, 8))
     monkeypatch.setattr(drv, "PROGRESS_RUNS", 1)
     m = drv.progress_linearity("memory", tmp_path)
     limits = drv.CHECK_CELLS["progress-linearity/memory"]["limits"]
@@ -477,8 +480,7 @@ def test_the_progress_workload_commits_one_partial_per_chunk(
     # generation's byte ratio is linear at this size (the cell uses 1,000).
     ratio = checks["generation: encoded progress bytes ratio for 2x chunks (median)"]
     assert ratio["ok"], ratio
-    assert checks["generation of 60 chunks (preregistered) completes"]["ok"]
-    assert checks["generation of 120 chunks (preregistered) completes"]["ok"]
+    assert not any("preregistered" in name for name in checks)
 
 
 def test_the_tool_check_compares_the_whole_stored_result(
@@ -518,11 +520,11 @@ def test_the_tool_check_compares_the_whole_stored_result(
         rig.close()
 
 
-def test_a_generation_past_the_message_cap_faults_explicitly(
+def test_a_generation_past_the_former_message_cap_completes_whole(
     tmp_path: Path, checkout_src: None
 ) -> None:
-    """DE45g-F3: 300 KiB of streamed text passes the 262,144-character cap of
-    an assistant message; the generation faults, no answer is invented."""
+    """DE45g-F3, closed by DE45g3: 300 KiB of streamed text, past the former
+    262,144-character cap, completes as one whole answer."""
     before = {k: os.environ.get(k) for k in ("HOME", "PIPY_AUTH_DIR", "XDG_STATE_HOME")}
     rig = drv._ProgressRig("memory", tmp_path)
     try:
@@ -531,8 +533,8 @@ def test_a_generation_past_the_message_cap_faults_explicitly(
         rig.close()
     # The rig's environment lasts only as long as the rig.
     assert {k: os.environ.get(k) for k in before} == before
-    assert run["outcome"]["status"] == "faulted"
-    assert not run["final_ok"] and run["entry_kinds"] == ["pi.user"]
+    assert run["outcome"]["status"] == "completed"
+    assert run["final_ok"] and run["entry_kinds"] == ["pi.user", "pi.assistant"]
 
 
 def test_the_bench_chunk_is_one_kib_of_numbered_bench_lines() -> None:

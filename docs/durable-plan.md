@@ -292,6 +292,11 @@ record mirror instead of scanning tables, ended chains leave it, and U18,
 U19 and fanout pass (98 reads per warm run, the same 7 rows amid 0 to
 1,000 idle conversations).
 [Scheduler repair](specs/2026-12-09-durable-de45-slices.md#de45g2-scheduler-repair-of-f1-and-f2)
+DE45g3 closed DE45g-F3 (an answer of any length completes whole, as in Pi)
+and narrowed F4: SQLite no longer replays a document's deltas per partial;
+a shared per-partial document term keeps the 1,000/2,000-chunk generation
+ratio above 2.5 (open, later document-values slice).
+[Generation repair](specs/2026-12-09-durable-de45-slices.md#de45g3-generation-repair-of-f3-and-f4)
 DE42 has started: `pipy durable tui` drives one store from the ordinary
 terminal UI, painting committed facts through the existing reducer and
 renderer. Killing it during a tool call and reopening shows one result on

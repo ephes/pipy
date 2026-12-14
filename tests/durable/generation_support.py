@@ -19,8 +19,9 @@ SPEC = NativeModelSpec("openai", "gpt-test", "Test", "openai-completions")
 
 
 class Wire:
-    def __init__(self, calls=(), *, failure=False):
+    def __init__(self, calls=(), *, failure=False, content="done"):
         self.calls = []
+        self.content = content
         self.tool_calls = tuple(calls)
         self.failure = failure
         self.entered = threading.Event()
@@ -33,7 +34,7 @@ class Wire:
         assert self.release.wait(10)
         if self.failure:
             raise RuntimeError("private transport header must never persist")
-        message = {"content": "done"}
+        message = {"content": self.content}
         if self.tool_calls:
             message["tool_calls"] = [
                 {

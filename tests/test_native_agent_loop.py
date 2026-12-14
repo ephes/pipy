@@ -584,6 +584,21 @@ def test_no_tool_success_is_headless_typed_and_strictly_ordered() -> None:
     ]
 
 
+def test_an_answer_past_the_former_cap_completes_whole() -> None:
+    """DE45g-F3: an answer of more than 256 KiB completes as an answer (Pi
+    has no cap on an assistant message)."""
+    text = "y" * (2 * 256 * 1024 + 7)
+    loop, provider, _events, _usage = _make_loop(
+        [], [ProviderTurnOutcome(result=_provider_result(text))]
+    )
+
+    outcome = loop.run(_run_input())
+
+    assert outcome.result.outcome is AgentRunOutcome.SUCCEEDED
+    assert outcome.final_history[-1].content.value == text
+    assert provider.calls == 1
+
+
 def test_completed_run_takes_exactly_one_next_input_after_terminal_event() -> None:
     order: list[str] = []
     next_input = AgentQueuedInput(
@@ -1916,11 +1931,11 @@ def test_semantically_mutated_run_input_is_rejected_before_side_effects(
             "x" * (AgentUserMessage.CONTENT_MAX_LENGTH + 1),
         )
     elif invalid_semantics == "history_content":
-        history_message = AgentAssistantMessage(ProductContent("prior"))
+        history_message = AgentUserMessage(ProductContent("prior"))
         object.__setattr__(
             history_message.content,
             "value",
-            "x" * (AgentAssistantMessage.CONTENT_MAX_LENGTH + 1),
+            "x" * (AgentUserMessage.CONTENT_MAX_LENGTH + 1),
         )
         object.__setattr__(run_input, "history", (history_message,))
     else:
@@ -2082,7 +2097,6 @@ def test_invalid_provider_usage_semantics_stop_before_status_callback() -> None:
     [
         "pending",
         "running",
-        "oversized_final_text",
         "provider_mismatch",
         "model_mismatch",
     ],
@@ -2094,8 +2108,6 @@ def test_semantically_invalid_provider_result_stops_before_callbacks(
         result = _provider_result(status=HarnessStatus.PENDING)
     elif invalid_semantics == "running":
         result = _provider_result(status=HarnessStatus.RUNNING)
-    elif invalid_semantics == "oversized_final_text":
-        result = _provider_result("x" * (AgentAssistantMessage.CONTENT_MAX_LENGTH + 1))
     elif invalid_semantics == "provider_mismatch":
         result = replace(_provider_result(), provider_name="other-provider")
     else:

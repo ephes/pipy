@@ -100,11 +100,10 @@ DE28F_ITEMS = 1_024
 DE28F_PER_WATCHER = 64
 DE28F_HISTORY_MIB = (1, 16)
 DE28F_SUPPORTED_WATCHERS = base.PUBLICATION_WATCHERS
-# DE45a's preregistered progress/output workload.
+# DE45a's preregistered progress/output workload, on both paths since DE45g3
+# removed the assistant message's 262,144-character cap (DE45g-F3; before,
+# the generation path ran 100 and 200 chunks and probed 1,000 and 2,000).
 PROGRESS_CHUNKS = (1_000, 2_000)
-# An assistant message holds at most 262,144 characters (DE45g-F3), so the
-# generation path doubles 100 to 200 chunks and probes 1,000 once.
-PROGRESS_GENERATION_CHUNKS = (100, 200)
 PROGRESS_CHUNK_BYTES = 1_024
 PROGRESS_RUNS = 5
 PROGRESS_PATHS = ("generation", "tool")
@@ -215,8 +214,6 @@ def _check_cells() -> dict[str, dict[str, Any]]:
             {
                 "paths": list(PROGRESS_PATHS),
                 "chunks": list(PROGRESS_CHUNKS),
-                "generation_chunks": list(PROGRESS_GENERATION_CHUNKS),
-                "generation_probe_chunks": list(PROGRESS_CHUNKS),
                 "starting_state": "an empty store per run",
                 "chunk_bytes": PROGRESS_CHUNK_BYTES,
                 "content": "Pi tool-output bench line with a numbered prefix per chunk",
@@ -330,6 +327,9 @@ REVISED.update(
         **{f"fanout-counts/sqlite/{tasks}": 3 for tasks in FANOUT_TASKS},
     }
 )
+# DE45g3 (the generation repair of F3/F4): the generation path runs the
+# preregistered 1,000 and 2,000 chunks, without the probes.
+REVISED.update({"progress-linearity/memory": 3, "progress-linearity/sqlite": 3})
 CHECK_CELLS = _check_cells()
 
 
@@ -2246,17 +2246,16 @@ def progress_linearity(backend: str, root: Path) -> dict[str, Any]:
         finally:
             rig.close()
 
-    probes = [fresh("generation", chunks, False) for chunks in PROGRESS_CHUNKS]
     out: dict[str, Any] = {}
     for path in PROGRESS_PATHS:
-        sizes = PROGRESS_GENERATION_CHUNKS if path == "generation" else PROGRESS_CHUNKS
+        sizes = PROGRESS_CHUNKS
         fresh(path, sizes[0], False)
         runs: dict[str, list[dict[str, Any]]] = {str(c): [] for c in sizes}
         for _ in range(PROGRESS_RUNS):
             for chunks in sizes:
                 runs[str(chunks)].append(fresh(path, chunks, True))
         out[path] = runs
-    return {"paths": out, "generation_probes": probes}
+    return {"paths": out}
 
 
 def evaluate_progress(
@@ -2270,7 +2269,8 @@ def evaluate_progress(
             "==",
             1,
         )
-        for probe in m["generation_probes"]
+        # Revision 2 samples probed the preregistered sizes once (DE45g-F3).
+        for probe in m.get("generation_probes", ())
     ]
     for path, runs in m["paths"].items():
         small_key, large_key = sorted(runs, key=int)
@@ -2963,16 +2963,32 @@ FINDINGS: dict[str, dict[str, Any]] = {
             "but its reason is hidden and the streamed text is not kept; the "
             "linearity checks use 100 and 200 chunks."
         ),
+        "closed": (
+            "DE45g3: an assistant message has no length cap, as in Pi; the "
+            "1,000- and 2,000-chunk generations (revision 3) complete with the "
+            "whole answer on Memory and SQLite, and a reopened SQLite store "
+            "reads it back."
+        ),
     },
     "DE45g-F4": {
-        "cells": ["progress-linearity/sqlite"],
-        "title": "SQLite generation partials cost superlinear CPU",
+        "cells": ["progress-linearity/memory", "progress-linearity/sqlite"],
+        "title": "Generation partials cost superlinear CPU",
         "detail": (
-            "On SQLite the producer CPU of a 200-chunk generation is about 2.9 "
-            "times that of 100 chunks (Memory: 1.9), steady over five runs "
-            "from an empty store each, while its stored bytes stay linear. "
-            "The ratio is a time check measured under load, so a quiet run "
-            "must confirm it before a repair slice takes it."
+            "DE45g: on SQLite the producer CPU of a 200-chunk generation is "
+            "about 2.9 times that of 100 chunks (Memory: 1.9), steady over "
+            "five runs from an empty store each, while its stored bytes stay "
+            "linear. DE45g3 found and removed the SQLite term: each partial "
+            "replayed every delta since the document's base (one revision "
+            "read per earlier partial); the store now applies a delta to the "
+            "committed current state it wrote last (one revision read per "
+            "write). At the preregistered 1,000 and 2,000 chunks a shared "
+            "term remains on both backends: each partial materializes the "
+            "whole partial document again (thaw, validate, apply, freeze), "
+            "whose node count grows by one block per 4,096 characters, so "
+            "the generation's CPU ratio stays above 2.5 while its bytes and "
+            "its largest commit stay linear. Making it constant needs "
+            "document values that share unchanged structure (a later "
+            "document-values slice)."
         ),
     },
 }

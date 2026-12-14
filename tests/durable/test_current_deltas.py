@@ -296,6 +296,9 @@ def test_current_replay_does_not_decode_irrelevant_retained_history(
     for n in range(30):
         commit(store, change_document(2, {"n": n}))
     commit(store, delta(2, [["s", ["tail"], 1]]))
+    # A fresh instance: the one that wrote keeps the current state (DE45g3).
+    store.close()
+    store = open_sqlite_storage(path, mode="open")
     decoded = []
     original = sqlite._decode
 
@@ -307,6 +310,154 @@ def test_current_replay_does_not_decode_irrelevant_retained_history(
     assert store.document(2).to_tree()["value"] == {"n": 29, "tail": 1}
     # One document, two versions and two payloads; older bases are never decoded.
     assert len(decoded) == 5
+    store.close()
+    _integrity(path)
+
+
+def _revision_reads(monkeypatch):
+    reads = []
+    original = sqlite._revision_values
+
+    def counted(row, label):
+        reads.append(row)
+        return original(row, label)
+
+    monkeypatch.setattr(sqlite, "_revision_values", counted)
+    return reads
+
+
+def test_a_current_delta_write_reads_a_constant_number_of_revisions(
+    tmp_path, monkeypatch
+):
+    """DE45g-F4: a delta applies to the state this instance wrote last, so its
+    cost does not grow with the deltas since the base (a generation partial
+    is one delta per chunk); a fresh instance replays the tail once."""
+    store, path = _store(tmp_path)
+    commit(store, create_document(2, value={"text": ""}))
+    reads = _revision_reads(monkeypatch)
+    per_write = []
+    for n in range(60):
+        reads.clear()
+        commit(store, delta(2, [["a", ["text"], f"chunk {n};"]]))
+        per_write.append(len(reads))
+    assert set(per_write) == {1}, per_write
+    expected = "".join(f"chunk {n};" for n in range(60))
+    reads.clear()
+    assert store.document(2).to_tree()["value"] == {"text": expected}
+    assert len(reads) == 1
+    store.close()
+    store = open_sqlite_storage(path, mode="open")
+    try:
+        reads.clear()
+        commit(store, delta(2, [["a", ["text"], "more"]]))
+        assert len(reads) == 61  # the base and 60 deltas, once
+        reads.clear()
+        commit(store, delta(2, [["a", ["text"], "!"]]))
+        assert len(reads) == 1
+        current = store.document(2).to_tree()
+        assert current["value"] == {"text": expected + "more!"}
+        assert current["deltasSinceBase"] == 62
+    finally:
+        store.close()
+    _integrity(path)
+
+
+def test_a_rolled_back_or_refused_write_leaves_no_kept_state(tmp_path, monkeypatch):
+    """The kept current state is the committed one: a write that rolls back
+    or a refused batch changes nothing a later write applies to."""
+    store, path = _store(tmp_path)
+    commit(store, create_document(2, value={"n": 0}))
+    commit(store, delta(2, [["s", ["n"], 1]]))
+
+    def fail(connection):
+        raise RuntimeError("fixture rollback")
+
+    monkeypatch.setattr(sqlite, "_before_commit", fail)
+    with pytest.raises(RuntimeError, match="fixture rollback"):
+        commit(store, delta(2, [["s", ["n"], 99]]))
+    monkeypatch.undo()
+    with pytest.raises(DeltaPathError):
+        commit(store, delta(2, [["s", ["n"], 98], ["s", ["missing", "x"], 1]]))
+    commit(store, delta(2, [["s", ["n"], 2]]))
+    current = store.document(2).to_tree()
+    assert current["value"] == {"n": 2} and current["deltasSinceBase"] == 2
+    store.close()
+    store = open_sqlite_storage(path, mode="open")
+    try:
+        assert store.document(2).to_tree() == current
+    finally:
+        store.close()
+    _integrity(path)
+
+
+def test_a_call_keeps_the_states_it_wrote_last(tmp_path, monkeypatch):
+    """One call writes 17 documents, then the first again in its last batch:
+    that document is the one written last, so its state is kept (review)."""
+    from pipy_harness.native.durable.storage import StorageWrite
+
+    store, path = _store(tmp_path)
+    first = tuple(
+        StorageWrite(create_document(id, key=f"k{id}", value={"n": 0}))
+        for id in range(2, 19)
+    )
+    again = (StorageWrite(delta(2, [["s", ["n"], 1]])),)
+    result = store.commit((first, again), lambda _index, _seq: None)
+    assert result.stored == 2 and result.refused is None
+    reads = _revision_reads(monkeypatch)
+    assert store.document(2).to_tree()["value"] == {"n": 1}
+    assert len(reads) == 1  # the kept state: only the newest row is read
+    reads.clear()
+    assert store.document(3).to_tree()["value"] == {"n": 0}
+    assert len(reads) == 1  # the oldest of the call: replayed from its base
+    store.close()
+    _integrity(path)
+
+
+def test_a_foreign_commit_right_after_commit_drops_the_kept_state(tmp_path):
+    """A commit of another connection in the gap after this instance's COMMIT
+    (it holds no lock there) changes an older revision: the kept state must
+    not be tagged as current with that commit's data version (review)."""
+    from test_sqlite_storage import _FOREIGN_WRITER
+
+    store, path = _store(tmp_path)
+    commit(store, create_document(2, value={"n": 0}))
+    connection = store._database.connection()
+    with Child(_FOREIGN_WRITER, path, home=tmp_path) as writer:
+        writer.expect("ready")
+        state = {"committed": False, "written": False}
+
+        def after_commit(sql):
+            if sql.strip().upper() == "COMMIT":
+                state["committed"] = True
+            elif state["committed"] and not state["written"]:
+                state["written"] = True
+                base = sqlite._encode({"n": 7})
+                writer.send(
+                    json.dumps(
+                        [
+                            [
+                                "UPDATE document_revisions SET content = ?"
+                                " WHERE document_id = 2 AND kind = 'base'",
+                                [{"hex": base.hex()}],
+                            ]
+                        ]
+                    )
+                )
+                writer.expect("written")
+
+        # The foreign commit lands before the first statement after COMMIT,
+        # whichever it is (inside the call or the next read's).
+        connection.set_trace_callback(after_commit)
+        try:
+            commit(store, delta(2, [["s", ["m"], 1]]))
+            value = store.document(2).to_tree()["value"]
+        finally:
+            connection.set_trace_callback(None)
+        assert state["written"]
+        assert value == {"n": 7, "m": 1}
+        writer.send("done")
+        writer.expect("closed")
+        assert writer.wait() == 0
     store.close()
     _integrity(path)
 

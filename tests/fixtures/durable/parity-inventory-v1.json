@@ -236,7 +236,7 @@
   {"id": "P40", "slice": "DE45d", "evidence": ["test_reporting_comparison"]},
   {"id": "P41", "slice": "DE45e", "evidence": ["test_adoption_rehearsal", "test_cross_mode_process", "test_default_entry_point_audit"]},
   {"id": "P42", "slice": "DE45e", "evidence": ["test_durable_viewer_modes", "test_legacy_activation", "test_legacy_reverse_export"]},
-  {"id": "P43", "slice": "DE45g", "evidence": ["test_budget_acceptance", "test_group_commit_probe", "test_pi_comparison_coverage"]}
+  {"id": "P43", "slice": "DE45g", "evidence": ["test_budget_acceptance", "test_current_deltas", "test_generation", "test_group_commit_probe", "test_pi_comparison_coverage"]}
  ],
  "bridge": [
   {"id": "U01", "class": "R: R15-2", "disposition": "included", "p": ["P07", "P21"]},
