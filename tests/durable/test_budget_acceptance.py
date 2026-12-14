@@ -30,11 +30,11 @@ SAMPLES = FIXTURES / "budget-acceptance-v1.samples.jsonl"
 CANDIDATES = FIXTURES / "budget-acceptance-v1.candidate.samples.jsonl"
 BASELINES = FIXTURES / "budget-baselines-v1.json"
 RECEIPT = FIXTURES / "budget-acceptance-v1.json"
-# The frozen DE45g workloads as DE45g2 revised them (cells, limits, the
+# The frozen DE45g workloads as DE45g4 extended them (cells, limits, the
 # DE45a2 cell digests and the pending items). A change needs a new spec
 # decision and new samples.
 WORKLOAD_DIGEST = (
-    "sha256:a05cbd9ada53e8f1dc69dd9a89b5b1879c94ad2c6536f0431c0716010f1425bb"
+    "sha256:8ea15ceeb96abe4b6f2ebc5b8e3836680e32dc63af0fbcf629fc17508bbda30c"
 )
 
 
@@ -321,7 +321,11 @@ def test_each_named_finding_points_at_a_failed_cell_until_closed() -> None:
     receipt = json.loads(RECEIPT.read_text(encoding="utf-8"))
     for name, finding in receipt["findings"].items():
         statuses = set(finding["statuses"].values())
-        if "closed" in finding:  # a repair slice re-ran its cells (DE45g2)
+        if finding.get("accepted"):
+            # An accepted limit (DE45g4: F4) closes with a documented
+            # envelope; its cells keep their preregistered checks.
+            assert "closed" in finding and None not in statuses, name
+        elif "closed" in finding:  # a repair slice re-ran its cells (DE45g2)
             # Its cells pass, or fail only on time under load (DE45g3: F3's
             # cells carry F4's open time ratio).
             assert statuses <= {"passed", "retry-quiet"}, name
@@ -456,6 +460,62 @@ def test_the_output_windows_stay_within_their_caps(
     failed = [c["name"] for c in drv.evaluate_output(grows, limits) if not c["ok"]]
     assert failed == [
         "64-byte lines executor: traced memory does not grow with the stream"
+    ]
+
+
+@pytest.mark.parametrize("backend", ["memory", "sqlite"])
+def test_the_spill_workload_keeps_windows_and_releases_spills(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, checkout_src: None, backend: str
+) -> None:
+    """DE45g4 (gap DE45g-G1): shell spill files and nested images. Each
+    shell call keeps its retained window within the caps after every chunk,
+    spills exactly when past a threshold, into one file with the complete
+    output, closed when the call returns; nested results keep their two
+    images and a bounded text; a close, also while a call spills, leaves
+    nothing open."""
+    monkeypatch.setattr(
+        drv, "SPILL_CALLS", ((64, 800), (64, 801), (16, 2_000), (16, 2_001))
+    )
+    m = drv.output_spill(backend, tmp_path)
+    limits = drv.CHECK_CELLS[f"output-spill/{backend}"]["limits"]
+    checks = drv.evaluate_spill(m, limits)
+    assert [c["name"] for c in checks if not c["ok"]] == []
+    # Exactly at a threshold the output is kept whole; one line more spills.
+    assert [call["spilled"] for call in m["shell"]] == [False, True, False, True]
+    assert all(call["stored_exact"] for call in m["shell"])
+    assert m["spill_files_opened"] == 2
+    assert {n["images"] for n in m["nested"]} == {2}
+    # The cut nested results reach the byte and the line window.
+    cut = {(n["width"], n["lines"]): n["content"] for n in m["nested"]}
+    assert cut[(64, 960)]["bytes"] == 50 * 1024
+    assert cut[(16, 4_000)]["lines"] == 2_000
+    assert m["closed_while_spilling"]["before_close"]["command_groups"] == 1
+    # The checks see a window past its cap, a spill left open, a lost image,
+    # a spill file of the right size but other bytes, an error result, a
+    # stored or nested text other than the window (two newlines, say) and a
+    # command group alive after the close.
+    bad = copy.deepcopy(m)
+    bad["shell"][1]["max_window_bytes"] = 50 * 1024 + 1
+    bad["shell"][3]["spill_matches"] = False
+    bad["shell"][0]["is_error"] = True
+    bad["shell"][2]["stored_exact"] = False
+    # A result the window cut although it was below both thresholds.
+    bad["shell"][0]["stored"]["bytes"] -= 65
+    bad["nested"][0]["content_exact"] = False
+    bad["nested"][1]["images"] = 1
+    bad["after_close"]["open_spill_files"] = 1
+    bad["closed_while_spilling"]["after_close"]["groups_alive"] = 1
+    failed = [c["name"] for c in drv.evaluate_spill(bad, limits) if not c["ok"]]
+    assert failed == [
+        "after close: open spill files",
+        "closed while spilling, after close: groups alive",
+        "bash 64-byte lines x 800: succeeded",
+        "bash 64-byte lines x 800: stored result whole below the thresholds",
+        "bash 64-byte lines x 801: retained window bytes after every chunk",
+        "bash 16-byte lines x 2000: stored result is the window over the whole output",
+        "bash 16-byte lines x 2001: spill file holds the complete output",
+        "nested picture 64-byte lines x 100: text is the bound over the whole result",
+        "nested picture 64-byte lines x 960: images kept",
     ]
 
 

@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import collections
+import contextlib
 import hashlib
 import json
 import os
@@ -112,6 +113,34 @@ OUTPUT_STREAMS_MIB = (1, 2)
 OUTPUT_CHUNK = 4_096
 # 64-byte lines meet the byte cap first, 16-byte lines the 2,000-line cap.
 OUTPUT_LINE_BYTES = (64, 16)
+# DE45g4 (gap DE45g-G1): shell spill files and nested images. One 1x1 PNG, the image block every nested result carries twice.
+SPILL_IMAGE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+# The shell calls: (line bytes, lines). 100 lines of 64 bytes stay below
+# both spill thresholds; the others cross the byte threshold (64-byte lines)
+# or the 2,000-line threshold first (16-byte lines) at 1 and 2 MiB.
+SPILL_CALLS = (
+    (64, 100),
+    # Exactly at each threshold (kept, no spill) and one line past it.
+    (64, 800),
+    (64, 801),
+    (16, 2_000),
+    (16, 2_001),
+    *((width, (mib << 20) // width) for width in OUTPUT_LINE_BYTES for mib in (1, 2)),
+)
+# A spilling command that then waits until it is signalled, or ends on its
+# own after 300 s (longer than the close and the probe after it, so it
+# never ends by itself inside the measured window): the Session closes
+# while it runs.
+SPILL_INTERRUPTED = (
+    f"yes {'x' * 63} | head -n 16384; "
+    "i=0; while [ $i -lt 300 ]; do sleep 1; i=$((i + 1)); done"
+)
+# The nested image calls: (line bytes, lines) of text around two images. A
+# tool's own result text holds at most 65,536 characters
+# (``ToolExecutionResult``), so the cut cases stay below it: 60 KiB of
+# 64-byte lines pass the 51,200-byte window first, 4,000 16-byte lines the
+# 2,000-line window; 100 lines are kept whole.
+NESTED_IMAGE_CALLS = ((64, 100), (64, 960), (16, 4_000))
 FANOUT_TASKS = (32, 128)
 FANOUT_REOPENS = 3
 WAIT_S = 120.0
@@ -261,6 +290,27 @@ def _check_cells() -> dict[str, dict[str, Any]]:
         "warm",
         {"index_after_end": 0, "mirror_after_end": 0, "recent_ended_max": 64},
     )
+    for backend in ("memory", "sqlite"):
+        cells[f"output-spill/{backend}"] = _cell(
+            "progress-output",
+            "count",
+            backend,
+            {
+                "shell_calls": [list(call) for call in SPILL_CALLS],
+                "nested_image_calls": [list(call) for call in NESTED_IMAGE_CALLS],
+                "images_per_result": 2,
+            },
+            {"turns": 1, "then": "close"},
+            "warm",
+            {
+                "window_bytes": 50 * 1024,
+                "window_lines": 2_000,
+                "spill_after_bytes": 50 * 1024,
+                "spill_after_lines": 2_000,
+                "images_per_result": 2,
+                "after_close": 0,
+            },
+        )
     cells["output-caps/none"] = _cell(
         "progress-output",
         "count",
@@ -330,6 +380,11 @@ REVISED.update(
 # DE45g3 (the generation repair of F3/F4): the generation path runs the
 # preregistered 1,000 and 2,000 chunks, without the probes.
 REVISED.update({"progress-linearity/memory": 3, "progress-linearity/sqlite": 3})
+# DE45g4: the output-spill cells took calls at and one line past each spill
+# threshold (revision 2, its review's first round) and exact window and
+# process-group checks (revision 3, its second round) and a shell-portable
+# wait in the interrupted command (revision 4, its third round).
+REVISED.update({"output-spill/memory": 4, "output-spill/sqlite": 4})
 CHECK_CELLS = _check_cells()
 
 
@@ -2459,6 +2514,712 @@ def evaluate_output(m: dict[str, Any], limits: dict[str, Any]) -> list[dict[str,
     return checks
 
 
+# -- shell spill files and nested images (DE45g4, gap DE45g-G1) ------------------------
+
+
+def _spill_command(width: int, lines: int) -> str:
+    return f"yes {'x' * (width - 1)} | head -n {lines}"
+
+
+def _spill_output(width: int, lines: int) -> str:
+    """What ``_spill_command(width, lines)`` prints."""
+    return ("x" * (width - 1) + "\n") * lines
+
+
+def _nested_text(width: int, lines: int) -> str:
+    """The text of a nested picture result: two halves around the images."""
+    half = _spill_output(width, lines // 2)
+    return half + "\n" + half
+
+
+def _retained_text(text: str) -> str:
+    """A result's text without the Harness's notices after it."""
+    cut = text.rfind("<harness>\n")
+    return text if cut < 0 else text[:cut].removesuffix("\n")
+
+
+def _measure(text: str) -> dict[str, int]:
+    """Bytes and lines as the windows count them: a last line without a
+    newline counts, an empty one after the last newline does not."""
+    ends = text == "" or text.endswith("\n")
+    return {"bytes": len(text.encode()), "lines": text.count("\n") + (0 if ends else 1)}
+
+
+class _SpillAudit:
+    """Counts what ``local_shell``'s spill holds: the in-memory prefix after
+    every chunk, each spill file opened and closed, and the spills alive."""
+
+    def __init__(self) -> None:
+        import weakref
+
+        from pipy_harness.native.durable.env import local_shell
+
+        self.shell = local_shell
+        self.max_prefix = 0
+        self.opened = 0
+        self.closed = 0
+        self.paths: list[str] = []
+        self.alive: Any = weakref.WeakSet()
+        self._restore = [
+            (local_shell._Spill, "feed", local_shell._Spill.feed),
+            (local_shell._SpillFile, "__init__", local_shell._SpillFile.__init__),
+            (local_shell._SpillFile, "close", local_shell._SpillFile.close),
+        ]
+        feed, opened, closed = (item[2] for item in self._restore)
+        audit = self
+
+        def counted_feed(spill: Any, chunk: bytes) -> None:
+            audit.alive.add(spill)
+            feed(spill, chunk)
+            held = sum(len(part) for part in spill._prefix)
+            audit.max_prefix = max(audit.max_prefix, held)
+
+        def counted_open(file: Any, path: str) -> None:
+            opened(file, path)
+            audit.opened += 1
+            audit.paths.append(path)
+
+        def counted_close(file: Any) -> None:
+            closed(file)
+            audit.closed += 1
+
+        local_shell._Spill.feed = counted_feed  # type: ignore[method-assign]
+        local_shell._SpillFile.__init__ = counted_open  # type: ignore[method-assign]
+        local_shell._SpillFile.close = counted_close  # type: ignore[method-assign]
+
+    def restore(self) -> None:
+        for owner, name, value in self._restore:
+            setattr(owner, name, value)
+
+
+class _SpillRig:
+    """The durable ``bash`` tool on a local environment and a tool whose
+    nested calls return text around images, run by one model turn over one
+    store."""
+
+    def __init__(self, backend: str, root: Path) -> None:  # noqa: C901
+        from pipy_harness.native.agent.content import ImageContent, TextContent
+        from pipy_harness.native.catalog import NativeModelSpec
+        from pipy_harness.native.durable import generation as generation_module
+        from pipy_harness.native.durable.coding_tools.bash import create_bash_tool
+        from pipy_harness.native.durable.conversations import Conversations
+        from pipy_harness.native.durable.env.local import LocalExecutionEnv
+        from pipy_harness.native.durable.generation import define_generation
+        from pipy_harness.native.durable.generation_agent import AgentSource
+        from pipy_harness.native.durable.registry import Extension, Registry
+        from pipy_harness.native.durable.scheduler import TaskScheduler
+        from pipy_harness.native.durable.session_core import Session
+        from pipy_harness.native.durable.tool_execution import (
+            ToolRegistration,
+            define_tool_task,
+        )
+        from pipy_harness.native.durable.tool_output_values import bound_text as bound
+        from pipy_harness.native.durable.tool_resolution import executable_tool
+        from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
+
+        self._environ = {}
+        for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME"):
+            self._environ[name] = os.environ.get(name)
+            os.environ[name] = str(root / name.lower())
+        root.mkdir(parents=True, exist_ok=True)
+        self.root = root = root.resolve()
+        (root / "work").mkdir()
+        self.audit = _SpillAudit()
+        self.calls: dict[str, dict[str, Any]] = {}
+        self.nested: list[dict[str, Any]] = []
+        self.envs: list[Any] = []
+        self.store = _storage(backend, root)
+        rig = self
+        self.session = Session(self.store)
+
+        def environment(_target: Any) -> Any:
+            env = LocalExecutionEnv(cwd=str(root / "work"))
+            rig.envs.append(env)
+            return env
+
+        Conversations(self.session, env=environment)
+        bash = create_bash_tool()
+
+        class Bash:
+            """``bash``, measuring the call's retained output after every
+            chunk and the spill files open when it returns."""
+
+            definition = bash.definition
+
+            def prepare_arguments(self, raw: Any) -> Any:
+                return raw
+
+            def invoke(self, request: Any, context: Any) -> Any:
+                command = str(request.arguments["command"])
+                seen = rig.calls.setdefault(command, {"max_bytes": 0, "max_lines": 0})
+
+                class Measured:
+                    def output(self, text: str, skipped: Any = None) -> None:
+                        context.output(text, skipped)
+                        held = _measure(context.retained_output().text)
+                        seen["max_bytes"] = max(seen["max_bytes"], held["bytes"])
+                        seen["max_lines"] = max(seen["max_lines"], held["lines"])
+
+                    def __getattr__(self, name: str) -> Any:
+                        return getattr(context, name)
+
+                result = bash.invoke(request, Measured())
+                seen["open_spill_files"] = rig.audit.opened - rig.audit.closed
+                structured = result.structured_content
+                seen["spill_path"] = structured.get("fullOutputPath")
+                return result
+
+        class Picture:
+            definition = ToolDefinition(
+                "picture",
+                "text around two images",
+                {
+                    "type": "object",
+                    "properties": {
+                        "width": {"type": "integer"},
+                        "lines": {"type": "integer"},
+                    },
+                },
+            )
+
+            def prepare_arguments(self, raw: Any) -> Any:
+                return raw
+
+            def invoke(self, request: Any, context: Any) -> Any:
+                width, lines = request.arguments["width"], request.arguments["lines"]
+                half = _spill_output(width, lines // 2)
+                blocks = (
+                    TextContent(half),
+                    ImageContent(SPILL_IMAGE, "image/png"),
+                    TextContent(half),
+                    ImageContent(SPILL_IMAGE, "image/png"),
+                )
+                return ToolExecutionResult(
+                    request.tool_request_id,
+                    half + "\n" + half,
+                    provider_correlation_id=request.provider_correlation_id,
+                    blocks=blocks,
+                )
+
+        class Images:
+            definition = ToolDefinition(
+                "images", "calls picture", {"type": "object", "properties": {}}
+            )
+
+            def prepare_arguments(self, raw: Any) -> Any:
+                return raw
+
+            def invoke(self, request: Any, context: Any) -> Any:
+                for width, lines in NESTED_IMAGE_CALLS:
+                    got = context.nested_tools.execute(
+                        "picture", {"width": width, "lines": lines}
+                    )
+                    texts = [
+                        block.text
+                        for block in got.blocks
+                        if isinstance(block, TextContent)
+                        and not block.text.startswith("<harness>")
+                    ]
+                    rig.nested.append(
+                        {
+                            "width": width,
+                            "lines": lines,
+                            "is_error": got.is_error,
+                            "content": _measure(_retained_text(got.content)),
+                            # The native bound over the result's whole text
+                            # (no limits of its own), for the caller and its
+                            # script alike.
+                            "content_exact": _retained_text(got.content)
+                            == bound(_nested_text(width, lines), None).content,
+                            "script_text_exact": got.script_text
+                            == bound(_nested_text(width, lines), None).content,
+                            "script_text": _measure(got.script_text or ""),
+                            "text_blocks": _measure("\n".join(texts)),
+                            "images": sum(
+                                isinstance(block, ImageContent) for block in got.blocks
+                            ),
+                        }
+                    )
+                return ToolExecutionResult(
+                    request.tool_request_id,
+                    "called",
+                    provider_correlation_id=request.provider_correlation_id,
+                )
+
+        tools = (
+            executable_tool(ToolRegistration(Bash(), "fixture.bash", "1", "unsafe")),
+            executable_tool(ToolRegistration(Images(), "fixture.images", "1", "safe")),
+            executable_tool(
+                ToolRegistration(Picture(), "fixture.picture", "1", "safe"),
+                callers=("tools",),
+            ),
+        )
+        self.declared = tuple(
+            ToolDefinition(
+                t.definition.name,
+                t.definition.description,
+                t.definition.input_schema,
+                schema_mode=t.definition.schema_mode,
+            )
+            for t in (Bash, Images, Picture)
+        )
+        registry = Registry()
+        registry.install(Extension("coding", tools=tools))
+        source = AgentSource(registry)
+        self.tool = define_tool_task({}, workspace_root=root)
+        self.generation = define_generation(
+            NativeModelSpec("openai", "gpt-test", "Test", "openai-completions"),
+            auth_path=root / "auth.json",
+            env={},
+            runtime_api_key="fixture-key",
+            agent=True,
+        )
+        self.generation_module = generation_module
+        self._reconstruct = generation_module.reconstruct_provider
+        self.provider: Any = None
+        generation_module.reconstruct_provider = lambda *a, **kw: rig.provider  # type: ignore[assignment]
+        self.scheduler = TaskScheduler(
+            self.session, [self.generation, self.tool], agent=source
+        )
+        self.scheduler.open()
+        self.scheduler.resume()
+
+    def close(self) -> dict[str, int]:
+        """Close the Session; what is still held after the close."""
+        import gc
+
+        try:
+            self.session.close(timeout=WAIT_S)
+            gc.collect()
+            return {
+                "open_spill_files": self.audit.opened - self.audit.closed,
+                "live_spills": len(self.audit.alive),
+                "live_command_groups": sum(len(env._groups._live) for env in self.envs),
+                "held_documents": len(self.session._holds),
+            }
+        finally:
+            self.audit.restore()
+            # Spill files stay after a call, as in Pi; the sample removes its
+            # own from the system temporary directory.
+            for path in self.audit.paths:
+                with contextlib.suppress(OSError):
+                    os.unlink(path)
+                    os.rmdir(os.path.dirname(path))
+            self.generation_module.reconstruct_provider = self._reconstruct
+            for key, previous in self._environ.items():
+                if previous is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = previous
+            _close_store(self.store)
+
+
+def _spill_provider(commands: list[str], images: bool) -> Any:
+    from datetime import UTC, datetime
+
+    from pipy_harness.models import HarnessStatus
+    from pipy_harness.native.models import ProviderResult, ProviderToolCall
+
+    class Provider:
+        supports_tool_calls = True
+        name, model_id = "openai", "gpt-test"
+
+        def complete(self, request: Any, **kwargs: Any) -> Any:
+            now = datetime.now(UTC)
+            if request.provider_turn_index > 0:
+                return ProviderResult(
+                    HarnessStatus.SUCCEEDED, self.name, self.model_id, now, now, "done"
+                )
+            calls = [
+                ProviderToolCall(
+                    f"call-{index}", "bash", json.dumps({"command": command})
+                )
+                for index, command in enumerate(commands)
+            ]
+            if images:
+                calls.append(ProviderToolCall("call-images", "images", "{}"))
+            return ProviderResult(
+                HarnessStatus.SUCCEEDED,
+                self.name,
+                self.model_id,
+                now,
+                now,
+                None,
+                tool_calls=tuple(calls),
+            )
+
+    return Provider()
+
+
+def _spill_admit(rig: _SpillRig) -> tuple[int, int]:
+    """Admit one model turn on a new conversation: (conversation, task)."""
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import AgentUserMessage
+    from pipy_harness.native.agent.request import snapshot_provider_request
+    from pipy_harness.native.durable.canonical_codec import encode_canonical
+    from pipy_harness.native.durable.generation import message_entry
+    from pipy_harness.native.models import ProviderRequest
+
+    snapshot = encode_canonical(
+        snapshot_provider_request(
+            ProviderRequest(
+                "system",
+                "go",
+                "openai",
+                "gpt-test",
+                rig.root,
+                available_tools=rig.declared,
+            )
+        )
+    )
+
+    def change(tx: Any) -> tuple[int, int]:
+        cid = int(tx.create_conversation({"kind": "ownerless"}).id)
+        tx.append_entry(cid, message_entry(AgentUserMessage(ProductContent("go"))))
+        task = tx.create_task(
+            rig.generation,
+            snapshot,
+            ownership={"kind": "conversation"},
+            conversation_id=cid,
+        )
+        return cid, int(task)
+
+    cid, tid = rig.session.commit(change)
+    return int(cid), int(tid)
+
+
+def _closed_while_spilling(backend: str, root: Path) -> dict[str, Any]:
+    """A Session close while a ``bash`` call that already spilled still runs:
+    the close kills its command and releases its spill."""
+    rig = _SpillRig(backend, root)
+    groups: list[int] = []
+    try:
+        rig.provider = _spill_provider([SPILL_INTERRUPTED], images=False)
+        _spill_admit(rig)
+        deadline = time.monotonic() + WAIT_S
+        while rig.audit.opened < 1 and time.monotonic() < deadline:
+            time.sleep(0.02)
+        groups = [pgid for env in rig.envs for pgid in env._groups._live]
+        running = {
+            "spill_files_opened": rig.audit.opened,
+            "open_spill_files": rig.audit.opened - rig.audit.closed,
+            "command_groups": len(groups),
+        }
+    finally:
+        closed = rig.close()
+    # Killed members may wait for their reaper for a moment; the probe only
+    # asks (signal 0) and never signals a group after the close.
+    deadline = time.monotonic() + GROUP_GONE_S
+    alive = groups
+    while alive and time.monotonic() < deadline:
+        alive = [pgid for pgid in alive if _group_alive(pgid)]
+        if alive:
+            time.sleep(0.05)
+    return {
+        "before_close": running,
+        "after_close": {**closed, "groups_alive": len(alive)},
+    }
+
+
+# How long a closed command's process group may take to disappear.
+GROUP_GONE_S = 10.0
+
+
+def _group_alive(pgid: int) -> bool:
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def output_spill(backend: str, root: Path) -> dict[str, Any]:
+    """One model turn calls ``bash`` once per ``SPILL_CALLS`` entry and a tool
+    whose nested calls return text around two images; then the Session
+    closes. Per shell call: the retained window after every chunk, the
+    stored result, the spill file and its size, the spill's in-memory
+    prefix, and the spill files open when the call returned; per nested
+    call: what the caller and its script read and the images kept."""
+    from pipy_harness.native.durable.canonical_codec import decode_canonical
+    from pipy_harness.native.durable.storage import EntryQuery
+    from pipy_harness.native.tools.truncate import OutputTail
+
+    rig = _SpillRig(backend, root / "finished")
+    closed: dict[str, int] | None = None
+    try:
+        rig.provider = _spill_provider(
+            [_spill_command(width, lines) for width, lines in SPILL_CALLS],
+            images=True,
+        )
+        cid, tid = _spill_admit(rig)
+        asyncio.run(rig.scheduler.await_task(tid))
+        rig.session.read_on_line(lambda: None)
+        entries = rig.session.commit(
+            lambda tx: tx.scan_entries(EntryQuery({"conversationId": cid}), 100)
+        ).items
+        results = {}
+        for entry in sorted(entries, key=lambda e: e.id):
+            tree = entry.to_tree()
+            if tree.get("kind") == "pi.tool-result":
+                message = decode_canonical(tree["model"][0])
+                results[message.provider_correlation_id] = message
+        shell = []
+        for index, (width, lines) in enumerate(SPILL_CALLS):
+            seen = rig.calls.get(_spill_command(width, lines), {})
+            message = results.get(f"call-{index}")
+            path = seen.get("spill_path")
+            output = _spill_output(width, lines)
+            spill_bytes = spill_matches = None
+            if path is not None and os.path.exists(path):
+                spill_bytes = os.path.getsize(path)
+                with open(path, "rb") as spilled:
+                    spill_matches = spilled.read() == output.encode()
+            kept = None if message is None else _retained_text(message.content.value)
+            shell.append(
+                {
+                    "line_bytes": width,
+                    "lines": lines,
+                    "raw_bytes": width * lines,
+                    "ran": bool(seen),
+                    "is_error": None if message is None else message.is_error,
+                    "max_window_bytes": seen.get("max_bytes"),
+                    "max_window_lines": seen.get("max_lines"),
+                    "stored": None if kept is None else _measure(kept),
+                    # The tool's window over the whole output (Pi's tail).
+                    "stored_exact": kept == OutputTail().append(output).text,
+                    "spilled": path is not None,
+                    "spill_bytes": spill_bytes,
+                    "spill_matches": spill_matches,
+                    "open_spill_files_on_return": seen.get("open_spill_files"),
+                }
+            )
+        outcome = next(
+            (
+                r.to_tree()["state"].get("outcome")
+                for r in rig.scheduler.inspect()
+                if int(r.id) == tid
+            ),
+            None,
+        )
+        metrics = {
+            "outcome": outcome,
+            "shell": shell,
+            "nested": rig.nested,
+            "max_spill_prefix_bytes": rig.audit.max_prefix,
+            "spill_files_opened": rig.audit.opened,
+        }
+    finally:
+        closed = rig.close()
+    interrupted = _closed_while_spilling(backend, root / "closed")
+    return {**metrics, "after_close": closed, "closed_while_spilling": interrupted}
+
+
+def evaluate_spill(m: dict[str, Any], limits: dict[str, Any]) -> list[dict[str, Any]]:
+    cap, lines = limits["window_bytes"], limits["window_lines"]
+    checks = [
+        _check(
+            "the turn completes",
+            "count",
+            int((m["outcome"] or {}).get("status") == "completed"),
+            "==",
+            1,
+        ),
+        _check(
+            "spill prefix held in memory",
+            "count",
+            m["max_spill_prefix_bytes"],
+            "<=",
+            limits["spill_after_bytes"],
+        ),
+        _check(
+            "spill files opened: one per spilling call",
+            "count",
+            m["spill_files_opened"] - sum(call["spilled"] for call in m["shell"]),
+            "==",
+            0,
+        ),
+    ]
+    for key in (
+        "open_spill_files",
+        "live_spills",
+        "live_command_groups",
+        "held_documents",
+    ):
+        checks.append(
+            _check(
+                f"after close: {key.replace('_', ' ')}",
+                "count",
+                m["after_close"][key],
+                "==",
+                0,
+            )
+        )
+    interrupted = m["closed_while_spilling"]
+    checks += [
+        _check(
+            "closed while spilling: the call spilled before the close",
+            "count",
+            interrupted["before_close"]["open_spill_files"],
+            "==",
+            1,
+        ),
+        _check(
+            "closed while spilling: its command ran when the Session closed",
+            "count",
+            interrupted["before_close"]["command_groups"],
+            "==",
+            1,
+        ),
+        *(
+            _check(
+                f"closed while spilling, after close: {key.replace('_', ' ')}",
+                "count",
+                interrupted["after_close"][key],
+                "==",
+                0,
+            )
+            for key in sorted(interrupted["after_close"])
+        ),
+    ]
+    for call in m["shell"]:
+        name = f"bash {call['line_bytes']}-byte lines x {call['lines']}"
+        over = (
+            call["raw_bytes"] > limits["spill_after_bytes"]
+            or call["lines"] > limits["spill_after_lines"]
+        )
+        stored = call["stored"] or {"bytes": cap + 1, "lines": lines + 1}
+        checks += [
+            _check(f"{name}: ran", "count", int(call["ran"]), "==", 1),
+            _check(
+                f"{name}: succeeded", "count", int(call["is_error"] is False), "==", 1
+            ),
+            _check(
+                f"{name}: stored result is the window over the whole output",
+                "count",
+                int(call["stored_exact"]),
+                "==",
+                1,
+            ),
+            # Independent of the window's code: below both thresholds the
+            # stored result is the whole output.
+            _check(
+                f"{name}: stored result whole below the thresholds",
+                "count",
+                int(
+                    over
+                    or stored == {"bytes": call["raw_bytes"], "lines": call["lines"]}
+                ),
+                "==",
+                1,
+            ),
+            _check(
+                f"{name}: retained window bytes after every chunk",
+                "count",
+                call["max_window_bytes"] if call["ran"] else cap + 1,
+                "<=",
+                cap,
+            ),
+            _check(
+                f"{name}: retained window lines after every chunk",
+                "count",
+                call["max_window_lines"] if call["ran"] else lines + 1,
+                "<=",
+                lines,
+            ),
+            _check(f"{name}: stored result bytes", "count", stored["bytes"], "<=", cap),
+            _check(
+                f"{name}: stored result lines", "count", stored["lines"], "<=", lines
+            ),
+            _check(
+                f"{name}: spills exactly when past a threshold",
+                "count",
+                int(call["spilled"] == over),
+                "==",
+                1,
+            ),
+            _check(
+                f"{name}: spill file holds the complete output",
+                "count",
+                int(
+                    call["spill_bytes"] == (call["raw_bytes"] if over else None)
+                    and call["spill_matches"] == (True if over else None)
+                ),
+                "==",
+                1,
+            ),
+            _check(
+                f"{name}: spill files open when the call returned",
+                "count",
+                call["open_spill_files_on_return"]
+                if call["open_spill_files_on_return"] is not None
+                else 1,
+                "==",
+                0,
+            ),
+        ]
+    expected = set(NESTED_IMAGE_CALLS)
+    checks.append(
+        _check(
+            "nested image calls returned",
+            "count",
+            len(expected ^ {(n["width"], n["lines"]) for n in m["nested"]}),
+            "==",
+            0,
+        )
+    )
+    for nested in m["nested"]:
+        name = f"nested picture {nested['width']}-byte lines x {nested['lines']}"
+        full = _measure(_nested_text(nested["width"], nested["lines"]))
+        fits = full["bytes"] <= cap and full["lines"] <= lines
+        checks += [
+            _check(
+                f"{name}: text whole within the window",
+                "count",
+                int(not fits or nested["content"] == full),
+                "==",
+                1,
+            ),
+            _check(
+                f"{name}: succeeded", "count", int(nested["is_error"] is False), "==", 1
+            ),
+            _check(
+                f"{name}: text is the bound over the whole result",
+                "count",
+                int(nested["content_exact"]),
+                "==",
+                1,
+            ),
+            _check(
+                f"{name}: script text is the bound over the whole result",
+                "count",
+                int(nested["script_text_exact"]),
+                "==",
+                1,
+            ),
+        ]
+        checks.append(
+            _check(
+                f"{name}: images kept",
+                "count",
+                nested["images"],
+                "==",
+                limits["images_per_result"],
+            )
+        )
+        for view in ("content", "script_text", "text_blocks"):
+            checks += [
+                _check(
+                    f"{name}: {view} bytes", "count", nested[view]["bytes"], "<=", cap
+                ),
+                _check(
+                    f"{name}: {view} lines", "count", nested[view]["lines"], "<=", lines
+                ),
+            ]
+    return checks
+
+
 # -- fanout ------------------------------------------------------------------------
 
 
@@ -2613,6 +3374,7 @@ WORKLOAD_FUNCTIONS: dict[str, Callable[[str, dict[str, Any], Path], dict[str, An
     "de28f-history": lambda b, _s, root: de28f_history(b, root),
     "progress-linearity": lambda b, _s, root: progress_linearity(b, root),
     "output-caps": lambda _b, _s, _root: output_caps(),
+    "output-spill": lambda b, _s, root: output_spill(b, root),
     "fanout-counts": lambda _b, size, root: fanout_counts(size["tasks"], root),
 }
 EVALUATIONS: dict[
@@ -2628,6 +3390,7 @@ EVALUATIONS: dict[
     "de28f-history": lambda m, limits, _b: evaluate_de28f_history(m, limits),
     "progress-linearity": lambda m, limits, _b: evaluate_progress(m, limits),
     "output-caps": lambda m, limits, _b: evaluate_output(m, limits),
+    "output-spill": lambda m, limits, _b: evaluate_spill(m, limits),
     "fanout-counts": lambda m, limits, _b: evaluate_fanout(m, limits),
 }
 
@@ -2989,6 +3752,39 @@ FINDINGS: dict[str, dict[str, Any]] = {
             "its largest commit stay linear. Making it constant needs "
             "document values that share unchanged structure (a later "
             "document-values slice)."
+        ),
+        "closed": (
+            "DE45g4, accepted limit: the remaining term is about 4 JSON "
+            "container visits per 4,096-character block per partial (count "
+            "profile, 1,000 -> 2,000 chunks: 805 -> 1,302 visits per partial "
+            "on Memory, 810 -> 1,306 on SQLite; about 308 fixed plus 4 per "
+            "block): the Session's draft, the storage's apply and its stored "
+            "document and the scheduler's publication each hold the whole "
+            "partial value. Making it constant changes the Storage contract's "
+            "materialized document or the publication's value (both carry "
+            "the whole value), so the stored format and the contracts stay "
+            "and the term is a documented service envelope "
+            "(docs/durable-deferred-progress.md); the progress cells keep "
+            "their preregistered CPU limit."
+        ),
+        "accepted": True,
+    },
+    "DE45g-G1": {
+        "cells": ["output-spill/memory", "output-spill/sqlite"],
+        "title": "Spill and nested-image caps are not driven",
+        "detail": (
+            "The output cell runs Pi's windows and the executor window only; "
+            "shell spill files and nested image outputs need a spill and an "
+            "image tool in the driver (P43)."
+        ),
+        "closed": (
+            "DE45g4: the output-spill cells drive the durable bash tool on a "
+            "local environment (below both thresholds, exactly at and one "
+            "line past each, and 1 and 2 MiB past each) and nested calls whose "
+            "results carry text around two images, on Memory and SQLite; "
+            "every cap holds and a finished call, a Session close and a close "
+            "while a call spills leave no spill file open, no spill alive and "
+            "no command group running. No source change was needed."
         ),
     },
 }

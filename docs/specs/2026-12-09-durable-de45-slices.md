@@ -69,9 +69,10 @@ the actual DE44 candidate. Earlier green opt-in runs are baselines.
 | DE45e | P41–P42 and cross-cutting SIGKILL table. Drive the ordinary entry points through the DE44 rehearsal with the default unset. Confirm single writer, rollback, output and repeat-open evidence. **Landed**: P41 and P42 hold with declared differences; the fresh-process protocol of the six DE45c `progress-and-ownership` points was finding DE45e-F1 ([receipt](#de45e-ordinary-entry-points-under-the-released-default)). | DE40, completed DE41 migration, DE42 PTY, DE43 and DE44h. |
 | DE45e2 | DE45e-F1: the six `progress-and-ownership` cut points and P27's deferred kills in a cut child, a fresh writer and a fresh reader process. **Landed**: all six cells and the P27 item hold ([receipt](#de45e2-fresh-process-progress-and-ownership-cuts)). | DE45c cuts, DE45e. |
 | DE45f | D1 comparison, measurements and retain/replace disposition. Deliver raw samples, aggregate and correctness receipts for the same workload. **Driver, control and correctness receipts landed; measurement `pending-quiet`** (no quiet start in the window of 2026-12-13/14), so D1 is undecided ([status](#de45f-measure-group-commit-and-decide-d1)). | a, R15-3/4, DE16 invocation/close cuts, DE44. |
-| DE45g | P43 operational budgets, watcher/history limits and read/cache/partial scaling. Verify on supported Linux and macOS with fixed input sizes. **Driver, receipt and the host-independent cells landed (macOS, studio); the 16 relative time/RSS cells are `pending-quiet`**; findings DE45g-F1 to F4, gap G1 ([status](#de45g-budgets-and-acceptance)). | a, DE45a2 baselines before any candidate sample of a relative cell; b–e workload manifests, DE36–40, DE41 long imports, DE42 views, DE44. Can run independently of f. |
+| DE45g | P43 operational budgets, watcher/history limits and read/cache/partial scaling. Verify on supported Linux and macOS with fixed input sizes. **Driver, receipt and the host-independent cells landed (macOS, studio); the 16 relative time/RSS cells are `pending-quiet`**; findings DE45g-F1 to F4, gap G1 (closed by DE45g4) ([status](#de45g-budgets-and-acceptance)). | a, DE45a2 baselines before any candidate sample of a relative cell; b–e workload manifests, DE36–40, DE41 long imports, DE42 views, DE44. Can run independently of f. |
 | DE45g2 | DE45g-F1 and F2: a bounded scheduler record mirror and scheduler transactions without whole-table scans (P29, P43). **Landed**: both findings closed, U18 and U19 pass; ending many live tasks at once stays superlinear in the live tasks (measured remainder) ([receipt](#de45g2-scheduler-repair-of-f1-and-f2)). | DE45g, DE15, DE31g. |
-| DE45g3 | DE45g-F3 and F4: answers of any length and SQLite partials without a tail replay (P43). **Landed**: F3 closed; F4 narrowed to a shared per-partial document term that keeps the generation's CPU ratio above 2.5 at 1,000/2,000 chunks (open, `retry-quiet` under load) ([receipt](#de45g3-generation-repair-of-f3-and-f4)). | DE45g, DE04b1b2 (current deltas). |
+| DE45g3 | DE45g-F3 and F4: answers of any length and SQLite partials without a tail replay (P43). **Landed**: F3 closed; F4 narrowed to a shared per-partial document term that keeps the generation's CPU ratio above 2.5 at 1,000/2,000 chunks (`retry-quiet` under load; closed as an accepted limit by DE45g4) ([receipt](#de45g3-generation-repair-of-f3-and-f4)). | DE45g, DE04b1b2 (current deltas). |
+| DE45g4 | DE45g-G1 and the F4 remainder (P43). **Landed**: spill and nested-image caps driven on Memory and SQLite, every cap holds and finishing or closing releases the spill (no source change); F4 closed as an accepted limit with a documented service envelope ([receipt](#de45g4-spill-and-nested-image-caps-and-the-f4-envelope)). | DE45g, DE45g3, DE32b3/b4 (spill), DE33e (bash), DE24b (nested calls). |
 | DE45h | Reconcile every row against receipts and the bridge. Record local full gates, final independent Opus review, tested revision and coordinator confirmation of the delivered main ref. | b–g, including any D1/other corrective slice and reruns, on one delivered revision. |
 
 ## Capability checklist
@@ -125,7 +126,7 @@ in the plan row as well as the cases named here.
 | P40 | Submit-root/phase/entry/replay traces, tagged reports, gauges and failing exporter isolation | R15-4 `test_reporting_comparison` is partial. DE39 required for U03, U34–36, exporter failures, sentinel checks and gauges after terminal/close. |
 | P41 | Ordinary native CLI/TUI/RPC/SDK recovery and queue/abort/compaction/config/tree workflows | `test_cross_mode_process` covers opt-in handovers. Require DE44c–h receipts from the same **ordinary** commands/factories. **DE45e: holds, declared differences** — `test_adoption_rehearsal` (absent), `test_default_entry_point_audit` (SIGKILL table, `--no-session`, legacy output); [receipt](#de45e-ordinary-entry-points-under-the-released-default). |
 | P42 | Private storage lifecycle, viewer without recovery/writes, explicit migration/export, sole writer | `test_legacy_activation`, `test_legacy_reverse_export`, `test_durable_viewer_modes`, DE40/41/44. Include deletion, backup, startup with old data, switch-0 and damaged route. **DE45e: holds** — busy per entry point, viewer beside the writer, switch-0 rollback and reopen, damaged route and deletion fence; [receipt](#de45e-ordinary-entry-points-under-the-released-default). |
-| P43 | Storage/env registrars, negative controls, performance bounds and reproducible integrated evidence | `test_pi_comparison_coverage`, native SQLite workload, DE27f/28f budgets, DE45f/g and h. Budgets cannot substitute for correct output. **DE45f:** `test_group_commit_probe` (driver, rule and receipt; measurement `pending-quiet`). **DE45g:** `test_budget_acceptance` (driver, status rules and receipt; relative cells `pending-quiet`, findings F1–F4, gap G1; F1 and F2 closed by DE45g2; F3 closed and F4 narrowed by DE45g3 with `test_generation` and `test_current_deltas`). |
+| P43 | Storage/env registrars, negative controls, performance bounds and reproducible integrated evidence | `test_pi_comparison_coverage`, native SQLite workload, DE27f/28f budgets, DE45f/g and h. Budgets cannot substitute for correct output. **DE45f:** `test_group_commit_probe` (driver, rule and receipt; measurement `pending-quiet`). **DE45g:** `test_budget_acceptance` (driver, status rules and receipt; relative cells `pending-quiet`, findings F1–F4, gap G1; F1 and F2 closed by DE45g2; F3 closed and F4 narrowed by DE45g3 with `test_generation` and `test_current_deltas`; G1 closed and F4 accepted as a documented limit by DE45g4, `output-spill` cells). |
 
 **Export coverage for a.** Start at `packages/durable/package.json#exports`
 and follow re-exports at the pin. The root Session/Harness/document/task,
@@ -1465,8 +1466,10 @@ closed F1 and F2 and revised the U18, U19 and fanout cells: 18 pass and
 the two progress cells fail (F3, F4). [DE45g3](#de45g3-generation-repair-of-f3-and-f4)
 closed F3, removed F4's SQLite term and revised the progress cells: both
 are `retry-quiet` on the generation's CPU ratio (F4's remaining shared
-term). Spill and nested-image caps are not
-driven yet (gap DE45g-G1). P43 stays open.**
+term). [DE45g4](#de45g4-spill-and-nested-image-caps-and-the-f4-envelope)
+drove the spill and nested-image caps (gap DE45g-G1, closed: every cap
+holds) and closed F4 as an accepted limit with a documented service
+envelope. P43 stays open for the 16 relative cells.**
 [Reproduction](../durable-reference.md#budgets-and-acceptance-de45g) ·
 raw samples `tests/fixtures/durable/budget-acceptance-v1.samples.jsonl` ·
 candidate samples of the relative cells
@@ -1567,9 +1570,8 @@ Decisions taken in DE45g:
    its truncation notice. Output caps run 1 and 2 MiB of 64-byte lines
    (the 51,200-byte cap binds) and of 16-byte lines (the 2,000-line cap
    binds) through Pi's head and tail windows and the executor window.
-   Shell spill files and nested images are not driven by this audit;
-   their caps stay open in P43 (gap DE45g-G1, owner: the DE45g
-   follow-up that adds a spill and an image tool to the driver).
+   Shell spill files and nested images were not driven by this audit
+   (gap DE45g-G1); DE45g4's `output-spill` cells drive them.
 8. **Not re-measured here.** Long imported histories and fork replay at
    their owning fixtures' sizes stay with DE41 and DE45b's receipts; the
    WASI journal deliveries, DE38 and DE44h stay pending with the owners
@@ -1633,11 +1635,16 @@ Findings:
   repair slice of F3, which re-runs the cell. **Narrowed by DE45g3**: the
   SQLite term was a replay of every delta since the base per partial
   (removed, constant now); a term shared by both backends remains at
-  1,000/2,000 chunks (numbers there).
+  1,000/2,000 chunks (numbers there). **Closed by DE45g4 as an accepted
+  limit**: a documented service envelope, since a constant cost changes
+  the Storage contract's materialized document or the publication's
+  value.
 - **DE45g-G1: spill and nested-image caps are not driven.** The output
   cell runs Pi's windows and the executor window; shell spill files and
   nested image outputs need a spill and an image tool in the driver.
-  P43 keeps them open; owner: a DE45g follow-up.
+  P43 keeps them open; owner: a DE45g follow-up. **Closed by DE45g4**:
+  every cap holds on Memory and SQLite (numbers
+  [there](#de45g4-spill-and-nested-image-caps-and-the-f4-envelope)).
 
 Carry forward measured native budgets. The extra workload sizes and
 decision thresholds below are proposed audit gates, not results measured
@@ -1889,7 +1896,8 @@ Decisions:
    Making it constant needs document values that share unchanged
    structure (or a partial document in bounded pages, which departs from
    Pi's layout); that is larger than this slice. Owner: a later
-   document-values slice; P43 keeps it open.
+   document-values slice; P43 keeps it open. DE45g4 closed it as an
+   accepted limit with a service envelope.
 
 Results on studio (samples in
 `tests/fixtures/durable/budget-acceptance-v1.samples.jsonl`, revision 3,
@@ -1925,6 +1933,128 @@ reads until it is written again (a cost, never a wrong value); the review
 ended there. The recorded samples ran on the round-1 source (`f1e80fe9`'s
 `src`); the repairs change only which states are kept and when the data
 version is read, not the measured work.
+
+## DE45g4 — spill and nested-image caps and the F4 envelope
+
+**Status: landed on branch evidence (2026-12-14), measured on studio
+(macOS, arm64, M4 Max). DE45g-G1 is closed: shell spill files and nested
+image results are driven on Memory and SQLite and every cap holds, so no
+source change was needed. DE45g-F4 is closed as an accepted limit with a
+documented service envelope. P43 stays open for the 16 relative cells.**
+Driver: `scripts/durable_budget_acceptance.py` (`output-spill` cells);
+test: `tests/durable/test_budget_acceptance.py`; envelope:
+[deferred progress](../durable-deferred-progress.md).
+
+Decisions:
+
+1. **New cells, the output cell unchanged.** `output-caps/none` keeps its
+   digest and samples; `output-spill/memory` and `output-spill/sqlite`
+   are new count cells of the progress/output row (the workload digest
+   changes for them). One model turn on a fresh store calls the durable
+   `bash` tool (DE33e) on a `LocalExecutionEnv` nine times: 100 lines of
+   64 bytes (below both thresholds); 800 lines of 64 bytes and 2,000 of 16
+   bytes (exactly at the byte and the line threshold) and one line more
+   each; and 1 and 2 MiB of 64-byte lines (past the 51,200-byte threshold
+   first) and of 16-byte lines (past the 2,000-line threshold first). And
+   a tool whose nested calls (DE24b)
+   return text around two images: 100 and 960 lines of 64 bytes and 4,000
+   lines of 16 bytes. A tool's own result text holds at most 65,536
+   characters (`ToolExecutionResult`), so the nested sizes stay below it
+   and still pass the byte or the line window.
+2. **What a shell call checks.** The call's retained output
+   (`context.retained_output()`) after every streamed chunk and its stored
+   result against 51,200 bytes and 2,000 lines (lines as the windows count
+   them: newline-terminated, plus a last unterminated one); that it
+   succeeds; that the stored result is exactly the tool's window over the
+   whole output (`OutputTail`, Pi's tail) and, checked apart from that
+   code, the whole output below both thresholds; that it spills
+   exactly when its output passes a threshold; that the spill file holds
+   the complete raw output (byte for byte); the spill's
+   in-memory prefix (at most the byte threshold); one spill file per
+   spilling call; and no spill file open when the call returns.
+3. **What a nested image call checks.** The caller's text (without the
+   Harness notices), the script text and the text blocks against the
+   window, that it succeeds, that the caller's text and the script text are
+   exactly the native bound over the whole result text (`bound_text`) and
+   the whole text within the window, and that both image blocks stay
+   (Pi passes images through; no image cap exists to check).
+4. **Release.** After the Session closes: no spill file open, no spill
+   object alive (after a collection), no command group running and no held
+   document. A second phase closes the Session while a `bash` call has
+   spilled and still runs (a POSIX shell loop that ends when signalled, or
+   by itself after 300 one-second sleeps, longer than the close and the
+   probe): the close kills its
+   group (the recorded process group is gone within 10 s, probed with
+   signal 0 only; the sample never signals a group after the close) and
+   closes its spill. Spill files stay on disk, as in Pi (the caller
+   owns them; the result names the path); the sample removes its own.
+5. **F4 closed as an accepted limit.** A constant per-partial cost needs
+   document values that share unchanged structure across the Session's
+   draft, the storage's apply and its materialized document
+   (`StoredDocument`, the Storage contract's read) and the scheduler's
+   publication (the document value observers get). Each carries the whole
+   value today, so a constant cost changes the Storage contract and the
+   publication value, not only an implementation; committing only the
+   new tail block would change the stored layout (Pi's `blocks`
+   document). Neither is changed here. The count profile below is the
+   envelope; the progress cells keep their preregistered 2.5 limit and
+   stay `retry-quiet` under load (a quiet run is expected to fail it, the
+   accepted limit covers that).
+
+Count profile of the remaining term (JSON container visits, one partial
+per 1 KiB chunk, from an empty store, one run each):
+
+| Backend | 1,000 chunks: visits / per partial | 2,000 chunks: visits / per partial | Value constructions |
+| --- | --- | --- | --- |
+| Memory | 805,442 / 805 | 2,604,192 / 1,302 | 16,469 / 32,469 |
+| SQLite | 809,634 / 810 | 2,612,384 / 1,306 | 18,484 / 36,484 |
+
+Per partial that is about 308 fixed visits plus 4 per 4,096-character
+block of the answer so far (four whole-value materializations), while the
+stored bytes and the value constructions stay linear.
+
+Results on studio: every check of both `output-spill` cells passes (147
+each, revision 4; the revision 1 to 3 samples of the review rounds stay,
+marked `superseded`): retained windows 51,199 bytes and 800 lines (64-byte lines) and
+31,999 bytes and 2,000 lines (16-byte lines) after every chunk and in the
+stored result once past a threshold; 6,400, 51,200 and 32,000 bytes kept
+whole below or exactly at the thresholds, with no spill; six spill files
+of 32,016 to 2,097,152 bytes, each byte for byte the complete output; the
+largest in-memory prefix 51,200 bytes (the byte threshold); nested
+results of 6,401 bytes / 101 lines (whole), 51,200 bytes / 801 lines and
+31,999 bytes / 2,000 lines with both images; nothing open, alive, running
+or held after either close.
+
+The output and progress cells re-run on the same `src` (load recorded per
+sample in `tests/fixtures/durable/budget-acceptance-v1.samples.jsonl`):
+
+| Cell | Load (1-minute, before/after) | Status | Key numbers |
+| --- | --- | --- | --- |
+| `output-caps/none` | 15.97 / 15.82 | passed | unchanged windows |
+| `output-spill/memory` | 15.75 / 15.21 | passed | 147 checks |
+| `output-spill/sqlite` | 15.21 / 14.71 | passed | 147 checks |
+| `progress-linearity/memory` | 16.87 / 30.18 | `retry-quiet` (generation CPU ratio only) | generation 1,000 / 2,000 chunks 2.98–5.48 s / 8.47–10.05 s, ratio 2.82, bytes 2.00; tool ratio 2.01, bytes 2.02 |
+| `progress-linearity/sqlite` | 30.18 / 16.98 | `retry-quiet` (generation CPU ratio only) | generation 3.93–4.27 s / 10.21–10.38 s, ratio 2.54, bytes 2.00; tool ratio 2.01, bytes 2.02 |
+
+The receipt counts 20 passed, 2 `retry-quiet` (the progress cells, F4's
+accepted limit) and 16 `pending-quiet` relative cells.
+
+Review (Codex `gpt-6.2-sol`, high). Every finding concerned the driver's
+checks, not the product (`src` is unchanged), and all were fixed. Round 1
+(one Critical, five Warnings): the spill was compared by size only (now
+byte for byte), the thresholds were not pinned (calls exactly at and one
+line past each), the interrupted command could end by itself, results
+could be errors or empty, spill files stayed in the system temporary
+directory, and the per-partial figure was an end-of-answer estimate (now
+the run average). Round 2 (one Critical, five Warnings): the post-close
+cleanup signalled a recorded process group whose ID the OS may reuse (no
+signal after the close now, a bounded signal-0 probe), the fixture had no
+deadline of its own, the tail checks stripped newlines (now exact window
+texts), the earlier samples were deleted (restored, `superseded`), and
+the result numbers were stale. Round 3 (two Warnings, no behaviour
+finding, so the last round): the stored-window check reused the window's
+own code (an independent whole-output check below the thresholds is
+added) and the interrupted wait used Bash's `SECONDS` (now POSIX).
 
 ## DE45h — close on the delivered revision
 
