@@ -94,7 +94,7 @@ from collections import deque
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from threading import Condition, Lock
-from typing import TYPE_CHECKING, Final, Literal, TypeVar, final
+from typing import TYPE_CHECKING, Any, Final, Literal, TypeVar, final
 
 from .records import (
     ConversationId,
@@ -323,6 +323,7 @@ class SessionLifecycle:
         "_cond",
         "_end",
         "_failure",
+        "_graph",
         "_holder",
         "_line_done",
         "_line_finalized",
@@ -356,6 +357,9 @@ class SessionLifecycle:
         self._line_done = False
         self._line_finalized = False
         self._join_close: Callable[[], None] | None = None
+        # The open scheduler whose record mirror is the committed task graph
+        # of this line's transactions (DE45g2, ``scheduler_graph``).
+        self._graph: Any = None
         self._join_done = True
         self._join_started = False
         self._close_begun = False

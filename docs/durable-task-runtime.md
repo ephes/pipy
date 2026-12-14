@@ -96,7 +96,13 @@ Create a private `Session`, then `TaskScheduler(session, definitions)`. `open()`
 (or `await aopen()`) reconciles stored records without dispatch. Call `resume()`
 explicitly to enable execution; repeated calls do not create another invocation.
 `inspect()` returns an immutable tuple of owned records; `to_tree()` detaches
-values. Close the Session, which owns the scheduler lifetime. Sync waiting
+values. Since DE45g2 the scheduler keeps only live task chains (and the
+ended tasks that connect a conversation to one) in memory;
+`inspect()` reads ended tasks from Storage while the Session is usable and,
+after close, returns the live chains plus the 64 tasks that left memory last.
+Scheduler transactions read that in-memory graph instead of scanning the
+task and conversation tables, so idle conversations and ended work add no
+reads to a run. Close the Session, which owns the scheduler lifetime. Sync waiting
 methods refuse event-loop threads. A scheduler opens once; reopening storage
 uses a fresh Session and scheduler.
 

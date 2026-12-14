@@ -30,10 +30,11 @@ SAMPLES = FIXTURES / "budget-acceptance-v1.samples.jsonl"
 CANDIDATES = FIXTURES / "budget-acceptance-v1.candidate.samples.jsonl"
 BASELINES = FIXTURES / "budget-baselines-v1.json"
 RECEIPT = FIXTURES / "budget-acceptance-v1.json"
-# The frozen DE45g workloads (cells, limits, the DE45a2 cell digests and the
-# pending items). A change needs a new spec decision and new samples.
+# The frozen DE45g workloads as DE45g2 revised them (cells, limits, the
+# DE45a2 cell digests and the pending items). A change needs a new spec
+# decision and new samples.
 WORKLOAD_DIGEST = (
-    "sha256:10e00af9c2dfbed62b04005d80b51dfd4f3c7ba108d106e0429b52e507d4b8b2"
+    "sha256:84132199dcd014e3190633f1dca802306cceaca0678434ab6fd170a1fa1298a1"
 )
 
 
@@ -316,10 +317,13 @@ def test_the_receipt_has_one_row_per_workload_and_every_cell() -> None:
     assert all(p["owner"] and p["status"] == "pending" for p in pending.values())
 
 
-def test_each_named_finding_points_at_a_failed_cell() -> None:
+def test_each_named_finding_points_at_a_failed_cell_until_closed() -> None:
     receipt = json.loads(RECEIPT.read_text(encoding="utf-8"))
     for name, finding in receipt["findings"].items():
-        assert "failed" in finding["statuses"].values(), name
+        if "closed" in finding:  # a repair slice re-ran its cells (DE45g2)
+            assert set(finding["statuses"].values()) == {"passed"}, name
+        else:
+            assert "failed" in finding["statuses"].values(), name
 
 
 def test_a_changed_sample_fails_the_check(tmp_path: Path) -> None:
@@ -349,12 +353,14 @@ def test_the_idle_workload_counts_added_rows_and_releases_on_close(
     monkeypatch.setattr(drv, "U19_KEPT", 2)
     m = drv.u19_idle("memory", tmp_path)
     checks = {c["name"]: c for c in drv.evaluate_u19_idle(m, {})}
-    # Every scheduler transaction pages through every conversation (DE45g-F2):
-    # even one idle conversation adds rows to the zero-idle reference.
+    # No scheduler transaction pages through every conversation (DE45g2
+    # closes DE45g-F2): idle conversations add no read and no row.
     for key in ("1", "9"):
-        added = checks[f"{key} idle: added rows over 0 idle"]
-        assert added["value"] > 0 and not added["ok"], key
+        for what in ("reads", "rows"):
+            added = checks[f"{key} idle: added {what} over 0 idle"]
+            assert added["value"] == 0 and added["ok"], (key, what)
     for key in ("0", "1", "9"):
+        assert checks[f"{key} idle: whole-table task and conversation scans (F2)"]["ok"]
         assert checks[f"{key} idle: contexts after expiry"]["ok"]
         for name in drv.RETAINED_AFTER_CLOSE:
             assert checks[f"{key} idle: {name} after close"]["ok"], name

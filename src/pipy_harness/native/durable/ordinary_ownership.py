@@ -9,7 +9,7 @@ algorithms; strict orphan and built-in model authority remain separate.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Any, Literal, Never, TypeVar, cast, final
 
@@ -335,8 +335,11 @@ def ordinary_idle(
     records: tuple[TaskRecord, ...],
     conversations: Mapping[int, _Conversation],
     conversation_id: int | None,
+    edges: Mapping[int, _Task] | None = None,
 ) -> bool:
-    tasks = {row.id: _task(row) for row in records}
+    """``edges``: the scheduler graph's projections, which also connect the
+    conversations of ended chains (DE45g2)."""
+    tasks = {**(edges or {}), **{row.id: _task(row) for row in records}}
     children = _graph(tasks, conversations)
     roots: list[Node] = [
         ("conversation", id)
@@ -665,9 +668,26 @@ class _AsyncOwnedLive:
         return False
 
 
+def _projections(
+    record: TaskRecord,
+) -> tuple[_Task, Intent | None, tuple[int, ...], tuple[int, ...], _WaitFacts]:
+    """What DE15's capture projects of one record; a committed record never
+    changes, so the mirror keeps it until the record is replaced."""
+    return (
+        _task(record),
+        _cancellation_intent(record),
+        _wait_on(record),
+        _all_wait_on(record),
+        _wait_facts(record),
+    )
+
+
 async def _capture_async(
     tx: AsyncTx, *, records: dict[int, TaskRecord] | None = None
 ) -> _AsyncOwnedLive:
+    """With an open scheduler the graph is its record mirror (DE45g2): every
+    non-terminal task and every task that connects one, never a task of an
+    ended chain."""
     if type(tx) is not AsyncTx:
         raise TypeError("Expected an AsyncTx")
     tx._core._enter()
@@ -679,24 +699,53 @@ async def _capture_async(
     def project(record: TaskRecord) -> _Task:
         if records is not None:
             records[record.id] = record
-        intentions[record.id] = _cancellation_intent(record)
-        waits[record.id] = _wait_on(record)
-        all_waits[record.id] = _all_wait_on(record)
-        wait_facts[record.id] = _wait_facts(record)
-        return _task(record)
+        id = record.id
+        task, intentions[id], waits[id], all_waits[id], wait_facts[id] = _projections(
+            record
+        )
+        return task
 
-    tasks = await _ascan(
-        lambda cursor: tx.scan_tasks(TaskQuery({"order": "ascending"}), 128, cursor),
-        TaskRecord,
-        project,
-    )
-    conversations = await _ascan(
-        lambda cursor: tx.scan_conversations(
-            ConversationQuery({"order": "ascending"}), 128, cursor
-        ),
-        ConversationRecord,
-        _conversation,
-    )
+    from .scheduler_graph import committed_graph
+
+    graph = committed_graph(tx)  # the open scheduler's line mirror (DE45g2)
+    if graph is None:
+        tasks = await _ascan(
+            lambda cursor: tx.scan_tasks(
+                TaskQuery({"order": "ascending"}), 128, cursor
+            ),
+            TaskRecord,
+            project,
+        )
+        conversations = await _ascan(
+            lambda cursor: tx.scan_conversations(
+                ConversationQuery({"order": "ascending"}), 128, cursor
+            ),
+            ConversationRecord,
+            _conversation,
+        )
+    else:
+        retained, ended, facts, scopes, cache = graph
+        tasks = {}
+        fresh: dict[int, tuple[Any, ...]] = {}
+        for id in sorted({*retained, *ended}):
+            if id in retained:
+                record = retained[id]
+                hit = cache.get(id)
+                if hit is None or hit[0] is not record:
+                    hit = (record, *_projections(record))
+                fresh[id] = hit
+                if records is not None:
+                    records[id] = record
+                _, tasks[id], intentions[id], waits[id], all_waits[id] = hit[:5]
+                wait_facts[id] = hit[5]
+                continue
+            # An ended task only connects: no intent, no wait (DE15 facts).
+            tasks[id] = ended[id]
+            intentions[id], waits[id], all_waits[id] = None, (), ()
+            wait_facts[id] = facts[id]
+        cache.clear()  # only retained records keep a projection
+        cache.update(fresh)
+        conversations = {id: scopes[id] for id in sorted(scopes)}
     _graph(tasks, conversations)
     return _AsyncOwnedLive(
         tx,
@@ -709,14 +758,74 @@ async def _capture_async(
     )
 
 
+_MAX_SAFE = 2**53 - 1
+
+
+async def with_ended_targets(
+    ownership: _AsyncOwnedLive, state: object
+) -> _AsyncOwnedLive:
+    """A wait may name a task whose chain ended and left the scheduler's
+    graph (DE45g2): add each such terminal target and its ended ancestors,
+    read from committed state. A terminal record never changes, so after
+    the change's writes this read returns what a read before them would."""
+    if type(state) is not dict or state.get("status") != "waiting":
+        return ownership
+    on = state.get("on")
+    tasks = dict(ownership.tasks)
+    core = ownership.tx._core
+
+    async def committed(id: int) -> TaskRecord | None:
+        from .session_core import _op
+
+        return await _op(core._run(core._committed(id)))  # on the tx driver
+
+    for target in on if type(on) is list else ():
+        if type(target) is not int or not 0 < target <= _MAX_SAFE or target in tasks:
+            continue  # the typed state check refuses what is not an ID
+        record = await committed(target)
+        if record is None or not _task(record).terminal:
+            continue  # unknown, or created by this change: refused as before
+        node: int | None = target
+        while node is not None and node not in tasks:
+            found = await committed(node)
+            if found is None:
+                break
+            task = tasks[node] = _task(found)
+            node = task.owner
+            if node is None:
+                scope = ownership.conversations.get(task.conversation)
+                node = None if scope is None else scope.owner
+    if len(tasks) == len(ownership.tasks):
+        return ownership
+    return replace(ownership, tasks=MappingProxyType(dict(sorted(tasks.items()))))
+
+
+async def ended_owner(tx: AsyncTx, record: TaskRecord) -> bool:
+    """Whether an ended task that left the scheduler's mirror owned a task
+    (DE45g2): an abort request's admission tells a leaf from an owner. Its
+    whole chain has ended, so it has no live descendants; a child task lives
+    in its owner's conversation, so only that conversation is read, up to
+    the first child."""
+    cursor: Cursor | None = None
+    scope = _task(record).conversation
+    while True:
+        page = await tx.scan_tasks(TaskQuery({"conversationId": scope}), 128, cursor)
+        if any(_task(row).owner == record.id for row in page.items):
+            return True
+        cursor = page.next
+        if cursor is None:
+            return False
+
+
 def idle_conversations(
     records: tuple[TaskRecord, ...],
     conversations: Mapping[int, _Conversation],
     ids: set[int],
+    edges: Mapping[int, _Task] | None = None,
 ) -> set[int]:
     """The conversations of ``ids`` that :func:`ordinary_idle` finds idle,
     against one task graph (DE27f kept contexts)."""
-    tasks = {row.id: _task(row) for row in records}
+    tasks = {**(edges or {}), **{row.id: _task(row) for row in records}}
     children = _graph(tasks, conversations)
     return {
         id for id in ids if not _live_below(tasks, children, [("conversation", id)])

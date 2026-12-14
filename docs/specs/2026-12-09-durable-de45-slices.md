@@ -70,6 +70,7 @@ the actual DE44 candidate. Earlier green opt-in runs are baselines.
 | DE45e2 | DE45e-F1: the six `progress-and-ownership` cut points and P27's deferred kills in a cut child, a fresh writer and a fresh reader process. **Landed**: all six cells and the P27 item hold ([receipt](#de45e2-fresh-process-progress-and-ownership-cuts)). | DE45c cuts, DE45e. |
 | DE45f | D1 comparison, measurements and retain/replace disposition. Deliver raw samples, aggregate and correctness receipts for the same workload. **Driver, control and correctness receipts landed; measurement `pending-quiet`** (no quiet start in the window of 2026-12-13/14), so D1 is undecided ([status](#de45f-measure-group-commit-and-decide-d1)). | a, R15-3/4, DE16 invocation/close cuts, DE44. |
 | DE45g | P43 operational budgets, watcher/history limits and read/cache/partial scaling. Verify on supported Linux and macOS with fixed input sizes. **Driver, receipt and the host-independent cells landed (macOS, studio); the 16 relative time/RSS cells are `pending-quiet`**; findings DE45g-F1 to F4, gap G1 ([status](#de45g-budgets-and-acceptance)). | a, DE45a2 baselines before any candidate sample of a relative cell; b–e workload manifests, DE36–40, DE41 long imports, DE42 views, DE44. Can run independently of f. |
+| DE45g2 | DE45g-F1 and F2: a bounded scheduler record mirror and scheduler transactions without whole-table scans (P29, P43). **Landed**: both findings closed, U18 and U19 pass; ending many live tasks at once stays superlinear in the live tasks (measured remainder) ([receipt](#de45g2-scheduler-repair-of-f1-and-f2)). | DE45g, DE15, DE31g. |
 | DE45h | Reconcile every row against receipts and the bridge. Record local full gates, final independent Opus review, tested revision and coordinator confirmation of the delivered main ref. | b–g, including any D1/other corrective slice and reruns, on one delivered revision. |
 
 ## Capability checklist
@@ -109,7 +110,7 @@ in the plan row as well as the cases named here.
 | P26 | Resource/code reload, in-flight generation handover, task/doc migration and watch overflow | `test_registry_reload`, `test_definition_publication_comparison`, `test_env_conformance_comparison`; capture old resources until join and new ones after handover. |
 | P27 | Live slots, partial and output deltas, reader/deadline/close flush and terminal settlement | `test_deferred_progress_reopen`, DE26/32–33 output and DE42t/43f2. Multi-document deferred writes store immediately on pipy. Check exact recoverable window and U58 costs. **DE45e2:** `test_de45e2_progress_cuts` (partial and deferred-window kills in fresh processes). |
 | P28 | Atomic baseline+subscription, folded deliveries, ended/failed/aborted and listener isolation, windowed views | `test_watches_views_comparison`, `test_completed_comparison`. Revisit live-run/usage projection differences; use 1.5 watches after removal of watchEvents. |
-| P29 | Live graph of waits, blocks, sleeps and completing owners; bounded retained contexts/documents | `test_scheduler_retention`, `test_idle_scopes`, DE28e task graph. Check U18–19 budgets in g. |
+| P29 | Live graph of waits, blocks, sleeps and completing owners; bounded retained contexts/documents | `test_scheduler_retention`, `test_idle_scopes`, `test_scheduler_graph`, DE28e task graph. Check U18–19 budgets in g. |
 | P30 | Manual/background/blocking compaction, range/trigger, stale placement, retry, failure, cancellation and usage | `test_compaction_comparison` (DE29i), plus DE42/43 Esc or abort during blocking work. Check next request after a crash. |
 | P31 | Fork at concrete entry, asOf/current/initial doc policies, no inherited work/spend, reset/handoff | `test_fork_context`, `test_product_forks`; compare queue and context after a racing reset. **DE45e2:** `test_de45e2_progress_cuts` (boundary/fork in fresh processes). |
 | P32 | Per-conversation agents/envs, foreground/background subagents, cleanup and reusable completed children | `test_subagent_tool`, `test_subagent_background`, DE31 and DE32b7. Parent kill while child tool is active leaves one effect. **DE45e2:** `test_de45e2_progress_cuts` (owner/child end in fresh processes). |
@@ -123,7 +124,7 @@ in the plan row as well as the cases named here.
 | P40 | Submit-root/phase/entry/replay traces, tagged reports, gauges and failing exporter isolation | R15-4 `test_reporting_comparison` is partial. DE39 required for U03, U34–36, exporter failures, sentinel checks and gauges after terminal/close. |
 | P41 | Ordinary native CLI/TUI/RPC/SDK recovery and queue/abort/compaction/config/tree workflows | `test_cross_mode_process` covers opt-in handovers. Require DE44c–h receipts from the same **ordinary** commands/factories. **DE45e: holds, declared differences** — `test_adoption_rehearsal` (absent), `test_default_entry_point_audit` (SIGKILL table, `--no-session`, legacy output); [receipt](#de45e-ordinary-entry-points-under-the-released-default). |
 | P42 | Private storage lifecycle, viewer without recovery/writes, explicit migration/export, sole writer | `test_legacy_activation`, `test_legacy_reverse_export`, `test_durable_viewer_modes`, DE40/41/44. Include deletion, backup, startup with old data, switch-0 and damaged route. **DE45e: holds** — busy per entry point, viewer beside the writer, switch-0 rollback and reopen, damaged route and deletion fence; [receipt](#de45e-ordinary-entry-points-under-the-released-default). |
-| P43 | Storage/env registrars, negative controls, performance bounds and reproducible integrated evidence | `test_pi_comparison_coverage`, native SQLite workload, DE27f/28f budgets, DE45f/g and h. Budgets cannot substitute for correct output. **DE45f:** `test_group_commit_probe` (driver, rule and receipt; measurement `pending-quiet`). **DE45g:** `test_budget_acceptance` (driver, status rules and receipt; relative cells `pending-quiet`, findings F1–F4, gap G1). |
+| P43 | Storage/env registrars, negative controls, performance bounds and reproducible integrated evidence | `test_pi_comparison_coverage`, native SQLite workload, DE27f/28f budgets, DE45f/g and h. Budgets cannot substitute for correct output. **DE45f:** `test_group_commit_probe` (driver, rule and receipt; measurement `pending-quiet`). **DE45g:** `test_budget_acceptance` (driver, status rules and receipt; relative cells `pending-quiet`, findings F1–F4, gap G1; F1 and F2 closed by DE45g2). |
 
 **Export coverage for a.** Start at `packages/durable/package.json#exports`
 and follow re-exports at the pin. The root Session/Harness/document/task,
@@ -442,7 +443,7 @@ evidence modules of the receipt once.
 | **P11** | holds | — (ported Pi cases) | Memory, SQLite, reopen; admission kills on SQLite and JSONL | — |
 | **P12** | holds | — (ported Pi cases) | Memory, SQLite, reopen | — |
 | **P13** | holds | — (ported Pi cases) | Memory, SQLite, reopen | — |
-| **P29** | holds | — (ported Pi cases) | Memory, SQLite, reopen | U18/U19 budgets: DE45g |
+| **P29** | holds | — (ported Pi cases) | Memory, SQLite, reopen | — (U18/U19 pass since DE45g2) |
 
 **Cuts.** `tests/durable/test_de45b_submission_cuts.py` runs the
 preregistered submission cuts on SQLite and portable JSONL: before the
@@ -1456,10 +1457,12 @@ baseline landed, measured on studio (macOS, arm64, M4 Max) on
 2026-12-14 under a 1-minute load of about 3.7 to 16. The 16 relative
 time/RSS cells are `pending-quiet`: atlas had no quiet window, and none
 of them is measured on another host. Of the 20 count and ceiling cells 15
-pass and 5 fail for real reasons (U19 idle on Memory and SQLite, U19 ended
-tasks, progress on Memory and SQLite; findings DE45g-F1 to F4 below);
-none is `retry-quiet`. Spill and nested-image caps are not driven yet
-(gap DE45g-G1). P43 stays open.**
+passed and 5 failed for real reasons (U19 idle on Memory and SQLite, U19
+ended tasks, progress on Memory and SQLite; findings DE45g-F1 to F4
+below); none is `retry-quiet`. [DE45g2](#de45g2-scheduler-repair-of-f1-and-f2)
+closed F1 and F2 and revised the U18, U19 and fanout cells: 18 pass and
+the two progress cells fail (F3, F4). Spill and nested-image caps are not
+driven yet (gap DE45g-G1). P43 stays open.**
 [Reproduction](../durable-reference.md#budgets-and-acceptance-de45g) ·
 raw samples `tests/fixtures/durable/budget-acceptance-v1.samples.jsonl` ·
 candidate samples of the relative cells
@@ -1574,10 +1577,10 @@ receipt):
 | --- | --- | --- |
 | DE03d1 | passed | Seed 0.18 s, reads 0.02 s, clean/unclean open 0.001/0.009 s, slowest write sample 0.01 s, DB 0.7 MiB, WAL 1.7 MiB; clean and SIGKILL readback verified |
 | DE27f | reads and retention passed on Memory and SQLite | Slowest read 0.05 s (5 s ceiling); 2,000 rows read once, then one row per appended entry; zero and default retention give the same three views (SQLite with a reopen), zero retention keeps no idle context |
-| U18/U19 | U18 accounting passed; U19 idle and ended-task cache failed | 206 reads per warm run (Pi 0): 108 scheduler full scans, 38 task point reads, 22 tool graph entry reads, 20 document reads past the Session cache, 7 conversation point reads, 5 drain scans, 4 context reads, 2 for the run's own submit; with four conversations 237–238 per run, tool graph entry reads growing to 214 (53.5 per run); rows of one run and commit 31 → 47 → 959 → 8,159 (Memory) and 37 → 57 → 1,197 → 10,197 (SQLite) at 0/1/100/1,000 idle, reads 25 → 81 and 29 → 99; after expiry and close nothing retained; 256 ended tasks leave 256 mirror records and an empty idle index |
+| U18/U19 | DE45g: U18 accounting passed; U19 idle and ended-task cache failed. DE45g2: all pass (numbers [there](#de45g2-scheduler-repair-of-f1-and-f2)) | DE45g, before the repair: 206 reads per warm run (Pi 0): 108 scheduler full scans, 38 task point reads, 22 tool graph entry reads, 20 document reads past the Session cache, 7 conversation point reads, 5 drain scans, 4 context reads, 2 for the run's own submit; with four conversations 237–238 per run, tool graph entry reads growing to 214 (53.5 per run); rows of one run and commit 31 → 47 → 959 → 8,159 (Memory) and 37 → 57 → 1,197 → 10,197 (SQLite) at 0/1/100/1,000 idle, reads 25 → 81 and 29 → 99; after expiry and close nothing retained; 256 ended tasks leave 256 mirror records and an empty idle index |
 | DE28f | passed | One relevant view: 3.0 H tokens (≤ 4); 0 tokens per further watcher; one Storage read (the conversation) on the publication line at both 1 and 16 MiB; all 257 entries kept; all 16 completed projections, document observers and views received the publication and none ended before stop; mounting 16 watchers of each kind 2.9/44 s (Memory) and 5.1/75 s (SQLite) at 1/16 MiB, peak RSS 3.6 and 4.1 GB; the 16 MiB SQLite publication took 0.006 to 9.2 s over three recordings (recorded, not judged) |
 | Progress/output | output caps passed; progress failed on Memory and SQLite (F3, and F4 on SQLite) | Output: Pi's head and tail windows and the executor window stay at 51,200 bytes and 800 lines (64-byte lines) and at 32,000 bytes and 2,000 lines (16-byte lines) on every append of 1 and 2 MiB; the executor window's traced peak is 652 KB and 835 KB, flat with the stream. Progress, 2x/1x medians from an empty store per run (Memory / SQLite): tool path 1,000 → 2,000 chunks, bytes 2.02 / 2.02, CPU 2.01 / 2.01; generation 100 → 200 chunks, bytes 2.00 / 2.00, CPU 1.97 / 2.93; largest partial 1.0 everywhere; one progress commit per chunk (tool up to 4 more), the whole stored result as expected, usage settled once and nothing held after every run. Both cells fail the preregistered 1,000- and 2,000-chunk generations (F3); SQLite's generation CPU ratio fails too (F4, 2.94 and 2.93 in two recordings under loads of 3.7 to 14.3). |
-| Fanout | counts passed | 32 and 128 tasks: each task runs once per reopen (three reopens), all complete, the idle index is empty and the phase thread stopped after close |
+| Fanout | counts passed | 32 and 128 tasks: each task runs once per reopen (three reopens), all complete, the idle index is empty and the phase thread stopped after close; since DE45g2 the record mirror is empty too, catch-up 0.36–0.38 s and 1.47–1.65 s |
 
 Findings:
 
@@ -1587,7 +1590,9 @@ Findings:
   record for the scheduler's lifetime: 256 ended tasks leave 256 records.
   DE31g decision 30 left bounding it open (P29). It changes `inspect()`
   and the wake projection, so it is larger than this slice; owner: a
-  scheduler repair slice before DE45h.
+  scheduler repair slice before DE45h. **Closed by DE45g2**: 256 ended
+  tasks leave no record and no edge (the 64 most recent stay in a bounded
+  cache).
 - **DE45g-F2: scheduler transactions scan every task and conversation.**
   `scheduler._tasks` and `_conversations` page through the whole tables
   in each scheduler transaction (apply, change, candidate selection,
@@ -1599,7 +1604,11 @@ Findings:
   256 tasks takes 20 s and 1,000 took 310 s in a trial run, and the
   128-task fanout catch-up grows the same way. Replacing the scans with
   the scheduler's own indexes touches DE15's in-transaction ownership
-  reads; owner: the same repair slice.
+  reads; owner: the same repair slice. **Closed by DE45g2**: no
+  scheduler transaction pages a table, a warm run makes 98 reads, and a
+  run and a commit make 9 reads of 7 rows amid 0 to 1,000 idle
+  conversations; 256 tasks end in 0.88 s. Ending many live tasks at once
+  still grows superlinearly in the live tasks (DE45g2 remainder).
 - **DE45g-F3: an answer over 262,144 characters faults.** The
   preregistered 1,000-chunk (1 MiB) generation ends `faulted` with
   "Durable generation is incompatible" and no answer entry, because
@@ -1648,6 +1657,155 @@ after a failed run. Document per-host absolute values and sustained load
 limits in the product docs, including watcher count/history bytes and
 latency. These are service envelopes; the audit does not introduce an
 arbitrary cap on stored user history.
+
+## DE45g2 — scheduler repair of F1 and F2
+
+**Status: landed on branch evidence (2026-12-14), measured on studio
+(macOS, arm64, M4 Max) under a 1-minute load of 7.9 to 8.2. DE45g-F1 and
+DE45g-F2 are closed; the U18, U19 and fanout cells pass on the revised
+workloads. Ending many live tasks at once stays superlinear in the live
+tasks (remainder below). P43 stays open for the relative cells, F3, F4
+and G1.** Code: `scheduler_graph.py` (new) beside `scheduler.py`,
+`ordinary_ownership.py` (DE15 capture), `idle_scopes.py` and
+`scheduler_wake.py`; regression tests `tests/durable/test_scheduler_graph.py`.
+
+Decisions (the follow-up DE31g decision 30 left open):
+
+1. **The record mirror is the transactions' task graph.** Session commits
+   are serialized and the scheduler's commit listener installs each
+   publication before the next transaction starts; a held commit writes no
+   table. So once the scheduler is open its mirror is the committed task
+   table of every scheduler transaction. Apply, change, candidate
+   selection, drains, nested calls and DE15's ownership capture read it
+   (the transaction's read-phase check still applies) instead of paging
+   tasks and conversations; conversations come from the scheduler's scope
+   map, which already held every conversation's owner fields. Before open,
+   and for a Session without an open scheduler, the scans stay. DE15's
+   ownership rules are unchanged: the capture still sees every live task,
+   every intermediate that connects one, and every conversation.
+2. **Ended chains leave the mirror.** A chain is the tasks below one root
+   (a task's owner, else its conversation's owner task). When every task
+   of a chain is terminal and no live wait names one of them, its records
+   leave the mirror. A task that owns a conversation, or that another
+   kept edge hangs on, stays as a graph edge (conversation, owner,
+   background, terminal) with its wait facts, so later work below it keeps
+   DE15's shape; the records that left the mirror last (64) stay in a
+   bounded cache for a waiter or a telemetry sample that just lost the
+   race, in the order they ended (a record loaded back and dropped again
+   does not move up). Projections of the retained records are kept between
+   transactions, keyed by the record they came from, and leave with their
+   record. Every task's chain is always the root its owner walk reaches:
+   when `set_task` moves a task below another owner, the task and every
+   task below it move to that owner's chain (a task the move leaves behind
+   ends with its own chain), and the idle scopes count every live record
+   again, since the cached paths below the task changed (any owner change,
+   also one within a chain, and any change of a `background` flag). Reopen
+   places each task once, owners first. An ownership cycle that `set_task`
+   stores, also between tasks new in that commit, is refused by DE15's
+   capture as on the base (the next scheduler transaction fails the
+   Session); the mirror places it under its first task and the idle
+   scopes count every task in or below it in no scope, so the publication
+   step neither hangs nor fails.
+3. **Loading back.** New work below an ended chain loads that chain's path
+   from Storage by keyed reads before the publication installs it (Pi's
+   "loads the chain before admitting it"); a wait that names a task of an
+   ended chain loads that task's path and keeps its chain while the wait
+   lives. A wait's validation reads a terminal target that left the mirror,
+   and its ancestors, by keyed reads in the transaction (after the change's
+   writes such a read goes to committed state, which for a terminal record
+   is what a read before the writes returns); a target that is not a safe
+   integer is left to the state check and never reaches Storage. An abort
+   request for an ended task reads the task; if it left the mirror, its
+   whole chain has ended, so it has no live descendants, and one read of
+   its own conversation (a child task lives in its owner's conversation)
+   tells a leaf from an owner for the admission check.
+4. **`inspect()`, `await_task()` and `wake()`.** `inspect()` returns the
+   retained records plus every terminal task of Storage up to the mirror's
+   revision (one status query while the Session is usable); after close it
+   returns the retained records and the bounded cache. `await_task()` and
+   phase telemetry read an ended task by ID. The wake projection takes the
+   edges with the retained records, so deadlines and blockers do not
+   change. Reopen rebuilds the bounded mirror from the open scan (the one
+   whole-table read left, once per open, as before).
+5. **Past deadlines drain at once.** A drain that read a sleep deadline
+   before its timer fired used to re-arm it afterwards; it now drains
+   again instead. The faster drains exposed this in the DE17 retry tests.
+6. **Test changes.** Four existing tests changed with the behaviour: the
+   deep-cycle waiting test checks the refusal from the mirror (more than
+   one scan page, no `scan_tasks`) instead of complete scan pages; the
+   orphan-replay test reads `inspect()` after restoring Storage reads; the
+   marked-target cycle case waits for the orphaned target to settle the
+   root (it used to rely on the pause winning a race); the parked-pause
+   test creates its other task after the pause began.
+7. **Review round 1.** The first review found four graph defects, all
+   fixed with regression tests in `test_scheduler_graph.py`: a wait that
+   loaded back one connecting task dropped it when the wait ended (the
+   edges below it lost their owner); a task moved below another owner kept
+   its old chain; a wait target beyond the safe integers reached Storage
+   and failed the Session; an abort request for a connecting edge without
+   a record failed. It also bounded the cost of an abort request for an
+   ended task (one conversation, not every conversation its subtree
+   reaches), the projections cache and the recent order (decisions 2, 3).
+8. **Review round 2.** Round 1's chain merge for a moved task was wrong in
+   four ways, all fixed with regression tests: a move below an owner
+   created in the same commit failed, a move that also ended the task kept
+   its chain live, a stale chain key kept ended records, and merged chains
+   grew with every move. Moves now carry the moved subtree to the new
+   chain (decision 2); waits pin their target tasks, so a pin moves with
+   its target. The idle scopes skipped a moved task whose flags stayed the
+   same, so a child detached from a background owner left its
+   conversation idle (pre-existing since DE31g, reachable by any
+   `set_task`); a move now recounts them. Reopen no longer decodes the
+   unresolved records once per pass, and the U19 idle cells check the
+   mirror (records, edges, projections) after close.
+9. **Review round 3.** A move within one chain (below a background owner
+   in a task-owned conversation) did not recount the idle scopes, and a
+   stored ownership cycle hung the publication in the new recount; both
+   fixed with regression tests (decision 2). Reopen's placement checks its
+   stack with a set.
+10. **Review round 4.** A `set_task` that cleared an owner's `background`
+    flag left the paths below it stale, a cycle among new tasks raised in
+    the publication step (failing the Session there instead of in DE15's
+    capture), and a cycle through an owned conversation counted that
+    conversation; all fixed with regression tests (decision 2), and the
+    cycle tests run the commit in a daemon thread, so a hang fails them.
+11. **Review round 5.** A cycle through a background owner still counted
+    the conversation below it: the idle walk now checks for a cycle above
+    a background task before it stops there (regression test). The round
+    left only this Warning, so the review ended here.
+
+Results on studio (samples in
+`tests/fixtures/durable/budget-acceptance-v1.samples.jsonl`; the DE45g
+samples of the revised cells are kept, marked `superseded`, as are the
+first DE45g2 samples of the U19 and fanout cells, whose checks the review
+extended to the projections cache; those cells were recorded again on the
+repaired source under a 1-minute load of 7.1 to 7.7. The checked-in
+samples cover three builds: U18 the first DE45g2 source, the ended-task
+and fanout cells the round-1 repair (2688f175), the U19 idle cells the
+round-2 repair (224d70db, revision 5, load 18.0). The later repairs were
+checked with the driver's unrecorded `sample` command on their source,
+with the same counts and timings within noise (U18 98 and 517 reads,
+ended tasks 0.85–0.88 s, catch-up 0.36–0.40 s and 1.49–1.69 s, U19 idle
+9 reads of 7 rows; the last check on 173eccd8 under a load of 5.9 to
+6.1); the table gives the checked-in samples):
+
+| Cell | Before (DE45g) | After (DE45g2) |
+| --- | --- | --- |
+| U18 reads per warm run (Memory and SQLite) | 206, 108 of them scheduler full scans; 951 for four runs | 98, no full scan: 38 task point reads, 22 tool graph entry reads, 20 document reads, 7 conversation point reads, 5 drain scans, 4 context reads, 2 for the run's own submit; 517 for four runs |
+| U19 idle, reads / rows at 0, 1, 100, 1,000 idle (Memory) | 25/31, 25/47, 25/959, 81/8,159 | 9/7 at every size, no whole-table scan |
+| U19 idle (SQLite) | 29/37, 29/57, 29/1,197, 99/10,197 | 9/7 at every size, no whole-table scan |
+| U19 ended tasks (256, Memory) | 256 mirror records, 20.4 s | 0 records, 0 edges, 0 projections, 64 cached; 0.88 s |
+| Fanout 32 / 128 (SQLite, three reopens) | counts passed | counts passed, mirror and projections empty after idle, catch-up 0.36–0.38 s / 1.47–1.65 s |
+
+Remainder (measured, not a failed cell): every scheduler transaction still
+walks the live graph once (candidate rows, DE15's cycle and owner
+checks), so ending N tasks that are all live at once costs about N
+squared. A trial of the ended-task workload took 0.9 s for 256 and 8.1 s
+for 1,024 tasks (DE45g: 20.4 s for 256, 310 s for 1,000); ended work no
+longer adds to it. The four-run U18 total grows with the other live runs
+through the tool graph's entry reads (214 for four runs), which reconcile
+every live round. Both are owned by a later scheduler slice if a budget
+needs them.
 
 ## DE45h — close on the delivered revision
 

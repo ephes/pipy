@@ -48,9 +48,16 @@ def project(
     active: bool,
     abandoned_at_open: bool = False,
     migrates_marks: bool = False,
+    edges: Mapping[int, _Task] | None = None,
 ) -> Wake:
+    """``edges``: the scheduler graph's projections; with them ``records``
+    holds only the retained chains (DE45g2)."""
     rows = {id: cast(dict[str, Any], row.to_tree()) for id, row in records.items()}
-    tasks = {id: _task(row) for id, row in records.items()}
+    tasks = (
+        dict(edges)
+        if edges is not None
+        else {id: _task(row) for id, row in records.items()}
+    )
     children = _graph(tasks, conversations)
     held, cascade = _held_subtrees(records, tasks, children)
     # Unmarked derived targets and the open snapshot are reconcile work.

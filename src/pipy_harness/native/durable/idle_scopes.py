@@ -19,18 +19,24 @@ Native spelling (DE31g decisions in the DE31 work order):
   conversation (the Session-wide scope). A query is a dictionary lookup.
 * The scheduler applies each publication's task rows in its own
   publication step, under its guard, with the rows the index held before
-  (``apply``); ``rebuild`` runs once at open over every record (the only
-  check of every scope, ``full_builds``). A task's owner, conversation,
-  ``background`` flag and a conversation's owner never change, so a task
-  changes the counts only when it starts or stops counting, and then only
-  for the conversations above it.
+  (``apply``); ``rebuild`` runs at open over every record (a check of
+  every scope, counted in ``full_builds``). A task's conversation and a
+  conversation's owner never change, so a task changes the counts only
+  when it starts or stops counting, and then only for the conversations
+  above it. Its owner and ``background`` flag can change (``set_task``,
+  DE45g2): that changes the paths of every task below it, so such a
+  publication counts every record again (``recount``, also counted in
+  ``full_builds``); it is rare. A task in or below a stored ownership
+  cycle counts in no scope.
 * Each counted task keeps the conversations above it (``_paths``); a task
   owned by a counted task shares its owner's path, so a chain created in
   one commit costs one step per task and no recursion. An ended chain
   leaves nothing behind: the index holds only counted tasks and the
   conversations with counted work below them (Pi's forgotten chains). The
-  walk up an ended chain reads the scheduler's record mirror, which native
-  keeps for every task (``inspect``), so no Storage read is needed.
+  walk up an ended chain reads the scheduler's graph edges, which keep
+  every task that connects a conversation to its root even after its
+  chain left the record mirror (DE45g2, ``scheduler_graph``), so no
+  Storage read is needed.
 * ``changed`` names, per publication, the conversations whose idleness
   flipped; kept contexts settle only those (``context_retention.py``).
 """
@@ -40,7 +46,12 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any, Final, cast
 
-from .ordinary_ownership import _Conversation, idle_conversations, ordinary_idle
+from .ordinary_ownership import (
+    _Conversation,
+    _Task,
+    idle_conversations,
+    ordinary_idle,
+)
 from .records import TaskRecord
 
 if TYPE_CHECKING:
@@ -50,6 +61,10 @@ __all__ = ("IdleScopes", "idle_state", "index_sizes")
 
 _Path = tuple[tuple[int, ...], bool]
 _NOWHERE: Final[_Path] = ((), False)
+# A task in or below an ownership cycle that ``set_task`` stored counts in
+# no scope (DE15's capture refuses that graph); a distinct object, so a
+# cached path passes it on to every task below.
+_CYCLE: Final[_Path] = ((), False)
 
 
 def _counts(row: Mapping[str, Any]) -> bool:
@@ -79,6 +94,7 @@ class IdleScopes:
     def rebuild(
         self,
         records: Mapping[int, TaskRecord],
+        edges: Mapping[int, _Task],
         conversations: Mapping[int, _Conversation],
     ) -> None:
         """Count every record again (open): the one check of every scope."""
@@ -89,13 +105,27 @@ class IdleScopes:
         for id in sorted(records):
             row = cast(dict[str, Any], records[id].to_tree())
             if _counts(row):
-                self._add(id, row, records, conversations)
+                self._add(id, row, edges, conversations)
+
+    def recount(
+        self,
+        seq: int,
+        records: Mapping[int, TaskRecord],
+        edges: Mapping[int, _Task],
+        conversations: Mapping[int, _Conversation],
+    ) -> None:
+        """A publication that moved a task below another owner (DE45g2):
+        every cached path below it may change, so count every record again;
+        the conversations whose idleness flipped are the change."""
+        before = set(self._busy)
+        self.rebuild(records, edges, conversations)
+        self.changed = (seq, frozenset(before.symmetric_difference(self._busy)))
 
     def apply(
         self,
         seq: int,
         updates: Iterable[TaskRecord],
-        records: Mapping[int, TaskRecord],
+        edges: Mapping[int, _Task],
         conversations: Mapping[int, _Conversation],
     ) -> None:
         """One publication's task rows, after the mirror installed them."""
@@ -121,17 +151,17 @@ class IdleScopes:
                         flipped.add(cid)
                 self._rooted -= rooted
             else:
-                flipped.update(self._add(id, row, records, conversations))
+                flipped.update(self._add(id, row, edges, conversations))
         self.changed = (seq, frozenset(flipped))
 
     def _add(
         self,
         id: int,
         row: Mapping[str, Any],
-        records: Mapping[int, TaskRecord],
+        edges: Mapping[int, _Task],
         conversations: Mapping[int, _Conversation],
     ) -> list[int]:
-        above, rooted = path = self._path(row, records, conversations)
+        above, rooted = path = self._path(row, edges, conversations)
         self._paths[id] = path
         flipped = []
         for cid in above:
@@ -145,18 +175,17 @@ class IdleScopes:
     def _path(
         self,
         row: Mapping[str, Any],
-        records: Mapping[int, TaskRecord],
+        edges: Mapping[int, _Task],
         conversations: Mapping[int, _Conversation],
     ) -> _Path:
         """The conversations above a task, iteratively (an ended chain may be
         deeper than the recursion limit); a counted ancestor's path ends the walk."""
         found: list[int] = []
         base = _NOWHERE
-        current = row
+        owner, cid = row.get("owner"), row["conversationId"]
+        seen: set[int] = {row["id"]}
         while True:
-            owner = current.get("owner")
             if owner is None:
-                cid = current["conversationId"]
                 found.append(cid)
                 conversation = conversations.get(cid)
                 if conversation is None:
@@ -166,15 +195,22 @@ class IdleScopes:
                     break
                 owner = conversation.owner
             known = self._paths.get(owner)
+            if known is _CYCLE or owner in seen:
+                return _CYCLE  # the publication never walks a cycle forever
             if known is not None:
                 base = known
                 break
-            record = records.get(owner)
-            if record is None:
+            edge = edges.get(owner)
+            if edge is None:
                 break
-            current = cast(dict[str, Any], record.to_tree())
-            if current["background"]:
-                break  # work below a background task is outside every scope
+            if edge.background:
+                # Work below a background task is outside every scope, unless
+                # the background task is itself in a cycle.
+                if _cyclic(owner, edges, conversations, seen):
+                    return _CYCLE
+                break
+            seen.add(owner)
+            owner, cid = edge.owner, edge.conversation
         return (*found, *base[0]), base[1]
 
     def sizes(self) -> dict[str, int]:
@@ -183,6 +219,30 @@ class IdleScopes:
             "busy": len(self._busy),
             "rooted": self._rooted,
         }
+
+
+def _cyclic(
+    owner: int,
+    edges: Mapping[int, _Task],
+    conversations: Mapping[int, _Conversation],
+    seen: set[int],
+) -> bool:
+    """Whether walking up from ``owner`` revisits a task of ``seen`` or of
+    its own walk (a stored ownership cycle)."""
+    walked = set(seen)
+    node: int | None = owner
+    while node is not None:
+        if node in walked:
+            return True
+        walked.add(node)
+        edge = edges.get(node)
+        if edge is None:
+            return False
+        node = edge.owner
+        if node is None:
+            conversation = conversations.get(edge.conversation)
+            node = None if conversation is None else conversation.owner
+    return False
 
 
 def index_sizes(scheduler: TaskScheduler) -> dict[str, int]:
@@ -202,10 +262,13 @@ def idle_state(scheduler: TaskScheduler) -> dict[str, int]:
     with kept._lock, scheduler._guard:
         records = tuple(scheduler._index.values())
         conversations = scheduler._conversation_scopes.copy()
+        edges = scheduler._chains.edges.copy() if scheduler._chains.ready else None
         scopes = scheduler._scopes
-        full = idle_conversations(records, conversations, set(conversations))
+        full = idle_conversations(records, conversations, set(conversations), edges)
         mismatches = sum(scopes.idle(cid) != (cid in full) for cid in conversations)
-        mismatches += scopes.idle(None) != ordinary_idle(records, conversations, None)
+        mismatches += scopes.idle(None) != ordinary_idle(
+            records, conversations, None, edges
+        )
         idle = 0
         for cid, entry in kept._kept.items():
             if entry.idle_since is not None:

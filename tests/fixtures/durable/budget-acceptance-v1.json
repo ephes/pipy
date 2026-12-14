@@ -5,9 +5,10 @@
    "cells": [
     "u19-ended-tasks/memory"
    ],
+   "closed": "DE45g2: ended chains leave the mirror (connecting edges and the last 64 ended records stay); inspect() and the wake projection read ended tasks from Storage or the edges.",
    "detail": "The idle index forgets ended chains (Pi's retention), but the scheduler's record mirror (``inspect()``, ``wake()``) holds every task record of the store for the scheduler's lifetime, so memory grows with all tasks ever run (DE31g decision 30 left it open; P29 stays open). Bounding it changes ``inspect()`` and the wake projection and is larger than this slice.",
    "statuses": {
-    "u19-ended-tasks/memory": "failed"
+    "u19-ended-tasks/memory": "passed"
    },
    "title": "The scheduler's record mirror keeps every ended task"
   },
@@ -18,12 +19,13 @@
     "u18-reads/memory",
     "u18-reads/sqlite"
    ],
+   "closed": "DE45g2: scheduler transactions and DE15's capture read the line-coherent mirror; no whole-table scan remains, and a run reads the same rows amid 1,000 idle conversations as amid none.",
    "detail": "``scheduler._tasks`` and ``scheduler._conversations`` page through the whole task and conversation tables in each scheduler transaction (apply, change, candidate selection, drains), so a run's storage reads and rows grow with every idle conversation and ended task of the store (U19), and a warm run makes hundreds of reads where Pi makes none (U18). Replacing the scans with the scheduler's own indexes touches DE15's in-transaction ownership reads and is larger than this slice.",
    "statuses": {
     "u18-reads/memory": "passed",
     "u18-reads/sqlite": "passed",
-    "u19-idle/memory": "failed",
-    "u19-idle/sqlite": "failed"
+    "u19-idle/memory": "passed",
+    "u19-idle/sqlite": "passed"
    },
    "title": "Scheduler transactions scan every task and conversation"
   },
@@ -1462,7 +1464,7 @@
      "backend": "memory",
      "build": {
       "based_on": "103581bb",
-      "src_tree": "9ebda4f36589645841b0e6744597c578877b05be"
+      "src_tree": "faea75f9d3f94c9687ec142534d5bf486755f9b9"
      },
      "checks": [
       {
@@ -1493,6 +1495,14 @@
        "kind": "count",
        "limit": 0,
        "name": "1 conversations: classified reads minus the storage read total",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 conversations: scheduler whole-table scans (F2)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -1539,6 +1549,14 @@
       },
       {
        "kind": "count",
+       "limit": 0,
+       "name": "4 conversations: scheduler whole-table scans (F2)",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
        "limit": 4,
        "name": "4 conversations: completed runs",
        "ok": true,
@@ -1546,10 +1564,10 @@
        "value": 4
       }
      ],
-     "cpu_s": 1.901669,
+     "cpu_s": 1.401837,
      "heavy_slot": {
-      "pool": null,
-      "slot": null
+      "pool": "/Users/jochen/.cache/heavy-slot",
+      "slot": "slot-0.lock"
      },
      "host": "studio",
      "id": "u18-reads/memory",
@@ -1563,8 +1581,8 @@
       "unattributed_reads": 0
      },
      "load_1m": [
-      10.29,
-      10.29
+      8.2,
+      8.2
      ],
      "loaded": true,
      "machine": {
@@ -1579,7 +1597,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 86966272,
+     "peak_rss_bytes": 79314944,
      "raw": {
       "classes": {
        "1": {
@@ -1588,7 +1606,6 @@
         "conversation point reads": 7,
         "document reads past the Session cache": 20,
         "input admission (the run's own submit commit)": 2,
-        "scheduler full scans": 108,
         "task point reads": 38,
         "tool graph entry reads": 22
        },
@@ -1598,7 +1615,6 @@
         "conversation point reads": 28,
         "document reads past the Session cache": 80,
         "input admission (the run's own submit commit)": 8,
-        "scheduler full scans": 434,
         "task point reads": 151,
         "tool graph entry reads": 214
        }
@@ -1610,23 +1626,12 @@
          "entry": 22,
          "find_document": 18,
          "find_latest_head_marker": 2,
-         "scan_conversations": 58,
+         "scan_conversations": 5,
          "scan_documents": 2,
          "scan_entries": 2,
-         "scan_tasks": 55,
          "task": 38
         },
         "by_site": [
-         [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:apply",
-          39
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:apply",
-          39
-         ],
          [
           "task",
           "scheduler:apply < scheduler:_gated",
@@ -1641,16 +1646,6 @@
           "entry",
           "tool_graph:entry < tool_graph:round_context",
           11
-         ],
-         [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:change",
-          9
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:change",
-          9
          ],
          [
           "entry",
@@ -1673,16 +1668,6 @@
           3
          ],
          [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:_next_candidate",
-          3
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:_next_candidate",
-          3
-         ],
-         [
           "task",
           "scheduler:_reserve < durable_group_commit_native:reserve_for_run",
           3
@@ -1723,11 +1708,6 @@
           2
          ],
          [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:model_tool_call",
-          2
-         ],
-         [
           "scan_documents",
           "scheduler:_host",
           2
@@ -1735,11 +1715,6 @@
          [
           "scan_entries",
           "scheduler:entries < generation_context:_context_rows",
-          2
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:model_tool_call",
           2
          ],
          [
@@ -1803,16 +1778,6 @@
           1
          ],
          [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:tool_round",
-          1
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < tool_nested:end_nested",
-          1
-         ],
-         [
           "task",
           "generation_request:withheld_names < tool_execution:attempt",
           1
@@ -1825,8 +1790,8 @@
         ],
         "commits": 19,
         "completed_runs": 1,
-        "reads": 206,
-        "reads_per_run": 206.0,
+        "reads": 98,
+        "reads_per_run": 98.0,
         "unattributed": 0
        },
        "4": {
@@ -1835,23 +1800,12 @@
          "entry": 214,
          "find_document": 72,
          "find_latest_head_marker": 8,
-         "scan_conversations": 233,
+         "scan_conversations": 20,
          "scan_documents": 8,
          "scan_entries": 8,
-         "scan_tasks": 221,
          "task": 151
         },
         "by_site": [
-         [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:apply",
-          156
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:apply",
-          156
-         ],
          [
           "entry",
           "tool_graph:capture_entries < scheduler:apply",
@@ -1873,16 +1827,6 @@
           44
          ],
          [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:change",
-          36
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:change",
-          36
-         ],
-         [
           "entry",
           "tool_graph:capture_entries < scheduler:_next_candidate",
           30
@@ -1896,16 +1840,6 @@
           "conversation",
           "scheduler:_host",
           16
-         ],
-         [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:_next_candidate",
-          13
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:_next_candidate",
-          13
          ],
          [
           "task",
@@ -1948,11 +1882,6 @@
           8
          ],
          [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:model_tool_call",
-          8
-         ],
-         [
           "scan_documents",
           "scheduler:_host",
           8
@@ -1960,11 +1889,6 @@
          [
           "scan_entries",
           "scheduler:entries < generation_context:_context_rows",
-          8
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:model_tool_call",
           8
          ],
          [
@@ -2028,16 +1952,6 @@
           4
          ],
          [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:tool_round",
-          4
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < tool_nested:end_nested",
-          4
-         ],
-         [
           "task",
           "generation_request:withheld_names < tool_execution:attempt",
           4
@@ -2050,8 +1964,8 @@
         ],
         "commits": 76,
         "completed_runs": 4,
-        "reads": 951,
-        "reads_per_run": 237.75,
+        "reads": 517,
+        "reads_per_run": 129.25,
         "unattributed": 0
        }
       }
@@ -2066,17 +1980,25 @@
       "workload": "one-tool"
      },
      "status": "passed",
-     "wall_s": 1.9473,
+     "wall_s": 1.44255,
      "warm": "warm",
-     "workload_digest": "sha256:b2f32a3439b70739b204d612d29745ee37fe5bdb02b5f44b5ff7e4ce33218fcd"
+     "workload_digest": "sha256:8032100362a07e30dabb42a3cbb9355c457a8ca0902ae9655611709bc9e1771a"
     },
     {
      "backend": "memory",
      "build": {
       "based_on": "103581bb",
-      "src_tree": "9ebda4f36589645841b0e6744597c578877b05be"
+      "src_tree": "1b7c1d334b17b49158b50f3283660d4f75afeadb"
      },
      "checks": [
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: whole-table task and conversation scans (F2)",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
       {
        "kind": "count",
        "limit": 0,
@@ -2144,6 +2066,30 @@
       {
        "kind": "count",
        "limit": 0,
+       "name": "0 idle: mirror_records after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: mirror_edges after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: mirror_projections after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
        "name": "1 idle: added reads over 0 idle",
        "ok": true,
        "op": "==",
@@ -2153,9 +2099,17 @@
        "kind": "count",
        "limit": 0,
        "name": "1 idle: added rows over 0 idle",
-       "ok": false,
+       "ok": true,
        "op": "==",
-       "value": 16
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: whole-table task and conversation scans (F2)",
+       "ok": true,
+       "op": "==",
+       "value": 0
       },
       {
        "kind": "count",
@@ -2224,6 +2178,30 @@
       {
        "kind": "count",
        "limit": 0,
+       "name": "1 idle: mirror_records after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: mirror_edges after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: mirror_projections after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
        "name": "100 idle: added reads over 0 idle",
        "ok": true,
        "op": "==",
@@ -2233,9 +2211,17 @@
        "kind": "count",
        "limit": 0,
        "name": "100 idle: added rows over 0 idle",
-       "ok": false,
+       "ok": true,
        "op": "==",
-       "value": 928
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "100 idle: whole-table task and conversation scans (F2)",
+       "ok": true,
+       "op": "==",
+       "value": 0
       },
       {
        "kind": "count",
@@ -2304,18 +2290,50 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "1000 idle: added reads over 0 idle",
-       "ok": false,
+       "name": "100 idle: mirror_records after close",
+       "ok": true,
        "op": "==",
-       "value": 56
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "100 idle: mirror_edges after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "100 idle: mirror_projections after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: added reads over 0 idle",
+       "ok": true,
+       "op": "==",
+       "value": 0
       },
       {
        "kind": "count",
        "limit": 0,
        "name": "1000 idle: added rows over 0 idle",
-       "ok": false,
+       "ok": true,
        "op": "==",
-       "value": 8128
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: whole-table task and conversation scans (F2)",
+       "ok": true,
+       "op": "==",
+       "value": 0
       },
       {
        "kind": "count",
@@ -2380,12 +2398,36 @@
        "ok": true,
        "op": "==",
        "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: mirror_records after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: mirror_edges after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: mirror_projections after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
       }
      ],
-     "cpu_s": 1.558167,
+     "cpu_s": 0.423779,
      "heavy_slot": {
-      "pool": null,
-      "slot": null
+      "pool": "/Users/jochen/.cache/heavy-slot",
+      "slot": "slot-0.lock"
      },
      "host": "studio",
      "id": "u19-idle/memory",
@@ -2400,8 +2442,8 @@
       "retained_after_close": 0
      },
      "load_1m": [
-      11.47,
-      11.47
+      17.99,
+      17.99
      ],
      "loaded": true,
      "machine": {
@@ -2416,7 +2458,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 75087872,
+     "peak_rss_bytes": 74973184,
      "raw": {
       "idle": {
        "0": {
@@ -2428,7 +2470,10 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 2,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 2,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 0
         },
@@ -2440,7 +2485,10 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 2,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 2,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 0
         },
@@ -2452,14 +2500,18 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 0,
          "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 0
         },
-        "reads": 25,
-        "rows": 31,
-        "seed_s": 0.0004112499300390482,
-        "timed_s": 0.004667208064347506
+        "reads": 9,
+        "rows": 7,
+        "seed_s": 0.00047204107977449894,
+        "timed_s": 0.0026065828278660774,
+        "whole_table_scans": 0
        },
        "1": {
         "after_close": {
@@ -2470,7 +2522,10 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 3,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 3,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 0
         },
@@ -2482,7 +2537,10 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 3,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 3,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 0
         },
@@ -2494,14 +2552,18 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 1,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 1,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 1
         },
-        "reads": 25,
-        "rows": 47,
-        "seed_s": 0.004170665983110666,
-        "timed_s": 0.004818167071789503
+        "reads": 9,
+        "rows": 7,
+        "seed_s": 0.0027382499538362026,
+        "timed_s": 0.00222933292388916,
+        "whole_table_scans": 0
        },
        "100": {
         "after_close": {
@@ -2512,7 +2574,10 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 18,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 18,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 0
         },
@@ -2524,7 +2589,10 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 18,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 18,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 0
         },
@@ -2536,14 +2604,18 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 16,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 16,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 1
         },
-        "reads": 25,
-        "rows": 959,
-        "seed_s": 0.18520708405412734,
-        "timed_s": 0.014365582959726453
+        "reads": 9,
+        "rows": 7,
+        "seed_s": 0.042675709119066596,
+        "timed_s": 0.0022931250277906656,
+        "whole_table_scans": 0
        },
        "1000": {
         "after_close": {
@@ -2554,7 +2626,10 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 18,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 18,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 0
         },
@@ -2566,7 +2641,10 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 18,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 18,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 0
         },
@@ -2578,14 +2656,18 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 16,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 16,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 1
         },
-        "reads": 81,
-        "rows": 8159,
-        "seed_s": 0.9772641249001026,
-        "timed_s": 0.057590374955907464
+        "reads": 9,
+        "rows": 7,
+        "seed_s": 0.13908362505026162,
+        "timed_s": 0.003956249915063381,
+        "whole_table_scans": 0
        }
       }
      },
@@ -2600,16 +2682,16 @@
       ],
       "kept_contexts": 16
      },
-     "status": "failed",
-     "wall_s": 1.594566,
+     "status": "passed",
+     "wall_s": 0.43306,
      "warm": "warm",
-     "workload_digest": "sha256:34b3ffaf5d81a4f91ede31017f7f381726b9612fd2000858d50b7a3a49d1999e"
+     "workload_digest": "sha256:8042090f0803e251fe78fafdbfe2caff62e2e84b0127dad7777499a7e5c026fc"
     },
     {
      "backend": "sqlite",
      "build": {
       "based_on": "103581bb",
-      "src_tree": "9ebda4f36589645841b0e6744597c578877b05be"
+      "src_tree": "faea75f9d3f94c9687ec142534d5bf486755f9b9"
      },
      "checks": [
       {
@@ -2640,6 +2722,14 @@
        "kind": "count",
        "limit": 0,
        "name": "1 conversations: classified reads minus the storage read total",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 conversations: scheduler whole-table scans (F2)",
        "ok": true,
        "op": "==",
        "value": 0
@@ -2686,6 +2776,14 @@
       },
       {
        "kind": "count",
+       "limit": 0,
+       "name": "4 conversations: scheduler whole-table scans (F2)",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
        "limit": 4,
        "name": "4 conversations: completed runs",
        "ok": true,
@@ -2693,10 +2791,10 @@
        "value": 4
       }
      ],
-     "cpu_s": 2.992446,
+     "cpu_s": 1.837414,
      "heavy_slot": {
-      "pool": null,
-      "slot": null
+      "pool": "/Users/jochen/.cache/heavy-slot",
+      "slot": "slot-0.lock"
      },
      "host": "studio",
      "id": "u18-reads/sqlite",
@@ -2710,8 +2808,8 @@
       "unattributed_reads": 0
      },
      "load_1m": [
-      10.29,
-      11.47
+      8.2,
+      8.18
      ],
      "loaded": true,
      "machine": {
@@ -2726,7 +2824,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 92536832,
+     "peak_rss_bytes": 81182720,
      "raw": {
       "classes": {
        "1": {
@@ -2735,7 +2833,6 @@
         "conversation point reads": 7,
         "document reads past the Session cache": 20,
         "input admission (the run's own submit commit)": 2,
-        "scheduler full scans": 108,
         "task point reads": 38,
         "tool graph entry reads": 22
        },
@@ -2745,7 +2842,6 @@
         "conversation point reads": 28,
         "document reads past the Session cache": 80,
         "input admission (the run's own submit commit)": 8,
-        "scheduler full scans": 434,
         "task point reads": 151,
         "tool graph entry reads": 214
        }
@@ -2757,23 +2853,12 @@
          "entry": 22,
          "find_document": 18,
          "find_latest_head_marker": 2,
-         "scan_conversations": 58,
+         "scan_conversations": 5,
          "scan_documents": 2,
          "scan_entries": 2,
-         "scan_tasks": 55,
          "task": 38
         },
         "by_site": [
-         [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:apply",
-          39
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:apply",
-          39
-         ],
          [
           "task",
           "scheduler:apply < scheduler:_gated",
@@ -2788,16 +2873,6 @@
           "entry",
           "tool_graph:entry < tool_graph:round_context",
           11
-         ],
-         [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:change",
-          9
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:change",
-          9
          ],
          [
           "entry",
@@ -2820,16 +2895,6 @@
           3
          ],
          [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:_next_candidate",
-          3
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:_next_candidate",
-          3
-         ],
-         [
           "task",
           "scheduler:_reserve < durable_group_commit_native:reserve_for_run",
           3
@@ -2870,11 +2935,6 @@
           2
          ],
          [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:model_tool_call",
-          2
-         ],
-         [
           "scan_documents",
           "scheduler:_host",
           2
@@ -2882,11 +2942,6 @@
          [
           "scan_entries",
           "scheduler:entries < generation_context:_context_rows",
-          2
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:model_tool_call",
           2
          ],
          [
@@ -2950,16 +3005,6 @@
           1
          ],
          [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:tool_round",
-          1
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < tool_nested:end_nested",
-          1
-         ],
-         [
           "task",
           "generation_request:withheld_names < tool_execution:attempt",
           1
@@ -2972,8 +3017,8 @@
         ],
         "commits": 19,
         "completed_runs": 1,
-        "reads": 206,
-        "reads_per_run": 206.0,
+        "reads": 98,
+        "reads_per_run": 98.0,
         "unattributed": 0
        },
        "4": {
@@ -2982,23 +3027,12 @@
          "entry": 214,
          "find_document": 72,
          "find_latest_head_marker": 8,
-         "scan_conversations": 233,
+         "scan_conversations": 20,
          "scan_documents": 8,
          "scan_entries": 8,
-         "scan_tasks": 221,
          "task": 151
         },
         "by_site": [
-         [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:apply",
-          156
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:apply",
-          156
-         ],
          [
           "entry",
           "tool_graph:capture_entries < scheduler:apply",
@@ -3020,16 +3054,6 @@
           44
          ],
          [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:change",
-          36
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:change",
-          36
-         ],
-         [
           "entry",
           "tool_graph:capture_entries < scheduler:_next_candidate",
           30
@@ -3043,16 +3067,6 @@
           "conversation",
           "scheduler:_host",
           16
-         ],
-         [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:_next_candidate",
-          13
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:_next_candidate",
-          13
          ],
          [
           "task",
@@ -3095,11 +3109,6 @@
           8
          ],
          [
-          "scan_conversations",
-          "scheduler:_conversations < scheduler:model_tool_call",
-          8
-         ],
-         [
           "scan_documents",
           "scheduler:_host",
           8
@@ -3107,11 +3116,6 @@
          [
           "scan_entries",
           "scheduler:entries < generation_context:_context_rows",
-          8
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:model_tool_call",
           8
          ],
          [
@@ -3175,16 +3179,6 @@
           4
          ],
          [
-          "scan_tasks",
-          "scheduler:_tasks < scheduler:tool_round",
-          4
-         ],
-         [
-          "scan_tasks",
-          "scheduler:_tasks < tool_nested:end_nested",
-          4
-         ],
-         [
           "task",
           "generation_request:withheld_names < tool_execution:attempt",
           4
@@ -3197,8 +3191,8 @@
         ],
         "commits": 76,
         "completed_runs": 4,
-        "reads": 951,
-        "reads_per_run": 237.75,
+        "reads": 517,
+        "reads_per_run": 129.25,
         "unattributed": 0
        }
       }
@@ -3213,17 +3207,25 @@
       "workload": "one-tool"
      },
      "status": "passed",
-     "wall_s": 3.052935,
+     "wall_s": 1.883002,
      "warm": "warm",
-     "workload_digest": "sha256:c821fe66ab832f738520f5aff22de01a5b607063db8ad68869f06cb7f6fcf39e"
+     "workload_digest": "sha256:c65c21d033f20c1a55bc8982c8754b78764407b593fbfdc7ee695c751b9342fd"
     },
     {
      "backend": "sqlite",
      "build": {
       "based_on": "103581bb",
-      "src_tree": "9ebda4f36589645841b0e6744597c578877b05be"
+      "src_tree": "1b7c1d334b17b49158b50f3283660d4f75afeadb"
      },
      "checks": [
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: whole-table task and conversation scans (F2)",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
       {
        "kind": "count",
        "limit": 0,
@@ -3291,6 +3293,30 @@
       {
        "kind": "count",
        "limit": 0,
+       "name": "0 idle: mirror_records after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: mirror_edges after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "0 idle: mirror_projections after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
        "name": "1 idle: added reads over 0 idle",
        "ok": true,
        "op": "==",
@@ -3300,9 +3326,17 @@
        "kind": "count",
        "limit": 0,
        "name": "1 idle: added rows over 0 idle",
-       "ok": false,
+       "ok": true,
        "op": "==",
-       "value": 20
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: whole-table task and conversation scans (F2)",
+       "ok": true,
+       "op": "==",
+       "value": 0
       },
       {
        "kind": "count",
@@ -3371,6 +3405,30 @@
       {
        "kind": "count",
        "limit": 0,
+       "name": "1 idle: mirror_records after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: mirror_edges after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1 idle: mirror_projections after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
        "name": "100 idle: added reads over 0 idle",
        "ok": true,
        "op": "==",
@@ -3380,9 +3438,17 @@
        "kind": "count",
        "limit": 0,
        "name": "100 idle: added rows over 0 idle",
-       "ok": false,
+       "ok": true,
        "op": "==",
-       "value": 1160
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "100 idle: whole-table task and conversation scans (F2)",
+       "ok": true,
+       "op": "==",
+       "value": 0
       },
       {
        "kind": "count",
@@ -3451,18 +3517,50 @@
       {
        "kind": "count",
        "limit": 0,
-       "name": "1000 idle: added reads over 0 idle",
-       "ok": false,
+       "name": "100 idle: mirror_records after close",
+       "ok": true,
        "op": "==",
-       "value": 70
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "100 idle: mirror_edges after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "100 idle: mirror_projections after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: added reads over 0 idle",
+       "ok": true,
+       "op": "==",
+       "value": 0
       },
       {
        "kind": "count",
        "limit": 0,
        "name": "1000 idle: added rows over 0 idle",
-       "ok": false,
+       "ok": true,
        "op": "==",
-       "value": 10160
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: whole-table task and conversation scans (F2)",
+       "ok": true,
+       "op": "==",
+       "value": 0
       },
       {
        "kind": "count",
@@ -3527,12 +3625,36 @@
        "ok": true,
        "op": "==",
        "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: mirror_records after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: mirror_edges after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "1000 idle: mirror_projections after close",
+       "ok": true,
+       "op": "==",
+       "value": 0
       }
      ],
-     "cpu_s": 3.25889,
+     "cpu_s": 0.509058,
      "heavy_slot": {
-      "pool": null,
-      "slot": null
+      "pool": "/Users/jochen/.cache/heavy-slot",
+      "slot": "slot-0.lock"
      },
      "host": "studio",
      "id": "u19-idle/sqlite",
@@ -3547,8 +3669,8 @@
       "retained_after_close": 0
      },
      "load_1m": [
-      11.47,
-      11.59
+      17.99,
+      17.99
      ],
      "loaded": true,
      "machine": {
@@ -3563,7 +3685,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 73252864,
+     "peak_rss_bytes": 73400320,
      "raw": {
       "idle": {
        "0": {
@@ -3575,7 +3697,10 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 2,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 2,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 0
         },
@@ -3587,7 +3712,10 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 2,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 2,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 0
         },
@@ -3599,14 +3727,18 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 0,
          "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 0
         },
-        "reads": 29,
-        "rows": 37,
-        "seed_s": 0.00448195799253881,
-        "timed_s": 0.024727291893213987
+        "reads": 9,
+        "rows": 7,
+        "seed_s": 0.0043744591530412436,
+        "timed_s": 0.02061574999243021,
+        "whole_table_scans": 0
        },
        "1": {
         "after_close": {
@@ -3617,7 +3749,10 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 3,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 3,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 0
         },
@@ -3629,7 +3764,10 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 3,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 3,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 0
         },
@@ -3641,14 +3779,18 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 1,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 1,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 0
         },
-        "reads": 29,
-        "rows": 57,
-        "seed_s": 0.02903700014576316,
-        "timed_s": 0.024608749896287918
+        "reads": 9,
+        "rows": 7,
+        "seed_s": 0.023975499905645847,
+        "timed_s": 0.01877579209394753,
+        "whole_table_scans": 0
        },
        "100": {
         "after_close": {
@@ -3659,7 +3801,10 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 18,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 18,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 0
         },
@@ -3671,7 +3816,10 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 18,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 18,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 0
         },
@@ -3683,14 +3831,18 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 16,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 16,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 0
         },
-        "reads": 29,
-        "rows": 1197,
-        "seed_s": 0.5824689581058919,
-        "timed_s": 0.05524383392184973
+        "reads": 9,
+        "rows": 7,
+        "seed_s": 0.2679068751167506,
+        "timed_s": 0.018629875034093857,
+        "whole_table_scans": 0
        },
        "1000": {
         "after_close": {
@@ -3701,7 +3853,10 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 18,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 18,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 0
         },
@@ -3713,7 +3868,10 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 18,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 18,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 0
         },
@@ -3725,14 +3883,18 @@
          "idle_mismatches": 0,
          "index_busy": 0,
          "index_live": 0,
-         "mirror_records": 16,
+         "mirror_edges": 0,
+         "mirror_projections": 0,
+         "mirror_recent": 16,
+         "mirror_records": 0,
          "owned_invocations": 0,
          "running_invocation": 0
         },
-        "reads": 99,
-        "rows": 10197,
-        "seed_s": 2.3508865830954164,
-        "timed_s": 0.19064237480051816
+        "reads": 9,
+        "rows": 7,
+        "seed_s": 0.3604649589397013,
+        "timed_s": 0.021500459173694253,
+        "whole_table_scans": 0
        }
       }
      },
@@ -3747,16 +3909,16 @@
       ],
       "kept_contexts": 16
      },
-     "status": "failed",
-     "wall_s": 4.013276,
+     "status": "passed",
+     "wall_s": 1.160337,
      "warm": "warm",
-     "workload_digest": "sha256:cad3fa4def43d21d6a4dfbd0f06dc67bbfc63f1a9db40613b56a8c9354eafecb"
+     "workload_digest": "sha256:b16fc761b580799406257108d7e9d96fbbd7a613244e98d0cccc7dcddd2a982f"
     },
     {
      "backend": "memory",
      "build": {
       "based_on": "103581bb",
-      "src_tree": "9ebda4f36589645841b0e6744597c578877b05be"
+      "src_tree": "319c9736a07777d77225faacdd46d206ee087bb9"
      },
      "checks": [
       {
@@ -3779,12 +3941,36 @@
        "kind": "count",
        "limit": 0,
        "name": "ended task records kept in the scheduler mirror",
-       "ok": false,
+       "ok": true,
        "op": "==",
-       "value": 256
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "connecting edges of ended tasks (none own a conversation)",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 64,
+       "name": "last ended records kept (bounded, F1)",
+       "ok": true,
+       "op": "<=",
+       "value": 64
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "DE15 projections of ended records kept",
+       "ok": true,
+       "op": "==",
+       "value": 0
       }
      ],
-     "cpu_s": 20.428704,
+     "cpu_s": 1.042695,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
       "slot": "slot-0.lock"
@@ -3797,11 +3983,12 @@
      "kind": "count",
      "limits": {
       "index_after_end": 0,
-      "mirror_after_end": 0
+      "mirror_after_end": 0,
+      "recent_ended_max": 64
      },
      "load_1m": [
-      5.56,
-      5.65
+      7.73,
+      7.73
      ],
      "loaded": true,
      "machine": {
@@ -3816,7 +4003,7 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 68141056,
+     "peak_rss_bytes": 65781760,
      "raw": {
       "after_end": {
        "commit_listeners": 0,
@@ -3826,7 +4013,10 @@
        "idle_mismatches": 0,
        "index_busy": 0,
        "index_live": 0,
-       "mirror_records": 256,
+       "mirror_edges": 0,
+       "mirror_projections": 0,
+       "mirror_recent": 64,
+       "mirror_records": 0,
        "owned_invocations": 0,
        "running_invocation": 1
       },
@@ -3838,11 +4028,14 @@
        "idle_mismatches": 0,
        "index_busy": 0,
        "index_live": 0,
+       "mirror_edges": 0,
+       "mirror_projections": 0,
+       "mirror_recent": 0,
        "mirror_records": 0,
        "owned_invocations": 0,
        "running_invocation": 0
       },
-      "run_s": 20.37085199984722,
+      "run_s": 0.8833481250330806,
       "tasks": 256
      },
      "sample_index": 0,
@@ -3850,17 +4043,16 @@
      "size": {
       "tasks": 256
      },
-     "status": "failed",
-     "wall_s": 20.565848,
+     "status": "passed",
+     "wall_s": 1.091325,
      "warm": "warm",
-     "workload_digest": "sha256:575b1d32064b13a4dd63cd482dbd92973705b99a9097f8d0d67eeabbaef47f3b"
+     "workload_digest": "sha256:0623bcf83f5db15dade4458c44fa4a96a7e2825da700615e7ecd799e4e2148be"
     }
    ],
    "id": "u18-u19",
    "pending": [],
    "status_counts": {
-    "failed": 3,
-    "passed": 2
+    "passed": 5
    },
    "workload": "U18/U19 scheduler and cache"
   },
@@ -8388,7 +8580,7 @@
      "backend": "sqlite",
      "build": {
       "based_on": "103581bb",
-      "src_tree": "9ebda4f36589645841b0e6744597c578877b05be"
+      "src_tree": "319c9736a07777d77225faacdd46d206ee087bb9"
      },
      "checks": [
       {
@@ -8419,6 +8611,22 @@
        "kind": "count",
        "limit": 0,
        "name": "reopen 0: idle index live after catch-up",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "reopen 0: mirror records after catch-up (F1)",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "reopen 0: DE15 projections after catch-up",
        "ok": true,
        "op": "==",
        "value": 0
@@ -8466,6 +8674,22 @@
       {
        "kind": "count",
        "limit": 0,
+       "name": "reopen 1: mirror records after catch-up (F1)",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "reopen 1: DE15 projections after catch-up",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
        "name": "reopen 1: phase thread after close",
        "ok": true,
        "op": "==",
@@ -8506,16 +8730,32 @@
       {
        "kind": "count",
        "limit": 0,
+       "name": "reopen 2: mirror records after catch-up (F1)",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "reopen 2: DE15 projections after catch-up",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
        "name": "reopen 2: phase thread after close",
        "ok": true,
        "op": "==",
        "value": 0
       }
      ],
-     "cpu_s": 2.713029,
+     "cpu_s": 0.716293,
      "heavy_slot": {
-      "pool": null,
-      "slot": null
+      "pool": "/Users/jochen/.cache/heavy-slot",
+      "slot": "slot-0.lock"
      },
      "host": "studio",
      "id": "fanout-counts/sqlite/32",
@@ -8528,8 +8768,8 @@
       "runs_per_task_per_reopen": 1
      },
      "load_1m": [
-      5.62,
-      5.62
+      7.73,
+      7.43
      ],
      "loaded": true,
      "machine": {
@@ -8544,16 +8784,24 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 65765376,
+     "peak_rss_bytes": 66519040,
      "raw": {
       "reopens": [
        {
+        "catch_up_s": 0.361438,
         "index_after_idle": {
          "busy": 0,
          "live": 0,
          "rooted": 0
         },
         "max_runs_per_task": 1,
+        "mirror_after_idle": {
+         "chains": 0,
+         "edges": 0,
+         "owned": 0,
+         "projections": 0,
+         "records": 0
+        },
         "phase_thread_alive_after_close": 0,
         "runs": 32,
         "statuses": {
@@ -8562,12 +8810,20 @@
         "tasks_run": 32
        },
        {
+        "catch_up_s": 0.371125,
         "index_after_idle": {
          "busy": 0,
          "live": 0,
          "rooted": 0
         },
         "max_runs_per_task": 1,
+        "mirror_after_idle": {
+         "chains": 0,
+         "edges": 0,
+         "owned": 0,
+         "projections": 0,
+         "records": 0
+        },
         "phase_thread_alive_after_close": 0,
         "runs": 32,
         "statuses": {
@@ -8576,12 +8832,20 @@
         "tasks_run": 32
        },
        {
+        "catch_up_s": 0.381542,
         "index_after_idle": {
          "busy": 0,
          "live": 0,
          "rooted": 0
         },
         "max_runs_per_task": 1,
+        "mirror_after_idle": {
+         "chains": 0,
+         "edges": 0,
+         "owned": 0,
+         "projections": 0,
+         "records": 0
+        },
         "phase_thread_alive_after_close": 0,
         "runs": 32,
         "statuses": {
@@ -8598,15 +8862,15 @@
       "tasks": 32
      },
      "status": "passed",
-     "wall_s": 3.584512,
+     "wall_s": 1.530633,
      "warm": "cold",
-     "workload_digest": "sha256:34c331970c00a897e3e28321e09bc5fea633a8e6c5bb78c580225772a5dad03f"
+     "workload_digest": "sha256:dd9ec09579a8d1a36e6b3ab970686ccc5d86a145924f1e918b90819fb49b1ee3"
     },
     {
      "backend": "sqlite",
      "build": {
       "based_on": "103581bb",
-      "src_tree": "9ebda4f36589645841b0e6744597c578877b05be"
+      "src_tree": "319c9736a07777d77225faacdd46d206ee087bb9"
      },
      "checks": [
       {
@@ -8637,6 +8901,22 @@
        "kind": "count",
        "limit": 0,
        "name": "reopen 0: idle index live after catch-up",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "reopen 0: mirror records after catch-up (F1)",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "reopen 0: DE15 projections after catch-up",
        "ok": true,
        "op": "==",
        "value": 0
@@ -8684,6 +8964,22 @@
       {
        "kind": "count",
        "limit": 0,
+       "name": "reopen 1: mirror records after catch-up (F1)",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "reopen 1: DE15 projections after catch-up",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
        "name": "reopen 1: phase thread after close",
        "ok": true,
        "op": "==",
@@ -8724,16 +9020,32 @@
       {
        "kind": "count",
        "limit": 0,
+       "name": "reopen 2: mirror records after catch-up (F1)",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
+       "name": "reopen 2: DE15 projections after catch-up",
+       "ok": true,
+       "op": "==",
+       "value": 0
+      },
+      {
+       "kind": "count",
+       "limit": 0,
        "name": "reopen 2: phase thread after close",
        "ok": true,
        "op": "==",
        "value": 0
       }
      ],
-     "cpu_s": 34.175445,
+     "cpu_s": 1.993421,
      "heavy_slot": {
-      "pool": null,
-      "slot": null
+      "pool": "/Users/jochen/.cache/heavy-slot",
+      "slot": "slot-0.lock"
      },
      "host": "studio",
      "id": "fanout-counts/sqlite/128",
@@ -8746,8 +9058,8 @@
       "runs_per_task_per_reopen": 1
      },
      "load_1m": [
-      5.62,
-      5.56
+      7.43,
+      7.07
      ],
      "loaded": true,
      "machine": {
@@ -8762,16 +9074,24 @@
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 69304320,
+     "peak_rss_bytes": 69091328,
      "raw": {
       "reopens": [
        {
+        "catch_up_s": 1.650131,
         "index_after_idle": {
          "busy": 0,
          "live": 0,
          "rooted": 0
         },
         "max_runs_per_task": 1,
+        "mirror_after_idle": {
+         "chains": 0,
+         "edges": 0,
+         "owned": 0,
+         "projections": 0,
+         "records": 0
+        },
         "phase_thread_alive_after_close": 0,
         "runs": 128,
         "statuses": {
@@ -8780,12 +9100,20 @@
         "tasks_run": 128
        },
        {
+        "catch_up_s": 1.472572,
         "index_after_idle": {
          "busy": 0,
          "live": 0,
          "rooted": 0
         },
         "max_runs_per_task": 1,
+        "mirror_after_idle": {
+         "chains": 0,
+         "edges": 0,
+         "owned": 0,
+         "projections": 0,
+         "records": 0
+        },
         "phase_thread_alive_after_close": 0,
         "runs": 128,
         "statuses": {
@@ -8794,12 +9122,20 @@
         "tasks_run": 128
        },
        {
+        "catch_up_s": 1.642011,
         "index_after_idle": {
          "busy": 0,
          "live": 0,
          "rooted": 0
         },
         "max_runs_per_task": 1,
+        "mirror_after_idle": {
+         "chains": 0,
+         "edges": 0,
+         "owned": 0,
+         "projections": 0,
+         "records": 0
+        },
         "phase_thread_alive_after_close": 0,
         "runs": 128,
         "statuses": {
@@ -8816,9 +9152,9 @@
       "tasks": 128
      },
      "status": "passed",
-     "wall_s": 37.70729,
+     "wall_s": 5.267242,
      "warm": "cold",
-     "workload_digest": "sha256:cf43bc1048fc6cf15f45329d17549505788d4a9f0c2c2fe9ac55b8db3a6c0fa3"
+     "workload_digest": "sha256:39a67b3569d1857c29d2a20e7eaf7d17e0d13358e52070158df4e5e919b8974d"
     },
     {
      "backend": "sqlite",
@@ -8909,9 +9245,9 @@
  "schema": 1,
  "slice": "DE45g",
  "status_counts": {
-  "failed": 5,
-  "passed": 15,
+  "failed": 2,
+  "passed": 18,
   "pending-quiet": 16
  },
- "workload_digest": "sha256:10e00af9c2dfbed62b04005d80b51dfd4f3c7ba108d106e0429b52e507d4b8b2"
+ "workload_digest": "sha256:84132199dcd014e3190633f1dca802306cceaca0678434ab6fd170a1fa1298a1"
 }

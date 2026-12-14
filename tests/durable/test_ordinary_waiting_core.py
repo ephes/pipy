@@ -237,6 +237,19 @@ def test_refusal_is_typed_and_durable_no_write_without_poisoning_owner(
     states.unsubscribe()
 
 
+def _settled(rig, states, root, target, case, rejected):
+    """The root's status once the scheduler settled. No definition serves a
+    marked target: the scheduler orphans it, which settles the wait, and
+    the root finishes before the pause."""
+    expected = "terminal" if rejected or case == "terminal-target" else "waiting"
+    states.wait(root, expected)
+    if case != "marked-target":
+        return expected
+    states.wait(root, "terminal")
+    assert rig.record(target)["state"]["outcome"]["status"] == "orphaned"
+    return "terminal"
+
+
 @pytest.mark.parametrize(
     "case",
     [
@@ -319,8 +332,7 @@ def test_real_combined_cycle_refusals_and_literal_positive_neighbors(
     states = States(rig)
     scheduler, passes = start(rig, [source], monkeypatch)
     scheduler.resume()
-    expected = "terminal" if rejected or case == "terminal-target" else "waiting"
-    states.wait(root, expected)
+    expected = _settled(rig, states, root, target, case, rejected)
     passes.idle()
     assert len(caught) == int(rejected)
     assert rig.record(root)["state"] == (DONE if expected == "terminal" else wait(on))

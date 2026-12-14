@@ -293,8 +293,11 @@ across a background task) is kept incrementally by the scheduler
   work below them, so an ended subagent route (tool task, child
   conversation, its work) leaves nothing behind; work created later below
   an ended chain walks up through it again. The walk reads the
-  scheduler's record mirror, which still holds every task record for
-  `inspect()` and `wake()`; bounding that mirror is open.
+  scheduler's graph edges: since DE45g2 an ended chain's records leave
+  the scheduler's record mirror, and only a task that connects a
+  conversation to its root stays as an edge (`inspect()` reads ended
+  tasks from Storage; work created below an ended chain loads its path
+  back first).
 - The task graph (DE28e) shows a subagent route as it is: the tool task
   lists the child conversation, the child's tasks name it and no owner,
   and once the route's work ends only its background work stays.
@@ -597,7 +600,7 @@ submission, one answer.
 Foreground waits on the task's own conversation and foreground work of
 one conversation side by side (native keeps a conversation's order, DE31k
 decision 82), tools for background subagents, subagents in the product (a child catalog,
-RPC and TUI views), a bounded scheduler record mirror (P29, after DE31g),
+RPC and TUI views),
 the host abort of an ownerless conversation's live generations (outside
 the product, which aborts its own), per-conversation environments beyond
 the call's (example 28 and task-owned children, DE32b7), and a host

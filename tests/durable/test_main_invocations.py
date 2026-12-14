@@ -338,8 +338,8 @@ def test_a_host_abort_joins_a_child_run_on_an_owned_drain(rig):
 def test_a_pause_waits_for_a_parked_foreground_run(rig):
     """``apause()`` while a parked foreground task waits for its child's
     held request: the child's work still runs on its owned drain, the pause
-    returns after the task completed, and a pending task of another
-    conversation stays pending until ``resume``."""
+    returns after the task completed, and a task of another conversation
+    created while the pause waits stays pending until ``resume``."""
     other = ownerless(rig)
 
     async def phase(row, runtime, _context):
@@ -360,8 +360,9 @@ def test_a_pause_waits_for_a_parked_foreground_run(rig):
         scheduler.resume()
         assert await asyncio.to_thread(rig.wire.child_entered.wait, 10)
         await until(lambda: waiter in parked_ids(scheduler))
-        later = await asyncio.to_thread(create, rig, task_def, "later", other)
         pause = asyncio.ensure_future(scheduler.apause())
+        await asyncio.sleep(0)  # dispatch is off before the task exists
+        later = await asyncio.to_thread(create, rig, task_def, "later", other)
         await asyncio.sleep(0.2)
         assert not pause.done()
         rig.wire.child_release.set()

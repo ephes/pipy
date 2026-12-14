@@ -114,6 +114,7 @@ def test_generic_terminal_replay_does_not_scan_or_rewrite(rig, monkeypatch):
     monkeypatch.setattr(store, "scan_tasks", unexpected)
     monkeypatch.setattr(store, "scan_conversations", unexpected)
     assert scheduler.orphan_missing_definition(task_id) == "terminal"
+    monkeypatch.undo()  # inspect() reads ended tasks from Storage (DE45g2)
     assert scheduler.inspect() == before and len(store.commits) == count
 
 

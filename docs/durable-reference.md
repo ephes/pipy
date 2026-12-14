@@ -2666,6 +2666,19 @@ five must stay within 1.25x the baseline, otherwise the cell is
 results and findings are in the
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45g-budgets-and-acceptance).
 
+DE45g2 revised the U18, U19 and fanout cells for its scheduler repair:
+U18 also counts whole-table scans of scheduler transactions (none
+allowed), U19 idle records them per size, the ended-task cell checks that
+no record, edge or DE15 projection stays in the scheduler mirror and that
+its cache of recently ended records stays at 64, and the fanout cell
+records the mirror (records and projections) after idle and the catch-up
+time. The scheduler reads its own record
+mirror, the committed task graph of the Session line, in every
+transaction; Storage is read only for work below an ended chain, for an
+ended task a wait or an abort request names (an abort reads that task's
+conversation once to tell a leaf from an owner), and by `inspect()`
+([decisions](specs/2026-12-09-durable-de45-slices.md#de45g2-scheduler-repair-of-f1-and-f2)).
+
 ## DE45b audit receipt
 
 `tests/fixtures/durable/de45b-receipt-v1.json` is the DE45b receipt for
