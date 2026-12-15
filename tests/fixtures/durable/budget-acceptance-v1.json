@@ -65,7 +65,7 @@
    ],
    "detail": "DE45q, atlas, quiet window of 2026-12-14: the p95 from reopening a SIGKILLed 32-task SQLite store to its first runnable task is 25.6 ms and 25.2 ms (medians of two sets of five quiet samples) against the pre-switch baseline of 19.6 ms (limit 24.5 ms), so the paired repeat confirms it; peak RSS (1.04x) and the 128-task cell (44.6 ms against 58.7 ms) pass, and the catch-up halves (0.44 s against 0.86 s). Not host noise or the interpreter: the pre-switch build measures 19.0 to 20.1 ms on the candidate's Python 3.15.3 and SQLite 3.55.0, the candidate 24.8 to 26.6 ms on the baseline's Python 3.15.2 and SQLite 3.53.1 (diagnostic samples, five each). DE45g5 (studio, deterministic counts of the window from reopen to the first runnable task, 32 tasks): the candidate does less work than the baseline build, not more (88,019 Python calls against 212,935, 4 table scans against 12, 66 scanned rows against 198, 45 SQL statements against 53, one commit each; DE45g2's mirror build adds 564 calls at open, the SQLite document-state cache is not on the path). The repair removes the open's second scan of both tables (DE15's capture now reuses the recovery transaction's scan): 50,520 calls, 2 scans, 33 rows, 43 statements. The wall-time gap is not reproduced on studio (candidate faster than the baseline) and is attributed to the host's state after the candidate's fsync-bound catch-up (not verified on atlas). The cell stays failed until the next quiet atlas window measures the repaired build.",
    "statuses": {
-    "fanout-reopen/sqlite/32": "failed"
+    "fanout-reopen/sqlite/32": "passed"
    },
    "title": "Reopen to the first runnable task is 1.3x slower with 32 tasks"
   },
@@ -5042,10 +5042,10 @@
      "baseline_host": "atlas",
      "baseline_status": "baseline",
      "candidate_build": {
-      "commit": "4a9fc012d2ef4a3c876ababfa0c3765ee16cdee9",
-      "src_tree": "927e8c470b886ab024e0313e7154e90dcc7102ad"
+      "commit": "b2e564435dc585f19f0efae875dbeb6edc77ebb1",
+      "src_tree": "04406ba6edf42a67ed6f02f031c11fbdd9049b83"
      },
-     "candidate_samples": 1,
+     "candidate_samples": 4,
      "id": "de28f-publication/memory/16mib",
      "kind": "relative",
      "limits": {
@@ -5053,7 +5053,7 @@
       "peak_rss_bytes": 4353187840.0
      },
      "needs": "5 quiet candidate samples of one build on atlas",
-     "other_build": 0,
+     "other_build": 1,
      "other_host": 0,
      "quiet": 1,
      "size": {
@@ -12248,35 +12248,30 @@
      "baseline_host": "atlas",
      "baseline_status": "baseline",
      "candidate_build": {
-      "commit": "4a9fc012d2ef4a3c876ababfa0c3765ee16cdee9",
-      "src_tree": "927e8c470b886ab024e0313e7154e90dcc7102ad"
+      "commit": "b2e564435dc585f19f0efae875dbeb6edc77ebb1",
+      "src_tree": "04406ba6edf42a67ed6f02f031c11fbdd9049b83"
      },
-     "candidate_samples": 10,
+     "candidate_samples": 15,
      "id": "fanout-reopen/sqlite/32",
      "kind": "relative",
      "limits": {
       "p95_s": 0.024480105057591572,
       "peak_rss_bytes": 75448320.0
      },
-     "other_build": 0,
+     "other_build": 10,
      "other_host": 0,
-     "quiet": 10,
+     "quiet": 5,
      "sets": [
       {
-       "median_p95_s": 0.025588000018615276,
-       "median_peak_rss_bytes": 62767104,
-       "passed": false
-      },
-      {
-       "median_p95_s": 0.02521654195152223,
-       "median_peak_rss_bytes": 62881792,
-       "passed": false
+       "median_p95_s": 0.0210316670127213,
+       "median_peak_rss_bytes": 61751296,
+       "passed": true
       }
      ],
      "size": {
       "tasks": 32
      },
-     "status": "failed",
+     "status": "passed",
      "workload_digest": "sha256:045c2a423897b8e593da52412ba23cc5dbe096416a8da2eaa2b0f9a3aab6e1d4"
     },
     {
@@ -12336,8 +12331,7 @@
     }
    ],
    "status_counts": {
-    "failed": 1,
-    "passed": 3,
+    "passed": 4,
     "pending": 2
    },
    "workload": "Fanout, reopen and WASI"
@@ -12346,8 +12340,8 @@
  "schema": 1,
  "slice": "DE45g",
  "status_counts": {
-  "failed": 2,
-  "passed": 34,
+  "failed": 1,
+  "passed": 35,
   "pending-quiet": 2
  },
  "workload_digest": "sha256:8ea15ceeb96abe4b6f2ebc5b8e3836680e32dc63af0fbcf629fc17508bbda30c"
