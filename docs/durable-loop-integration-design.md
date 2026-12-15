@@ -449,9 +449,10 @@ Executor behaviour, identical in both hosts:
    when the final output is the retained one and the window dropped bytes,
    before the bound of explicit text. An explicit output that exceeds the
    bound gets the same diagnostic from the bound.
-4. `AgentToolResultMessage.CONTENT_MAX_LENGTH` (64 KiB) is above the 50 KiB
-   bound plus the diagnostics block; the slice asserts that with the largest
-   retained window.
+4. The 50 KiB bound plus the diagnostics block stays within 64 KiB (the
+   former `AgentToolResultMessage.CONTENT_MAX_LENGTH`, which DE45g-F6
+   removed: a result has no length cap); the slice asserts that with the
+   largest retained window.
 
 The DE13b four-case comparison then pairs Pi's normal omitted-output case with
 a native omitted-output case instead of recording a producer-input

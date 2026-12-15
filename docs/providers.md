@@ -597,8 +597,8 @@ Different from Pi:
 - Pi resizes with Photon, pipy with Pillow: the resized bytes differ, and an
   image of more than about 89 million pixels is kept as it is rather than
   decoded.
-- A note that would take a result's text past 64 KiB is left out; the image
-  is still resized.
+- A result's text has no length cap (DE45g-F6), so every note is kept, as
+  in Pi.
 
 ## Session cost
 

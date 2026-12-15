@@ -64,7 +64,7 @@ def test_fullfact_and_projected_image_text_remain_consistent(texts, failed):
     tail = truncate_tail(message.content.value, max_bytes=50 * 1024, max_lines=2000)
     assert projected.content.value.startswith(tail.content)
     assert "[warning (fixture)] bounded 😀 notice" in projected.content.value
-    assert len(projected.content.value) <= AgentToolResultMessage.CONTENT_MAX_LENGTH
+    assert len(projected.content.value) <= 64 * 1024
     assert projected.content.value.encode("utf-8")
     assert all(b.signature is None for b in projected.blocks if type(b) is TextContent)
 

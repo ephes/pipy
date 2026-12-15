@@ -178,3 +178,84 @@ def test_a_calling_tool_reads_the_nested_tool_s_bounded_output(session, tmp_path
 def test_limits_only_lower_the_native_bound(limits):
     with pytest.raises(ValueError, match="output limits"):
         OutputLimits(**limits)
+
+
+# DE45g-F6: a result past the former 65,536-character value cap. Pi has no
+# cap on a tool's result (``agent-loop.ts`` ``createToolResultMessage``);
+# its durable harness bounds the output with the tool's limits and adds the
+# ``truncated`` diagnostic (``harness/tool.ts`` ``finalResult``,
+# ``boundContent``). 3,000 lines of 32 characters pass both the 51,200-byte
+# and the 2,000-line bound.
+BIG = "".join(f"row {n:05} {'.' * 21}\n" for n in range(3000))
+assert len(BIG) == 96_000
+
+
+class Big(Lines):
+    def invoke(self, request, context):
+        return ToolExecutionResult(
+            request.tool_request_id,
+            BIG,
+            provider_correlation_id=request.provider_correlation_id,
+        )
+
+
+def big_tool(limits):
+    return executable_tool(
+        ToolRegistration(Big(), "fixture.big", "1", "unsafe", limits)
+    )
+
+
+def expected_big(limits):
+    """The model text of ``BIG`` under ``limits`` (``None``: native)."""
+    from pipy_harness.native.durable.tool_output_window import bound_output
+    from pipy_harness.native.tools.truncate import truncate_tail
+
+    if limits is None:
+        tail = truncate_tail(BIG, max_bytes=50 * 1024, max_lines=2000).content
+        return tail + "\n<harness>\n[tool output truncated]\n</harness>"
+    cut = bound_output(BIG, 50 * 1024, 2000, "head")
+    note = (
+        f"[warning (truncated)] Output truncated to its beginning: "
+        f"{cut.dropped_lines} lines, {cut.dropped_bytes} bytes dropped"
+    )
+    return cut.text + "\n<harness>\n" + note + "\n</harness>"
+
+
+@pytest.mark.parametrize("limits", [None, OutputLimits(pi=True)], ids=["native", "pi"])
+def test_a_result_past_65536_characters_completes_whole(session, tmp_path, limits):
+    conversation, rows = run(session, tmp_path, [big_tool(limits)], calls=("lines",))
+    assert completed(rows)
+    (result,) = tool_results(session, conversation)
+    assert not result.is_error
+    assert result.content.value == expected_big(limits)
+    ((stored, outcome),) = stored_facts(session, conversation)
+    # The whole result is the stored fact; the model reads its bound.
+    assert outcome.result.content.value == BIG
+    assert project_tool_output(stored, outcome).content.value == result.content.value
+
+
+@pytest.mark.parametrize("limits", [None, OutputLimits(pi=True)], ids=["native", "pi"])
+def test_a_result_past_65536_characters_survives_a_reopen(
+    tmp_path, monkeypatch, limits
+):
+    from test_tool_boundaries import isolated
+
+    isolated(monkeypatch, tmp_path)
+    path = str(tmp_path / "session.sqlite")
+    session = Session(open_sqlite_storage(path, mode="create"))
+    try:
+        conversation, rows = run(
+            session, tmp_path, [big_tool(limits)], calls=("lines",)
+        )
+        assert completed(rows)
+    finally:
+        session.close(timeout=10)
+    reopened = Session(open_sqlite_storage(path, mode="open"))
+    try:
+        (result,) = tool_results(reopened, conversation)
+        ((stored, outcome),) = stored_facts(reopened, conversation)
+    finally:
+        reopened.close(timeout=10)
+    assert result.content.value == expected_big(limits)
+    assert outcome.result.content.value == BIG
+    assert project_tool_output(stored, outcome).content.value == result.content.value

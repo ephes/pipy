@@ -360,7 +360,7 @@ class AgentToolResultMessage:
     # Stored with the result and in the session file, never sent to a
     # provider and not counted as context (DE45c-R2, P19).
     usage: AgentMessageUsage | None = field(default=None, compare=False)
-    CONTENT_MAX_LENGTH: ClassVar[int] = 64 * 1024
+    # No length cap: Pi's ``ToolResultMessage.content`` has none (DE45g-F6).
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "details", copy_tool_details(self.details))
@@ -371,11 +371,6 @@ class AgentToolResultMessage:
         require_non_empty_string(self.tool_name, "AgentToolResultMessage.tool_name")
         if not isinstance(self.content, ProductContent):
             raise TypeError("AgentToolResultMessage.content must be ProductContent")
-        if len(self.content.value) > self.CONTENT_MAX_LENGTH:
-            raise ValueError(
-                "AgentToolResultMessage.content exceeds "
-                f"{self.CONTENT_MAX_LENGTH} characters"
-            )
         require_bool(self.is_error, "AgentToolResultMessage.is_error")
         require_bool(self.terminate, "AgentToolResultMessage.terminate")
         validate_controls(self.add_tools, self.handoff, "AgentToolResultMessage")
@@ -561,8 +556,7 @@ def _without_images(message: AgentToolResultMessage) -> AgentToolResultMessage:
         if not previous_was_placeholder:
             texts.append(NON_VISION_TOOL_IMAGE_PLACEHOLDER)
         previous_was_placeholder = True
-    # A placeholder may take the text past the cap a result's text has.
-    text = "\n".join(texts)[: message.CONTENT_MAX_LENGTH]
+    text = "\n".join(texts)
     return replace(message, content=ProductContent(text), blocks=())
 
 
@@ -662,8 +656,7 @@ def _with_images_blocked(message: AgentToolResultMessage) -> AgentToolResultMess
             and mapped[index - 1] == BLOCKED_IMAGE_PLACEHOLDER
         )
     ]
-    # A placeholder may take the text past the cap a result's text has.
-    text = "\n".join(texts)[: message.CONTENT_MAX_LENGTH]
+    text = "\n".join(texts)
     return replace(message, content=ProductContent(text), blocks=())
 
 

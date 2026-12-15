@@ -623,7 +623,12 @@ class ToolExecutionResult:
     # ``pi.usage.tools`` under the tool's name (DE45c-R2, P19).
     usage: AgentMessageUsage | None = None
 
-    OUTPUT_TEXT_MAX_LENGTH: ClassVar[int] = 64 * 1024
+    # The bound pipy's own producers keep their text within (an extension
+    # tool's text and error message, an MCP result, the ``tool_search``
+    # listing, the ordinary host's diagnostics). It is not a cap on the
+    # result: as Pi's ``AgentToolResult.content``, a result has no length
+    # limit (DE45g-F6); the durable projection bounds what the model reads.
+    PRODUCER_TEXT_BOUND: ClassVar[int] = 64 * 1024
 
     def _check_output(self) -> bool:
         """Validate ``output_text``; whether the result omits its output."""
@@ -633,11 +638,6 @@ class ToolExecutionResult:
         if omitted and self.blocks:
             raise ValueError(
                 "ToolExecutionResult with omitted output cannot have blocks"
-            )
-        if len(self.output_text) > self.OUTPUT_TEXT_MAX_LENGTH:
-            raise ValueError(
-                "ToolExecutionResult.output_text exceeds "
-                f"{self.OUTPUT_TEXT_MAX_LENGTH} characters"
             )
         return omitted
 

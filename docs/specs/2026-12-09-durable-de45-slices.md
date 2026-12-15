@@ -75,6 +75,7 @@ the actual DE44 candidate. Earlier green opt-in runs are baselines.
 | DE45g4 | DE45g-G1 and the F4 remainder (P43). **Landed**: spill and nested-image caps driven on Memory and SQLite, every cap holds and finishing or closing releases the spill (no source change); F4 closed as an accepted limit with a documented service envelope ([receipt](#de45g4-spill-and-nested-image-caps-and-the-f4-envelope)). | DE45g, DE45g3, DE32b3/b4 (spill), DE33e (bash), DE24b (nested calls). |
 | DE45q | Quiet-window measurements on atlas with the existing drivers: DE45a2's last cell, DE45f, DE45g's relative and `retry-quiet` cells. **Landed** (2026-12-14/15): DE45a2 complete, D1 not replaced (retention waits for DE45g's budgets), 13 of 16 relative cells pass, F5 named, progress re-runs decided ([receipt](#de45q-quiet-window-measurements-on-atlas)). | DE45a2, DE45f, DE45g–g4, a quiet atlas. |
 | DE45g5 | DE45g-F5 and the `de28f-publication/memory/16mib` drift, by deterministic counts against the DE45a2 baseline build (P43). **Landed on branch evidence**: the candidate does less work than the baseline on F5's path; the open's second scan of both tables is removed (half the open's calls); the cells stay failed / `pending-quiet` until the next quiet atlas window ([receipt](#de45g5-reopen-repair-of-de45g-f5-and-the-16-mib-drift)). | DE45g2, DE45q, the DE45a2 baseline build. |
+| DE45g6 | DE45g-F6: the 65,536-character value cap of a tool's result against Pi (P43). **Landed**: Pi has no such cap (its durable harness bounds the output with the tool's limits); the cap is gone from `ToolExecutionResult` and `AgentToolResultMessage`, a larger result completes on both paths with the whole result stored and the bound projection, F6 closed ([receipt](#de45g6-the-tool-result-value-cap-f6)). | DE45g4, DE13b, DE24e2. |
 | DE45h | Reconcile every row against receipts and the bridge. Record local full gates, final independent Opus review, tested revision and coordinator confirmation of the delivered main ref. | b–g, including any D1/other corrective slice and reruns, on one delivered revision. |
 
 ## Capability checklist
@@ -1679,6 +1680,14 @@ Findings:
   removed. The cell stays failed until the next quiet atlas window
   measures the repaired build
   ([counts](#de45g5-reopen-repair-of-de45g-f5-and-the-16-mib-drift)).
+- **DE45g-F6: a tool result over 65,536 characters fails.** DE45g4
+  noted that `ToolExecutionResult` refuses an `output_text` longer than
+  65,536 characters, so a tool returning more ends as the generic
+  `Tool failed (invocation_exception).` on the durable path (and as an
+  error result on the ordinary one) and its output is lost; Pi probably
+  has no such cap. No budget cell measures it, so the receipt has no
+  F6 entry. **Closed by DE45g6**: Pi has none (references
+  [there](#de45g6-the-tool-result-value-cap-f6)); the cap is gone.
 
 Carry forward measured native budgets. The extra workload sizes and
 decision thresholds below are proposed audit gates, not results measured
@@ -1992,9 +2001,10 @@ Decisions:
    first) and of 16-byte lines (past the 2,000-line threshold first). And
    a tool whose nested calls (DE24b)
    return text around two images: 100 and 960 lines of 64 bytes and 4,000
-   lines of 16 bytes. A tool's own result text holds at most 65,536
-   characters (`ToolExecutionResult`), so the nested sizes stay below it
-   and still pass the byte or the line window.
+   lines of 16 bytes. A tool's own result text held at most 65,536
+   characters (`ToolExecutionResult`; DE45g6 removed that cap, DE45g-F6),
+   so the nested sizes stay below it and still pass the byte or the line
+   window.
 2. **What a shell call checks.** The call's retained output
    (`context.retained_output()`) after every streamed chunk and its stored
    result against 51,200 bytes and 2,000 lines (lines as the windows count
@@ -2375,6 +2385,81 @@ Decisions:
 
 Review (Codex `gpt-6.2-sol`, high) of the repair, the test, the receipt
 and the records: round 1 CLEAN.
+
+## DE45g6 — the tool result value cap (F6)
+
+**Status: landed on branch evidence (2026-12-15), studio (macOS, arm64).
+DE45g-F6 is closed: a tool's result has no length cap, as in Pi. No budget
+cell or receipt changes (the cap was never a measured cell).** Code:
+`tools/base.py`, `agent/messages.py`, `coding/state.py`,
+`tool_result_images.py`, `coding/codemode_runner.py`; regression tests in
+`tests/durable/test_tool_output_limits.py` (Memory, SQLite, a SQLite
+reopen; native and Pi limits), `tests/test_native_tool_retained_output.py`
+(the ordinary executor, both executors), `tests/test_native_tools_base.py`,
+`tests/test_native_agent_messages.py` and
+`tests/test_native_tool_result_image_normalize.py`.
+
+Decisions:
+
+1. **What Pi does (pin `f9a26365`).** No cap and no refusal. The
+   ordinary loop stores a tool's content as it is
+   (`packages/agent/src/agent-loop.ts:940-954`,
+   `createToolResultMessage`: `content: finalized.result.content ?? []`);
+   `AgentToolResult.content` has no length limit
+   (`packages/agent/src/types.ts:424-446`). The durable harness bounds a
+   settled result with the tool's own output limits, the defaults
+   51,200 bytes and 2,000 lines kept from the head
+   (`packages/durable/src/harness/tool.ts:346-353` `outputLimits`,
+   `packages/durable/src/truncate.ts:12-13`), and adds a `warn`
+   diagnostic `truncated` ("Output truncated to its beginning: N lines,
+   M bytes dropped") when that cut something
+   (`harness/tool.ts:700-701` in `finalResult`, `:764-765` for a
+   Harness-written result, `boundContent` at `:1105-1119`, `truncated`
+   at `:1031-1041`). So Pi's answer is a truncation with a marker, at the
+   tool's limits, never at 65,536 characters.
+2. **No storage or protocol limit sits at 65,536.** A durable result is
+   one JSON value in a SQLite `BLOB` (1,000,000,000 bytes per value) or a
+   Memory tree; the session file has no line limit; the model reads the
+   projection, which the 50 KiB window and the diagnostic budget bound
+   below 64 KiB whatever the stored result's size. That bound holds before
+   a model without image input gets its placeholders: each image becomes
+   placeholder text after the projection, as in Pi
+   (`convertToLlmWithBlockImages`, the non-vision downgrade), so a result
+   with many images may reach such a model as more than 64 KiB of text;
+   the former cap used to cut that text. The cap only guarded
+   that projection sum, which `tool_progress_values.DIAGNOSTIC_CHARACTERS`
+   keeps on its own. So the cap goes, as DE45g3 removed the answer cap
+   (F3): from `ToolExecutionResult` (`output_text`), from
+   `AgentToolResultMessage` (`content`) and from the canonical transcript
+   check of `coding/state.py`.
+3. **What the paths do now.** Durable: the result completes; the whole
+   text stays the stored fact (DE13b) and the model reads its bound as
+   before: native's tail window with `[tool output truncated]`, or for a
+   registration with Pi's limits (`OutputLimits(pi=True)`) exactly Pi's
+   head window and `truncated` diagnostic; both survive a SQLite reopen.
+   Ordinary: the result reaches the model whole, as in Pi's agent loop.
+   Existing windows are unchanged (DE45g4 G1, the shell spill, the
+   ordinary host's bound of an explicit output beside reported
+   diagnostics).
+4. **What followed the cap.** The image normalizer kept a hint out when
+   it took a result past 64 KiB, and the non-vision and `blockImages`
+   placeholders cut a result's text to 64 KiB; both cuts are gone (every
+   hint is kept, as in Pi; parity-plan DEV-76 closed). Bounds that
+   pipy's own producers keep with a named marker stay as their own
+   bounds under `ToolExecutionResult.PRODUCER_TEXT_BOUND` (64 KiB): an
+   extension tool's text and error message (DEV-73), an MCP result past
+   it, the `tool_search` listing (DEV-77), the ordinary host's
+   diagnostics; codemode keeps its 64 KiB text budget (DEV-80). They keep
+   the output's beginning and name the cut; lifting them to Pi's
+   unbounded text is outside this slice.
+
+Review (Codex `gpt-6.2-sol`, high), one round: ISSUES with two Warnings
+and a Suggestion, all wording or tests, fixed without another round (no
+behaviour finding): the projection's 64 KiB bound holds before a
+text-only model's image placeholders (decision 2); the MCP parity plan's
+references to the former limit (DEV-20, DEV-29, section 4.2, the codemode
+budget) follow the change; an agent-loop test keeps a result past the
+former cap whole through the loop's transcript checks.
 
 ## DE45h — close on the delivered revision
 

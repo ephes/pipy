@@ -599,6 +599,42 @@ def test_an_answer_past_the_former_cap_completes_whole() -> None:
     assert provider.calls == 1
 
 
+def test_a_tool_result_past_the_former_cap_stays_whole() -> None:
+    """DE45g-F6: a tool result of more than 64 KiB passes the loop's
+    transcript checks and stays whole in the history the next provider turn
+    reads (Pi has no cap on a tool result)."""
+    text = "r" * (4 * 64 * 1024 + 3)
+    call = _provider_call("provider-1")
+    tools = _Tools([])
+    tools._outcomes.append(
+        ToolExecutionOutcome(
+            AgentToolResultMessage(
+                tool_request_id="pipy-tool-provider-1",
+                tool_name=call.tool_name,
+                content=ProductContent(text),
+                provider_correlation_id="provider-1",
+            )
+        )
+    )
+    loop, provider, _events, _usage = _make_loop(
+        [],
+        [
+            ProviderTurnOutcome(result=_provider_result(calls=(call,))),
+            ProviderTurnOutcome(result=_provider_result("done")),
+        ],
+        tools=tools,
+    )
+
+    outcome = loop.run(_run_input())
+
+    assert outcome.result.outcome is AgentRunOutcome.SUCCEEDED
+    assert provider.calls == 2
+    (result,) = (
+        m for m in outcome.final_history if isinstance(m, AgentToolResultMessage)
+    )
+    assert result.content.value == text and not result.is_error
+
+
 def test_completed_run_takes_exactly_one_next_input_after_terminal_event() -> None:
     order: list[str] = []
     next_input = AgentQueuedInput(
@@ -2284,7 +2320,7 @@ def test_port_outputs_require_exact_runtime_values_before_publication() -> None:
 
 @pytest.mark.parametrize(
     "invalid_semantics",
-    ["tool_name", "provider_correlation_id", "tool_request_id", "content"],
+    ["tool_name", "provider_correlation_id", "tool_request_id"],
 )
 def test_invalid_executed_tool_result_stops_before_completion_and_effect(
     invalid_semantics: str,
@@ -2306,14 +2342,8 @@ def test_invalid_executed_tool_result_stops_before_completion_and_effect(
                 object.__setattr__(result, "tool_name", "other-tool")
             elif invalid_semantics == "provider_correlation_id":
                 object.__setattr__(result, "provider_correlation_id", "other-call")
-            elif invalid_semantics == "tool_request_id":
-                object.__setattr__(result, "tool_request_id", "provider-owned")
             else:
-                object.__setattr__(
-                    result.content,
-                    "value",
-                    "x" * (AgentToolResultMessage.CONTENT_MAX_LENGTH + 1),
-                )
+                object.__setattr__(result, "tool_request_id", "provider-owned")
             return ToolExecutionOutcome(result)
 
     order: list[str] = []

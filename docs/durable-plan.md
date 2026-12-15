@@ -316,6 +316,10 @@ the open's second scan of both tables is gone (50,520 calls). F5 and the
 Memory 16 MiB publication cell stay open until the next quiet atlas
 window measures the repaired build.
 [F5 repair](specs/2026-12-09-durable-de45-slices.md#de45g5-reopen-repair-of-de45g-f5-and-the-16-mib-drift)
+DE45g6 removed the 65,536-character cap of a tool's result (DE45g-F6,
+closed): Pi has none, its durable harness bounds the output with the
+tool's limits; a larger result now completes on both paths.
+[Result cap](specs/2026-12-09-durable-de45-slices.md#de45g6-the-tool-result-value-cap-f6)
 DE42 has started: `pipy durable tui` drives one store from the ordinary
 terminal UI, painting committed facts through the existing reducer and
 renderer. Killing it during a tool call and reopening shows one result on

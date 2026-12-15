@@ -337,13 +337,13 @@ def test_tool_execution_result_rejects_non_string_output():
         )
 
 
-def test_tool_execution_result_rejects_oversized_output():
-    too_long = "x" * (ToolExecutionResult.OUTPUT_TEXT_MAX_LENGTH + 1)
-    with pytest.raises(ValueError, match="exceeds"):
-        ToolExecutionResult(
-            tool_request_id=make_tool_request_id(),
-            output_text=too_long,
-        )
+def test_tool_execution_result_has_no_length_cap():
+    """As Pi's ``AgentToolResult.content`` (DE45g-F6)."""
+    text = "x" * (4 * ToolExecutionResult.PRODUCER_TEXT_BOUND + 1)
+    result = ToolExecutionResult(
+        tool_request_id=make_tool_request_id(), output_text=text
+    )
+    assert result.output_text == text
 
 
 def test_tool_execution_result_rejects_non_bool_is_error():

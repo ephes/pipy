@@ -3734,6 +3734,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- A tool result longer than 65,536 characters completes (DE45g-F6). It used
+  to end as `Tool failed (invocation_exception).` on the durable path and as
+  an error result in the ordinary loop, with its output lost. A result has
+  no length cap now, as in Pi: the durable store keeps the whole text and
+  the model reads its bound (Pi's head window and `truncated` diagnostic for
+  a tool with Pi's limits), the ordinary loop passes it whole, and image
+  notes are no longer left out of a long result. Extension, MCP,
+  `tool_search` and codemode keep their own 64 KiB bounds.
 - An answer longer than 262,144 characters completes with the whole text
   (DE45g-F3). A durable generation used to end `faulted` with "Durable
   generation is incompatible" and no answer, the ordinary loop refused the

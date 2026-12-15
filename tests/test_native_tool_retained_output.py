@@ -200,7 +200,7 @@ def test_omitted_output_cannot_carry_blocks():
 
 def test_the_largest_window_and_its_diagnostics_fit_a_tool_result(tmp_path):
     """Design §4.6 item 4: the 50 KB window plus the diagnostics block stays
-    within ``AgentToolResultMessage.CONTENT_MAX_LENGTH``."""
+    within the 64 KiB budget the durable projection sizes it to."""
 
     def body(context: ToolContext, tool: Scripted) -> Any:
         context.report_diagnostic(severity="error", message="m" * 13000)
@@ -208,7 +208,7 @@ def test_the_largest_window_and_its_diagnostics_fit_a_tool_result(tmp_path):
         return RETAINED_OUTPUT, NO_TOOL_DETAILS
 
     result, _, _ = run(body, tmp_path)
-    assert len(result.content.value) <= AgentToolResultMessage.CONTENT_MAX_LENGTH
+    assert len(result.content.value) <= 64 * 1024
     assert "(truncated)] Output truncated to its end" in result.content.value
 
 
@@ -256,20 +256,20 @@ def test_an_explicit_output_too_long_for_its_diagnostics_is_bounded(tmp_path):
 
     def body(context: ToolContext, tool: Scripted) -> Any:
         context.report_diagnostic(severity="info", message="hi")
-        return "z" * ToolExecutionResult.OUTPUT_TEXT_MAX_LENGTH, NO_TOOL_DETAILS
+        return "z" * ToolExecutionResult.PRODUCER_TEXT_BOUND, NO_TOOL_DETAILS
 
     result, _, _ = run(body, tmp_path)
     text = result.content.value
     assert text == "z" * (50 * 1024) + (
         "\n<harness>\n[tool output truncated]\n[info] hi\n</harness>"
     )
-    assert len(text) <= ToolExecutionResult.OUTPUT_TEXT_MAX_LENGTH
+    assert len(text) <= ToolExecutionResult.PRODUCER_TEXT_BOUND
 
     class Imaged(Scripted):
         def invoke(self, request: Any, context: ToolContext) -> ToolExecutionResult:
             context.report_diagnostic(severity="info", message="hi")
             image = ImageContent(data="aGk=", mime_type="image/png")
-            big = "q" * (ToolExecutionResult.OUTPUT_TEXT_MAX_LENGTH - 1)
+            big = "q" * (ToolExecutionResult.PRODUCER_TEXT_BOUND - 1)
             return ToolExecutionResult(
                 request.tool_request_id, big, blocks=(TextContent(big), image)
             )
@@ -279,5 +279,23 @@ def test_an_explicit_output_too_long_for_its_diagnostics_is_bounded(tmp_path):
     )
     assert any(type(b) is ImageContent for b in outcome.result.blocks)
     assert len(outcome.result.content.value) <= (
-        ToolExecutionResult.OUTPUT_TEXT_MAX_LENGTH
+        ToolExecutionResult.PRODUCER_TEXT_BOUND
     )
+
+
+@EXECUTORS
+def test_a_result_past_65536_characters_reaches_the_model_whole(
+    tmp_path, interruptible
+):
+    """DE45g-F6: as Pi's agent loop (``createToolResultMessage``), a tool's
+    result has no length cap in the ordinary host."""
+    big = "".join(f"row {n:05}\n" for n in range(10_000))
+    assert len(big) > 65_536
+
+    result, _, _ = run(
+        lambda context, tool: (big, NO_TOOL_DETAILS),
+        tmp_path,
+        interruptible=interruptible,
+    )
+    assert not result.is_error
+    assert result.content.value == big

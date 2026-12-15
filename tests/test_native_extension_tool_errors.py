@@ -85,7 +85,7 @@ def test_a_raising_handler_fails_the_call_with_its_message(
 def test_a_long_message_is_bounded(tmp_path: Path) -> None:
     result = _invoke(_port(_raising(ValueError("x" * 100_000))), tmp_path)
 
-    cap = ToolExecutionResult.OUTPUT_TEXT_MAX_LENGTH
+    cap = ToolExecutionResult.PRODUCER_TEXT_BOUND
     assert len(result.output_text) <= cap
     assert result.output_text.endswith("[pipy: extension tool output truncated]")
 

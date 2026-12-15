@@ -319,11 +319,11 @@ class _InvocationOutputGate(_RetainedOutputSink):
 
 
 DIAGNOSTIC_SEVERITIES = ("info", "warning", "error")
-# Reported diagnostics become model text; keep them within what a result holds
+# Reported diagnostics become model text; keep them within a 64 KiB budget
 # beside the 50 KB window, counted as rendered lines, exactly as the durable
 # host counts them (``tool_progress_values.DIAGNOSTIC_CHARACTERS``).
 WINDOW_BYTES = 50 * 1024
-DIAGNOSTIC_CHARACTERS = ToolExecutionResult.OUTPUT_TEXT_MAX_LENGTH - WINDOW_BYTES - 1024
+DIAGNOSTIC_CHARACTERS = 64 * 1024 - WINDOW_BYTES - 1024
 
 
 def render_diagnostic(severity: str, message: str, code: str | None) -> str:
@@ -469,7 +469,7 @@ class RetainedOutputWindow(_InvocationOutputGate):
             return replace(result, **changes)
         blocks = result.blocks
         bounded = len(text) + 1 + len(_harness(notes, False)) > (
-            ToolExecutionResult.OUTPUT_TEXT_MAX_LENGTH
+            ToolExecutionResult.PRODUCER_TEXT_BOUND
         )
         if bounded:
             # Only a tool that reports diagnostics gets here: its explicit
