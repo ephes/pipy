@@ -320,28 +320,30 @@ def test_the_receipt_has_one_row_per_workload_and_every_cell() -> None:
 def test_each_named_finding_points_at_a_failed_cell_until_closed() -> None:
     receipt = json.loads(RECEIPT.read_text(encoding="utf-8"))
     cells = {c["id"]: c for row in receipt["rows"] for c in row["cells"]}
-    accepted_cells = {
-        cid
-        for finding in receipt["findings"].values()
-        if finding.get("accepted")
-        for cid in finding["cells"]
-    }
+    accepted: dict[str, set[str]] = {}
+    for finding in receipt["findings"].values():
+        if finding.get("accepted"):
+            for cid in finding["cells"]:
+                accepted.setdefault(cid, set()).update(finding["accepted_checks"])
     for name, finding in receipt["findings"].items():
         statuses = set(finding["statuses"].values())
         if finding.get("accepted"):
             # An accepted limit (DE45g4: F4) closes with a documented
-            # envelope; its cells keep their preregistered checks.
+            # envelope; its cells keep their preregistered checks, and it
+            # names the checks it covers.
             assert "closed" in finding and None not in statuses, name
+            assert finding["accepted_checks"], name
         elif "closed" in finding:  # a repair slice re-ran its cells (DE45g2)
             # Its cells pass, or fail only on time under load (DE45g3: F3's
             # cells carry F4's open time ratio), or fail on a quiet host only
-            # on the time checks of an accepted limit (DE45q: F4's ratio).
+            # on the checks an accepted limit names (DE45q: F4's generation
+            # CPU ratio); any other failing check still fails the receipt.
             for cid, status in finding["statuses"].items():
                 if status in {"passed", "retry-quiet"}:
                     continue
-                assert status == "failed" and cid in accepted_cells, (name, cid)
-                failing = [c for c in cells[cid]["checks"] if not c["ok"]]
-                assert failing and all(c["kind"] == "time" for c in failing), name
+                assert status == "failed" and cid in accepted, (name, cid)
+                failing = {c["name"] for c in cells[cid]["checks"] if not c["ok"]}
+                assert failing and failing <= accepted[cid], (name, cid, failing)
         else:
             # An open finding is a failure, or a time failure under load.
             assert statuses & {"failed", "retry-quiet"}, name

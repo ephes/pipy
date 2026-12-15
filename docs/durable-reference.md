@@ -2625,7 +2625,7 @@ cell is pending, needs its repeat set or has an invalid control);
 `tests/durable/test_group_commit_probe.py` checks that the recorded result
 is the aggregate of the samples. On atlas (2026-12-14) both decisive cells
 were measured and neither workload qualifies (median gain 8.1% and 6.4%,
-pipy storage-line wait 0.055% and 0.033%): D1 is retained, and the
+pipy storage-line wait 0.055% and 0.033%): D1 is not replaced, and the
 verdict reads `retain-d1-if-budgets-pass` until DE45g's budgets pass; 15
 of the 80 cells are measured. A pipy run takes about 20 s at 32
 conversations and 160 s at 64 on atlas, and each injected storage delay

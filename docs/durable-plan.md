@@ -280,8 +280,8 @@ pipy's kernel run, with the fixed decision rule and correctness checks;
 abort, observer failure and close during a held storage call hold under
 D1. DE45q measured the decisive cells on atlas: grouping gains Pi 8.1%
 (one tool) and 6.4% (three tools) over its serial control and pipy waits
-for the storage line 0.06% and 0.03% of run time, so D1 is retained (the
-rule's budget clause waits for DE45g); 65 of 80 grid cells stay pending.
+for the storage line 0.06% and 0.03% of run time, so D1 is not replaced;
+it is retained once DE45g's budgets pass (F5 and two 16 MiB cells open); 65 of 80 grid cells stay pending.
 [Group commit](durable-reference.md#group-commit-comparison-and-d1-de45f)
 DE45g added the budget acceptance audit: count and ceiling cells run on
 any host with load recorded, 15 of 20 pass; U19 (DE45g-F1, F2) and

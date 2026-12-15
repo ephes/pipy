@@ -267,7 +267,12 @@ def test_a_superseded_sample_of_another_machine_or_build_is_kept_not_refused() -
         "superseded": "taken on another Python and SQLite of the same host",
     }
     samples = [other, *(sample(CELL, 2.0, 20) for _ in range(5))]
-    cell = drv.aggregate(samples)["cells"][CELL]
+    result = drv.aggregate(samples)
+    # The recorded machine and build are the current samples', not the
+    # superseded first line's (DE45g compares candidates with this host).
+    assert result["machine"] == samples[1]["machine"] != other["machine"]
+    assert result["build"] == samples[1]["build"] != other["build"]
+    cell = result["cells"][CELL]
     assert (cell["status"], cell["samples"], cell["superseded"]) == ("baseline", 6, 1)
     assert cell["baseline"]["p95_s"] == 2.0
     # Without its reason it is a current sample again and is refused.

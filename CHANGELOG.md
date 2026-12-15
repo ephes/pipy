@@ -16,7 +16,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   machine record over the samples that are not superseded only. DE45f:
   both decisive cells are measured and no workload qualifies (grouped Pi
   gains 8.1% and 6.4% over its serial control, pipy waits for the storage
-  line 0.06% and 0.03% of run time), so D1 is retained; 65 of 80 grid
+  line 0.06% and 0.03% of run time), so D1 is not replaced and is retained
+  once DE45g's budgets pass (F5 and the 16 MiB cells are open); 65 of 80 grid
   cells stay pending. DE45g: 13 of 16 relative cells pass within 1.25x of
   the baselines; `fanout-reopen/sqlite/32` fails both sets (25.6 and
   25.2 ms against 19.6 ms) and is the new open finding DE45g-F5; the two

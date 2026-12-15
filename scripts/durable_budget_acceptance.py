@@ -3768,6 +3768,9 @@ FINDINGS: dict[str, dict[str, Any]] = {
             "their preregistered CPU limit."
         ),
         "accepted": True,
+        # The one check the accepted limit covers: a quiet host may fail it
+        # (DE45q: Memory 2.74), every other check of its cells still counts.
+        "accepted_checks": ["generation: producer CPU ratio for 2x chunks (median)"],
     },
     "DE45g-G1": {
         "cells": ["output-spill/memory", "output-spill/sqlite"],
@@ -3793,7 +3796,7 @@ FINDINGS: dict[str, dict[str, Any]] = {
         "detail": (
             "DE45q, atlas, quiet window of 2026-12-14: the p95 from reopening "
             "a SIGKILLed 32-task SQLite store to its first runnable task is "
-            "25.6 ms and 25.4 ms (medians of two sets of five quiet samples) "
+            "25.6 ms and 25.2 ms (medians of two sets of five quiet samples) "
             "against the pre-switch baseline of 19.6 ms (limit 24.5 ms), so "
             "the paired repeat confirms it; peak RSS (1.04x) and the 128-task "
             "cell (44.6 ms against 58.7 ms) pass, and the catch-up halves "
