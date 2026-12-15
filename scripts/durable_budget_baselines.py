@@ -1121,10 +1121,14 @@ def _current(cell_id: str, samples: list[dict[str, Any]]) -> list[dict[str, Any]
 
 def aggregate(samples: list[dict[str, Any]]) -> dict[str, Any]:
     """Per cell: the median of the first five quiet, successful samples."""
-    builds = {canonical(s["build"]) for s in samples}
+    # A superseded sample is never used, so only the others must share one
+    # build and one machine record (DE45q: samples taken on another Python
+    # and SQLite of the same host stay in the file, superseded).
+    used = [s for s in samples if "superseded" not in s]
+    builds = {canonical(s["build"]) for s in used}
     if len(builds) > 1:
         raise ValueError("samples from more than one build")
-    machines = {canonical(s["machine"]) for s in samples}
+    machines = {canonical(s["machine"]) for s in used}
     if len(machines) > 1:
         raise ValueError("samples from more than one machine")
     cells: dict[str, Any] = {}

@@ -292,13 +292,13 @@
    "noisy": 0,
    "overlapped": 0,
    "quiet": 0,
-   "samples": 0,
+   "samples": 5,
    "size": {
     "transcript_mib": 16,
     "watchers": 16
    },
    "status": "pending-quiet",
-   "superseded": 0,
+   "superseded": 5,
    "workload": "de28f-publication",
    "workload_digest": "sha256:2cec7238a10524eb2b62edf39bf812454363189fd3da0f57fe1ef90c65f339d3"
   },
