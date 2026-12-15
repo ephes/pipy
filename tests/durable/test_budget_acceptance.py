@@ -317,9 +317,46 @@ def test_the_receipt_has_one_row_per_workload_and_every_cell() -> None:
     assert all(p["owner"] and p["status"] == "pending" for p in pending.values())
 
 
+def _unaccepted_failures(
+    cell_id: str, accepted: set[str], samples: list[dict[str, Any]]
+) -> list[tuple[int, set[str]]]:
+    """Each current sample of the cell that fails, with the failing checks
+    an accepted limit does not cover (a failed run counts as uncovered)."""
+    found = []
+    for index, sample in enumerate(samples):
+        if sample["cell"] != cell_id or drv._superseded(cell_id, sample):
+            continue
+        status, checks = drv.sample_status(sample)
+        if status != "failed":
+            continue
+        failing = {c["name"] for c in checks if not c["ok"]}
+        if not failing or not failing <= accepted:
+            found.append((index, failing - accepted))
+    return found
+
+
+def test_a_second_failing_sample_of_an_accepted_cell_is_not_hidden() -> None:
+    samples = drv._load(SAMPLES)
+    cell = "progress-linearity/memory"
+    accepted = {"generation: producer CPU ratio for 2x chunks (median)"}
+    assert not _unaccepted_failures(cell, accepted, samples)
+    quiet = [
+        s
+        for s in samples
+        if s["cell"] == cell
+        and not drv._superseded(cell, s)
+        and drv.sample_status(s)[0] == "failed"
+    ]
+    later = copy.deepcopy(quiet[-1])
+    later["metrics"]["paths"]["generation"]["1000"][0]["final_ok"] = False
+    found = _unaccepted_failures(cell, accepted, [*samples, later])
+    assert [i for i, _ in found] == [len(samples)]
+    assert any("final bytes" in name for name in found[0][1])
+
+
 def test_each_named_finding_points_at_a_failed_cell_until_closed() -> None:
     receipt = json.loads(RECEIPT.read_text(encoding="utf-8"))
-    cells = {c["id"]: c for row in receipt["rows"] for c in row["cells"]}
+    samples = drv._load(SAMPLES)
     accepted: dict[str, set[str]] = {}
     for finding in receipt["findings"].values():
         if finding.get("accepted"):
@@ -342,8 +379,12 @@ def test_each_named_finding_points_at_a_failed_cell_until_closed() -> None:
                 if status in {"passed", "retry-quiet"}:
                     continue
                 assert status == "failed" and cid in accepted, (name, cid)
-                failing = {c["name"] for c in cells[cid]["checks"] if not c["ok"]}
-                assert failing and failing <= accepted[cid], (name, cid, failing)
+                # Every failed current sample, not only the one the receipt
+                # shows, may fail the accepted checks only.
+                assert not _unaccepted_failures(cid, accepted[cid], samples), (
+                    name,
+                    cid,
+                )
         else:
             # An open finding is a failure, or a time failure under load.
             assert statuses & {"failed", "retry-quiet"}, name
