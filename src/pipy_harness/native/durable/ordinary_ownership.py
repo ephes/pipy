@@ -682,12 +682,38 @@ def _projections(
     )
 
 
+async def scan_graph(
+    tx: AsyncTx,
+) -> tuple[tuple[TaskRecord, ...], tuple[ConversationRecord, ...]]:
+    """Every committed task and conversation, ascending, read once with the
+    capture's strict paging: the scheduler's open, before its mirror exists,
+    hands them to ``_capture_async`` instead of scanning twice (DE45g5)."""
+    tasks = await _ascan(
+        lambda cursor: tx.scan_tasks(TaskQuery({"order": "ascending"}), 128, cursor),
+        TaskRecord,
+        lambda record: record,
+    )
+    conversations = await _ascan(
+        lambda cursor: tx.scan_conversations(
+            ConversationQuery({"order": "ascending"}), 128, cursor
+        ),
+        ConversationRecord,
+        lambda record: record,
+    )
+    return tuple(tasks.values()), tuple(conversations.values())
+
+
 async def _capture_async(
-    tx: AsyncTx, *, records: dict[int, TaskRecord] | None = None
+    tx: AsyncTx,
+    *,
+    records: dict[int, TaskRecord] | None = None,
+    scanned: tuple[tuple[TaskRecord, ...], tuple[ConversationRecord, ...]]
+    | None = None,
 ) -> _AsyncOwnedLive:
     """With an open scheduler the graph is its record mirror (DE45g2): every
     non-terminal task and every task that connects one, never a task of an
-    ended chain."""
+    ended chain. Without one, ``scanned`` is ``scan_graph``'s result read
+    earlier in this transaction, before any write (the scheduler's open)."""
     if type(tx) is not AsyncTx:
         raise TypeError("Expected an AsyncTx")
     tx._core._enter()
@@ -708,7 +734,10 @@ async def _capture_async(
     from .scheduler_graph import committed_graph
 
     graph = committed_graph(tx)  # the open scheduler's line mirror (DE45g2)
-    if graph is None:
+    if graph is None and scanned is not None:
+        tasks = {record.id: project(record) for record in scanned[0]}
+        conversations = {record.id: _conversation(record) for record in scanned[1]}
+    elif graph is None:
         tasks = await _ascan(
             lambda cursor: tx.scan_tasks(
                 TaskQuery({"order": "ascending"}), 128, cursor

@@ -310,6 +310,12 @@ task fails at 1.3x (DE45g-F5, open, a reopen-path repair before DE45h) and
 the two 16 MiB publication cells stay pending-quiet; on a quiet host the
 SQLite progress cell passes and Memory fails F4's accepted CPU ratio.
 [Quiet-window measurements](specs/2026-12-09-durable-de45-slices.md#de45q-quiet-window-measurements-on-atlas)
+DE45g5 compared F5's reopen path with the pre-switch build by deterministic
+counts: the candidate does less work (88,019 against 212,935 calls), and
+the open's second scan of both tables is gone (50,520 calls). F5 and the
+Memory 16 MiB publication cell stay open until the next quiet atlas
+window measures the repaired build.
+[F5 repair](specs/2026-12-09-durable-de45-slices.md#de45g5-reopen-repair-of-de45g-f5-and-the-16-mib-drift)
 DE42 has started: `pipy durable tui` drives one store from the ordinary
 terminal UI, painting committed facts through the existing reducer and
 renderer. Killing it during a tool call and reopening shows one result on

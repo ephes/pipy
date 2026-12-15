@@ -74,6 +74,7 @@ the actual DE44 candidate. Earlier green opt-in runs are baselines.
 | DE45g3 | DE45g-F3 and F4: answers of any length and SQLite partials without a tail replay (P43). **Landed**: F3 closed; F4 narrowed to a shared per-partial document term that keeps the generation's CPU ratio above 2.5 at 1,000/2,000 chunks (`retry-quiet` under load; closed as an accepted limit by DE45g4) ([receipt](#de45g3-generation-repair-of-f3-and-f4)). | DE45g, DE04b1b2 (current deltas). |
 | DE45g4 | DE45g-G1 and the F4 remainder (P43). **Landed**: spill and nested-image caps driven on Memory and SQLite, every cap holds and finishing or closing releases the spill (no source change); F4 closed as an accepted limit with a documented service envelope ([receipt](#de45g4-spill-and-nested-image-caps-and-the-f4-envelope)). | DE45g, DE45g3, DE32b3/b4 (spill), DE33e (bash), DE24b (nested calls). |
 | DE45q | Quiet-window measurements on atlas with the existing drivers: DE45a2's last cell, DE45f, DE45g's relative and `retry-quiet` cells. **Landed** (2026-12-14/15): DE45a2 complete, D1 not replaced (retention waits for DE45g's budgets), 13 of 16 relative cells pass, F5 named, progress re-runs decided ([receipt](#de45q-quiet-window-measurements-on-atlas)). | DE45a2, DE45f, DE45g–g4, a quiet atlas. |
+| DE45g5 | DE45g-F5 and the `de28f-publication/memory/16mib` drift, by deterministic counts against the DE45a2 baseline build (P43). **Landed on branch evidence**: the candidate does less work than the baseline on F5's path; the open's second scan of both tables is removed (half the open's calls); the cells stay failed / `pending-quiet` until the next quiet atlas window ([receipt](#de45g5-reopen-repair-of-de45g-f5-and-the-16-mib-drift)). | DE45g2, DE45q, the DE45a2 baseline build. |
 | DE45h | Reconcile every row against receipts and the bridge. Record local full gates, final independent Opus review, tested revision and coordinator confirmation of the delivered main ref. | b–g, including any D1/other corrective slice and reruns, on one delivered revision. |
 
 ## Capability checklist
@@ -1672,7 +1673,12 @@ Findings:
   against 58.7 ms) and catch-up halves. Diagnostic samples on swapped
   interpreters rule out the host and Python/SQLite. Owner: a reopen-path
   repair slice before DE45h (numbers
-  [there](#de45q-quiet-window-measurements-on-atlas)).
+  [there](#de45q-quiet-window-measurements-on-atlas)). **DE45g5**: by
+  deterministic counts the candidate does less work on this path than the
+  baseline build, not more; the open's second scan of both tables is
+  removed. The cell stays failed until the next quiet atlas window
+  measures the repaired build
+  ([counts](#de45g5-reopen-repair-of-de45g-f5-and-the-16-mib-drift)).
 
 Carry forward measured native budgets. The extra workload sizes and
 decision thresholds below are proposed audit gates, not results measured
@@ -2255,6 +2261,120 @@ receipt test's exception for F4 accepted any time check (F4 now names its
 Warning, fixed): the exception read only the sample the receipt shows, so
 a later quiet sample failing a count check would pass (every failed
 current sample is checked now, with a regression test). Round 3: CLEAN.
+
+## DE45g5 — reopen repair of DE45g-F5 and the 16 MiB drift
+
+**Status: landed on branch evidence (2026-12-15), analysed on studio
+(macOS, arm64, M4 Max) under a 1-minute load of about 4 to 16. Studio is
+not the baseline host, so no candidate sample was recorded:
+`fanout-reopen/sqlite/32` stays failed (DE45g-F5 open) and
+`de28f-publication/memory/16mib` stays `pending-quiet` until the next quiet
+atlas window measures this build (the receipt is unchanged apart from F5's
+detail). P43 stays open.** Code: `scheduler.py` (`_recover`),
+`ordinary_ownership.py` (`scan_graph`, `_capture_async(scanned=)`);
+regression test `test_open_scans_each_table_once` in
+`tests/durable/test_scheduler_graph.py` (Memory, SQLite after a reopen).
+
+Decisions:
+
+1. **Counts, not wall time.** Both builds ran DE45a2's fanout workload
+   (the driver's own SIGKILL child and reopen loop) with the pre-switch
+   build `ae866625`'s `src` and the candidate's `src` side by side on the
+   same interpreter (Python 3.15.3, SQLite 3.55.0). One reopen after two
+   warm-ups was profiled from `open_sqlite_storage` to the first task's
+   run phase (the window DE45a2 times): cProfile call counts across all
+   threads (Python 3.12+ profiles every thread), Storage calls and their
+   rows, and the SQL statements of the connection's trace callback. The
+   scripts are not in the repository (diagnostic, like DE45q's).
+2. **F5's window: the candidate does less work.**
+
+   | 32 tasks, reopen → first runnable | Baseline `ae866625` | Candidate (before) | Repaired |
+   | --- | --- | --- | --- |
+   | Python calls, open (storage, Session, scheduler `open()`) | 77,439 | 78,003 | 40,504 |
+   | Python calls, `resume()` → first run phase | 135,496 | 10,016 | 10,016 |
+   | Python calls, whole window | 212,935 | 88,019 | 50,520 |
+   | whole-table scans (tasks + conversations) | 6 + 6 | 2 + 2 | 1 + 1 |
+   | scanned rows (tasks + conversations) | 192 + 6 | 64 + 2 | 32 + 1 |
+   | point reads / commits | 2 / 1 | 2 / 1 | 2 / 1 |
+   | SQL statements | 53 | 45 | 43 |
+
+   With 128 tasks: 800,941, 315,731 and 169,752 calls; 768, 256 and 128
+   scanned task rows. DE45g2's mirror build is the open's only addition
+   (564 calls, 0.7% of the open; `ChainMirror.rebuild` and DE15's
+   projections of 32 records). DE45g3's document-state cache is not on the
+   path (the window reads no document). The pre-switch build spends its
+   extra work after `resume()`: two full scans of both tables before and
+   two after the first commit (DE45g-F2's scans); the candidate reaches the
+   first commit 0.6 ms after `resume()`.
+3. **Wall time on studio and atlas.** The driver's `sample` on studio
+   (diagnostic, not recorded): first-runnable medians 23.5 ms (baseline),
+   15.3 ms (candidate) and 12.4 ms (repaired), p95 24.4–25.4, 16.2–18.6
+   and 15.8–16.9 ms. So studio does not reproduce F5. The window's only
+   blocking step is the one commit with `fullfsync` (4 to 6 ms on studio,
+   equal for both builds). The candidate's first-runnable time depends on
+   the host's state before the window: with 50 ms of idle before each
+   reopen it rose from about 14.7 ms to about 21 ms on studio while the
+   commit stayed at 3.5–6.2 ms, so the CPU part ran slower after idle.
+   On atlas the candidate's recorded latencies spread from 11.5 to 26.6 ms
+   (the pre-switch build's from 18.2 to 19.8 ms), and its catch-up between
+   reopens is bound by its fsyncs (0.44 s for 32 commits) where the
+   pre-switch build's computes (0.86 s). Decision: F5 is not a count
+   regression of the reopen path; the likely cause is the quiet host's CPU
+   state after the candidate's fsync-bound catch-up. This is not verified on
+   atlas, and the workload and baseline stay frozen (DE45a2: no raised
+   baseline, no changed digest).
+4. **The repair: one scan per table at open.** The open's recovery
+   transaction scanned both tables, and DE15's ownership capture then
+   paged both again in the same transaction, before any write (the mirror
+   does not exist yet). `scan_graph` now reads both tables once, ascending,
+   with the capture's strict paging, and `_capture_async(scanned=)`
+   projects those records instead of scanning; the mirror takes the same
+   records (no tree round trip). Only the open's recovery passes
+   `scanned`; every later capture reads the mirror as before (DE45g2). A
+   Storage whose pages break the ascending protocol is now refused at
+   open even when no task needs the capture (before, only when one did).
+   The repair halves the open's calls and changes only the open's
+   recovery transaction, so DE45g2's and DE45g3's results stay. Checked
+   with DE45g's unrecorded `sample` on the repaired source: U18 98 and 517
+   reads (one and four warm runs), U19 idle 9 reads of 7 rows and no
+   whole-table scan at 0, 1, 100 and 1,000 idle conversations (SQLite),
+   256 ended tasks leave 0 records, 0 edges and 64 cached (0.84 s), and the
+   32-task fanout counts pass (catch-up 0.34–0.36 s, mirror empty after
+   idle). DE45g3's document-state cache is not touched. Regression test: 130 tasks (two scan
+   pages) in two conversations; the open reads 130 task rows and 2
+   conversation rows on Memory and on SQLite after a reopen (260 before
+   the repair: both cells fail without it).
+5. **Re-measurement.** The next quiet atlas window measures
+   `fanout-reopen/sqlite/32` on the build that carries this repair with
+   `durable_budget_baselines.py measure` and DE45g's aggregate, as DE45q
+   did, together with the two 16 MiB publication cells (Memory needs five
+   quiet samples, SQLite has none yet). The earlier candidate sets stay in
+   the file; DE45g decides on the newest same-host build.
+
+6. **`de28f-publication/memory/16mib`: counts match the baseline.** DE45q
+   took one quiet candidate sample (commit p95 5.08 ms against the
+   3.90 ms baseline, peak RSS 1.00x). The cell's p95 is the publishing
+   commit, so both builds ran DE45a2's 16 MiB Memory workload with a
+   per-thread call counter (`threading.setprofile_all_threads`) and the
+   Storage reads enabled only while `session.commit(write)` of each
+   publication ran (diagnostic, one run each, studio):
+
+   | 16 MiB Memory, per timed publication commit | Baseline `ae866625` | Candidate |
+   | --- | --- | --- |
+   | Python calls on the committing thread (eight commits) | 20,409–23,410, median 20,579.5 | 20,415–23,416, median 20,585.5 |
+   | calls on other threads during the commit | 0 (415–422 on the main thread's loop in three) | 0 |
+   | Storage reads / rows | 1 / 1 (the conversation) | 1 / 1 (the conversation) |
+   | delivery p95 to the 16 watchers | 43.1 s | 43.6 s |
+
+   The candidate adds six calls per commit (DE45g2's mirror installation:
+   `installed`, `apply`, `_place` and their sorts), and the counts are the
+   same at 1 MiB (last commit 23,410 against 23,416), so the commit does
+   not grow with the history. No count regression; the single sample's
+   1.30x is not explained by work, and five quiet samples on atlas decide
+   the cell. No repair, no test: nothing to remove.
+
+Review (Codex `gpt-6.2-sol`, high) of the repair, the test, the receipt
+and the records: round 1 CLEAN.
 
 ## DE45h — close on the delivered revision
 

@@ -48,6 +48,7 @@ from .ordinary_ownership import (
     _capture_async,
     _Conversation,
     _conversation,
+    scan_graph,
     with_ended_targets,
 )
 from .records import (
@@ -214,14 +215,19 @@ async def _run_ending(tx: AsyncTx, row: Tree, message: str) -> Any:
     return await fault_ending(tx, row, message)
 
 
-async def _ordinary_capture(tx: AsyncTx, rows: list[Tree]) -> _AsyncOwnedLive | None:
+async def _ordinary_capture(
+    tx: AsyncTx,
+    rows: list[Tree],
+    scanned: tuple[tuple[TaskRecord, ...], tuple[ConversationRecord, ...]]
+    | None = None,
+) -> _AsyncOwnedLive | None:
     # Restart abandonment also needs ownership when only reserved tasks remain,
     # and so does a marked caller's cascade to its nested calls (DE25d).
     if any(
         _ordinary(row) or row.get("abandonOnRestart") or row["abortRequested"]
         for row in rows
     ) or (marked_callers(rows) or await tool_owners(tx, rows)):
-        return await _capture_async(tx)
+        return await _capture_async(tx, scanned=scanned)
     return None
 
 
@@ -853,9 +859,11 @@ class TaskScheduler(TaskGraphViewing):
 
     async def _recover(self) -> None:
         async def change(tx: AsyncTx) -> None:
-            rows = await _tasks(tx)
-            conversations = await _conversations(tx)
-            ownership = await _ordinary_capture(tx, rows)
+            # One scan of each table, before the mirror exists; DE15's capture
+            # reuses it instead of paging both tables again (DE45g5).
+            scanned = await scan_graph(tx)
+            rows = [cast(Tree, record.to_tree()) for record in scanned[0]]
+            ownership = await _ordinary_capture(tx, rows, scanned)
             from .tool_graph import capture_entries
 
             graph_entries = (
@@ -865,17 +873,13 @@ class TaskScheduler(TaskGraphViewing):
             )
             # Commit observation installs replacements. Seed every unchanged row
             # on the line before publication; every value is already owned.
-            captured = {r["id"]: TaskRecord(r) for r in rows}
-            scopes = {
-                r["id"]: _conversation(ConversationRecord(r)) for r in conversations
-            }
+            captured = {record.id: record for record in scanned[0]}
+            scopes = {record.id: _conversation(record) for record in scanned[1]}
             with self._guard:
                 old, self._index = self._index, captured
                 self._conversation_scopes = scopes
                 self._chains = ChainMirror()
-                self._chains.rebuild(
-                    captured, map(ConversationRecord, conversations), scopes
-                )
+                self._chains.rebuild(captured, scanned[1], scopes)
                 self._scopes.rebuild(captured, self._chains.edges, scopes)
                 self._abandoned_at_open = frozenset(
                     row["id"]
@@ -896,6 +900,7 @@ class TaskScheduler(TaskGraphViewing):
             if self._tool_execution_enabled():
                 from .tool_graph import reconcile
 
+                conversations = [cast(Tree, r.to_tree()) for r in scanned[1]]
                 await reconcile(tx, rows, graph_entries, conversations)
             reconcile_run_end(tx, rows)
             self._finalize_owned(tx, rows, ownership, opening=True)

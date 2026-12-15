@@ -18,10 +18,12 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from idle_scopes_support import WAITER, WORK, Rig, reset, storage
+from idle_scopes_support import WAITER, WORK, Rig, Timers, reset, storage
 
 from pipy_harness.native.durable import ordinary_ownership, scheduler_graph
+from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.scheduler_graph import RECENT
+from pipy_harness.native.durable.session_core import Session
 
 KINDS = pytest.mark.parametrize("kind", ["memory", "sqlite"])
 CONV = {"kind": "conversation"}
@@ -420,6 +422,61 @@ def test_reopen_places_each_record_once(
     assert set(rig.scheduler._index) == set(ids)
     assert len(calls) <= 2 * len(ids)  # not once per pass over the rest
     connected(rig)
+
+
+OPEN_TASKS = 130  # more than one scan page (128)
+
+
+@KINDS
+def test_open_scans_each_table_once(kind: str, tmp_path: Path) -> None:
+    """DE45g5 (DE45g-F5): the scheduler's open reads every task and
+    conversation once; DE15's capture reuses the recovery transaction's
+    scans instead of paging both tables again (SQLite after a reopen)."""
+    backing = storage(kind, tmp_path)
+    session = Session(backing)
+
+    def create(tx: Any) -> list[int]:
+        conversations = [tx.create_conversation({"kind": "ownerless"}).id for _ in "ab"]
+        return [
+            tx.create_task(
+                WORK,
+                {"name": f"t{n}"},
+                ownership={"kind": "conversation"},
+                conversation_id=conversations[n % 2],
+            )
+            for n in range(OPEN_TASKS)
+        ]
+
+    ids = set(session.commit(create))
+    if kind == "sqlite":
+        session.close(timeout=10)
+        backing.close()
+        backing = storage(kind, tmp_path)
+        session = Session(backing)
+    rows: dict[str, int] = {"scan_tasks": 0, "scan_conversations": 0}
+
+    def counting(name: str) -> Any:
+        read = getattr(backing, name)
+
+        def counted(*args: Any) -> Any:
+            page = read(*args)
+            rows[name] += len(page.items)
+            return page
+
+        return counted
+
+    for name in rows:
+        setattr(backing, name, counting(name))
+    scheduler = TaskScheduler(session, [WORK, WAITER], set_timer=Timers().set_timer)
+    try:
+        scheduler.open()
+        assert rows == {"scan_tasks": OPEN_TASKS, "scan_conversations": 2}
+        assert set(scheduler._index) == ids  # every live task in the mirror
+    finally:
+        session.close(timeout=10)
+        close = getattr(backing, "close", None)
+        if close is not None:
+            close()
 
 
 @KINDS
