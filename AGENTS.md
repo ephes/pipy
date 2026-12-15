@@ -118,8 +118,6 @@ contract before writing more code.
 - Prefer summary-safe learning events over relying on memory when evaluating patterns such as Codex implementation plus Claude review.
 - Prefer descriptive session slugs for intentional records. Avoid generic slugs
   such as `codex-yolo` when the recorder or wrapper allows a better task name.
-- Do not add redundant review passes after a clean second review unless risk,
-  scope, or implementation changed enough to justify another independent pass.
 
 ## Session Learning Checks
 - Before backlog grooming, workflow changes, model/provider comparisons, or
