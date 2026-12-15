@@ -369,10 +369,7 @@ def _loaded_text(tools: Sequence[ToolDefinition]) -> str:
         description = _JS_BLANK_ENDS.sub("", tool.description)
         line = f"\n- {tool.name}: {_LINE_BREAK.split(description, maxsplit=1)[0]}"
         rest = f"\n(and {len(tools) - listed} more)"
-        if (
-            len(text) + len(line) + len(rest)
-            > ToolExecutionResult.OUTPUT_TEXT_MAX_LENGTH
-        ):
+        if len(text) + len(line) + len(rest) > ToolExecutionResult.PRODUCER_TEXT_BOUND:
             return text + rest
         text += line
     return text

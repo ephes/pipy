@@ -190,7 +190,8 @@ replaces the content decides the structured content with it: the script
 receives the structured content the hook returned, or the replaced text when
 the hook returned none.
 
-A structured value is not cut to the 64 KiB a tool's text is limited to. One
+A structured value is not cut to the 64 KiB an extension tool's text is
+bounded to. One
 tool reply may be up to 16 MiB as JSON in UTF-8 (a non-ASCII character counts
 its UTF-8 bytes); a larger one raises `ToolError` in the script, after the
 tool has run. A call's arguments may be as large: a script can hand

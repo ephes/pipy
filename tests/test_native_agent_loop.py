@@ -2284,7 +2284,7 @@ def test_port_outputs_require_exact_runtime_values_before_publication() -> None:
 
 @pytest.mark.parametrize(
     "invalid_semantics",
-    ["tool_name", "provider_correlation_id", "tool_request_id", "content"],
+    ["tool_name", "provider_correlation_id", "tool_request_id"],
 )
 def test_invalid_executed_tool_result_stops_before_completion_and_effect(
     invalid_semantics: str,
@@ -2306,14 +2306,8 @@ def test_invalid_executed_tool_result_stops_before_completion_and_effect(
                 object.__setattr__(result, "tool_name", "other-tool")
             elif invalid_semantics == "provider_correlation_id":
                 object.__setattr__(result, "provider_correlation_id", "other-call")
-            elif invalid_semantics == "tool_request_id":
-                object.__setattr__(result, "tool_request_id", "provider-owned")
             else:
-                object.__setattr__(
-                    result.content,
-                    "value",
-                    "x" * (AgentToolResultMessage.CONTENT_MAX_LENGTH + 1),
-                )
+                object.__setattr__(result, "tool_request_id", "provider-owned")
             return ToolExecutionOutcome(result)
 
     order: list[str] = []

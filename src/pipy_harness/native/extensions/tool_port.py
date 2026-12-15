@@ -190,7 +190,7 @@ class _ExtensionToolPort:
         except BaseException as err:  # noqa: BLE001 - bound a bad callback
             raise ToolArgumentError(
                 self._definition.name,
-                _exception_text(err, ToolExecutionResult.OUTPUT_TEXT_MAX_LENGTH),
+                _exception_text(err, ToolExecutionResult.PRODUCER_TEXT_BOUND),
                 qualified=False,
             ) from None
 
@@ -233,12 +233,12 @@ class _ExtensionToolPort:
             return ToolExecutionResult(
                 tool_request_id=request.tool_request_id,
                 output_text=_exception_text(
-                    err, ToolExecutionResult.OUTPUT_TEXT_MAX_LENGTH
+                    err, ToolExecutionResult.PRODUCER_TEXT_BOUND
                 ),
                 is_error=True,
                 provider_correlation_id=request.provider_correlation_id,
             )
-        cap = ToolExecutionResult.OUTPUT_TEXT_MAX_LENGTH
+        cap = ToolExecutionResult.PRODUCER_TEXT_BOUND
         usage = result.usage if isinstance(result, ToolResult) else None
         if usage is not None and not storable_tool_usage(usage):
             # Pi ``AgentToolResult.usage`` is a ``Usage``; anything else, or

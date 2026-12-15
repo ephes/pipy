@@ -676,7 +676,7 @@ def model_content(
             shown = block.get("mimeType") or "unknown type"
             blocks.append(TextContent(f"[image {shown} without data omitted]"))
     text = tool_result_text(blocks)
-    cap = ToolExecutionResult.OUTPUT_TEXT_MAX_LENGTH
+    cap = ToolExecutionResult.PRODUCER_TEXT_BOUND
     if len(text) > cap:
         # The 20 KB limit keeps text far below this; a result of thousands of
         # blocks without text could still pass it.

@@ -2032,7 +2032,7 @@
     },
     {
       "path": "src/pipy_harness/native/agent/messages.py",
-      "current_sha256": "02871fee096c227c811ced710e2b9e99ad7c5665fcce4cd9c53a994d9836f36e",
+      "current_sha256": "71fcb949650d7f6d05f292a1b3e25007bc0c976f2ffd05e655ee0540809d7aba",
       "disposition": "AgentToolResultMessage owns generic details and one optional validated finite nested evidence field."
     },
     {
@@ -2047,7 +2047,7 @@
     },
     {
       "path": "src/pipy_harness/native/agent/tools.py",
-      "current_sha256": "3f50d8b628a7b480f680ac4696d1e7bbfae0718b20eeb8ade5773ddb80dc0f94",
+      "current_sha256": "fd9108b59b4528bbcf1bf4f114a0b4bdf001a72da273108c637a4dea419e5dc1",
       "disposition": "Existing executor forwards actual final details/evidence only; no retained-gate or lifecycle policy change."
     },
     {
@@ -2062,7 +2062,7 @@
     },
     {
       "path": "src/pipy_harness/native/coding/codemode_runner.py",
-      "current_sha256": "3628269f706c2d1450746577057d99962aec0db67840b5ad3c4201c424ba1830",
+      "current_sha256": "e318c44a2cb7e9e0be25d303f6c921ebd0fede80c5a5c48b03b8bb24ee9953e2",
       "disposition": "Actual normal codemode record attaches to legacy or typed channel according to original final details."
     },
     {
@@ -2117,7 +2117,7 @@
     },
     {
       "path": "src/pipy_harness/native/extensions/tool_port.py",
-      "current_sha256": "ff8c7ffa3f0354721ec6541025257ee7e8e2f896fd9c5ec92bdf6a05551f514e",
+      "current_sha256": "425b60422e4d53b0ebee88af0fada960547ccdb8c6f1b9f6ae3ad7dcd2953957",
       "disposition": "Extension result forwards exact details and typed evidence; plain text result is absent."
     },
     {
@@ -2142,7 +2142,7 @@
     },
     {
       "path": "src/pipy_harness/native/mcp/tools.py",
-      "current_sha256": "4cc435c6ebbb61b4fb897c3bb9c6d26e4d1f1e4c27b3605bdf2862eb46970875",
+      "current_sha256": "37717ca78e7fd660bd5f7cbbc19f7e2f2abd7f6f6711f8480660004b7affc54e",
       "disposition": "Builtin MCP converted details are deliberately mapping metadata; omitted generic constructor default/partial values remain correct."
     },
     {
@@ -2172,12 +2172,12 @@
     },
     {
       "path": "src/pipy_harness/native/tool_search.py",
-      "current_sha256": "5683114cc0ac1ae9356a4f5220c813351171a9cacf5ea925006e343e32564b46",
+      "current_sha256": "af146309c8d0e1ac4694f184f1a6ce823240d987df0b6126e81c7700783dd16e",
       "disposition": "Search internal absent default becomes NO_TOOL_DETAILS; metadata branches remain real mappings."
     },
     {
       "path": "src/pipy_harness/native/tools/base.py",
-      "current_sha256": "bfd9318de851e17d3a79fd2e73d8d09697e7fd1895875872f06683d054e9c0bd",
+      "current_sha256": "99e6f76297630432699d57d908addc0a92447649a7b01cee4a2bf66207bab067",
       "disposition": "Direct ToolExecutionResult owns normal values and applies a stdlib encoding predicate; extension forwarding retains its JSON text-copy policy. Nested/history DTOs copy values only; durable ingress retains exact binary64/plain JSON validation."
     },
     {

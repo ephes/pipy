@@ -71,13 +71,15 @@ from pipy_harness.native.tools.base import (
 from pipy_harness.native.tools.codemode import codemode_definition
 from pipy_harness.native.tools.truncate import format_size
 
-# A result's text is at most 64 KiB (``AgentToolResultMessage``); Pi has no
-# such limit. The output budget leaves this much of it to the header, the
+# The codemode result's own text budget, 64 KiB: the former cap of a
+# result's text, which DE45g-F6 removed (Pi has none); the budget stays an
+# output window of this tool. It leaves this much to the header, the
 # truncation lines and the spill notice, so ``max_output_tokens`` acts as at
 # most ``MAX_RESULT_OUTPUT_TOKENS``; the images' path lines take more.
+_RESULT_TEXT_CHARACTERS = 64 * 1024
 _RESULT_TEXT_ROOM = 1536
 MAX_RESULT_OUTPUT_TOKENS = (
-    AgentToolResultMessage.CONTENT_MAX_LENGTH - _RESULT_TEXT_ROOM
+    _RESULT_TEXT_CHARACTERS - _RESULT_TEXT_ROOM
 ) // CHARS_PER_TOKEN
 
 
@@ -211,7 +213,7 @@ def fitting_budget(outcome: ScriptOutcome, max_tokens: int, save: ImageSaver) ->
         for item in outcome.output
         if isinstance(item, ScriptImage)
     )
-    room = AgentToolResultMessage.CONTENT_MAX_LENGTH - _RESULT_TEXT_ROOM - labels
+    room = _RESULT_TEXT_CHARACTERS - _RESULT_TEXT_ROOM - labels
     return max(0, min(max_tokens, room // CHARS_PER_TOKEN))
 
 

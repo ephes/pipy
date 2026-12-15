@@ -228,13 +228,15 @@ def test_a_result_gets_the_note_in_its_text() -> None:
     assert normalized.blocks[2] == TextContent(WIDE_NOTE)
 
 
-def test_notes_that_overflow_the_text_cap_are_left_out() -> None:
-    text = "x" * (AgentToolResultMessage.CONTENT_MAX_LENGTH - 10)
+def test_notes_stay_on_a_text_past_the_former_cap() -> None:
+    """A result has no length cap (DE45g-F6), so a note is never left out."""
+    text = "x" * (64 * 1024 - 10)
     normalized = normalize_tool_result(_result(TextContent(text), WIDE))
-    assert normalized.content.value == text
-    first, image = normalized.blocks
+    assert normalized.content.value == f"{text}\n{WIDE_NOTE}"
+    first, image, note = normalized.blocks
     assert first == TextContent(text)
     assert isinstance(image, ImageContent) and _size(image) == (2000, 667)
+    assert note == TextContent(WIDE_NOTE)
 
 
 def test_the_normalizer_reads_auto_resize_for_every_result(tmp_path: Path) -> None:

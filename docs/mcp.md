@@ -1444,8 +1444,9 @@ tools register.
 
 Differences from Pi:
 
-- When the listing would be longer than one tool result (64 KiB), the lines
-  that do not fit are replaced by `(and <n> more)`. Every matched tool is
+- When the listing would be longer than 64 KiB, the lines that do not fit
+  are replaced by `(and <n> more)` (a bound of `tool_search` itself; a tool
+  result has no length cap since DE45g-F6). Every matched tool is
   loaded all the same.
 - `limit` is declared as a JSON number, as in Pi. `"3"` is converted to `3`
   before validation, as Pi converts it; a value no conversion fits

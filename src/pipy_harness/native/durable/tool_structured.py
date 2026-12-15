@@ -122,8 +122,8 @@ class HarnessExecutor(ToolExecutor):
     Harness diagnostic (DE24e2d), so its text is shortened to the
     diagnostic budget before the result is built: a tool's
     ``prepare_arguments`` error or a validator's message may be longer than
-    a result message holds (``CONTENT_MAX_LENGTH``), which would fault the
-    task instead of settling ``invalid_arguments``.
+    the diagnostic budget, which would fault the task instead of settling
+    ``invalid_arguments``.
 
     Arguments are checked as Pi's ``validateToolArguments`` checks them
     (DE45c-R3, U49): coerced by pi-schema's three passes and refused with

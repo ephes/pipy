@@ -1098,8 +1098,6 @@ def _require_tool_result_message(
         raise ValueError(f"{field_name}.tool_request_id must be pipy-owned")
     _require_non_empty_string(message.tool_name, f"{field_name}.tool_name")
     _require_product_content(message.content, f"{field_name}.content")
-    if len(message.content.value) > message.CONTENT_MAX_LENGTH:
-        raise ValueError(f"{field_name}.content exceeds its maximum length")
     _require_non_empty_string(
         message.provider_correlation_id,
         f"{field_name}.provider_correlation_id",

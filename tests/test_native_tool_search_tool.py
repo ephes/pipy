@@ -475,7 +475,7 @@ def test_a_listing_longer_than_a_result_is_counted_not_cut(tmp_path: Path) -> No
 
     assert not result.is_error
     text = result.content.value
-    assert len(text) <= ToolExecutionResult.OUTPUT_TEXT_MAX_LENGTH
+    assert len(text) <= ToolExecutionResult.PRODUCER_TEXT_BOUND
     assert text.startswith("Loaded 4 tools. They are available from your next call:\n")
     assert text.count("\n- big_") == 2
     assert text.endswith("\n(and 2 more)")

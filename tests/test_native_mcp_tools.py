@@ -564,7 +564,7 @@ def test_images_are_image_blocks_of_a_result_in_the_servers_order() -> None:
     many = [{"type": "image", "data": "", "mimeType": "image/png"}] * 5000
     image = {"type": "image", "data": "AAAA", "mimeType": "image/png"}
     text, blocks = model_content([*many, image])
-    assert len(text) <= ToolExecutionResult.OUTPUT_TEXT_MAX_LENGTH
+    assert len(text) <= ToolExecutionResult.PRODUCER_TEXT_BOUND
     assert text.endswith("\n[pipy: MCP tool output truncated]")
     assert blocks == (TextContent(text), ImageContent("AAAA", "image/png"))
 

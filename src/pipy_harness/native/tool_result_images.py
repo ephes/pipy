@@ -84,9 +84,7 @@ def normalize_tool_result(
     """The result with its images normalized; the same object if unchanged.
 
     A result's text is its text blocks joined, so hint lines become part of
-    it. Hints that would take the text past
-    :attr:`AgentToolResultMessage.CONTENT_MAX_LENGTH` are left out, and the
-    processed images are kept.
+    it; a result has no length cap, so every hint is kept (DE45g-F6).
     """
 
     if not result.blocks:
@@ -95,15 +93,6 @@ def normalize_tool_result(
     if blocks is result.blocks:
         return result
     text = tool_result_text(blocks)
-    if len(text) > result.CONTENT_MAX_LENGTH:
-        # A hint is the only text block the result did not have.
-        kept = frozenset(id(block) for block in result.blocks)
-        blocks = tuple(
-            block
-            for block in blocks
-            if not isinstance(block, TextContent) or id(block) in kept
-        )
-        text = tool_result_text(blocks)
     return replace(result, content=ProductContent(text), blocks=blocks)
 
 
