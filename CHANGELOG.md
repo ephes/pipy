@@ -8,6 +8,20 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- DE45g5 compares DE45g-F5's reopen path (32-task SQLite store, reopen to
+  the first runnable task) with the pre-switch build by deterministic
+  counts: the candidate does less work, not more (88,019 against 212,935
+  Python calls, 4 against 12 table scans, 45 against 53 SQL statements,
+  one commit each), so F5 is not a count regression. The scheduler's open
+  now scans the task and conversation tables once: DE15's ownership
+  capture reuses the recovery transaction's scan instead of paging both
+  tables again (50,520 calls, 2 scans; regression test on Memory and
+  SQLite after a reopen). The Memory 16 MiB publication commit makes the
+  same calls and Storage reads on both builds (median 20,585.5 against
+  20,579.5 calls, one read), so its one 1.30x sample has no count
+  regression behind it. Studio is not the baseline host: F5 stays open
+  and both 16 MiB publication cells stay `pending-quiet` until the next
+  quiet atlas window measures the repaired build.
 - DE45q records the quiet-window measurements on atlas (2026-12-14/15).
   DE45a2 is complete: the SQLite 16 MiB publication cell is a baseline
   (commit p95 11.0 ms, peak RSS 3.99 GB on the pre-switch build); five

@@ -2697,6 +2697,10 @@ transaction; Storage is read only for work below an ended chain, for an
 ended task a wait or an abort request names (an abort reads that task's
 conversation once to tell a leaf from an owner), and by `inspect()`
 ([decisions](specs/2026-12-09-durable-de45-slices.md#de45g2-scheduler-repair-of-f1-and-f2)).
+Opening the scheduler scans the task and conversation tables once each:
+the recovery transaction's scan feeds DE15's ownership capture and the
+mirror (DE45g5,
+[F5 repair](specs/2026-12-09-durable-de45-slices.md#de45g5-reopen-repair-of-de45g-f5-and-the-16-mib-drift)).
 
 DE45g3 revised the progress cells (revision 3): with the assistant
 message's length cap gone (DE45g-F3, as in Pi), the generation path runs
