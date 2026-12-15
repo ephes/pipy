@@ -287,17 +287,27 @@
   },
   "de28f-publication/sqlite/16mib": {
    "backend": "sqlite",
-   "baseline": null,
+   "baseline": {
+    "median_acquire_s": 54.51776245801011,
+    "median_deliver_p95_s": 57.645501790975686,
+    "median_seed_s": 2.252089125046041,
+    "p95_s": 0.011016250005923212,
+    "peak_rss_bytes": 3990634496
+   },
    "failed": 0,
+   "limits": {
+    "p95_s": 0.013770312507404014,
+    "peak_rss_bytes": 4988293120.0
+   },
    "noisy": 0,
    "overlapped": 0,
-   "quiet": 0,
-   "samples": 5,
+   "quiet": 5,
+   "samples": 10,
    "size": {
     "transcript_mib": 16,
     "watchers": 16
    },
-   "status": "pending-quiet",
+   "status": "baseline",
    "superseded": 5,
    "workload": "de28f-publication",
    "workload_digest": "sha256:2cec7238a10524eb2b62edf39bf812454363189fd3da0f57fe1ef90c65f339d3"
