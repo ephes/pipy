@@ -148,7 +148,11 @@ producer CPU for a 1 MiB answer and 8.5 to 10.1 s for 2 MiB on Memory
 (median ratio 2.82), 3.9 to 4.3 s and 10.2 to 10.4 s on SQLite (2.54),
 that is 4.2 to 5.2 ms per partial averaged over a 2 MiB answer (later
 partials cost more than earlier ones); the tool output path stays at
-2.01. Partials commit at most every
+2.01. On a quiet atlas (M5 Max, 1-minute load about 1, DE45q) the same
+workload costs 2.2 s for a 1 MiB answer and 6.1 s for 2 MiB on Memory
+(ratio 2.74, about 3 ms per partial over 2 MiB) and 5.6 s and 11.3 s on
+SQLite (2.02: its fixed per-commit cost dominates at these sizes); the
+tool output path stays at 2.02. Partials commit at most every
 `partial_interval_ms` (100 ms by default), so their number follows the
 stream's duration, not its length: a 2 MiB answer streamed over one minute
 makes at most 600 partials. A constant cost needs document values that

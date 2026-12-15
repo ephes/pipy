@@ -319,6 +319,13 @@ def test_the_receipt_has_one_row_per_workload_and_every_cell() -> None:
 
 def test_each_named_finding_points_at_a_failed_cell_until_closed() -> None:
     receipt = json.loads(RECEIPT.read_text(encoding="utf-8"))
+    cells = {c["id"]: c for row in receipt["rows"] for c in row["cells"]}
+    accepted_cells = {
+        cid
+        for finding in receipt["findings"].values()
+        if finding.get("accepted")
+        for cid in finding["cells"]
+    }
     for name, finding in receipt["findings"].items():
         statuses = set(finding["statuses"].values())
         if finding.get("accepted"):
@@ -327,8 +334,14 @@ def test_each_named_finding_points_at_a_failed_cell_until_closed() -> None:
             assert "closed" in finding and None not in statuses, name
         elif "closed" in finding:  # a repair slice re-ran its cells (DE45g2)
             # Its cells pass, or fail only on time under load (DE45g3: F3's
-            # cells carry F4's open time ratio).
-            assert statuses <= {"passed", "retry-quiet"}, name
+            # cells carry F4's open time ratio), or fail on a quiet host only
+            # on the time checks of an accepted limit (DE45q: F4's ratio).
+            for cid, status in finding["statuses"].items():
+                if status in {"passed", "retry-quiet"}:
+                    continue
+                assert status == "failed" and cid in accepted_cells, (name, cid)
+                failing = [c for c in cells[cid]["checks"] if not c["ok"]]
+                assert failing and all(c["kind"] == "time" for c in failing), name
         else:
             # An open finding is a failure, or a time failure under load.
             assert statuses & {"failed", "retry-quiet"}, name

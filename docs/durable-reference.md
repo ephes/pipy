@@ -2550,7 +2550,14 @@ refuses a later sample without them. The
 baseline of a cell is the median of its first five quiet samples
 (successful, not noisy, not overlapped; p95 latency and peak RSS), and a
 cell with fewer is `pending-quiet`. A raw line with a `superseded` reason
-stays in the file and is counted but never used. Each cell has its own workload
+stays in the file and is counted but never used. The samples that are not
+superseded must share one build and one machine record (host, OS, CPU,
+Python, SQLite): measure a baseline with the interpreter of the earlier
+samples (on atlas Python 3.15.2 with SQLite 3.53.1, for example
+`UV_PYTHON=3.15.2 uv sync` in a checkout holding the baseline build's
+`src`). All 16 cells are baselines since 2026-12-15
+([DE45q](specs/2026-12-09-durable-de45-slices.md#de45q-quiet-window-measurements-on-atlas)).
+Each cell has its own workload
 digest, so adding a cell keeps the samples of the others. The aggregate also lists the
 items this build cannot baseline (the WASI journal cells, DE38, DE44h) with
 their owners and reasons (`PENDING` in the driver); `check` exits 1 when the aggregate or the workload digest
@@ -2616,7 +2623,14 @@ per-engine medians, the gains g_k and the decision of the fixed rule
 (`retain-d1-if-budgets-pass`, `replace-d1`, or `open` while a decisive
 cell is pending, needs its repeat set or has an invalid control);
 `tests/durable/test_group_commit_probe.py` checks that the recorded result
-is the aggregate of the samples. The result and its reasons are in the
+is the aggregate of the samples. On atlas (2026-12-14) both decisive cells
+were measured and neither workload qualifies (median gain 8.1% and 6.4%,
+pipy storage-line wait 0.055% and 0.033%): D1 is retained, and the
+verdict reads `retain-d1-if-budgets-pass` until DE45g's budgets pass; 15
+of the 80 cells are measured. A pipy run takes about 20 s at 32
+conversations and 160 s at 64 on atlas, and each injected storage delay
+adds roughly 20·N² delayed reads per run, so the larger delayed cells need
+quiet windows of an hour or more each. The result and its reasons are in the
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45f-measure-group-commit-and-decide-d1).
 
 ## Budgets and acceptance (DE45g)
@@ -2662,7 +2676,12 @@ cell's current workload digest and it has five quiet candidate samples of
 one build on the baseline's host (samples of another host or an older
 build are counted, never used); the median p95 and peak RSS of the first
 five must stay within 1.25x the baseline, otherwise the cell is
-`repeat-due` until a second full set of five decides. The decisions,
+`repeat-due` until a second full set of five decides. On atlas
+(2026-12-14/15, candidate `4a9fc012`) 13 of the 16 cells pass,
+`fanout-reopen/sqlite/32` fails both sets (DE45g-F5) and the two 16 MiB
+publication cells are `pending-quiet`
+([DE45q](specs/2026-12-09-durable-de45-slices.md#de45q-quiet-window-measurements-on-atlas)).
+The decisions,
 results and findings are in the
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45g-budgets-and-acceptance).
 
