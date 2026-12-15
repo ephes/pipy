@@ -794,7 +794,8 @@ def test_initial_scan_and_index_installation_share_session_line(rig, monkeypatch
     first = create(session, definition)
     scheduler = TaskScheduler(session, [definition])
     scanned, release, queued = threading.Event(), threading.Event(), threading.Event()
-    original = module._tasks
+    # The open-time scan is `scan_graph` since DE45g5 (one scan per table).
+    original = module.scan_graph
 
     async def scan(tx):
         result = await original(tx)
@@ -802,7 +803,7 @@ def test_initial_scan_and_index_installation_share_session_line(rig, monkeypatch
         assert await asyncio.to_thread(release.wait, 5)
         return result
 
-    monkeypatch.setattr(module, "_tasks", scan)
+    monkeypatch.setattr(module, "scan_graph", scan)
     enter = SessionLifecycle._line_enter
 
     def record(owner, ticket):
