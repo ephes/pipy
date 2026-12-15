@@ -2373,6 +2373,9 @@ Decisions:
    1.30x is not explained by work, and five quiet samples on atlas decide
    the cell. No repair, no test: nothing to remove.
 
+Review (Codex `gpt-6.2-sol`, high) of the repair, the test, the receipt
+and the records: round 1 CLEAN.
+
 ## DE45h — close on the delivered revision
 
 Reconcile the row-by-row receipts with `tests/fixtures/durable/coverage.json`,
