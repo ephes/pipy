@@ -2245,6 +2245,17 @@ for the warm run's reads (98 against Pi's 0). No preregistered budget
 covers throughput, so this is recorded for DE45h's reading of P43, not a
 finding of this slice.
 
+Review (Codex `gpt-6.2-sol`, high) of the driver and test changes and the
+records. Round 1 (one Critical, three Warnings, all fixed): the baseline
+aggregate named the first raw line's build and machine even when that line
+was superseded (now the first sample in use, with a regression test); the
+receipt test's exception for F4 accepted any time check (F4 now names its
+`accepted_checks`); D1 was written as retained without the budget clause
+(now conditional throughout); F5's detail had a stale median. Round 2 (one
+Warning, fixed): the exception read only the sample the receipt shows, so
+a later quiet sample failing a count check would pass (every failed
+current sample is checked now, with a regression test). Round 3: CLEAN.
+
 ## DE45h — close on the delivered revision
 
 Reconcile the row-by-row receipts with `tests/fixtures/durable/coverage.json`,
