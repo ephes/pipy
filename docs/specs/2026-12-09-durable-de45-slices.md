@@ -2421,7 +2421,12 @@ Decisions:
    one JSON value in a SQLite `BLOB` (1,000,000,000 bytes per value) or a
    Memory tree; the session file has no line limit; the model reads the
    projection, which the 50 KiB window and the diagnostic budget bound
-   below 64 KiB whatever the stored result's size. The cap only guarded
+   below 64 KiB whatever the stored result's size. That bound holds before
+   a model without image input gets its placeholders: each image becomes
+   placeholder text after the projection, as in Pi
+   (`convertToLlmWithBlockImages`, the non-vision downgrade), so a result
+   with many images may reach such a model as more than 64 KiB of text;
+   the former cap used to cut that text. The cap only guarded
    that projection sum, which `tool_progress_values.DIAGNOSTIC_CHARACTERS`
    keeps on its own. So the cap goes, as DE45g3 removed the answer cap
    (F3): from `ToolExecutionResult` (`output_text`), from
@@ -2447,6 +2452,14 @@ Decisions:
    diagnostics; codemode keeps its 64 KiB text budget (DEV-80). They keep
    the output's beginning and name the cut; lifting them to Pi's
    unbounded text is outside this slice.
+
+Review (Codex `gpt-6.2-sol`, high), one round: ISSUES with two Warnings
+and a Suggestion, all wording or tests, fixed without another round (no
+behaviour finding): the projection's 64 KiB bound holds before a
+text-only model's image placeholders (decision 2); the MCP parity plan's
+references to the former limit (DEV-20, DEV-29, section 4.2, the codemode
+budget) follow the change; an agent-loop test keeps a result past the
+former cap whole through the loop's transcript checks.
 
 ## DE45h — close on the delivered revision
 

@@ -3,7 +3,7 @@
   "phase": "task-migration-cold-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "interrupted": "2f6934b2a05c7475cb6a2e39ebe1c34b05f11664b9c5e5346520ccdfd64d1325"
+    "interrupted": "1289448206ab8b6f9103c96309914521c67170031f673477a4d966cef5a56070"
   },
   "closure": {
     "CHANGELOG.md": "7f1ef2777e990ec7bada6ece925327217afc513575d1d90edac1611a02b5afef",
@@ -679,7 +679,7 @@
     "tests/fixtures/durable/tools-input-v1.json": "995899e5da50d4d7f1d6be22b95a7d14db33e5d6e9f78b4ea9bafc2b075a9cdf",
     "tests/test_architecture_archive_sdk_contracts.py": "d48e28896d20ae323756919ec4a5b755f12a4a01dc59b81f7d2f36d7393358a0",
     "tests/test_cli_top_level_routing.py": "055036821484f281341e58e2ab648e167b4f7e2856b853fd60e33e8210d3d413",
-    "tests/test_native_agent_loop.py": "0db7b99020a2109e297506a8ea32332dd0060d446f5a2a6734d4e82be23abdbe",
+    "tests/test_native_agent_loop.py": "1cdff796d977a299943cc169cf24893ec0c2621d6023f604f26685a9c06a0b2c",
     "tests/test_native_agent_nested_calls.py": "c8d4dbbd906b73a7de37854d40b8d7312d8aac7025c9ba871f7be7c8a103b07d",
     "tests/test_native_anthropic_prompt_cache.py": "caf0e399aa4178078a12b526ddcddd861f9bfc4f7ea135334e8c5ea0d6e9ce3e",
     "tests/test_native_anthropic_provider.py": "07c09eb0c7a282c44ac2786238897bd50365e892a17fa0ce82f6de7069e762d0",

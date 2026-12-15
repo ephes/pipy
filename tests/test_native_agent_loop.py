@@ -599,6 +599,42 @@ def test_an_answer_past_the_former_cap_completes_whole() -> None:
     assert provider.calls == 1
 
 
+def test_a_tool_result_past_the_former_cap_stays_whole() -> None:
+    """DE45g-F6: a tool result of more than 64 KiB passes the loop's
+    transcript checks and stays whole in the history the next provider turn
+    reads (Pi has no cap on a tool result)."""
+    text = "r" * (4 * 64 * 1024 + 3)
+    call = _provider_call("provider-1")
+    tools = _Tools([])
+    tools._outcomes.append(
+        ToolExecutionOutcome(
+            AgentToolResultMessage(
+                tool_request_id="pipy-tool-provider-1",
+                tool_name=call.tool_name,
+                content=ProductContent(text),
+                provider_correlation_id="provider-1",
+            )
+        )
+    )
+    loop, provider, _events, _usage = _make_loop(
+        [],
+        [
+            ProviderTurnOutcome(result=_provider_result(calls=(call,))),
+            ProviderTurnOutcome(result=_provider_result("done")),
+        ],
+        tools=tools,
+    )
+
+    outcome = loop.run(_run_input())
+
+    assert outcome.result.outcome is AgentRunOutcome.SUCCEEDED
+    assert provider.calls == 2
+    (result,) = (
+        m for m in outcome.final_history if isinstance(m, AgentToolResultMessage)
+    )
+    assert result.content.value == text and not result.is_error
+
+
 def test_completed_run_takes_exactly_one_next_input_after_terminal_event() -> None:
     order: list[str] = []
     next_input = AgentQueuedInput(
