@@ -3768,6 +3768,9 @@ FINDINGS: dict[str, dict[str, Any]] = {
             "their preregistered CPU limit."
         ),
         "accepted": True,
+        # The one check the accepted limit covers: a quiet host may fail it
+        # (DE45q: Memory 2.74), every other check of its cells still counts.
+        "accepted_checks": ["generation: producer CPU ratio for 2x chunks (median)"],
     },
     "DE45g-G1": {
         "cells": ["output-spill/memory", "output-spill/sqlite"],
@@ -3785,6 +3788,25 @@ FINDINGS: dict[str, dict[str, Any]] = {
             "every cap holds and a finished call, a Session close and a close "
             "while a call spills leave no spill file open, no spill alive and "
             "no command group running. No source change was needed."
+        ),
+    },
+    "DE45g-F5": {
+        "cells": ["fanout-reopen/sqlite/32"],
+        "title": "Reopen to the first runnable task is 1.3x slower with 32 tasks",
+        "detail": (
+            "DE45q, atlas, quiet window of 2026-12-14: the p95 from reopening "
+            "a SIGKILLed 32-task SQLite store to its first runnable task is "
+            "25.6 ms and 25.2 ms (medians of two sets of five quiet samples) "
+            "against the pre-switch baseline of 19.6 ms (limit 24.5 ms), so "
+            "the paired repeat confirms it; peak RSS (1.04x) and the 128-task "
+            "cell (44.6 ms against 58.7 ms) pass, and the catch-up halves "
+            "(0.44 s against 0.86 s). Not host noise or the interpreter: the "
+            "pre-switch build measures 19.0 to 20.1 ms on the candidate's "
+            "Python 3.15.3 and SQLite 3.55.0, the candidate 24.8 to 26.6 ms on "
+            "the baseline's Python 3.15.2 and SQLite 3.53.1 (diagnostic "
+            "samples, five each). Owner: a reopen-path repair slice before "
+            "DE45h that profiles what the candidate adds before the first "
+            "task runs."
         ),
     },
 }

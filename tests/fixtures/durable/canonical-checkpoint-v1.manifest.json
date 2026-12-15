@@ -6,11 +6,11 @@
     "task-runtime": "53f4ed2e25a71bd9e6f1c14705d7ad81e68b06a1787d50c5f2cd1e4163550681"
   },
   "closure": {
-    "CHANGELOG.md": "4cbb09a62b65d63df3b0ed7a008e15010eda1c1228c6b8539e8206560a3474b4",
+    "CHANGELOG.md": "0fb44ce154bfa5ffb3a2688e1f8402ffdb426d5e54739a61d4e30e9203723122",
     "docs/architecture.md": "d2acd9f23e461357ec21d185ccf199703b348cdc14afc8174c3bedc642299cd1",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-canonical-codec.md": "7e016596798068ea59717bf64c4a90da4ec97272f6ec3888edb1f523ea163353",
-    "docs/durable-reference.md": "d540faa26efde5ee300f8b75cee0a30e37fb7b17b921450ef06ba7874c3594c7",
+    "docs/durable-reference.md": "f9a4bebca800116f9648956905e92a65055a16228e0e22c07b2f663c319b8b38",
     "docs/durable-restart-parking.md": "7a18102f2f39b9c5f74c4a66f4d76f59b4e03441525672c01efe5dc051f3a511",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",

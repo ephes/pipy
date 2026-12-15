@@ -270,16 +270,18 @@ reader process, each with its exactly-once counts.
 DE45a2 recorded same-host baselines on the pre-switch build for the budget
 cells without an absolute ceiling (DE27f write tail, DE28f publication,
 fanout reopen), counting only samples with a low load and no other
-heavy-slot command beside them: 15 of 16 cells are baselines, the SQLite
-16 MiB publication cell stays pending-quiet, and the WASI journal cells,
+heavy-slot command beside them: all 16 cells are baselines (the SQLite
+16 MiB publication cell since DE45q, 2026-12-15), and the WASI journal cells,
 DE38 and DE44h are pending with their owners.
 [Baselines](durable-reference.md#same-host-budget-baselines-de45a2)
 DE45f added the D1 comparison: a conc probe on the pinned Pi source, the
 same snapshot with a serial-admission control (`MAX_OUTSTANDING` 1) and
 pipy's kernel run, with the fixed decision rule and correctness checks;
 abort, observer failure and close during a held storage call hold under
-D1. The measurement is pending-quiet (no quiet start on 2026-12-13/14), so
-D1 stays as it is and undecided.
+D1. DE45q measured the decisive cells on atlas: grouping gains Pi 8.1%
+(one tool) and 6.4% (three tools) over its serial control and pipy waits
+for the storage line 0.06% and 0.03% of run time, so D1 is not replaced;
+it is retained once DE45g's budgets pass (F5 and two 16 MiB cells open); 65 of 80 grid cells stay pending.
 [Group commit](durable-reference.md#group-commit-comparison-and-d1-de45f)
 DE45g added the budget acceptance audit: count and ceiling cells run on
 any host with load recorded, 15 of 20 pass; U19 (DE45g-F1, F2) and
@@ -302,6 +304,12 @@ are driven on Memory and SQLite, every cap holds, and finishing or closing
 releases the spill. F4 is closed as an accepted limit: a documented
 per-partial service envelope (about 4 container visits per 4 KiB block).
 [Spill caps and F4 envelope](specs/2026-12-09-durable-de45-slices.md#de45g4-spill-and-nested-image-caps-and-the-f4-envelope)
+DE45q measured the relative budget cells on atlas: 13 of 16 pass within
+1.25x of the pre-switch baselines, the 32-task reopen to the first runnable
+task fails at 1.3x (DE45g-F5, open, a reopen-path repair before DE45h) and
+the two 16 MiB publication cells stay pending-quiet; on a quiet host the
+SQLite progress cell passes and Memory fails F4's accepted CPU ratio.
+[Quiet-window measurements](specs/2026-12-09-durable-de45-slices.md#de45q-quiet-window-measurements-on-atlas)
 DE42 has started: `pipy durable tui` drives one store from the ordinary
 terminal UI, painting committed facts through the existing reducer and
 renderer. Killing it during a tool call and reopening shows one result on

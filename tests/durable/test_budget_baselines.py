@@ -259,6 +259,28 @@ def test_superseded_samples_are_kept_and_counted_but_never_used() -> None:
         drv.aggregate([{**old, "superseded": ""}])
 
 
+def test_a_superseded_sample_of_another_machine_or_build_is_kept_not_refused() -> None:
+    other = {
+        **sample(CELL, 0.1, 1),
+        "machine": {"platform": "test", "python": "other"},
+        "build": {"commit": "d" * 40},
+        "superseded": "taken on another Python and SQLite of the same host",
+    }
+    samples = [other, *(sample(CELL, 2.0, 20) for _ in range(5))]
+    result = drv.aggregate(samples)
+    # The recorded machine and build are the current samples', not the
+    # superseded first line's (DE45g compares candidates with this host).
+    assert result["machine"] == samples[1]["machine"] != other["machine"]
+    assert result["build"] == samples[1]["build"] != other["build"]
+    cell = result["cells"][CELL]
+    assert (cell["status"], cell["samples"], cell["superseded"]) == ("baseline", 6, 1)
+    assert cell["baseline"]["p95_s"] == 2.0
+    # Without its reason it is a current sample again and is refused.
+    revived = {k: v for k, v in other.items() if k != "superseded"}
+    with pytest.raises(ValueError, match="more than one"):
+        drv.aggregate([revived, *samples[1:]])
+
+
 def test_the_baseline_is_the_median_of_the_first_five_quiet_samples() -> None:
     samples = [
         sample(CELL, 9.0, 900, before=3.0),  # noisy: excluded
@@ -377,6 +399,9 @@ def test_a_changed_sample_or_workload_fails_the_check(tmp_path: Path) -> None:
         {
             **{k: v for k, v in s.items() if k != "superseded"},
             "workload_digest": drv.cell_digest(s["cell"]),
+            # One machine record, as for current samples (superseded ones
+            # may come from another Python or SQLite).
+            "machine": samples[0]["machine"],
             "load_before": load(1.0),
             "load_after": load(1.0),
             "noisy": False,

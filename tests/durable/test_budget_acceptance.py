@@ -317,18 +317,74 @@ def test_the_receipt_has_one_row_per_workload_and_every_cell() -> None:
     assert all(p["owner"] and p["status"] == "pending" for p in pending.values())
 
 
+def _unaccepted_failures(
+    cell_id: str, accepted: set[str], samples: list[dict[str, Any]]
+) -> list[tuple[int, set[str]]]:
+    """Each current sample of the cell that fails, with the failing checks
+    an accepted limit does not cover (a failed run counts as uncovered)."""
+    found = []
+    for index, sample in enumerate(samples):
+        if sample["cell"] != cell_id or drv._superseded(cell_id, sample):
+            continue
+        status, checks = drv.sample_status(sample)
+        if status != "failed":
+            continue
+        failing = {c["name"] for c in checks if not c["ok"]}
+        if not failing or not failing <= accepted:
+            found.append((index, failing - accepted))
+    return found
+
+
+def test_a_second_failing_sample_of_an_accepted_cell_is_not_hidden() -> None:
+    samples = drv._load(SAMPLES)
+    cell = "progress-linearity/memory"
+    accepted = {"generation: producer CPU ratio for 2x chunks (median)"}
+    assert not _unaccepted_failures(cell, accepted, samples)
+    quiet = [
+        s
+        for s in samples
+        if s["cell"] == cell
+        and not drv._superseded(cell, s)
+        and drv.sample_status(s)[0] == "failed"
+    ]
+    later = copy.deepcopy(quiet[-1])
+    later["metrics"]["paths"]["generation"]["1000"][0]["final_ok"] = False
+    found = _unaccepted_failures(cell, accepted, [*samples, later])
+    assert [i for i, _ in found] == [len(samples)]
+    assert any("final bytes" in name for name in found[0][1])
+
+
 def test_each_named_finding_points_at_a_failed_cell_until_closed() -> None:
     receipt = json.loads(RECEIPT.read_text(encoding="utf-8"))
+    samples = drv._load(SAMPLES)
+    accepted: dict[str, set[str]] = {}
+    for finding in receipt["findings"].values():
+        if finding.get("accepted"):
+            for cid in finding["cells"]:
+                accepted.setdefault(cid, set()).update(finding["accepted_checks"])
     for name, finding in receipt["findings"].items():
         statuses = set(finding["statuses"].values())
         if finding.get("accepted"):
             # An accepted limit (DE45g4: F4) closes with a documented
-            # envelope; its cells keep their preregistered checks.
+            # envelope; its cells keep their preregistered checks, and it
+            # names the checks it covers.
             assert "closed" in finding and None not in statuses, name
+            assert finding["accepted_checks"], name
         elif "closed" in finding:  # a repair slice re-ran its cells (DE45g2)
             # Its cells pass, or fail only on time under load (DE45g3: F3's
-            # cells carry F4's open time ratio).
-            assert statuses <= {"passed", "retry-quiet"}, name
+            # cells carry F4's open time ratio), or fail on a quiet host only
+            # on the checks an accepted limit names (DE45q: F4's generation
+            # CPU ratio); any other failing check still fails the receipt.
+            for cid, status in finding["statuses"].items():
+                if status in {"passed", "retry-quiet"}:
+                    continue
+                assert status == "failed" and cid in accepted, (name, cid)
+                # Every failed current sample, not only the one the receipt
+                # shows, may fail the accepted checks only.
+                assert not _unaccepted_failures(cid, accepted[cid], samples), (
+                    name,
+                    cid,
+                )
         else:
             # An open finding is a failure, or a time failure under load.
             assert statuses & {"failed", "retry-quiet"}, name

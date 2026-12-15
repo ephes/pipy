@@ -1,5 +1,5 @@
 {
- "baselines_digest": "sha256:d8311e70a40291b380a24b51a1734e95480219deeec41419b1422c512b2464d4",
+ "baselines_digest": "sha256:ef9c61151e5eb1cb6de8122e98eda8c7207755a9b3c333c4cc3e737dee34c288",
  "findings": {
   "DE45g-F1": {
    "cells": [
@@ -37,13 +37,16 @@
    "closed": "DE45g3: an assistant message has no length cap, as in Pi; the 1,000- and 2,000-chunk generations (revision 3) complete with the whole answer on Memory and SQLite, and a reopened SQLite store reads it back.",
    "detail": "The preregistered 1,000-chunk (1 MiB) generation ends ``faulted`` with 'Durable generation is incompatible' and no answer entry, because ``AgentAssistantMessage.content`` refuses more than 262,144 characters (Pi has no such cap). The refusal is explicit but its reason is hidden and the streamed text is not kept; the linearity checks use 100 and 200 chunks.",
    "statuses": {
-    "progress-linearity/memory": "retry-quiet",
-    "progress-linearity/sqlite": "retry-quiet"
+    "progress-linearity/memory": "failed",
+    "progress-linearity/sqlite": "passed"
    },
    "title": "An answer over 262,144 characters faults the generation"
   },
   "DE45g-F4": {
    "accepted": true,
+   "accepted_checks": [
+    "generation: producer CPU ratio for 2x chunks (median)"
+   ],
    "cells": [
     "progress-linearity/memory",
     "progress-linearity/sqlite"
@@ -51,10 +54,20 @@
    "closed": "DE45g4, accepted limit: the remaining term is about 4 JSON container visits per 4,096-character block per partial (count profile, 1,000 -> 2,000 chunks: 805 -> 1,302 visits per partial on Memory, 810 -> 1,306 on SQLite; about 308 fixed plus 4 per block): the Session's draft, the storage's apply and its stored document and the scheduler's publication each hold the whole partial value. Making it constant changes the Storage contract's materialized document or the publication's value (both carry the whole value), so the stored format and the contracts stay and the term is a documented service envelope (docs/durable-deferred-progress.md); the progress cells keep their preregistered CPU limit.",
    "detail": "DE45g: on SQLite the producer CPU of a 200-chunk generation is about 2.9 times that of 100 chunks (Memory: 1.9), steady over five runs from an empty store each, while its stored bytes stay linear. DE45g3 found and removed the SQLite term: each partial replayed every delta since the document's base (one revision read per earlier partial); the store now applies a delta to the committed current state it wrote last (one revision read per write). At the preregistered 1,000 and 2,000 chunks a shared term remains on both backends: each partial materializes the whole partial document again (thaw, validate, apply, freeze), whose node count grows by one block per 4,096 characters, so the generation's CPU ratio stays above 2.5 while its bytes and its largest commit stay linear. Making it constant needs document values that share unchanged structure (a later document-values slice).",
    "statuses": {
-    "progress-linearity/memory": "retry-quiet",
-    "progress-linearity/sqlite": "retry-quiet"
+    "progress-linearity/memory": "failed",
+    "progress-linearity/sqlite": "passed"
    },
    "title": "Generation partials cost superlinear CPU"
+  },
+  "DE45g-F5": {
+   "cells": [
+    "fanout-reopen/sqlite/32"
+   ],
+   "detail": "DE45q, atlas, quiet window of 2026-12-14: the p95 from reopening a SIGKILLed 32-task SQLite store to its first runnable task is 25.6 ms and 25.2 ms (medians of two sets of five quiet samples) against the pre-switch baseline of 19.6 ms (limit 24.5 ms), so the paired repeat confirms it; peak RSS (1.04x) and the 128-task cell (44.6 ms against 58.7 ms) pass, and the catch-up halves (0.44 s against 0.86 s). Not host noise or the interpreter: the pre-switch build measures 19.0 to 20.1 ms on the candidate's Python 3.15.3 and SQLite 3.55.0, the candidate 24.8 to 26.6 ms on the baseline's Python 3.15.2 and SQLite 3.53.1 (diagnostic samples, five each). Owner: a reopen-path repair slice before DE45h that profiles what the candidate adds before the first task runs.",
+   "statuses": {
+    "fanout-reopen/sqlite/32": "failed"
+   },
+   "title": "Reopen to the first runnable task is 1.3x slower with 32 tasks"
   },
   "DE45g-G1": {
    "cells": [
@@ -1225,22 +1238,31 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
-     "candidate_build": null,
-     "candidate_samples": 0,
+     "candidate_build": {
+      "commit": "4a9fc012d2ef4a3c876ababfa0c3765ee16cdee9",
+      "src_tree": "927e8c470b886ab024e0313e7154e90dcc7102ad"
+     },
+     "candidate_samples": 5,
      "id": "de27f-write-tail/memory/0",
      "kind": "relative",
      "limits": {
       "p95_s": 6.250003934837878e-05,
       "peak_rss_bytes": 48087040.0
      },
-     "needs": "5 quiet candidate samples of one build on atlas",
      "other_build": 0,
      "other_host": 0,
-     "quiet": 0,
+     "quiet": 5,
+     "sets": [
+      {
+       "median_p95_s": 6.200000643730164e-05,
+       "median_peak_rss_bytes": 39567360,
+       "passed": true
+      }
+     ],
      "size": {
       "tail_deltas": 0
      },
-     "status": "pending-quiet",
+     "status": "passed",
      "workload_digest": "sha256:6fa6b4f0c7e78ee5fa37dc93043a02dd08f5af1b6a883e6e879a17fba4337f4b"
     },
     {
@@ -1257,22 +1279,31 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
-     "candidate_build": null,
-     "candidate_samples": 0,
+     "candidate_build": {
+      "commit": "4a9fc012d2ef4a3c876ababfa0c3765ee16cdee9",
+      "src_tree": "927e8c470b886ab024e0313e7154e90dcc7102ad"
+     },
+     "candidate_samples": 5,
      "id": "de27f-write-tail/memory/16",
      "kind": "relative",
      "limits": {
       "p95_s": 7.171882316470146e-05,
       "peak_rss_bytes": 48107520.0
      },
-     "needs": "5 quiet candidate samples of one build on atlas",
      "other_build": 0,
      "other_host": 0,
-     "quiet": 0,
+     "quiet": 5,
+     "sets": [
+      {
+       "median_p95_s": 6.083399057388306e-05,
+       "median_peak_rss_bytes": 39616512,
+       "passed": true
+      }
+     ],
      "size": {
       "tail_deltas": 16
      },
-     "status": "pending-quiet",
+     "status": "passed",
      "workload_digest": "sha256:f62bb9464ae7b67053a875a19aff6bcb08f12a0dc6d0df1b39e1d0310cb9cbe5"
     },
     {
@@ -1289,22 +1320,31 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
-     "candidate_build": null,
-     "candidate_samples": 0,
+     "candidate_build": {
+      "commit": "4a9fc012d2ef4a3c876ababfa0c3765ee16cdee9",
+      "src_tree": "927e8c470b886ab024e0313e7154e90dcc7102ad"
+     },
+     "candidate_samples": 5,
      "id": "de27f-write-tail/memory/128",
      "kind": "relative",
      "limits": {
       "p95_s": 6.223868695087731e-05,
       "peak_rss_bytes": 49070080.0
      },
-     "needs": "5 quiet candidate samples of one build on atlas",
      "other_build": 0,
      "other_host": 0,
-     "quiet": 0,
+     "quiet": 5,
+     "sets": [
+      {
+       "median_p95_s": 5.1374954637140036e-05,
+       "median_peak_rss_bytes": 40353792,
+       "passed": true
+      }
+     ],
      "size": {
       "tail_deltas": 128
      },
-     "status": "pending-quiet",
+     "status": "passed",
      "workload_digest": "sha256:07c9f083ebc4bcb94d8bbe47bf0039676690b91905ff029fc62d698557e97de5"
     },
     {
@@ -1321,22 +1361,31 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
-     "candidate_build": null,
-     "candidate_samples": 0,
+     "candidate_build": {
+      "commit": "4a9fc012d2ef4a3c876ababfa0c3765ee16cdee9",
+      "src_tree": "927e8c470b886ab024e0313e7154e90dcc7102ad"
+     },
+     "candidate_samples": 5,
      "id": "de27f-write-tail/memory/1024",
      "kind": "relative",
      "limits": {
       "p95_s": 6.479123840108514e-05,
       "peak_rss_bytes": 56381440.0
      },
-     "needs": "5 quiet candidate samples of one build on atlas",
      "other_build": 0,
      "other_host": 0,
-     "quiet": 0,
+     "quiet": 5,
+     "sets": [
+      {
+       "median_p95_s": 5.2332994528114796e-05,
+       "median_peak_rss_bytes": 46235648,
+       "passed": true
+      }
+     ],
      "size": {
       "tail_deltas": 1024
      },
-     "status": "pending-quiet",
+     "status": "passed",
      "workload_digest": "sha256:3026e5479adc207c983c0a5a89bfd5b7f9225316310dc5d1567694c3ffd9ead2"
     },
     {
@@ -1353,22 +1402,31 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
-     "candidate_build": null,
-     "candidate_samples": 0,
+     "candidate_build": {
+      "commit": "4a9fc012d2ef4a3c876ababfa0c3765ee16cdee9",
+      "src_tree": "927e8c470b886ab024e0313e7154e90dcc7102ad"
+     },
+     "candidate_samples": 5,
      "id": "de27f-write-tail/sqlite/0",
      "kind": "relative",
      "limits": {
       "p95_s": 0.005285573715809733,
       "peak_rss_bytes": 52367360.0
      },
-     "needs": "5 quiet candidate samples of one build on atlas",
      "other_build": 0,
      "other_host": 0,
-     "quiet": 0,
+     "quiet": 5,
+     "sets": [
+      {
+       "median_p95_s": 0.004285458999220282,
+       "median_peak_rss_bytes": 43008000,
+       "passed": true
+      }
+     ],
      "size": {
       "tail_deltas": 0
      },
-     "status": "pending-quiet",
+     "status": "passed",
      "workload_digest": "sha256:8fd1f362353b8245292af82c46eb2ee7f9e26469e556d40abf6becaa85c8ff78"
     },
     {
@@ -1385,22 +1443,31 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
-     "candidate_build": null,
-     "candidate_samples": 0,
+     "candidate_build": {
+      "commit": "4a9fc012d2ef4a3c876ababfa0c3765ee16cdee9",
+      "src_tree": "927e8c470b886ab024e0313e7154e90dcc7102ad"
+     },
+     "candidate_samples": 5,
      "id": "de27f-write-tail/sqlite/16",
      "kind": "relative",
      "limits": {
       "p95_s": 0.007666927558602765,
       "peak_rss_bytes": 52305920.0
      },
-     "needs": "5 quiet candidate samples of one build on atlas",
      "other_build": 0,
      "other_host": 0,
-     "quiet": 0,
+     "quiet": 5,
+     "sets": [
+      {
+       "median_p95_s": 0.004182417003903538,
+       "median_peak_rss_bytes": 43008000,
+       "passed": true
+      }
+     ],
      "size": {
       "tail_deltas": 16
      },
-     "status": "pending-quiet",
+     "status": "passed",
      "workload_digest": "sha256:9c7c6fc8ac97bbf1de50836c9a287cda9f22ec1e6d999d1c24b92938a0f72d27"
     },
     {
@@ -1417,22 +1484,31 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
-     "candidate_build": null,
-     "candidate_samples": 0,
+     "candidate_build": {
+      "commit": "4a9fc012d2ef4a3c876ababfa0c3765ee16cdee9",
+      "src_tree": "927e8c470b886ab024e0313e7154e90dcc7102ad"
+     },
+     "candidate_samples": 5,
      "id": "de27f-write-tail/sqlite/128",
      "kind": "relative",
      "limits": {
       "p95_s": 0.01018593757180497,
       "peak_rss_bytes": 53043200.0
      },
-     "needs": "5 quiet candidate samples of one build on atlas",
      "other_build": 0,
      "other_host": 0,
-     "quiet": 0,
+     "quiet": 5,
+     "sets": [
+      {
+       "median_p95_s": 0.004204249999020249,
+       "median_peak_rss_bytes": 43548672,
+       "passed": true
+      }
+     ],
      "size": {
       "tail_deltas": 128
      },
-     "status": "pending-quiet",
+     "status": "passed",
      "workload_digest": "sha256:3a63a0b42c9794c1141d654ed544a26d3086800c3d5e7ce8e6e5fb2f2ccff5bd"
     },
     {
@@ -1449,30 +1525,38 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
-     "candidate_build": null,
-     "candidate_samples": 0,
+     "candidate_build": {
+      "commit": "4a9fc012d2ef4a3c876ababfa0c3765ee16cdee9",
+      "src_tree": "927e8c470b886ab024e0313e7154e90dcc7102ad"
+     },
+     "candidate_samples": 5,
      "id": "de27f-write-tail/sqlite/512",
      "kind": "relative",
      "limits": {
       "p95_s": 0.018985000060638413,
       "peak_rss_bytes": 55398400.0
      },
-     "needs": "5 quiet candidate samples of one build on atlas",
      "other_build": 0,
      "other_host": 0,
-     "quiet": 0,
+     "quiet": 5,
+     "sets": [
+      {
+       "median_p95_s": 0.004293582984246314,
+       "median_peak_rss_bytes": 45498368,
+       "passed": true
+      }
+     ],
      "size": {
       "tail_deltas": 512
      },
-     "status": "pending-quiet",
+     "status": "passed",
      "workload_digest": "sha256:6332578352c01e923803489af472a06f09ba07e0e544595b518f49e8c977f49b"
     }
    ],
    "id": "de27f",
    "pending": [],
    "status_counts": {
-    "passed": 4,
-    "pending-quiet": 8
+    "passed": 12
    },
    "workload": "DE27f history/cache"
   },
@@ -4871,23 +4955,32 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
-     "candidate_build": null,
-     "candidate_samples": 0,
+     "candidate_build": {
+      "commit": "4a9fc012d2ef4a3c876ababfa0c3765ee16cdee9",
+      "src_tree": "927e8c470b886ab024e0313e7154e90dcc7102ad"
+     },
+     "candidate_samples": 5,
      "id": "de28f-publication/memory/1mib",
      "kind": "relative",
      "limits": {
       "p95_s": 0.004194271314190701,
       "peak_rss_bytes": 379535360.0
      },
-     "needs": "5 quiet candidate samples of one build on atlas",
      "other_build": 0,
      "other_host": 0,
-     "quiet": 0,
+     "quiet": 5,
+     "sets": [
+      {
+       "median_p95_s": 0.0034726670128293335,
+       "median_peak_rss_bytes": 305872896,
+       "passed": true
+      }
+     ],
      "size": {
       "transcript_mib": 1,
       "watchers": 16
      },
-     "status": "pending-quiet",
+     "status": "passed",
      "workload_digest": "sha256:ce21246ada0b29c0e91872788bcc6d87d6fd0f3f3beaaf50c4ebeca4a2419e90"
     },
     {
@@ -4905,23 +4998,32 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
-     "candidate_build": null,
-     "candidate_samples": 0,
+     "candidate_build": {
+      "commit": "4a9fc012d2ef4a3c876ababfa0c3765ee16cdee9",
+      "src_tree": "927e8c470b886ab024e0313e7154e90dcc7102ad"
+     },
+     "candidate_samples": 7,
      "id": "de28f-publication/memory/4mib",
      "kind": "relative",
      "limits": {
       "p95_s": 0.00465208375317161,
       "peak_rss_bytes": 1163325440.0
      },
-     "needs": "5 quiet candidate samples of one build on atlas",
      "other_build": 0,
      "other_host": 0,
-     "quiet": 0,
+     "quiet": 5,
+     "sets": [
+      {
+       "median_p95_s": 0.0039123750175349414,
+       "median_peak_rss_bytes": 933085184,
+       "passed": true
+      }
+     ],
      "size": {
       "transcript_mib": 4,
       "watchers": 16
      },
-     "status": "pending-quiet",
+     "status": "passed",
      "workload_digest": "sha256:30f4780df59f1a5b1a3b8b9ded94822c1e438c377143e8f3b6bc696d265fe8bd"
     },
     {
@@ -4939,8 +5041,11 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
-     "candidate_build": null,
-     "candidate_samples": 0,
+     "candidate_build": {
+      "commit": "4a9fc012d2ef4a3c876ababfa0c3765ee16cdee9",
+      "src_tree": "927e8c470b886ab024e0313e7154e90dcc7102ad"
+     },
+     "candidate_samples": 1,
      "id": "de28f-publication/memory/16mib",
      "kind": "relative",
      "limits": {
@@ -4950,7 +5055,7 @@
      "needs": "5 quiet candidate samples of one build on atlas",
      "other_build": 0,
      "other_host": 0,
-     "quiet": 0,
+     "quiet": 1,
      "size": {
       "transcript_mib": 16,
       "watchers": 16
@@ -4973,23 +5078,32 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
-     "candidate_build": null,
-     "candidate_samples": 0,
+     "candidate_build": {
+      "commit": "4a9fc012d2ef4a3c876ababfa0c3765ee16cdee9",
+      "src_tree": "927e8c470b886ab024e0313e7154e90dcc7102ad"
+     },
+     "candidate_samples": 6,
      "id": "de28f-publication/sqlite/1mib",
      "kind": "relative",
      "limits": {
       "p95_s": 0.010842552437679842,
       "peak_rss_bytes": 418242560.0
      },
-     "needs": "5 quiet candidate samples of one build on atlas",
      "other_build": 0,
      "other_host": 0,
-     "quiet": 0,
+     "quiet": 5,
+     "sets": [
+      {
+       "median_p95_s": 0.010292749968357384,
+       "median_peak_rss_bytes": 336035840,
+       "passed": true
+      }
+     ],
      "size": {
       "transcript_mib": 1,
       "watchers": 16
      },
-     "status": "pending-quiet",
+     "status": "passed",
      "workload_digest": "sha256:63aae69b71fe5b5325bb4dd25a222c57335f85d1c9e784a6ca08ee837f2411fb"
     },
     {
@@ -5007,40 +5121,58 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
-     "candidate_build": null,
-     "candidate_samples": 0,
+     "candidate_build": {
+      "commit": "4a9fc012d2ef4a3c876ababfa0c3765ee16cdee9",
+      "src_tree": "927e8c470b886ab024e0313e7154e90dcc7102ad"
+     },
+     "candidate_samples": 5,
      "id": "de28f-publication/sqlite/4mib",
      "kind": "relative",
      "limits": {
       "p95_s": 0.011868072506331373,
       "peak_rss_bytes": 1335214080.0
      },
-     "needs": "5 quiet candidate samples of one build on atlas",
      "other_build": 0,
      "other_host": 0,
-     "quiet": 0,
+     "quiet": 5,
+     "sets": [
+      {
+       "median_p95_s": 0.009490374999586493,
+       "median_peak_rss_bytes": 1073364992,
+       "passed": true
+      }
+     ],
      "size": {
       "transcript_mib": 4,
       "watchers": 16
      },
-     "status": "pending-quiet",
+     "status": "passed",
      "workload_digest": "sha256:5f280d5f834771fb6c35fb616dcbf9ef835343e5be4e80f2b3dcd53c48a1b9dd"
     },
     {
      "backend": "sqlite",
-     "baseline": null,
+     "baseline": {
+      "median_acquire_s": 54.51776245801011,
+      "median_deliver_p95_s": 57.645501790975686,
+      "median_seed_s": 2.252089125046041,
+      "p95_s": 0.011016250005923212,
+      "peak_rss_bytes": 3990634496
+     },
      "baseline_build": {
       "commit": "ae8666255b9bf815f013a39174bdfe5b11f19f58",
       "src_tree": "63800f239968e3b2476c7673402733b3376fc6a7"
      },
      "baseline_host": "atlas",
-     "baseline_status": "pending-quiet",
+     "baseline_status": "baseline",
      "candidate_build": null,
      "candidate_samples": 0,
      "id": "de28f-publication/sqlite/16mib",
      "kind": "relative",
-     "limits": null,
-     "needs": "a DE45a2 baseline (five quiet samples on the pre-switch build) of the current workload digest",
+     "limits": {
+      "p95_s": 0.013770312507404014,
+      "peak_rss_bytes": 4988293120.0
+     },
+     "needs": "5 quiet candidate samples of one build on atlas",
      "other_build": 0,
      "other_host": 0,
      "quiet": 0,
@@ -5055,8 +5187,8 @@
    "id": "de28f",
    "pending": [],
    "status_counts": {
-    "passed": 5,
-    "pending-quiet": 6
+    "passed": 9,
+    "pending-quiet": 2
    },
    "workload": "DE28f watch publication and cold history"
   },
@@ -5083,7 +5215,7 @@
        "name": "generation: producer CPU ratio for 2x chunks (median)",
        "ok": false,
        "op": "<=",
-       "value": 2.823508088320585
+       "value": 2.7386669249890767
       },
       {
        "kind": "count",
@@ -5507,7 +5639,7 @@
        "name": "tool: producer CPU ratio for 2x chunks (median)",
        "ok": true,
        "op": "<=",
-       "value": 2.005363365246696
+       "value": 2.0181313345635465
       },
       {
        "kind": "count",
@@ -5918,12 +6050,12 @@
        "value": 0
       }
      ],
-     "cpu_s": 417.029132,
+     "cpu_s": 315.063277,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
-      "slot": "slot-2.lock"
+      "slot": "slot-0.lock"
      },
-     "host": "studio",
+     "host": "atlas",
      "id": "progress-linearity/memory",
      "iterations": {
       "measured_runs": 5,
@@ -5939,32 +6071,32 @@
       "usage_settlements": 1
      },
      "load_1m": [
-      16.87,
-      30.18
+      0.98,
+      1.42
      ],
-     "loaded": true,
+     "loaded": false,
      "machine": {
-      "cpus": 4,
-      "host": "studio",
-      "hw.memsize": "137438953472",
-      "hw.model": "Mac16,9",
-      "machdep.cpu.brand_string": "Apple M4 Max",
+      "cpus": 18,
+      "host": "atlas",
+      "hw.memsize": "68719476736",
+      "hw.model": "Mac17,7",
+      "machdep.cpu.brand_string": "Apple M5 Max",
       "machine": "arm64",
       "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
       "python": "3.15.3",
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 148307968,
+     "peak_rss_bytes": 160235520,
      "raw": {
       "paths": {
        "generation": {
         "1000": [
          {
-          "audit_cpu_s": 0.03774197500000002,
+          "audit_cpu_s": 0.012244002999999988,
           "chunks": 1000,
-          "cpu_s": 5.479436025,
-          "elapsed_s": 7.584995292127132,
+          "cpu_s": 2.2296809969999996,
+          "elapsed_s": 2.282877874968108,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -5987,10 +6119,10 @@
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.02069984300000003,
+          "audit_cpu_s": 0.012108848999999996,
           "chunks": 1000,
-          "cpu_s": 3.3128251570000016,
-          "elapsed_s": 3.3903174579609185,
+          "cpu_s": 2.2384911510000003,
+          "elapsed_s": 2.291963041992858,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -6007,16 +6139,16 @@
           "progress_bytes": 1152670,
           "progress_commits": 1001,
           "provider_calls": 1,
-          "stored_bytes": 9369378,
+          "stored_bytes": 9369377,
           "stored_commits": 1008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.016296179999999966,
+          "audit_cpu_s": 0.012018128999999995,
           "chunks": 1000,
-          "cpu_s": 2.998116820000005,
-          "elapsed_s": 3.049272916978225,
+          "cpu_s": 2.232813870999999,
+          "elapsed_s": 2.2860002079978585,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -6039,10 +6171,10 @@
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.017221353000000005,
+          "audit_cpu_s": 0.012220247999999998,
           "chunks": 1000,
-          "cpu_s": 3.057299646999997,
-          "elapsed_s": 3.0989970420487225,
+          "cpu_s": 2.248888752000001,
+          "elapsed_s": 2.3022722910391167,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -6065,10 +6197,10 @@
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.01559151300000001,
+          "audit_cpu_s": 0.012094559000000001,
           "chunks": 1000,
-          "cpu_s": 2.983031486999995,
-          "elapsed_s": 3.026831916999072,
+          "cpu_s": 2.250087440999996,
+          "elapsed_s": 2.3026639579911716,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -6085,7 +6217,7 @@
           "progress_bytes": 1152670,
           "progress_commits": 1001,
           "provider_calls": 1,
-          "stored_bytes": 9369377,
+          "stored_bytes": 9369378,
           "stored_commits": 1008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
@@ -6093,10 +6225,10 @@
         ],
         "2000": [
          {
-          "audit_cpu_s": 0.05182963899999997,
+          "audit_cpu_s": 0.024536661999999963,
           "chunks": 2000,
-          "cpu_s": 10.051190361000002,
-          "elapsed_s": 12.422749208984897,
+          "cpu_s": 6.121199338,
+          "elapsed_s": 6.223532167030498,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -6119,10 +6251,62 @@
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.04286200999999999,
+          "audit_cpu_s": 0.024084885999999937,
           "chunks": 2000,
-          "cpu_s": 9.090432989999996,
-          "elapsed_s": 9.48237600014545,
+          "cpu_s": 6.109985114,
+          "elapsed_s": 6.212294167024083,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 1168,
+          "outcome": {
+           "result": {
+            "entryId": 11
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 2305670,
+          "progress_commits": 2001,
+          "provider_calls": 1,
+          "stored_bytes": 18714379,
+          "stored_commits": 2008,
+          "tool_cpu_s": 0.0,
+          "usage_settlements": 1
+         },
+         {
+          "audit_cpu_s": 0.024124237,
+          "chunks": 2000,
+          "cpu_s": 6.112190763,
+          "elapsed_s": 6.214440583018586,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 1168,
+          "outcome": {
+           "result": {
+            "entryId": 11
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 2305670,
+          "progress_commits": 2001,
+          "provider_calls": 1,
+          "stored_bytes": 18714379,
+          "stored_commits": 2008,
+          "tool_cpu_s": 0.0,
+          "usage_settlements": 1
+         },
+         {
+          "audit_cpu_s": 0.024473520000000002,
+          "chunks": 2000,
+          "cpu_s": 6.166472479999997,
+          "elapsed_s": 6.267385000013746,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -6145,10 +6329,10 @@
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.036073909,
+          "audit_cpu_s": 0.024249946999999994,
           "chunks": 2000,
-          "cpu_s": 8.465207091000005,
-          "elapsed_s": 8.544734667055309,
+          "cpu_s": 6.162240052999999,
+          "elapsed_s": 6.263825958012603,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -6165,59 +6349,7 @@
           "progress_bytes": 2305670,
           "progress_commits": 2001,
           "provider_calls": 1,
-          "stored_bytes": 18714383,
-          "stored_commits": 2008,
-          "tool_cpu_s": 0.0,
-          "usage_settlements": 1
-         },
-         {
-          "audit_cpu_s": 0.038820929000000004,
-          "chunks": 2000,
-          "cpu_s": 8.729715070999998,
-          "elapsed_s": 8.820708209183067,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 1168,
-          "outcome": {
-           "result": {
-            "entryId": 11
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 2305670,
-          "progress_commits": 2001,
-          "provider_calls": 1,
-          "stored_bytes": 18714373,
-          "stored_commits": 2008,
-          "tool_cpu_s": 0.0,
-          "usage_settlements": 1
-         },
-         {
-          "audit_cpu_s": 0.039907166999999966,
-          "chunks": 2000,
-          "cpu_s": 8.750040832999996,
-          "elapsed_s": 8.839939250145108,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 1168,
-          "outcome": {
-           "result": {
-            "entryId": 11
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 2305670,
-          "progress_commits": 2001,
-          "provider_calls": 1,
-          "stored_bytes": 18714401,
+          "stored_bytes": 18714400,
           "stored_commits": 2008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
@@ -6227,10 +6359,10 @@
        "tool": {
         "1000": [
          {
-          "audit_cpu_s": 0.10755525800000043,
+          "audit_cpu_s": 0.08350760799999991,
           "chunks": 1000,
-          "cpu_s": 21.496241742,
-          "elapsed_s": 21.79350154194981,
+          "cpu_s": 16.493273391999995,
+          "elapsed_s": 16.708247332950123,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6249,16 +6381,16 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659770,
+          "stored_bytes": 51659780,
           "stored_commits": 1020,
-          "tool_cpu_s": 21.444789,
+          "tool_cpu_s": 16.459035000000007,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.10703179900000119,
+          "audit_cpu_s": 0.08485091600000005,
           "chunks": 1000,
-          "cpu_s": 21.602506201000008,
-          "elapsed_s": 21.841647083172575,
+          "cpu_s": 16.662693084000004,
+          "elapsed_s": 16.87838254199596,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6277,16 +6409,16 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659772,
+          "stored_bytes": 51659785,
           "stored_commits": 1020,
-          "tool_cpu_s": 21.556512999999995,
+          "tool_cpu_s": 16.637192000000013,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.10299044999999897,
+          "audit_cpu_s": 0.08450272999999893,
           "chunks": 1000,
-          "cpu_s": 21.10734254999999,
-          "elapsed_s": 21.336692332988605,
+          "cpu_s": 16.699975269999978,
+          "elapsed_s": 16.91577287495602,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6305,16 +6437,16 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659766,
+          "stored_bytes": 51659776,
           "stored_commits": 1020,
-          "tool_cpu_s": 21.04729999999998,
+          "tool_cpu_s": 16.673118000000017,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.10889613799999918,
+          "audit_cpu_s": 0.08489984099999928,
           "chunks": 1000,
-          "cpu_s": 21.62646186200002,
-          "elapsed_s": 21.881893166108057,
+          "cpu_s": 16.692309159,
+          "elapsed_s": 16.909017291967757,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6333,16 +6465,16 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659767,
+          "stored_bytes": 51659769,
           "stored_commits": 1020,
-          "tool_cpu_s": 21.585484000000008,
+          "tool_cpu_s": 16.665406999999988,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.10619808200000014,
+          "audit_cpu_s": 0.08476795699999985,
           "chunks": 1000,
-          "cpu_s": 21.380503918000038,
-          "elapsed_s": 21.785425332840532,
+          "cpu_s": 16.755632043000045,
+          "elapsed_s": 16.97166283300612,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6361,18 +6493,18 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659771,
+          "stored_bytes": 51659756,
           "stored_commits": 1020,
-          "tool_cpu_s": 21.324371999999983,
+          "tool_cpu_s": 16.72043000000002,
           "usage_settlements": 2
          }
         ],
         "2000": [
          {
-          "audit_cpu_s": 0.21270736299999693,
+          "audit_cpu_s": 0.16752284799999556,
           "chunks": 2000,
-          "cpu_s": 43.107046637,
-          "elapsed_s": 43.714233624981716,
+          "cpu_s": 33.329612152,
+          "elapsed_s": 33.75625833304366,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6391,16 +6523,44 @@
           "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103836747,
+          "stored_bytes": 103836766,
           "stored_commits": 2020,
-          "tool_cpu_s": 43.17197,
+          "tool_cpu_s": 33.38654000000001,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.21271946699999889,
+          "audit_cpu_s": 0.16994343799999995,
           "chunks": 2000,
-          "cpu_s": 43.320874532999994,
-          "elapsed_s": 43.80971216596663,
+          "cpu_s": 33.648186562,
+          "elapsed_s": 34.077839332981966,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108376,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 103244929,
+          "progress_commits": 2004,
+          "provider_calls": 2,
+          "stored_bytes": 103836764,
+          "stored_commits": 2020,
+          "tool_cpu_s": 33.706188,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.16918155100000432,
+          "chunks": 2000,
+          "cpu_s": 33.65899444900001,
+          "elapsed_s": 34.086275000008754,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6421,14 +6581,14 @@
           "provider_calls": 2,
           "stored_bytes": 103836757,
           "stored_commits": 2020,
-          "tool_cpu_s": 43.37473700000001,
+          "tool_cpu_s": 33.70875799999999,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.21371405199999804,
+          "audit_cpu_s": 0.16959884000000097,
           "chunks": 2000,
-          "cpu_s": 43.61910494799997,
-          "elapsed_s": 45.89907424990088,
+          "cpu_s": 33.687272159999985,
+          "elapsed_s": 34.11596516700229,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6447,16 +6607,16 @@
           "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103836769,
+          "stored_bytes": 103836768,
           "stored_commits": 2020,
-          "tool_cpu_s": 43.625787,
+          "tool_cpu_s": 33.73854899999998,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.21940474200000323,
+          "audit_cpu_s": 0.1693923630000031,
           "chunks": 2000,
-          "cpu_s": 43.57648625800004,
-          "elapsed_s": 44.23153900005855,
+          "cpu_s": 33.727084637000004,
+          "elapsed_s": 34.15539829200134,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -6475,45 +6635,17 @@
           "progress_bytes": 103244929,
           "progress_commits": 2004,
           "provider_calls": 2,
-          "stored_bytes": 103836756,
+          "stored_bytes": 103836752,
           "stored_commits": 2020,
-          "tool_cpu_s": 43.645872999999995,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.20440298000000107,
-          "chunks": 2000,
-          "cpu_s": 42.04732502000002,
-          "elapsed_s": 42.49753199983388,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108376,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 103244929,
-          "progress_commits": 2004,
-          "provider_calls": 2,
-          "stored_bytes": 103836769,
-          "stored_commits": 2020,
-          "tool_cpu_s": 42.105646999999976,
+          "tool_cpu_s": 33.78457000000003,
           "usage_settlements": 2
          }
         ]
        }
       }
      },
-     "sample_index": 1,
-     "samples": 2,
+     "sample_index": 2,
+     "samples": 3,
      "size": {
       "chunk_bytes": 1024,
       "chunks": [
@@ -6527,8 +6659,8 @@
       ],
       "starting_state": "an empty store per run"
      },
-     "status": "retry-quiet",
-     "wall_s": 428.539409,
+     "status": "failed",
+     "wall_s": 317.810806,
      "warm": "warm",
      "workload_digest": "sha256:dd902a647cddb0cbe61983cf310cdf3e1ae4bfde9ebb9b7bab63022bc3e3bd18"
     },
@@ -6551,9 +6683,9 @@
        "kind": "time",
        "limit": 2.5,
        "name": "generation: producer CPU ratio for 2x chunks (median)",
-       "ok": false,
+       "ok": true,
        "op": "<=",
-       "value": 2.5412577790484376
+       "value": 2.015962847698948
       },
       {
        "kind": "count",
@@ -6977,7 +7109,7 @@
        "name": "tool: producer CPU ratio for 2x chunks (median)",
        "ok": true,
        "op": "<=",
-       "value": 2.0140137474650337
+       "value": 2.0159524496720533
       },
       {
        "kind": "count",
@@ -7388,12 +7520,12 @@
        "value": 0
       }
      ],
-     "cpu_s": 441.049626,
+     "cpu_s": 380.419386,
      "heavy_slot": {
       "pool": "/Users/jochen/.cache/heavy-slot",
-      "slot": "slot-2.lock"
+      "slot": "slot-0.lock"
      },
-     "host": "studio",
+     "host": "atlas",
      "id": "progress-linearity/sqlite",
      "iterations": {
       "measured_runs": 5,
@@ -7409,32 +7541,84 @@
       "usage_settlements": 1
      },
      "load_1m": [
-      30.18,
-      16.98
+      0.97,
+      1.3
      ],
-     "loaded": true,
+     "loaded": false,
      "machine": {
-      "cpus": 4,
-      "host": "studio",
-      "hw.memsize": "137438953472",
-      "hw.model": "Mac16,9",
-      "machdep.cpu.brand_string": "Apple M4 Max",
+      "cpus": 18,
+      "host": "atlas",
+      "hw.memsize": "68719476736",
+      "hw.model": "Mac17,7",
+      "machdep.cpu.brand_string": "Apple M5 Max",
       "machine": "arm64",
       "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
       "python": "3.15.3",
       "sqlite": "3.55.0",
       "timer": "time.perf_counter"
      },
-     "peak_rss_bytes": 201474048,
+     "peak_rss_bytes": 198819840,
      "raw": {
       "paths": {
        "generation": {
         "1000": [
          {
-          "audit_cpu_s": 0.017295752000000025,
+          "audit_cpu_s": 0.021188085000000068,
           "chunks": 1000,
-          "cpu_s": 3.9334852479999993,
-          "elapsed_s": 8.198305833153427,
+          "cpu_s": 5.495245914999999,
+          "elapsed_s": 9.075421458983328,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 1168,
+          "outcome": {
+           "result": {
+            "entryId": 11
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 1152670,
+          "progress_commits": 1001,
+          "provider_calls": 1,
+          "stored_bytes": 9369384,
+          "stored_commits": 1008,
+          "tool_cpu_s": 0.0,
+          "usage_settlements": 1
+         },
+         {
+          "audit_cpu_s": 0.021290888999999973,
+          "chunks": 1000,
+          "cpu_s": 5.730292111,
+          "elapsed_s": 9.308686666016001,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 1168,
+          "outcome": {
+           "result": {
+            "entryId": 11
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 1152670,
+          "progress_commits": 1001,
+          "provider_calls": 1,
+          "stored_bytes": 9369384,
+          "stored_commits": 1008,
+          "tool_cpu_s": 0.0,
+          "usage_settlements": 1
+         },
+         {
+          "audit_cpu_s": 0.021143480999999926,
+          "chunks": 1000,
+          "cpu_s": 5.659876518999996,
+          "elapsed_s": 9.227602166996803,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7457,10 +7641,10 @@
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.019053040999999916,
+          "audit_cpu_s": 0.020731324999999995,
           "chunks": 1000,
-          "cpu_s": 4.050744959000002,
-          "elapsed_s": 8.10732450010255,
+          "cpu_s": 5.558177675000003,
+          "elapsed_s": 8.996521333989222,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7477,16 +7661,16 @@
           "progress_bytes": 1152670,
           "progress_commits": 1001,
           "provider_calls": 1,
-          "stored_bytes": 9369378,
+          "stored_bytes": 9369383,
           "stored_commits": 1008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.016702515000000005,
+          "audit_cpu_s": 0.02101736800000003,
           "chunks": 1000,
-          "cpu_s": 3.9547144849999953,
-          "elapsed_s": 8.12491420796141,
+          "cpu_s": 5.566091631999998,
+          "elapsed_s": 9.09156091697514,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7503,59 +7687,7 @@
           "progress_bytes": 1152670,
           "progress_commits": 1001,
           "provider_calls": 1,
-          "stored_bytes": 9369378,
-          "stored_commits": 1008,
-          "tool_cpu_s": 0.0,
-          "usage_settlements": 1
-         },
-         {
-          "audit_cpu_s": 0.016963133000000068,
-          "chunks": 1000,
-          "cpu_s": 4.075358867000003,
-          "elapsed_s": 8.288297082995996,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 1168,
-          "outcome": {
-           "result": {
-            "entryId": 11
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 1152670,
-          "progress_commits": 1001,
-          "provider_calls": 1,
-          "stored_bytes": 9369378,
-          "stored_commits": 1008,
-          "tool_cpu_s": 0.0,
-          "usage_settlements": 1
-         },
-         {
-          "audit_cpu_s": 0.020326048999999933,
-          "chunks": 1000,
-          "cpu_s": 4.267468950999995,
-          "elapsed_s": 9.045748624950647,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 1168,
-          "outcome": {
-           "result": {
-            "entryId": 11
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 1152670,
-          "progress_commits": 1001,
-          "provider_calls": 1,
-          "stored_bytes": 9369378,
+          "stored_bytes": 9369384,
           "stored_commits": 1008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
@@ -7563,10 +7695,10 @@
         ],
         "2000": [
          {
-          "audit_cpu_s": 0.03490492899999985,
+          "audit_cpu_s": 0.03386058799999979,
           "chunks": 2000,
-          "cpu_s": 10.309197071000002,
-          "elapsed_s": 18.834373499965295,
+          "cpu_s": 11.275757412,
+          "elapsed_s": 18.42517758300528,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7583,42 +7715,16 @@
           "progress_bytes": 2305670,
           "progress_commits": 2001,
           "provider_calls": 1,
-          "stored_bytes": 18714384,
+          "stored_bytes": 18714378,
           "stored_commits": 2008,
           "tool_cpu_s": 0.0,
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.04122986200000005,
+          "audit_cpu_s": 0.03412305600000009,
           "chunks": 2000,
-          "cpu_s": 10.293987138,
-          "elapsed_s": 18.85189541708678,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 1168,
-          "outcome": {
-           "result": {
-            "entryId": 11
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 2305670,
-          "progress_commits": 2001,
-          "provider_calls": 1,
-          "stored_bytes": 18714379,
-          "stored_commits": 2008,
-          "tool_cpu_s": 0.0,
-          "usage_settlements": 1
-         },
-         {
-          "audit_cpu_s": 0.032329248000000047,
-          "chunks": 2000,
-          "cpu_s": 10.207067752000004,
-          "elapsed_s": 18.829122666968033,
+          "cpu_s": 11.275624944000002,
+          "elapsed_s": 18.434564791969024,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7641,10 +7747,10 @@
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.03697866300000002,
+          "audit_cpu_s": 0.03426862800000001,
           "chunks": 2000,
-          "cpu_s": 10.344370337,
-          "elapsed_s": 18.787267375038937,
+          "cpu_s": 11.356756372000007,
+          "elapsed_s": 18.45337370899506,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7667,10 +7773,36 @@
           "usage_settlements": 1
          },
          {
-          "audit_cpu_s": 0.03541569600000008,
+          "audit_cpu_s": 0.03420893400000004,
           "chunks": 2000,
-          "cpu_s": 10.375141303999998,
-          "elapsed_s": 18.96896154107526,
+          "cpu_s": 11.387392066000002,
+          "elapsed_s": 18.608304791036062,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 1168,
+          "outcome": {
+           "result": {
+            "entryId": 11
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 2305670,
+          "progress_commits": 2001,
+          "provider_calls": 1,
+          "stored_bytes": 18714377,
+          "stored_commits": 2008,
+          "tool_cpu_s": 0.0,
+          "usage_settlements": 1
+         },
+         {
+          "audit_cpu_s": 0.03363706299999999,
+          "chunks": 2000,
+          "cpu_s": 11.221033937000001,
+          "elapsed_s": 18.233573624980636,
           "entry_kinds": [
            "pi.user",
            "pi.assistant"
@@ -7697,10 +7829,10 @@
        "tool": {
         "1000": [
          {
-          "audit_cpu_s": 0.10262409100000001,
+          "audit_cpu_s": 0.08360012400000193,
           "chunks": 1000,
-          "cpu_s": 22.557973908999994,
-          "elapsed_s": 27.48381645907648,
+          "cpu_s": 17.643228875999995,
+          "elapsed_s": 21.724223666999023,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7719,16 +7851,16 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659756,
+          "stored_bytes": 51659779,
           "stored_commits": 1020,
-          "tool_cpu_s": 22.466324999999998,
+          "tool_cpu_s": 17.578552000000002,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.11397317299999574,
+          "audit_cpu_s": 0.08459634899999968,
           "chunks": 1000,
-          "cpu_s": 24.34894082699999,
-          "elapsed_s": 32.98655808297917,
+          "cpu_s": 17.819221651000003,
+          "elapsed_s": 21.947644750005566,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7749,14 +7881,14 @@
           "provider_calls": 2,
           "stored_bytes": 51659767,
           "stored_commits": 1020,
-          "tool_cpu_s": 24.274459000000007,
+          "tool_cpu_s": 17.75430700000001,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.10180627600000176,
+          "audit_cpu_s": 0.08475274700000113,
           "chunks": 1000,
-          "cpu_s": 22.359040724,
-          "elapsed_s": 27.102978124981746,
+          "cpu_s": 17.885808253000004,
+          "elapsed_s": 22.118366040987894,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7775,16 +7907,16 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659768,
+          "stored_bytes": 51659778,
           "stored_commits": 1020,
-          "tool_cpu_s": 22.260543000000013,
+          "tool_cpu_s": 17.819785999999993,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.10107046600000669,
+          "audit_cpu_s": 0.08514184300000285,
           "chunks": 1000,
-          "cpu_s": 22.192918534000004,
-          "elapsed_s": 27.137830667197704,
+          "cpu_s": 17.90018515699998,
+          "elapsed_s": 22.04538195801433,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7803,16 +7935,16 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659767,
+          "stored_bytes": 51659772,
           "stored_commits": 1020,
-          "tool_cpu_s": 22.089567999999986,
+          "tool_cpu_s": 17.83481999999998,
           "usage_settlements": 2
          },
          {
-          "audit_cpu_s": 0.10188645700000198,
+          "audit_cpu_s": 0.08533514399999875,
           "chunks": 1000,
-          "cpu_s": 22.360078543000018,
-          "elapsed_s": 27.588875124929473,
+          "cpu_s": 17.941607855999962,
+          "elapsed_s": 22.08136850001756,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7831,130 +7963,18 @@
           "progress_bytes": 51067951,
           "progress_commits": 1004,
           "provider_calls": 2,
-          "stored_bytes": 51659766,
+          "stored_bytes": 51659763,
           "stored_commits": 1020,
-          "tool_cpu_s": 22.282505000000015,
+          "tool_cpu_s": 17.86919899999998,
           "usage_settlements": 2
          }
         ],
         "2000": [
          {
-          "audit_cpu_s": 0.1978322110000168,
+          "audit_cpu_s": 0.1686280880000047,
           "chunks": 2000,
-          "cpu_s": 44.263114789,
-          "elapsed_s": 54.20760229090229,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108376,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 103244929,
-          "progress_commits": 2004,
-          "provider_calls": 2,
-          "stored_bytes": 103836750,
-          "stored_commits": 2020,
-          "tool_cpu_s": 44.272214000000005,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.2026772170000038,
-          "chunks": 2000,
-          "cpu_s": 45.099504782999986,
-          "elapsed_s": 55.14819266600534,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108376,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 103244929,
-          "progress_commits": 2004,
-          "provider_calls": 2,
-          "stored_bytes": 103836754,
-          "stored_commits": 2020,
-          "tool_cpu_s": 45.10852800000001,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.20673483799998404,
-          "chunks": 2000,
-          "cpu_s": 45.297421161999985,
-          "elapsed_s": 54.58747083321214,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108376,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 103244929,
-          "progress_commits": 2004,
-          "provider_calls": 2,
-          "stored_bytes": 103836762,
-          "stored_commits": 2020,
-          "tool_cpu_s": 45.30683299999998,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.20258263199998144,
-          "chunks": 2000,
-          "cpu_s": 44.70817036800002,
-          "elapsed_s": 53.92751920805313,
-          "entry_kinds": [
-           "pi.user",
-           "pi.assistant",
-           "pi.tool-result",
-           "pi.assistant"
-          ],
-          "final_ok": true,
-          "held_after_end": 0,
-          "max_progress_bytes": 108376,
-          "outcome": {
-           "result": {
-            "entryId": 17
-           },
-           "status": "completed"
-          },
-          "progress_bytes": 103244929,
-          "progress_commits": 2004,
-          "provider_calls": 2,
-          "stored_bytes": 103836743,
-          "stored_commits": 2020,
-          "tool_cpu_s": 44.715716999999984,
-          "usage_settlements": 2
-         },
-         {
-          "audit_cpu_s": 0.20365441999999875,
-          "chunks": 2000,
-          "cpu_s": 45.03350557999996,
-          "elapsed_s": 55.09250849997625,
+          "cpu_s": 35.771042912,
+          "elapsed_s": 43.85036962496815,
           "entry_kinds": [
            "pi.user",
            "pi.assistant",
@@ -7975,15 +7995,127 @@
           "provider_calls": 2,
           "stored_bytes": 103836751,
           "stored_commits": 2020,
-          "tool_cpu_s": 45.04245100000003,
+          "tool_cpu_s": 35.790559,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.16929317199999194,
+          "chunks": 2000,
+          "cpu_s": 35.905074828000004,
+          "elapsed_s": 44.086689415969886,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108376,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 103244929,
+          "progress_commits": 2004,
+          "provider_calls": 2,
+          "stored_bytes": 103836769,
+          "stored_commits": 2020,
+          "tool_cpu_s": 35.925645,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.17022203800000515,
+          "chunks": 2000,
+          "cpu_s": 36.05693896199999,
+          "elapsed_s": 44.23857175000012,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108376,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 103244929,
+          "progress_commits": 2004,
+          "provider_calls": 2,
+          "stored_bytes": 103836752,
+          "stored_commits": 2020,
+          "tool_cpu_s": 36.07048100000003,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.1718207280000033,
+          "chunks": 2000,
+          "cpu_s": 36.16802527200002,
+          "elapsed_s": 44.428467499965336,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108376,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 103244929,
+          "progress_commits": 2004,
+          "provider_calls": 2,
+          "stored_bytes": 103836742,
+          "stored_commits": 2020,
+          "tool_cpu_s": 36.18927100000002,
+          "usage_settlements": 2
+         },
+         {
+          "audit_cpu_s": 0.17118680700000016,
+          "chunks": 2000,
+          "cpu_s": 36.08747119299997,
+          "elapsed_s": 44.271214584005065,
+          "entry_kinds": [
+           "pi.user",
+           "pi.assistant",
+           "pi.tool-result",
+           "pi.assistant"
+          ],
+          "final_ok": true,
+          "held_after_end": 0,
+          "max_progress_bytes": 108376,
+          "outcome": {
+           "result": {
+            "entryId": 17
+           },
+           "status": "completed"
+          },
+          "progress_bytes": 103244929,
+          "progress_commits": 2004,
+          "provider_calls": 2,
+          "stored_bytes": 103836764,
+          "stored_commits": 2020,
+          "tool_cpu_s": 36.10755899999998,
           "usage_settlements": 2
          }
         ]
        }
       }
      },
-     "sample_index": 1,
-     "samples": 2,
+     "sample_index": 2,
+     "samples": 3,
      "size": {
       "chunk_bytes": 1024,
       "chunks": [
@@ -7997,8 +8129,8 @@
       ],
       "starting_state": "an empty store per run"
      },
-     "status": "retry-quiet",
-     "wall_s": 590.399383,
+     "status": "passed",
+     "wall_s": 501.718013,
      "warm": "warm",
      "workload_digest": "sha256:eb4b68203ee7d5ff4e8d2fed8642d2d2a7b9d6ac4acc1ed7ac0be059f186a177"
     },
@@ -11515,8 +11647,8 @@
    "id": "progress-output",
    "pending": [],
    "status_counts": {
-    "passed": 3,
-    "retry-quiet": 2
+    "failed": 1,
+    "passed": 4
    },
    "workload": "Progress and output (U20/U21/U58)"
   },
@@ -12115,22 +12247,36 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
-     "candidate_build": null,
-     "candidate_samples": 0,
+     "candidate_build": {
+      "commit": "4a9fc012d2ef4a3c876ababfa0c3765ee16cdee9",
+      "src_tree": "927e8c470b886ab024e0313e7154e90dcc7102ad"
+     },
+     "candidate_samples": 10,
      "id": "fanout-reopen/sqlite/32",
      "kind": "relative",
      "limits": {
       "p95_s": 0.024480105057591572,
       "peak_rss_bytes": 75448320.0
      },
-     "needs": "5 quiet candidate samples of one build on atlas",
      "other_build": 0,
      "other_host": 0,
-     "quiet": 0,
+     "quiet": 10,
+     "sets": [
+      {
+       "median_p95_s": 0.025588000018615276,
+       "median_peak_rss_bytes": 62767104,
+       "passed": false
+      },
+      {
+       "median_p95_s": 0.02521654195152223,
+       "median_peak_rss_bytes": 62881792,
+       "passed": false
+      }
+     ],
      "size": {
       "tasks": 32
      },
-     "status": "pending-quiet",
+     "status": "failed",
      "workload_digest": "sha256:045c2a423897b8e593da52412ba23cc5dbe096416a8da2eaa2b0f9a3aab6e1d4"
     },
     {
@@ -12146,22 +12292,31 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
-     "candidate_build": null,
-     "candidate_samples": 0,
+     "candidate_build": {
+      "commit": "4a9fc012d2ef4a3c876ababfa0c3765ee16cdee9",
+      "src_tree": "927e8c470b886ab024e0313e7154e90dcc7102ad"
+     },
+     "candidate_samples": 5,
      "id": "fanout-reopen/sqlite/128",
      "kind": "relative",
      "limits": {
       "p95_s": 0.07332224000492715,
       "peak_rss_bytes": 79667200.0
      },
-     "needs": "5 quiet candidate samples of one build on atlas",
      "other_build": 0,
      "other_host": 0,
-     "quiet": 0,
+     "quiet": 5,
+     "sets": [
+      {
+       "median_p95_s": 0.044573582999873906,
+       "median_peak_rss_bytes": 65896448,
+       "passed": true
+      }
+     ],
      "size": {
       "tasks": 128
      },
-     "status": "pending-quiet",
+     "status": "passed",
      "workload_digest": "sha256:eef5b2d2cf13f776a0c566b5d0fadb102e172cd1ab034dff49a4139649121946"
     }
    ],
@@ -12181,9 +12336,9 @@
     }
    ],
    "status_counts": {
-    "passed": 2,
-    "pending": 2,
-    "pending-quiet": 2
+    "failed": 1,
+    "passed": 3,
+    "pending": 2
    },
    "workload": "Fanout, reopen and WASI"
   }
@@ -12191,9 +12346,9 @@
  "schema": 1,
  "slice": "DE45g",
  "status_counts": {
-  "passed": 20,
-  "pending-quiet": 16,
-  "retry-quiet": 2
+  "failed": 2,
+  "passed": 34,
+  "pending-quiet": 2
  },
  "workload_digest": "sha256:8ea15ceeb96abe4b6f2ebc5b8e3836680e32dc63af0fbcf629fc17508bbda30c"
 }

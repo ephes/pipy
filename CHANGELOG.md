@@ -8,6 +8,23 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- DE45q records the quiet-window measurements on atlas (2026-12-14/15).
+  DE45a2 is complete: the SQLite 16 MiB publication cell is a baseline
+  (commit p95 11.0 ms, peak RSS 3.99 GB on the pre-switch build); five
+  earlier samples taken on Python 3.15.3 stay in the raw file as
+  `superseded`, and the baseline aggregate now checks one build and
+  machine record over the samples that are not superseded only. DE45f:
+  both decisive cells are measured and no workload qualifies (grouped Pi
+  gains 8.1% and 6.4% over its serial control, pipy waits for the storage
+  line 0.06% and 0.03% of run time), so D1 is not replaced and is retained
+  once DE45g's budgets pass (F5 and the 16 MiB cells are open); 65 of 80 grid
+  cells stay pending. DE45g: 13 of 16 relative cells pass within 1.25x of
+  the baselines; `fanout-reopen/sqlite/32` fails both sets (25.6 and
+  25.2 ms against 19.6 ms) and is the new open finding DE45g-F5; the two
+  16 MiB publication cells stay `pending-quiet`. On a quiet host
+  `progress-linearity/sqlite` passes (2.02) and
+  `progress-linearity/memory` fails F4's accepted CPU ratio (2.74), which
+  the receipt test now allows for a closed finding's cell.
 - DE45g4 adds the DE45g `output-spill` cells on Memory and SQLite (gap
   DE45g-G1, closed): the durable `bash` tool streams below, exactly at,
   one line past and 1 and 2 MiB past the spill thresholds, and nested
