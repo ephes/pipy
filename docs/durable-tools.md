@@ -700,9 +700,11 @@ runnable task at once (`scheduler.ts` `#invocations`); `round_lane.py`.
   calls (unmarked tasks of the same generation answering the same
   assistant entry), in call order, and runs them beside it. Each
   reservation is an ordinary reservation transaction with every check of
-  the main slot. The lane ends when none of its calls runs; only then does
-  the main drain go on, so the generation settles the round after every
-  call ended and no other work starts beside a round.
+  the main slot. A call that becomes runnable while others run (a sleeper
+  whose deadline arrives, a call a commit releases) joins them. The lane
+  ends when none of its calls runs; only then does the main drain go on,
+  so the generation settles the round after every call ended. No other
+  work of the round's conversation starts beside it.
 - **Bound.** At most 8 calls of a round run at once (`ROUND_CONCURRENCY`);
   a ninth starts when one of the first eight ends. Pi has no bound; native
   bounds it because every running call holds a worker thread of its own.
@@ -735,8 +737,13 @@ runnable task at once (`scheduler.ts` `#invocations`); `round_lane.py`.
   settles interrupted, and a call that had not recorded its intent runs
   once (`test_round_lane.py`).
 - **Parking.** A lane call that waits for a conversation parks like the
-  main run (DE31i/k); a parked foreground call holds its conversation, so
-  the lane starts no further call of that round until it ends.
+  main run (DE31i/k). The main drain then stops waiting for the lane and
+  can run the work the parked call waits for (an ownerless conversation)
+  while the round's other calls go on; a parked foreground call holds its
+  conversation, so no further call of that round starts until it ends.
+- **Child conversations.** A round in a conversation an owner awaits (a
+  subagent's tool round) runs on the owner's owned drain, one call at a
+  time, as before (declared deviation; only the main drain runs lanes).
 - **Holds.** A call held for an operator does not stop its siblings: they
   run beside it and keep their results, and the decided or retried call
   closes the round. A changed catalog (DE13e) therefore finds no unstarted
@@ -744,8 +751,10 @@ runnable task at once (`scheduler.ts` `#invocations`); `round_lane.py`.
   next call and a store an older pipy wrote.
 - **Events.** Live tool events keep call order: a running call's start and
   progress show once every earlier call of its round has shown its result,
-  so a live stream and a replay of the same store agree. Pi shows each
-  call's start as it starts (declared difference).
+  so a live stream and a replay of the same store agree. A call that runs a
+  nested call shows with it (a replay has no nested calls), and a shown
+  call's updates never wait. Pi shows each call's start as it starts
+  (declared difference).
 
 Nested calls a tool makes still run one at a time on the caller's owned
 drain, except codemode's paid calls, which run their children side by side

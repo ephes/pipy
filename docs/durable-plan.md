@@ -333,7 +333,9 @@ journal-delivery cell, the pinned reference chain, Linux PTY and the
 integrated gates stay open.
 [Final record](specs/2026-12-09-durable-de45-slices.md#de45h-status-and-final-record-2026-12-16)
 DE25e then closed P22's overlapping rounds: a parallel round's calls run
-concurrently (at most 8), so P22 holds with that declared bound.
+concurrently (at most 8), so P22 holds with that declared bound, the
+call-order live tool events and one-at-a-time rounds in awaited child
+conversations as its declared differences.
 DE45h3 closed Linux PTY (45 passed in a Linux container) and ran the
 pinned reference chain on `c85357ce` with the official Node 26.13.0.
 DE45b passes whole. The chain stays open for DE45h3-F1, the completed

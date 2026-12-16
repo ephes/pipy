@@ -3,6 +3,7 @@
 import asyncio
 import json
 import queue
+import time
 from pathlib import Path
 
 import pytest
@@ -412,7 +413,11 @@ def test_model_owned_sleeper_resumes_through_its_original_round(tmp_path, owner)
     timer = clock.armed.get(timeout=5)
     # The sleeping call has not run; the round's other call may run beside
     # it (DE25e).
+    # The lane arms the deadline while that call may still run.
     assert timer.at == 1500 and calls_of(tmp_path, "keyed") == 0
+    deadline = time.monotonic() + 5
+    while scheduler.wake()["active"] and time.monotonic() < deadline:
+        time.sleep(0.01)
     assert scheduler.wake() == {"active": False, "at": 1500}
     clock.advance_to(1500)
     timer.late_fire()

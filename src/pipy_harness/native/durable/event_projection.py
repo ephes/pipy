@@ -250,10 +250,22 @@ class CommittedEventProjection:
 
         A call shows once every earlier call of its round has shown its
         result: the calls of a parallel round run together (DE25e), and a
-        live stream keeps the call order a replay of the same facts has."""
+        live stream keeps the call order a replay of the same facts has. A
+        call that runs nested calls shows with its first one (a replay has
+        no nested facts, and they end with their caller), and a shown call
+        stays shown."""
         seq = _derived(snapshot)
         live: set[int] = set()
-        held = _held(snapshot.tools, self._delivered)
+        callers = {nested.call_id.split("/", 1)[0] for nested in snapshot.nested_tools}
+        held = {
+            call_id
+            for call_id in _held(snapshot.tools, self._delivered)
+            if call_id not in callers
+        } - {
+            slot.call_id
+            for slot in snapshot.tools
+            if f"tool:{slot.task_id}" in self._delivered
+        }
         for slot in snapshot.tools:
             found = None if slot.call_id in held else turns.get(slot.call_id)
             if found is None or slot.task_id is None or slot.status == "pending":

@@ -35,7 +35,7 @@ from __future__ import annotations
 import asyncio
 import weakref
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from .scheduler import TaskScheduler, _Invocation
@@ -48,10 +48,13 @@ Tree = dict[str, Any]
 ROUND_CONCURRENCY = 8
 
 # Per scheduler: the lane runs in owned slots that have not retired or
-# parked. Changed under the scheduler's guard.
-_POOLED: weakref.WeakKeyDictionary[TaskScheduler, set[_Invocation]] = (
+# parked, with their round. Changed under the scheduler's guard.
+_POOLED: weakref.WeakKeyDictionary[TaskScheduler, dict[_Invocation, Lane]] = (
     weakref.WeakKeyDictionary()
 )
+# Lane runs the main drain no longer awaits (after a park): kept until they
+# end. Only the phase host changes it.
+_DETACHED: set[asyncio.Future[None]] = set()
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,26 +67,50 @@ class Lane:
 
     def admits(self, row: Tree) -> bool:
         """An unmarked model-issued call of this round."""
-        from .generation_tasks import TOOL_NAME
+        return _round(row) == self
 
-        value = row["input"]
-        return (
-            row["kind"] == TOOL_NAME
-            and row.get("owner") == self.parent
-            and not row["abortRequested"]
-            and type(value) is dict
-            and value.get("kind") == "model"
-            and value.get("assistant") == self.assistant
-        )
 
-    def claim(self, scheduler: TaskScheduler, invocation: _Invocation) -> None:
-        """A reserved call of the lane; under the guard."""
-        _POOLED.setdefault(scheduler, set()).add(invocation)
+def _round(row: Tree) -> Lane | None:
+    """The round of an unmarked model-issued call, else ``None``."""
+    from .generation_tasks import TOOL_NAME
+
+    value, owner = row["input"], row.get("owner")
+    if (
+        row["kind"] != TOOL_NAME
+        or row["abortRequested"]
+        or type(owner) is not int
+        or type(value) is not dict
+        or value.get("kind") != "model"
+        or type(value.get("assistant")) is not int
+    ):
+        return None
+    return Lane(owner, value["assistant"])
+
+
+def claim(scheduler: TaskScheduler, invocation: _Invocation, lane: Lane) -> None:
+    """A reserved call of the lane, in its owned slot; under the guard."""
+    scheduler._owned_invocations[invocation.task_id] = invocation
+    _POOLED.setdefault(scheduler, {})[invocation] = lane
 
 
 def pooled(scheduler: TaskScheduler) -> tuple[_Invocation, ...]:
     """The lane runs in owned slots; under the guard."""
     return tuple(_POOLED.get(scheduler, ()))
+
+
+def rounds(scheduler: TaskScheduler) -> list[tuple[int, Lane]]:
+    """The conversation and round of every lane run; under the guard."""
+    return [(i.conversation_id, lane) for i, lane in _POOLED.get(scheduler, {}).items()]
+
+
+def full(scheduler: TaskScheduler, row: Tree) -> bool:
+    """Whether ``row`` is a call of a round that runs the bound already;
+    under the guard."""
+    lane = _round(row)
+    if lane is None:
+        return False
+    found = _POOLED.get(scheduler, {})
+    return sum(1 for other in found.values() if other == lane) >= ROUND_CONCURRENCY
 
 
 def unpool(scheduler: TaskScheduler, invocation: _Invocation) -> bool:
@@ -92,7 +119,7 @@ def unpool(scheduler: TaskScheduler, invocation: _Invocation) -> bool:
     found = _POOLED.get(scheduler)
     if found is None or invocation not in found:
         return False
-    found.discard(invocation)
+    del found[invocation]
     return True
 
 
@@ -102,59 +129,120 @@ def _lane(scheduler: TaskScheduler, invocation: _Invocation) -> Lane | None:
         return None
     with scheduler._guard:
         record = scheduler._index.get(invocation.task_id)
-    if record is None:
-        return None
-    row = record.to_tree()
-    owner, value = row.get("owner"), row["input"]
-    if type(owner) is not int or type(value) is not dict:
-        return None
-    assistant = value.get("assistant")
-    lane = Lane(owner, assistant) if type(assistant) is int else None
-    return lane if lane is not None and lane.admits(row) else None
+    return None if record is None else _round(record.to_tree())
 
 
 async def execute(scheduler: TaskScheduler, invocation: _Invocation) -> None:
     """The main drain's run of ``invocation``: with the other calls of its
     round when it is a model-issued call, else as before."""
     from .background_lane import execute as run
+    from .background_lane import parked
 
     lane = _lane(scheduler, invocation)
     if lane is None:
         await run(scheduler, invocation)
         return
-    running: set[asyncio.Future[None]] = {
-        asyncio.ensure_future(run(scheduler, invocation))
+    with scheduler._guard:
+        # Every lane run holds an owned slot, so the lane can leave the
+        # main drain while its runs go on.
+        if scheduler._invocation is not invocation:
+            raise RuntimeError("A round lane starts from the main slot")
+        scheduler._invocation = None
+        claim(scheduler, invocation, lane)
+    with scheduler._guard:
+        # The round's calls exist from its admission (one commit).
+        siblings = [
+            id
+            for id, record in scheduler._index.items()
+            if lane.admits(record.to_tree())
+        ]
+    runs: dict[asyncio.Future[None], _Invocation] = {
+        asyncio.ensure_future(_call(scheduler, invocation)): invocation
     }
     failures: list[BaseException] = []
     try:
-        while running:
-            if not failures:
-                await _fill(scheduler, lane, running)
-            done, running = await asyncio.wait(
-                running, return_when=asyncio.FIRST_COMPLETED
-            )
+        while runs:
+            if not failures and _startable(scheduler, lane, siblings):
+                await _fill(scheduler, lane, runs)
+            woken: asyncio.Future[Any] = asyncio.ensure_future(scheduler._wake.wait())
+            try:
+                done, _ = await asyncio.wait(
+                    (*runs, woken), return_when=asyncio.FIRST_COMPLETED
+                )
+            finally:
+                woken.cancel()
+            # A wake (a commit, a due sleeper) may let the lane start a
+            # call: the next pass reserves again.
+            scheduler._wake.clear()
+            ended = [runs.pop(future) for future in done if future in runs]
             for future in done:
-                error = None if future.cancelled() else future.exception()
-                if error is not None:
-                    failures.append(error)
+                if future is not woken and not future.cancelled():
+                    error = future.exception()
+                    if error is not None:
+                        failures.append(error)
+            with scheduler._guard:
+                parking = any(i in parked(scheduler) for i in ended)
+            if parking and runs:
+                # A parked call may wait for work only the main drain runs
+                # (DE31j): the lane's other runs go on in their owned slots.
+                _detach(scheduler, runs)
+                runs = {}
     finally:
-        # The main drain's failure boundary: every run of the lane retires
-        # or parks before the drain goes on or fails.
-        ended = await asyncio.gather(*running, return_exceptions=True)
-        failures += [e for e in ended if isinstance(e, BaseException)]
+        # The main drain's failure boundary: every run the lane still
+        # awaits retires or parks before the drain goes on or fails.
+        results = await asyncio.gather(*runs, return_exceptions=True)
+        failures += [e for e in results if isinstance(e, BaseException)]
     if failures:
         raise failures[0]
 
 
+def _startable(scheduler: TaskScheduler, lane: Lane, siblings: list[int]) -> bool:
+    """Whether a reservation may start a call of the round: it runs fewer
+    than the bound, and a call outside every slot is pending or sleeping (a
+    reservation arms its deadline, as the main drain's does). Reads the
+    scheduler's mirror only, so a wake (any commit) costs no reservation
+    transaction while every call runs."""
+    with scheduler._guard:
+        running = _POOLED.get(scheduler, {})
+        if sum(1 for other in running.values() if other == lane) >= ROUND_CONCURRENCY:
+            return False
+        for id in siblings:
+            record = scheduler._index.get(id)
+            if record is None or id in scheduler._owned_invocations:
+                continue
+            state: Tree = cast("Tree", record.to_tree())["state"]
+            if state["status"] in ("pending", "sleeping"):
+                return True
+    return False
+
+
 async def _fill(
-    scheduler: TaskScheduler, lane: Lane, running: set[asyncio.Future[None]]
+    scheduler: TaskScheduler, lane: Lane, runs: dict[asyncio.Future[None], _Invocation]
 ) -> None:
-    """Reserve the round's next calls while fewer than the bound run."""
-    while len(running) < ROUND_CONCURRENCY:
+    """Reserve the round's next calls while it runs fewer than the bound."""
+    while True:
         child = await scheduler._reserve_in(None, lane)
         if child is None:
             return
-        running.add(asyncio.ensure_future(_call(scheduler, child)))
+        runs[asyncio.ensure_future(_call(scheduler, child))] = child
+
+
+def _detach(
+    scheduler: TaskScheduler, runs: dict[asyncio.Future[None], _Invocation]
+) -> None:
+    """The main drain stops awaiting these lane runs; they retire on their
+    own, as a parked run does (``_execute`` already fails the Session with a
+    run's failure)."""
+
+    def ended(future: asyncio.Future[None]) -> None:
+        _DETACHED.discard(future)
+        if not future.cancelled():
+            future.exception()
+        scheduler._wake.set()
+
+    for future in runs:
+        _DETACHED.add(future)
+        future.add_done_callback(ended)
 
 
 async def _call(scheduler: TaskScheduler, invocation: _Invocation) -> None:
@@ -166,3 +254,4 @@ async def _call(scheduler: TaskScheduler, invocation: _Invocation) -> None:
     finally:
         with scheduler._guard:
             unpool(scheduler, invocation)
+        scheduler._wake.set()

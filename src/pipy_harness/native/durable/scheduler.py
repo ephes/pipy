@@ -1690,10 +1690,10 @@ class TaskScheduler(TaskGraphViewing):
         with self._guard:
             if not self._can_dispatch(owner):
                 return False
-            if owner is not None or lane is not None:
+            if lane is not None:  # a round lane's call (DE25e)
+                round_lane.claim(self, invocation, lane)
+            elif owner is not None:
                 self._owned_invocations[invocation.task_id] = invocation
-                if lane is not None:  # a round lane's call (DE25e)
-                    lane.claim(self, invocation)
             elif self._invocation is not None:
                 raise RuntimeError("Sequential reservation already owns an invocation")
             else:
@@ -1755,7 +1755,7 @@ class TaskScheduler(TaskGraphViewing):
         if next_sleep is not None:
             deadline.append(next_sleep)
         for row in due:
-            if row["id"] not in occupied and (lane is None or lane.admits(row)):
+            if row["id"] not in occupied and self._main_may_run(row, occupied, lane):
                 selected = await self._candidate(
                     tx,
                     row,
@@ -1769,6 +1769,22 @@ class TaskScheduler(TaskGraphViewing):
                 if selected is not None:
                     return selected
         return None
+
+    def _main_may_run(
+        self, row: Tree, occupied: set[int], lane: round_lane.Lane | None
+    ) -> bool:
+        """A due row the main drain (or a round lane) may reserve: not a
+        nested call of a run in an owned slot (its owned drain runs it), a
+        call of the lane's round when a lane reserves, and not a call of a
+        round that runs its bound already (DE25e)."""
+        from .generation_tasks import is_nested
+
+        if is_nested(row) and row.get("owner") in occupied:
+            return False
+        if lane is not None and not lane.admits(row):
+            return False
+        with self._guard:
+            return not round_lane.full(self, row)
 
     async def _reserve(self, owner: _Invocation | None = None) -> _Invocation | None:
         return await self._reserve_in(owner)
@@ -1819,9 +1835,10 @@ class TaskScheduler(TaskGraphViewing):
                 cast(Callable[[AsyncTx], Awaitable[object]], change)
             )
             del ignored
-            if owner is None and lane is None:
-                # The sequential slot cannot dispatch a sleeper during a phase.
-                # Owned cleanup reservations take marked rows only.
+            if owner is None:
+                # The sequential slot cannot dispatch a sleeper during a phase;
+                # a round lane can (DE25e). Owned cleanup reservations take
+                # marked rows only.
                 self._arm_sleep(deadline[0] if deadline and tentative is None else None)
             return tentative
         except BaseException as error:

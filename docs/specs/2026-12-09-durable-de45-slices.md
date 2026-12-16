@@ -561,7 +561,7 @@ The native side ran the 68 modules the receipt names once.
 | **P19** | holds | generation | — (`totalFromProvider` and tool usage settlement repaired by DE45c-R2; extension-tool usage closed by DE45c-R5) |
 | **P20** | holds, declared projection | tool | — (U49 closed by DE45c-R3) |
 | **P21** | holds | interrupted, `tool-recovery-v1` | — |
-| **P22** | holds, declared differences (after DE25e) | `harness-round-v1` | — (overlapping parallel execution closed by DE25e, `test_round_lane`; at most 8 concurrent calls and call-order live tool events declared) |
+| **P22** | holds, declared differences (after DE25e) | `harness-round-v1` | — (overlapping parallel execution closed by DE25e, `test_round_lane`; at most 8 concurrent calls, call-order live tool events and one-at-a-time rounds in awaited child conversations declared) |
 | **P23** | holds | — (ported Pi cases) | — (usage of nested calls closed by DE38b4, `test_de38b4_nested_usage`) |
 | **P24** | open; holds after DE45h | — (ported Pi cases) | model selection through a changed registration (closed by [DE45h](#de45h-status-and-final-record-2026-12-16)) |
 | **P25** | holds, declared difference | — (ported Pi cases) | — (U45 abort results and U47 closed by DE45c-R4; nested calls a caller ends in its own commit settle without afterTool, DE24c) |
@@ -2956,8 +2956,8 @@ listed: DE25e runs a parallel round's calls concurrently (bound 8,
 declared) and `test_round_lane` shows the overlap, out-of-order
 completions in the call-order view, a held call's siblings running beside
 it and every SIGKILL interleaving; the DE45c receipt's P22 row now holds
-with the bound and the call-order live tool events as its declared
-differences. The full
+with the bound, the call-order live tool events and the one-at-a-time
+rounds of awaited child conversations as its declared differences. The full
 pinned reference chain is no longer listed: DE45h4 repaired
 DE45h3-F1 and the DE45b/c/d chains passed whole on atlas
 ([DE45h4](#de45h4-repair-of-de45h3-f1-and-the-chains-on-atlas)).

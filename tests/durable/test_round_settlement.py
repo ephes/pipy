@@ -170,7 +170,8 @@ def test_a_terminated_run_holds_for_its_after_run_tasks(session, tmp_path):
             "reason": "terminate",
             "first": first,
             "answer": answer["id"],
-            "last": found[-1][0]["id"],
+            # The newest result: the calls complete in any order (DE25e).
+            "last": max(row["id"] for row, _ in found),
         }
     ]
     assert probe.runs == ["terminated"]

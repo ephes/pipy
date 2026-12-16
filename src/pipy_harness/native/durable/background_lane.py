@@ -241,6 +241,7 @@ async def held(
     paused, every task outside the scopes parked runs wait for beside it."""
     from .conversation_drain import _AWAITED
     from .ordinary_ownership import _capture_async
+    from .round_lane import rounds
 
     with scheduler._guard:
         awaited = [
@@ -258,13 +259,23 @@ async def held(
         ]
         paused = not scheduler._enabled
         served = _beside(scheduler) if paused else []
-    if not awaited and not paused:
+        # A running round keeps its conversation's other work back; only its
+        # own calls may start beside it (DE25e).
+        lanes = rounds(scheduler)
+    if not awaited and not paused and not lanes:
         return set()
     if ownership is None:
         ownership = await _capture_async(tx)
     scope: set[int] = set()
     for cid, crossing in awaited:
         scope.update(ownership.conversation_targets(cid, background=crossing))
+    by_id = {row["id"]: row for row in rows}
+    for cid, lane in lanes:
+        scope.update(
+            id
+            for id in ownership.conversation_targets(cid, background=False)
+            if id not in by_id or not lane.admits(by_id[id])
+        )
     if paused:
         retain: set[int] = set()
         for cid, crossing in served:

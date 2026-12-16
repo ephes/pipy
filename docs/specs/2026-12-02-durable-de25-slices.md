@@ -471,17 +471,33 @@ Native (`round_lane.py`):
 
 - **Lane.** When the main drain reserves a run of a model-issued `pi.tool`
   task, it runs a round lane instead of awaiting that run alone: the run
-  keeps the main slot, and the lane reserves the round's other admitted
-  calls (unmarked `pi.tool` tasks of the same generation that answer the
-  same assistant entry) into owned slots, in call order, while fewer than
-  the bound run. Each reservation is an ordinary reservation transaction on
-  the Session line (`_next_candidate` with the lane's filter, every
-  candidate check unchanged), so admission, authority, cut-off, migration
-  and blocked checks are the same as for the main slot. The lane ends when
-  none of its runs is running; the main drain then goes on as before, so
-  the generation settles its round only after every call ended, and no
-  other work starts beside a round (other conversations' work waits for
-  the round as it waited for its one call).
+  moves from the main slot to an owned slot, and the lane reserves the
+  round's other admitted calls (unmarked `pi.tool` tasks of the same
+  generation that answer the same assistant entry) into owned slots, in
+  call order, while fewer than the bound run. Each reservation is an
+  ordinary reservation transaction on the Session line (`_next_candidate`
+  with the lane's filter, every candidate check unchanged), so admission,
+  authority, cut-off, migration and blocked checks are the same as for the
+  main slot. The lane reserves again on every wake of the main drain (a
+  run ending, a commit, a sleep timer) while fewer than the bound run and
+  a call of its round outside every slot is `pending` or `sleeping` (an
+  in-memory check of the scheduler's record mirror, so the round's own
+  progress commits cost no reservation transaction); a lane reservation
+  arms the next sleep deadline as the main drain's does. A sibling that
+  becomes runnable while others run therefore joins them. The lane ends when none of its
+  runs is running; the main drain then goes on as before, so the
+  generation settles its round only after every call ended. While a round
+  runs, the main drain starts no other work of its conversation (only the
+  round's own calls), and no other work at all while the lane occupies it.
+- **Parking frees the main drain.** A lane run that starts an awaited wait
+  parks (`background_lane.park`): it stays in its owned slot. The lane then
+  stops awaiting its other runs (they go on in their owned slots and retire
+  on their own) and returns the main drain, which may have to run the
+  work the parked call waits for (an ownerless conversation, DE31j) while a
+  sibling waits for that work. The main drain may then start further calls
+  of the round itself (each in a new lane), within the bound across lanes,
+  and other conversations' work, as beside any parked run; a nested call of
+  a run in an owned slot stays with that run's owned drain.
 - **Bound: 8** (`ROUND_CONCURRENCY`). Pi is unbounded; every running call
   holds a worker thread of its own (`owned_call(own_thread=True)`), so
   native bounds it. A round of more calls starts the ninth when one of the
@@ -514,10 +530,16 @@ Native (`round_lane.py`):
   returns every stopped run to `pending`) and the restart accounting at
   open cover them as they cover parked runs. They are main invocations for
   `run_slots.lanes`, so an owner's cancellation intent wakes their
-  watchers as it wakes the main run's. A lane run that starts an awaited
-  wait parks like the main run (`background_lane.park`); a parked
-  foreground run holds its conversation, so the lane starts no further
-  call of its round (as today, where a parked call held the rest).
+  watchers as it wakes the main run's. A parked foreground lane run holds
+  its conversation (DE31k), so no further call of its round starts until
+  it retires (as before, where a parked call held the rest).
+- **Owned drains run rounds one call at a time.** A round in a child
+  conversation an owner awaits (a subagent's tool round, DE31c) runs on
+  the owner's owned drain, which keeps running one task at a time; only the
+  main drain runs round lanes. Such a round behaves as every round did
+  before DE25e (a call that waits for a sibling of its own round waits in
+  vain there, as before). Recorded as a declared deviation; a later slice
+  may give owned drains lanes.
 - **Abort, terminate, handoff, maxTurns** are unchanged: a conversation
   abort marks every live task of the round, the fence signals every
   running call in any slot, a call not yet reserved runs its abort handler
@@ -536,12 +558,13 @@ Native (`round_lane.py`):
 ## DE25e acceptance
 
 `tests/durable/test_round_lane.py`, real generations and tool tasks with an
-agent source over Memory and SQLite (Pi `harness-tools`). Fifteen of its
-eighteen cases fail on the code before DE25e (a barrier times out, the
-calls complete in call order, a call not yet started at the kill runs
-after the reopen, or a held call's sibling never ran); the `all-committed`
-cuts and the two-call `one-committed` cut pass on it too and pin behaviour
-the change keeps.
+agent source over Memory and SQLite (Pi `harness-tools`). Twenty-one of
+its twenty-five cases fail on the code before DE25e (a barrier times out,
+the calls complete in call order, a call not yet started at the kill runs
+after the reopen, a held call's sibling never ran, or a sibling waits in
+vain); the `all-committed` cuts, the two-call `one-committed` cut and the
+nested-events projection case pass on it too and pin behaviour the change
+keeps.
 
 - **Overlap.** A parallel round's calls run at the same time: each call
   waits until every call of the round has entered its tool.
@@ -563,6 +586,12 @@ the change keeps.
   run beside it once and keep their results; the retried call closes the
   round, whose next request answers both calls in call order (product
   session, SQLite).
+- **Review round 1 repairs** (each fails on the round-1 lane): a call
+  that parks on an ownerless conversation frees the main drain for the
+  sibling that waits for that conversation's request; a call that sleeps
+  rejoins its running round when its deadline arrives (the lane armed the
+  timer); a later call's nested call shows live while an earlier call
+  runs (the projection case).
 
 Two consequences outside the scheduler, decided with the slice:
 
@@ -577,8 +606,10 @@ Two consequences outside the scheduler, decided with the slice:
   live projection shows a running call's start and progress only once
   every earlier call of its round has shown its result, as it already held
   results; a live stream then has the order a replay of the same facts
-  has (`tool:<task id>` starts are facts, not timestamps). Pi shows each
-  call's start as it starts (declared difference). The RPC viewer and
+  has (`tool:<task id>` starts are facts, not timestamps). A call that runs
+  a nested call shows with that nested call's start (nested calls end with
+  their caller and a replay has none), and a shown call stays shown. Pi
+  shows each call's start as it starts (declared difference). The RPC viewer and
   writer cases (`test_durable_viewer_modes`, `test_durable_rpc`) fail
   without it under concurrent rounds.
 

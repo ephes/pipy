@@ -3418,9 +3418,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 - DE25e: the calls of a durable parallel tool round run at the same time,
   as in Pi 1.5. The scheduler's main drain runs a round lane: the run it
-  reserved keeps the main slot and the round's other calls run beside it
-  in owned slots, at most 8 at once (`ROUND_CONCURRENCY`; Pi has no bound,
-  a ninth call starts when one of the first eight ends). Calls start in
+  reserved and the round's other calls run side by side in owned slots, at
+  most 8 at once (`ROUND_CONCURRENCY`; Pi has no bound, a ninth call starts
+  when one of the first eight ends). A call that becomes runnable while
+  others run (a due sleeper) joins them, and a call that parks on a wait
+  frees the main drain for the work it waits for. A round in a child
+  conversation an owner awaits still runs one call at a time on the
+  owner's drain. Calls start in
   call order and complete in any order: each appends its result and runs
   `afterTool` as it ends, so the transcript holds a round's results in
   completion order, while the round's settlement, `afterTools`, the next
@@ -3431,9 +3435,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   longer stops its siblings: they run beside it and keep their results.
   Live tool events keep call order: a running call's start and progress
   show once every earlier call of its round has shown its result, so a
-  live stream matches its replay. Sequential rounds, abort, terminate,
-  handoff and `maxTurns` are unchanged. P22 now holds with the bound and
-  the live event order as its declared differences.
+  live stream matches its replay; a call that runs a nested call shows
+  with it. Sequential rounds, abort, terminate,
+  handoff and `maxTurns` are unchanged. P22 now holds with the bound,
+  the live event order and the one-at-a-time child-conversation rounds as
+  its declared differences.
 
 - Durable scheduler transactions no longer page through the whole task and
   conversation tables (DE45g2). The scheduler reads its record mirror, the

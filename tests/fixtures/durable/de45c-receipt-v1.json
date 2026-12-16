@@ -1719,6 +1719,14 @@
           "tests": [
             "test_round_lane::test_a_held_call_keeps_its_siblings_running"
           ]
+        },
+        {
+          "item": "a parked call frees the main drain, a sleeping call rejoins its round and a later call's nested calls show live (DE25e)",
+          "tests": [
+            "test_round_lane::test_a_parked_call_frees_the_main_drain_for_its_siblings_wait",
+            "test_round_lane::test_a_sleeping_call_rejoins_its_running_round",
+            "test_round_lane::test_a_later_calls_nested_calls_show_while_an_earlier_call_runs"
+          ]
         }
       ],
       "differences": [
@@ -1730,6 +1738,11 @@
         {
           "source": "docs/durable-tools.md#concurrent-parallel-rounds-de25e",
           "reason": "Live tool events of a concurrent round keep call order: a running call's start shows once every earlier call has shown its result, so a live stream matches its replay; Pi shows each start as the call starts",
+          "owner": "DE25e"
+        },
+        {
+          "source": "docs/durable-tools.md#concurrent-parallel-rounds-de25e",
+          "reason": "A round in a child conversation an owner awaits runs on the owner's owned drain one call at a time; only the main drain runs a round's calls concurrently",
           "owner": "DE25e"
         }
       ],

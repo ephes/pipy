@@ -353,6 +353,15 @@ it commits (the completed watch also wakes on a call's progress commit):
   A call made with an explicit key (not a positive integer) writes no
   nested events; the SDK view still shows it.
 
+The calls of a parallel round run side by side (DE25e), but the stream keeps
+call order: a later call's `tool_execution_start` and updates wait until
+every earlier call of the round has written its `tool_execution_end`, so a
+live stream matches a replay of the same facts. A later call that runs a
+nested call shows with that nested call's start, because nested calls end
+with their caller and a replay has none. Once a call has shown its start, its
+updates follow without waiting. Pi writes every start as its task runs; this
+ordering is a declared difference (DE25e, P22).
+
 A subagent call (the opt-in `subagent` extension, DE31e) is a call like any
 other: its update's `details` name the child conversation
 (`{"conversationId": <id>}`) while the child answers, as Pi's example 21
