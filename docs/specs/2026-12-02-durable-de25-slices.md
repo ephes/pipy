@@ -485,8 +485,9 @@ Native (`round_lane.py`):
   round's own progress commits cost no reservation transaction and an
   operator's retry, a new task, is seen); a lane reservation arms the next
   sleep deadline as the main drain's does, and with a host-owned alarm
-  (`on_wake`) a host resume during the round offers a consumed alarm again
-  (`_reoffer_consumed_alarm`) instead of after the pass. A sibling that
+  (`on_wake`) a host resume before or during the round offers a consumed
+  alarm again at the lane's start or next wake (`_reoffer_consumed_alarm`)
+  instead of after the pass. A sibling that
   becomes runnable while others run therefore joins them. The lane ends when none of its
   runs is running; the main drain then goes on as before, so the
   generation settles its round only after every call ended. While a round
@@ -563,11 +564,12 @@ Native (`round_lane.py`):
 
 `tests/durable/test_round_lane.py`, real generations and tool tasks with an
 agent source over Memory and SQLite (Pi `harness-tools`). Most of its
-31 cases fail on the code before DE25e (a barrier times out, the calls
+32 cases fail on the code before DE25e (a barrier times out, the calls
 complete in call order, a call not yet started at the kill runs after the
 reopen, a held call's sibling never ran, or a sibling waits in vain); the
-`all-committed` cuts, the two-call `one-committed` cut and the projection
-cases pass on it too and pin behaviour the change keeps. Each review
+`all-committed` cuts, the two-call `one-committed` cut and the first
+projection case (a later call's nested call shows) pass on it too and pin
+behaviour the change keeps. Each review
 repair below fails on the lane before it.
 
 - **Overlap.** A parallel round's calls run at the same time: each call
@@ -602,7 +604,12 @@ repair below fails on the lane before it.
   conversation; a host alarm that fires early during a round is offered
   again during the round; a nested call finds its top-level call through
   the parent task links (a provider call ID with `/`), and a nested call
-  that writes no events (an explicit key) releases no later call.
+  that writes no start event (an explicit key that is not a positive
+  integer) releases no later call.
+- **Review round 3 repair**: a host alarm that fires early and whose
+  resume itself starts the pass running the round (a reopened store whose
+  first call sleeps while the second waits for it) is offered again at
+  the lane's start: the service keeps the pass's resume for the lane.
 
 Two consequences outside the scheduler, decided with the slice:
 
@@ -620,8 +627,9 @@ Two consequences outside the scheduler, decided with the slice:
   has (`tool:<task id>` starts are facts, not timestamps). A call that runs
   a nested call shows with that nested call's start (nested calls end with
   their caller and a replay has none; the caller is found through the
-  parent task links, and a nested call made with an explicit key writes no
-  start and releases nothing), and a shown call stays shown. Pi
+  parent task links; a nested call that writes no start, made with an
+  explicit key that is not a positive integer, releases nothing), and a
+  shown call stays shown. Pi
   shows each call's start as it starts (declared difference). The RPC viewer and
   writer cases (`test_durable_viewer_modes`, `test_durable_rpc`) fail
   without it under concurrent rounds.

@@ -742,6 +742,8 @@ class TaskScheduler(TaskGraphViewing):
         self._on_wake = on_wake
         self._resume_requested = False
         self._last_wake: Wake | None = None  # phase-loop owned
+        # A host resume started the running pass (phase-loop owned).
+        self._pass_resumed = False
         self._delivering_wake = False  # phase-loop owned
         self._wake_changed = asyncio.Event()
         self._sleep_timer: tuple[float, Disarm] | None = None  # phase-loop owned
@@ -1452,6 +1454,7 @@ class TaskScheduler(TaskGraphViewing):
         for the pass to end. Phase loop only."""
         with self._guard:
             resumed, self._resume_requested = self._resume_requested, False
+        resumed, self._pass_resumed = resumed or self._pass_resumed, False
         if resumed and self._last_wake is not None and "at" in self._last_wake:
             self._last_wake = None
             self._wake_changed.set()
@@ -1501,19 +1504,22 @@ class TaskScheduler(TaskGraphViewing):
                     return
                 if enabled:
                     offered = self._last_wake
+                    self._pass_resumed = resumed
                     self._quiescent.clear()
                     try:
                         await self._drain()
-                        # A host resume may have consumed this one-shot alarm.
+                        # A host resume may have consumed this one-shot alarm
+                        # (unless a round lane offered it again already).
                         # Keep a newer offer delivered during the pass intact.
                         if (
-                            resumed
+                            self._pass_resumed
                             and offered is self._last_wake
                             and offered is not None
                             and "at" in offered
                         ):
                             self._last_wake = None
                     finally:
+                        self._pass_resumed = False
                         with self._guard:
                             self._draining = False
                         self._quiescent.set()

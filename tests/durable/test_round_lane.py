@@ -797,14 +797,16 @@ class Timers(Clock):
         return handle.disarm
 
 
-def sleeping_round(session, root):
+def sleeping_round(session, root, parent=None):
     """A round whose first call sleeps until 1500 once, while the second
-    waits (up to ``WAIT``) for the first one to run again."""
+    waits (up to ``WAIT``) for the first one to run again; ``parent`` is
+    the stored generation of a reopened store."""
     from generation_support import admit as admit_generation
     from tool_support import definitions
 
     generation, tool, snapshot = definitions(root)
-    _, _, parent = admit_generation(session, generation, snapshot)
+    if parent is None:
+        _, _, parent = admit_generation(session, generation, snapshot)
     call = tool.phases["call"]
     woke = asyncio.Event()
     seen: dict[str, str] = {}
@@ -1015,3 +1017,62 @@ def test_a_later_call_shows_only_with_a_nested_start_of_its_own(case):
         assert [(type(e), e.call.provider_correlation_id) for e in events] == [
             (ToolCallStarted, "call:0")
         ]
+
+
+def test_an_early_host_alarm_that_starts_the_round_is_offered_again(tmp_path):
+    # Review round 3: the early alarm's resume itself starts the pass that
+    # runs the round (a reopened store: the first call sleeps, the second
+    # is pending and waits for it). The lane offers the alarm again.
+    from tool_support import counts
+
+    db = str(tmp_path / "session.sqlite")
+    session = Session(open_sqlite_storage(db, mode="create"))
+    clock = Timers()
+    parent, generation, tool, _ = sleeping_round(session, tmp_path)
+    scheduler = TaskScheduler(
+        session, [generation, tool], now=lambda: clock.now, set_timer=clock.set_timer
+    )
+    scheduler.open()
+    scheduler.resume()
+    deadline = time.monotonic() + WAIT
+    while {
+        r.to_tree()["input"]["callId"]: r.to_tree()["state"]["status"]
+        for r in scheduler.inspect()
+        if r.to_tree()["kind"] == "pi.tool"
+    } != {"call:0": "sleeping", "call:1": "running"}:
+        assert time.monotonic() < deadline, scheduler.inspect()
+        time.sleep(0.01)
+    session.close(timeout=10)  # the running call returns to pending
+
+    session = Session(open_sqlite_storage(db, mode="open"))
+    offers: queue.Queue[Any] = queue.Queue()
+    _, generation, tool, seen = sleeping_round(session, tmp_path, parent)
+    scheduler = TaskScheduler(
+        session,
+        [generation, tool],
+        now=lambda: clock.now,
+        set_timer=clock.set_timer,
+        on_wake=lambda wake: offers.put(wake.copy()),
+    )
+
+    def alarm(timeout):
+        deadline = time.monotonic() + timeout
+        while True:
+            wake = offers.get(timeout=max(0.01, deadline - time.monotonic()))
+            if wake.get("at") == 1500:
+                return wake
+
+    try:
+        scheduler.open()
+        alarm(WAIT - 1)
+        clock.advance_to(1499)
+        scheduler.resume()  # The host's early alarm starts the pass.
+        assert alarm(WAIT - 2)["active"] is True  # offered again in the round
+        clock.advance_to(1500)
+        scheduler.resume()
+        outcome = asyncio.run(asyncio.wait_for(scheduler.await_task(parent), 10))
+        assert outcome.to_tree()["state"]["outcome"]["status"] == "completed"
+        assert seen == {"call:1": "woke"}
+        assert counts(tmp_path)["applications"] == 2
+    finally:
+        session.close(timeout=10)

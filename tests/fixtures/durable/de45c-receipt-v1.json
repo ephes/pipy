@@ -1734,6 +1734,7 @@
             "test_round_lane::test_a_retry_during_the_round_joins_its_running_siblings",
             "test_round_lane::test_a_parked_call_frees_the_main_drain_for_its_siblings_wait",
             "test_round_lane::test_an_early_host_alarm_during_a_round_is_offered_again",
+            "test_round_lane::test_an_early_host_alarm_that_starts_the_round_is_offered_again",
             "test_round_lane::test_a_later_call_shows_only_with_a_nested_start_of_its_own"
           ]
         }

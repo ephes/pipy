@@ -152,6 +152,8 @@ async def execute(scheduler: TaskScheduler, invocation: _Invocation) -> None:
     runs: dict[asyncio.Future[None], _Invocation] = {
         asyncio.ensure_future(_call(scheduler, invocation)): invocation
     }
+    # The resume that started this pass may have consumed the host's alarm.
+    scheduler._reoffer_consumed_alarm()
     failures: list[BaseException] = []
     try:
         while runs:
